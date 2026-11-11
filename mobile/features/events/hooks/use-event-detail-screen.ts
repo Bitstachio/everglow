@@ -38,12 +38,15 @@ import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
   addToQueue,
   dismissClosed,
+  fitsOfflineQueue,
   getQueue,
+  isQueueOnline,
   localFileFor,
   reconcileQueuePhotos,
   ownsUploadQueues,
   releaseLocalFile,
   useUploadQueue,
+  useQueueOnline,
   type UploadItem,
 } from "../lib/upload-queue";
 import type { EventParticipantResponseDto, EventResponseDto, MemberPhotos, PhotoResponseDto } from "../types";
@@ -172,6 +175,7 @@ export const useEventDetailScreen = () => {
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
   const refreshEvent = useRefreshEventAfterUpload();
   const queue = useUploadQueue(eventId);
+  const queueOnline = useQueueOnline();
   // After joining, or opening an invite you're already on (06.6, 06.7).
   const arrivalNote = useArrivalNote();
   // 06.6 asks about notes after a join, with the arrival note on its edge instead of under it.
@@ -302,6 +306,11 @@ export const useEventDetailScreen = () => {
   /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
   const sendToQueue = async (items: UploadItem[]) => {
     if (!eventId || !user || items.length === 0) return;
+    // Offline the picks wait on the phone; past the limit they're not copied at all.
+    if (!isQueueOnline() && !fitsOfflineQueue(items)) {
+      showNotice(t("queue.full"));
+      return;
+    }
     const retained = await retainUploadFiles(user.id, items);
     if (!ownsUploadQueues(user.id)) {
       retained.forEach((item) => releaseUploadFile(user.id, item.uri));
@@ -600,6 +609,8 @@ export const useEventDetailScreen = () => {
     onPreviewReady: releaseLocalFile,
     queue: summarizeQueue(queue),
     queueRunning: queue.running,
+    // Offline, what waits in the queue waits for the connection, not its turn.
+    queueOffline: !queueOnline,
     closedWhileSending,
     isFull,
     leftBytes,

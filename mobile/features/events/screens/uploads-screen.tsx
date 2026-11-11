@@ -42,7 +42,7 @@ const UploadsScreen = () => {
       case "sending":
         return t(item.sizeBytes > 0 && s.bytesSent >= item.sizeBytes ? "queue.row.finishing" : "queue.row.uploading");
       case "waiting":
-        return t("queue.row.waiting");
+        return t(screen.offline ? "queue.row.waitingOffline" : "queue.row.waiting");
       case "failed":
         return t(
           s.reason === "connection"
