@@ -20,6 +20,7 @@ import {
   retryQueue,
   type UploadItem,
 } from "./upload-queue";
+import { releaseUploadFile } from "./upload-queue-storage";
 import { runAccountCleared } from "@/lib/account-cleared";
 
 type Upload = (
@@ -842,5 +843,56 @@ describe("offline", () => {
     expect(fitsOfflineQueue([item("one-more"), item("two-more")])).toBe(false);
     // Files that can't go hold no copy waiting to send.
     expect(fitsOfflineQueue([item("video", { kind: "rejected", reason: "video" }), item("one-more")])).toBe(true);
+  });
+});
+
+describe("a photo the roll already has from this person", () => {
+  const sameBytes: Upload = async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "uploaded", photoId: "kept" });
+    onFile(1, { kind: "inEvent", photoId: "kept" });
+  };
+
+  test("leaves the tray like a developed frame, and its picked copy is released at once", async () => {
+    activateUploadQueues("account-a", settle);
+    mockUpload.mockImplementationOnce(sameBytes);
+    const close = openQueueSession("event-1");
+    addToQueue("event-1", [item("first"), item("again")], settle);
+    await flush();
+
+    expect(getQueueSession("event-1").items.map(({ key, status }) => [key, status])).toEqual([
+      ["first", { kind: "uploaded", photoId: "kept" }],
+      ["again", { kind: "inEvent", photoId: "kept" }],
+    ]);
+    expect(getQueue("event-1").items).toEqual([]);
+    expect(jest.mocked(releaseUploadFile)).toHaveBeenCalledWith("account-a", "file://again.jpg");
+    expect(localFileFor("kept")).toBe("file://first.jpg");
+    close();
+  });
+
+  test("is never sent again by Retry", async () => {
+    let refreshed: () => void = () => undefined;
+    settle.mockImplementationOnce(() => new Promise<void>((resolve) => (refreshed = resolve)));
+    mockUpload.mockImplementationOnce(sameBytes);
+    addToQueue("event-1", [item("first"), item("again")], settle);
+    await flush();
+
+    retryQueue("event-1");
+    refreshed();
+    await flush();
+
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+  });
+
+  test("adds no developing frame to the sheet, and counts apart from developed", () => {
+    const items = [item("again", { kind: "inEvent", photoId: "kept" }), item("b", { kind: "sending", bytesSent: 25 })];
+
+    expect(uploadingPhotos(items, [{ id: "kept" }], 1).map(({ item: frame }) => frame.key)).toEqual(["b"]);
+    expect(summarizeQueue({ items, running: true, closed: null })).toMatchObject({
+      uploaded: 0,
+      inEvent: 1,
+      inFlight: 1,
+      retryable: 0,
+      rejected: 0,
+    });
   });
 });
