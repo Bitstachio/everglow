@@ -1,7 +1,7 @@
 import { onAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
 import NetInfo from "@react-native-community/netinfo";
 import { useSyncExternalStore } from "react";
-import { retainCompletedQueueRows } from "./upload-queue-session";
+import { isFinished, retainCompletedQueueRows } from "./upload-queue-session";
 import {
   persistUploadQueues,
   restoreUploadQueues,
@@ -27,6 +27,8 @@ import {
  * - waiting: not sent yet
  * - sending: bytes on their way
  * - uploaded: confirmed and on the roll
+ * - inEvent: this person already had these bytes on the roll, so the API kept
+ *   that frame (`photoId`) and discarded this copy; nothing to retry
  * - failed: sent but didn't make it, and why
  * - rejected: never sent: a video, or over 25 MB (08.5)
  */
@@ -34,6 +36,7 @@ export type UploadStatus =
   | { kind: "waiting" }
   | { kind: "sending"; bytesSent: number }
   | { kind: "uploaded"; photoId: string }
+  | { kind: "inEvent"; photoId: string }
   | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled" | "removed" | "expired"> }
   | { kind: "rejected"; reason: "video" | "tooLarge" };
 
@@ -196,6 +199,11 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
         localFiles.set(update.photoId, item.uri);
         return { ...item, status: { kind: "uploaded", photoId: update.photoId } };
       }
+      // The roll already has this frame: the picked copy has nothing left to send.
+      if (update.kind === "inEvent") {
+        if (activeUserId) releaseUploadFile(activeUserId, item.uri);
+        return { ...item, status: { kind: "inEvent", photoId: update.photoId } };
+      }
       // A cancelled file leaves the queue: it was never on the roll.
       if (update.reason === "cancelled" || update.reason === "removed") {
         if (activeUserId) releaseUploadFile(activeUserId, item.uri);
@@ -283,12 +291,13 @@ const run = async (eventId: string) => {
     if (!isCurrent()) return;
     controllers.delete(eventId);
     requestControllers.delete(eventId);
-    // Developed frames are on the sheet now; what's left is what needs a word.
+    // Developed frames are on the sheet now, as are the ones it already had;
+    // what's left is what needs a word.
     if (queues.has(eventId)) {
       setQueue(eventId, (queue) => ({
         ...queue,
         running: false,
-        items: refreshed ? queue.items.filter((item) => item.status.kind !== "uploaded") : queue.items,
+        items: refreshed ? queue.items.filter((item) => !isFinished(item)) : queue.items,
       }));
       // Photos picked while the roll was refreshing found it still running; they go now.
       if (getQueue(eventId).items.some((item) => item.status.kind === "waiting")) void run(eventId);
