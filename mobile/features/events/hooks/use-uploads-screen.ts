@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEventPhotosQuery, useEventQuery } from "../api/queries";
 import {
   cancelQueue,
+  localFileFor,
   openQueueSession,
   reconcileQueuePhotos,
   removeFromQueue,
@@ -49,7 +50,8 @@ export const useUploadsScreen = () => {
       // otherwise the local file, which the row decodes at its own small size.
       const preview = previewable && photo ? photoPreview(photo) : undefined;
       // A copy's local file is released as soon as the roll says it has it.
-      const local = status.kind === "inEvent" ? "" : item.uri;
+      // Until the list has the kept frame (picked twice in one go), its own local file stands in.
+      const local = status.kind === "inEvent" ? ((photoId && localFileFor(photoId)) ?? "") : item.uri;
       return {
         ...item,
         uri: previewable ? (preview ? (preview.uri ?? "") : local) : "",

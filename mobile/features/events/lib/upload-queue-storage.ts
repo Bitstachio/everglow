@@ -6,7 +6,7 @@ const status = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("waiting") }),
   z.object({ kind: z.literal("sending"), bytesSent: z.number() }),
   z.object({ kind: z.literal("uploaded"), photoId: z.string() }),
-  z.object({ kind: z.literal("inEvent"), photoId: z.string() }),
+  z.object({ kind: z.literal("inEvent"), photoId: z.string().optional() }),
   z.object({
     kind: z.literal("failed"),
     reason: z.enum(["connection", "refused", "noRoom", "closed", "interrupted", "missing", "cantAdd"]),
@@ -100,6 +100,10 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
             ...queue,
             running: false,
             items: queue.items
+              // A copy the roll already had is finished and its file released:
+              // saved before its run ended, it would otherwise come back with
+              // nothing that could clear it.
+              .filter((entry) => entry.status.kind !== "inEvent")
               .filter(
                 (entry) =>
                   entry.status.kind === "rejected" ||
