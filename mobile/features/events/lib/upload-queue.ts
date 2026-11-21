@@ -44,6 +44,8 @@ export type UploadItem = EventPhotoFile & {
   status: UploadStatus;
   /** Once its upload URL is minted: its photo id, and which mint it came from (later mints are newer). */
   minted?: { photoId: string; seq: number };
+  /** When it was put in the queue, so what waits is sent in the order it was picked. */
+  pickedAt?: number;
 };
 
 export type UploadQueue = {
@@ -216,8 +218,15 @@ const run = async (eventId: string) => {
 
   try {
     for (;;) {
-      if (!isCurrent() || controller.signal.aborted) break;
-      const waiting = getQueue(eventId).items.filter((item) => item.status.kind === "waiting");
+      // Offline by now: what was picked meanwhile stays waiting, with nothing minted.
+      if (!isCurrent() || controller.signal.aborted || !connected) break;
+      // The queue lists the latest pick first; what waits goes oldest pick first,
+      // so photos land on the roll in the order they were picked.
+      const waiting = getQueue(eventId)
+        .items.filter((item) => item.status.kind === "waiting")
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => (a.item.pickedAt ?? 0) - (b.item.pickedAt ?? 0) || a.index - b.index)
+        .map(({ item }) => item);
       if (waiting.length === 0) break;
       await uploadEventPhotos(
         eventId,
@@ -298,37 +307,57 @@ const run = async (eventId: string) => {
 
 let watchingConnection = false;
 
-const isConnectedState = (state: { isConnected: boolean | null; isInternetReachable?: boolean | null }) =>
-  state.isConnected !== false && state.isInternetReachable !== false;
+type ConnectionState = { isConnected: boolean | null; isInternetReachable?: boolean | null };
+
+/**
+ * No network at all, which is when the queue doesn't try. A network the phone
+ * hasn't vouched for (`isInternetReachable` false) is still tried: that
+ * reading is wrong often enough, on Wi-Fi the OS hasn't validated, that going
+ * by it would keep photos from being sent at all.
+ */
+const hasNetwork = (state: ConnectionState) => state.isConnected !== false;
+
+/** A network the phone says reaches the internet: when it turns true, what didn't take goes again. */
+const isReachable = (state: ConnectionState) => hasNetwork(state) && state.isInternetReachable !== false;
+
+let reachable = true;
+
+let lastPickedAt = 0;
 
 /**
  * With a connection: files picked offline, or left waiting when the app
- * stopped, start sending; files that didn't take because the connection
- * dropped (08.4) go again.
+ * stopped, start sending, and files that didn't take because the connection
+ * dropped go again, whether or not their queue has other files waiting or
+ * sending.
  */
 const resumeQueued = () => {
   for (const [eventId, queue] of queues) {
-    if (queue.running || queue.storageError) continue;
-    if (queue.items.some((item) => item.status.kind === "waiting")) void run(eventId);
-    else if (queue.items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
+    if (queue.storageError) continue;
+    if (queue.items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
       retryAttempts.delete(eventId);
       retryQueue(eventId, ["connection"], true);
-    }
+    } else if (!queue.running && queue.items.some((item) => item.status.kind === "waiting")) void run(eventId);
   }
 };
 
-const setConnected = (next: boolean) => {
-  const reconnected = next && !connected;
-  const changed = next !== connected;
-  connected = next;
+/** Takes a NetInfo reading; returns whether the connection just came back. */
+const noteConnection = (state: ConnectionState): boolean => {
+  const online = hasNetwork(state);
+  const reaches = isReachable(state);
+  const back = (online && !connected) || (reaches && !reachable);
+  const changed = online !== connected;
+  connected = online;
+  reachable = reaches;
   if (changed) emit();
-  if (reconnected) resumeQueued();
+  return back;
 };
 
 const watchConnection = () => {
   if (watchingConnection) return;
   watchingConnection = true;
-  NetInfo.addEventListener((state) => setConnected(isConnectedState(state)));
+  NetInfo.addEventListener((state) => {
+    if (noteConnection(state)) resumeQueued();
+  });
 };
 
 /** Whether the queue can send now. Offline, picked photos wait in the queue instead. */
@@ -359,7 +388,13 @@ export const fitsOfflineQueue = (items: UploadItem[]): boolean => {
 export const addToQueue = (eventId: string, items: UploadItem[], settle: () => Promise<unknown>) => {
   watchConnection();
   settlers.set(eventId, settle);
-  setQueue(eventId, (queue) => ({ ...queue, items: [...items, ...queue.items] }));
+  // Later than any earlier pick, even one made in the same millisecond.
+  lastPickedAt = Math.max(Date.now(), lastPickedAt + 1);
+  const pickedAt = lastPickedAt;
+  setQueue(eventId, (queue) => ({
+    ...queue,
+    items: [...items.map((item) => ({ ...item, pickedAt })), ...queue.items],
+  }));
   void run(eventId);
 };
 
@@ -487,12 +522,8 @@ export const activateUploadQueues = (userId: string, settle: (eventId: string) =
     .then(() => NetInfo.fetch())
     .then((state) => {
       if (activeUserId !== userId) return;
-      const online = isConnectedState(state);
-      if (online !== connected) {
-        connected = online;
-        emit();
-      }
-      if (online) resumeQueued();
+      noteConnection(state);
+      if (connected) resumeQueued();
     })
     .catch(() => undefined);
 };
