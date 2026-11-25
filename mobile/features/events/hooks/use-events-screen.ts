@@ -1,6 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
-import { formatTime } from "@/lib/format-date";
+import { formatSavedAt } from "@/lib/format-date";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -9,6 +9,7 @@ import { Alert } from "react-native";
 import { useEventsQuery } from "../api/queries";
 import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filters";
 import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
+import { useIsOnline } from "@/hooks/use-is-online";
 import { groupEvents, hasClosed, isLastDay } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
@@ -31,9 +32,12 @@ export const useEventsScreen = () => {
     refetch,
   } = useEventsQuery(user?.id);
 
-  // A connection error keeps the last-loaded rolls on screen (03.5); any other
-  // failure is unexpected, so surface it.
-  const isOffline = isError && isConnectionError(error);
+  // No network, or a connection error, keeps the last-loaded events on screen,
+  // from memory or from the phone after an offline launch. Offline the query
+  // pauses rather than fails, so the network state counts on its own. Any
+  // other failure is unexpected, so surface it.
+  const isOnline = useIsOnline();
+  const isOffline = !isOnline || (isError && isConnectionError(error));
   useEffect(() => {
     if (isError && !isConnectionError(error)) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
@@ -96,7 +100,8 @@ export const useEventsScreen = () => {
     if (rollClosed) void refetch({ cancelRefetch: false });
   }, [rollClosed, refetch]);
 
-  const savedAtLabel = useMemo(() => (dataUpdatedAt ? formatTime(dataUpdatedAt) : null), [dataUpdatedAt]);
+  // Against the time it is read, not `now`, which only ticks while a roll is on its last day.
+  const savedAtLabel = dataUpdatedAt ? formatSavedAt(dataUpdatedAt) : null;
 
   return {
     groups,

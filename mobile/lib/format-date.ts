@@ -64,6 +64,12 @@ export const formatMinutes = (minutes: number): string => `${pad(Math.floor(minu
 export const formatDateTime = (value: DateInput, now: Date = new Date()): string =>
   `${formatDate(value, now)}, ${formatTime(value)}`;
 
+/** When saved data was loaded: "21:40" today, "Wed, 18 Oct" on an earlier day. */
+export const formatSavedAt = (value: DateInput, now: Date = new Date()): string => {
+  const date = toDate(value);
+  return date.toDateString() === now.toDateString() ? formatTime(date) : formatDate(date, now);
+};
+
 /**
  * "Sat, 12 Sep – Mon, 21 Sep". Both ends carry a year when they fall in
  * different years, or when neither is the current year.

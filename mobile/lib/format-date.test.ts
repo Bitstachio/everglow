@@ -5,6 +5,7 @@ import {
   formatMinutes,
   formatMonth,
   formatMonthYear,
+  formatSavedAt,
   formatTime,
 } from "./format-date";
 
@@ -48,4 +49,9 @@ test("prints a calendar month, and a short month that always keeps its year", ()
   expect(formatMonth(at(2024, 11, 7))).toBe("November 2024");
   expect(formatMonthYear(at(2026, 10, 15))).toBe("Oct 2026");
   expect(formatMonthYear(at(2024, 10, 15))).toBe("Oct 2024");
+});
+
+test("says when saved data was loaded: the time today, the date before that", () => {
+  expect(formatSavedAt(at(2026, 11, 25, 9, 40).getTime(), now)).toBe("09:40");
+  expect(formatSavedAt(at(2026, 10, 18, 21, 40).getTime(), now)).toBe("Sun, 18 Oct");
 });
