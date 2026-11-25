@@ -298,6 +298,11 @@ export type CreateReportDto = {
 };
 
 /**
+ * USER: a member filed it. AUTOMATED: one of Everglow's own checks did, such as upload screening; it is always in the PLATFORM queue and hides the photo from everyone but organizers.
+ */
+export type ReportSource = "USER" | "AUTOMATED";
+
+/**
  * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
  */
 export type ReportQueue = "ORGANIZERS" | "PLATFORM";
@@ -331,6 +336,10 @@ export type ReportResponseDto = {
    * The event's title when the report was filed.
    */
   eventTitle: string;
+  /**
+   * USER: a member filed it. AUTOMATED: one of Everglow's own checks did, such as upload screening; it is always in the PLATFORM queue and hides the photo from everyone but organizers.
+   */
+  source: ReportSource;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -341,6 +350,9 @@ export type ReportResponseDto = {
    */
   reportedUserId: string | null;
   reason: ReportReason;
+  /**
+   * What the reporter wrote. An AUTOMATED report's note is the check's readout (screening's labels): only the platform's endpoints return it, and organizers get null.
+   */
   note: string | null;
   /**
    * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
@@ -771,6 +783,10 @@ export type PlatformReportListItemDto = {
    * The event's title when the report was filed.
    */
   eventTitle: string;
+  /**
+   * USER: a member filed it. AUTOMATED: one of Everglow's own checks did, such as upload screening; it is always in the PLATFORM queue and hides the photo from everyone but organizers.
+   */
+  source: ReportSource;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -781,6 +797,9 @@ export type PlatformReportListItemDto = {
    */
   reportedUserId: string | null;
   reason: ReportReason;
+  /**
+   * What the reporter wrote. An AUTOMATED report's note is the check's readout (screening's labels): only the platform's endpoints return it, and organizers get null.
+   */
   note: string | null;
   /**
    * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
@@ -805,7 +824,7 @@ export type PlatformReportListItemDto = {
   resolvedAt: string | null;
   createdAt: string;
   /**
-   * Null once that account is deleted.
+   * Null once that account is deleted, and always for an AUTOMATED report.
    */
   reporterId: string | null;
   escalationReasons: Array<ReportEscalation>;
@@ -847,6 +866,10 @@ export type PlatformReportResponseDto = {
    * The event's title when the report was filed.
    */
   eventTitle: string;
+  /**
+   * USER: a member filed it. AUTOMATED: one of Everglow's own checks did, such as upload screening; it is always in the PLATFORM queue and hides the photo from everyone but organizers.
+   */
+  source: ReportSource;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -857,6 +880,9 @@ export type PlatformReportResponseDto = {
    */
   reportedUserId: string | null;
   reason: ReportReason;
+  /**
+   * What the reporter wrote. An AUTOMATED report's note is the check's readout (screening's labels): only the platform's endpoints return it, and organizers get null.
+   */
   note: string | null;
   /**
    * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
@@ -881,7 +907,7 @@ export type PlatformReportResponseDto = {
   resolvedAt: string | null;
   createdAt: string;
   /**
-   * Null once that account is deleted.
+   * Null once that account is deleted, and always for an AUTOMATED report.
    */
   reporterId: string | null;
   escalationReasons: Array<ReportEscalation>;
