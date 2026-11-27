@@ -245,8 +245,8 @@ const EventDetailScreen = () => {
           ? t("sub.hidden", { date: formatDate(event.date), organizer })
           : t("sub.hiddenNoOrganizer", { date: formatDate(event.date) })
         : organizer
-          ? t("sub.open", { date: formatDate(event.date), organizer, count })
-          : t("sub.openNoOrganizer", { date: formatDate(event.date), count });
+          ? t("sub.open", { date: formatDate(event.date), organizer })
+          : t("sub.openNoOrganizer", { date: formatDate(event.date) });
 
   const save: FooterAction = {
     title:

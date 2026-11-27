@@ -425,7 +425,8 @@ describe("open (07.4–07.8)", () => {
     Reflect.deleteProperty(fromOlderApi, "photoCount");
     await renderScreen({ event: fromOlderApi, photos: oneFrame });
 
-    expect(await screen.findByText(/· 1 photo$/)).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+    expect(screen.getByText("(1)")).toBeOnTheScreen();
     expect(screen.queryByText(/NaN/)).toBeNull();
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
   });
@@ -444,7 +445,8 @@ describe("open (07.4–07.8)", () => {
 
     expect(await screen.findByText("You can look and save")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-    // The organizer line and the count both say how many photos there are.
+    // The band and the Gallery header both say how many photos there are.
+    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
     expect(screen.getAllByText(/1.*photo/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
   });

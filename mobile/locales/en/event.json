@@ -4,10 +4,8 @@
     "upcomingOrganizer": "Opens {{when}} · open for {{days}} days",
     "upcomingOrganizerOpenEnded": "Opens {{when}}",
     "upcomingParticipant": "Opens {{when}} · organized by {{organizer}}",
-    "open_one": "{{date}} · organized by {{organizer}} · {{count}} photo",
-    "open_other": "{{date}} · organized by {{organizer}} · {{count}} photos",
-    "openNoOrganizer_one": "{{date}} · {{count}} photo",
-    "openNoOrganizer_other": "{{date}} · {{count}} photos",
+    "open": "{{date}} · organized by {{organizer}}",
+    "openNoOrganizer": "{{date}}",
     "hidden": "{{date}} · organized by {{organizer}}",
     "hiddenNoOrganizer": "{{date}}"
   },
