@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { FrameViewer } from "../components/frame-viewer/frame-viewer";
+import { GallerySectionHeader } from "../components/gallery-section-header";
 import { RollBand } from "../components/roll-band";
 import { RollCover } from "../components/roll-cover";
 import { RollFooter, type FooterAction, type RollFooterProps } from "../components/roll-footer";
@@ -360,7 +361,13 @@ const EventDetailScreen = () => {
         />
       ) : null}
       {stage === "upcoming" || stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
-      {showsSheet ? <View className="h-4" /> : null}
+      {stage === "empty" || showsSheet ? (
+        <GallerySectionHeader
+          count={count}
+          // Filter sheet lands in a later pass of EV-261.
+          onFilterPress={() => {}}
+        />
+      ) : null}
     </View>
   );
 

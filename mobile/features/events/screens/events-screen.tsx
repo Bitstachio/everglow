@@ -5,6 +5,7 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { FilmStrip, type StripFrame } from "@/components/ui/film-strip";
+import { FilterButton } from "@/components/ui/filter-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
@@ -15,7 +16,6 @@ import { type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
 import { HomeEventCard } from "../components/home-event-card";
-import { HomeEventsFilterButton } from "../components/home-events-filter-button";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { LEAVE_MOTION } from "../lib/left-roll";
@@ -100,7 +100,13 @@ const EventsScreen = () => {
 
       {hasEvents ? (
         <View className="flex-row items-center justify-end px-5 pb-2 pt-1">
-          <HomeEventsFilterButton active={filters.filtersActive} onPress={filters.openFilters} />
+          <FilterButton
+            testID="home-events-filter"
+            active={filters.filtersActive}
+            label={filters.filtersActive ? t("filters.on") : t("filters.label")}
+            accessibilityLabel={t("filters.label")}
+            onPress={filters.openFilters}
+          />
         </View>
       ) : null}
 

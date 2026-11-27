@@ -393,6 +393,14 @@
     "ok": "Ok"
   },
   "gallery": {
+    "sectionTitle": "Gallery",
+    "sectionCount": "({{count}})",
+    "sectionLabel_one": "Gallery, {{count}} photo",
+    "sectionLabel_other": "Gallery, {{count}} photos",
+    "filter": {
+      "label": "Filter",
+      "on": "Filter · On"
+    },
     "more": "More",
     "share": "Share",
     "previous": "Previous photo",
