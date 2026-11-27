@@ -24,7 +24,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 2. Use the **allowed steps** below. Do not use arbitrary values (`p-[13px]`, `text-[15px]`, `h-[47px]`) and do not use off-scale steps (`p-7`, `gap-9`, `text-4xl`).
 3. Prefer `gap-*` on a parent over `margin-*` on each child.
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
-5. Put spacing in shared primitives (`Button`, `Input`, `FormField`, `BottomSheet`, `H1`/`H2`/`H3`) whenever the pattern is repeating. Feature JSX should mostly choose screen gutter, section gap, and composition.
+5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `Input`, `FormField`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
 7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).

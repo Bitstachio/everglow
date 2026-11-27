@@ -209,11 +209,19 @@ ESLint blocks imports of feature `hooks/`, `components/`, and `api/` (legacy `ap
 
 ### `components/`: shared UI
 
-- Reusable primitives used across features (`@/components/ui/`).
-- Prefer named exports for shared components.
-- Compose primitives instead of duplicating button, input, or text patterns.
-- No feature-specific business logic.
+Shared controls live in `@/components/ui/`. Search that folder before adding a button, chip, row, sheet chrome, or icon treatment. If the same control already exists, use it and pass copy, `testID`, and callbacks as props.
+
+A control belongs in `@/components/ui/` when another screen could use the same look for the same job, even if only one screen needs it today. `FilterButton` is one control: home and the event gallery both pass their own label. Do not add `HomeEventsFilterButton` or `GalleryFilterButton` that only bind those strings.
+
+Feature `components/` is for composition that only that feature has: an event card, a gallery section header, a filter sheet whose options are that list's. That composition should still render the shared control, not redraw it.
+
+Same action, same icon. Filter is the funnel everywhere. Do not pick a nearby glyph because one mock drew something else.
+
+- Prefer named exports.
+- No feature-specific copy, queries, or business logic in a shared control. The caller passes strings.
 - Keep bodies presentational; extract non-trivial UI logic into a colocated or shared hook ([Component logic and hooks](#component-logic-and-hooks)).
+
+Do not extract a shared component for a one-off arrangement. A header that places a title beside `FilterButton` stays in the feature. Only the button is shared.
 
 ### `context/`: app-wide React context
 

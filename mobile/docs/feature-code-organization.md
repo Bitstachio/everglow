@@ -82,7 +82,7 @@ Feature-specific UI pieces used by one or more screens in the same feature. A co
 
 - Be mostly presentational: receive data and callbacks via props
 - Not call the API directly
-- Use shared primitives from `@/components/ui` where possible
+- Use a shared control from `@/components/ui` when one already matches the job. Do not wrap it in a feature component that only fills in this feature's strings. See [Shared UI](./code-conventions.md#components-shared-ui).
 - Export as named exports
 
 Do **not** add sophisticated logic to the component body (presentation lifecycle, multi-step local state + effects, platform-specific orchestration). Extract it into a hook:
@@ -93,7 +93,7 @@ Do **not** add sophisticated logic to the component body (presentation lifecycle
 
 Keep the component file flat when it is only JSX plus trivial derived UI. See [Code conventions: Component logic and hooks](./code-conventions.md#component-logic-and-hooks).
 
-Place a component in `components/` when it is specific to this feature. Place it in `@/components/` when it is reused across multiple features.
+Place a component in `components/` when the arrangement is this feature's (a section header, a card, a sheet of this list's options). Place the control itself in `@/components/ui/` when another screen would want the same look for the same job. Reuse that control on the first screen; do not wait for a second copy.
 
 **Example:** `EditProfileModal` receives its data and handlers from the screen hook via props. `EventsListFiltersSheet` keeps date-picker state in a colocated `useEventsListFiltersSheet` hook.
 
@@ -130,7 +130,7 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 
 | Location         | Role                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `components/ui/` | Reusable primitives (`Button`, `Input`, …). Compose these. Private component hooks colocate in a same-named folder when needed. |
+| `components/ui/` | Shared controls (`Button`, `FilterButton`, `Input`, …). Search here before drawing a new one. Private component hooks colocate in a same-named folder when needed. |
 | `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                             |
 | `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                          |
 | `lib/`           | Shared utilities and the API client                                                                                             |
