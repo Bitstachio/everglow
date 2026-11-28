@@ -494,11 +494,7 @@ const EventDetailScreen = () => {
               <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.filter.emptyBody")}</Text>
               <View className="mt-6 flex-row gap-3">
                 <View className="flex-1">
-                  <Button
-                    title={t("gallery.filter.clear")}
-                    variant="secondary"
-                    onPress={screen.onClearFilters}
-                  />
+                  <Button title={t("gallery.filter.clear")} variant="secondary" onPress={screen.onClearFilters} />
                 </View>
                 <View className="flex-1">
                   <Button title={t("viewer.retry")} variant="secondary" onPress={screen.onRefresh} />
@@ -754,8 +750,11 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         currentUserId={screen.currentUserId}
         onClose={screen.onCloseFilters}
         onToggleAddedBy={screen.onToggleFilterAddedBy}
+        onSelectEveryoneAddedBy={screen.onSelectEveryoneAddedBy}
         onSetAddedBy={screen.onSetFilterAddedBy}
         onResetAddedBy={screen.onResetAddedByFilter}
+        onChangeUploadedFrom={screen.onChangeUploadedFrom}
+        onChangeUploadedTo={screen.onChangeUploadedTo}
         onReset={screen.onResetFilters}
         onApply={screen.onApplyFilters}
       />

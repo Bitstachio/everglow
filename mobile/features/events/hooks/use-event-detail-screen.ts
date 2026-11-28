@@ -25,9 +25,11 @@ import { closedOn } from "../lib/envelope";
 import { asksAboutFrames } from "../lib/leave-roll";
 import { handOverLeftRoll } from "../lib/left-roll";
 import {
+  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
   hasActiveGalleryFilters,
-  toggleGalleryFilterValue,
+  selectEveryoneAddedBy,
+  toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
 import { hasOpened, isRollLastDay, rollRole, rollStage, sheetFrames, shouldShowOpened } from "../lib/roll-page";
@@ -161,11 +163,8 @@ export const useEventDetailScreen = () => {
   const [appliedFilters, setAppliedFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
-  const photosQuery = useGalleryQuery(
-    eventId ?? "",
-    hasPhotos && !leavingRoll,
-    filterAddedByIds.length > 0 ? filterAddedByIds : undefined,
-  );
+  const filtersActive = hasActiveGalleryFilters(appliedFilters);
+  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingRoll, appliedFilters);
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingRoll);
 
   const leaveEventMutation = useLeaveEventMutation();
@@ -223,19 +222,18 @@ export const useEventDetailScreen = () => {
   const photos = leftRoll?.photos ?? [...listed.values()].map((item) => item.photo);
   useEffect(() => {
     // A filtered page is not the full gallery: do not mark tray items developed from it.
-    if (eventId && hasPhotos && filterAddedByIds.length === 0 && photosQuery.data)
+    if (eventId && hasPhotos && !filtersActive && photosQuery.data)
       reconcileTrayPhotos(
         eventId,
         photosQuery.data.pages.flatMap((page) => page.items),
       );
-  }, [eventId, hasPhotos, filterAddedByIds, photosQuery.data]);
+  }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
   const participants = leftRoll?.participants ?? participantsQuery.data ?? [];
   const role = event ? rollRole(event, participants, user?.id) : "viewer";
   const frames = sheetFrames(photos, participants, user?.id, lastVisit, t("photo.you"));
   // Developing frames are always the caller's; hide them when filtering them out.
   const developing =
-    hasPhotos &&
-    (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
+    hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
       ? developingFrames(tray.items, photos, frames.length)
       : [];
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
@@ -457,7 +455,7 @@ export const useEventDetailScreen = () => {
     canDelete: stage !== "underReview",
     frames,
     listed,
-    addedByIds: filterAddedByIds.length > 0 ? filterAddedByIds : undefined,
+    filters: appliedFilters,
     showNotice,
   });
 
@@ -466,10 +464,12 @@ export const useEventDetailScreen = () => {
       ? participants
           .filter((participant) => filterAddedByIds.includes(participant.userId))
           .reduce((sum, participant) => sum + participant.photoCount, 0) || frames.length
-      : rollFrameCount(frames.length, event?.photoCount);
+      : filtersActive
+        ? frames.length
+        : rollFrameCount(frames.length, event?.photoCount);
   // No frames for the applied filter (empty page or a failed fetch while filtered).
   const filterEmpty =
-    hasActiveGalleryFilters(appliedFilters) &&
+    filtersActive &&
     hasPhotos &&
     !photosQuery.isLoading &&
     !photosQuery.isFetching &&
@@ -623,7 +623,7 @@ export const useEventDetailScreen = () => {
         ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError }
         : null,
     draftFilters,
-    filterActive: hasActiveGalleryFilters(appliedFilters),
+    filterActive: filtersActive,
     filtersOpen,
     galleryCount,
     filterEmpty,
@@ -633,9 +633,19 @@ export const useEventDetailScreen = () => {
     },
     onCloseFilters: () => setFiltersOpen(false),
     onToggleFilterAddedBy: (userId: string) =>
+      setDraftFilters((current) => {
+        const uploaderIds = participants
+          .filter((participant) => participant.photoCount > 0)
+          .map((participant) => participant.userId);
+        return {
+          ...current,
+          addedByIds: toggleAddedByPerson(current.addedByIds, uploaderIds, userId),
+        };
+      }),
+    onSelectEveryoneAddedBy: () =>
       setDraftFilters((current) => ({
         ...current,
-        addedByIds: toggleGalleryFilterValue(current.addedByIds, userId),
+        addedByIds: selectEveryoneAddedBy(),
       })),
     onSetFilterAddedBy: (userIds: string[]) =>
       setDraftFilters((current) => ({
@@ -645,8 +655,12 @@ export const useEventDetailScreen = () => {
     onResetAddedByFilter: () =>
       setDraftFilters((current) => ({
         ...current,
-        addedByIds: [],
+        addedByIds: selectEveryoneAddedBy(),
       })),
+    onChangeUploadedFrom: (value: string | null) =>
+      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
+    onChangeUploadedTo: (value: string | null) =>
+      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
     onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
     onApplyFilters: () => {
       setAppliedFilters(draftFilters);

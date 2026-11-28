@@ -447,8 +447,9 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
 
     // After the first page, respond to filtered queries with that person's frames.
-    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string } }) => {
-      const items = query?.addedById === "user-2" ? [grace] : query?.addedById === "user-1" ? [ada] : [ada, grace];
+    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string | string[] } }) => {
+      const ids = Array.isArray(query?.addedById) ? query.addedById : query?.addedById ? [query.addedById] : [];
+      const items = ids.includes("user-2") && ids.length === 1 ? [grace] : ids.includes("user-1") && ids.length === 1 ? [ada] : [ada, grace];
       return { data: { data: { items, nextCursor: null } } };
     });
 
@@ -457,13 +458,14 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByTestId("gallery-filters-sheet")).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: /Added by/ }));
     expect(await screen.findByTestId("gallery-filters-added-by-sheet")).toBeOnTheScreen();
-    await user.press(screen.getByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
+    // Everyone starts checked; uncheck yourself to leave Grace alone.
+    await user.press(screen.getByRole("checkbox", { name: /Filter by Ada Lovelace \(you\), 1 photo/ }));
     await user.press(screen.getByRole("button", { name: "Done" }));
     await user.press(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() =>
       expect(mockListPhotos).toHaveBeenCalledWith(
-        expect.objectContaining({ query: expect.objectContaining({ addedById: "user-2" }) }),
+        expect.objectContaining({ query: expect.objectContaining({ addedById: ["user-2"] }) }),
       ),
     );
     expect(await screen.findByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
@@ -493,7 +495,7 @@ describe("open (07.4–07.8)", () => {
 
     expect(await screen.findByTestId("gallery-filter")).toBeOnTheScreen();
 
-    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string } }) => ({
+    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string | string[] } }) => ({
       data: {
         data: {
           items: query?.addedById ? [] : [buildPhoto({ addedById: "user-1" })],
@@ -505,13 +507,14 @@ describe("open (07.4–07.8)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByTestId("gallery-filter"));
     await user.press(await screen.findByRole("button", { name: /Added by/ }));
-    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
+    // Everyone starts checked; uncheck yourself to leave Grace, who has no photos in this mock.
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Ada Lovelace \(you\), 1 photo/ }));
     await user.press(screen.getByRole("button", { name: "Done" }));
     await user.press(screen.getByRole("button", { name: "Apply" }));
 
-    expect(await screen.findByText("No photos from them.")).toBeOnTheScreen();
+    expect(await screen.findByText("No matching photos.")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Clear filter" }));
+    await user.press(screen.getByRole("button", { name: "Clear filters" }));
     expect(await screen.findByLabelText(/by You/)).toBeOnTheScreen();
   });
 

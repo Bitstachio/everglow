@@ -1,4 +1,5 @@
 import { buildPhoto } from "../testing/fixtures";
+import { DEFAULT_GALLERY_FILTERS } from "../lib/gallery-filters";
 import { readAllGalleryPhotos } from "./gallery";
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -22,34 +23,54 @@ test("bulk enumeration deduplicates photos across page changes and notes when ea
 
 test("bulk enumeration passes addedById so Save all follows a single-uploader filter", async () => {
   mockList.mockResolvedValue({ data: { data: { items: [buildPhoto()], nextCursor: null } } });
-  await readAllGalleryPhotos("event-1", new AbortController().signal, ["user-2"]);
+  await readAllGalleryPhotos("event-1", new AbortController().signal, {
+    ...DEFAULT_GALLERY_FILTERS,
+    addedByIds: ["user-2"],
+  });
   expect(mockList).toHaveBeenCalledWith(
     expect.objectContaining({
       path: { eventId: "event-1" },
-      query: expect.objectContaining({ addedById: "user-2" }),
+      query: expect.objectContaining({ addedById: ["user-2"] }),
     }),
   );
 });
 
-test("bulk enumeration with several uploaders filters pages on the client", async () => {
+test("bulk enumeration passes several addedById values to the API", async () => {
   mockList.mockResolvedValue({
     data: {
       data: {
-        items: [
-          buildPhoto({ id: "keep", addedById: "user-2" }),
-          buildPhoto({ id: "drop", addedById: "user-1" }),
-        ],
+        items: [buildPhoto({ id: "keep", addedById: "user-2" })],
         nextCursor: null,
       },
     },
   });
-  const photos = await readAllGalleryPhotos("event-1", new AbortController().signal, ["user-2", "user-3"]);
+  const photos = await readAllGalleryPhotos("event-1", new AbortController().signal, {
+    ...DEFAULT_GALLERY_FILTERS,
+    addedByIds: ["user-2", "user-3"],
+  });
   expect(mockList).toHaveBeenCalledWith(
     expect.objectContaining({
-      query: expect.not.objectContaining({ addedById: expect.anything() }),
+      query: expect.objectContaining({ addedById: ["user-2", "user-3"] }),
     }),
   );
   expect(photos.map((item) => item.photo.id)).toEqual(["keep"]);
+});
+
+test("bulk enumeration passes upload-day bounds", async () => {
+  mockList.mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
+  await readAllGalleryPhotos("event-1", new AbortController().signal, {
+    ...DEFAULT_GALLERY_FILTERS,
+    uploadedFrom: "2026-11-02",
+    uploadedTo: "2026-11-02",
+  });
+  expect(mockList).toHaveBeenCalledWith(
+    expect.objectContaining({
+      query: expect.objectContaining({
+        createdAfter: expect.stringMatching(/^2026-11-02/),
+        createdBefore: expect.stringMatching(/^2026-11-0[23]/),
+      }),
+    }),
+  );
 });
 
 test("a repeated cursor fails instead of running forever or exporting a partial roll", async () => {

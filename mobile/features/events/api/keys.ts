@@ -12,12 +12,26 @@ export const eventsKeys = {
   detail: (eventId: string) => eventsControllerFindOneQueryKey({ path: { eventId } }),
   participants: (eventId: string) => eventsControllerGetParticipantsQueryKey({ path: { eventId } }),
   photos: (eventId: string) => photosControllerListPhotosQueryKey({ path: { eventId } }),
-  /** Contact-sheet pages. `addedByIds` scopes to those uploaders; omit / empty for the full gallery. */
-  gallery: (eventId: string, addedByIds?: string[]) =>
+  /**
+   * Contact-sheet pages. Pass gallery filters to scope the query key; defaults
+   * are the full gallery.
+   */
+  gallery: (
+    eventId: string,
+    filters?: {
+      addedByIds?: string[];
+      uploadedFrom?: string | null;
+      uploadedTo?: string | null;
+    },
+  ) =>
     [
       ...eventsKeys.photos(eventId),
       "gallery",
-      { addedByIds: addedByIds && addedByIds.length > 0 ? [...addedByIds].sort() : null },
+      {
+        addedByIds: filters?.addedByIds && filters.addedByIds.length > 0 ? [...filters.addedByIds].sort() : null,
+        uploadedFrom: filters?.uploadedFrom ?? null,
+        uploadedTo: filters?.uploadedTo ?? null,
+      },
     ] as const,
   /** The envelope behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
