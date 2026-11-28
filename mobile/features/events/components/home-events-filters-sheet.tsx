@@ -1,7 +1,7 @@
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { EdgePrint } from "@/components/ui/edge-print";
+import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { AccessLevel } from "../types";
@@ -52,7 +52,7 @@ export const HomeEventsFiltersSheet = ({
       closeAccessibilityLabel={t("filters.close")}
     >
       <View className="gap-3">
-        <EdgePrint>{t("filters.status")}</EdgePrint>
+        <FilterSheetLabel>{t("filters.status")}</FilterSheetLabel>
         <View className="flex-row gap-2">
           {HOME_EVENTS_STATUS_OPTIONS.map((status) => {
             const label = t(`event.status.${STATUS_LABEL_KEY[status]}`);
@@ -71,7 +71,7 @@ export const HomeEventsFiltersSheet = ({
       </View>
 
       <View className="gap-3">
-        <EdgePrint>{t("filters.role")}</EdgePrint>
+        <FilterSheetLabel>{t("filters.role")}</FilterSheetLabel>
         <View className="flex-row flex-wrap gap-2">
           {HOME_EVENTS_ROLE_OPTIONS.map((role) => {
             const label = t(`filters.roles.${role}`);
@@ -90,7 +90,7 @@ export const HomeEventsFiltersSheet = ({
       </View>
 
       <View className="gap-3">
-        <EdgePrint>{t("filters.sort")}</EdgePrint>
+        <FilterSheetLabel>{t("filters.sort")}</FilterSheetLabel>
         <View className="flex-row gap-2">
           <Chip
             label={t("filters.sortEarliest")}

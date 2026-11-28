@@ -12,7 +12,27 @@ export const eventsKeys = {
   detail: (eventId: string) => eventsControllerFindOneQueryKey({ path: { eventId } }),
   participants: (eventId: string) => eventsControllerGetParticipantsQueryKey({ path: { eventId } }),
   photos: (eventId: string) => photosControllerListPhotosQueryKey({ path: { eventId } }),
-  gallery: (eventId: string) => [...eventsKeys.photos(eventId), "gallery"] as const,
+  /**
+   * Contact-sheet pages. Pass gallery filters to scope the query key; defaults
+   * are the full gallery.
+   */
+  gallery: (
+    eventId: string,
+    filters?: {
+      addedByIds?: string[];
+      uploadedFrom?: string | null;
+      uploadedTo?: string | null;
+    },
+  ) =>
+    [
+      ...eventsKeys.photos(eventId),
+      "gallery",
+      {
+        addedByIds: filters?.addedByIds && filters.addedByIds.length > 0 ? [...filters.addedByIds].sort() : null,
+        uploadedFrom: filters?.uploadedFrom ?? null,
+        uploadedTo: filters?.uploadedTo ?? null,
+      },
+    ] as const,
   /** The envelope behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
   /** A roll's first frames on Home. Nested under `photos`, so invalidating those refreshes it. */

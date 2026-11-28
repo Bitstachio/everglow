@@ -12,6 +12,7 @@ import {
   requestLibraryAddAccess,
   saveEventPhoto,
 } from "../api/save-event-photos";
+import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { SheetFrame } from "../lib/roll-page";
 import type { PhotoResponseDto } from "../types";
 
@@ -25,6 +26,8 @@ type Props = {
   frames: SheetFrame[];
   /** The contact sheet's frames by id, with when their links were signed. */
   listed: Map<string, SignedPhoto>;
+  /** Applied gallery filters — Save all / Select all follow the same scope. */
+  filters?: GalleryFilters;
   showNotice: (message: string) => void;
 };
 
@@ -42,6 +45,7 @@ export const useRollGallery = ({
   canDelete,
   frames,
   listed,
+  filters,
   showNotice,
 }: Props) => {
   const { t } = useTranslation("event");
@@ -66,7 +70,8 @@ export const useRollGallery = ({
   const pendingSave = useRef<string[] | null>(null);
   const job = useRef<AbortController | null>(null);
   const scopeRef = useRef<AbortController | null>(null);
-  const scope = `${eventId}:${userId ?? ""}:${enabled}`;
+  const filterScope = filters ? (galleryFilterKey(filters) ?? "") : "";
+  const scope = `${eventId}:${userId ?? ""}:${enabled}:${filterScope}`;
   const [stateScope, setStateScope] = useState(scope);
   if (stateScope !== scope) {
     setStateScope(scope);
@@ -247,7 +252,7 @@ export const useRollGallery = ({
     const task = start("prepare");
     if (!task) return;
     try {
-      const photos = await readAllGalleryPhotos(eventId, task.signal);
+      const photos = await readAllGalleryPhotos(eventId, task.signal, filters);
       if (!task.active()) return;
       photos.forEach((item) => bulk.current.set(item.photo.id, item));
       const all = photos.map((item) => item.photo);

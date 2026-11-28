@@ -2,26 +2,51 @@ import { Pressable, Text, View, type PressableProps } from "react-native";
 
 type OptionRowProps = Omit<PressableProps, "children"> & {
   title: string;
+  /** Muted trailing copy on the title line, e.g. a count in parentheses. */
+  meta?: string;
   /** What choosing this does. */
   description?: string;
   selected: boolean;
+  /**
+   * Multi-select: square mark and checkbox a11y. Default: one-of-many radio.
+   */
+  multiple?: boolean;
 };
 
 /**
- * One choice in a set: a role, or what happens to someone's photos. A round
- * mark, the choice, and what it means. Group rows in a `radiogroup` view.
+ * One choice in a set: a role, or what happens to someone's photos. A mark,
+ * the choice, and what it means. Group radio rows in a `radiogroup` view;
+ * pass `multiple` for a checklist.
  */
-export const OptionRow = ({ title, description, selected, className = "", ...props }: OptionRowProps) => (
+export const OptionRow = ({
+  title,
+  meta,
+  description,
+  selected,
+  multiple = false,
+  className = "",
+  ...props
+}: OptionRowProps) => (
   <Pressable
-    accessibilityRole="radio"
+    accessibilityRole={multiple ? "checkbox" : "radio"}
     accessibilityState={{ checked: selected }}
-    accessibilityLabel={description ? `${title}. ${description}` : title}
+    accessibilityLabel={description ? `${title}. ${description}` : meta ? `${title} ${meta}` : title}
     className={`min-h-12 flex-row items-start gap-3 border-t border-sprocket py-3.5 ${className}`.trim()}
     {...props}
   >
-    <View className={`mt-0.5 size-4.5 rounded-full border-text ${selected ? "border-5" : "border-2"}`} />
+    <View
+      className={[
+        "mt-0.5 size-4.5 border-text",
+        multiple ? "rounded-sm" : "rounded-full",
+        selected ? (multiple ? "border-2 bg-text" : "border-5") : "border-2",
+      ].join(" ")}
+    />
     <View className="flex-1 gap-0.5">
-      <Text className="font-sans-semibold text-name text-text">{title}</Text>
+      {/* Radios are a short set of decisions (semibold name); checklists sit under a sheet title and stay body. */}
+      <Text className={multiple ? "font-sans text-body text-text" : "font-sans-semibold text-name text-text"}>
+        {title}
+        {meta ? <Text className="font-sans text-body text-text-2">{` ${meta}`}</Text> : null}
+      </Text>
       {description ? <Text className="font-sans text-body text-text-2">{description}</Text> : null}
     </View>
   </Pressable>

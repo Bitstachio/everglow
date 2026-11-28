@@ -61,3 +61,26 @@ test("defaults dismiss and close labels from i18n", async () => {
   expect(screen.getByRole("button", { name: "Dismiss" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
 });
+
+test("onBack puts a caret left of the title and keeps close", async () => {
+  const onBack = jest.fn();
+  const onClose = jest.fn();
+  await renderSheet(
+    <BottomSheet
+      visible
+      onClose={onClose}
+      onBack={onBack}
+      title="Added by"
+      backAccessibilityLabel="Back to filters"
+      closeAccessibilityLabel="Close sheet"
+    >
+      <ThemedText>Sheet body</ThemedText>
+    </BottomSheet>,
+  );
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("button", { name: "Back to filters" }));
+  expect(onBack).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  await user.press(screen.getByRole("button", { name: "Close sheet" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

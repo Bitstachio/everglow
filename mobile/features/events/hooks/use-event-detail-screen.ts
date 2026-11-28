@@ -24,8 +24,16 @@ import {
 import { closedOn } from "../lib/envelope";
 import { asksAboutFrames } from "../lib/leave-roll";
 import { handOverLeftRoll } from "../lib/left-roll";
+import {
+  clampGalleryUploadedRange,
+  DEFAULT_GALLERY_FILTERS,
+  hasActiveGalleryFilters,
+  selectEveryoneAddedBy,
+  toggleAddedByPerson,
+  type GalleryFilters,
+} from "../lib/gallery-filters";
 import { hasOpened, isRollLastDay, rollRole, rollStage, sheetFrames, shouldShowOpened } from "../lib/roll-page";
-import { hasClosed, toRollPhotos } from "../lib/rolls";
+import { hasClosed, rollFrameCount, toRollPhotos } from "../lib/rolls";
 import { readLastVisit, writeLastVisit } from "../lib/roll-visits";
 import {
   addToTray,
@@ -150,7 +158,13 @@ export const useEventDetailScreen = () => {
   const event = leftRoll?.event ?? eventQuery.data ?? null;
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
-  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingRoll);
+  // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
+  const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
+  const filterAddedByIds = appliedFilters.addedByIds;
+  const filtersActive = hasActiveGalleryFilters(appliedFilters);
+  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingRoll, appliedFilters);
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingRoll);
 
   const leaveEventMutation = useLeaveEventMutation();
@@ -207,17 +221,24 @@ export const useEventDetailScreen = () => {
   );
   const photos = leftRoll?.photos ?? [...listed.values()].map((item) => item.photo);
   useEffect(() => {
-    if (eventId && hasPhotos && photosQuery.data)
+    // A filtered page is not the full gallery: do not mark tray items developed from it.
+    if (eventId && hasPhotos && !filtersActive && photosQuery.data)
       reconcileTrayPhotos(
         eventId,
         photosQuery.data.pages.flatMap((page) => page.items),
       );
-  }, [eventId, hasPhotos, photosQuery.data]);
+  }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
   const participants = leftRoll?.participants ?? participantsQuery.data ?? [];
   const role = event ? rollRole(event, participants, user?.id) : "viewer";
   const frames = sheetFrames(photos, participants, user?.id, lastVisit, t("photo.you"));
-  const developing = hasPhotos ? developingFrames(tray.items, photos, frames.length) : [];
-  const stage = event ? rollStage(event, photos.length + developing.length) : "open";
+  // Developing frames are always the caller's; hide them when filtering them out.
+  const developing =
+    hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
+      ? developingFrames(tray.items, photos, frames.length)
+      : [];
+  // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
+  const stageFrameCount = rollFrameCount(photos.length, event?.photoCount) + developing.length;
+  const stage = event ? rollStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
@@ -434,8 +455,26 @@ export const useEventDetailScreen = () => {
     canDelete: stage !== "underReview",
     frames,
     listed,
+    filters: appliedFilters,
     showNotice,
   });
+
+  const galleryCount =
+    filterAddedByIds.length > 0
+      ? participants
+          .filter((participant) => filterAddedByIds.includes(participant.userId))
+          .reduce((sum, participant) => sum + participant.photoCount, 0) || frames.length
+      : filtersActive
+        ? frames.length
+        : rollFrameCount(frames.length, event?.photoCount);
+  // No frames for the applied filter (empty page or a failed fetch while filtered).
+  const filterEmpty =
+    filtersActive &&
+    hasPhotos &&
+    !photosQuery.isLoading &&
+    !photosQuery.isFetching &&
+    frames.length === 0 &&
+    developing.length === 0;
 
   // 10.4: a sent report says so on the roll for a few seconds, then the
   // param goes so coming back doesn't repeat it, as the arrival note does.
@@ -583,6 +622,45 @@ export const useEventDetailScreen = () => {
       blockTarget?.over === "roll"
         ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError }
         : null,
+    draftFilters,
+    filterActive: filtersActive,
+    filtersOpen,
+    galleryCount,
+    filterEmpty,
+    onOpenFilters: () => {
+      setDraftFilters(appliedFilters);
+      setFiltersOpen(true);
+    },
+    onCloseFilters: () => setFiltersOpen(false),
+    onToggleFilterAddedBy: (userId: string) =>
+      setDraftFilters((current) => ({
+        ...current,
+        addedByIds: toggleAddedByPerson(current.addedByIds, userId),
+      })),
+    onSetFilterAddedBy: (userIds: string[]) =>
+      setDraftFilters((current) => ({
+        ...current,
+        addedByIds: userIds,
+      })),
+    onResetAddedByFilter: () =>
+      setDraftFilters((current) => ({
+        ...current,
+        addedByIds: selectEveryoneAddedBy(),
+      })),
+    onChangeUploadedFrom: (value: string | null) =>
+      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
+    onChangeUploadedTo: (value: string | null) =>
+      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
+    onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
+    onApplyFilters: () => {
+      setAppliedFilters(draftFilters);
+      setFiltersOpen(false);
+    },
+    onClearFilters: () => {
+      setDraftFilters(DEFAULT_GALLERY_FILTERS);
+      setAppliedFilters(DEFAULT_GALLERY_FILTERS);
+      setFiltersOpen(false);
+    },
     onRefresh,
     onBack,
     onDismissOpened: () => setOpenedDismissed(true),

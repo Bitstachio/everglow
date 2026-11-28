@@ -2,6 +2,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { photosControllerListPhotos } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { eventsKeys } from "./keys";
+import {
+  DEFAULT_GALLERY_FILTERS,
+  galleryUploadedAfterIso,
+  galleryUploadedBeforeIso,
+  type GalleryFilters,
+} from "../lib/gallery-filters";
 import type { PhotoResponseDto } from "../types";
 
 /** How many frames the contact sheet asks for at a time. */
@@ -13,34 +19,65 @@ export type GalleryPage = { items: PhotoResponseDto[]; nextCursor: string | null
 /** A frame and when its links were signed, so a download knows whether to renew them first. */
 export type SignedPhoto = { photo: PhotoResponseDto; signedAt: number };
 
-const readPage = async (eventId: string, cursor?: string, signal?: AbortSignal): Promise<GalleryPage> => {
+type GalleryQuery = {
+  eventId: string;
+  filters: GalleryFilters;
+};
+
+const listQuery = (filters: GalleryFilters) => {
+  const createdAfter = galleryUploadedAfterIso(filters.uploadedFrom);
+  const createdBefore = galleryUploadedBeforeIso(filters.uploadedTo);
+  return {
+    ...(filters.addedByIds.length > 0 ? { addedById: filters.addedByIds } : {}),
+    ...(createdAfter ? { createdAfter } : {}),
+    ...(createdBefore ? { createdBefore } : {}),
+  };
+};
+
+const readPage = async (
+  { eventId, filters }: GalleryQuery,
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<GalleryPage> => {
   const signedAt = Date.now();
   const { data } = await photosControllerListPhotos({
     path: { eventId },
-    query: { limit: GALLERY_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
+    query: {
+      limit: GALLERY_PAGE_SIZE,
+      ...(cursor ? { cursor } : {}),
+      ...listQuery(filters),
+    },
     signal,
     throwOnError: true,
   });
   const page = unwrapEnvelope(data);
-  return { items: page.items, nextCursor: page.nextCursor ?? null, signedAt };
+  return {
+    items: page.items,
+    nextCursor: page.nextCursor ?? null,
+    signedAt,
+  };
 };
 
-export const useGalleryQuery = (eventId: string, enabled: boolean) =>
+export const useGalleryQuery = (eventId: string, enabled: boolean, filters: GalleryFilters = DEFAULT_GALLERY_FILTERS) =>
   useInfiniteQuery({
-    queryKey: eventsKeys.gallery(eventId),
+    queryKey: eventsKeys.gallery(eventId, filters),
     enabled,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => readPage(eventId, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => readPage({ eventId, filters }, pageParam, signal),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
 /** A deliberate bulk action reads the complete, currently visible collection. */
-export const readAllGalleryPhotos = async (eventId: string, signal: AbortSignal): Promise<SignedPhoto[]> => {
+export const readAllGalleryPhotos = async (
+  eventId: string,
+  signal: AbortSignal,
+  filters: GalleryFilters = DEFAULT_GALLERY_FILTERS,
+): Promise<SignedPhoto[]> => {
   const photos = new Map<string, SignedPhoto>();
   const cursors = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await readPage(eventId, cursor, signal);
+    const page = await readPage({ eventId, filters }, cursor, signal);
     for (const photo of page.items) photos.set(photo.id, { photo, signedAt: page.signedAt });
     cursor = page.nextCursor ?? undefined;
     if (cursor && cursors.has(cursor)) throw new Error("Repeated photo cursor");

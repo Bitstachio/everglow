@@ -36,8 +36,8 @@ ESLint enforces these globally. Still verify in review:
 - [ ] New work follows the profile feature layout: `screens/`, `hooks/`, `components/`, `api/`, and `types.ts`
 - [ ] Feature folder name is kebab-case or a single lowercase word (`profile`, `event-invites`)
 - [ ] Screen files live in `screens/` and use kebab-case ending in `-screen.tsx` (`profile-screen.tsx`)
-- [ ] Feature-specific UI lives in `components/`, not in `@/components/`
-- [ ] Shared UI that multiple features need lives in `@/components/ui/`, not inside a feature
+- [ ] A control that another screen would use the same way lives in `@/components/ui/`, including on its first use. Feature `components/` is for this feature's arrangement, not a wrapper that only binds strings ([Shared UI](./code-conventions.md#components-shared-ui))
+- [ ] The same action uses the existing control and its icon. No second Filter, Back, or Share treatment
 - [ ] Pure helpers shared across the feature belong in `utils.ts`, not duplicated in hooks or screens
 - [ ] Legacy `component/` folders are not introduced in new features (use `components/`)
 
@@ -91,7 +91,7 @@ ESLint blocks feature `api/`, feature `hooks/`, React Query, and SDK imports fro
 - [ ] No sophisticated logic left in the component body — extract to a hook; colocate if component-private, or place in `hooks/` / feature `hooks/` when shared appropriately
 - [ ] No `useEffect` that fetches or mutates data
 - [ ] No ad hoc service modules for server calls (wrap generated SDK usage in feature `api/` first)
-- [ ] Composes `@/components/ui` primitives instead of reimplementing buttons, inputs, etc.
+- [ ] Composes `@/components/ui` controls instead of reimplementing a button, filter, input, or row that already exists
 - [ ] Feature-local types used only in one file stay in that file; shared types move to `types.ts` or a shared types module
 
 ## API layer (`features/**/api/`)
