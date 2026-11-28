@@ -823,35 +823,7 @@ describe("PhotosService", () => {
       );
     });
 
-    it("narrows READY photos to uploaders with a current role on the event", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
-      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
-      prisma.photo.findMany.mockResolvedValue([]);
-
-      await service.listPhotos(eventId, callerId, { addedByRole: ["ORGANIZER", "PARTICIPANT"] });
-
-      expect(prisma.photo.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            AND: [
-              {
-                eventId,
-                status: "READY",
-                addedBy: {
-                  eventAccesses: {
-                    some: { eventId, accessLevel: { in: ["ORGANIZER", "PARTICIPANT"] } },
-                  },
-                },
-              },
-              expect.anything(),
-              visibilityWhere,
-            ],
-          },
-        }),
-      );
-    });
-
-    it("combines uploader, upload-time and role filters", async () => {
+    it("combines uploader and upload-time filters", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
       prisma.photo.findMany.mockResolvedValue([]);
@@ -861,7 +833,6 @@ describe("PhotosService", () => {
       await service.listPhotos(eventId, callerId, {
         addedById: [uploaderId],
         createdAfter,
-        addedByRole: ["PARTICIPANT"],
       });
 
       expect(prisma.photo.findMany).toHaveBeenCalledWith(
@@ -873,11 +844,6 @@ describe("PhotosService", () => {
                 status: "READY",
                 addedById: uploaderId,
                 createdAt: { gte: new Date(createdAfter) },
-                addedBy: {
-                  eventAccesses: {
-                    some: { eventId, accessLevel: { in: ["PARTICIPANT"] } },
-                  },
-                },
               },
               expect.anything(),
               visibilityWhere,

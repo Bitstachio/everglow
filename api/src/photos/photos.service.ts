@@ -378,13 +378,12 @@ export class PhotosService {
   }
 
   /**
-   * READY photos in the event, optionally narrowed by uploader, upload-time
-   * range, and the uploader's current role. Visibility / CASL still apply on
-   * top, so a blocked uploader yields an empty page rather than an error.
+   * READY photos in the event, optionally narrowed by uploader and upload-time
+   * range. Visibility / CASL still apply on top, so a blocked uploader yields
+   * an empty page rather than an error.
    */
   private listPhotosScope(eventId: string, query: ListPhotosQueryDto): Prisma.PhotoWhereInput {
     const addedByIds = query.addedById;
-    const roles = query.addedByRole;
     const createdAt: Prisma.DateTimeFilter | undefined =
       query.createdAfter || query.createdBefore
         ? {
@@ -403,16 +402,6 @@ export class PhotosService {
           ? { addedById: { in: addedByIds } }
           : {}),
       ...(createdAt ? { createdAt } : {}),
-      // Current EventAccess only: deleted accounts and former members drop out.
-      ...(roles?.length
-        ? {
-            addedBy: {
-              eventAccesses: {
-                some: { eventId, accessLevel: { in: roles } },
-              },
-            },
-          }
-        : {}),
     };
   }
 

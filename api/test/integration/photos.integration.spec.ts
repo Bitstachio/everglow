@@ -739,52 +739,7 @@ describe("PhotosController (integration)", () => {
         expect(prisma.photo.findMany).not.toHaveBeenCalled();
       });
 
-      it("narrows by the uploader's current role on the event", async () => {
-        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
-        prisma.photo.findMany.mockResolvedValue([]);
-
-        await request(httpServer)
-          .get(photosListPath())
-          .query({ addedByRole: ["ORGANIZER", "PARTICIPANT"] })
-          .set(authHeader())
-          .expect(200);
-
-        expect(prisma.photo.findMany).toHaveBeenCalledWith(
-          expect.objectContaining({
-            where: {
-              AND: [
-                {
-                  eventId: TEST_EVENT_ID,
-                  status: "READY",
-                  addedBy: {
-                    eventAccesses: {
-                      some: {
-                        eventId: TEST_EVENT_ID,
-                        accessLevel: { in: ["ORGANIZER", "PARTICIPANT"] },
-                      },
-                    },
-                  },
-                },
-                expect.anything(),
-                expect.anything(),
-              ],
-            },
-          }),
-        );
-      });
-
-      it("returns 400 when addedByRole is not an AccessLevel", async () => {
-        const response = await request(httpServer)
-          .get(photosListPath())
-          .query({ addedByRole: "HOST" })
-          .set(authHeader())
-          .expect(400);
-
-        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
-        expect(prisma.photo.findMany).not.toHaveBeenCalled();
-      });
-
-      it("combines uploader, upload-time and role filters", async () => {
+      it("combines uploader and upload-time filters", async () => {
         prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
         prisma.photo.findMany.mockResolvedValue([]);
         const createdAfter = "2026-11-01T00:00:00.000Z";
@@ -794,7 +749,6 @@ describe("PhotosController (integration)", () => {
           .query({
             addedById: TEST_TARGET_USER_ID,
             createdAfter,
-            addedByRole: "PARTICIPANT",
           })
           .set(authHeader())
           .expect(200);
@@ -808,11 +762,6 @@ describe("PhotosController (integration)", () => {
                   status: "READY",
                   addedById: TEST_TARGET_USER_ID,
                   createdAt: { gte: new Date(createdAfter) },
-                  addedBy: {
-                    eventAccesses: {
-                      some: { eventId: TEST_EVENT_ID, accessLevel: { in: ["PARTICIPANT"] } },
-                    },
-                  },
                 },
                 expect.anything(),
                 expect.anything(),

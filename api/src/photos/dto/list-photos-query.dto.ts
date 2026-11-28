@@ -1,7 +1,6 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { ArrayMaxSize, ArrayUnique, IsArray, IsDateString, IsEnum, IsOptional, IsUUID } from "class-validator";
-import { AccessLevel } from "generated/prisma/client";
+import { ArrayMaxSize, ArrayUnique, IsArray, IsDateString, IsOptional, IsUUID } from "class-validator";
 import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
 
 /** Query string may send one value or many; class-transformer keeps a single string otherwise. */
@@ -13,7 +12,7 @@ const toOptionalStringArray = ({ value }: { value: unknown }): string[] | undefi
   return list.length > 0 ? list : undefined;
 };
 
-/** How many uploaders / roles one list request may ask for. */
+/** How many uploaders one list request may ask for. */
 const MAX_FILTER_VALUES = 100;
 
 export class ListPhotosQueryDto extends CursorPageQueryDto {
@@ -56,20 +55,4 @@ export class ListPhotosQueryDto extends CursorPageQueryDto {
   @IsOptional()
   @IsDateString()
   createdBefore?: string;
-
-  @ApiPropertyOptional({
-    enum: AccessLevel,
-    enumName: "AccessLevel",
-    isArray: true,
-    description:
-      "Only photos whose uploader currently has one of these roles on the event (OR). Photos with no " +
-      "uploader (deleted account) or no remaining membership are excluded. Omit for any role.",
-  })
-  @IsOptional()
-  @Transform(toOptionalStringArray)
-  @IsArray()
-  @ArrayUnique()
-  @ArrayMaxSize(MAX_FILTER_VALUES)
-  @IsEnum(AccessLevel, { each: true })
-  addedByRole?: AccessLevel[];
 }
