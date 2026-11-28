@@ -128,13 +128,13 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 
 ## Shared folders outside `features/`
 
-| Location         | Role                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Location         | Role                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `components/ui/` | Shared controls (`Button`, `FilterButton`, `Input`, …). Search here before drawing a new one. Private component hooks colocate in a same-named folder when needed. |
-| `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                             |
-| `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                          |
-| `lib/`           | Shared utilities and the API client                                                                                             |
-| `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                  |
+| `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                                                                |
+| `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                             |
+| `lib/`           | Shared utilities and the API client                                                                                                                                |
+| `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                     |
 
 Feature hooks may depend on app-wide context. Avoid the reverse: context should not import from `features/`.
 

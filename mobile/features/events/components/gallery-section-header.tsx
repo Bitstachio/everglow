@@ -23,10 +23,7 @@ export const GallerySectionHeader = ({
   const { t } = useTranslation("event");
 
   return (
-    <View
-      testID="gallery-section-header"
-      className="flex-row items-center justify-between gap-3 px-5 pb-2 pt-4"
-    >
+    <View testID="gallery-section-header" className="flex-row items-center justify-between gap-3 px-5 pb-2 pt-4">
       <View
         accessible
         accessibilityRole="header"

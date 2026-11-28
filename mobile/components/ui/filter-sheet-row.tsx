@@ -21,10 +21,7 @@ export const FilterSheetRow = ({ label, value, onPress, disabled = false }: Filt
     accessibilityState={{ disabled }}
     disabled={disabled}
     onPress={onPress}
-    className={[
-      "flex-row items-center justify-between gap-4 py-1 active:opacity-60",
-      disabled ? "opacity-50" : "",
-    ]
+    className={["flex-row items-center justify-between gap-4 py-1 active:opacity-60", disabled ? "opacity-50" : ""]
       .filter(Boolean)
       .join(" ")}
   >

@@ -210,9 +210,7 @@ export const GalleryFiltersSheet = ({
             >
               <AppIcon icon={Calendar} size="xs" className="text-muted" />
               <ThemedText className="text-base" tone={draft.uploadedFrom ? "foreground" : "subtle"}>
-                {draft.uploadedFrom
-                  ? displayFilterDay(draft.uploadedFrom)
-                  : t("gallery.filter.selectDay")}
+                {draft.uploadedFrom ? displayFilterDay(draft.uploadedFrom) : t("gallery.filter.selectDay")}
               </ThemedText>
             </Pressable>
           </View>

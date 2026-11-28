@@ -58,11 +58,7 @@ const readPage = async (
   };
 };
 
-export const useGalleryQuery = (
-  eventId: string,
-  enabled: boolean,
-  filters: GalleryFilters = DEFAULT_GALLERY_FILTERS,
-) =>
+export const useGalleryQuery = (eventId: string, enabled: boolean, filters: GalleryFilters = DEFAULT_GALLERY_FILTERS) =>
   useInfiniteQuery({
     queryKey: eventsKeys.gallery(eventId, filters),
     enabled,

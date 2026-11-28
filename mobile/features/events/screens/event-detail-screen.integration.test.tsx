@@ -449,7 +449,12 @@ describe("open (07.4–07.8)", () => {
     // After the first page, respond to filtered queries with that person's frames.
     mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string | string[] } }) => {
       const ids = Array.isArray(query?.addedById) ? query.addedById : query?.addedById ? [query.addedById] : [];
-      const items = ids.includes("user-2") && ids.length === 1 ? [grace] : ids.includes("user-1") && ids.length === 1 ? [ada] : [ada, grace];
+      const items =
+        ids.includes("user-2") && ids.length === 1
+          ? [grace]
+          : ids.includes("user-1") && ids.length === 1
+            ? [ada]
+            : [ada, grace];
       return { data: { data: { items, nextCursor: null } } };
     });
 
