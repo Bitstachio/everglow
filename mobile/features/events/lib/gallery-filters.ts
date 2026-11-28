@@ -2,7 +2,7 @@ import { parseFilterDay } from "../utils";
 
 /** Draft / applied filters for the event gallery Filter sheet. */
 export type GalleryFilters = {
-  /** Uploaders to include. Empty means everyone. */
+  /** Uploaders to include. Empty means everyone (no people filter). */
   addedByIds: string[];
   /** Inclusive upload-day bounds as YYYY-MM-DD in the device calendar. Null = open. */
   uploadedFrom: string | null;
@@ -25,34 +25,15 @@ export const galleryFilterKey = (filters: GalleryFilters) => {
   return [[...filters.addedByIds].sort().join(","), filters.uploadedFrom ?? "", filters.uploadedTo ?? ""].join("|");
 };
 
-/**
- * Who the checklist shows as checked. Empty draft = every current uploader
- * (Everyone), not "nobody".
- */
-export const selectedAddedByIds = (draftIds: string[], uploaderIds: string[]) =>
-  draftIds.length === 0 ? uploaderIds : draftIds;
+/** Empty draft = no people filter (Everyone). Checkboxes follow the list literally. */
+export const isEveryoneAddedBySelected = (draftIds: string[]) => draftIds.length === 0;
 
-export const isEveryoneAddedBySelected = (draftIds: string[], uploaderIds: string[]) =>
-  draftIds.length === 0 ||
-  (uploaderIds.length > 0 && uploaderIds.every((id) => draftIds.includes(id)));
-
-/** Everyone clears the draft so the people filter stays inactive. */
+/** Clears the people filter so it stays inactive. */
 export const selectEveryoneAddedBy = (): string[] => [];
 
-/**
- * Toggle one person against the Everyone semantics: starting from an empty
- * draft means "all checked", so the first uncheck leaves everyone else.
- * Checking the last missing person (or unchecking the last one) returns to [].
- */
-export const toggleAddedByPerson = (draftIds: string[], uploaderIds: string[], userId: string): string[] => {
-  const selected = new Set(selectedAddedByIds(draftIds, uploaderIds));
-  if (selected.has(userId)) selected.delete(userId);
-  else selected.add(userId);
-  if (selected.size === 0 || (uploaderIds.length > 0 && uploaderIds.every((id) => selected.has(id)))) {
-    return [];
-  }
-  return uploaderIds.filter((id) => selected.has(id));
-};
+/** Toggle one person in the Added by checklist. Empty stays empty (no auto-select-all). */
+export const toggleAddedByPerson = (draftIds: string[], userId: string): string[] =>
+  draftIds.includes(userId) ? draftIds.filter((id) => id !== userId) : [...draftIds, userId];
 
 /** Start of `YYYY-MM-DD` in the device timezone, as an ISO instant for createdAfter. */
 export const galleryUploadedAfterIso = (day: string | null): string | undefined => {

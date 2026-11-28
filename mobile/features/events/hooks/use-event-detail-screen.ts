@@ -633,19 +633,9 @@ export const useEventDetailScreen = () => {
     },
     onCloseFilters: () => setFiltersOpen(false),
     onToggleFilterAddedBy: (userId: string) =>
-      setDraftFilters((current) => {
-        const uploaderIds = participants
-          .filter((participant) => participant.photoCount > 0)
-          .map((participant) => participant.userId);
-        return {
-          ...current,
-          addedByIds: toggleAddedByPerson(current.addedByIds, uploaderIds, userId),
-        };
-      }),
-    onSelectEveryoneAddedBy: () =>
       setDraftFilters((current) => ({
         ...current,
-        addedByIds: selectEveryoneAddedBy(),
+        addedByIds: toggleAddedByPerson(current.addedByIds, userId),
       })),
     onSetFilterAddedBy: (userIds: string[]) =>
       setDraftFilters((current) => ({

@@ -458,8 +458,7 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByTestId("gallery-filters-sheet")).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: /Added by/ }));
     expect(await screen.findByTestId("gallery-filters-added-by-sheet")).toBeOnTheScreen();
-    // Everyone starts checked; uncheck yourself to leave Grace alone.
-    await user.press(screen.getByRole("checkbox", { name: /Filter by Ada Lovelace \(you\), 1 photo/ }));
+    await user.press(screen.getByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
     await user.press(screen.getByRole("button", { name: "Done" }));
     await user.press(screen.getByRole("button", { name: "Apply" }));
 
@@ -507,8 +506,7 @@ describe("open (07.4–07.8)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByTestId("gallery-filter"));
     await user.press(await screen.findByRole("button", { name: /Added by/ }));
-    // Everyone starts checked; uncheck yourself to leave Grace, who has no photos in this mock.
-    await user.press(await screen.findByRole("checkbox", { name: /Filter by Ada Lovelace \(you\), 1 photo/ }));
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
     await user.press(screen.getByRole("button", { name: "Done" }));
     await user.press(screen.getByRole("button", { name: "Apply" }));
 

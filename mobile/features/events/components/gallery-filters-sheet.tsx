@@ -10,11 +10,7 @@ import { Calendar } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, ScrollView, View } from "react-native";
-import {
-  isEveryoneAddedBySelected,
-  selectedAddedByIds,
-  type GalleryFilters,
-} from "../lib/gallery-filters";
+import { isEveryoneAddedBySelected, type GalleryFilters } from "../lib/gallery-filters";
 import type { EventParticipantResponseDto } from "../types";
 import { displayFilterDay, formatFilterDay, parseFilterDay } from "../utils";
 
@@ -25,7 +21,6 @@ type GalleryFiltersSheetProps = {
   currentUserId?: string;
   onClose: () => void;
   onToggleAddedBy: (userId: string) => void;
-  onSelectEveryoneAddedBy: () => void;
   /** Replace the Added by draft (discard back to a snapshot, or clear). */
   onSetAddedBy: (userIds: string[]) => void;
   /** Clears only the Added by draft (this pane’s Reset). */
@@ -50,9 +45,9 @@ const uploaderLabel = (
 };
 
 /**
- * Gallery Filter sheet: Added by (nested checklist with Everyone) and Uploaded
- * day range. Root Reset / Apply match home; Added by Done keeps pane edits,
- * Back restores the snapshot from when the pane opened.
+ * Gallery Filter sheet: Added by (nested checklist) and Uploaded day range.
+ * Root Reset / Apply match home; Added by Done keeps pane edits, Back restores
+ * the snapshot from when the pane opened.
  */
 export const GalleryFiltersSheet = ({
   visible,
@@ -61,7 +56,6 @@ export const GalleryFiltersSheet = ({
   currentUserId,
   onClose,
   onToggleAddedBy,
-  onSelectEveryoneAddedBy,
   onSetAddedBy,
   onResetAddedBy,
   onChangeUploadedFrom,
@@ -89,15 +83,11 @@ export const GalleryFiltersSheet = ({
       if (b.userId === currentUserId) return 1;
       return (a.name || "").localeCompare(b.name || "");
     });
-  const uploaderIds = uploaders.map((participant) => participant.userId);
-  const checkedIds = selectedAddedByIds(draft.addedByIds, uploaderIds);
-  const everyoneSelected = isEveryoneAddedBySelected(draft.addedByIds, uploaderIds);
-
   const labelFor = (participant: EventParticipantResponseDto) =>
     uploaderLabel(participant, currentUserId, (name) => t("people.you", { name }), t("people.unknown"));
 
   const addedBySummary = (() => {
-    if (everyoneSelected) return t("gallery.filter.addedByEveryone");
+    if (isEveryoneAddedBySelected(draft.addedByIds)) return t("gallery.filter.addedByEveryone");
     if (draft.addedByIds.length === 1) {
       const person = uploaders.find((participant) => participant.userId === draft.addedByIds[0]);
       return person ? labelFor(person) : t("gallery.filter.addedByCount", { count: 1 });
@@ -146,15 +136,7 @@ export const GalleryFiltersSheet = ({
         closeAccessibilityLabel={t("gallery.filter.close")}
       >
         <ScrollView testID="gallery-filters-uploaders" style={{ maxHeight: 420 }} bounces={uploaders.length > 8}>
-          <OptionRow
-            multiple
-            title={t("gallery.filter.addedByEveryone")}
-            selected={everyoneSelected}
-            accessibilityLabel={t("gallery.filter.addedByEveryoneA11y")}
-            className="border-t-0"
-            onPress={onSelectEveryoneAddedBy}
-          />
-          {uploaders.map((participant) => {
+          {uploaders.map((participant, index) => {
             const label = labelFor(participant);
             return (
               <OptionRow
@@ -162,11 +144,12 @@ export const GalleryFiltersSheet = ({
                 multiple
                 title={label}
                 meta={t("gallery.filter.personCount", { count: participant.photoCount })}
-                selected={checkedIds.includes(participant.userId)}
+                selected={draft.addedByIds.includes(participant.userId)}
                 accessibilityLabel={t("gallery.filter.personA11y", {
                   name: label,
                   count: participant.photoCount,
                 })}
+                className={index === 0 ? "border-t-0" : undefined}
                 onPress={() => onToggleAddedBy(participant.userId)}
               />
             );

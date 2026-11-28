@@ -403,7 +403,6 @@
       "close": "Close filters",
       "addedBy": "Added by",
       "addedByEveryone": "Everyone",
-      "addedByEveryoneA11y": "Filter by everyone",
       "addedByCount_one": "{{count}} person",
       "addedByCount_other": "{{count}} people",
       "addedByDone": "Done",

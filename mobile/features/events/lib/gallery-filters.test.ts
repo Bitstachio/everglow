@@ -6,32 +6,22 @@ import {
   hasActiveGalleryFilters,
   isEveryoneAddedBySelected,
   selectEveryoneAddedBy,
-  selectedAddedByIds,
   toggleAddedByPerson,
 } from "./gallery-filters";
 
-const uploaders = ["user-1", "user-2", "user-3"];
-
-test("empty draft means every uploader is selected", () => {
-  expect(selectedAddedByIds([], uploaders)).toEqual(uploaders);
-  expect(isEveryoneAddedBySelected([], uploaders)).toBe(true);
-  expect(isEveryoneAddedBySelected(["user-1", "user-2"], uploaders)).toBe(false);
+test("empty draft means everyone, with no boxes checked", () => {
+  expect(isEveryoneAddedBySelected([])).toBe(true);
+  expect(isEveryoneAddedBySelected(["user-1"])).toBe(false);
 });
 
 test("selectEveryone clears the draft so the filter stays inactive", () => {
   expect(selectEveryoneAddedBy()).toEqual([]);
 });
 
-test("unchecking one person from everyone leaves the rest", () => {
-  expect(toggleAddedByPerson([], uploaders, "user-2")).toEqual(["user-1", "user-3"]);
-});
-
-test("checking the last missing person returns to everyone", () => {
-  expect(toggleAddedByPerson(["user-1", "user-2"], uploaders, "user-3")).toEqual([]);
-});
-
-test("unchecking the only remaining person returns to everyone", () => {
-  expect(toggleAddedByPerson(["user-1"], uploaders, "user-1")).toEqual([]);
+test("toggling people is literal and does not snap back to everyone", () => {
+  expect(toggleAddedByPerson([], "user-2")).toEqual(["user-2"]);
+  expect(toggleAddedByPerson(["user-1", "user-2"], "user-1")).toEqual(["user-2"]);
+  expect(toggleAddedByPerson(["user-2"], "user-2")).toEqual([]);
 });
 
 test("hasActiveGalleryFilters is true for people or upload-day bounds", () => {

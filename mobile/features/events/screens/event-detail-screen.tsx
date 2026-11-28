@@ -750,7 +750,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         currentUserId={screen.currentUserId}
         onClose={screen.onCloseFilters}
         onToggleAddedBy={screen.onToggleFilterAddedBy}
-        onSelectEveryoneAddedBy={screen.onSelectEveryoneAddedBy}
         onSetAddedBy={screen.onSetFilterAddedBy}
         onResetAddedBy={screen.onResetAddedByFilter}
         onChangeUploadedFrom={screen.onChangeUploadedFrom}
