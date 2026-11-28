@@ -25,8 +25,8 @@ type Props = {
   frames: SheetFrame[];
   /** The contact sheet's frames by id, with when their links were signed. */
   listed: Map<string, SignedPhoto>;
-  /** When set, Save all / Select all read only this uploader's visible photos. */
-  addedById?: string;
+  /** When set, Save all / Select all read only these uploaders' visible photos. */
+  addedByIds?: string[];
   showNotice: (message: string) => void;
 };
 
@@ -44,7 +44,7 @@ export const useRollGallery = ({
   canDelete,
   frames,
   listed,
-  addedById,
+  addedByIds,
   showNotice,
 }: Props) => {
   const { t } = useTranslation("event");
@@ -69,7 +69,8 @@ export const useRollGallery = ({
   const pendingSave = useRef<string[] | null>(null);
   const job = useRef<AbortController | null>(null);
   const scopeRef = useRef<AbortController | null>(null);
-  const scope = `${eventId}:${userId ?? ""}:${enabled}:${addedById ?? ""}`;
+  const filterScope = addedByIds && addedByIds.length > 0 ? [...addedByIds].sort().join(",") : "";
+  const scope = `${eventId}:${userId ?? ""}:${enabled}:${filterScope}`;
   const [stateScope, setStateScope] = useState(scope);
   if (stateScope !== scope) {
     setStateScope(scope);
@@ -250,7 +251,7 @@ export const useRollGallery = ({
     const task = start("prepare");
     if (!task) return;
     try {
-      const photos = await readAllGalleryPhotos(eventId, task.signal, addedById);
+      const photos = await readAllGalleryPhotos(eventId, task.signal, addedByIds);
       if (!task.active()) return;
       photos.forEach((item) => bulk.current.set(item.photo.id, item));
       const all = photos.map((item) => item.photo);

@@ -20,15 +20,36 @@ test("bulk enumeration deduplicates photos across page changes and notes when ea
   expect(photos.every((item) => item.signedAt >= before && item.signedAt <= Date.now())).toBe(true);
 });
 
-test("bulk enumeration passes addedById so Save all follows the gallery filter", async () => {
+test("bulk enumeration passes addedById so Save all follows a single-uploader filter", async () => {
   mockList.mockResolvedValue({ data: { data: { items: [buildPhoto()], nextCursor: null } } });
-  await readAllGalleryPhotos("event-1", new AbortController().signal, "user-2");
+  await readAllGalleryPhotos("event-1", new AbortController().signal, ["user-2"]);
   expect(mockList).toHaveBeenCalledWith(
     expect.objectContaining({
       path: { eventId: "event-1" },
       query: expect.objectContaining({ addedById: "user-2" }),
     }),
   );
+});
+
+test("bulk enumeration with several uploaders filters pages on the client", async () => {
+  mockList.mockResolvedValue({
+    data: {
+      data: {
+        items: [
+          buildPhoto({ id: "keep", addedById: "user-2" }),
+          buildPhoto({ id: "drop", addedById: "user-1" }),
+        ],
+        nextCursor: null,
+      },
+    },
+  });
+  const photos = await readAllGalleryPhotos("event-1", new AbortController().signal, ["user-2", "user-3"]);
+  expect(mockList).toHaveBeenCalledWith(
+    expect.objectContaining({
+      query: expect.not.objectContaining({ addedById: expect.anything() }),
+    }),
+  );
+  expect(photos.map((item) => item.photo.id)).toEqual(["keep"]);
 });
 
 test("a repeated cursor fails instead of running forever or exporting a partial roll", async () => {

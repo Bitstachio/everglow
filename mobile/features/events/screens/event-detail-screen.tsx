@@ -497,7 +497,7 @@ const EventDetailScreen = () => {
                   <Button
                     title={t("gallery.filter.clear")}
                     variant="secondary"
-                    onPress={() => screen.onSelectFilter(null)}
+                    onPress={screen.onClearFilters}
                   />
                 </View>
                 <View className="flex-1">
@@ -749,11 +749,15 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
 
       <GalleryFiltersSheet
         visible={screen.filtersOpen}
+        draft={screen.draftFilters}
         participants={screen.participants}
         currentUserId={screen.currentUserId}
-        selectedId={screen.filterAddedById}
         onClose={screen.onCloseFilters}
-        onSelect={screen.onSelectFilter}
+        onToggleAddedBy={screen.onToggleFilterAddedBy}
+        onSetAddedBy={screen.onSetFilterAddedBy}
+        onResetAddedBy={screen.onResetAddedByFilter}
+        onReset={screen.onResetFilters}
+        onApply={screen.onApplyFilters}
       />
 
       <SaveRollSheet

@@ -9,3 +9,17 @@ test("is a radio that names the choice and what it does", async () => {
   fireEvent.press(row);
   expect(onPress).toHaveBeenCalledTimes(1);
 });
+
+test("multiple turns the row into a checkbox with body type under the sheet title", async () => {
+  const onPress = jest.fn();
+  await render(<OptionRow multiple title="Grace Hopper" meta="(12)" selected={false} onPress={onPress} />);
+  const row = screen.getByRole("checkbox", { name: "Grace Hopper (12)" });
+  expect(row).not.toBeChecked();
+  expect(screen.getByText("Grace Hopper", { exact: false })).toHaveProp(
+    "className",
+    expect.stringContaining("text-body"),
+  );
+  expect(screen.getByText("(12)")).toHaveProp("className", expect.stringContaining("text-text-2"));
+  fireEvent.press(row);
+  expect(onPress).toHaveBeenCalledTimes(1);
+});

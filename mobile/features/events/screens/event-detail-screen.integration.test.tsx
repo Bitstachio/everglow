@@ -455,7 +455,11 @@ describe("open (07.4–07.8)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByTestId("gallery-filter"));
     expect(await screen.findByTestId("gallery-filters-sheet")).toBeOnTheScreen();
-    await user.press(screen.getByRole("radio", { name: /Grace Hopper, 1 photo/ }));
+    await user.press(screen.getByRole("button", { name: /Added by/ }));
+    expect(await screen.findByTestId("gallery-filters-added-by-sheet")).toBeOnTheScreen();
+    await user.press(screen.getByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
+    await user.press(screen.getByRole("button", { name: "Done" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() =>
       expect(mockListPhotos).toHaveBeenCalledWith(
@@ -469,7 +473,8 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
 
     await user.press(screen.getByTestId("gallery-filter"));
-    await user.press(await screen.findByRole("radio", { name: "Everyone" }));
+    await user.press(screen.getByRole("button", { name: "Reset" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => {
       expect(screen.getByLabelText("Photo 2, by You")).toBeOnTheScreen();
       expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
@@ -499,7 +504,10 @@ describe("open (07.4–07.8)", () => {
 
     const user = userEvent.setup();
     await user.press(screen.getByTestId("gallery-filter"));
-    await user.press(await screen.findByRole("radio", { name: /Grace Hopper, 1 photo/ }));
+    await user.press(await screen.findByRole("button", { name: /Added by/ }));
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
+    await user.press(screen.getByRole("button", { name: "Done" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
 
     expect(await screen.findByText("No photos from them.")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();

@@ -1,5 +1,6 @@
 import { H2 } from "@/components/ui/heading";
 import { IconButton } from "@/components/ui/icon-button";
+import { BackButton } from "@/components/ui/top-bar";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,6 +19,13 @@ type BottomSheetProps = {
   testID?: string;
   dismissAccessibilityLabel?: string;
   closeAccessibilityLabel?: string;
+  /**
+   * One level up in a nested sheet. Renders the shared back caret to the left
+   * of the title (title stays left-aligned and shifts to make room). System
+   * back uses this when set; the scrim and X still call `onClose`.
+   */
+  onBack?: () => void;
+  backAccessibilityLabel?: string;
 };
 
 export const BottomSheet = ({
@@ -29,6 +37,8 @@ export const BottomSheet = ({
   testID,
   dismissAccessibilityLabel,
   closeAccessibilityLabel,
+  onBack,
+  backAccessibilityLabel,
 }: BottomSheetProps) => {
   const insets = useSafeAreaInsets();
   const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(
@@ -43,6 +53,7 @@ export const BottomSheet = ({
   }, [visible]);
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
   const closeLabel = closeAccessibilityLabel ?? i18n.t("actions.close", { ns: "common" });
+  const backLabel = backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" });
 
   return (
     <Modal
@@ -50,7 +61,7 @@ export const BottomSheet = ({
       animationType="none"
       visible={presented}
       transparent
-      onRequestClose={onClose}
+      onRequestClose={onBack ?? onClose}
       onDismiss={
         Platform.OS === "ios"
           ? () => {
@@ -75,8 +86,9 @@ export const BottomSheet = ({
           <View className="border-t-2 border-text bg-sheet px-5 pt-5" style={{ paddingBottom: 24 + insets.bottom }}>
             <View className="gap-4">
               {title ? (
-                <View className="flex-row items-center justify-between gap-3">
-                  <H2 className="flex-1">{title}</H2>
+                <View className="flex-row items-center gap-3">
+                  {onBack ? <BackButton accessibilityLabel={backLabel} onPress={onBack} /> : null}
+                  <H2 className="min-w-0 flex-1">{title}</H2>
                   <IconButton accessibilityLabel={closeLabel} onPress={onClose}>
                     <Ionicons name="close" size={18} color={colorTokens.muted} />
                   </IconButton>
