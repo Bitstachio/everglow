@@ -257,8 +257,6 @@ export type PhotoListResponseDto = {
   nextCursor: string | null;
 };
 
-export type AccessLevel = "ORGANIZER" | "PARTICIPANT" | "VIEWER";
-
 export type ReportTargetType = "PHOTO" | "MEMBER" | "EVENT";
 
 export type ReportReason =
@@ -433,6 +431,11 @@ export type RegisterDeviceDto = {
    */
   locale?: string;
 };
+
+/**
+ * The caller's role on this event. Present on every event response the caller can read.
+ */
+export type AccessLevel = "ORGANIZER" | "PARTICIPANT" | "VIEWER";
 
 export type EventInviteResponseDto = {
   accessLevel: AccessLevel;
@@ -1484,10 +1487,6 @@ export type PhotosControllerListPhotosData = {
      * Inclusive upper bound on Photo.createdAt (upload time). Clients usually send the end of the last selected calendar day.
      */
     createdBefore?: string;
-    /**
-     * Only photos whose uploader currently has one of these roles on the event (OR). Photos with no uploader (deleted account) or no remaining membership are excluded. Omit for any role.
-     */
-    addedByRole?: Array<AccessLevel>;
   };
   url: "/api/v2/events/{eventId}/photos";
 };
