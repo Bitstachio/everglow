@@ -7,7 +7,7 @@ import { OptionRow } from "@/components/ui/option-row";
 import { ThemedText } from "@/components/ui/themed-text";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Calendar } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { isEveryoneAddedBySelected, type GalleryFilters } from "../lib/gallery-filters";
@@ -69,12 +69,9 @@ export const GalleryFiltersSheet = ({
   const [addedByBaseline, setAddedByBaseline] = useState<string[]>([]);
   const [activeDateField, setActiveDateField] = useState<DateField | null>(null);
 
-  useEffect(() => {
-    if (!visible) {
-      setPanel("root");
-      setActiveDateField(null);
-    }
-  }, [visible]);
+  // Reset nested pane / picker when the sheet closes (same pattern as events-list filters).
+  if (!visible && panel !== "root") setPanel("root");
+  if (!visible && activeDateField !== null) setActiveDateField(null);
 
   const uploaders = participants
     .filter((participant) => participant.photoCount > 0)
