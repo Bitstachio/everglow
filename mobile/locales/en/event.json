@@ -397,7 +397,18 @@
     "sectionLabel_other": "Gallery, {{count}} photos",
     "filter": {
       "label": "Filter",
-      "on": "Filter · On"
+      "on": "Filter · On",
+      "sheetTitle": "Filter photos",
+      "dismiss": "Dismiss filters",
+      "close": "Close filters",
+      "everyone": "Everyone",
+      "photos_one": "{{count}} photo",
+      "photos_other": "{{count}} photos",
+      "personA11y_one": "{{name}}, {{count}} photo",
+      "personA11y_other": "{{name}}, {{count}} photos",
+      "emptyTitle": "No photos from them.",
+      "emptyBody": "Clear the filter to see the full gallery.",
+      "clear": "Clear filter"
     },
     "more": "More",
     "share": "Share",

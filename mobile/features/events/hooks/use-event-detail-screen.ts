@@ -25,7 +25,7 @@ import { closedOn } from "../lib/envelope";
 import { asksAboutFrames } from "../lib/leave-roll";
 import { handOverLeftRoll } from "../lib/left-roll";
 import { hasOpened, isRollLastDay, rollRole, rollStage, sheetFrames, shouldShowOpened } from "../lib/roll-page";
-import { hasClosed, toRollPhotos } from "../lib/rolls";
+import { hasClosed, rollFrameCount, toRollPhotos } from "../lib/rolls";
 import { readLastVisit, writeLastVisit } from "../lib/roll-visits";
 import {
   addToTray,
@@ -150,7 +150,14 @@ export const useEventDetailScreen = () => {
   const event = leftRoll?.event ?? eventQuery.data ?? null;
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
-  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingRoll);
+  // Gallery Filter: only this uploader's visible photos. Null = everyone.
+  const [filterAddedById, setFilterAddedById] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const photosQuery = useGalleryQuery(
+    eventId ?? "",
+    hasPhotos && !leavingRoll,
+    filterAddedById ?? undefined,
+  );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingRoll);
 
   const leaveEventMutation = useLeaveEventMutation();
@@ -207,17 +214,24 @@ export const useEventDetailScreen = () => {
   );
   const photos = leftRoll?.photos ?? [...listed.values()].map((item) => item.photo);
   useEffect(() => {
-    if (eventId && hasPhotos && photosQuery.data)
+    // A filtered page is not the full gallery: do not mark tray items developed from it.
+    if (eventId && hasPhotos && !filterAddedById && photosQuery.data)
       reconcileTrayPhotos(
         eventId,
         photosQuery.data.pages.flatMap((page) => page.items),
       );
-  }, [eventId, hasPhotos, photosQuery.data]);
+  }, [eventId, hasPhotos, filterAddedById, photosQuery.data]);
   const participants = leftRoll?.participants ?? participantsQuery.data ?? [];
   const role = event ? rollRole(event, participants, user?.id) : "viewer";
   const frames = sheetFrames(photos, participants, user?.id, lastVisit, t("photo.you"));
-  const developing = hasPhotos ? developingFrames(tray.items, photos, frames.length) : [];
-  const stage = event ? rollStage(event, photos.length + developing.length) : "open";
+  // Developing frames are always the caller's; hide them when filtering to someone else.
+  const developing =
+    hasPhotos && (!filterAddedById || filterAddedById === user?.id)
+      ? developingFrames(tray.items, photos, frames.length)
+      : [];
+  // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
+  const stageFrameCount = rollFrameCount(photos.length, event?.photoCount) + developing.length;
+  const stage = event ? rollStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
@@ -434,8 +448,24 @@ export const useEventDetailScreen = () => {
     canDelete: stage !== "underReview",
     frames,
     listed,
+    addedById: filterAddedById ?? undefined,
     showNotice,
   });
+
+  const filterPerson = filterAddedById
+    ? participants.find((participant) => participant.userId === filterAddedById)
+    : undefined;
+  const galleryCount = filterAddedById
+    ? (filterPerson?.photoCount ?? frames.length)
+    : rollFrameCount(frames.length, event?.photoCount);
+  // No frames for this person (empty page or a failed fetch while filtered).
+  const filterEmpty =
+    !!filterAddedById &&
+    hasPhotos &&
+    !photosQuery.isLoading &&
+    !photosQuery.isFetching &&
+    frames.length === 0 &&
+    developing.length === 0;
 
   // 10.4: a sent report says so on the roll for a few seconds, then the
   // param goes so coming back doesn't repeat it, as the arrival note does.
@@ -583,6 +613,14 @@ export const useEventDetailScreen = () => {
       blockTarget?.over === "roll"
         ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError }
         : null,
+    filterAddedById,
+    filterActive: filterAddedById !== null,
+    filtersOpen,
+    galleryCount,
+    filterEmpty,
+    onOpenFilters: () => setFiltersOpen(true),
+    onCloseFilters: () => setFiltersOpen(false),
+    onSelectFilter: (addedById: string | null) => setFilterAddedById(addedById),
     onRefresh,
     onBack,
     onDismissOpened: () => setOpenedDismissed(true),

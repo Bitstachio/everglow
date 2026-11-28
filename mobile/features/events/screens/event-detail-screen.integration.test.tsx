@@ -431,6 +431,82 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
   });
 
+  test("Filter narrows the gallery to one uploader and clears back to everyone", async () => {
+    const ada = buildPhoto({ id: "photo-ada", addedById: "user-1", createdAt: fromNow(-DAY) });
+    const grace = buildPhoto({ id: "photo-grace", addedById: "user-2", createdAt: fromNow(-2 * DAY) });
+    await renderScreen({
+      event: openEvent({ photoCount: 2 }),
+      participants: [
+        { ...organizer, photoCount: 1 },
+        { ...participant, photoCount: 1 },
+      ],
+      photos: [ada, grace],
+    });
+
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+
+    // After the first page, respond to filtered queries with that person's frames.
+    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string } }) => {
+      const items = query?.addedById === "user-2" ? [grace] : query?.addedById === "user-1" ? [ada] : [ada, grace];
+      return { data: { data: { items, nextCursor: null } } };
+    });
+
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    expect(await screen.findByTestId("gallery-filters-sheet")).toBeOnTheScreen();
+    await user.press(screen.getByRole("radio", { name: /Grace Hopper, 1 photo/ }));
+
+    await waitFor(() =>
+      expect(mockListPhotos).toHaveBeenCalledWith(
+        expect.objectContaining({ query: expect.objectContaining({ addedById: "user-2" }) }),
+      ),
+    );
+    expect(await screen.findByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/by You/)).not.toBeOnTheScreen();
+    expect(screen.getByTestId("gallery-filter")).toHaveProp("accessibilityState", { selected: true });
+    expect(screen.getByText("Filter · On")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("radio", { name: "Everyone" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Photo 2, by You")).toBeOnTheScreen();
+      expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+    });
+  });
+
+  test("an empty person filter shows a clear empty state", async () => {
+    await renderScreen({
+      event: openEvent({ photoCount: 1 }),
+      participants: [
+        { ...organizer, photoCount: 1 },
+        { ...participant, photoCount: 1 },
+      ],
+      photos: [buildPhoto({ addedById: "user-1" })],
+    });
+
+    expect(await screen.findByTestId("gallery-filter")).toBeOnTheScreen();
+
+    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string } }) => ({
+      data: {
+        data: {
+          items: query?.addedById ? [] : [buildPhoto({ addedById: "user-1" })],
+          nextCursor: null,
+        },
+      },
+    }));
+
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("radio", { name: /Grace Hopper, 1 photo/ }));
+
+    expect(await screen.findByText("No photos from them.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Clear filter" }));
+    expect(await screen.findByLabelText(/by You/)).toBeOnTheScreen();
+  });
+
   test("a participant gets People instead of Invite", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });

@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { FrameViewer } from "../components/frame-viewer/frame-viewer";
+import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
 import { RollBand } from "../components/roll-band";
 import { RollCover } from "../components/roll-cover";
@@ -363,9 +364,10 @@ const EventDetailScreen = () => {
       {stage === "upcoming" || stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
-          count={count}
-          // Filter sheet lands in a later pass of EV-261.
-          onFilterPress={() => {}}
+          count={screen.galleryCount}
+          filterActive={screen.filterActive}
+          showFilter={count > 0}
+          onFilterPress={screen.onOpenFilters}
         />
       ) : null}
     </View>
@@ -485,13 +487,35 @@ const EventDetailScreen = () => {
         renderItem={renderFrame}
         // Selection only swaps overlay controls; keep the content height and scroll position unchanged.
         ListHeaderComponent={header}
+        ListEmptyComponent={
+          screen.filterEmpty ? (
+            <View className="px-5 py-8">
+              <Text className="font-sans text-body text-text">{t("gallery.filter.emptyTitle")}</Text>
+              <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.filter.emptyBody")}</Text>
+              <View className="mt-6 flex-row gap-3">
+                <View className="flex-1">
+                  <Button
+                    title={t("gallery.filter.clear")}
+                    variant="secondary"
+                    onPress={() => screen.onSelectFilter(null)}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Button title={t("viewer.retry")} variant="secondary" onPress={screen.onRefresh} />
+                </View>
+              </View>
+            </View>
+          ) : null
+        }
         onEndReached={screen.loadMore}
         onEndReachedThreshold={0.5}
         ListFooterComponent={
           screen.loadingMore ? (
             <Spinner label={t("common:actions.loading")} />
-          ) : screen.galleryError ? (
-            <Button title={t("viewer.retry")} onPress={screen.onRefresh} />
+          ) : screen.galleryError && !screen.filterEmpty ? (
+            <View className="px-5">
+              <Button title={t("viewer.retry")} onPress={screen.onRefresh} />
+            </View>
           ) : null
         }
         columnWrapperClassName="px-0.5"
@@ -722,6 +746,15 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           />
         ) : null}
       </BottomSheet>
+
+      <GalleryFiltersSheet
+        visible={screen.filtersOpen}
+        participants={screen.participants}
+        currentUserId={screen.currentUserId}
+        selectedId={screen.filterAddedById}
+        onClose={screen.onCloseFilters}
+        onSelect={screen.onSelectFilter}
+      />
 
       <SaveRollSheet
         visible={screen.saveAllPhotos !== null}

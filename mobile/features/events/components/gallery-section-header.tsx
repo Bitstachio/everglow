@@ -6,6 +6,8 @@ type GallerySectionHeaderProps = {
   count: number;
   onFilterPress: () => void;
   filterActive?: boolean;
+  /** Hide Filter when the gallery has nothing to narrow. */
+  showFilter?: boolean;
 };
 
 /**
@@ -16,6 +18,7 @@ export const GallerySectionHeader = ({
   count,
   onFilterPress,
   filterActive = false,
+  showFilter = true,
 }: GallerySectionHeaderProps) => {
   const { t } = useTranslation("event");
 
@@ -33,13 +36,15 @@ export const GallerySectionHeader = ({
         <Text className="font-display text-title-sheet text-text">{t("gallery.sectionTitle")}</Text>
         <Text className="font-sans text-body text-text-2">{t("gallery.sectionCount", { count })}</Text>
       </View>
-      <FilterButton
-        testID="gallery-filter"
-        active={filterActive}
-        label={filterActive ? t("gallery.filter.on") : t("gallery.filter.label")}
-        accessibilityLabel={t("gallery.filter.label")}
-        onPress={onFilterPress}
-      />
+      {showFilter ? (
+        <FilterButton
+          testID="gallery-filter"
+          active={filterActive}
+          label={filterActive ? t("gallery.filter.on") : t("gallery.filter.label")}
+          accessibilityLabel={t("gallery.filter.label")}
+          onPress={onFilterPress}
+        />
+      ) : null}
     </View>
   );
 };

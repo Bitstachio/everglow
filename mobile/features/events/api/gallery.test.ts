@@ -20,6 +20,17 @@ test("bulk enumeration deduplicates photos across page changes and notes when ea
   expect(photos.every((item) => item.signedAt >= before && item.signedAt <= Date.now())).toBe(true);
 });
 
+test("bulk enumeration passes addedById so Save all follows the gallery filter", async () => {
+  mockList.mockResolvedValue({ data: { data: { items: [buildPhoto()], nextCursor: null } } });
+  await readAllGalleryPhotos("event-1", new AbortController().signal, "user-2");
+  expect(mockList).toHaveBeenCalledWith(
+    expect.objectContaining({
+      path: { eventId: "event-1" },
+      query: expect.objectContaining({ addedById: "user-2" }),
+    }),
+  );
+});
+
 test("a repeated cursor fails instead of running forever or exporting a partial roll", async () => {
   mockList.mockResolvedValue({ data: { data: { items: [buildPhoto()], nextCursor: "repeat" } } });
   await expect(readAllGalleryPhotos("event-1", new AbortController().signal)).rejects.toThrow("Repeated photo cursor");

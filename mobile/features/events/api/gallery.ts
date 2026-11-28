@@ -13,11 +13,25 @@ export type GalleryPage = { items: PhotoResponseDto[]; nextCursor: string | null
 /** A frame and when its links were signed, so a download knows whether to renew them first. */
 export type SignedPhoto = { photo: PhotoResponseDto; signedAt: number };
 
-const readPage = async (eventId: string, cursor?: string, signal?: AbortSignal): Promise<GalleryPage> => {
+type GalleryQuery = {
+  eventId: string;
+  /** Only this person's visible photos. Omit for the full gallery. */
+  addedById?: string;
+};
+
+const readPage = async (
+  { eventId, addedById }: GalleryQuery,
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<GalleryPage> => {
   const signedAt = Date.now();
   const { data } = await photosControllerListPhotos({
     path: { eventId },
-    query: { limit: GALLERY_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
+    query: {
+      limit: GALLERY_PAGE_SIZE,
+      ...(cursor ? { cursor } : {}),
+      ...(addedById ? { addedById } : {}),
+    },
     signal,
     throwOnError: true,
   });
@@ -25,22 +39,26 @@ const readPage = async (eventId: string, cursor?: string, signal?: AbortSignal):
   return { items: page.items, nextCursor: page.nextCursor ?? null, signedAt };
 };
 
-export const useGalleryQuery = (eventId: string, enabled: boolean) =>
+export const useGalleryQuery = (eventId: string, enabled: boolean, addedById?: string) =>
   useInfiniteQuery({
-    queryKey: eventsKeys.gallery(eventId),
+    queryKey: eventsKeys.gallery(eventId, addedById),
     enabled,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => readPage(eventId, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => readPage({ eventId, addedById }, pageParam, signal),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
 /** A deliberate bulk action reads the complete, currently visible collection. */
-export const readAllGalleryPhotos = async (eventId: string, signal: AbortSignal): Promise<SignedPhoto[]> => {
+export const readAllGalleryPhotos = async (
+  eventId: string,
+  signal: AbortSignal,
+  addedById?: string,
+): Promise<SignedPhoto[]> => {
   const photos = new Map<string, SignedPhoto>();
   const cursors = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await readPage(eventId, cursor, signal);
+    const page = await readPage({ eventId, addedById }, cursor, signal);
     for (const photo of page.items) photos.set(photo.id, { photo, signedAt: page.signedAt });
     cursor = page.nextCursor ?? undefined;
     if (cursor && cursors.has(cursor)) throw new Error("Repeated photo cursor");
