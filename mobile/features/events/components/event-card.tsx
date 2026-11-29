@@ -93,13 +93,7 @@ const CardBackground = ({ coverUrl, event }: { coverUrl: string; event: EventRes
  * role under the title, then timing, counts, and the description. The photo is
  * the card's background. Role is event.accessLevel from the API.
  */
-export const EventCard = ({
-  event,
-  onPress,
-  now = new Date(),
-  savedAt = null,
-  showUntil = false,
-}: EventCardProps) => {
+export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, showUntil = false }: EventCardProps) => {
   const { t } = useTranslation(["home", "event"]);
   const closed = event.galleryState === "CLOSED";
 
