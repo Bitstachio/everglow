@@ -85,7 +85,7 @@
     "plans": {
       "FREE": "Free plan"
     },
-    "title": "No open spots.",
+    "title": "Can't start another event.",
     "runs": {
       "FREE_one": "A free account runs one event at a time.",
       "FREE_other": "A free account runs {{count}} events at a time."
