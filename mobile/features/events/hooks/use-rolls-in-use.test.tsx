@@ -60,8 +60,8 @@ test("says how many events are running and which frees a spot first", async () =
     runs: "A free account runs 2 events at a time.",
     next: { title: "Nadia turns 30", date: "Sat, 14 Nov" },
   });
-  // Only events you started count; the one that frees a spot comes last.
-  expect(result.current?.events.map((event) => event.id)).toEqual(["wedding", "party"]);
+  // Only events you started count; the one that frees a spot comes first.
+  expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
 });
 
 test("keeps the year on the next free date when it is outside the current year", async () => {
@@ -72,7 +72,7 @@ test("keeps the year on the next free date when it is outside the current year",
   );
 
   expect(result.current?.next).toEqual({ title: "Sam & Jo", date: "Mon, 4 Jan 2027" });
-  expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
+  expect(result.current?.events.map((event) => event.id)).toEqual(["wedding", "party"]);
 });
 
 test("reads the numbers from the plan, never from the app", async () => {

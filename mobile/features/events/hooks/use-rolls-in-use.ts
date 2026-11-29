@@ -23,12 +23,12 @@ export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimi
   const used = limits.usage.activeEvents;
   if (used < limit && !hitLimit) return null;
 
-  // Events you started that still count; the one that frees a spot comes last.
+  // Events you started that still count; the one that frees a spot comes first.
   const next = limits.nextClosingEvent;
   const { live, upcoming } = groupRolls(events.filter((event) => event.creatorId === user?.id));
   const running = [...live, ...upcoming];
   const rolls: Event[] = next
-    ? [...running.filter((event) => event.id !== next.id), ...running.filter((event) => event.id === next.id)]
+    ? [...running.filter((event) => event.id === next.id), ...running.filter((event) => event.id !== next.id)]
     : running;
 
   return {
@@ -37,7 +37,6 @@ export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimi
     dim: t("full.dim", { count: limit }),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
     next: next ? { title: next.title, date: formatDate(next.galleryClosesAt) } : null,
-    // The event that frees a spot comes last so it sits nearest the back button.
     events: rolls,
   };
 };
