@@ -126,8 +126,9 @@ goes on to the roll.
 Leaving is asked about through React Navigation's `usePreventRemove`, which the suite replaces so a
 test can play the moment the screen is about to go: an empty roll goes at once, one with a name or
 a first frame shows the "Throw this roll away?" slip, and a loaded roll goes without asking. The
-rolls-in-use screen (04.8) shows instead of the form when `GET /users/me/limits` says every roll
-the plan allows is running, and after a create refused with `ACTIVE_EVENT_LIMIT_REACHED`.
+plan-limit screen shows the open events as cards instead of the form when
+`GET /users/me/limits` says every slot the plan allows is running, and after a create refused with
+`ACTIVE_EVENT_LIMIT_REACHED`. Tapping a card opens that event.
 
 The form-hook probe covers the payload (trimming, the optional line, the plan's default film, and a
 plan that never closes), validation, and retrying after a failure. Date helpers have their own unit

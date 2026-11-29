@@ -29,11 +29,10 @@ export type NewRollStatus = "loading" | "ready" | "notReady" | "full";
 const SLOT_MINUTES = TIME_SLOTS[1] ?? 30;
 
 /**
- * A new roll: its name and a line for guests, when it happens, the film and
- * its first frame; asking before it is thrown away, and saying so when the
- * account can't run another. The film on offer, its default, the latest date
- * and the roll limit all come from the API (`GET /users/me/limits`), never
- * from the app.
+ * A new event: its name and description, when it happens, the gallery length
+ * and cover; asking before it is thrown away, and listing the open events when
+ * the account can't run another. The lengths on offer, their default, the
+ * latest date and the event limit all come from the API (`GET /users/me/limits`).
  */
 export const useNewRollScreen = () => {
   const { t } = useTranslation("create");
@@ -204,6 +203,7 @@ export const useNewRollScreen = () => {
     },
     leave: { visible: leave.visible, onKeepEditing: leave.onKeepEditing, onThrowAway: leave.onThrowAway },
     onBackToRolls: () => router.back(),
+    onOpenEvent: (event: { id: string }) => router.push(`/events/${event.id}`),
     onClose: () => router.back(),
   };
 };

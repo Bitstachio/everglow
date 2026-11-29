@@ -85,18 +85,12 @@
     "plans": {
       "FREE": "Free plan"
     },
-    "titleBoth": "Both events",
-    "title_one": "Your event",
-    "title_other": "All {{count}} events",
-    "dim_one": "is in use.",
-    "dim_other": "are in use.",
+    "title": "Limit reached.",
     "runs": {
       "FREE_one": "A free account runs one event at a time.",
       "FREE_other": "A free account runs {{count}} events at a time."
     },
-    "frees": "<b>{{title}}</b> closes on {{date}}, then a spot opens.",
-    "cutOne": "End one of them early from its settings, and a spot opens.",
-    "note": "free on {{date}} ↑",
+    "frees": "Once an event closes, a spot opens.",
     "back": "Back to your events"
   }
 }
