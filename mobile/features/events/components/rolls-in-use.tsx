@@ -6,7 +6,7 @@ import { ScrollView, Text, View } from "react-native";
 type RollsInUseProps = {
   /** "Free plan · 2 of 2 running". */
   edge: string;
-  /** "Can't start another event." */
+  /** "Limit reached." */
   title: string;
   /** What the plan runs, and which event frees a spot and when. */
   body: ReactNode;
