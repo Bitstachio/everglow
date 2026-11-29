@@ -6,12 +6,12 @@ import { groupRolls } from "../lib/rolls";
 import type { Event, UserLimitsResponseDto } from "../types";
 
 /**
- * 04.8 When the account already runs as many rolls as its plan allows: how
- * many, which roll frees a spot first and when. Every number comes from
+ * When the account already runs as many events as its plan allows: how many,
+ * which event frees a spot first and when. Every number comes from
  * `GET /users/me/limits`; null while there is still room.
  *
  * `hitLimit` is set when a create was refused with `ACTIVE_EVENT_LIMIT_REACHED`,
- * in case the limits were read before another roll was loaded elsewhere.
+ * in case the limits were read before another event was created elsewhere.
  */
 export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimit: boolean) => {
   const { t } = useTranslation("create");
@@ -23,7 +23,7 @@ export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimi
   const used = limits.usage.activeEvents;
   if (used < limit && !hitLimit) return null;
 
-  // The rolls you started that still count, the one that frees a spot last, under its note.
+  // Events you started that still count; the one that frees a spot comes last.
   const next = limits.nextClosingEvent;
   const { live, upcoming } = groupRolls(events.filter((event) => event.creatorId === user?.id));
   const running = [...live, ...upcoming];
@@ -37,9 +37,7 @@ export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimi
     dim: t("full.dim", { count: limit }),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
     next: next ? { title: next.title, date: formatDate(next.galleryClosesAt) } : null,
-    rolls: rolls.map((event) => ({
-      event,
-      note: next && event.id === next.id ? t("full.note", { date: formatDate(next.galleryClosesAt) }) : undefined,
-    })),
+    // The event that frees a spot comes last so it sits nearest the back button.
+    events: rolls,
   };
 };

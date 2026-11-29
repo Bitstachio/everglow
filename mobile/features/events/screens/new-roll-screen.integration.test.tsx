@@ -16,6 +16,7 @@ import { buildEvent, deferred } from "../testing/fixtures";
 const mockCreate = jest.fn();
 const mockLimits = jest.fn();
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 const mockBack = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -53,7 +54,7 @@ const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ replace: mockReplace, back: mockBack }),
+  useRouter: () => ({ replace: mockReplace, push: mockPush, back: mockBack }),
   useNavigation: () => ({ dispatch: mockDispatch }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
@@ -123,6 +124,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({ data: { data: buildEvent({ id: "roll-1" }) } });
   mockLimits.mockReset().mockResolvedValue(limits());
   mockReplace.mockReset();
+  mockPush.mockReset();
   mockBack.mockReset();
   mockDispatch.mockReset();
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
@@ -419,7 +421,7 @@ const full = {
   nextClosingEvent: { id: "party", title: "Nadia turns 30", galleryClosesAt: party.galleryClosesAt },
 };
 
-test("shows the rolls in use instead of the form when the plan's rolls are all running", async () => {
+test("shows the open events as cards instead of the form when the plan's slots are all running", async () => {
   mockLimits.mockResolvedValue(limits({}, full));
   mockFindAll.mockResolvedValue({ data: { data: [party, wedding] } });
   await renderWithI18n(
@@ -435,15 +437,21 @@ test("shows the rolls in use instead of the form when the plan's rolls are all r
       /A free account runs 2 events at a time\. Nadia turns 30 closes on Sat, 14 Nov, then a spot opens\./,
     ),
   ).toBeOnTheScreen();
-  expect(await screen.findByText("free on Sat, 14 Nov ↑")).toBeOnTheScreen();
+  expect(await screen.findByLabelText(/Nadia turns 30,/)).toBeOnTheScreen();
+  expect(screen.getByLabelText(/Sam & Jo,/)).toBeOnTheScreen();
+  expect(screen.getAllByTestId("event-card")).toHaveLength(2);
   expect(screen.queryByLabelText("Event name")).not.toBeOnTheScreen();
   expect(mockPrevent.prevent).toBe(false);
 
-  await userEvent.setup().press(screen.getByRole("button", { name: "Back to your events" }));
+  const user = userEvent.setup();
+  await user.press(screen.getByLabelText(/Nadia turns 30,/));
+  expect(mockPush).toHaveBeenCalledWith("/events/party");
+
+  await user.press(screen.getByRole("button", { name: "Back to your events" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test("shows the rolls in use when the create is refused for the limit", async () => {
+test("shows the open events when the create is refused for the limit", async () => {
   // As the client's interceptor hands it over (`toApiError`).
   mockCreate.mockRejectedValueOnce(
     createApiError("Active event limit reached", { status: 403, code: "ACTIVE_EVENT_LIMIT_REACHED" }),

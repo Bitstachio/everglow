@@ -96,7 +96,6 @@
     },
     "frees": "<b>{{title}}</b> closes on {{date}}, then a spot opens.",
     "cutOne": "End one of them early from its settings, and a spot opens.",
-    "note": "free on {{date}} ↑",
     "back": "Back to your events"
   }
 }

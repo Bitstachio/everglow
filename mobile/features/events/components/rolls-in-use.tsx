@@ -6,17 +6,17 @@ import { ScrollView, Text, View } from "react-native";
 type RollsInUseProps = {
   /** "Free plan · 2 of 2 running". */
   edge: string;
-  /** "Both rolls". */
+  /** "Both events". */
   title: string;
   /** "are in use." */
   dim: string;
-  /** What the plan runs, and which roll frees a spot and when. */
+  /** What the plan runs, and which event frees a spot and when. */
   body: ReactNode;
-  /** A film strip for each roll in use. */
+  /** An event card for each event in use. */
   children: ReactNode;
 };
 
-/** 04.8 Every roll the plan allows is running: shown instead of the new-roll form. */
+/** Every event the plan allows is running: shown instead of the new-event form. */
 export const RollsInUse = ({ edge, title, dim, body, children }: RollsInUseProps) => (
   <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-5">
     <View className="px-5">
@@ -26,6 +26,6 @@ export const RollsInUse = ({ edge, title, dim, body, children }: RollsInUseProps
       </Display>
       <Text className="mt-3 font-sans text-body text-text-2">{body}</Text>
     </View>
-    <View className="mt-25 gap-3.5">{children}</View>
+    <View className="mt-8 gap-5.5">{children}</View>
   </ScrollView>
 );

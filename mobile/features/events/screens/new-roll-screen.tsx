@@ -2,9 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { FilmStrip } from "@/components/ui/film-strip";
 import { IconButton } from "@/components/ui/icon-button";
-import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Slip } from "@/components/ui/slip";
 import { Spinner } from "@/components/ui/spinner";
@@ -18,39 +16,17 @@ import { FilmChoice } from "../components/film-choice";
 import { CoverCrop } from "../components/cover-crop";
 import { CoverPrint } from "../components/cover-print";
 import { GuestLine } from "../components/guest-line";
-import { buildFrames } from "../components/roll-card";
+import { HomeEventCard } from "../components/home-event-card";
 import { RollLabel } from "../components/roll-label";
 import { RollsInUse } from "../components/rolls-in-use";
 import { WhenField } from "../components/when-field";
 import { WhenSlip } from "../components/when-slip";
 import { useNewRollScreen } from "../hooks/use-new-roll-screen";
-import { useRollPreview } from "../hooks/use-roll-preview";
-import type { Event } from "../types";
-
-/** A roll in use (04.8): its strip, with the frame that frees a spot circled and a note under it. */
-const RunningRoll = ({ event, note }: { event: Event; note?: string }) => {
-  const photos = useRollPreview(event);
-  const frames = buildFrames(event, photos);
-  return (
-    <View>
-      <FilmStrip
-        frames={
-          note ? frames.map((frame, i) => (i === frames.length - 1 ? { ...frame, circled: true } : frame)) : frames
-        }
-      />
-      {note ? (
-        <View className="-mt-1.5 mr-5 self-end -rotate-4">
-          <PencilNote>{note}</PencilNote>
-        </View>
-      ) : null}
-    </View>
-  );
-};
 
 /**
- * 04.1–04.8 Load a roll: name it, say when, choose the film, add a first
- * frame. Asks before throwing it away, and says so when every roll the plan
- * allows is running. Opened from New roll on Home.
+ * New event: name it, say when, choose the duration, add a cover. Asks before
+ * throwing it away, and shows the open events when every slot the plan allows
+ * is running. Opened from New event on Home.
  */
 const NewRollScreen = () => {
   const { t } = useTranslation("create");
@@ -71,6 +47,7 @@ const NewRollScreen = () => {
     when,
     full,
     onBackToRolls,
+    onOpenEvent,
     leave,
     onClose,
   } = useNewRollScreen();
@@ -112,8 +89,8 @@ const NewRollScreen = () => {
               </>
             }
           >
-            {full.rolls.map(({ event, note }) => (
-              <RunningRoll key={event.id} event={event} note={note} />
+            {full.events.map((event) => (
+              <HomeEventCard key={event.id} event={event} onPress={() => onOpenEvent(event)} />
             ))}
           </RollsInUse>
           <View className="px-5 pb-1 pt-3">
