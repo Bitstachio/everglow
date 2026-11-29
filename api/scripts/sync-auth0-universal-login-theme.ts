@@ -8,15 +8,17 @@
  * Requires: AUTH0_DOMAIN, AUTH0_MANAGEMENT_CLIENT_ID, AUTH0_MANAGEMENT_CLIENT_SECRET
  * Optional: AUTH0_BRANDING_LOGO_URL
  *
- * Idempotent: GET default theme → merge our payload (preserve logo if unset) →
- * PATCH theme + tenant branding colors + merge custom text for reset-password.
+ * Idempotent: GET default theme → if missing (404), POST create; else PATCH →
+ * tenant branding colors + merge custom text for reset-password. A brand-new
+ * tenant has no materialized theme until one is created (Auth0 returns 404 from
+ * GET /branding/themes/default until then).
  *
  * Does not enable Classic password reset. If the tenant still has
  * change_password.enabled, the theme will not paint the reset page — fix that
  * in the Auth0 dashboard (see docs/credential-changes.md §4.2).
  */
 
-import { ManagementClient } from "auth0";
+import { ManagementClient, ManagementError } from "auth0";
 import { colorTokens } from "../../mobile/theme/tokens";
 import {
   AUTH0_RESET_PASSWORD_COPY,
@@ -32,6 +34,9 @@ const requireEnv = (name: string): string => {
   return value;
 };
 
+const isThemeMissing = (error: unknown): boolean =>
+  error instanceof ManagementError && error.statusCode === 404;
+
 async function main(): Promise<void> {
   const domain = requireEnv("AUTH0_DOMAIN");
   const clientId = requireEnv("AUTH0_MANAGEMENT_CLIENT_ID");
@@ -40,13 +45,30 @@ async function main(): Promise<void> {
 
   const client = new ManagementClient({ domain, clientId, clientSecret });
 
-  const current = await client.branding.themes.getDefault();
+  let existingLogoUrl = "";
+  let existingThemeId: string | undefined;
+  try {
+    const current = await client.branding.themes.getDefault();
+    existingThemeId = current.themeId;
+    existingLogoUrl = current.widget.logo_url ?? "";
+  } catch (error) {
+    if (!isThemeMissing(error)) throw error;
+  }
+
   const theme = buildAuth0UniversalLoginTheme(colorTokens, {
-    logoUrl: logoUrl ?? current.widget.logo_url ?? "",
+    logoUrl: logoUrl ?? existingLogoUrl,
   });
 
-  await client.branding.themes.update(current.themeId, theme);
-  console.log(`Updated Universal Login theme ${current.themeId}`);
+  if (existingThemeId) {
+    await client.branding.themes.update(existingThemeId, theme);
+    console.log(`Updated Universal Login theme ${existingThemeId}`);
+  } else {
+    const created = await client.branding.themes.create({
+      ...theme,
+      displayName: "Everglow",
+    });
+    console.log(`Created Universal Login theme ${created.themeId}`);
+  }
 
   const brandingColors = buildAuth0TenantBrandingColors(colorTokens);
   await client.branding.update({

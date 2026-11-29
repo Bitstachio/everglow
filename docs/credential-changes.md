@@ -119,16 +119,17 @@ That script reads `colorTokens.light`, PATCHes the default theme, updates tenant
 
 That mapping matches the app's cards: a `background` page, a `surface` card, a `border` outline, accent buttons with white labels. See [Theme](../mobile/docs/theme.md).
 
-Shape comes from [UI scale](../mobile/docs/ui-scale.md). Controls are 16px radius (`rounded-2xl`), not Auth0's default 3px.
+Shape comes from [UI scale](../mobile/docs/ui-scale.md). App controls are 16px radius (`rounded-2xl`); Auth0 allows at most 10px on buttons and inputs, so the sync uses 10 there and 16 on the widget.
 
-| App                          | Auth0                                                                                                |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 16px control and card radius | `borders.button_border_radius`, `borders.input_border_radius`, `borders.widget_corner_radius` = `16` |
-| Rounded controls             | `borders.buttons_style` and `borders.inputs_style` = `rounded`                                       |
+| App                          | Auth0                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 16px control radius          | `borders.button_border_radius` and `borders.input_border_radius` = `10` (Auth0 API max; closest to app `rounded-2xl`)         |
+| 16px card radius             | `borders.widget_corner_radius` = `16`                                                                                          |
+| Rounded controls             | `borders.buttons_style` and `borders.inputs_style` = `rounded`                                                                 |
 | 1px card and input border    | `borders.widget_border_weight` and `borders.input_border_weight` = `1`                               |
 | 16px body text               | `fonts.reference_text_size` = `16`                                                                   |
 
-Type is Inter, the UI face in the UI scale doc. Point `fonts.font_url` at an Inter file (woff). The app may still be on the system sans until `expo-font` loads Inter; the hosted page cannot use that system face, so it should load Inter directly and meet the app when the app does too.
+Type is Funnel Sans (`font-sans` / FunnelSans-Regular in [UI scale](../mobile/docs/ui-scale.md)). Point `fonts.font_url` at a Funnel Sans woff on a CORS-enabled HTTPS host (Fontsource CDN in `mobile/theme/auth0-universal-login.ts`). Auth0 accepts one face for the whole widget, so titles use Sans too — not Funnel Display. Do not leave Inter on the hosted page after the app switched to Funnel.
 
 Copy on the password screens is the Universal Login text for the `reset-password` prompt. Rewrite the title, button, and errors in our voice. Leave Auth0's own badge alone if the plan will not remove it. Do not add a second "Auth0" label of our own.
 
