@@ -33,8 +33,7 @@ export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimi
 
   return {
     edge: t("full.edge", { plan: t(`full.plans.${limits.plan}`), used, limit }),
-    title: limit === 2 ? t("full.titleBoth") : t("full.title", { count: limit }),
-    dim: t("full.dim", { count: limit }),
+    title: t("full.title"),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
     next: next ? { title: next.title, date: formatDate(next.galleryClosesAt) } : null,
     events: rolls,

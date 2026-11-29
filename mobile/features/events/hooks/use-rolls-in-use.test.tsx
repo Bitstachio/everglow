@@ -55,8 +55,7 @@ test("says how many events are running and which frees a spot first", async () =
 
   expect(result.current).toMatchObject({
     edge: "Free plan · 2 of 2 running",
-    title: "Both events",
-    dim: "are in use.",
+    title: "No open spots.",
     runs: "A free account runs 2 events at a time.",
     next: { title: "Nadia turns 30", date: "Sat, 14 Nov" },
   });
@@ -82,7 +81,7 @@ test("reads the numbers from the plan, never from the app", async () => {
 
   expect(result.current).toMatchObject({
     edge: "Free plan · 3 of 3 running",
-    title: "All 3 events",
+    title: "No open spots.",
     runs: "A free account runs 3 events at a time.",
     next: null,
   });

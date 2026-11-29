@@ -72,7 +72,6 @@ const NewRollScreen = () => {
           <RollsInUse
             edge={full.edge}
             title={full.title}
-            dim={full.dim}
             body={
               <>
                 {full.runs}{" "}
