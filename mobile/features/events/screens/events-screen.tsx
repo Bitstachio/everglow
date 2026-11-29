@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
-import { HomeEventCard } from "../components/home-event-card";
+import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { LEAVE_MOTION } from "../lib/left-roll";
@@ -143,12 +143,12 @@ const EventsScreen = () => {
           <View className="gap-5.5">
             {groups.live.map((event) => (
               <ListRow key={event.id} moving={moving}>
-                <HomeEventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
+                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
               </ListRow>
             ))}
             {groups.upcoming.map((event) => (
               <ListRow key={event.id} moving={moving}>
-                <HomeEventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
+                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
               </ListRow>
             ))}
             {showClosedHeading ? (
@@ -161,7 +161,7 @@ const EventsScreen = () => {
             ) : null}
             {groups.closed.map((event) => (
               <ListRow key={event.id} moving={moving}>
-                <HomeEventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
+                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
               </ListRow>
             ))}
           </View>

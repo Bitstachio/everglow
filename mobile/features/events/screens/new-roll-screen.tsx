@@ -16,7 +16,7 @@ import { FilmChoice } from "../components/film-choice";
 import { CoverCrop } from "../components/cover-crop";
 import { CoverPrint } from "../components/cover-print";
 import { GuestLine } from "../components/guest-line";
-import { HomeEventCard } from "../components/home-event-card";
+import { EventCard } from "../components/event-card";
 import { RollLabel } from "../components/roll-label";
 import { RollsInUse } from "../components/rolls-in-use";
 import { WhenField } from "../components/when-field";
@@ -79,7 +79,7 @@ const NewRollScreen = () => {
             }
           >
             {full.events.map((event) => (
-              <HomeEventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />
+              <EventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />
             ))}
           </RollsInUse>
           <View className="px-5 pb-1 pt-3">

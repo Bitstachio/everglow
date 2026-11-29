@@ -4,7 +4,7 @@ import { ThemedText } from "@/components/ui/themed-text";
 import { Pressable, View } from "react-native";
 import { Href, Link, useRouter } from "expo-router";
 import { Event } from "../types";
-import { EventCard } from "./event-card";
+import { EventsListCard } from "./events-list-card";
 import { NoEventsBanner } from "./no-events-banner";
 
 type EventsListProps = {
@@ -18,7 +18,6 @@ type EventsListProps = {
   filtersActive?: boolean;
 };
 
-// TODO: Implement onPress for EventCard
 export const EventsList = ({
   title,
   isLoading,
@@ -62,7 +61,7 @@ export const EventsList = ({
           {events.map((event) => {
             const isCreator = currentUserId != null && event.creatorId === currentUserId;
             return (
-              <EventCard
+              <EventsListCard
                 key={event.id}
                 event={event}
                 onPress={() => router.push(`/events/${event.id}`)}
