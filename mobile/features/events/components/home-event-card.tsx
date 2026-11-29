@@ -2,6 +2,7 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
+import { formatDateTime } from "@/lib/format-date";
 import { LinearGradient } from "expo-linear-gradient";
 import { styled } from "nativewind";
 import { useTranslation } from "react-i18next";
@@ -19,6 +20,11 @@ type HomeEventCardProps = {
   now?: Date;
   /** Offline, when the list was last loaded ("21:40"). It replaces the timing line. */
   savedAt?: string | null;
+  /**
+   * Limit screen: the timing line is when the gallery closes, with the time,
+   * in pencil. Home keeps its own timing.
+   */
+  showUntil?: boolean;
 };
 
 type GalleryState = EventResponseDto["galleryState"];
@@ -87,13 +93,23 @@ const CardBackground = ({ coverUrl, event }: { coverUrl: string; event: EventRes
  * caller's role under the title, then timing, counts, and the description.
  * The photo is the card's background. Role is event.accessLevel from the API.
  */
-export const HomeEventCard = ({ event, onPress, now = new Date(), savedAt = null }: HomeEventCardProps) => {
+export const HomeEventCard = ({
+  event,
+  onPress,
+  now = new Date(),
+  savedAt = null,
+  showUntil = false,
+}: HomeEventCardProps) => {
   const { t } = useTranslation(["home", "event"]);
   const closed = event.galleryState === "CLOSED";
 
   const timeText = describeTime(t, rollTime(event, now));
+  const untilText = event.galleryClosesAt
+    ? t("time.until", { date: formatDateTime(event.galleryClosesAt, now) })
+    : null;
+  const untilLine = showUntil && savedAt === null ? untilText : null;
   // Offline the timing would be stale, so the card says when it was loaded instead.
-  const timingLine = savedAt ? t("offline.asOf", { time: savedAt }) : timeText;
+  const timingLine = savedAt ? t("offline.asOf", { time: savedAt }) : (untilLine ?? timeText);
   const counts = [
     event.galleryState === "OPEN" ? t("event.photos", { count: event.photoCount }) : null,
     t("event.members", { count: event.usage.members }),
@@ -106,7 +122,7 @@ export const HomeEventCard = ({ event, onPress, now = new Date(), savedAt = null
     <Pressable
       testID="event-card"
       accessibilityRole="button"
-      accessibilityLabel={t("event.label", { title: event.title, status: timeText })}
+      accessibilityLabel={t("event.label", { title: event.title, status: timingLine })}
       onPress={onPress}
       className="mx-5 overflow-hidden rounded-paper border border-line bg-sheet active:opacity-80"
     >
@@ -120,7 +136,7 @@ export const HomeEventCard = ({ event, onPress, now = new Date(), savedAt = null
         </View>
         <EdgePrint>{t(`event:${ROLE_KEY[event.accessLevel]}`)}</EdgePrint>
         <View className="gap-1">
-          <EdgePrint tone="text">{timingLine}</EdgePrint>
+          <EdgePrint tone={untilLine ? "pencil" : "text"}>{timingLine}</EdgePrint>
           <EdgePrint>{counts}</EdgePrint>
           {description ? (
             <Text numberOfLines={1} className="font-sans text-body text-text-2">

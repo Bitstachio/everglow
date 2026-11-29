@@ -70,6 +70,22 @@ test("marks a closed event and leaves out photos", async () => {
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
 
+test("on the limit screen, shows when the gallery closes, with the time, in pencil", async () => {
+  const event = buildEvent({
+    title: "Friday at Sully’s",
+    galleryState: "UPCOMING",
+    galleryOpensAt: "2026-10-23T21:00:00.000Z",
+    galleryClosesAt: "2026-11-06T21:00:00.000Z",
+  });
+
+  await renderWithI18n(<HomeEventCard event={event} now={NOW} showUntil />);
+
+  const until = screen.getByText(/^Until /);
+  expect(until).toHaveTextContent(/\d{2}:\d{2}/);
+  expect(until.props.className).toContain("text-pencil");
+  expect(screen.queryByText(/^Opens /)).not.toBeOnTheScreen();
+});
+
 test("says when the list was loaded in place of the timing, offline", async () => {
   const event = buildEvent({
     title: "Nadia turns 30",

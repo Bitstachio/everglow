@@ -79,7 +79,7 @@ const NewRollScreen = () => {
             }
           >
             {full.events.map((event) => (
-              <HomeEventCard key={event.id} event={event} onPress={() => onOpenEvent(event)} />
+              <HomeEventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />
             ))}
           </RollsInUse>
           <View className="px-5 pb-1 pt-3">
