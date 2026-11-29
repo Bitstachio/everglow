@@ -1,6 +1,6 @@
 import { colorTokens } from "./tokens";
 import {
-  AUTH0_INTER_FONT_URL,
+  AUTH0_FUNNEL_SANS_FONT_URL,
   AUTH0_RESET_PASSWORD_COPY,
   buildAuth0TenantBrandingColors,
   buildAuth0UniversalLoginTheme,
@@ -32,10 +32,10 @@ describe("buildAuth0UniversalLoginTheme", () => {
     });
   });
 
-  it("uses the app control radius and rounded style, not Auth0 defaults", () => {
+  it("uses Auth0's max control radius (10) and the app's 16px widget radius", () => {
     expect(theme.borders).toMatchObject({
-      button_border_radius: 16,
-      input_border_radius: 16,
+      button_border_radius: 10,
+      input_border_radius: 10,
       widget_corner_radius: 16,
       buttons_style: "rounded",
       inputs_style: "rounded",
@@ -45,8 +45,8 @@ describe("buildAuth0UniversalLoginTheme", () => {
     });
   });
 
-  it("points fonts at Inter and 16px body reference size", () => {
-    expect(theme.fonts.font_url).toBe(AUTH0_INTER_FONT_URL);
+  it("points fonts at Funnel Sans and 16px body reference size", () => {
+    expect(theme.fonts.font_url).toBe(AUTH0_FUNNEL_SANS_FONT_URL);
     expect(theme.fonts.reference_text_size).toBe(16);
   });
 

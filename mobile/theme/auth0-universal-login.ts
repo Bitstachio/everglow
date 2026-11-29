@@ -10,8 +10,13 @@ import type { ColorTokenName } from "./tokens";
 
 type ColorTokens = Record<ColorTokenName, string>;
 
-/** Public Inter woff used by the hosted Universal Login page. */
-export const AUTH0_INTER_FONT_URL = "https://cdn.jsdelivr.net/fontsource/fonts/inter@5.2.5/latin-400-normal.woff";
+/**
+ * Public Funnel Sans woff for the hosted Universal Login page.
+ * Matches `font-sans` / FunnelSans-Regular in the app. Auth0 accepts one
+ * font_url for the whole widget, so titles use Sans too (not Funnel Display).
+ */
+export const AUTH0_FUNNEL_SANS_FONT_URL =
+  "https://cdn.jsdelivr.net/fontsource/fonts/funnel-sans@5.2.8/latin-400-normal.woff";
 
 export type Auth0UniversalLoginTheme = {
   borders: {
@@ -82,8 +87,7 @@ export const AUTH0_RESET_PASSWORD_COPY = {
     description: "Enter a new password for your Everglow account.",
     buttonText: "Update password",
     passwordPlaceholder: "New password",
-    "error-password-mismatch": "Those passwords do not match. Try again.",
-    "error-password-too-weak": "Choose a stronger password.",
+    "password-mismatch": "Those passwords do not match. Try again.",
   },
 } as const;
 
@@ -97,10 +101,11 @@ export const buildAuth0UniversalLoginTheme = (
   options?: { logoUrl?: string; fontUrl?: string },
 ): Auth0UniversalLoginTheme => ({
   borders: {
-    button_border_radius: 16,
+    // Auth0 caps button/input radius at 10; app controls are 16 (rounded-2xl).
+    button_border_radius: 10,
     button_border_weight: 1,
     buttons_style: "rounded",
-    input_border_radius: 16,
+    input_border_radius: 10,
     input_border_weight: 1,
     inputs_style: "rounded",
     show_widget_shadow: false,
@@ -128,7 +133,7 @@ export const buildAuth0UniversalLoginTheme = (
     widget_border: tokens.border,
   },
   fonts: {
-    font_url: options?.fontUrl ?? AUTH0_INTER_FONT_URL,
+    font_url: options?.fontUrl ?? AUTH0_FUNNEL_SANS_FONT_URL,
     reference_text_size: 16,
     body_text: { bold: false, size: 87.5 },
     buttons_text: { bold: true, size: 100 },
