@@ -74,17 +74,7 @@ const NewRollScreen = () => {
             title={full.title}
             body={
               <>
-                {full.runs}{" "}
-                {full.next ? (
-                  <Trans
-                    t={t}
-                    i18nKey="full.frees"
-                    values={full.next}
-                    components={{ b: <Text className="font-sans-semibold text-text" /> }}
-                  />
-                ) : (
-                  t("full.cutOne")
-                )}
+                {full.runs} {full.frees}
               </>
             }
           >

@@ -1,14 +1,12 @@
 import { useAuth } from "@/context/auth-context";
-import { formatDate } from "@/lib/format-date";
 import { useTranslation } from "react-i18next";
 import { useEventsQuery } from "../api/queries";
 import { groupRolls } from "../lib/rolls";
 import type { Event, UserLimitsResponseDto } from "../types";
 
 /**
- * When the account already runs as many events as its plan allows: how many,
- * which event frees a spot first and when. Every number comes from
- * `GET /users/me/limits`; null while there is still room.
+ * When the account already runs as many events as its plan allows. Every
+ * number comes from `GET /users/me/limits`; null while there is still room.
  *
  * `hitLimit` is set when a create was refused with `ACTIVE_EVENT_LIMIT_REACHED`,
  * in case the limits were read before another event was created elsewhere.
@@ -35,7 +33,7 @@ export const useRollsInUse = (limits: UserLimitsResponseDto | undefined, hitLimi
     edge: t("full.edge", { plan: t(`full.plans.${limits.plan}`), used, limit }),
     title: t("full.title"),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
-    next: next ? { title: next.title, date: formatDate(next.galleryClosesAt) } : null,
+    frees: t("full.frees"),
     events: rolls,
   };
 };

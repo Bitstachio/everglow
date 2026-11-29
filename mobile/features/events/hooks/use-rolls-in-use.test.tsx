@@ -50,27 +50,26 @@ test("has nothing to say while there is room, or no limit", async () => {
   expect((await run(limits({ limits: { activeEvents: null } }), true)).result.current).toBeNull();
 });
 
-test("says how many events are running and which frees a spot first", async () => {
+test("says how many events are running and lists them with the soonest close first", async () => {
   const { result } = await run(limits());
 
   expect(result.current).toMatchObject({
     edge: "Free plan · 2 of 2 running",
     title: "Limit reached.",
     runs: "A free account runs 2 events at a time.",
-    next: { title: "Nadia turns 30", date: "Sat, 14 Nov" },
+    frees: "Once an event closes, a spot opens.",
   });
   // Only events you started count; the one that frees a spot comes first.
   expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
 });
 
-test("keeps the year on the next free date when it is outside the current year", async () => {
+test("puts the next-closing event first when it is not already first", async () => {
   const { result } = await run(
     limits({
       nextClosingEvent: { id: "wedding", title: "Sam & Jo", galleryClosesAt: wedding.galleryClosesAt! },
     }),
   );
 
-  expect(result.current?.next).toEqual({ title: "Sam & Jo", date: "Mon, 4 Jan 2027" });
   expect(result.current?.events.map((event) => event.id)).toEqual(["wedding", "party"]);
 });
 
@@ -83,7 +82,7 @@ test("reads the numbers from the plan, never from the app", async () => {
     edge: "Free plan · 3 of 3 running",
     title: "Limit reached.",
     runs: "A free account runs 3 events at a time.",
-    next: null,
+    frees: "Once an event closes, a spot opens.",
   });
   expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
 });
