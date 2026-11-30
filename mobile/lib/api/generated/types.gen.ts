@@ -115,7 +115,7 @@ export type NewEventResponseDto = {
    */
   defaultGalleryWindowDays: number | null;
   /**
-   * The latest date a new event can have, 12 months from now. Any past date is allowed.
+   * The latest calendar day a new event can have (YYYY-MM-DD), 12 months from now. Any past date is allowed.
    */
   latestDate: string;
 };
@@ -481,7 +481,14 @@ export type EventResponseDto = {
   id: string;
   title: string;
   description: string | null;
+  /**
+   * Calendar day of the event (YYYY-MM-DD), no time of day.
+   */
   date: string;
+  /**
+   * IANA time zone for the event's calendar days; used to open and close the gallery.
+   */
+  timezone: string;
   /**
    * Who created the event; null once that account has been deleted. Not a permission: see accessLevel.
    */
@@ -515,11 +522,11 @@ export type EventResponseDto = {
    */
   galleryState: GalleryState;
   /**
-   * When the gallery opens: the event's date, or when the event was created (or, while upcoming, rescheduled) if that date had passed.
+   * When the gallery opens: start of the event's local calendar day in `timezone`, or when the event was created (or, while upcoming, rescheduled) if that day had started.
    */
   galleryOpensAt: string;
   /**
-   * When the gallery closes: galleryOpensAt plus galleryWindowDays. Null on a plan that never closes.
+   * When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes.
    */
   galleryClosesAt: string | null;
   /**
@@ -552,11 +559,15 @@ export type CreateEventDto = {
   title: string;
   description?: string;
   /**
-   * When the event takes place: any past date, or at most 12 months ahead (newEvent.latestDate on GET /users/me/limits). The gallery opens then, or as soon as the event is created if that has passed.
+   * Calendar day of the event (YYYY-MM-DD), no time of day. Any past date, or at most 12 months ahead (newEvent.latestDate on GET /users/me/limits). The gallery opens at the start of that local day in `timezone`, or as soon as the event is created if that day has started.
    */
   date: string;
   /**
-   * How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Defaults to the longest.
+   * IANA time zone for the event's calendar days (from the host's device). Used to open and close the gallery.
+   */
+  timezone: string;
+  /**
+   * How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to the longest.
    */
   galleryWindowDays?: number;
 };
@@ -604,6 +615,9 @@ export type InvitePreviewResponseDto = {
    */
   eventId: string | null;
   title: string;
+  /**
+   * Calendar day of the event (YYYY-MM-DD), no time of day.
+   */
   date: string;
   /**
    * The invite's shareable link, as organizers share it: what a QR code on the envelope carries.
@@ -643,9 +657,13 @@ export type UpdateEventDto = {
    */
   description?: string | null;
   /**
-   * A new date, any past one or at most 12 months ahead. Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. The gallery then opens on it, or right away if it has passed.
+   * A new calendar day (YYYY-MM-DD). Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. The gallery then opens on that local day in the event's timezone, or right away if it has started.
    */
   date?: string;
+  /**
+   * A new IANA time zone. Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. Omit to keep the stored zone when only the date or length changes.
+   */
+  timezone?: string;
   /**
    * A new gallery length, one of the event's galleryWindowOptions. Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED.
    */
