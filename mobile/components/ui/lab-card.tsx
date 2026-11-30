@@ -1,10 +1,18 @@
+import { AppIcon } from "@/components/ui/app-icon";
 import { colorTokens } from "@/theme/tokens";
-import { Camera } from "phosphor-react-native";
+import { Camera, PencilSimple } from "phosphor-react-native";
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { Paper, PaperHead } from "./lab-paper";
 import { Monochrome } from "./monochrome";
 import { Photo } from "./photo";
+
+export type LabCardField = {
+  label: string;
+  value?: ReactNode;
+  /** Shows a pencil beside the value. Visual only until edit is wired. */
+  showEdit?: boolean;
+};
 
 type LabCardProps = {
   /** The printed head, for example "Lab card · since Oct 2026". */
@@ -14,7 +22,7 @@ type LabCardProps = {
   /** Cache key for the presigned `photoUri`, which changes on every fetch (`getAvatarCacheKey`). */
   photoCacheKey?: string;
   /** Name, username, and any other printed labels with values in hand. */
-  fields: { label: string; value?: ReactNode }[];
+  fields: LabCardField[];
   accessibilityLabel: string;
 };
 
@@ -44,9 +52,14 @@ export const LabCard = ({ title, photoUri, photoCacheKey, fields, accessibilityL
             {fields.map((field) => (
               <View key={field.label}>
                 <Text className="font-mono text-frame-label uppercase text-paper-ink-2">{field.label}</Text>
-                <Text numberOfLines={1} className="font-hand text-filled-in-card text-ink-blue">
-                  {field.value ?? " "}
-                </Text>
+                <View className="min-h-7 flex-row items-center gap-1.5">
+                  <Text numberOfLines={1} className="flex-1 font-hand text-filled-in-card text-ink-blue">
+                    {field.value ?? " "}
+                  </Text>
+                  {field.showEdit ? (
+                    <AppIcon icon={PencilSimple} size="xs" color={colorTokens.paperInk2} />
+                  ) : null}
+                </View>
               </View>
             ))}
           </View>

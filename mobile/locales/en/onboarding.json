@@ -36,7 +36,7 @@
   "card": {
     "title": "Lab card · since {{since}}",
     "name": "Name",
-    "signsAs": "Signs photos as",
+    "username": "Username",
     "a11y": "Your lab card: {{name}}, @{{username}}"
   },
   "photo": {

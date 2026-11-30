@@ -23,10 +23,19 @@ test("fills the card from the account", async () => {
     photoUri: "https://cdn.example/avatar.jpg",
     accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
     fields: [
-      { label: "Name", value: "Maya Chen" },
-      { label: "Signs photos as", value: "@maya.chen" },
+      { label: "Name", value: "Maya Chen", showEdit: false },
+      { label: "Username", value: "@maya.chen", showEdit: false },
     ],
   });
+});
+
+test("marks name and username for edit pencils on You", async () => {
+  const { result } = await renderHook(() => useLabCard({ showFieldEdits: true }), { wrapper: I18nProvider });
+
+  expect(result.current.card.fields).toEqual([
+    { label: "Name", value: "Maya Chen", showEdit: true },
+    { label: "Username", value: "@maya.chen", showEdit: true },
+  ]);
 });
 
 test("keeps the membership year on the since line", async () => {

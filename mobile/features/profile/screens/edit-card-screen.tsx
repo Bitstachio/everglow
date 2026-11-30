@@ -57,7 +57,7 @@ const EditCardScreen = () => {
               nameLabel={t("onboarding:card.name")}
               namePlaceholder={t("editCard.namePlaceholder")}
               nameA11y={t("editCard.nameA11y")}
-              usernameLabel={t("onboarding:card.signsAs")}
+              usernameLabel={t("onboarding:card.username")}
               username={username}
               value={field.value}
               onChangeText={field.onChange}

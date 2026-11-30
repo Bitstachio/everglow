@@ -3,10 +3,15 @@ import { useAuth } from "@/context/auth-context";
 import { formatMonthYear } from "@/lib/format-date";
 import { useTranslation } from "react-i18next";
 
+type UseLabCardOptions = {
+  /** Pencils beside name and username on the You card. Off for onboarding and edit. */
+  showFieldEdits?: boolean;
+};
+
 /**
  * The signed-in person's lab card: name, username and photo.
  */
-export const useLabCard = () => {
+export const useLabCard = ({ showFieldEdits = false }: UseLabCardOptions = {}) => {
   const { t } = useTranslation("onboarding");
   const { user } = useAuth();
   const details = user?.details;
@@ -20,8 +25,12 @@ export const useLabCard = () => {
       photoUri: details?.avatarUrl ?? undefined,
       photoCacheKey: user && details?.avatarUrl ? getAvatarCacheKey(user.id, details.avatarUrl) : undefined,
       fields: [
-        { label: t("card.name"), value: details?.name },
-        { label: t("card.signsAs"), value: details ? `@${details.username}` : undefined },
+        { label: t("card.name"), value: details?.name, showEdit: showFieldEdits },
+        {
+          label: t("card.username"),
+          value: details ? `@${details.username}` : undefined,
+          showEdit: showFieldEdits,
+        },
       ],
       accessibilityLabel: t("card.a11y", { name: details?.name ?? "", username: details?.username ?? "" }),
     },

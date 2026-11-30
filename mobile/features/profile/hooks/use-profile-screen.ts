@@ -8,7 +8,7 @@ import { useLabCard } from "./use-lab-card";
 /** 14.1 You: the lab card, and the index of everything else on the account. */
 export const useProfileScreen = () => {
   const { user, identity, logout, isLoading } = useAuth();
-  const { card } = useLabCard();
+  const { card } = useLabCard({ showFieldEdits: true });
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
   const [signOutVisible, setSignOutVisible] = useState(false);
   const { data: blocks } = useBlocksQuery();
