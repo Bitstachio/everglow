@@ -101,7 +101,9 @@ The mapping is implemented in `mobile/theme/auth0-universal-login.ts` and applie
 cd api && pnpm run auth0:sync-theme
 ```
 
-That script reads `colorTokens.light`, PATCHes the default theme, updates tenant branding colors, and merges Everglow copy onto the `reset-password` prompt. Re-run it when light tokens change. Do not pick a nearby hex by hand.
+That script reads `colorTokens.light`, PATCHes the default theme (including the app icon at `widget.logo_url`), updates tenant branding colors and `logo_url`, and merges Everglow copy onto the `reset-password` prompt. Re-run it when light tokens change. Do not pick a nearby hex by hand.
+
+The logo defaults to `https://everglow.social/everglow-icon-rounded.png` (`landing/public/everglow-icon-rounded.png`, constant `AUTH0_BRANDING_LOGO_URL` in `mobile/theme/auth0-universal-login.ts`). Override with `AUTH0_BRANDING_LOGO_URL` in the environment when a tenant needs a different mark. After changing the file under `landing/public/`, wait for the Pages deploy, then re-run the sync.
 
 | App token (`global.css`) | Light value | Auth0 theme field                                                                     |
 | ------------------------ | ----------- | ------------------------------------------------------------------------------------- |

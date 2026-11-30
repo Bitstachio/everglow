@@ -1,5 +1,6 @@
 import { colorTokens } from "./tokens";
 import {
+  AUTH0_BRANDING_LOGO_URL,
   AUTH0_FUNNEL_SANS_FONT_URL,
   AUTH0_RESET_PASSWORD_COPY,
   buildAuth0TenantBrandingColors,
@@ -50,7 +51,11 @@ describe("buildAuth0UniversalLoginTheme", () => {
     expect(theme.fonts.reference_text_size).toBe(16);
   });
 
-  it("preserves an existing logo URL when provided", () => {
+  it("defaults the widget logo to the everglow.social app icon", () => {
+    expect(theme.widget.logo_url).toBe(AUTH0_BRANDING_LOGO_URL);
+  });
+
+  it("accepts an override logo URL", () => {
     const withLogo = buildAuth0UniversalLoginTheme(colorTokens, {
       logoUrl: "https://cdn.example/logo.png",
     });

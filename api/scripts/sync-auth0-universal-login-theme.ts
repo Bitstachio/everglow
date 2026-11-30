@@ -6,12 +6,13 @@
  *   pnpm run auth0:sync-theme
  *
  * Requires: AUTH0_DOMAIN, AUTH0_MANAGEMENT_CLIENT_ID, AUTH0_MANAGEMENT_CLIENT_SECRET
- * Optional: AUTH0_BRANDING_LOGO_URL
+ * Optional: AUTH0_BRANDING_LOGO_URL (defaults to the everglow.social app icon
+ * exported as AUTH0_BRANDING_LOGO_URL from mobile/theme/auth0-universal-login.ts).
  *
  * Idempotent: GET default theme → if missing (404), POST create; else PATCH →
- * tenant branding colors + merge custom text for reset-password. A brand-new
- * tenant has no materialized theme until one is created (Auth0 returns 404 from
- * GET /branding/themes/default until then).
+ * tenant branding colors + logo + merge custom text for reset-password. A
+ * brand-new tenant has no materialized theme until one is created (Auth0
+ * returns 404 from GET /branding/themes/default until then).
  *
  * Does not enable Classic password reset. If the tenant still has
  * change_password.enabled, the theme will not paint the reset page — fix that
@@ -21,6 +22,7 @@
 import { ManagementClient, ManagementError } from "auth0";
 import { colorTokens } from "../../mobile/theme/tokens";
 import {
+  AUTH0_BRANDING_LOGO_URL,
   AUTH0_RESET_PASSWORD_COPY,
   buildAuth0TenantBrandingColors,
   buildAuth0UniversalLoginTheme,
@@ -41,23 +43,19 @@ async function main(): Promise<void> {
   const domain = requireEnv("AUTH0_DOMAIN");
   const clientId = requireEnv("AUTH0_MANAGEMENT_CLIENT_ID");
   const clientSecret = requireEnv("AUTH0_MANAGEMENT_CLIENT_SECRET");
-  const logoUrl = process.env.AUTH0_BRANDING_LOGO_URL;
+  const logoUrl = process.env.AUTH0_BRANDING_LOGO_URL?.trim() || AUTH0_BRANDING_LOGO_URL;
 
   const client = new ManagementClient({ domain, clientId, clientSecret });
 
-  let existingLogoUrl = "";
   let existingThemeId: string | undefined;
   try {
     const current = await client.branding.themes.getDefault();
     existingThemeId = current.themeId;
-    existingLogoUrl = current.widget.logo_url ?? "";
   } catch (error) {
     if (!isThemeMissing(error)) throw error;
   }
 
-  const theme = buildAuth0UniversalLoginTheme(colorTokens, {
-    logoUrl: logoUrl ?? existingLogoUrl,
-  });
+  const theme = buildAuth0UniversalLoginTheme(colorTokens, { logoUrl });
 
   if (existingThemeId) {
     await client.branding.themes.update(existingThemeId, theme);
@@ -72,12 +70,13 @@ async function main(): Promise<void> {
 
   const brandingColors = buildAuth0TenantBrandingColors(colorTokens);
   await client.branding.update({
+    logo_url: logoUrl,
     colors: {
       primary: brandingColors.primary,
       page_background: brandingColors.page_background,
     },
   });
-  console.log("Updated tenant branding colors");
+  console.log(`Updated tenant branding colors and logo (${logoUrl})`);
 
   const prompt = "reset-password" as const;
   const language = "en" as const;
