@@ -58,6 +58,9 @@ export const gallerySchedule = (
   if (windowDays === null) return { galleryOpensAt, galleryClosesAt: null };
 
   const openDay = DateTime.fromJSDate(galleryOpensAt, { zone: timeZone }).startOf("day");
-  const galleryClosesAt = openDay.plus({ days: windowDays - 1 }).endOf("day").toJSDate();
+  const galleryClosesAt = openDay
+    .plus({ days: windowDays - 1 })
+    .endOf("day")
+    .toJSDate();
   return { galleryOpensAt, galleryClosesAt };
 };

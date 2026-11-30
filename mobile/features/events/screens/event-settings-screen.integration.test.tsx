@@ -241,9 +241,7 @@ test("a move names everyone else on the roll", async () => {
     buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" }),
     buildParticipant({ userId: "user-3", name: "Alan", accessLevel: "VIEWER" }),
   ]);
-  await userEvent
-    .setup()
-    .press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("2 people will see the new date.")).toBeOnTheScreen();
 });
 

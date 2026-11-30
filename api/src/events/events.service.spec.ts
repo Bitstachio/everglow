@@ -513,9 +513,7 @@ describe("EventsService", () => {
     it("takes a date up to 12 months ahead, and refuses one further, creating nothing", async () => {
       prisma.event.create.mockResolvedValue(createdEvent);
 
-      await expect(service.create(callerId, { ...createEventDto, date: "2027-10-01" })).resolves.toEqual(
-        createdEvent,
-      );
+      await expect(service.create(callerId, { ...createEventDto, date: "2027-10-01" })).resolves.toEqual(createdEvent);
       await expect(service.create(callerId, { ...createEventDto, date: "2027-10-02" })).rejects.toThrow(
         new BadRequestException('date "2027-10-02" must be at most 12 months ahead'),
       );
@@ -616,7 +614,7 @@ describe("EventsService", () => {
         title: createEventDtoWithDescription.title,
         description: createEventDtoWithDescription.description,
         date: new Date(createEventDtoWithDescription.date),
-    timezone: "UTC",
+        timezone: "UTC",
         creatorId,
       });
       expect(typeof prisma.event.create.mock.calls[0][0].data.invitationUrl).toBe("string");
@@ -643,9 +641,9 @@ describe("EventsService", () => {
       expect(prisma.event.create.mock.calls[0][0].data.date).toEqual(new Date("2026-08-15T00:00:00.000Z"));
       expect(prisma.event.create.mock.calls[0][0].data.timezone).toBe("UTC");
 
-      await expect(
-        service.create(creatorId, { ...createEventDto, date: "2026-08-15T18:00:00.000Z" }),
-      ).rejects.toThrow(new BadRequestException('date "2026-08-15T18:00:00.000Z" must be YYYY-MM-DD'));
+      await expect(service.create(creatorId, { ...createEventDto, date: "2026-08-15T18:00:00.000Z" })).rejects.toThrow(
+        new BadRequestException('date "2026-08-15T18:00:00.000Z" must be YYYY-MM-DD'),
+      );
     });
 
     it("generates a unique invitation link for each new event", async () => {
@@ -1855,9 +1853,7 @@ describe("EventsService", () => {
       it("refuses a new date: a closed gallery never reopens", async () => {
         asOrganizerOf(closedEvent);
 
-        const failure = await service
-          .update(eventId, callerId, { date: "2026-12-01" })
-          .catch((e: unknown) => e);
+        const failure = await service.update(eventId, callerId, { date: "2026-12-01" }).catch((e: unknown) => e);
 
         expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SCHEDULE_LOCKED" });
         expect(prisma.event.update).not.toHaveBeenCalled();

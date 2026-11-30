@@ -121,8 +121,7 @@ export const useEventSettingsScreen = () => {
   const [whenError, setWhenError] = useState<string | null>(null);
   const [whenSaving, setWhenSaving] = useState(false);
 
-  const clampWhen = (next: Date) =>
-    startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next);
+  const clampWhen = (next: Date) => (startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next));
 
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);

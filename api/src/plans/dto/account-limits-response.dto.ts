@@ -41,7 +41,8 @@ export class NewEventResponseDto {
   @ApiProperty({
     format: "date",
     example: "2027-11-30",
-    description: "The latest calendar day a new event can have (YYYY-MM-DD), 12 months from now. Any past date is allowed.",
+    description:
+      "The latest calendar day a new event can have (YYYY-MM-DD), 12 months from now. Any past date is allowed.",
   })
   latestDate: string;
 }

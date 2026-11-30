@@ -438,11 +438,7 @@ export class EventsService {
   private assertDateInRange(date: string, now: Date): void {
     if (date <= latestEventDate(now)) return;
     throw new BadRequestException(
-      RESPONSE_TEMPLATES.INVALID_VALUE(
-        "date",
-        date,
-        `at most ${EVENT_DATE_MAX_MONTHS_AHEAD} months ahead`,
-      ),
+      RESPONSE_TEMPLATES.INVALID_VALUE("date", date, `at most ${EVENT_DATE_MAX_MONTHS_AHEAD} months ahead`),
     );
   }
 
