@@ -13,6 +13,7 @@ import request from "supertest";
 import { expectApiError } from "./helpers/expect-api-error";
 import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { TEST_OTHER_ACCESS_TOKEN, TEST_OTHER_USER_ID, TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
+import { gallerySchedule } from "src/plans/gallery-schedule";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import {
@@ -198,21 +199,25 @@ describe("EventsController (integration)", () => {
 
     describe("gallery length and date", () => {
       const day = 24 * 60 * 60 * 1000;
+      const calendarDay = (from: Date) => from.toISOString().slice(0, 10);
 
       it("keeps the gallery open the length the host picked, from a future date on", async () => {
-        const date = new Date(Date.now() + 30 * day);
+        const ymd = calendarDay(new Date(Date.now() + 30 * day));
+        const schedule = gallerySchedule(ymd, "UTC", 7);
         prisma.event.create.mockResolvedValue(buildEvent());
 
         await request(httpServer)
           .post(path)
           .set(authHeader())
-          .send(createEventPayload({ date: date.toISOString(), galleryWindowDays: 7 }))
+          .send(createEventPayload({ date: ymd, galleryWindowDays: 7 }))
           .expect(201);
 
         expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+          date: new Date(`${ymd}T00:00:00.000Z`),
+          timezone: "UTC",
           galleryWindowDays: 7,
-          galleryOpensAt: date,
-          galleryClosesAt: new Date(date.getTime() + 7 * day),
+          galleryOpensAt: schedule.galleryOpensAt,
+          galleryClosesAt: schedule.galleryClosesAt,
         });
       });
 
@@ -241,7 +246,7 @@ describe("EventsController (integration)", () => {
         const response = await request(httpServer)
           .post(path)
           .set(authHeader())
-          .send(createEventPayload({ date: new Date(Date.now() + 400 * day).toISOString() }))
+          .send(createEventPayload({ date: calendarDay(new Date(Date.now() + 400 * day)) }))
           .expect(400);
 
         expectApiError(response.body, BAD_REQUEST_CODE);
@@ -608,7 +613,7 @@ describe("EventsController (integration)", () => {
         state: "JOINABLE",
         eventId: null,
         title: event.title,
-        date: event.date.toISOString(),
+        date: "2026-08-15",
         invitationUrl: buildInvitationUrl(TEST_INVITE_TOKEN),
         accessLevel: "PARTICIPANT",
         galleryState: expect.any(String) as string,
@@ -780,15 +785,19 @@ describe("EventsController (integration)", () => {
 
     it("returns 200 and reschedules an upcoming event", async () => {
       const day = 24 * 60 * 60 * 1000;
-      const date = new Date(Date.now() + 30 * day);
+      const ymd = new Date(Date.now() + 30 * day).toISOString().slice(0, 10);
+      const date = new Date(`${ymd}T00:00:00.000Z`);
+      const open = gallerySchedule(ymd, "UTC", 30);
+      const next = gallerySchedule(ymd, "UTC", 14);
       const upcoming = buildEvent({
         date,
+        timezone: "UTC",
         galleryWindowDays: 30,
-        galleryOpensAt: date,
-        galleryClosesAt: new Date(date.getTime() + 30 * day),
+        galleryOpensAt: open.galleryOpensAt,
+        galleryClosesAt: open.galleryClosesAt,
       });
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(upcoming, [buildOrganizerAccess()]));
-      prisma.event.update.mockResolvedValue({ ...upcoming, galleryWindowDays: 14 });
+      prisma.event.update.mockResolvedValue({ ...upcoming, galleryWindowDays: 14, ...next });
 
       const response = await request(httpServer)
         .patch(path())
@@ -800,9 +809,10 @@ describe("EventsController (integration)", () => {
         where: { id: TEST_EVENT_ID },
         data: {
           date,
+          timezone: "UTC",
           galleryWindowDays: 14,
-          galleryOpensAt: date,
-          galleryClosesAt: new Date(date.getTime() + 14 * day),
+          galleryOpensAt: next.galleryOpensAt,
+          galleryClosesAt: next.galleryClosesAt,
         },
       });
       expect((response.body as WrappedResponse<EventResponseBody>).data).toMatchObject({
@@ -827,7 +837,7 @@ describe("EventsController (integration)", () => {
       const response = await request(httpServer)
         .patch(path())
         .set(authHeader())
-        .send({ date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() })
+        .send({ date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10) })
         .expect(403);
 
       expect(response.body).toMatchObject({ code: "EVENT_SCHEDULE_LOCKED" });

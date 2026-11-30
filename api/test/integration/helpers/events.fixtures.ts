@@ -4,6 +4,7 @@ import { EventInviteResponseDto } from "src/events/dto/event-invite-response.dto
 import { UpdateEventDto } from "src/events/dto/update-event.dto";
 import { buildInvitationUrl } from "src/events/events.invitation";
 import { EventAccessWithUser } from "src/events/events.types";
+import { calendarDateOf } from "src/plans/gallery-schedule";
 import { UserWithDetails } from "src/users/users.types";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./users.fixtures";
 import { TEST_OTHER_USER_ID, TEST_TARGET_USER_ID } from "./auth.fixtures";
@@ -38,7 +39,7 @@ export const buildEvent = (overrides: Partial<Event> = {}): Event => ({
   id: TEST_EVENT_ID,
   title: "Summer BBQ",
   description: null,
-  date: new Date("2026-08-15T18:00:00.000Z"),
+  date: new Date("2026-08-15T00:00:00.000Z"),
   timezone: "UTC",
   creatorId: TEST_USER_ID,
   invitationUrl: TEST_INVITE_TOKEN,
@@ -49,7 +50,7 @@ export const buildEvent = (overrides: Partial<Event> = {}): Event => ({
   planId: TEST_FREE_PLAN_ID,
   bonusStorageBytes: 0n,
   galleryWindowDays: null,
-  galleryOpensAt: new Date("2026-08-15T18:00:00.000Z"),
+  galleryOpensAt: new Date("2026-08-15T00:00:00.000Z"),
   galleryClosesAt: null,
   galleryClosedAt: null,
   deactivatedAt: null,
@@ -63,7 +64,7 @@ export const buildOtherUserEvent = (overrides: Partial<Event> = {}): Event => ({
   id: TEST_OTHER_EVENT_ID,
   title: "Other User Event",
   description: null,
-  date: new Date("2026-09-01T18:00:00.000Z"),
+  date: new Date("2026-09-01T00:00:00.000Z"),
   timezone: "UTC",
   creatorId: TEST_OTHER_USER_ID,
   invitationUrl: TEST_OTHER_INVITE_TOKEN,
@@ -74,7 +75,7 @@ export const buildOtherUserEvent = (overrides: Partial<Event> = {}): Event => ({
   planId: TEST_FREE_PLAN_ID,
   bonusStorageBytes: 0n,
   galleryWindowDays: null,
-  galleryOpensAt: new Date("2026-09-01T18:00:00.000Z"),
+  galleryOpensAt: new Date("2026-09-01T00:00:00.000Z"),
   galleryClosesAt: null,
   galleryClosedAt: null,
   deactivatedAt: null,
@@ -194,8 +195,8 @@ export const expectedEventResponse = (
   id: event.id,
   title: event.title,
   description: event.description,
-  date: event.date.toISOString(),
-  timezone: "UTC",
+  date: calendarDateOf(event.date),
+  timezone: event.timezone,
   creatorId: event.creatorId,
   accessLevel,
   invitationUrl: buildInvitationUrl(event.invitationUrl),
