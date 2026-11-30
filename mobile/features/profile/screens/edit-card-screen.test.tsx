@@ -49,7 +49,7 @@ test("the name is edited on the card and saved from the top bar", async () => {
   const user = userEvent.setup();
   await renderScreen();
 
-  expect(screen.getByRole("header", { name: "Edit card" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Name" })).toBeOnTheScreen();
   expect(screen.getByText("@ada")).toBeOnTheScreen();
   const save = screen.getByRole("button", { name: "Save" });
   expect(save).toBeDisabled();

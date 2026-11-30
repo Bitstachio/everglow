@@ -17,15 +17,12 @@ const AccountSettingsScreen = () => {
   const {
     user,
     card,
-    username,
     email,
     blockedCount,
     isLoading,
     isChangingPassword,
     signOutVisible,
     onBack,
-    onEditCard,
-    onOpenUsername,
     onOpenPassword,
     onOpenBlocked,
     onOpenTerms,
@@ -51,7 +48,6 @@ const AccountSettingsScreen = () => {
         left={
           <BackButton testID="account-settings-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />
         }
-        right={<Button title={t("edit")} variant="ghost" fullWidth={false} onPress={onEditCard} />}
       />
 
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4">
@@ -60,7 +56,6 @@ const AccountSettingsScreen = () => {
         </View>
 
         <View className="mt-11.5">
-          <IndexRow label={t("index.username")} value={username} onPress={onOpenUsername} />
           <IndexRow label={t("index.email")} value={email} />
           <IndexRow
             label={t("index.password")}

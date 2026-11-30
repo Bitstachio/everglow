@@ -45,8 +45,6 @@ beforeEach(() => {
 });
 
 test.each([
-  ["onEditCard", "/edit-card"],
-  ["onOpenUsername", "/edit-username"],
   ["onOpenBlocked", "/blocked-people"],
   ["onOpenPrivacy", "/privacy-policy"],
   ["onDeleteAccount", "/delete-account"],
@@ -90,9 +88,8 @@ test("Back returns Home when there is nothing to go back to", async () => {
   expect(mockReplace).toHaveBeenCalledWith("/events");
 });
 
-test("shows the handle and the sign-in email", async () => {
+test("shows the sign-in email and blocked count", async () => {
   const { result } = await renderHook(() => useProfileScreen());
-  expect(result.current.username).toBe("@ada");
   expect(result.current.email).toBe("ada@example.com");
   expect(result.current.blockedCount).toBe(2);
 });

@@ -4,22 +4,37 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountSettingsScreen from "./account-settings-screen";
 
+const mockEditName = jest.fn();
+const mockEditUsername = jest.fn();
+
 const mockScreen = {
   user: { id: "user-1" } as object | null,
   card: {
     title: "Lab card · since Oct 2026",
-    fields: [{ label: "Name", value: "Ada Lovelace" }],
+    fields: [
+      {
+        label: "Name",
+        value: "Ada Lovelace",
+        showEdit: true,
+        onEdit: mockEditName,
+        editAccessibilityLabel: "Edit name",
+      },
+      {
+        label: "Username",
+        value: "@ada",
+        showEdit: true,
+        onEdit: mockEditUsername,
+        editAccessibilityLabel: "Edit username",
+      },
+    ],
     accessibilityLabel: "Your lab card: Ada Lovelace, @ada",
   },
-  username: "@ada",
   email: "ada@example.com" as string | undefined,
   blockedCount: 2 as number | undefined,
   isLoading: false,
   isChangingPassword: false,
   signOutVisible: false,
   onBack: jest.fn(),
-  onEditCard: jest.fn(),
-  onOpenUsername: jest.fn(),
   onOpenPassword: jest.fn(),
   onOpenBlocked: jest.fn(),
   onOpenTerms: jest.fn(),
@@ -54,26 +69,40 @@ beforeEach(() => {
 test("shows the lab card and the index", async () => {
   await renderScreen();
   expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
-  expect(screen.getByLabelText("Your lab card: Ada Lovelace, @ada")).toBeOnTheScreen();
+  expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
+  expect(screen.getByText("@ada")).toBeOnTheScreen();
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
   // The email has no endpoint to change it yet (EV-155), so it is not a button.
   expect(screen.queryByRole("button", { name: /^Email/ })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Edit" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Username/ })).not.toBeOnTheScreen();
 });
 
 test.each([
-  ["Edit", "onEditCard" as const],
-  ["Username, @ada", "onOpenUsername" as const],
-  ["Password", "onOpenPassword" as const],
-  ["Blocked people, 2", "onOpenBlocked" as const],
-  ["Terms of use", "onOpenTerms" as const],
-  ["Privacy", "onOpenPrivacy" as const],
-  ["Sign out", "onSignOut" as const],
-  ["Delete account", "onDeleteAccount" as const],
-  ["Back", "onBack" as const],
-])("%s calls %s", async (name, handler) => {
+  ["Edit name", "onEditName"],
+  ["Edit username", "onEditUsername"],
+  ["Password", "onOpenPassword"],
+  ["Blocked people, 2", "onOpenBlocked"],
+  ["Terms of use", "onOpenTerms"],
+  ["Privacy", "onOpenPrivacy"],
+  ["Sign out", "onSignOut"],
+  ["Delete account", "onDeleteAccount"],
+  ["Back", "onBack"],
+] as const)("%s is tappable", async (name, handler) => {
+  const handlers = {
+    onEditName: mockEditName,
+    onEditUsername: mockEditUsername,
+    onOpenPassword: mockScreen.onOpenPassword,
+    onOpenBlocked: mockScreen.onOpenBlocked,
+    onOpenTerms: mockScreen.onOpenTerms,
+    onOpenPrivacy: mockScreen.onOpenPrivacy,
+    onSignOut: mockScreen.onSignOut,
+    onDeleteAccount: mockScreen.onDeleteAccount,
+    onBack: mockScreen.onBack,
+  };
   await renderScreen();
   await userEvent.setup().press(screen.getByRole("button", { name }));
-  expect(mockScreen[handler]).toHaveBeenCalledTimes(1);
+  expect(handlers[handler]).toHaveBeenCalledTimes(1);
 });
 
 test("Password waits while Auth0's page opens", async () => {

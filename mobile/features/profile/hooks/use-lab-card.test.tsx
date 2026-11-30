@@ -29,12 +29,28 @@ test("fills the card from the account", async () => {
   });
 });
 
-test("marks name and username for edit pencils on You", async () => {
-  const { result } = await renderHook(() => useLabCard({ showFieldEdits: true }), { wrapper: I18nProvider });
+test("wires edit pencils on You", async () => {
+  const onEditName = jest.fn();
+  const onEditUsername = jest.fn();
+  const { result } = await renderHook(() => useLabCard({ onEditName, onEditUsername }), {
+    wrapper: I18nProvider,
+  });
 
   expect(result.current.card.fields).toEqual([
-    { label: "Name", value: "Maya Chen", showEdit: true },
-    { label: "Username", value: "@maya.chen", showEdit: true },
+    {
+      label: "Name",
+      value: "Maya Chen",
+      showEdit: true,
+      onEdit: onEditName,
+      editAccessibilityLabel: "Edit name",
+    },
+    {
+      label: "Username",
+      value: "@maya.chen",
+      showEdit: true,
+      onEdit: onEditUsername,
+      editAccessibilityLabel: "Edit username",
+    },
   ]);
 });
 

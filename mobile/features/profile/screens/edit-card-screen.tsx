@@ -8,7 +8,7 @@ import { Text, View } from "react-native";
 import { EditLabCard } from "../components/edit-lab-card";
 import { useEditCardScreen } from "../hooks/use-edit-card-screen";
 
-/** 14.2 Edit the card. Name and photo are edited on the card itself. */
+/** Edit name and photo on the card. Username stays printed. */
 const EditCardScreen = () => {
   const { t } = useTranslation(["you", "onboarding"]);
   const {
@@ -49,6 +49,7 @@ const EditCardScreen = () => {
           name="name"
           render={({ field }) => (
             <EditLabCard
+              mode="name"
               title={title}
               photoUri={photoUri}
               photoCacheKey={photoCacheKey}

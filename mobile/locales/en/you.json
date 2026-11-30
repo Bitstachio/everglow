@@ -19,13 +19,14 @@
     "cancel": "Cancel"
   },
   "editCard": {
-    "title": "Edit card",
+    "title": "Name",
     "cancel": "Cancel",
     "save": "Save",
     "changePhoto": "Change photo",
     "addPhoto": "Add a photo",
     "updatingPhoto": "Adding your photo",
     "nameA11y": "Name",
+    "editNameA11y": "Edit name",
     "namePlaceholder": "Your name",
     "nameRequired": "Your photos need a name",
     "nameTooLong": "255 characters at most",
@@ -34,6 +35,7 @@
   "username": {
     "title": "Username",
     "fieldA11y": "Username",
+    "editA11y": "Edit username",
     "checking": "Checking…",
     "available": "Available",
     "taken": "Taken",

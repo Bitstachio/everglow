@@ -8,25 +8,23 @@ import { useLabCard } from "./use-lab-card";
 /** 14.1 You: the lab card, and the index of everything else on the account. */
 export const useProfileScreen = () => {
   const { user, identity, logout, isLoading } = useAuth();
-  const { card } = useLabCard({ showFieldEdits: true });
+  const { card } = useLabCard({
+    onEditName: () => router.push("/edit-card"),
+    onEditUsername: () => router.push("/edit-username"),
+  });
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
   const [signOutVisible, setSignOutVisible] = useState(false);
   const { data: blocks } = useBlocksQuery();
 
-  const details = user?.details;
-
   return {
     user,
     card,
-    username: details ? `@${details.username}` : undefined,
     email: identity?.email,
     blockedCount: blocks?.length,
     isLoading,
     isChangingPassword,
     signOutVisible,
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/events")),
-    onEditCard: () => router.push("/edit-card"),
-    onOpenUsername: () => router.push("/edit-username"),
     // Email and password accounts go straight to Auth0's page (14.6); Apple
     // and Google accounts have no Everglow password (14.7).
     onOpenPassword: canChangePassword ? handleChangePassword : () => router.push("/password"),
