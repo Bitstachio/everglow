@@ -18,6 +18,14 @@ type ColorTokens = Record<ColorTokenName, string>;
 export const AUTH0_FUNNEL_SANS_FONT_URL =
   "https://cdn.jsdelivr.net/fontsource/fonts/funnel-sans@5.2.8/latin-400-normal.woff";
 
+/**
+ * App icon on the hosted Universal Login widget. Served from the marketing
+ * site (`landing/public/everglow-icon-rounded.svg`). Auth0 recommends SVG for
+ * logo_url. Override with AUTH0_BRANDING_LOGO_URL when syncing a non-production
+ * tenant.
+ */
+export const AUTH0_BRANDING_LOGO_URL = "https://everglow.social/everglow-icon-rounded.svg";
+
 export type Auth0UniversalLoginTheme = {
   borders: {
     button_border_radius: number;
@@ -94,7 +102,7 @@ export const AUTH0_RESET_PASSWORD_COPY = {
 /**
  * Builds a full Auth0 theme body from the app's tokens. A PATCH must include
  * every top-level section; callers should replace the default theme wholesale
- * with this payload (optionally preserving logo_url from the current theme).
+ * with this payload. Pass logoUrl to override the default app icon.
  */
 export const buildAuth0UniversalLoginTheme = (
   tokens: ColorTokens,
@@ -152,7 +160,7 @@ export const buildAuth0UniversalLoginTheme = (
     header_text_alignment: "center",
     logo_height: 52,
     logo_position: "center",
-    logo_url: options?.logoUrl ?? "",
+    logo_url: options?.logoUrl ?? AUTH0_BRANDING_LOGO_URL,
     social_buttons_layout: "bottom",
   },
 });
