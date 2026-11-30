@@ -1,4 +1,3 @@
-import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { LabCard, type LabCardField } from "@/components/ui/lab-card";
 import { colorTokens } from "@/theme/tokens";
@@ -28,9 +27,6 @@ type ProfileCardPanelProps = {
   usernameForm: UseFormReturn<EditUsernameValues>;
   onSaveUsername: () => void;
   availability: UsernameAvailabilityState;
-  hasAvatar: boolean;
-  isUpdatingAvatar: boolean;
-  onChangePhoto: () => void;
 };
 
 /** The You card, plus the one field open for edit and the controls that belong under it. */
@@ -44,17 +40,15 @@ export const ProfileCardPanel = ({
   usernameForm,
   onSaveUsername,
   availability,
-  hasAvatar,
-  isUpdatingAvatar,
-  onChangePhoto,
 }: ProfileCardPanelProps) => {
   const { t } = useTranslation(["you", "onboarding"]);
   const username = useWatch({ control: usernameForm.control, name: "username" }) ?? "";
   const nameError = nameForm.formState.errors.name?.message ?? nameForm.formState.errors.root?.server?.message;
   const usernameLocked = editing === "username" && Boolean(opensOn);
+  const editingName = editing === "name";
 
   const fields = card.fields.map((field) => {
-    if (editing === "name" && field.id === "name") {
+    if (editingName && field.id === "name") {
       return {
         ...field,
         showEdit: false,
@@ -70,7 +64,7 @@ export const ProfileCardPanel = ({
         editor: <UsernameEditor form={usernameForm} onSave={onSaveUsername} />,
       };
     }
-    if (editing === "name" && field.id === "username") {
+    if (editingName && field.id === "username") {
       return { ...field, value: field.value, showEdit: false, onEdit: undefined };
     }
     if (editing === "username" && field.id === "name") {
@@ -85,22 +79,15 @@ export const ProfileCardPanel = ({
         title={card.title}
         photoUri={card.photoUri}
         photoCacheKey={card.photoCacheKey}
-        photoBusyLabel={editing === "name" && isUpdatingAvatar ? t("editCard.updatingPhoto") : undefined}
         fields={fields}
         accessibilityLabel={card.accessibilityLabel}
       />
 
-      {editing === "name" ? (
-        <View className="mt-8 items-start gap-2 px-2">
-          <Button
-            title={hasAvatar ? t("editCard.changePhoto") : t("editCard.addPhoto")}
-            variant="ghost"
-            fullWidth={false}
-            onPress={onChangePhoto}
-            disabled={isUpdatingAvatar || nameForm.formState.isSubmitting}
-          />
+      {editingName ? (
+        <View className="mt-8 px-2">
+          <Text className="font-sans text-body text-text-2">{t("editCard.body")}</Text>
           {nameError ? (
-            <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+            <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
               {nameError}
             </Text>
           ) : null}

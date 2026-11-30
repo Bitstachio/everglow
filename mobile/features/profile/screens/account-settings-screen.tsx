@@ -79,7 +79,7 @@ const AccountSettingsScreen = () => {
               fullWidth={false}
               onPress={edit.onSaveName}
               isLoading={savingName}
-              disabled={!nameDirty || savingName || edit.isUpdatingAvatar}
+              disabled={!nameDirty || savingName}
             />
           ) : undefined
         }
@@ -98,12 +98,14 @@ const AccountSettingsScreen = () => {
               usernameForm={edit.usernameForm}
               onSaveUsername={edit.onSaveUsername}
               availability={edit.availability}
-              hasAvatar={edit.hasAvatar}
-              isUpdatingAvatar={edit.isUpdatingAvatar}
-              onChangePhoto={edit.onChangePhoto}
             />
           ) : (
-            <LabCard {...card} />
+            <LabCard
+              {...card}
+              photoBusyLabel={edit.isUpdatingAvatar ? t("editCard.updatingPhoto") : undefined}
+              onPressPhoto={edit.isUpdatingAvatar ? undefined : edit.onChangePhoto}
+              photoAccessibilityLabel={edit.hasAvatar ? t("editCard.changePhoto") : t("editCard.addPhoto")}
+            />
           )}
         </View>
 

@@ -29,6 +29,9 @@ type LabCardProps = {
   photoCacheKey?: string;
   /** Spoken name while a new photo is being saved in the photo spot. */
   photoBusyLabel?: string;
+  /** Makes the photo spot a control (for example, change photo while editing name). */
+  onPressPhoto?: () => void;
+  photoAccessibilityLabel?: string;
   /** Name, username, and any other printed labels with values in hand. */
   fields: LabCardField[];
   accessibilityLabel: string;
@@ -40,32 +43,47 @@ export const LabCard = ({
   photoUri,
   photoCacheKey,
   photoBusyLabel,
+  onPressPhoto,
+  photoAccessibilityLabel,
   fields,
   accessibilityLabel,
 }: LabCardProps) => {
-  const hasControls = fields.some((field) => field.editor || (field.showEdit && field.onEdit));
+  const hasControls = Boolean(onPressPhoto) || fields.some((field) => field.editor || (field.showEdit && field.onEdit));
+
+  const photoSpot = photoBusyLabel ? (
+    <Spinner label={photoBusyLabel} />
+  ) : photoUri ? (
+    // Black and white on the card; photos on rolls stay in colour.
+    <Monochrome className="h-full w-full">
+      <Photo
+        testID="lab-card-photo"
+        source={{ uri: photoUri, cacheKey: photoCacheKey }}
+        contentFit="cover"
+        className="h-full w-full"
+      />
+    </Monochrome>
+  ) : (
+    <Camera size={22} color={colorTokens.paperInk2} />
+  );
 
   return (
     <View accessible={!hasControls} accessibilityLabel={hasControls ? undefined : accessibilityLabel}>
       <Paper tilt={false}>
         <View className="flex-row gap-3.5">
-          <View className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
-            {photoBusyLabel ? (
-              <Spinner label={photoBusyLabel} />
-            ) : photoUri ? (
-              // Black and white on the card; photos on rolls stay in colour.
-              <Monochrome className="h-full w-full">
-                <Photo
-                  testID="lab-card-photo"
-                  source={{ uri: photoUri, cacheKey: photoCacheKey }}
-                  contentFit="cover"
-                  className="h-full w-full"
-                />
-              </Monochrome>
-            ) : (
-              <Camera size={22} color={colorTokens.paperInk2} />
-            )}
-          </View>
+          {onPressPhoto && !photoBusyLabel ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={photoAccessibilityLabel}
+              onPress={onPressPhoto}
+              className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap active:opacity-60"
+            >
+              {photoSpot}
+            </Pressable>
+          ) : (
+            <View className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
+              {photoSpot}
+            </View>
+          )}
           <View className="flex-1">
             <PaperHead title={title} />
             <View className="mt-2 gap-1.5">

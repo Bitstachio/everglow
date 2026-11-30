@@ -25,6 +25,7 @@
     "changePhoto": "Change photo",
     "addPhoto": "Add a photo",
     "updatingPhoto": "Adding your photo",
+    "body": "How your name shows on your photos.",
     "nameA11y": "Name",
     "editNameA11y": "Edit name",
     "namePlaceholder": "Your name",

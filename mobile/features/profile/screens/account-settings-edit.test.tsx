@@ -107,11 +107,20 @@ test("Cancel drops the name draft and shows the index again", async () => {
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
 });
 
-test("Add a photo is offered while the name is open", async () => {
+test("name edit does not change the photo", async () => {
   const actor = userEvent.setup();
   await renderScreen();
 
   await actor.press(screen.getByRole("button", { name: "Edit name" }));
+  expect(screen.getByText("How your name shows on your photos.")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Add a photo" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Change photo" })).not.toBeOnTheScreen();
+});
+
+test("tapping the photo on You changes the photo", async () => {
+  const actor = userEvent.setup();
+  await renderScreen();
+
   await actor.press(screen.getByRole("button", { name: "Add a photo" }));
   expect(mockChangePhoto).toHaveBeenCalledTimes(1);
 });
