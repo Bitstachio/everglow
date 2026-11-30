@@ -1,0 +1,20 @@
+import { Button } from "@/components/ui/button";
+import { Slip } from "@/components/ui/slip";
+import { useTranslation } from "react-i18next";
+
+type NeedOrganizerSlipProps = {
+  onOpenPeople: () => void;
+  onStay: () => void;
+};
+
+/** Last organizer with others on the roll: leave waits until someone else is organizer. */
+export const NeedOrganizerSlip = ({ onOpenPeople, onStay }: NeedOrganizerSlipProps) => {
+  const { t } = useTranslation("event");
+
+  return (
+    <Slip title={t("leave.needOrganizer.title")} body={t("leave.needOrganizer.body")}>
+      <Button title={t("leave.needOrganizer.openPeople")} mark="▸" onPress={onOpenPeople} />
+      <Button title={t("leave.needOrganizer.stay")} variant="secondary" mark="‹" onPress={onStay} />
+    </Slip>
+  );
+};
