@@ -89,7 +89,6 @@ const EventSettingsScreen = () => {
           previous={when.previous}
           next={when.next}
           weekdays={when.weekdays}
-          times={when.times}
           note={
             <View>
               {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}

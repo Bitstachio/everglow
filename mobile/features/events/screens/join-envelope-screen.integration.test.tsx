@@ -80,7 +80,7 @@ describe("06.4 The envelope", () => {
     await renderScreen();
 
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
-    expect(screen.getByText("Sun, 18 Oct, 16:00")).toBeOnTheScreen();
+    expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
     expect(screen.getByText("Tue, 17 Nov, 16:00")).toBeOnTheScreen();
     // Nothing to scan on the invitee's envelope.
 

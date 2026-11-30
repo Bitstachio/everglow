@@ -1,7 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
-import { formatDate, formatDateTime, formatMinutes, formatMonth, formatTime } from "@/lib/format-date";
+import { formatDate, formatMonth } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,22 +10,21 @@ import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import {
   addMonths,
-  atMinutes,
+  calendarDateString,
   calendarMonth,
+  deviceTimeZone,
   galleryWindow,
-  minutesOf,
   monthsBetween,
   onDay,
+  parseEventDate,
+  startOfDay,
   startOfMonth,
-  TIME_SLOTS,
   WEEKDAY_INITIALS,
 } from "../lib/new-roll";
 import { closedOn, envelopeCount, envelopeState } from "../lib/envelope";
 import { rollRole, storagePair } from "../lib/roll-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteRoll } from "./use-delete-roll";
-
-const SLOT_MINUTES = TIME_SLOTS[1] ?? 30;
 
 // A roll has at most two envelopes: participant and viewer.
 const ENVELOPE_COUNT_KEYS = [
@@ -82,9 +81,9 @@ export const useEventSettingsScreen = () => {
         ? event.galleryClosesAt
           ? t("event:settings.openUntil", { until: formatDate(event.galleryClosesAt) })
           : t("event:settings.open")
-        : t("event:settings.opens", { when: formatDateTime(event.galleryOpensAt) });
+        : t("event:settings.opens", { when: formatDate(event.galleryOpensAt) });
 
-  const whenValue = event ? formatDateTime(event.date) : "";
+  const whenValue = event ? formatDate(event.date) : "";
   const filmValue =
     event?.galleryWindowDays != null ? t("event:settings.durationDays", { count: event.galleryWindowDays }) : "";
 
@@ -112,8 +111,8 @@ export const useEventSettingsScreen = () => {
   })();
 
   const now = new Date();
-  const latest = new Date(limitsQuery.data?.newEvent.latestDate ?? now);
-  const eventDate = event ? new Date(event.date) : now;
+  const latest = parseEventDate(limitsQuery.data?.newEvent.latestDate ?? calendarDateString(now));
+  const eventDate = event ? parseEventDate(event.date) : startOfDay(now);
   const filmDays = event?.galleryWindowDays ?? null;
 
   const [whenVisible, setWhenVisible] = useState(false);
@@ -123,7 +122,7 @@ export const useEventSettingsScreen = () => {
   const [whenSaving, setWhenSaving] = useState(false);
 
   const clampWhen = (next: Date) =>
-    next > latest ? atMinutes(latest, Math.floor(minutesOf(latest) / SLOT_MINUTES) * SLOT_MINUTES) : next;
+    startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next);
 
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
@@ -132,7 +131,7 @@ export const useEventSettingsScreen = () => {
 
   const openWhen = () => {
     if (!event || !canOpenWhen) return;
-    const date = new Date(event.date);
+    const date = parseEventDate(event.date);
     setWhenDraft(date);
     setWhenMonth(startOfMonth(date));
     setWhenError(null);
@@ -164,24 +163,17 @@ export const useEventSettingsScreen = () => {
     return { key: `month-${i}`, title: formatMonth(shown), days };
   });
   const whenMonthIndex = Math.min(Math.max(monthsBetween(firstMonth, whenMonth), 0), monthCount - 1);
-  const whenTimes = TIME_SLOTS.map((minutes) => ({
-    key: `time-${minutes}`,
-    label: formatMinutes(minutes),
-    selected: minutesOf(whenDraft) === minutes,
-    disabled: atMinutes(whenDraft, minutes) > latest,
-    onPress: () => setWhenDraft((current) => atMinutes(current, minutes)),
-  }));
 
   const saveWhen = async () => {
     if (!eventId || whenSaving) return;
-    if (whenDraft.getTime() === eventDate.getTime()) {
+    if (calendarDateString(whenDraft) === calendarDateString(eventDate)) {
       setWhenVisible(false);
       return;
     }
     setWhenSaving(true);
     setWhenError(null);
     try {
-      await updateMutation.mutateAsync({ date: whenDraft.toISOString() });
+      await updateMutation.mutateAsync({ date: calendarDateString(whenDraft), timezone: deviceTimeZone() });
       setWhenVisible(false);
     } catch (error) {
       setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));
@@ -298,13 +290,9 @@ export const useEventSettingsScreen = () => {
         disabled: whenMonth.getTime() >= lastMonth.getTime(),
       },
       weekdays: WEEKDAY_INITIALS,
-      times: whenTimes,
       people: othersOnRoll > 0 ? t("event:settings.editWhen.people", { count: othersOnRoll }) : null,
       error: whenError,
-      setLabel: t("event:settings.editWhen.move", {
-        day: formatDate(whenDraft),
-        time: formatTime(whenDraft),
-      }),
+      setLabel: t("event:settings.editWhen.move", { day: formatDate(whenDraft) }),
       onSet: () => void saveWhen(),
       isSetting: whenSaving,
     },

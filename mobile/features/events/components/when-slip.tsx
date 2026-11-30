@@ -48,10 +48,11 @@ type WhenSlipProps = {
   next: MonthStep;
   /** "S M T W T F S". */
   weekdays: readonly string[];
-  times: WhenSlipTime[];
+  /** Empty when the slip is date-only (no time of day). */
+  times?: WhenSlipTime[];
   /** Optional line above the CTA, such as who will see the new date. */
   note?: ReactNode;
-  /** "Set Sat, 7 Nov, 19:00" / "Move to Sat, 14 Nov, 19:00". */
+  /** "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". */
   setLabel: string;
   onSet: () => void;
   /** Disable the CTA while a move is saving. */
@@ -114,8 +115,9 @@ const MonthGrid = ({ days, width }: { days: WhenSlipDay[]; width: number }) => (
 );
 
 /**
- * 04.3 When it happens: a month of days, the days the roll stays open after
- * the chosen one shaded, and a row of times. Put it in a `BottomSheet`.
+ * When it happens: a month of days and the days the gallery stays open after
+ * the chosen one shaded. Optional times when a screen still needs a clock.
+ * Put it in a `BottomSheet`.
  */
 export const WhenSlip = ({
   edge,
@@ -125,7 +127,7 @@ export const WhenSlip = ({
   previous,
   next,
   weekdays,
-  times,
+  times = [],
   note,
   setLabel,
   onSet,
@@ -210,45 +212,47 @@ export const WhenSlip = ({
         ))}
       </ScrollView>
 
-      <ScrollView
-        ref={timesRef}
-        testID="when-slip-times"
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="-mx-5 mt-3.5"
-        contentContainerStyle={{ paddingHorizontal: TIME_MARGIN, gap: TIME_GAP }}
-        onLayout={(event) =>
-          setTimeWidth(
-            (event.nativeEvent.layout.width - 2 * TIME_MARGIN - (TIMES_IN_VIEW - 1) * TIME_GAP) / TIMES_IN_VIEW,
-          )
-        }
-        // Once the times have their width, bring the chosen one in, second from the left.
-        onContentSizeChange={() =>
-          timesRef.current?.scrollTo({ x: Math.max(0, selectedTime - 1) * (timeWidth + TIME_GAP), animated: false })
-        }
-      >
-        {times.map((time) => (
-          <Pressable
-            key={time.key}
-            testID={`when-slip-${time.key}`}
-            accessibilityRole="button"
-            accessibilityLabel={time.label}
-            accessibilityState={{ selected: time.selected, disabled: time.disabled }}
-            disabled={time.disabled}
-            onPress={time.onPress}
-            style={{ width: timeWidth }}
-            className={[
-              "h-13.5 items-center justify-center rounded-paper",
-              time.selected ? "border-2 border-text" : "border border-outline-soft",
-              time.disabled ? "opacity-30" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <Text className="font-mono-semibold text-wordmark text-text">{time.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      {times.length > 0 ? (
+        <ScrollView
+          ref={timesRef}
+          testID="when-slip-times"
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="-mx-5 mt-3.5"
+          contentContainerStyle={{ paddingHorizontal: TIME_MARGIN, gap: TIME_GAP }}
+          onLayout={(event) =>
+            setTimeWidth(
+              (event.nativeEvent.layout.width - 2 * TIME_MARGIN - (TIMES_IN_VIEW - 1) * TIME_GAP) / TIMES_IN_VIEW,
+            )
+          }
+          // Once the times have their width, bring the chosen one in, second from the left.
+          onContentSizeChange={() =>
+            timesRef.current?.scrollTo({ x: Math.max(0, selectedTime - 1) * (timeWidth + TIME_GAP), animated: false })
+          }
+        >
+          {times.map((time) => (
+            <Pressable
+              key={time.key}
+              testID={`when-slip-${time.key}`}
+              accessibilityRole="button"
+              accessibilityLabel={time.label}
+              accessibilityState={{ selected: time.selected, disabled: time.disabled }}
+              disabled={time.disabled}
+              onPress={time.onPress}
+              style={{ width: timeWidth }}
+              className={[
+                "h-13.5 items-center justify-center rounded-paper",
+                time.selected ? "border-2 border-text" : "border border-outline-soft",
+                time.disabled ? "opacity-30" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              <Text className="font-mono-semibold text-wordmark text-text">{time.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
 
       {note ? <View className="mt-3.5">{note}</View> : null}
 

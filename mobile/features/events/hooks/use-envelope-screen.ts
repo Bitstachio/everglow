@@ -66,7 +66,7 @@ export const useEnvelopeScreen = () => {
       ? {
           title: event.title,
           from: user?.details?.name,
-          startsAt: formatDateTime(event.date),
+          startsAt: formatDate(event.date),
           pickUpBy: pickUpBy(),
           admits: shown,
           accessibilityLabel: t(`label.${shown}`, { title: event.title }),

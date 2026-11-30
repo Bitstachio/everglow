@@ -5,10 +5,8 @@
     "stock": "Everglow 400",
     "namePlaceholder": "Name your event",
     "nameA11y": "Event name",
-    "when": "{{day}} · {{time}}",
     "editA11y": "When it happens: {{when}}. Change",
     "days": {
-      "tonight": "Tonight",
       "today": "Today",
       "tomorrow": "Tomorrow"
     }
@@ -36,7 +34,7 @@
     "edge": "When it happens",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "set": "Set {{day}}, {{time}}",
+    "set": "Set {{day}}",
     "unavailable": "{{day}}, can’t be picked"
   },
   "cover": {

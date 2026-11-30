@@ -3,22 +3,20 @@ import { render, screen, userEvent } from "@testing-library/react-native";
 import { buildEvent } from "../testing/fixtures";
 import { EventsListCard } from "./events-list-card";
 
-test("renders event details and date/time in the device timezone", async () => {
-  const when = new Date(2026, 8, 20, 15, 30);
-  const event = buildEvent({ date: when.toISOString() });
+test("renders event details and the calendar day", async () => {
+  const event = buildEvent({ date: "2026-09-20" });
   const onPress = jest.fn();
   await render(<EventsListCard event={event} onPress={onPress} />);
   expect(screen.getByText(event.title)).toBeOnTheScreen();
   expect(screen.getByText(event.description!)).toBeOnTheScreen();
-  expect(screen.getByText("Sun, 20 Sep • 15:30")).toBeOnTheScreen();
+  expect(screen.getByText("Sun, 20 Sep")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: `Open ${event.title}` }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
 test("keeps the year on the card when the event is outside the current year", async () => {
-  const when = new Date(2025, 8, 20, 15, 30);
-  await render(<EventsListCard event={buildEvent({ date: when.toISOString() })} onPress={jest.fn()} />);
-  expect(screen.getByText("Sat, 20 Sep 2025 • 15:30")).toBeOnTheScreen();
+  await render(<EventsListCard event={buildEvent({ date: "2025-09-20" })} onPress={jest.fn()} />);
+  expect(screen.getByText("Sat, 20 Sep 2025")).toBeOnTheScreen();
 });
 
 test.each([null, ""])("supports an event with description %s", async (description) => {

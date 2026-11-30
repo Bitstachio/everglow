@@ -1,5 +1,5 @@
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
-import { formatDate, formatMinutes, formatMonth, formatTime } from "@/lib/format-date";
+import { formatDate, formatMonth } from "@/lib/format-date";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
@@ -8,15 +8,14 @@ import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewRollCoverMutation } from "../api/mutations";
 import {
   addMonths,
-  monthsBetween,
-  atMinutes,
   calendarMonth,
   galleryWindow,
-  minutesOf,
+  monthsBetween,
   onDay,
+  parseEventDate,
   rollDay,
+  startOfDay,
   startOfMonth,
-  TIME_SLOTS,
   WEEKDAY_INITIALS,
 } from "../lib/new-roll";
 import { useLeaveUnsaved } from "./use-leave-unsaved";
@@ -25,8 +24,6 @@ import { useNewRollForm } from "./use-new-roll-form";
 import { useRollsInUse } from "./use-rolls-in-use";
 
 export type NewRollStatus = "loading" | "ready" | "notReady" | "full";
-
-const SLOT_MINUTES = TIME_SLOTS[1] ?? 30;
 
 /**
  * A new event: its name and description, when it happens, the gallery length
@@ -82,19 +79,17 @@ export const useNewRollScreen = () => {
   const guestLineRef = useRef<TextInput>(null);
 
   const now = new Date();
-  const latest = new Date(newEvent?.latestDate ?? now);
+  const latest = parseEventDate(newEvent?.latestDate ?? calendarDateFallback(now));
 
-  // 04.3 The slip works on a draft; Set writes it to the form.
+  // The slip works on a draft; Set writes it to the form.
   const [whenVisible, setWhenVisible] = useState(false);
   const [draft, setDraft] = useState(date);
   const [month, setMonth] = useState(() => startOfMonth(date));
-  const clamp = (next: Date) =>
-    next > latest ? atMinutes(latest, Math.floor(minutesOf(latest) / SLOT_MINUTES) * SLOT_MINUTES) : next;
+  const clamp = (next: Date) => (startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next));
 
   const describeWhen = (when: Date) => {
     const kind = rollDay(when, now);
-    const day = kind === "date" ? formatDate(when) : t(`label.days.${kind}`);
-    return t("label.when", { day, time: formatTime(when) });
+    return kind === "date" ? formatDate(when) : t(`label.days.${kind}`);
   };
 
   // Names for the usual lengths; any other length is printed in days.
@@ -131,14 +126,6 @@ export const useNewRollScreen = () => {
     return { key: `month-${i}`, title: formatMonth(shown), days: daysOf(shown) };
   });
   const monthIndex = Math.min(Math.max(monthsBetween(firstMonth, month), 0), monthCount - 1);
-
-  const times = TIME_SLOTS.map((minutes) => ({
-    key: `time-${minutes}`,
-    label: formatMinutes(minutes),
-    selected: minutesOf(draft) === minutes,
-    disabled: atMinutes(draft, minutes) > latest,
-    onPress: () => setDraft((current) => atMinutes(current, minutes)),
-  }));
 
   return {
     status: (limitsQuery.isPending ? "loading" : full ? "full" : newEvent ? "ready" : "notReady") as NewRollStatus,
@@ -193,8 +180,7 @@ export const useNewRollScreen = () => {
           disabled: month >= lastMonth,
         },
         weekdays: WEEKDAY_INITIALS,
-        times,
-        setLabel: t("when.set", { day: formatDate(draft), time: formatTime(draft) }),
+        setLabel: t("when.set", { day: formatDate(draft) }),
         onSet: () => {
           form.setValue("date", draft, { shouldDirty: true });
           setWhenVisible(false);
@@ -206,4 +192,11 @@ export const useNewRollScreen = () => {
     onOpenEvent: (event: { id: string }) => router.push(`/events/${event.id}`),
     onClose: () => router.back(),
   };
+};
+
+const calendarDateFallback = (now: Date) => {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };

@@ -1,49 +1,54 @@
 import {
   addMonths,
-  atMinutes,
+  calendarDateString,
   calendarMonth,
   defaultRollDate,
   galleryWindow,
-  minutesOf,
   onDay,
+  parseEventDate,
   rollDay,
   startOfMonth,
-  TIME_SLOTS,
   WEEKDAY_INITIALS,
 } from "./new-roll";
 
-// Local times throughout: the app shows the device's own clock.
-const at = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
+// Local calendar days throughout: the app no longer picks a time of day.
+const at = (y: number, m: number, d: number, h = 0, min = 0, s = 0) => new Date(y, m - 1, d, h, min, s);
 
-test("a new roll starts tonight at 20:00, or on the hour once 20:00 has passed", () => {
-  expect(defaultRollDate(at(2026, 11, 7, 9, 41))).toEqual(at(2026, 11, 7, 20));
-  expect(defaultRollDate(at(2026, 11, 7, 20))).toEqual(at(2026, 11, 7, 20));
-  expect(defaultRollDate(at(2026, 11, 7, 22, 35))).toEqual(at(2026, 11, 7, 22));
+test("a new roll starts on today's calendar day", () => {
+  expect(defaultRollDate(at(2026, 11, 7, 9, 41))).toEqual(at(2026, 11, 7));
+  expect(defaultRollDate(at(2026, 11, 7, 22, 35))).toEqual(at(2026, 11, 7));
 });
 
-test("the gallery opens on the date, or now if that has passed, for the days picked", () => {
+test("formats and parses calendar days without a UTC shift", () => {
+  expect(calendarDateString(at(2026, 11, 7, 19))).toBe("2026-11-07");
+  expect(parseEventDate("2026-11-07")).toEqual(at(2026, 11, 7));
+  expect(parseEventDate("2026-11-07T19:00:00.000Z")).toEqual(at(2026, 11, 7));
+});
+
+test("the gallery opens on the date, or now if that has started, for N local days", () => {
   const now = at(2026, 11, 1, 12);
-  expect(galleryWindow(at(2026, 11, 7, 19), 7, now)).toEqual({
-    opensAt: at(2026, 11, 7, 19),
-    closesAt: new Date(at(2026, 11, 7, 19).getTime() + 7 * 24 * 60 * 60 * 1000),
+  expect(galleryWindow(at(2026, 11, 7), 7, now)).toEqual({
+    opensAt: at(2026, 11, 7),
+    closesAt: new Date(2026, 10, 13, 23, 59, 59, 999),
   });
-  expect(galleryWindow(at(2026, 10, 20, 19), 3, now).opensAt).toEqual(now);
-  expect(galleryWindow(at(2026, 11, 7, 19), null, now).closesAt).toBeNull();
+  expect(galleryWindow(at(2026, 10, 20), 3, now).opensAt).toEqual(now);
+  // Past event date: N days from the local day it actually opens (today).
+  expect(galleryWindow(at(2026, 10, 20), 3, now).closesAt).toEqual(new Date(2026, 10, 3, 23, 59, 59, 999));
+  expect(galleryWindow(at(2026, 11, 7), null, now).closesAt).toBeNull();
 });
 
 test("names the day the way the label says it", () => {
   const now = at(2026, 11, 7, 9);
-  expect(rollDay(at(2026, 11, 7, 20), now)).toBe("tonight");
-  expect(rollDay(at(2026, 11, 7, 12), now)).toBe("today");
-  expect(rollDay(at(2026, 11, 8, 20), now)).toBe("tomorrow");
-  expect(rollDay(at(2026, 11, 9, 20), now)).toBe("date");
+  expect(rollDay(at(2026, 11, 7, 20), now)).toBe("today");
+  expect(rollDay(at(2026, 11, 8), now)).toBe("tomorrow");
+  expect(rollDay(at(2026, 11, 9), now)).toBe("date");
 });
 
 test("lays a month out from Sunday, shading the days the roll is open", () => {
-  // 1 November 2026 is a Sunday.
+  // 1 November 2026 is a Sunday. Seven local days: 7 through 13.
   const days = calendarMonth(at(2026, 11, 1), {
-    selected: at(2026, 11, 7, 19),
-    window: { opensAt: at(2026, 11, 7, 19), closesAt: at(2026, 11, 14, 19) },
+    selected: at(2026, 11, 7),
+    window: { opensAt: at(2026, 11, 7), closesAt: at(2026, 11, 13, 23, 59, 59) },
     today: at(2026, 11, 3, 10),
     latest: at(2026, 11, 28, 10),
   });
@@ -69,15 +74,10 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
   expect(december.filter((cell) => cell.state === "window")).toHaveLength(0);
 });
 
-test("moves a date to another day or time and back", () => {
-  const date = at(2026, 11, 7, 19, 30);
-  expect(onDay(date, at(2026, 12, 24))).toEqual(at(2026, 12, 24, 19, 30));
-  expect(atMinutes(date, 21 * 60)).toEqual(at(2026, 11, 7, 21));
-  expect(minutesOf(date)).toBe(19 * 60 + 30);
-  expect(startOfMonth(date)).toEqual(at(2026, 11, 1));
+test("moves a selection onto another day", () => {
+  expect(onDay(at(2026, 11, 7, 19, 30), at(2026, 12, 24))).toEqual(at(2026, 12, 24));
+  expect(startOfMonth(at(2026, 11, 7))).toEqual(at(2026, 11, 1));
   expect(addMonths(at(2026, 12, 1), 1)).toEqual(at(2027, 1, 1));
-  expect(TIME_SLOTS).toHaveLength(48);
-  expect(TIME_SLOTS[39]).toBe(19 * 60 + 30);
 });
 
 test("prints weekday initials from Sunday", () => {

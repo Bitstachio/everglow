@@ -16,6 +16,7 @@ test("prints a weekday, day and month, and the year only outside the current yea
   expect(formatDate(at(2026, 11, 20), now)).toBe("Fri, 20 Nov");
   expect(formatDate(at(2026, 1, 1), now)).toBe("Thu, 1 Jan");
   expect(formatDate(at(2026, 11, 20).toISOString(), now)).toBe("Fri, 20 Nov");
+  expect(formatDate("2026-11-20", now)).toBe("Fri, 20 Nov");
   expect(formatDate(at(2025, 12, 31), now)).toBe("Wed, 31 Dec 2025");
   expect(formatDate(at(2024, 11, 20), now)).toBe("Wed, 20 Nov 2024");
   expect(formatDate(at(2027, 1, 4), now)).toBe("Mon, 4 Jan 2027");

@@ -35,7 +35,7 @@ jest.mock("expo-router", () => ({
 
 const nadia = buildEvent({
   title: "Nadia turns 30",
-  date: new Date(2026, 10, 7, 19, 0).toISOString(),
+  date: "2026-11-07",
   galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
   usage: { members: 18, storageBytes: "0" },
 });
@@ -69,7 +69,7 @@ test("05.1 shows the participant envelope with its code", async () => {
   expect(screen.getByRole("header", { name: "Envelope · Nadia turns 30" })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Participant", checked: true })).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
-  expect(screen.getByText("Sat, 7 Nov, 19:00")).toBeOnTheScreen();
+  expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 14 Nov, 19:00")).toBeOnTheScreen();
   expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
 });

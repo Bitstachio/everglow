@@ -23,7 +23,18 @@ const MONTHS_LONG = [
 
 export type DateInput = Date | string | number;
 
-const toDate = (value: DateInput): Date => (value instanceof Date ? value : new Date(value));
+/** Calendar day from the API (`YYYY-MM-DD`), with no time of day. */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+const toDate = (value: DateInput): Date => {
+  if (value instanceof Date) return value;
+  // `new Date("YYYY-MM-DD")` is UTC midnight and shifts the day west of UTC.
+  if (typeof value === "string" && DATE_ONLY.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  }
+  return new Date(value);
+};
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 

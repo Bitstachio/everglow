@@ -1,33 +1,43 @@
 /**
- * Dates on a new roll (04.1–04.4): its default time, the days its gallery is
- * open, and the calendar and times in the "When it happens" slip. Plain
- * functions so the screen hook stays small and these stay testable.
+ * Dates on a new roll: its default day, the days its gallery is open, and the
+ * calendar in the "When it happens" slip. Plain functions so the screen hook
+ * stays small and these stay testable. Event dates are calendar days only;
+ * the device timezone is sent with create/update so the API can bound the
+ * gallery in that zone.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { getCalendars } from "expo-localization";
 
-/** "Tonight · 20:00" until it has passed. */
-const EVENING_HOUR = 20;
+/** IANA zone from the device calendar; UTC if the OS does not report one. */
+export const deviceTimeZone = (): string => getCalendars()[0]?.timeZone ?? "UTC";
 
-/** From this hour, a time today reads "Tonight". */
-const TONIGHT_FROM_HOUR = 17;
-
-/** The times in the slip, in minutes after midnight, half an hour apart. */
-export const TIME_SLOTS: readonly number[] = Array.from({ length: 48 }, (_, i) => i * 30);
-
-/** A new roll starts tonight at 20:00, or on the hour already under way once 20:00 has passed. */
-export const defaultRollDate = (now: Date = new Date()): Date => {
-  const evening = new Date(now);
-  evening.setHours(EVENING_HOUR, 0, 0, 0);
-  if (evening > now) return evening;
-  const hour = new Date(now);
-  hour.setMinutes(0, 0, 0);
-  return hour;
+/** `YYYY-MM-DD` for a local Date (the create/update body). */
+export const calendarDateString = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
+
+/** Local midnight for an API calendar day (`YYYY-MM-DD`) or an ISO instant. */
+export const parseEventDate = (value: string): Date => {
+  const ymd = value.slice(0, 10);
+  const [year, month, day] = ymd.split("-").map(Number);
+  return new Date(year, month - 1, day);
+};
+
+/** A new roll starts on today's calendar day. */
+export const defaultRollDate = (now: Date = new Date()): Date => startOfDay(now);
 
 export const startOfDay = (date: Date): Date => {
   const day = new Date(date);
   day.setHours(0, 0, 0, 0);
+  return day;
+};
+
+export const endOfDay = (date: Date): Date => {
+  const day = new Date(date);
+  day.setHours(23, 59, 59, 999);
   return day;
 };
 
@@ -43,38 +53,29 @@ export const monthsBetween = (from: Date, to: Date): number =>
 export const isSameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** The same time of day on another day. */
-export const onDay = (date: Date, day: Date): Date => {
-  const next = new Date(date);
-  next.setFullYear(day.getFullYear(), day.getMonth(), day.getDate());
-  return next;
-};
-
-/** The same day at `minutes` after midnight. */
-export const atMinutes = (date: Date, minutes: number): Date => {
-  const next = new Date(date);
-  next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return next;
-};
-
-export const minutesOf = (date: Date): number => date.getHours() * 60 + date.getMinutes();
+/** Move the selection onto another calendar day (local midnight). */
+export const onDay = (_date: Date, day: Date): Date => startOfDay(day);
 
 /**
- * When the gallery opens and closes, as the API works it out
- * (`docs/event-quotas.md`): on the roll's date, or as soon as it is created if
- * that has passed, for the length picked. Null `days` never closes.
+ * When the gallery opens and closes, matching the API (`docs/event-quotas.md`):
+ * start of the roll's local day (or now if that day has started), then end of
+ * local day open+(N−1). Null `days` never closes.
  */
 export const galleryWindow = (date: Date, days: number | null, now: Date = new Date()) => {
-  const opensAt = new Date(Math.max(date.getTime(), now.getTime()));
-  const closesAt = days === null ? null : new Date(opensAt.getTime() + days * DAY_MS);
-  return { opensAt, closesAt };
+  const openStart = startOfDay(date);
+  const opensAt = openStart > now ? openStart : now;
+  if (days === null) return { opensAt, closesAt: null };
+  const openDay = startOfDay(opensAt);
+  const lastDay = new Date(openDay);
+  lastDay.setDate(lastDay.getDate() + days - 1);
+  return { opensAt, closesAt: endOfDay(lastDay) };
 };
 
-/** How the label names the day: "Tonight", "Today", "Tomorrow", or the date. */
-export type RollDay = "tonight" | "today" | "tomorrow" | "date";
+/** How the label names the day: "Today", "Tomorrow", or the date. */
+export type RollDay = "today" | "tomorrow" | "date";
 
 export const rollDay = (date: Date, now: Date = new Date()): RollDay => {
-  if (isSameDay(date, now)) return date.getHours() >= TONIGHT_FROM_HOUR ? "tonight" : "today";
+  if (isSameDay(date, now)) return "today";
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
   return isSameDay(date, tomorrow) ? "tomorrow" : "date";
@@ -86,7 +87,7 @@ export type CalendarDay = { key: string; date: Date | null; state: CalendarDaySt
 
 type CalendarOptions = {
   selected: Date;
-  /** The days after the opening day and before the closing one are marked as the window. */
+  /** The days after the opening day through the closing day are marked as the window. */
   window: { opensAt: Date; closesAt: Date | null };
   /** Days before today can't be picked. */
   today: Date;
@@ -118,7 +119,7 @@ export const calendarMonth = (month: Date, { selected, window, today, latest }: 
       ? "selected"
       : time < firstDay || time > lastDay
         ? "unavailable"
-        : time > opensOn && time < closesOn
+        : time > opensOn && time <= closesOn
           ? "window"
           : "open";
     return { key: `day-${i + 1}`, date, state };
