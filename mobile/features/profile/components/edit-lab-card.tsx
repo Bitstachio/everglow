@@ -36,7 +36,7 @@ export const EditLabCard = ({
   username,
   ...input
 }: EditLabCardProps) => (
-  <Paper tilt="slight">
+  <Paper tilt={false}>
     <View className="flex-row gap-3.5">
       <View className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
         {isUpdatingPhoto ? (

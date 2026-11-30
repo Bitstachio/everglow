@@ -21,7 +21,7 @@ type LabCardProps = {
 /** Your account, as a lab card: photo on the left, details filled in by hand below printed labels. */
 export const LabCard = ({ title, photoUri, photoCacheKey, fields, accessibilityLabel }: LabCardProps) => (
   <View accessible accessibilityLabel={accessibilityLabel}>
-    <Paper tilt="slight">
+    <Paper tilt={false}>
       <View className="flex-row gap-3.5">
         <View className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
           {photoUri ? (
