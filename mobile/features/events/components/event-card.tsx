@@ -98,9 +98,7 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
   const closed = event.galleryState === "CLOSED";
 
   const timeText = describeTime(t, rollTime(event, now));
-  const untilText = event.galleryClosesAt
-    ? t("time.until", { date: formatDate(event.galleryClosesAt, now) })
-    : null;
+  const untilText = event.galleryClosesAt ? t("time.until", { date: formatDate(event.galleryClosesAt, now) }) : null;
   const untilLine = showUntil && savedAt === null ? untilText : null;
   // Offline the timing would be stale, so the card says when it was loaded instead.
   const timingLine = savedAt ? t("offline.asOf", { time: savedAt }) : (untilLine ?? timeText);
