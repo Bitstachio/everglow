@@ -19,7 +19,8 @@ export const TEST_VIEWER_INVITE_ID = "d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2";
 
 export const createEventPayload = (overrides: Partial<CreateEventDto> = {}): CreateEventDto => ({
   title: "Summer BBQ",
-  date: "2026-08-15T18:00:00.000Z",
+  date: "2026-08-15",
+  timezone: "UTC",
   ...overrides,
 });
 
@@ -38,6 +39,7 @@ export const buildEvent = (overrides: Partial<Event> = {}): Event => ({
   title: "Summer BBQ",
   description: null,
   date: new Date("2026-08-15T18:00:00.000Z"),
+  timezone: "UTC",
   creatorId: TEST_USER_ID,
   invitationUrl: TEST_INVITE_TOKEN,
   coverS3Key: null,
@@ -62,6 +64,7 @@ export const buildOtherUserEvent = (overrides: Partial<Event> = {}): Event => ({
   title: "Other User Event",
   description: null,
   date: new Date("2026-09-01T18:00:00.000Z"),
+  timezone: "UTC",
   creatorId: TEST_OTHER_USER_ID,
   invitationUrl: TEST_OTHER_INVITE_TOKEN,
   coverS3Key: null,
@@ -192,6 +195,7 @@ export const expectedEventResponse = (
   title: event.title,
   description: event.description,
   date: event.date.toISOString(),
+  timezone: "UTC",
   creatorId: event.creatorId,
   accessLevel,
   invitationUrl: buildInvitationUrl(event.invitationUrl),

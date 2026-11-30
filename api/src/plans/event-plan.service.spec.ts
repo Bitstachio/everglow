@@ -170,7 +170,7 @@ describe("EventPlanService", () => {
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
         defaultGalleryWindowDays: 30,
-        latestDate: new Date("2027-10-01T12:00:00.000Z"),
+        latestDate: "2027-10-01",
       });
     });
   });

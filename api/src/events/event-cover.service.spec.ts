@@ -48,6 +48,7 @@ describe("EventCoverService", () => {
     title: "Summer BBQ",
     description: null,
     date: new Date("2026-09-15T18:00:00.000Z"),
+    timezone: "UTC",
     creatorId: callerId,
     invitationUrl: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
     coverS3Key,
