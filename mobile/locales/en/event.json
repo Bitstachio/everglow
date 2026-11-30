@@ -221,7 +221,13 @@
     "bodyClosed": "It has closed, so you can’t join it again.",
     "confirm": "Leave the event",
     "cancel": "Stay",
-    "failed": "Couldn’t leave the event. Try again."
+    "failed": "Couldn’t leave the event. Try again.",
+    "needOrganizer": {
+      "title": "Every event needs an organizer",
+      "body": "Make someone else an organizer in People first, then you can leave.",
+      "openPeople": "People",
+      "stay": "Stay"
+    }
   },
   "cut": {
     "edge": "Organizers only",

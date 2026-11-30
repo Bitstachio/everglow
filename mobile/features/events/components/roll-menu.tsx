@@ -12,7 +12,7 @@ type RollMenuProps = {
   canCut: boolean;
   /** Delete once it has closed, in Cut's place. */
   canDelete?: boolean;
-  /** An organizer alone on a closed roll can't leave it (LAST_ORGANIZER), so the row goes. */
+  /** Last organizer alone: Leave is hidden (End or Delete instead). */
   canLeave?: boolean;
   /** Reports to check, for an organizer who can review them; left out hides the row. */
   reports?: { toCheck: number; onOpen: () => void };

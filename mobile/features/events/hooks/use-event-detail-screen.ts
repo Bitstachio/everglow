@@ -22,7 +22,7 @@ import {
   type RoomShortfall,
 } from "../lib/picked-photos";
 import { closedOn } from "../lib/envelope";
-import { asksAboutFrames } from "../lib/leave-roll";
+import { asksAboutFrames, leaveMenuState } from "../lib/leave-roll";
 import { handOverLeftRoll } from "../lib/left-roll";
 import {
   clampGalleryUploadedRange,
@@ -119,6 +119,7 @@ export type RollSheet =
   | "person"
   | "block"
   | "leave"
+  | "needOrganizer"
   | "remove"
   | "room"
   | "closedSending"
@@ -569,6 +570,9 @@ export const useEventDetailScreen = () => {
       : undefined;
   const blockableFrameOwner = openFrameOwner && !openFrameOwner.isBlockedByCaller ? openFrameOwner : null;
 
+  const organizerCount = participants.filter((participant) => participant.accessLevel === "ORGANIZER").length;
+  const leaveState = leaveMenuState({ role, organizerCount, memberCount: participants.length });
+
   return {
     ...gallery,
     loadMore: () => {
@@ -687,6 +691,10 @@ export const useEventDetailScreen = () => {
       if (eventId) router.push(`/events/${eventId}/settings`);
     },
     onLeave: () => {
+      if (leaveState === "needOrganizer") {
+        setSheet("needOrganizer");
+        return;
+      }
       setLeavePhotos("KEEP");
       setLeaveError(null);
       setSheet("leave");
@@ -694,13 +702,9 @@ export const useEventDetailScreen = () => {
     onChooseLeavePhotos: setLeavePhotos,
     onConfirmLeave,
     onCut,
-    // Only an organizer's closed roll can be deleted; a sole organizer there can't leave it (LAST_ORGANIZER).
+    // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
     canDeleteRoll: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
-    canLeave: !(
-      role === "organizer" &&
-      event?.galleryState === "CLOSED" &&
-      participants.filter((participant) => participant.accessLevel === "ORGANIZER").length <= 1
-    ),
+    canLeave: leaveState !== "hidden",
     onDeleteRoll: () => {
       deleteRoll.reset();
       setSheet("deleteRoll");
