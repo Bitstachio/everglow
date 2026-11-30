@@ -66,7 +66,7 @@ test("fills the participant envelope in first", async () => {
     title: "Nadia turns 30",
     from: "Ada Lovelace",
     startsAt: "Sat, 7 Nov",
-    pickUpBy: "Sat, 14 Nov, 19:00",
+    pickUpBy: "Sat, 14 Nov",
     admits: "participant",
     accessibilityLabel: "Participant envelope for Nadia turns 30",
   });
@@ -224,7 +224,7 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
     stampLine: "No new guests",
     date: "Mon, 21 Sep",
   });
-  expect(result.current.envelope).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep, 12:00" });
+  expect(result.current.envelope).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
   expect(result.current.invitationUrl).toBeNull();
 });
 

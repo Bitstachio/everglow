@@ -12,7 +12,7 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Slip } from "@/components/ui/slip";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { formatDate, formatDateRange, formatDateTime, formatTime } from "@/lib/format-date";
+import { formatDate, formatDateRange } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import type { ReactNode } from "react";
@@ -236,11 +236,11 @@ const EventDetailScreen = () => {
     stage === "upcoming"
       ? role === "organizer"
         ? event.galleryWindowDays
-          ? t("sub.upcomingOrganizer", { when: formatDateTime(event.galleryOpensAt), days: event.galleryWindowDays })
-          : t("sub.upcomingOrganizerOpenEnded", { when: formatDateTime(event.galleryOpensAt) })
+          ? t("sub.upcomingOrganizer", { when: formatDate(event.galleryOpensAt), days: event.galleryWindowDays })
+          : t("sub.upcomingOrganizerOpenEnded", { when: formatDate(event.galleryOpensAt) })
         : organizer
-          ? t("sub.upcomingParticipant", { when: formatDateTime(event.galleryOpensAt), organizer })
-          : t("sub.upcomingOrganizerOpenEnded", { when: formatDateTime(event.galleryOpensAt) })
+          ? t("sub.upcomingParticipant", { when: formatDate(event.galleryOpensAt), organizer })
+          : t("sub.upcomingOrganizerOpenEnded", { when: formatDate(event.galleryOpensAt) })
       : stage === "suspended"
         ? organizer
           ? t("sub.hidden", { date: formatDate(event.date), organizer })
@@ -281,8 +281,8 @@ const EventDetailScreen = () => {
           ? { kind: "leader", title: t("footer.sendEnvelope"), mark: "↗", onPress: screen.onOpenEnvelope }
           : {
               kind: "locked",
-              label: t("footer.opensAt", { when: formatDateTime(event.galleryOpensAt) }),
-              accessibilityLabel: t("footer.lockedLabel", { when: formatDateTime(event.galleryOpensAt) }),
+              label: t("footer.opensAt", { when: formatDate(event.galleryOpensAt) }),
+              accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
             };
       case "underReview":
         return { kind: "locked", label: t("footer.onHold"), accessibilityLabel: t("footer.onHold"), save };
@@ -633,7 +633,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           // 08.8: the gallery closed while photos were sending. There's no Retry.
           <Slip
             edge={t("closedSending.edge", {
-              time: formatTime(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
+              when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
             })}
             title={t("closedSending.title", { count: screen.tray.closed })}
             body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}

@@ -7,9 +7,9 @@ type RollEnvelopeProps = {
   title: string;
   /** Who filled the envelope in: the organizer's display name (Send the envelope). */
   from?: string;
-  /** When the roll is, formatted: "Sat, 7 Nov, 19:00". */
+  /** When the roll is, formatted: "Sat, 7 Nov". */
   startsAt?: string;
-  /** When the gallery ends, formatted: "Sat, 14 Nov, 19:00". */
+  /** When the gallery ends, formatted: "Sat, 14 Nov". */
   pickUpBy?: string;
   /** Which box is ticked: the participant or the viewer envelope. */
   admits?: "participant" | "viewer";

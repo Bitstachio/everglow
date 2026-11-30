@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format-date";
 import { renderWithI18n } from "@/testing/render";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { buildEvent } from "../testing/fixtures";
@@ -70,7 +71,7 @@ test("marks a closed event and leaves out photos", async () => {
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
 
-test("on the limit screen, shows when the gallery closes, with the time, in pencil", async () => {
+test("on the limit screen, shows the calendar day the gallery closes, in pencil", async () => {
   const event = buildEvent({
     title: "Friday at Sully’s",
     galleryState: "UPCOMING",
@@ -81,7 +82,8 @@ test("on the limit screen, shows when the gallery closes, with the time, in penc
   await renderWithI18n(<EventCard event={event} now={NOW} showUntil />);
 
   const until = screen.getByText(/^Until /);
-  expect(until).toHaveTextContent(/\d{2}:\d{2}/);
+  expect(until).toHaveTextContent(`Until ${formatDate(event.galleryClosesAt!, NOW)}`);
+  expect(until).not.toHaveTextContent(/\d{2}:\d{2}/);
   expect(until.props.className).toContain("text-pencil");
   expect(screen.queryByText(/^Opens /)).not.toBeOnTheScreen();
 });

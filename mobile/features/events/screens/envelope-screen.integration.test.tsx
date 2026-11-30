@@ -70,7 +70,7 @@ test("05.1 shows the participant envelope with its code", async () => {
   expect(screen.getByRole("radio", { name: "Participant", checked: true })).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();
-  expect(screen.getByText("Sat, 14 Nov, 19:00")).toBeOnTheScreen();
+  expect(screen.getByText("Sat, 14 Nov")).toBeOnTheScreen();
   expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
 });
 
@@ -250,7 +250,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
   expect(await screen.findByLabelText("Participant envelope for Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Closed", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByText("No new guests", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(screen.getByText("Mon, 21 Sep, 12:00")).toBeOnTheScreen();
+  expect(screen.getAllByText("Mon, 21 Sep").length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText(/The event closed on/)).toHaveTextContent(
     "The event closed on Mon, 21 Sep and its photos were removed, so no one new can join.",
   );

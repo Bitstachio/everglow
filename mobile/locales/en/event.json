@@ -382,7 +382,7 @@
     "pickAgain": "Pick again"
   },
   "closedSending": {
-    "edge": "Closed at {{time}}",
+    "edge": "Closed {{when}}",
     "title_one": "{{count}} photo didn’t make it.",
     "title_other": "{{count}} photos didn’t make it.",
     "body_one": "The event closed while they were sending. The other one got in before it did.",

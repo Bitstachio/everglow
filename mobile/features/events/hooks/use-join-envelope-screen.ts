@@ -1,7 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { savePendingInvite } from "@/lib/pending-invite";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
@@ -114,7 +114,7 @@ export const useJoinEnvelopeScreen = () => {
       ? {
           title: data.title,
           startsAt: formatDate(data.date),
-          pickUpBy: data.galleryClosesAt ? formatDateTime(data.galleryClosesAt) : t("envelope.pickUpNever"),
+          pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("envelope.pickUpNever"),
           admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
           invitationUrl: data.invitationUrl,
         }

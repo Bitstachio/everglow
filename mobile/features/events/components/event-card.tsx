@@ -2,7 +2,7 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { LinearGradient } from "expo-linear-gradient";
 import { styled } from "nativewind";
 import { useTranslation } from "react-i18next";
@@ -21,8 +21,8 @@ type EventCardProps = {
   /** Offline, when the list was last loaded ("21:40"). It replaces the timing line. */
   savedAt?: string | null;
   /**
-   * Limit screen: the timing line is when the gallery closes, with the time,
-   * in pencil. Home keeps its own timing.
+   * Limit screen: the timing line is the calendar day the gallery closes, in
+   * pencil. Home keeps its own timing.
    */
   showUntil?: boolean;
 };
@@ -99,7 +99,7 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
 
   const timeText = describeTime(t, rollTime(event, now));
   const untilText = event.galleryClosesAt
-    ? t("time.until", { date: formatDateTime(event.galleryClosesAt, now) })
+    ? t("time.until", { date: formatDate(event.galleryClosesAt, now) })
     : null;
   const untilLine = showUntil && savedAt === null ? untilText : null;
   // Offline the timing would be stale, so the card says when it was loaded instead.
