@@ -44,8 +44,7 @@ test("a free handle is ticked and changes from the leader", async () => {
   await renderWithI18n(<Probe onSubmit={onSubmit} />);
 
   expect(screen.getByText("Available")).toBeOnTheScreen();
-  expect(screen.getByText("You can change it twice every 14 days")).toBeOnTheScreen();
-  expect(screen.getByText("Your old handle becomes free for anyone after the change.")).toBeOnTheScreen();
+  expect(screen.getByText("Your unique handle on Everglow. You can change it twice every 14 days.")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Change to @ada.l" }));
   expect(onSubmit).toHaveBeenCalledTimes(1);
 });

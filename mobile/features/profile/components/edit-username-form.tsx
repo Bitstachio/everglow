@@ -16,7 +16,7 @@ type EditUsernameFormProps = {
 };
 
 /**
- * Availability, limits and the change leader under the edit-username card.
+ * Availability and the change leader under the edit-username card.
  * The handle itself is edited on the card.
  */
 export const EditUsernameForm = ({
@@ -56,7 +56,6 @@ export const EditUsernameForm = ({
             </View>
           ) : null}
           {problem && availability.status !== "checking" ? <EdgePrint tone="pencil">{problem}</EdgePrint> : null}
-          <EdgePrint tone="text">{t("username.limit")}</EdgePrint>
         </View>
         <Text className="mt-3 font-sans text-body text-text-2">{t("username.body")}</Text>
         {error ? (
