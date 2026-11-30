@@ -55,8 +55,8 @@ export interface NewEventTerms {
   galleryWindowOptions: number[];
   /** The length when none is picked: the plan's longest. Null on a plan that never closes. */
   defaultGalleryWindowDays: number | null;
-  /** The latest date the event can have; any past date is allowed. */
-  latestDate: Date;
+  /** The latest calendar day the event can have (`YYYY-MM-DD`); any past date is allowed. */
+  latestDate: string;
 }
 
 /** What an account holds now, measured the way its limits are. */

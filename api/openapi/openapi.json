@@ -3553,9 +3553,10 @@
             "description": "The length a new event gets when none is picked: the longest. Null on a plan that never closes."
           },
           "latestDate": {
-            "format": "date-time",
             "type": "string",
-            "description": "The latest date a new event can have, 12 months from now. Any past date is allowed."
+            "format": "date",
+            "example": "2027-11-30",
+            "description": "The latest calendar day a new event can have (YYYY-MM-DD), 12 months from now. Any past date is allowed."
           }
         },
         "required": [
@@ -4442,8 +4443,16 @@
             "nullable": true
           },
           "date": {
-            "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "America/Toronto",
+            "description": "IANA time zone for the event's calendar days; used to open and close the gallery."
           },
           "creatorId": {
             "type": "string",
@@ -4503,13 +4512,13 @@
           "galleryOpensAt": {
             "format": "date-time",
             "type": "string",
-            "description": "When the gallery opens: the event's date, or when the event was created (or, while upcoming, rescheduled) if that date had passed."
+            "description": "When the gallery opens: start of the event's local calendar day in `timezone`, or when the event was created (or, while upcoming, rescheduled) if that day had started."
           },
           "galleryClosesAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When the gallery closes: galleryOpensAt plus galleryWindowDays. Null on a plan that never closes."
+            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes."
           },
           "galleryWindowDays": {
             "type": "number",
@@ -4561,6 +4570,7 @@
           "title",
           "description",
           "date",
+          "timezone",
           "creatorId",
           "accessLevel",
           "invitationUrl",
@@ -4595,18 +4605,26 @@
           },
           "date": {
             "type": "string",
-            "format": "date-time",
-            "description": "When the event takes place: any past date, or at most 12 months ahead (newEvent.latestDate on GET /users/me/limits). The gallery opens then, or as soon as the event is created if that has passed."
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "Calendar day of the event (YYYY-MM-DD), no time of day. Any past date, or at most 12 months ahead (newEvent.latestDate on GET /users/me/limits). The gallery opens at the start of that local day in `timezone`, or as soon as the event is created if that day has started."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "America/Toronto",
+            "description": "IANA time zone for the event's calendar days (from the host's device). Used to open and close the gallery."
           },
           "galleryWindowDays": {
             "type": "number",
             "minimum": 1,
-            "description": "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Defaults to the longest."
+            "description": "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to the longest."
           }
         },
         "required": [
           "title",
-          "date"
+          "date",
+          "timezone"
         ]
       },
       "JoinEventDto": {
@@ -4684,8 +4702,10 @@
             "maxLength": 100
           },
           "date": {
-            "format": "date-time",
-            "type": "string"
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
           },
           "invitationUrl": {
             "type": "string",
@@ -4766,8 +4786,15 @@
           },
           "date": {
             "type": "string",
-            "format": "date-time",
-            "description": "A new date, any past one or at most 12 months ahead. Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. The gallery then opens on it, or right away if it has passed."
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "A new calendar day (YYYY-MM-DD). Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. The gallery then opens on that local day in the event's timezone, or right away if it has started."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "America/Toronto",
+            "description": "A new IANA time zone. Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. Omit to keep the stored zone when only the date or length changes."
           },
           "galleryWindowDays": {
             "type": "number",

@@ -5,6 +5,8 @@
 export const STRING_LIMITS = {
   // Public username handle (UserDetails.username)
   USERNAME: 30,
+  // IANA time zone id (e.g. America/Argentina/ComodRivadavia)
+  TIMEZONE: 64,
   // Concise metadata, codes, and identifiers
   STRICT: 50,
   // Display titles for events and similar named resources (matches Prisma VarChar(100))

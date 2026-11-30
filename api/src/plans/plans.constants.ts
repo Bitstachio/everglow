@@ -27,28 +27,8 @@ export const GALLERY_STATES = {
 
 export type GalleryState = (typeof GALLERY_STATES)[keyof typeof GALLERY_STATES];
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** When an event's gallery opens and closes. */
-export interface GallerySchedule {
-  galleryOpensAt: Date;
-  /** Null when the plan never closes a gallery. */
-  galleryClosesAt: Date | null;
-}
-
-/**
- * The schedule of a gallery for an event on `date`, open for `windowDays`. It
- * opens at the later of the date and `now`, the moment the event is created or
- * (while upcoming) rescheduled, so creating an event early never lengthens its
- * gallery and a past date never shortens it.
- */
-export const gallerySchedule = (date: Date, windowDays: number | null, now: Date = new Date()): GallerySchedule => {
-  const galleryOpensAt = new Date(Math.max(date.getTime(), now.getTime()));
-  return {
-    galleryOpensAt,
-    galleryClosesAt: windowDays === null ? null : new Date(galleryOpensAt.getTime() + windowDays * DAY_MS),
-  };
-};
+export type { GallerySchedule } from "./gallery-schedule";
+export { gallerySchedule } from "./gallery-schedule";
 
 /**
  * UPCOMING until the gallery opens. CLOSED once the close job has run, or once

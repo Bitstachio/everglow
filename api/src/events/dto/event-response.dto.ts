@@ -16,8 +16,19 @@ export class EventResponseDto {
   @ApiProperty({ nullable: true, type: String })
   description: string | null;
 
-  @ApiProperty()
-  date: Date;
+  @ApiProperty({
+    format: "date",
+    example: "2026-04-10",
+    description: "Calendar day of the event (YYYY-MM-DD), no time of day.",
+  })
+  date: string;
+
+  @ApiProperty({
+    maxLength: 64,
+    example: "America/Toronto",
+    description: "IANA time zone for the event's calendar days; used to open and close the gallery.",
+  })
+  timezone: string;
 
   @ApiProperty({
     format: "uuid",
@@ -88,15 +99,16 @@ export class EventResponseDto {
 
   @ApiProperty({
     description:
-      "When the gallery opens: the event's date, or when the event was created (or, while upcoming, " +
-      "rescheduled) if that date had passed.",
+      "When the gallery opens: start of the event's local calendar day in `timezone`, or when the event was " +
+      "created (or, while upcoming, rescheduled) if that day had started.",
   })
   galleryOpensAt: Date;
 
   @ApiProperty({
     type: Date,
     nullable: true,
-    description: "When the gallery closes: galleryOpensAt plus galleryWindowDays. Null on a plan that never closes.",
+    description:
+      "When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes.",
   })
   galleryClosesAt: Date | null;
 

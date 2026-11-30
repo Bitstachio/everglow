@@ -38,8 +38,12 @@ export class NewEventResponseDto {
   })
   defaultGalleryWindowDays: number | null;
 
-  @ApiProperty({ description: "The latest date a new event can have, 12 months from now. Any past date is allowed." })
-  latestDate: Date;
+  @ApiProperty({
+    format: "date",
+    example: "2027-11-30",
+    description: "The latest calendar day a new event can have (YYYY-MM-DD), 12 months from now. Any past date is allowed.",
+  })
+  latestDate: string;
 }
 
 /** An active event and when its gallery closes. */
