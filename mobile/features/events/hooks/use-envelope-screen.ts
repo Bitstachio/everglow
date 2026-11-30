@@ -1,6 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,8 +57,8 @@ export const useEnvelopeScreen = () => {
 
   const pickUpBy = () => {
     if (!event) return undefined;
-    if (state === "closed") return formatDateTime(closedOn(event));
-    return event.galleryClosesAt ? formatDateTime(event.galleryClosesAt) : t("pickUp.never");
+    if (state === "closed") return formatDate(closedOn(event));
+    return event.galleryClosesAt ? formatDate(event.galleryClosesAt) : t("pickUp.never");
   };
 
   const envelope =

@@ -81,7 +81,7 @@ describe("06.4 The envelope", () => {
 
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
-    expect(screen.getByText("Tue, 17 Nov, 16:00")).toBeOnTheScreen();
+    expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
     // Nothing to scan on the invitee's envelope.
 
     expect(screen.queryByLabelText(/^QR code/)).not.toBeOnTheScreen();
@@ -265,7 +265,7 @@ describe("Refusals", () => {
 
     expect(await screen.findByText("The event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
     // Past the pick-up date, the envelope says it's gone.
-    expect(screen.getByText("Tue, 17 Nov, 16:00")).toBeOnTheScreen();
+    expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
     expect(stampText("Closed")).toBeOnTheScreen();
   });
 

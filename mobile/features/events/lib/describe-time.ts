@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import type { TFunction } from "i18next";
 import type { RollTime } from "./rolls";
 
@@ -12,7 +12,7 @@ export const describeTime = (t: TFunction<"home">, descriptor: RollTime): string
     case "open":
       return t("time.open");
     case "opensOn":
-      return t("time.opensAt", { when: formatDateTime(descriptor.iso) });
+      return t("time.opensAt", { when: formatDate(descriptor.iso) });
     case "closedOn":
       return t("time.closedOn", { date: formatDate(descriptor.iso) });
   }
