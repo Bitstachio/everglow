@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from "class-validator";
+import { IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
 
 export class CreateEventDto {
@@ -16,19 +16,33 @@ export class CreateEventDto {
   description?: string;
 
   @ApiProperty({
-    format: "date-time",
+    format: "date",
+    example: "2026-04-10",
     description:
-      "When the event takes place: any past date, or at most 12 months ahead (newEvent.latestDate on " +
-      "GET /users/me/limits). The gallery opens then, or as soon as the event is created if that has passed.",
+      "Calendar day of the event (YYYY-MM-DD), no time of day. Any past date, or at most 12 months ahead " +
+      "(newEvent.latestDate on GET /users/me/limits). The gallery opens at the start of that local day in " +
+      "`timezone`, or as soon as the event is created if that day has started.",
   })
-  @IsDateString()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "date must be YYYY-MM-DD" })
   date: string;
+
+  @ApiProperty({
+    maxLength: STRING_LIMITS.TIMEZONE,
+    example: "America/Toronto",
+    description:
+      "IANA time zone for the event's calendar days (from the host's device). Used to open and close the gallery.",
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(STRING_LIMITS.TIMEZONE)
+  timezone: string;
 
   @ApiPropertyOptional({
     minimum: 1,
     description:
       "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on " +
-      "GET /users/me/limits. Defaults to the longest.",
+      "GET /users/me/limits. Day 1 is the open day. Defaults to the longest.",
   })
   @IsOptional()
   @IsInt()

@@ -64,3 +64,8 @@ jest.mock("react-native-share", () => ({
   __esModule: true,
   default: { open: (...args: unknown[]) => mockSharePhotos(...args) },
 }));
+
+jest.mock("expo-localization", () => ({
+  getLocales: () => [{ languageTag: "en-CA" }],
+  getCalendars: () => [{ timeZone: "America/Toronto" }],
+}));

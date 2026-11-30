@@ -17,7 +17,7 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerCreate: (...args: unknown[]) => mockCreate(...args),
 }));
 
-const body = { title: "Meetup", date: "2030-06-15T18:30:00.000Z" };
+const body = { title: "Meetup", date: "2030-06-15", timezone: "UTC" };
 const MutationProbe = () => {
   const mutation = useCreateEventMutation();
   return (

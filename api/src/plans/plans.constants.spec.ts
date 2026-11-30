@@ -1,4 +1,5 @@
-import { ACCOUNT_PLAN_LIMITS, gallerySchedule, galleryStateOf } from "./plans.constants";
+import { ACCOUNT_PLAN_LIMITS, galleryStateOf } from "./plans.constants";
+import { gallerySchedule } from "./gallery-schedule";
 
 describe("plans", () => {
   describe("ACCOUNT_PLAN_LIMITS", () => {
@@ -8,25 +9,26 @@ describe("plans", () => {
   });
 
   describe("gallerySchedule", () => {
-    const now = new Date("2026-10-01T12:00:00.000Z");
+    const zone = "America/Toronto";
+    const now = new Date("2026-10-01T16:00:00.000Z"); // 12:00 in Toronto (EDT)
 
-    it("opens a gallery on a future date and closes it the chosen length after", () => {
-      expect(gallerySchedule(new Date("2026-11-14T18:00:00.000Z"), 7, now)).toEqual({
-        galleryOpensAt: new Date("2026-11-14T18:00:00.000Z"),
-        galleryClosesAt: new Date("2026-11-21T18:00:00.000Z"),
+    it("opens on a future calendar day and closes at the end of day N (open day is day 1)", () => {
+      expect(gallerySchedule("2026-11-14", zone, 7, now)).toEqual({
+        galleryOpensAt: new Date("2026-11-14T05:00:00.000Z"), // start of 14 Nov EST
+        galleryClosesAt: new Date("2026-11-21T04:59:59.999Z"), // end of 20 Nov EST
       });
     });
 
-    it("opens a gallery for a past date now, so the date never shortens it", () => {
-      expect(gallerySchedule(new Date("2026-08-15T18:00:00.000Z"), 30, now)).toEqual({
-        galleryOpensAt: now,
-        galleryClosesAt: new Date("2026-10-31T12:00:00.000Z"),
-      });
+    it("opens a past date now and still gives N full local days from the open day", () => {
+      const schedule = gallerySchedule("2026-08-15", zone, 30, now);
+      expect(schedule.galleryOpensAt).toEqual(now);
+      // Open day 1 Oct → last day 30 Oct → end of 30 Oct EDT
+      expect(schedule.galleryClosesAt).toEqual(new Date("2026-10-31T03:59:59.999Z"));
     });
 
     it("never closes a gallery on a plan without a length", () => {
-      expect(gallerySchedule(new Date("2026-11-14T18:00:00.000Z"), null, now)).toEqual({
-        galleryOpensAt: new Date("2026-11-14T18:00:00.000Z"),
+      expect(gallerySchedule("2026-11-14", zone, null, now)).toEqual({
+        galleryOpensAt: new Date("2026-11-14T05:00:00.000Z"),
         galleryClosesAt: null,
       });
     });

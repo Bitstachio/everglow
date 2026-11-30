@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 
 type WhenFieldProps = {
   heading: string;
-  /** "Tonight · 20:00". */
+  /** "Today" / "Sat, 7 Nov". */
   when: string;
   accessibilityLabel: string;
   disabled?: boolean;

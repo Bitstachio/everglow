@@ -61,7 +61,8 @@ describe("EventsService", () => {
 
   const createEventDto: CreateEventDto = {
     title: "Summer BBQ",
-    date: "2026-08-15T18:00:00.000Z",
+    date: "2026-08-15",
+    timezone: "UTC",
   };
 
   const createEventDtoWithDescription: CreateEventDto = {
@@ -114,6 +115,7 @@ describe("EventsService", () => {
     title: createEventDto.title,
     description: null,
     date: new Date(createEventDto.date),
+    timezone: "UTC",
     creatorId,
     invitationUrl: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
     coverS3Key: null,
@@ -140,6 +142,7 @@ describe("EventsService", () => {
     title: "Created Event",
     description: null,
     date: new Date("2026-09-15T18:00:00.000Z"),
+    timezone: "UTC",
     creatorId: userId,
     invitationUrl: "invite-created",
     coverS3Key: null,
@@ -163,6 +166,7 @@ describe("EventsService", () => {
     title: "Access Only Event",
     description: null,
     date: new Date("2026-08-01T18:00:00.000Z"),
+    timezone: "UTC",
     creatorId: otherUserId,
     invitationUrl: "invite-access",
     coverS3Key: null,
@@ -360,11 +364,11 @@ describe("EventsService", () => {
   });
 
   const updateTitleDto: UpdateEventDto = { title: "Updated Title" };
-  const updateDateDto: UpdateEventDto = { date: "2026-10-01T18:00:00.000Z" };
+  const updateDateDto: UpdateEventDto = { date: "2026-10-01" };
   const updateDescriptionDto: UpdateEventDto = { description: "Updated description" };
   const updateAllFieldsDto: UpdateEventDto = {
     title: "Updated Title",
-    date: "2026-10-01T18:00:00.000Z",
+    date: "2026-10-01",
     description: "Updated description",
   };
   const emptyUpdateDto: UpdateEventDto = {};
@@ -466,20 +470,22 @@ describe("EventsService", () => {
       expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
         planId: freeV3.id,
         galleryWindowDays: 45,
-        galleryClosesAt: new Date(today.getTime() + 45 * DAY_MS),
+        timezone: "UTC",
+        galleryClosesAt: new Date("2026-11-14T23:59:59.999Z"),
       });
     });
 
     it("opens the gallery on a future date, for the length the host picked", async () => {
       prisma.event.create.mockResolvedValue(createdEvent);
 
-      await service.create(callerId, { ...createEventDto, date: "2026-11-14T18:00:00.000Z", galleryWindowDays: 7 });
+      await service.create(callerId, { ...createEventDto, date: "2026-11-14", galleryWindowDays: 7 });
 
       expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
-        date: new Date("2026-11-14T18:00:00.000Z"),
+        date: new Date("2026-11-14T00:00:00.000Z"),
+        timezone: "UTC",
         galleryWindowDays: 7,
-        galleryOpensAt: new Date("2026-11-14T18:00:00.000Z"),
-        galleryClosesAt: new Date("2026-11-21T18:00:00.000Z"),
+        galleryOpensAt: new Date("2026-11-14T00:00:00.000Z"),
+        galleryClosesAt: new Date("2026-11-20T23:59:59.999Z"),
       });
     });
 
@@ -489,10 +495,11 @@ describe("EventsService", () => {
       await service.create(callerId, createEventDto);
 
       expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
-        date: new Date(createEventDto.date),
+        date: new Date("2026-08-15T00:00:00.000Z"),
+        timezone: "UTC",
         galleryWindowDays: 30,
         galleryOpensAt: today,
-        galleryClosesAt: new Date(today.getTime() + 30 * DAY_MS),
+        galleryClosesAt: new Date("2026-10-30T23:59:59.999Z"),
       });
     });
 
@@ -506,11 +513,9 @@ describe("EventsService", () => {
     it("takes a date up to 12 months ahead, and refuses one further, creating nothing", async () => {
       prisma.event.create.mockResolvedValue(createdEvent);
 
-      await expect(service.create(callerId, { ...createEventDto, date: "2027-10-01T12:00:00.000Z" })).resolves.toEqual(
-        createdEvent,
-      );
-      await expect(service.create(callerId, { ...createEventDto, date: "2027-10-01T12:00:00.001Z" })).rejects.toThrow(
-        new BadRequestException('date "2027-10-01T12:00:00.001Z" must be at most 12 months ahead'),
+      await expect(service.create(callerId, { ...createEventDto, date: "2027-10-01" })).resolves.toEqual(createdEvent);
+      await expect(service.create(callerId, { ...createEventDto, date: "2027-10-02" })).rejects.toThrow(
+        new BadRequestException('date "2027-10-02" must be at most 12 months ahead'),
       );
       expect(prisma.event.create).toHaveBeenCalledTimes(1);
     });
@@ -609,6 +614,7 @@ describe("EventsService", () => {
         title: createEventDtoWithDescription.title,
         description: createEventDtoWithDescription.description,
         date: new Date(createEventDtoWithDescription.date),
+        timezone: "UTC",
         creatorId,
       });
       expect(typeof prisma.event.create.mock.calls[0][0].data.invitationUrl).toBe("string");
@@ -626,29 +632,18 @@ describe("EventsService", () => {
       expect(createData.description).toBeUndefined();
     });
 
-    it("accepts a full ISO date string with time", async () => {
+    it("stores the calendar date and refuses a timed date string", async () => {
       prisma.user.findUnique.mockResolvedValue(userWithDetails);
       prisma.event.create.mockResolvedValue(createdEvent);
 
       await service.create(creatorId, createEventDto);
 
-      expect(prisma.event.create.mock.calls[0][0].data.date).toEqual(new Date("2026-08-15T18:00:00.000Z"));
-    });
+      expect(prisma.event.create.mock.calls[0][0].data.date).toEqual(new Date("2026-08-15T00:00:00.000Z"));
+      expect(prisma.event.create.mock.calls[0][0].data.timezone).toBe("UTC");
 
-    it("accepts a date-only ISO string", async () => {
-      const dateOnlyDto: CreateEventDto = {
-        ...createEventDto,
-        date: "2026-08-15",
-      };
-      prisma.user.findUnique.mockResolvedValue(userWithDetails);
-      prisma.event.create.mockResolvedValue({
-        ...createdEvent,
-        date: new Date("2026-08-15"),
-      });
-
-      await service.create(creatorId, dateOnlyDto);
-
-      expect(prisma.event.create.mock.calls[0][0].data.date).toEqual(new Date("2026-08-15"));
+      await expect(service.create(creatorId, { ...createEventDto, date: "2026-08-15T18:00:00.000Z" })).rejects.toThrow(
+        new BadRequestException('date "2026-08-15T18:00:00.000Z" must be YYYY-MM-DD'),
+      );
     });
 
     it("generates a unique invitation link for each new event", async () => {
@@ -942,28 +937,7 @@ describe("EventsService", () => {
 
       const result = await service.joinByInvitationUrl(callerId, invitationUrl);
 
-      expect(result).toEqual({
-        id: eventCreatedByUser.id,
-        title: eventCreatedByUser.title,
-        description: eventCreatedByUser.description,
-        date: eventCreatedByUser.date,
-        creatorId: eventCreatedByUser.creatorId,
-        invitationUrl: eventCreatedByUser.invitationUrl,
-        coverS3Key: null,
-        coverUpdatedById: null,
-        underReviewAt: null,
-        suspendedAt: null,
-        planId: "f0000000-0000-4000-8000-000000000001",
-        bonusStorageBytes: 0n,
-        galleryWindowDays: null,
-        galleryOpensAt: eventCreatedByUser.date,
-        galleryClosesAt: null,
-        galleryClosedAt: null,
-        deactivatedAt: null,
-        deactivatedById: null,
-        createdAt: eventCreatedByUser.createdAt,
-        updatedAt: eventCreatedByUser.updatedAt,
-      });
+      expect(result).toEqual(eventCreatedByUser);
       expect(result).not.toHaveProperty("eventAccesses");
     });
 
@@ -1602,28 +1576,7 @@ describe("EventsService", () => {
 
       const result = await service.findOne(eventId, callerId);
 
-      expect(result).toEqual({
-        id: eventCreatedByUser.id,
-        title: eventCreatedByUser.title,
-        description: eventCreatedByUser.description,
-        date: eventCreatedByUser.date,
-        creatorId: eventCreatedByUser.creatorId,
-        invitationUrl: eventCreatedByUser.invitationUrl,
-        coverS3Key: null,
-        coverUpdatedById: null,
-        underReviewAt: null,
-        suspendedAt: null,
-        planId: "f0000000-0000-4000-8000-000000000001",
-        bonusStorageBytes: 0n,
-        galleryWindowDays: null,
-        galleryOpensAt: eventCreatedByUser.date,
-        galleryClosesAt: null,
-        galleryClosedAt: null,
-        deactivatedAt: null,
-        deactivatedById: null,
-        createdAt: eventCreatedByUser.createdAt,
-        updatedAt: eventCreatedByUser.updatedAt,
-      });
+      expect(result).toEqual(eventCreatedByUser);
     });
 
     it("throws when the event does not exist", async () => {
@@ -1742,10 +1695,11 @@ describe("EventsService", () => {
     /** Upcoming: its gallery opens on its date, a month from today, for 30 days. */
     const upcomingEvent: Event = {
       ...eventCreatedByUser,
-      date: new Date("2026-11-01T18:00:00.000Z"),
+      date: new Date("2026-11-01T00:00:00.000Z"),
+      timezone: "UTC",
       galleryWindowDays: 30,
-      galleryOpensAt: new Date("2026-11-01T18:00:00.000Z"),
-      galleryClosesAt: new Date("2026-12-01T18:00:00.000Z"),
+      galleryOpensAt: new Date("2026-11-01T00:00:00.000Z"),
+      galleryClosesAt: new Date("2026-11-30T23:59:59.999Z"),
     };
     /** Open: its gallery opened on its date, two weeks ago, for 30 days. */
     const openEvent: Event = {
@@ -1771,15 +1725,16 @@ describe("EventsService", () => {
       });
 
       it("moves the date, and the gallery opens on the new one for the same length", async () => {
-        await service.update(eventId, callerId, { date: "2026-11-14T18:00:00.000Z" });
+        await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
           where: { id: eventId },
           data: {
-            date: new Date("2026-11-14T18:00:00.000Z"),
+            date: new Date("2026-11-14T00:00:00.000Z"),
+            timezone: "UTC",
             galleryWindowDays: 30,
-            galleryOpensAt: new Date("2026-11-14T18:00:00.000Z"),
-            galleryClosesAt: new Date("2026-12-14T18:00:00.000Z"),
+            galleryOpensAt: new Date("2026-11-14T00:00:00.000Z"),
+            galleryClosesAt: new Date("2026-12-13T23:59:59.999Z"),
           },
         });
       });
@@ -1791,30 +1746,32 @@ describe("EventsService", () => {
           where: { id: eventId },
           data: {
             date: upcomingEvent.date,
+            timezone: "UTC",
             galleryWindowDays: 7,
-            galleryOpensAt: upcomingEvent.date,
-            galleryClosesAt: new Date("2026-11-08T18:00:00.000Z"),
+            galleryOpensAt: new Date("2026-11-01T00:00:00.000Z"),
+            galleryClosesAt: new Date("2026-11-07T23:59:59.999Z"),
           },
         });
       });
 
       it("opens the gallery right away when the new date has passed", async () => {
-        await service.update(eventId, callerId, { date: "2026-09-20T18:00:00.000Z" });
+        await service.update(eventId, callerId, { date: "2026-09-20" });
 
         expect(prisma.event.update.mock.calls[0][0].data).toMatchObject({
-          date: new Date("2026-09-20T18:00:00.000Z"),
+          date: new Date("2026-09-20T00:00:00.000Z"),
+          timezone: "UTC",
           galleryOpensAt: today,
-          galleryClosesAt: new Date(today.getTime() + 30 * DAY_MS),
+          galleryClosesAt: new Date("2026-10-30T23:59:59.999Z"),
         });
       });
 
-      it("accepts a date-only ISO string", async () => {
+      it("accepts a date-only calendar day", async () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update.mock.calls[0][0].data).toMatchObject({
-          date: new Date("2026-11-14"),
-          galleryOpensAt: new Date("2026-11-14"),
-          galleryClosesAt: new Date("2026-12-14"),
+          date: new Date("2026-11-14T00:00:00.000Z"),
+          galleryOpensAt: new Date("2026-11-14T00:00:00.000Z"),
+          galleryClosesAt: new Date("2026-12-13T23:59:59.999Z"),
         });
       });
 
@@ -1826,18 +1783,19 @@ describe("EventsService", () => {
           data: {
             title: updateAllFieldsDto.title,
             description: updateAllFieldsDto.description,
-            date: new Date(updateAllFieldsDto.date!),
+            date: new Date("2026-10-01T00:00:00.000Z"),
+            timezone: "UTC",
             galleryWindowDays: 30,
-            galleryOpensAt: new Date(updateAllFieldsDto.date!),
-            galleryClosesAt: new Date(new Date(updateAllFieldsDto.date!).getTime() + 30 * DAY_MS),
+            galleryOpensAt: today,
+            galleryClosesAt: new Date("2026-10-30T23:59:59.999Z"),
           },
         });
       });
 
       it("takes a date up to 12 months ahead, and refuses one further", async () => {
-        await expect(service.update(eventId, callerId, { date: "2027-10-01T12:00:00.000Z" })).resolves.toBeDefined();
-        await expect(service.update(eventId, callerId, { date: "2027-10-01T12:00:00.001Z" })).rejects.toThrow(
-          new BadRequestException('date "2027-10-01T12:00:00.001Z" must be at most 12 months ahead'),
+        await expect(service.update(eventId, callerId, { date: "2027-10-01" })).resolves.toBeDefined();
+        await expect(service.update(eventId, callerId, { date: "2027-10-02" })).rejects.toThrow(
+          new BadRequestException('date "2027-10-02" must be at most 12 months ahead'),
         );
         expect(prisma.event.update).toHaveBeenCalledTimes(1);
       });
@@ -1866,7 +1824,7 @@ describe("EventsService", () => {
       });
 
       it.each<[string, UpdateEventDto]>([
-        ["date", { date: "2026-12-01T18:00:00.000Z" }],
+        ["date", { date: "2026-12-01" }],
         ["gallery length", { galleryWindowDays: 7 }],
       ])("refuses a new %s with 403 EVENT_SCHEDULE_LOCKED", async (_, dto) => {
         const failure = await service.update(eventId, callerId, dto).catch((e: unknown) => e);
@@ -1881,7 +1839,7 @@ describe("EventsService", () => {
 
         await service.update(eventId, callerId, {
           title: "Renamed",
-          date: openEvent.date.toISOString(),
+          date: "2026-09-15",
           galleryWindowDays: 30,
         });
 
@@ -1895,9 +1853,7 @@ describe("EventsService", () => {
       it("refuses a new date: a closed gallery never reopens", async () => {
         asOrganizerOf(closedEvent);
 
-        const failure = await service
-          .update(eventId, callerId, { date: "2026-12-01T18:00:00.000Z" })
-          .catch((e: unknown) => e);
+        const failure = await service.update(eventId, callerId, { date: "2026-12-01" }).catch((e: unknown) => e);
 
         expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SCHEDULE_LOCKED" });
         expect(prisma.event.update).not.toHaveBeenCalled();
@@ -1975,7 +1931,7 @@ describe("EventsService", () => {
       await service.update(eventId, callerId, updateDateDto);
 
       const updateData = prisma.event.update.mock.calls[0][0].data;
-      expect(updateData).toMatchObject({ date: new Date("2026-10-01T18:00:00.000Z") });
+      expect(updateData).toMatchObject({ date: new Date("2026-10-01T00:00:00.000Z") });
       expect(updateData).not.toHaveProperty("title");
       expect(updateData).not.toHaveProperty("description");
     });

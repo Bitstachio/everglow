@@ -50,7 +50,7 @@ beforeEach(() => {
   mockEvent = {
     data: buildEvent({
       title: "Nadia turns 30",
-      date: new Date(2026, 10, 7, 19, 0).toISOString(),
+      date: "2026-11-07",
       galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
       usage: { members: 18, storageBytes: "0" },
     }),
@@ -65,7 +65,7 @@ test("fills the participant envelope in first", async () => {
   expect(result.current.envelope).toEqual({
     title: "Nadia turns 30",
     from: "Ada Lovelace",
-    startsAt: "Sat, 7 Nov, 19:00",
+    startsAt: "Sat, 7 Nov",
     pickUpBy: "Sat, 14 Nov, 19:00",
     admits: "participant",
     accessibilityLabel: "Participant envelope for Nadia turns 30",

@@ -1,5 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
-import { formatDate, formatTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { H3 } from "@/components/ui/heading";
 import { IconButton } from "@/components/ui/icon-button";
 import { ThemedText } from "@/components/ui/themed-text";
@@ -17,7 +17,6 @@ type EventsListCardProps = {
 /** Pre-redesign card still used by the secondary events list. */
 export const EventsListCard = ({ event, onPress, onShare }: EventsListCardProps) => {
   const formattedDate = formatDate(event.date);
-  const time = formatTime(event.date);
 
   return (
     <Pressable
@@ -49,7 +48,7 @@ export const EventsListCard = ({ event, onPress, onShare }: EventsListCardProps)
         <View className="flex-row items-center gap-2">
           <AppIcon icon={Calendar} size="xs" className="text-muted" />
           <ThemedText className="text-sm" tone="muted">
-            {formattedDate} • {time}
+            {formattedDate}
           </ThemedText>
         </View>
 

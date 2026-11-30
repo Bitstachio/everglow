@@ -21,6 +21,7 @@ describe("PhotoVisibilityService", () => {
     title: "Summer BBQ",
     description: null,
     date: now,
+    timezone: "UTC",
     creatorId: null,
     coverS3Key: null,
     coverUpdatedById: null,

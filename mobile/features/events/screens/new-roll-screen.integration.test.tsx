@@ -81,7 +81,7 @@ const limits = (newEvent: Record<string, unknown> = {}, account: Record<string, 
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
         defaultGalleryWindowDays: 30,
-        latestDate: new Date(2027, 10, 1, 9, 41).toISOString(),
+        latestDate: "2027-11-01",
         ...newEvent,
       },
     },
@@ -141,11 +141,11 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test("labels a new roll for tonight with the plan's default film", async () => {
+test("labels a new roll for today with the plan's default film", async () => {
   await renderScreen();
 
   expect(screen.getByText("Everglow 400")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "When it happens: Tonight · 20:00. Change" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
   expect(screen.getAllByRole("radio").map((box) => box.props.accessibilityLabel)).toEqual([
     "Weekend, 3 days",
     "A week, 7 days",
@@ -153,7 +153,7 @@ test("labels a new roll for tonight with the plan's default film", async () => {
     "A month, 30 days",
   ]);
   expect(screen.getByRole("radio", { name: "A month, 30 days" })).toBeChecked();
-  expect(screen.getByText(/Photos kept until Tue, 1 Dec/)).toBeOnTheScreen();
+  expect(screen.getByText(/Photos kept until Mon, 30 Nov/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create the event" })).toBeDisabled();
 });
 
@@ -165,21 +165,23 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   await user.press(screen.getByRole("radio", { name: "A week, 7 days" }));
   expect(screen.getByRole("radio", { name: "A week, 7 days" })).toBeChecked();
 
-  await user.press(screen.getByRole("button", { name: /^When it happens: Tonight · 20:00/ }));
+  await user.press(screen.getByRole("button", { name: /^When it happens: Today/ }));
   expect(screen.getByText("November 2026")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
-  await user.press(screen.getByRole("button", { name: "19:00" }));
-  // While the slip is open, the label follows the draft.
-  expect(screen.getByText("Sat, 7 Nov · 19:00")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Set Sat, 7 Nov, 19:00" }));
+  await user.press(screen.getByRole("button", { name: "Set Sat, 7 Nov" }));
 
-  expect(await screen.findByRole("button", { name: "When it happens: Sat, 7 Nov · 19:00. Change" })).toBeOnTheScreen();
-  expect(screen.getByText(/Photos kept until Sat, 14 Nov/)).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "When it happens: Sat, 7 Nov. Change" })).toBeOnTheScreen();
+  expect(screen.getByText(/Photos kept until Fri, 13 Nov/)).toBeOnTheScreen();
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/envelope?ready=1"));
   expect(mockCreate).toHaveBeenCalledWith({
-    body: { title: "Nadia turns 30", date: new Date(2026, 10, 7, 19).toISOString(), galleryWindowDays: 7 },
+    body: {
+      title: "Nadia turns 30",
+      date: "2026-11-07",
+      timezone: "America/Toronto",
+      galleryWindowDays: 7,
+    },
     throwOnError: true,
   });
   // The new roll counts toward the account's active rolls, so the limits load again.
@@ -277,7 +279,7 @@ test("sends the line for guests", async () => {
 });
 
 test("offers only the days the API allows", async () => {
-  mockLimits.mockResolvedValue(limits({ latestDate: new Date(2026, 10, 20, 9, 41).toISOString() }));
+  mockLimits.mockResolvedValue(limits({ latestDate: "2026-11-20" }));
   await renderScreen();
   const user = userEvent.setup();
 
@@ -346,7 +348,7 @@ test("waits for the film, and offers to try again if it can't be had", async () 
 
   expect(await screen.findByText("Couldn’t load the options. Check your connection and try again.")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("button", { name: "When it happens: Tonight · 20:00. Change" })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
 });
 
 const back = { type: "GO_BACK" };
@@ -377,7 +379,7 @@ test("asks before throwing away a roll with anything filled in", async () => {
   expect(await screen.findByText("Throw this event away?")).toBeOnTheScreen();
   expect(screen.getByText("Nothing has been created. You can start again any time.")).toBeOnTheScreen();
   // The label drops its edit link while a slip is over it.
-  expect(screen.getByText("Tonight · 20:00")).toBeOnTheScreen();
+  expect(screen.getByText("Today")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Keep editing" }));
   expect(mockDispatch).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");

@@ -35,8 +35,12 @@ export class InvitePreviewResponseDto {
   @ApiProperty({ maxLength: 100 })
   title: string;
 
-  @ApiProperty()
-  date: Date;
+  @ApiProperty({
+    format: "date",
+    example: "2026-04-10",
+    description: "Calendar day of the event (YYYY-MM-DD), no time of day.",
+  })
+  date: string;
 
   @ApiProperty({
     description: "The invite's shareable link, as organizers share it: what a QR code on the envelope carries.",

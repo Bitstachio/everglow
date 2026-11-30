@@ -10,12 +10,16 @@ import { useNewRollForm } from "./use-new-roll-form";
 
 const mockCreate = jest.fn();
 jest.mock("../api/mutations", () => ({ useCreateEventMutation: () => ({ mutateAsync: mockCreate }) }));
+jest.mock("expo-localization", () => ({
+  getLocales: () => [{ languageTag: "en-CA", languageCode: "en" }],
+  getCalendars: () => [{ timeZone: "America/Toronto" }],
+}));
 
 const NEW_EVENT: NewEventResponseDto = {
   plan: "FREE",
   galleryWindowOptions: [3, 7, 14, 30],
   defaultGalleryWindowDays: 30,
-  latestDate: "2027-10-19T12:00:00.000Z",
+  latestDate: "2027-10-19",
 };
 
 const Probe = ({
@@ -45,7 +49,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue(buildEvent({ id: "roll-1" }));
 });
 
-test("creates the roll with the trimmed name, the time and the plan's default film", async () => {
+test("creates the roll with the trimmed name, the calendar day and the plan's default film", async () => {
   const onCreated = jest.fn();
   await renderWithI18n(<Probe onCreated={onCreated} />);
   const user = userEvent.setup();
@@ -54,7 +58,8 @@ test("creates the roll with the trimmed name, the time and the plan's default fi
 
   expect(mockCreate).toHaveBeenCalledWith({
     title: "Nadia turns 30",
-    date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    timezone: "America/Toronto",
     galleryWindowDays: 30,
   });
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "roll-1" }));
@@ -79,7 +84,11 @@ test("leaves the length to the API on a plan that never closes", async () => {
   await user.paste(screen.getByLabelText("Name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Load" }));
 
-  expect(mockCreate).toHaveBeenCalledWith({ title: "Nadia turns 30", date: expect.any(String) });
+  expect(mockCreate).toHaveBeenCalledWith({
+    title: "Nadia turns 30",
+    date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    timezone: "America/Toronto",
+  });
 });
 
 test("asks for a name before loading", async () => {

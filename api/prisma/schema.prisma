@@ -273,7 +273,12 @@ model Event {
   id                String    @id @default(uuid()) @db.Uuid
   title             String    @db.VarChar(100)
   description       String?   @db.Text
-  date              DateTime
+  // Calendar day the event is for (no time of day). Gallery day bounds use
+  // `timezone` (docs/event-quotas.md).
+  date              DateTime  @db.Date
+  // IANA zone for the event's calendar days (e.g. America/Toronto). Set at
+  // create from the host's device; used to open and close the gallery.
+  timezone          String    @db.VarChar(64)
   // Attribution only; null once the creator's account is deleted. Who may
   // manage the event is decided by EventAccess, never by this column.
   creatorId         String?   @db.Uuid

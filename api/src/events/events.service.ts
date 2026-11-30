@@ -4,7 +4,8 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { randomUUID } from "crypto";
 import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
-import { GALLERY_STATES, gallerySchedule, galleryStateOf } from "src/plans/plans.constants";
+import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "src/plans/gallery-schedule";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
@@ -74,7 +75,8 @@ export class EventsService {
 
     const participantToken = randomUUID();
     const now = new Date();
-    const date = new Date(dto.date);
+    const date = this.requireCalendarDate(dto.date);
+    const timezone = this.requireTimeZone(dto.timezone);
     this.assertDateInRange(date, now);
     // The gallery stays open for the length the host picked from the plan's
     // options, from the event's date on (docs/event-quotas.md).
@@ -88,10 +90,11 @@ export class EventsService {
       return tx.event.create({
         data: {
           title: dto.title,
-          date,
+          date: new Date(`${date}T00:00:00.000Z`),
+          timezone,
           planId: plan.id,
           galleryWindowDays,
-          ...gallerySchedule(date, galleryWindowDays, now),
+          ...gallerySchedule(date, timezone, galleryWindowDays, now),
           creatorId,
           invitationUrl: participantToken,
           ...(dto.description !== undefined && { description: dto.description }),
@@ -382,17 +385,24 @@ export class EventsService {
   }
 
   /**
-   * The new date and gallery schedule an update asks for, or nothing when it
-   * changes neither: sending the current values is not a change. Both can
-   * change only while the event is upcoming. Once its gallery opens they are
-   * locked: a later date would lengthen a gallery people already use, and a
-   * closed one never reopens (docs/event-quotas.md). The title, description
-   * and cover can always change.
+   * The new date, timezone and gallery schedule an update asks for, or nothing
+   * when it changes none of them: sending the current values is not a change.
+   * They can change only while the event is upcoming. Once its gallery opens
+   * they are locked: a later date would lengthen a gallery people already use,
+   * and a closed one never reopens (docs/event-quotas.md). The title,
+   * description and cover can always change.
    */
   private async rescheduleFor(event: Event, dto: UpdateEventDto, now: Date): Promise<Prisma.EventUpdateInput> {
-    const date = dto.date === undefined ? event.date : new Date(dto.date);
+    const date = dto.date === undefined ? calendarDateOf(event.date) : this.requireCalendarDate(dto.date);
+    const timezone = dto.timezone === undefined ? event.timezone : this.requireTimeZone(dto.timezone);
     const galleryWindowDays = dto.galleryWindowDays === undefined ? event.galleryWindowDays : dto.galleryWindowDays;
-    if (date.getTime() === event.date.getTime() && galleryWindowDays === event.galleryWindowDays) return {};
+    if (
+      date === calendarDateOf(event.date) &&
+      timezone === event.timezone &&
+      galleryWindowDays === event.galleryWindowDays
+    ) {
+      return {};
+    }
 
     if (galleryStateOf(event, now) !== GALLERY_STATES.UPCOMING) {
       throw new ApiException("EVENT_SCHEDULE_LOCKED");
@@ -404,18 +414,31 @@ export class EventsService {
       this.eventPlanService.resolveGalleryWindow(plan, dto.galleryWindowDays);
     }
 
-    return { date, galleryWindowDays, ...gallerySchedule(date, galleryWindowDays, now) };
+    return {
+      date: new Date(`${date}T00:00:00.000Z`),
+      timezone,
+      galleryWindowDays,
+      ...gallerySchedule(date, timezone, galleryWindowDays, now),
+    };
   }
 
-  /** Any past date is allowed; a future one at most EVENT_DATE_MAX_MONTHS_AHEAD months away. */
-  private assertDateInRange(date: Date, now: Date): void {
-    if (date.getTime() <= latestEventDate(now).getTime()) return;
+  private requireCalendarDate(value: string): string {
+    const date = parseCalendarDate(value);
+    if (date) return date;
+    throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("date", value, "YYYY-MM-DD"));
+  }
+
+  private requireTimeZone(value: string): string {
+    const timezone = value.trim();
+    if (isIanaTimeZone(timezone)) return timezone;
+    throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("timezone", value, "a valid IANA time zone"));
+  }
+
+  /** Any past calendar day is allowed; a future one at most EVENT_DATE_MAX_MONTHS_AHEAD months away. */
+  private assertDateInRange(date: string, now: Date): void {
+    if (date <= latestEventDate(now)) return;
     throw new BadRequestException(
-      RESPONSE_TEMPLATES.INVALID_VALUE(
-        "date",
-        date.toISOString(),
-        `at most ${EVENT_DATE_MAX_MONTHS_AHEAD} months ahead`,
-      ),
+      RESPONSE_TEMPLATES.INVALID_VALUE("date", date, `at most ${EVENT_DATE_MAX_MONTHS_AHEAD} months ahead`),
     );
   }
 

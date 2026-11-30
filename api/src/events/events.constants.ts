@@ -1,14 +1,16 @@
+import { DateTime } from "luxon";
 import type { ApiErrorCode } from "src/common/errors/api-error-codes";
 
 // How far ahead an event's date can be. Any past date is allowed: its gallery
 // opens when the event is created (docs/event-quotas.md).
 export const EVENT_DATE_MAX_MONTHS_AHEAD = 12;
 
-/** The latest date an event can have, EVENT_DATE_MAX_MONTHS_AHEAD months from `now`. */
-export const latestEventDate = (now: Date = new Date()): Date => {
-  const latest = new Date(now);
-  latest.setUTCMonth(latest.getUTCMonth() + EVENT_DATE_MAX_MONTHS_AHEAD);
-  return latest;
+/** The latest calendar day an event can have, as `YYYY-MM-DD`, months from `now` (UTC). */
+export const latestEventDate = (now: Date = new Date()): string => {
+  const latest = DateTime.fromJSDate(now, { zone: "utc" }).plus({ months: EVENT_DATE_MAX_MONTHS_AHEAD });
+  const ymd = latest.toISODate();
+  if (!ymd) throw new Error("Invalid latest event date");
+  return ymd;
 };
 
 // An event's moderation status, derived from Event.underReviewAt.

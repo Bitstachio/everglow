@@ -1,5 +1,6 @@
 import { AccessLevel, Event, EventInvite } from "generated/prisma/client";
 import { EventLimits, EventUsage } from "src/plans/event-plan.service";
+import { calendarDateOf } from "src/plans/gallery-schedule";
 import { galleryStateOf } from "src/plans/plans.constants";
 import { EventBanListResponseDto } from "../dto/event-ban-list-response.dto";
 import { EventBanResponseDto } from "../dto/event-ban-response.dto";
@@ -37,7 +38,8 @@ export class EventMapper {
       title: event.title,
       // A suspended event's details are hidden; the title stays, so members know which it is.
       description: event.suspendedAt ? null : event.description,
-      date: event.date,
+      date: calendarDateOf(event.date),
+      timezone: event.timezone,
       creatorId: event.creatorId,
       accessLevel,
       invitationUrl: buildInvitationUrl(event.invitationUrl),
@@ -71,7 +73,7 @@ export class EventMapper {
       state: preview.state,
       eventId: preview.state === INVITE_PREVIEW_STATES.ALREADY_A_MEMBER ? event.id : null,
       title: event.title,
-      date: event.date,
+      date: calendarDateOf(event.date),
       invitationUrl: buildInvitationUrl(preview.token),
       accessLevel: preview.accessLevel,
       galleryState: galleryStateOf(event),

@@ -77,6 +77,7 @@ describe("PhotosService", () => {
     title: "Summer BBQ",
     description: null,
     date: new Date("2026-08-15T18:00:00.000Z"),
+    timezone: "UTC",
     creatorId: callerId,
     invitationUrl: "invite-token",
     coverS3Key: null,

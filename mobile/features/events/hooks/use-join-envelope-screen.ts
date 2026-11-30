@@ -113,7 +113,7 @@ export const useJoinEnvelopeScreen = () => {
     envelope: data
       ? {
           title: data.title,
-          startsAt: formatDateTime(data.date),
+          startsAt: formatDate(data.date),
           pickUpBy: data.galleryClosesAt ? formatDateTime(data.galleryClosesAt) : t("envelope.pickUpNever"),
           admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
           invitationUrl: data.invitationUrl,

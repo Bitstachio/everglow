@@ -7,7 +7,7 @@ import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
 import { createApiError } from "@/lib/api/errors";
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -50,7 +50,7 @@ const limits = () => ({
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
         defaultGalleryWindowDays: 30,
-        latestDate: new Date(2027, 10, 1, 9, 41).toISOString(),
+        latestDate: "2027-11-01",
       },
     },
   },
@@ -105,12 +105,12 @@ test("upcoming: every schedule row can still change", async () => {
 
   expect(await screen.findByText("Event settings")).toBeOnTheScreen();
   expect(screen.getByText(event.title)).toBeOnTheScreen();
-  expect(screen.getByText(`Opens ${formatDateTime(event.galleryOpensAt)}`)).toBeOnTheScreen();
+  expect(screen.getByText(`Opens ${formatDate(event.galleryOpensAt)}`)).toBeOnTheScreen();
 
   expect(screen.getByRole("button", { name: `Name, ${event.title}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Add" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Note for guests, Add" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: `When, ${formatDateTime(event.date)}` })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: `When, ${formatDate(event.date)}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Duration, 7 days" })).toBeOnTheScreen();
   expect(screen.getByLabelText("Storage, 0 of 3 GB")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Envelopes, Two · reset" })).toBeOnTheScreen();
@@ -131,7 +131,7 @@ test("open: date and film are locked and explain why", async () => {
   expect(await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!)}`)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Change" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Note for guests, Black tie" })).toBeOnTheScreen();
-  expect(screen.getByLabelText(`When, ${formatDateTime(event.date)} · locked`)).toBeOnTheScreen();
+  expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
   expect(screen.getByLabelText("Duration, 30 days · locked")).toBeOnTheScreen();
   expect(screen.getByText(/locked once the event opens/)).toBeOnTheScreen();
 });
@@ -175,12 +175,12 @@ test("opens when and film slips while upcoming", async () => {
     buildEvent({
       galleryState: "UPCOMING",
       galleryWindowDays: 7,
-      date: "2026-11-07T19:00:00.000Z",
+      date: "2026-11-07",
     }),
   );
   const user = userEvent.setup();
 
-  await user.press(await screen.findByRole("button", { name: `When, ${formatDateTime("2026-11-07T19:00:00.000Z")}` }));
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("When it happens")).toBeOnTheScreen();
   // Only the organizer is on the roll, so nobody else will see the move.
   expect(screen.queryByText(/will see the new date/)).toBeNull();
@@ -236,14 +236,12 @@ test("sends non-organizers back", async () => {
 });
 
 test("a move names everyone else on the roll", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07T19:00:00.000Z" }), [
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }), [
     buildParticipant(),
     buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" }),
     buildParticipant({ userId: "user-3", name: "Alan", accessLevel: "VIEWER" }),
   ]);
-  await userEvent
-    .setup()
-    .press(await screen.findByRole("button", { name: `When, ${formatDateTime("2026-11-07T19:00:00.000Z")}` }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("2 people will see the new date.")).toBeOnTheScreen();
 });
 

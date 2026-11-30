@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useCreateEventMutation } from "../api/mutations";
-import { defaultRollDate } from "../lib/new-roll";
+import { calendarDateString, defaultRollDate, deviceTimeZone } from "../lib/new-roll";
 import type { EventResponseDto, NewEventResponseDto } from "../types";
 
 const makeNewRollSchema = (t: TFunction<"create">) =>
@@ -56,7 +56,8 @@ export const useNewRollForm = ({ newEvent, onCreated, onLimitReached }: UseNewRo
           .mutateAsync({
             title,
             ...(description ? { description } : {}),
-            date: date.toISOString(),
+            date: calendarDateString(date),
+            timezone: deviceTimeZone(),
             ...(galleryWindowDays === null ? {} : { galleryWindowDays }),
           })
           .catch((error: unknown) => {
