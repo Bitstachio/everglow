@@ -20,10 +20,11 @@ export const AUTH0_FUNNEL_SANS_FONT_URL =
 
 /**
  * App icon on the hosted Universal Login widget. Served from the marketing
- * site (`landing/public/everglow-icon-rounded.png`). Override with
- * AUTH0_BRANDING_LOGO_URL when syncing a non-production tenant.
+ * site (`landing/public/everglow-icon-rounded.svg`). Auth0 recommends SVG for
+ * logo_url. Override with AUTH0_BRANDING_LOGO_URL when syncing a non-production
+ * tenant.
  */
-export const AUTH0_BRANDING_LOGO_URL = "https://everglow.social/everglow-icon-rounded.png";
+export const AUTH0_BRANDING_LOGO_URL = "https://everglow.social/everglow-icon-rounded.svg";
 
 export type Auth0UniversalLoginTheme = {
   borders: {
