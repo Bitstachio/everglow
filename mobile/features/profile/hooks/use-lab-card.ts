@@ -29,6 +29,7 @@ export const useLabCard = ({ onEditName, onEditUsername }: UseLabCardOptions = {
       photoCacheKey: user && details?.avatarUrl ? getAvatarCacheKey(user.id, details.avatarUrl) : undefined,
       fields: [
         {
+          id: "name",
           label: t("onboarding:card.name"),
           value: details?.name,
           showEdit: showFieldEdits,
@@ -36,6 +37,7 @@ export const useLabCard = ({ onEditName, onEditUsername }: UseLabCardOptions = {
           editAccessibilityLabel: onEditName ? t("you:editCard.editNameA11y") : undefined,
         },
         {
+          id: "username",
           label: t("onboarding:card.username"),
           value: details ? `@${details.username}` : undefined,
           showEdit: showFieldEdits,

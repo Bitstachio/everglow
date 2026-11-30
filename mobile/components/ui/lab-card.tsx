@@ -6,10 +6,14 @@ import { Pressable, Text, View } from "react-native";
 import { Paper, PaperHead } from "./lab-paper";
 import { Monochrome } from "./monochrome";
 import { Photo } from "./photo";
+import { Spinner } from "./spinner";
 
 export type LabCardField = {
+  id?: string;
   label: string;
   value?: ReactNode;
+  /** Replaces the printed value, for editing this field on the card. */
+  editor?: ReactNode;
   /** Pencil beside the value. Pass `onEdit` to make it a control. */
   showEdit?: boolean;
   onEdit?: () => void;
@@ -23,21 +27,32 @@ type LabCardProps = {
   photoUri?: string;
   /** Cache key for the presigned `photoUri`, which changes on every fetch (`getAvatarCacheKey`). */
   photoCacheKey?: string;
+  /** Spoken name while a new photo is being saved in the photo spot. */
+  photoBusyLabel?: string;
   /** Name, username, and any other printed labels with values in hand. */
   fields: LabCardField[];
   accessibilityLabel: string;
 };
 
 /** Your account, as a lab card: photo on the left, details filled in by hand below printed labels. */
-export const LabCard = ({ title, photoUri, photoCacheKey, fields, accessibilityLabel }: LabCardProps) => {
-  const hasEdits = fields.some((field) => field.showEdit && field.onEdit);
+export const LabCard = ({
+  title,
+  photoUri,
+  photoCacheKey,
+  photoBusyLabel,
+  fields,
+  accessibilityLabel,
+}: LabCardProps) => {
+  const hasControls = fields.some((field) => field.editor || (field.showEdit && field.onEdit));
 
   return (
-    <View accessible={!hasEdits} accessibilityLabel={hasEdits ? undefined : accessibilityLabel}>
+    <View accessible={!hasControls} accessibilityLabel={hasControls ? undefined : accessibilityLabel}>
       <Paper tilt={false}>
         <View className="flex-row gap-3.5">
           <View className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
-            {photoUri ? (
+            {photoBusyLabel ? (
+              <Spinner label={photoBusyLabel} />
+            ) : photoUri ? (
               // Black and white on the card; photos on rolls stay in colour.
               <Monochrome className="h-full w-full">
                 <Photo
@@ -55,13 +70,15 @@ export const LabCard = ({ title, photoUri, photoCacheKey, fields, accessibilityL
             <PaperHead title={title} />
             <View className="mt-2 gap-1.5">
               {fields.map((field) => (
-                <View key={field.label}>
+                <View key={field.id ?? field.label}>
                   <Text className="font-mono text-frame-label uppercase text-paper-ink-2">{field.label}</Text>
                   <View className="min-h-7 flex-row items-center gap-1.5">
-                    <Text numberOfLines={1} className="flex-1 font-hand text-filled-in-card text-ink-blue">
-                      {field.value ?? " "}
-                    </Text>
-                    {field.showEdit ? (
+                    {field.editor ?? (
+                      <Text numberOfLines={1} className="flex-1 font-hand text-filled-in-card text-ink-blue">
+                        {field.value ?? " "}
+                      </Text>
+                    )}
+                    {field.showEdit && !field.editor ? (
                       field.onEdit ? (
                         <Pressable
                           accessibilityRole="button"

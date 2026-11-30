@@ -4,13 +4,15 @@ import { useState } from "react";
 import { useBlocksQuery } from "../api/queries";
 import { useChangePassword } from "./use-change-password";
 import { useLabCard } from "./use-lab-card";
+import { useProfileCardEdit } from "./use-profile-card-edit";
 
 /** 14.1 You: the lab card, and the index of everything else on the account. */
 export const useProfileScreen = () => {
   const { user, identity, logout, isLoading } = useAuth();
+  const edit = useProfileCardEdit();
   const { card } = useLabCard({
-    onEditName: () => router.push("/edit-card"),
-    onEditUsername: () => router.push("/edit-username"),
+    onEditName: edit.editing ? undefined : edit.startName,
+    onEditUsername: edit.editing ? undefined : edit.startUsername,
   });
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
   const [signOutVisible, setSignOutVisible] = useState(false);
@@ -19,6 +21,7 @@ export const useProfileScreen = () => {
   return {
     user,
     card,
+    edit,
     email: identity?.email,
     blockedCount: blocks?.length,
     isLoading,

@@ -34,6 +34,7 @@ const mockScreen = {
   isLoading: false,
   isChangingPassword: false,
   signOutVisible: false,
+  edit: { editing: null, cancel: jest.fn() },
   onBack: jest.fn(),
   onOpenPassword: jest.fn(),
   onOpenBlocked: jest.fn(),

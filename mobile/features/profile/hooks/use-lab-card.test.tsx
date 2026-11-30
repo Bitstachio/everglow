@@ -23,8 +23,8 @@ test("fills the card from the account", async () => {
     photoUri: "https://cdn.example/avatar.jpg",
     accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
     fields: [
-      { label: "Name", value: "Maya Chen", showEdit: false },
-      { label: "Username", value: "@maya.chen", showEdit: false },
+      { id: "name", label: "Name", value: "Maya Chen", showEdit: false },
+      { id: "username", label: "Username", value: "@maya.chen", showEdit: false },
     ],
   });
 });
@@ -38,6 +38,7 @@ test("wires edit pencils on You", async () => {
 
   expect(result.current.card.fields).toEqual([
     {
+      id: "name",
       label: "Name",
       value: "Maya Chen",
       showEdit: true,
@@ -45,6 +46,7 @@ test("wires edit pencils on You", async () => {
       editAccessibilityLabel: "Edit name",
     },
     {
+      id: "username",
       label: "Username",
       value: "@maya.chen",
       showEdit: true,
