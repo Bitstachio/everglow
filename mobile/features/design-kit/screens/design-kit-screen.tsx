@@ -239,7 +239,6 @@ const DesignKitScreen = () => {
             fields={[
               { label: "Name", value: "Maya Chen" },
               { label: "Signs photos as", value: "@maya.chen" },
-              { label: "Free plan", value: "1 of 2 running" },
             ]}
             accessibilityLabel="Maya Chen, @maya.chen"
           />

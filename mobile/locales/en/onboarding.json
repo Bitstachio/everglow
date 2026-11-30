@@ -37,10 +37,6 @@
     "title": "Lab card · since {{since}}",
     "name": "Name",
     "signsAs": "Signs photos as",
-    "freePlan": "Free plan",
-    "events": "Events",
-    "running": "{{count}} of {{limit}} running",
-    "runningNoLimit": "{{count}} running",
     "a11y": "Your lab card: {{name}}, @{{username}}"
   },
   "photo": {

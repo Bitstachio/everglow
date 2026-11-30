@@ -13,7 +13,7 @@ type LabCardProps = {
   photoUri?: string;
   /** Cache key for the presigned `photoUri`, which changes on every fetch (`getAvatarCacheKey`). */
   photoCacheKey?: string;
-  /** Name, username, plan: printed labels with values in hand. */
+  /** Name, username, and any other printed labels with values in hand. */
   fields: { label: string; value?: ReactNode }[];
   accessibilityLabel: string;
 };

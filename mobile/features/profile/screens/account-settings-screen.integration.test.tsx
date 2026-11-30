@@ -28,8 +28,6 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@/lib/api/generated", () => ({
   blocksControllerList: () => Promise.resolve({ data: { data: { items: [] } } }),
   usersControllerCreatePasswordChangeTicket: (...args: unknown[]) => mockCreateTicket(...args),
-  usersControllerGetMyLimits: () =>
-    Promise.resolve({ data: { data: { plan: "FREE", limits: { activeEvents: 2 }, usage: { activeEvents: 1 } } } }),
   usersControllerRemoveMe: jest.fn(),
   usersControllerUpdateMe: jest.fn(),
 }));
@@ -125,11 +123,12 @@ test("social identities are told there is no Everglow password", async () => {
   expect(mockCreateTicket).not.toHaveBeenCalled();
 });
 
-test("the lab card reads the plan's limit from the API", async () => {
+test("the lab card shows name and username", async () => {
   await renderScreen();
 
-  expect(await screen.findByText("1 of 2 running")).toBeOnTheScreen();
+  expect(await screen.findByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("@ada.lovelace")).toBeOnTheScreen();
+  expect(screen.queryByText(/running/)).not.toBeOnTheScreen();
 });
 
 test("ticket failures surface an alert without opening the browser", async () => {
