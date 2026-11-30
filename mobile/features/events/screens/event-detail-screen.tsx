@@ -29,6 +29,7 @@ import { RollCover } from "../components/roll-cover";
 import { RollFooter, type FooterAction, type RollFooterProps } from "../components/roll-footer";
 import { DeleteRollSlip } from "../components/delete-roll-slip";
 import { LeaveRollSlip } from "../components/leave-roll-slip";
+import { NeedOrganizerSlip } from "../components/need-organizer-slip";
 import { RollMenu } from "../components/roll-menu";
 import { RollNotice } from "../components/roll-notice";
 import { RollOpened } from "../components/roll-opened";
@@ -707,6 +708,10 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             onConfirm={screen.onConfirmLeave}
             onStay={screen.onCloseSheet}
           />
+        ) : null}
+
+        {screen.sheet === "needOrganizer" ? (
+          <NeedOrganizerSlip onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
         ) : null}
 
         {screen.sheet === "room" && room ? (

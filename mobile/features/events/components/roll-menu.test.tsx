@@ -82,6 +82,14 @@ test("Leave goes when it can't apply", async () => {
   expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
 });
 
+test("an open roll alone still offers Cut without Leave", async () => {
+  await renderWithI18n(<RollMenu role="organizer" canOpenSettings canCut canLeave={false} {...handlers()} />);
+
+  expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
+});
+
 test("a participant gets the roll call, a report and leave", async () => {
   const on = handlers();
   await renderWithI18n(<RollMenu role="participant" canOpenSettings={false} canCut={false} {...on} />);

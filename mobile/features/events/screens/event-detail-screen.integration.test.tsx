@@ -159,6 +159,7 @@ const openEvent = (overrides: Parameters<typeof buildEvent>[0] = {}) =>
 const organizer = buildParticipant();
 const participant = buildParticipant({ userId: "user-2", name: "Grace Hopper", accessLevel: "PARTICIPANT" });
 const viewer = buildParticipant({ userId: "user-3", name: "Kim Lee", accessLevel: "VIEWER" });
+const coOrganizer = buildParticipant({ userId: "user-4", name: "Sam Rivera", accessLevel: "ORGANIZER" });
 
 const mockDetailResponses = ({ event = openEvent(), photos = [], participants = [organizer] }: DetailSeed = {}) => {
   mockFindPhoto.mockImplementation(async ({ path }: { path: { photoId: string } }) => ({
@@ -675,17 +676,22 @@ describe("closed (07.9)", () => {
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
-  const coOrganizer = buildParticipant({ userId: "user-4", name: "Sam Rivera", accessLevel: "ORGANIZER" });
-
-  test("its sole organizer's menu offers Delete in Cut's place, and no Leave", async () => {
-    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+  test("a closed roll's sole organizer alone gets Delete and no Leave", async () => {
+    await renderScreen({ event: closedEvent(), participants: [organizer] });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
     expect(screen.getByRole("button", { name: "Delete the event" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
-    // It could only be refused (LAST_ORGANIZER).
     expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
+  });
+
+  test("a closed roll's last organizer with others still sees Leave next to Delete", async () => {
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(screen.getByRole("button", { name: "Delete the event" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
   });
 
   test("with another organizer, Leave stays next to Delete", async () => {
@@ -1726,17 +1732,39 @@ describe("people and the menu", () => {
     );
   });
 
-  test("the last organizer is told to hand the roll over, and the slip stays open", async () => {
+  test("the last organizer alone has no Leave on an open roll", async () => {
     await renderScreen({ participants: [organizer], photos: oneFrame });
-    mockLeave.mockRejectedValueOnce(createApiError("last organizer", { status: 422, code: "LAST_ORGANIZER" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
+  });
+
+  test("the last organizer with others is sent to People instead of leaving", async () => {
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
+
+    expect(await screen.findByRole("header", { name: "Every event needs an organizer" })).toBeOnTheScreen();
+    expect(screen.getByText("Make someone else an organizer in People first, then you can leave.")).toBeOnTheScreen();
+    expect(mockLeave).not.toHaveBeenCalled();
+
+    await user.press(screen.getByRole("button", { name: "People" }));
+    expect(await screen.findByTestId("roll-people")).toBeOnTheScreen();
+    expect(mockLeave).not.toHaveBeenCalled();
+  });
+
+  test("Stay on the need-organizer slip closes it without leaving", async () => {
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Every event needs an organizer. Make someone else an organizer first.",
-    );
-    expect(mockReplace).not.toHaveBeenCalled();
+    await user.press(await screen.findByRole("button", { name: "Stay" }));
+
+    await waitFor(() => expect(screen.queryByTestId("roll-dialog", { includeHiddenElements: true })).toBeNull());
+    expect(mockLeave).not.toHaveBeenCalled();
   });
 
   test("People from the menu swaps the same sheet to the roll call", async () => {
@@ -1759,8 +1787,8 @@ describe("people and the menu", () => {
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/settings");
   });
 
-  test("the organizer menu lists envelope, roll call, settings, cut and leave", async () => {
-    await renderScreen({ photos: oneFrame });
+  test("the organizer menu lists envelope, roll call, settings and cut; Leave only with others", async () => {
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
 
@@ -1773,13 +1801,39 @@ describe("people and the menu", () => {
     expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
   });
 
-  test("an upcoming roll's organizer menu still offers Cut and Leave, not Delete", async () => {
-    await renderScreen({ event: openEvent({ galleryState: "UPCOMING", galleryOpensAt: fromNow(2 * DAY) }) });
+  test("an upcoming roll's last organizer alone gets Cut and no Leave", async () => {
+    await renderScreen({
+      event: openEvent({ galleryState: "UPCOMING", galleryOpensAt: fromNow(2 * DAY) }),
+      participants: [organizer],
+    });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
+  });
+
+  test("an upcoming roll's last organizer with others still sees Leave", async () => {
+    await renderScreen({
+      event: openEvent({ galleryState: "UPCOMING", galleryOpensAt: fromNow(2 * DAY) }),
+      participants: [organizer, participant],
+    });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
     expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
+  });
+
+  test("a co-organizer on an open roll can open the leave slip", async () => {
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+
+    expect(await screen.findByRole("header", { name: /Leave / })).toBeOnTheScreen();
+    expect(screen.queryByRole("header", { name: "Every event needs an organizer" })).not.toBeOnTheScreen();
+    expect(mockLeave).not.toHaveBeenCalled();
   });
 
   test("End the event now opens the cut screen once the menu has gone", async () => {
