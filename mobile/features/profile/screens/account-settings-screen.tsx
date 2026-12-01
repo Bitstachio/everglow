@@ -29,7 +29,7 @@ const AccountSettingsScreen = () => {
     signOutVisible,
     onBack,
     onOpenPassword,
-    onOpenPlan,
+    onOpenUsage,
     onOpenBlocked,
     onOpenTerms,
     onOpenPrivacy,
@@ -122,7 +122,7 @@ const AccountSettingsScreen = () => {
               onPress={onOpenPassword}
               disabled={isChangingPassword}
             />
-            <IndexRow label={usageLabel} value={usageValue} onPress={onOpenPlan} />
+            <IndexRow label={usageLabel} value={usageValue} onPress={onOpenUsage} />
             <IndexRow
               label={t("index.blocked")}
               value={blockedCount ? String(blockedCount) : undefined}

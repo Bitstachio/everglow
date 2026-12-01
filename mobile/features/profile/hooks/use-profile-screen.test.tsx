@@ -64,7 +64,7 @@ beforeEach(() => {
 });
 
 test.each([
-  ["onOpenPlan", "/plan"],
+  ["onOpenUsage", "/usage"],
   ["onOpenBlocked", "/blocked-people"],
   ["onOpenPrivacy", "/privacy-policy"],
   ["onDeleteAccount", "/delete-account"],

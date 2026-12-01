@@ -1,6 +1,6 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { renderHook, waitFor } from "@testing-library/react-native";
-import { usePlanScreen } from "./use-plan-screen";
+import { useUsageScreen } from "./use-usage-screen";
 
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
@@ -29,7 +29,7 @@ jest.mock("../api/queries", () => ({
   }),
 }));
 
-const render = () => renderHook(() => usePlanScreen(), { wrapper: I18nProvider });
+const render = () => renderHook(() => useUsageScreen(), { wrapper: I18nProvider });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -45,8 +45,7 @@ beforeEach(() => {
 test("shows free-plan usage and restrictions from the API", async () => {
   const { result } = await render();
 
-  expect(result.current.isFree).toBe(true);
-  expect(result.current.title).toBe("Free plan");
+  expect(result.current.title).toBe("Usage");
   expect(result.current.usage).toEqual({
     lead: "You’re running",
     dim: "1 of 2 events.",

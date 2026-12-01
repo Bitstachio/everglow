@@ -2,12 +2,12 @@ import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import PlanScreen from "./plan-screen";
+import UsageScreen from "./usage-screen";
 
 const mockScreen = {
   isLoading: false,
   isError: false,
-  title: "Free plan",
+  title: "Usage",
   usage: { lead: "You’re running", dim: "1 of 2 events." },
   rows: [
     { id: "active", label: "Active events", value: "2 at once" },
@@ -18,7 +18,7 @@ const mockScreen = {
   onBack: jest.fn(),
 };
 
-jest.mock("../hooks/use-plan-screen", () => ({ usePlanScreen: () => mockScreen }));
+jest.mock("../hooks/use-usage-screen", () => ({ useUsageScreen: () => mockScreen }));
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -26,7 +26,7 @@ const initialMetrics = {
 };
 
 const renderScreen = () =>
-  renderWithI18n(<PlanScreen />, {
+  renderWithI18n(<UsageScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider initialMetrics={initialMetrics}>{children}</SafeAreaProvider>
     ),
@@ -40,7 +40,7 @@ beforeEach(() => {
 
 test("shows usage, free-plan limits, and the coming-soon note", async () => {
   await renderScreen();
-  expect(screen.getByRole("header", { name: "Plan" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Usage" })).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "You’re running\n1 of 2 events." })).toBeOnTheScreen();
   expect(screen.getByLabelText("Active events, 2 at once")).toBeOnTheScreen();
   expect(screen.getByLabelText("People per event, 30")).toBeOnTheScreen();

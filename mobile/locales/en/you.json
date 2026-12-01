@@ -15,14 +15,13 @@
     "signOut": "Sign out",
     "delete": "Delete account"
   },
-  "plan": {
-    "title": "Plan",
-    "freeTitle": "Free plan",
-    "usage": "You’re running",
-    "usageDim": "{{count}} of {{limit}} events.",
-    "usageDimNoLimit": "{{count}} events.",
-    "usageLoading": "Loading your usage…",
-    "loadFailed": "Couldn’t load your plan.",
+  "usageScreen": {
+    "title": "Usage",
+    "running": "You’re running",
+    "runningDim": "{{count}} of {{limit}} events.",
+    "runningDimNoLimit": "{{count}} events.",
+    "loading": "Loading your usage…",
+    "loadFailed": "Couldn’t load your usage.",
     "retry": "Try again",
     "limitsEdge": "Free plan",
     "limits": {

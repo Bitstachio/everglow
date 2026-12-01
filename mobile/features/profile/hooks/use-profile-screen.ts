@@ -43,7 +43,7 @@ export const useProfileScreen = () => {
     // Email and password accounts go straight to Auth0's page (14.6); Apple
     // and Google accounts have no Everglow password (14.7).
     onOpenPassword: canChangePassword ? handleChangePassword : () => router.push("/password"),
-    onOpenPlan: () => router.push("/plan"),
+    onOpenUsage: () => router.push("/usage"),
     onOpenBlocked: () => router.push("/blocked-people"),
     onOpenTerms: () => router.push("/terms-of-use"),
     onOpenPrivacy: () => router.push("/privacy-policy"),
