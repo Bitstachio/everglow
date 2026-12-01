@@ -21,12 +21,15 @@ const AccountSettingsScreen = () => {
     card,
     edit,
     email,
+    usageLabel,
+    usageValue,
     blockedCount,
     isLoading,
     isChangingPassword,
     signOutVisible,
     onBack,
     onOpenPassword,
+    onOpenPlan,
     onOpenBlocked,
     onOpenTerms,
     onOpenPrivacy,
@@ -112,13 +115,14 @@ const AccountSettingsScreen = () => {
 
         {edit.editing ? null : (
           <View className="mt-11.5">
-            <IndexRow label={t("index.email")} value={email} />
+            <IndexRow label={t("index.email")} value={email} preserveCase />
             <IndexRow
               label={t("index.password")}
               value={isChangingPassword ? t("index.passwordOpening") : undefined}
               onPress={onOpenPassword}
               disabled={isChangingPassword}
             />
+            <IndexRow label={usageLabel} value={usageValue} onPress={onOpenPlan} />
             <IndexRow
               label={t("index.blocked")}
               value={blockedCount ? String(blockedCount) : undefined}

@@ -27,6 +27,23 @@ const mockUser = {
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
   blocksControllerList: () => Promise.resolve({ data: { data: { items: [] } } }),
+  usersControllerGetMyLimits: () =>
+    Promise.resolve({
+      data: {
+        data: {
+          plan: "FREE",
+          limits: { activeEvents: 2 },
+          usage: { activeEvents: 1 },
+          nextClosingEvent: null,
+          newEvent: {
+            plan: "FREE",
+            galleryWindowOptions: [3, 7, 14, 30],
+            defaultGalleryWindowDays: 30,
+            latestDate: "2027-12-01",
+          },
+        },
+      },
+    }),
   usersControllerCreatePasswordChangeTicket: (...args: unknown[]) => mockCreateTicket(...args),
   usersControllerRemoveMe: jest.fn(),
   usersControllerUpdateMe: jest.fn(),
@@ -38,6 +55,7 @@ jest.mock("@/context/auth-context", () => ({
     logout: jest.fn(),
     endExpiredSession: () => mockEndExpiredSession(),
     isLoading: false,
+    isSuspended: false,
     updateUser: jest.fn(),
   }),
 }));
@@ -123,12 +141,15 @@ test("social identities are told there is no Everglow password", async () => {
   expect(mockCreateTicket).not.toHaveBeenCalled();
 });
 
-test("the lab card shows name and username", async () => {
+test("the lab card shows name and username, and Plan opens from the index", async () => {
   await renderScreen();
 
   expect(await screen.findByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("@ada.lovelace")).toBeOnTheScreen();
   expect(screen.queryByText(/running/)).not.toBeOnTheScreen();
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Usage, 1 / 2 events" }));
+  expect(mockPush).toHaveBeenCalledWith("/plan");
 });
 
 test("ticket failures surface an alert without opening the browser", async () => {
