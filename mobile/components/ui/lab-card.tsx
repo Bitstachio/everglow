@@ -4,7 +4,6 @@ import { Camera, PencilSimple } from "phosphor-react-native";
 import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Paper, PaperHead } from "./lab-paper";
-import { Monochrome } from "./monochrome";
 import { Photo } from "./photo";
 import { Spinner } from "./spinner";
 
@@ -23,7 +22,7 @@ export type LabCardField = {
 type LabCardProps = {
   /** The printed head, for example "Profile · joined Oct 2026". */
   title: string;
-  /** The person's photo, shown in black and white. Without one, a camera marks the empty spot. */
+  /** The person's photo. Without one, a camera marks the empty spot. */
   photoUri?: string;
   /** Cache key for the presigned `photoUri`, which changes on every fetch (`getAvatarCacheKey`). */
   photoCacheKey?: string;
@@ -53,15 +52,12 @@ export const LabCard = ({
   const photoSpot = photoBusyLabel ? (
     <Spinner label={photoBusyLabel} />
   ) : photoUri ? (
-    // Black and white on the card; photos on rolls stay in colour.
-    <Monochrome className="h-full w-full">
-      <Photo
-        testID="lab-card-photo"
-        source={{ uri: photoUri, cacheKey: photoCacheKey }}
-        contentFit="cover"
-        className="h-full w-full"
-      />
-    </Monochrome>
+    <Photo
+      testID="lab-card-photo"
+      source={{ uri: photoUri, cacheKey: photoCacheKey }}
+      contentFit="cover"
+      className="h-full w-full"
+    />
   ) : (
     <Camera size={22} color={colorTokens.paperInk2} />
   );
@@ -69,22 +65,22 @@ export const LabCard = ({
   return (
     <View accessible={!hasControls} accessibilityLabel={hasControls ? undefined : accessibilityLabel}>
       <Paper tilt={false}>
-        <View className="flex-row gap-3.5">
+        <View className="flex-row items-center gap-3.5">
           {onPressPhoto && !photoBusyLabel ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={photoAccessibilityLabel}
               onPress={onPressPhoto}
-              className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap active:opacity-60"
+              className="h-30 w-24 items-center justify-center overflow-hidden rounded-frame bg-paper-flap active:opacity-60"
             >
               {photoSpot}
             </Pressable>
           ) : (
-            <View className="h-28 w-23 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
+            <View className="h-30 w-24 items-center justify-center overflow-hidden rounded-frame bg-paper-flap">
               {photoSpot}
             </View>
           )}
-          <View className="flex-1">
+          <View className="min-w-0 flex-1 justify-center">
             <PaperHead title={title} />
             <View className="mt-2 gap-1.5">
               {fields.map((field) => (

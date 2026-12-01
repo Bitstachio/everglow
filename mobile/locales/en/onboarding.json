@@ -43,7 +43,7 @@
     "skip": "Skip",
     "title": "Add a face",
     "titleDim": "to the name.",
-    "body": "So people know whose photos they’re looking at. Black and white on the card, full colour on your photos.",
+    "body": "So people know whose photos they’re looking at.",
     "take": "Take a photo",
     "choose": "Choose from library",
     "permissionTitle": "Everglow can’t reach your photos",
@@ -55,7 +55,7 @@
     "cancel": "Cancel",
     "title": "Move and scale",
     "use": "Use",
-    "hint": "Pinch to zoom · it shows in black and white on your card",
+    "hint": "Pinch to zoom",
     "failedTitle": "Couldn’t add your photo"
   },
   "ready": {
