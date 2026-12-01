@@ -23,6 +23,13 @@ This line is the permanent Conventional Commits subject on `main` after squash. 
 - No `feat:`, `fix:`, `docs:`, `chore:`, or a `(scope)`.
 - No extended description under the subject. The subject is the whole message. Each commit is one logical step a title can name; a short paragraph that restates the subject does not belong there.
 
+**Do not land a multi-step change as one commit.** Squash still collapses the branch into one commit on `main`, but while the PR is open the commit list is how a reviewer walks the work. Split as you go:
+
+- One commit per logical step a reviewer can name (a behavior, the tests for it, a copy change, a refactor that the next commit needs).
+- A single-step fix can stay one commit. Do not invent empty commits.
+- Do not save every edit for one commit at the end, and do not make a commit per file when those files are one step.
+- Stacked PRs ([stacked-prs.md](./stacked-prs.md)) split *across* pull requests. They do not replace this split *inside* a pull request.
+
 This is only for commits on the feature branch. The squash commit on `main` still gets the extended body from [commit-description-generator.md](./commit-description-generator.md). Reviewers read the PR body while the PR is open.
 
 After `git commit`, read `git log -1 --format=%B` before you push. If the tool appended `Co-authored-by:` for Cursor, Claude, Copilot, or any other agent, or a `Made with …` line, rewrite that commit so those lines are gone. Keep a human `Co-authored-by` only when a real GitHub user collaborated. Do not push until this check is clean.
