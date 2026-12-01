@@ -4,8 +4,6 @@ import { colorTokens } from "@/theme/tokens";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
-import type { EditDisplayNameValues } from "../hooks/use-edit-display-name-form";
-import type { ProfileCardEditMode } from "../hooks/use-profile-card-edit";
 import type { EditUsernameValues, UsernameAvailabilityState } from "../lib/username";
 import { EditUsernameForm } from "./edit-username-form";
 
@@ -17,12 +15,14 @@ type CardModel = {
   accessibilityLabel: string;
 };
 
+type NameValues = { name: string };
+
 type ProfileCardPanelProps = {
   card: CardModel;
-  editing: ProfileCardEditMode;
+  editing: "name" | "username" | null;
   opensOn: string | null;
   displayName: string;
-  nameForm: UseFormReturn<EditDisplayNameValues>;
+  nameForm: UseFormReturn<NameValues>;
   onSaveName: () => void;
   usernameForm: UseFormReturn<EditUsernameValues>;
   onSaveUsername: () => void;
@@ -120,7 +120,7 @@ export const ProfileCardPanel = ({
   );
 };
 
-const NameEditor = ({ form, onSave }: { form: UseFormReturn<EditDisplayNameValues>; onSave: () => void }) => {
+const NameEditor = ({ form, onSave }: { form: UseFormReturn<NameValues>; onSave: () => void }) => {
   const { t } = useTranslation("you");
   return (
     <Controller

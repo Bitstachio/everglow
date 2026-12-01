@@ -35,15 +35,16 @@ const AccountSettingsScreen = () => {
     onConfirmSignOut,
     onDeleteAccount,
   } = useProfileScreen();
+  const { editing, cancel } = edit;
 
   useEffect(() => {
-    if (!edit.editing) return;
+    if (!editing) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      edit.cancel();
+      cancel();
       return true;
     });
     return () => subscription.remove();
-  }, [edit.editing, edit.cancel]);
+  }, [editing, cancel]);
 
   if (isLoading || !user) {
     return (
