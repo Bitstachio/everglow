@@ -74,18 +74,24 @@ test("replaces to account settings when there is nowhere to go back", async () =
   expect(mockReplace).toHaveBeenCalledWith("/account-settings");
 });
 
-test("says the date it opens again once both changes are used", async () => {
-  mockAvailableAt = new Date(2026, 10, 30, 12).toISOString();
-  const { result } = await renderHook(() => useEditUsernameScreen());
+describe("on 1 Nov 2026", () => {
+  // Pinned so these dates stay in the future and in the current year.
+  beforeEach(() => jest.useFakeTimers({ now: new Date(2026, 10, 1, 12) }));
+  afterEach(() => jest.useRealTimers());
 
-  expect(result.current.opensOn).toBe("Mon, 30 Nov");
-});
+  test("says the date it opens again once both changes are used", async () => {
+    mockAvailableAt = new Date(2026, 10, 30, 12).toISOString();
+    const { result } = await renderHook(() => useEditUsernameScreen());
 
-test("keeps the year when that date is outside the current year", async () => {
-  mockAvailableAt = new Date(2027, 5, 15, 12).toISOString();
-  const { result } = await renderHook(() => useEditUsernameScreen());
+    expect(result.current.opensOn).toBe("Mon, 30 Nov");
+  });
 
-  expect(result.current.opensOn).toBe("Tue, 15 Jun 2027");
+  test("keeps the year when that date is outside the current year", async () => {
+    mockAvailableAt = new Date(2027, 5, 15, 12).toISOString();
+    const { result } = await renderHook(() => useEditUsernameScreen());
+
+    expect(result.current.opensOn).toBe("Tue, 15 Jun 2027");
+  });
 });
 
 test("a date in the past means it can change now", async () => {
