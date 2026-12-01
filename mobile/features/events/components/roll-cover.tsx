@@ -9,7 +9,7 @@ type RollCoverProps = {
   /** Null before an organizer sets one, and while the roll is suspended. */
   uri: string | null;
   title: string;
-  /** Edge print under the name: date, organizer, how long the roll is. */
+  /** Edge print under the name: gallery range and length, or the open date alone. */
   sub: string;
   /** Upcoming: the cover is dimmed, the frames still unexposed (07.1). The name stays bright. */
   dim?: boolean;

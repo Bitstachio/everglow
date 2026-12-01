@@ -1,13 +1,8 @@
 {
   "menu": "Event menu",
   "sub": {
-    "upcomingOrganizer": "Opens {{when}} · open for {{days}} days",
-    "upcomingOrganizerOpenEnded": "Opens {{when}}",
-    "upcomingParticipant": "Opens {{when}} · organized by {{organizer}}",
-    "open": "{{date}} · organized by {{organizer}}",
-    "openNoOrganizer": "{{date}}",
-    "hidden": "{{date}} · organized by {{organizer}}",
-    "hiddenNoOrganizer": "{{date}}"
+    "schedule": "{{range}} · {{duration}}",
+    "scheduleOpenEnded": "{{when}}"
   },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",
