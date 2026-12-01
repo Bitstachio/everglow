@@ -20,6 +20,8 @@ Stack when any of these are true:
 
 Do **not** stack when a single focused PR is already easy to review end to end. Do not invent empty layers for ceremony.
 
+Stacking splits work across pull requests. Inside each PR, still commit one logical step at a time (see [pr-description-generator.md](./pr-description-generator.md)). One commit for the whole layer is not the goal when that layer has more than one step.
+
 # How to split
 
 Split along **review boundaries**, not ticket count or commit count:
