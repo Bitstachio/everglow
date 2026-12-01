@@ -234,12 +234,11 @@ const DesignKitScreen = () => {
 
         <Section title="Card" only={only}>
           <LabCard
-            title="Lab card · since Oct 2026"
+            title="Profile · joined Oct 2026"
             photoUri={photo(40)}
             fields={[
-              { label: "Name", value: "Maya Chen" },
-              { label: "Signs photos as", value: "@maya.chen" },
-              { label: "Free plan", value: "1 of 2 running" },
+              { label: "Name", value: "Maya Chen", showEdit: true },
+              { label: "Username", value: "@maya.chen", showEdit: true },
             ]}
             accessibilityLabel="Maya Chen, @maya.chen"
           />

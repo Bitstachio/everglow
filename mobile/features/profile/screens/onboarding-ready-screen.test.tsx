@@ -15,7 +15,7 @@ jest.mock("../hooks/use-lab-card", () => ({
   useLabCard: () => ({
     firstName: "Maya",
     card: {
-      title: "Lab card · since Oct 2026",
+      title: "Profile · joined Oct 2026",
       fields: [{ label: "Name", value: "Maya Chen" }],
       accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
     },

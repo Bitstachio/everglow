@@ -1,6 +1,5 @@
 import { renderWithI18n } from "@/testing/render";
-import { fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { useForm } from "react-hook-form";
+import { screen, userEvent } from "@testing-library/react-native";
 import { EditUsernameForm } from "./edit-username-form";
 import type { UsernameAvailabilityState } from "../lib/username";
 
@@ -30,28 +29,22 @@ const Probe = ({
   isSubmitting = false,
   availability = available,
   onSubmit = jest.fn(),
-}: ProbeProps) => {
-  const { control } = useForm<{ username: string }>({ defaultValues: { username } });
-  return (
-    <EditUsernameForm
-      control={control}
-      username={username}
-      isDirty={isDirty}
-      isSubmitting={isSubmitting}
-      availability={availability}
-      onSubmit={onSubmit}
-    />
-  );
-};
+}: ProbeProps) => (
+  <EditUsernameForm
+    username={username}
+    isDirty={isDirty}
+    isSubmitting={isSubmitting}
+    availability={availability}
+    onSubmit={onSubmit}
+  />
+);
 
 test("a free handle is ticked and changes from the leader", async () => {
   const onSubmit = jest.fn();
   await renderWithI18n(<Probe onSubmit={onSubmit} />);
 
-  expect(screen.getByLabelText("Username")).toHaveDisplayValue("ada.l");
   expect(screen.getByText("Available")).toBeOnTheScreen();
-  expect(screen.getByText("You can change it twice every 14 days")).toBeOnTheScreen();
-  expect(screen.getByText("Your old handle becomes free for anyone after the change.")).toBeOnTheScreen();
+  expect(screen.getByText("Your unique handle on Everglow. You can change it twice every 14 days.")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Change to @ada.l" }));
   expect(onSubmit).toHaveBeenCalledTimes(1);
 });
@@ -83,19 +76,11 @@ test("a taken handle says so in pencil and can't be used", async () => {
   expect(screen.getByRole("button", { name: "Change to @taken" })).toBeDisabled();
 });
 
-test("editing and the leader wait while the change is saved", async () => {
+test("the leader waits while the change is saved", async () => {
   const onSubmit = jest.fn();
   await renderWithI18n(<Probe isSubmitting onSubmit={onSubmit} />);
 
-  expect(screen.getByLabelText("Username")).toHaveProp("editable", false);
   const leader = screen.getByRole("button", { name: "Change to @ada.l" });
   expect(leader).toBeDisabled();
   expect(leader).toBeBusy();
-});
-
-test("lowercases the handle as it is typed, as in onboarding", async () => {
-  await renderWithI18n(<Probe username="" isDirty={false} />);
-  const field = screen.getByLabelText("Username");
-  await fireEvent.changeText(field, "Ada");
-  expect(field).toHaveProp("value", "ada");
 });

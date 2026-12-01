@@ -21,7 +21,7 @@ tags:
 - assertVisible:
     id: "account-settings"
 - assertVisible:
-    text: "(?i).*username.*"
+    text: "Username"
 - tapOn:
     id: "account-settings-back"
 - extendedWaitUntil:

@@ -2,38 +2,53 @@ import { getAvatarCacheKey } from "@/components/ui/avatar";
 import { useAuth } from "@/context/auth-context";
 import { formatMonthYear } from "@/lib/format-date";
 import { useTranslation } from "react-i18next";
-import { useMyLimitsQuery } from "../api/queries";
+
+type UseLabCardOptions = {
+  /** Pencil on name. When set, the You card shows an edit control. */
+  onEditName?: () => void;
+  /** Pencil on username. When set, the You card shows an edit control. */
+  onEditUsername?: () => void;
+};
 
 /**
- * The signed-in person's lab card: name, username, photo and how many rolls
- * they're running, with the plan's limit read from the API.
+ * The signed-in person's profile card: name, username and photo.
  */
-export const useLabCard = () => {
-  const { t } = useTranslation("onboarding");
-  const { user, isSuspended } = useAuth();
-  // A suspended account can only read itself; the API refuses its limits.
-  const { data: limits } = useMyLimitsQuery({ enabled: !isSuspended });
+export const useLabCard = ({ onEditName, onEditUsername }: UseLabCardOptions = {}) => {
+  const { t } = useTranslation(["onboarding", "you"]);
+  const { user } = useAuth();
   const details = user?.details;
+  const showFieldEdits = Boolean(onEditName || onEditUsername);
 
   const since = user ? formatMonthYear(user.createdAt) : "";
-  const running = limits
-    ? limits.limits.activeEvents == null
-      ? t("card.runningNoLimit", { count: limits.usage.activeEvents })
-      : t("card.running", { count: limits.usage.activeEvents, limit: limits.limits.activeEvents })
-    : undefined;
 
   return {
     firstName: details?.name.trim().split(/\s+/)[0] ?? "",
     card: {
-      title: t("card.title", { since }),
+      title: t("onboarding:card.title", { since }),
       photoUri: details?.avatarUrl ?? undefined,
       photoCacheKey: user && details?.avatarUrl ? getAvatarCacheKey(user.id, details.avatarUrl) : undefined,
       fields: [
-        { label: t("card.name"), value: details?.name },
-        { label: t("card.signsAs"), value: details ? `@${details.username}` : undefined },
-        { label: limits?.plan === "FREE" ? t("card.freePlan") : t("card.events"), value: running },
+        {
+          id: "name",
+          label: t("onboarding:card.name"),
+          value: details?.name,
+          showEdit: showFieldEdits,
+          onEdit: onEditName,
+          editAccessibilityLabel: onEditName ? t("you:editCard.editNameA11y") : undefined,
+        },
+        {
+          id: "username",
+          label: t("onboarding:card.username"),
+          value: details ? `@${details.username}` : undefined,
+          showEdit: showFieldEdits,
+          onEdit: onEditUsername,
+          editAccessibilityLabel: onEditUsername ? t("you:username.editA11y") : undefined,
+        },
       ],
-      accessibilityLabel: t("card.a11y", { name: details?.name ?? "", username: details?.username ?? "" }),
+      accessibilityLabel: t("onboarding:card.a11y", {
+        name: details?.name ?? "",
+        username: details?.username ?? "",
+      }),
     },
   };
 };

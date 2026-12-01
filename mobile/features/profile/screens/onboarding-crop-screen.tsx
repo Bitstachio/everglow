@@ -19,7 +19,6 @@ const OnboardingCropScreen = () => {
         photo={photo}
         window={{ width: 2 * radius, height: 2 * radius }}
         round
-        monochrome
         onChange={onPlace}
       />
       <SafeAreaView pointerEvents="box-none" className="flex-1">

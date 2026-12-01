@@ -1,4 +1,3 @@
-import { Monochrome } from "@/components/ui/monochrome";
 import { Photo } from "@/components/ui/photo";
 import { clampCropOffset, clampCropScale, coverScale, type CropTransform, type Size } from "@/lib/photo-crop";
 import { colorTokens } from "@/theme/tokens";
@@ -16,8 +15,6 @@ type PhotoCropperProps = {
   window: Size;
   /** A round window, for the avatar's circle; otherwise a rectangle. */
   round?: boolean;
-  /** Shows the photo in black and white, as the lab card prints it. */
-  monochrome?: boolean;
   /**
    * What the photo covers at its smallest: the whole screen, or only the
    * window, so a wide photo can be framed whole in a wide window.
@@ -41,15 +38,7 @@ const coverArea = (screen: Size, window: Size, fill: "screen" | "window"): Size 
  * The photo full screen under a dark mask with a window. Pinch to scale,
  * drag to move; the photo always covers the window.
  */
-export const PhotoCropper = ({
-  uri,
-  photo,
-  window,
-  round = false,
-  monochrome = false,
-  fill = "screen",
-  onChange,
-}: PhotoCropperProps) => {
+export const PhotoCropper = ({ uri, photo, window, round = false, fill = "screen", onChange }: PhotoCropperProps) => {
   const [screen, setScreen] = useState<Size | null>(null);
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -126,13 +115,7 @@ export const PhotoCropper = ({
                 moved,
               ]}
             >
-              {monochrome ? (
-                <Monochrome className="h-full w-full">
-                  <Photo source={{ uri }} contentFit="cover" className="h-full w-full" />
-                </Monochrome>
-              ) : (
-                <Photo source={{ uri }} contentFit="cover" className="h-full w-full" />
-              )}
+              <Photo source={{ uri }} contentFit="cover" className="h-full w-full" />
             </Animated.View>
             <View pointerEvents="none" className="absolute inset-0">
               <Svg width={screen.width} height={screen.height}>

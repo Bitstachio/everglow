@@ -34,20 +34,16 @@
     "failedTitle": "Couldn’t save your lab card"
   },
   "card": {
-    "title": "Lab card · since {{since}}",
+    "title": "Profile · joined {{since}}",
     "name": "Name",
-    "signsAs": "Signs photos as",
-    "freePlan": "Free plan",
-    "events": "Events",
-    "running": "{{count}} of {{limit}} running",
-    "runningNoLimit": "{{count}} running",
+    "username": "Username",
     "a11y": "Your lab card: {{name}}, @{{username}}"
   },
   "photo": {
     "skip": "Skip",
     "title": "Add a face",
     "titleDim": "to the name.",
-    "body": "So people know whose photos they’re looking at. Black and white on the card, full colour on your photos.",
+    "body": "So people know whose photos they’re looking at.",
     "take": "Take a photo",
     "choose": "Choose from library",
     "permissionTitle": "Everglow can’t reach your photos",
@@ -59,7 +55,7 @@
     "cancel": "Cancel",
     "title": "Move and scale",
     "use": "Use",
-    "hint": "Pinch to zoom · it shows in black and white on your card",
+    "hint": "Pinch to zoom",
     "failedTitle": "Couldn’t add your photo"
   },
   "ready": {
