@@ -32,7 +32,7 @@ export const resolveNotificationLocale = (tag: string | null | undefined): Notif
  * creates the same ids (mobile/features/notifications/lib/push.ts); a new id
  * goes in both lists (docs/notifications.md §3).
  */
-export const NOTIFICATION_CHANNELS = ["account", "reports", "roll_opens", "roll_closing"] as const;
+export const NOTIFICATION_CHANNELS = ["account", "reports", "event_opens", "event_closing"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /**
@@ -96,13 +96,13 @@ const hasStringFields = <K extends string>(data: unknown, ...keys: K[]): data is
 const TEST_COPY: Record<NotificationLocale, RenderedNotification> = {
   en: {
     title: "Everglow",
-    body: "Test frame. If you can read this, notifications reach this phone.",
+    body: "Test notification. If you can read this, notifications reach this phone.",
     url: "/",
   },
 };
 
 const REPORT_TO_CHECK_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: { title: "A report to check", body: "Open the roll's reports to decide." },
+  en: { title: "A report to check", body: "Open the event's reports to decide." },
 };
 
 const PHOTO_HIDDEN_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
@@ -110,20 +110,20 @@ const PHOTO_HIDDEN_COPY: Record<NotificationLocale, Omit<RenderedNotification, "
 };
 
 const PHOTO_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: { title: "A photo was removed", body: "One of your photos was removed from a roll." },
+  en: { title: "A photo was removed", body: "One of your photos was removed from an event." },
 };
 
 const MEMBER_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
   en: {
-    title: "Removed from a roll",
+    title: "Removed from an event",
     body: "An organizer removed you. Only an organizer can let you back in.",
   },
 };
 
 const GALLERY_OPENED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
   en: {
-    title: "A roll is open",
-    body: "Take the first shot.",
+    title: "An event is open",
+    body: "Add the first photo.",
   },
 };
 
@@ -133,13 +133,13 @@ const GALLERY_CLOSING_COPY: Record<
 > = {
   "1d": {
     en: {
-      title: "A roll closes tomorrow",
+      title: "An event closes tomorrow",
       body: "The photos are removed when it closes. Save the ones you want.",
     },
   },
   "7d": {
     en: {
-      title: "A roll closes in 7 days",
+      title: "An event closes in 7 days",
       body: "The photos are removed when it closes. Save the ones you want.",
     },
   },
@@ -205,7 +205,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_OPENED: {
     required: false,
-    channel: "roll_opens",
+    channel: "event_opens",
     // Stale once the opening moment has passed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["GALLERY_OPENED"] => hasStringFields(data, "eventId"),
@@ -217,7 +217,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_CLOSING: {
     required: false,
-    channel: "roll_closing",
+    channel: "event_closing",
     // Pointless once the roll has closed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["GALLERY_CLOSING"] =>

@@ -15,10 +15,10 @@ export const NOTIFICATION_CHANNELS = [
   { id: "account", name: "notes.channels.account", importance: Notifications.AndroidImportance.HIGH },
   // Organizer reports to check, and a photo that just hid.
   { id: "reports", name: "notes.channels.reports", importance: Notifications.AndroidImportance.HIGH },
-  // A roll's gallery just opened.
-  { id: "roll_opens", name: "notes.channels.roll_opens", importance: Notifications.AndroidImportance.HIGH },
-  // The day before a roll closes (and 7 days before for longer rolls).
-  { id: "roll_closing", name: "notes.channels.roll_closing", importance: Notifications.AndroidImportance.HIGH },
+  // An event's gallery just opened.
+  { id: "event_opens", name: "notes.channels.event_opens", importance: Notifications.AndroidImportance.HIGH },
+  // The day before an event closes (and 7 days before for longer events).
+  { id: "event_closing", name: "notes.channels.event_closing", importance: Notifications.AndroidImportance.HIGH },
 ] as const;
 
 export type NotificationChannelId = (typeof NOTIFICATION_CHANNELS)[number]["id"];
