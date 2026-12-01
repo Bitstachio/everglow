@@ -26,12 +26,18 @@ jest.mock("@/context/auth-context", () => ({
     logout: jest.fn(),
     refreshProfile: () => mockRefreshProfile(),
     isLoading: false,
+    isSuspended: false,
   }),
 }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
 }));
-jest.mock("../api/queries", () => ({ useBlocksQuery: () => ({ data: [] }) }));
+jest.mock("../api/queries", () => ({
+  useBlocksQuery: () => ({ data: [] }),
+  useMyLimitsQuery: () => ({
+    data: { plan: "FREE", limits: { activeEvents: 2 }, usage: { activeEvents: 1 } },
+  }),
+}));
 jest.mock("../api/mutations", () => ({ useUpdateProfileMutation: () => ({ mutateAsync: mockSave }) }));
 jest.mock("../hooks/use-change-password", () => ({
   useChangePassword: () => ({ canChangePassword: true, isChangingPassword: false, handleChangePassword: jest.fn() }),
