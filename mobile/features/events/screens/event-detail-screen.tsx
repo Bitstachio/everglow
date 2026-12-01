@@ -235,21 +235,12 @@ const EventDetailScreen = () => {
     );
 
   const sub =
-    stage === "upcoming"
-      ? role === "organizer"
-        ? event.galleryWindowDays
-          ? t("sub.upcomingOrganizer", { when: formatDate(event.galleryOpensAt), days: event.galleryWindowDays })
-          : t("sub.upcomingOrganizerOpenEnded", { when: formatDate(event.galleryOpensAt) })
-        : organizer
-          ? t("sub.upcomingParticipant", { when: formatDate(event.galleryOpensAt), organizer })
-          : t("sub.upcomingOrganizerOpenEnded", { when: formatDate(event.galleryOpensAt) })
-      : stage === "suspended"
-        ? organizer
-          ? t("sub.hidden", { date: formatDate(event.date), organizer })
-          : t("sub.hiddenNoOrganizer", { date: formatDate(event.date) })
-        : organizer
-          ? t("sub.open", { date: formatDate(event.date), organizer })
-          : t("sub.openNoOrganizer", { date: formatDate(event.date) });
+    event.galleryClosesAt && event.galleryWindowDays
+      ? t("sub.schedule", {
+          range: formatDateRange(event.galleryOpensAt, event.galleryClosesAt),
+          duration: t("duration.days", { count: event.galleryWindowDays }),
+        })
+      : t("sub.scheduleOpenEnded", { when: formatDate(event.galleryOpensAt) });
 
   const save: FooterAction = {
     title:
