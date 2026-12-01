@@ -6,6 +6,8 @@ Status: proposal, not implemented. Owner: Barbod.
 
 The app hasn't been released, so nothing here needs to stay compatible with old installs: saved keys and file paths on the phone are renamed too.
 
+Film pieces the design no longer uses are deleted, not renamed. That removal comes first (see [Remove first](#remove-first)); the renames below then cover only what is still live.
+
 ## Word map
 
 Every rename below follows this map. Local variables, props, comments and test names follow it too.
@@ -15,7 +17,6 @@ Every rename below follows this map. Local variables, props, comments and test n
 | roll                                    | event                 |
 | frame (a photo on an event)             | photo                 |
 | contact sheet, sheet (the photo grid)   | gallery               |
-| film strip, strip                       | photo row             |
 | film (how long a gallery stays open)    | duration              |
 | tray                                    | upload queue, uploads |
 | developing, developed                   | uploading, uploaded   |
@@ -25,12 +26,25 @@ Every rename below follows this map. Local variables, props, comments and test n
 | unexposed                               | not open yet          |
 | slip (a confirm card in a bottom sheet) | dialog                |
 
+## Remove first
+
+Event cards already dropped the film strips, so the strip is removed, along with every screen that still draws one. Nothing in this group gets a new name. Barbod is doing this removal before any rename PR.
+
+| Goes away                                                                                                            | Used today by                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/film-strip.tsx`: `FilmStrip`, `StripFrame`, `Sprockets`, with its test and test ID `film-strip-photo` | `cant-connect-screen.tsx`, `welcome-screen.tsx`, `events-screen.tsx` (first-event strip), `unexposed-roll.tsx`, `tray-row.tsx` (sprockets), the design kit |
+| `features/events/components/cut-strip.tsx`: `CutStrip`                                                               | `cut-roll-screen.tsx`, with `cutFrames` in `use-cut-roll-screen.ts`                                                                                        |
+| `components/roll-card.tsx`, `hooks/use-roll-preview.ts`, with their tests                                            | nothing since the full-bleed Home cards (#355)                                                                                                             |
+
+Each screen that loses its strip either shows nothing in its place or gets the plain look the redesign uses. That is a design call for the removal PR, not this doc.
+
+The same rule applies to anything else in the lists below: if a piece is on its way out, delete it instead of renaming it. Open question 1 asks which of the remaining drawing pieces that is.
+
 ## 1. Shared UI (`components/ui/`)
 
 | Now                                                  | Proposed                                                 |
 | ---------------------------------------------------- | -------------------------------------------------------- |
 | `contact-frame.tsx`: `ContactFrame`, `developLook`   | `photo-tile.tsx`: `PhotoTile`, `uploadingLook`           |
-| `film-strip.tsx`: `FilmStrip`, `StripFrame`          | `photo-row.tsx`: `PhotoRow`, `PhotoRowItem`              |
 | `film-box.tsx`: `FilmBox`, `FilmOption`              | `duration-option.tsx`: `DurationOption`, `DurationValue` |
 | `frame-counter.tsx`: `FrameCounter`                  | `photo-counter.tsx`: `PhotoCounter`                      |
 | `lab-card.tsx`: `LabCard`                            | `profile-card.tsx`: `ProfileCard`                        |
@@ -117,8 +131,6 @@ Every rename below follows this map. Local variables, props, comments and test n
 
 Each file is renamed to match its component, for example `roll-menu.tsx` to `event-menu.tsx` and `delete-roll-slip.tsx` to `delete-event-dialog.tsx`.
 
-**Delete instead of rename:** `components/roll-card.tsx` and `hooks/use-roll-preview.ts`, with their tests. Nothing has imported them since the full-bleed Home cards (#355).
-
 ## 6. Profile
 
 | Now                                                | Proposed                                   |
@@ -133,7 +145,7 @@ Each file is renamed to match its component, for example `roll-menu.tsx` to `eve
 | Now                                                                                                          | Proposed                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `contact-frame-photo`, `contact-frame-placeholder`                                                           | `photo-tile-photo`, `photo-tile-placeholder`                                                                       |
-| `film-strip-photo`, `viewer-film-strip`                                                                      | `photo-row-photo`, `viewer-photo-row`                                                                              |
+| `viewer-film-strip` (the thumbnail row in the photo viewer, not `FilmStrip`)                                 | `viewer-thumbnails`                                                                                                |
 | `roll-frame`, `roll-frame-developing`, `frame-developing`, `frame-crossed`, `frame-upload-error`             | `gallery-photo`, `gallery-photo-uploading`, `photo-uploading`, `photo-crossed`, `photo-upload-error`               |
 | `frame-viewer-dialog`, `frame-viewer-pager`, `frame-viewer-status`, `frame-menu-dialog`                      | `photo-viewer-dialog`, `photo-viewer-pager`, `photo-viewer-status`, `photo-menu-dialog`                            |
 | `roll-menu`, `roll-menu-button`, `roll-menu-cut`, `roll-menu-delete`                                         | `event-menu`, `event-menu-button`, `event-menu-end-early`, `event-menu-delete`                                     |
@@ -157,10 +169,13 @@ Mobile docs that name any of these files (`photo-gallery.md`, `photo-uploads.md`
 
 ## Open questions
 
-1. **Drawing pieces.** `Sprockets`, `GreasePencil` (and `grease-pencil-paths.ts`), `FilmGrain`, `EdgePrint`/`EdgeValue`, `CutStrip` and `LabPaper` draw film things, and the design still looks like film. Proposal: keep these names, since each says what it draws. If they go too: `EdgeHoles`, `PencilMark`, `GrainOverlay`, `MonoLabel`/`MonoValue`, `EndEarlyArt`, `PaperCard`.
+1. **Drawing pieces.** After the strip removal, `GreasePencil` (and `grease-pencil-paths.ts`), `FilmGrain`, `EdgePrint`/`EdgeValue` and `lab-paper.tsx` (`Paper`, `PaperHead`, `PaperBox`, `PaperField`, `PaperButton`) still draw film things. For each: remove it like the strip, keep its name because it says what it draws, or rename it (`PencilMark`, `GrainOverlay`, `MonoLabel`/`MonoValue`, `paper-card.tsx`). `EdgePrint` is in about 55 files, so removing or renaming it is its own PR.
 2. **Copy.** About 45 strings in `locales/en` still say envelope, developing, developed, tray or lab card; #354 kept them on purpose. Proposal: leave copy to `docs/voice.md` and change only code names here.
 3. **Design tokens.** `frameEmpty`/`bg-frame-empty`, `rounded-frame`, `text-frame-label`, `bg-sheet`, `sprocket`, `film` in `theme/tokens.ts`. Proposal: rename `frame*` to `photo*` and `sheet` to `gallery`, or leave tokens with the design system.
 
 ## How it would ship
 
-Stacked PRs, one per section above (1 to 7), each a pure rename that passes CI on its own, so a reviewer can read each diff as "same code, new names." Open PRs touching these files (#307, #352) will need a rebase.
+1. **Removal first:** the [Remove first](#remove-first) group, plus any drawing pieces open question 1 decides to drop. This changes how some screens look, so it is reviewed as UI, not as a rename.
+2. **Then renames:** stacked PRs on top of `main` after the removal, one per section above (1 to 7), each a pure rename that passes CI on its own, so a reviewer can read each diff as "same code, new names." Anything the removal deleted drops out of these lists.
+
+Open PRs touching these files (#307, #352) will need a rebase.
