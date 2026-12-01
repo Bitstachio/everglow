@@ -38,14 +38,7 @@ const coverArea = (screen: Size, window: Size, fill: "screen" | "window"): Size 
  * The photo full screen under a dark mask with a window. Pinch to scale,
  * drag to move; the photo always covers the window.
  */
-export const PhotoCropper = ({
-  uri,
-  photo,
-  window,
-  round = false,
-  fill = "screen",
-  onChange,
-}: PhotoCropperProps) => {
+export const PhotoCropper = ({ uri, photo, window, round = false, fill = "screen", onChange }: PhotoCropperProps) => {
   const [screen, setScreen] = useState<Size | null>(null);
   const scale = useSharedValue(1);
   const x = useSharedValue(0);

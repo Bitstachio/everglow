@@ -15,7 +15,11 @@ test("reads as one summary of the account", async () => {
 
 test("marks the empty photo spot when there is no photo yet", async () => {
   await render(
-    <LabCard title="Profile · joined Oct 2026" fields={[{ label: "Name", value: "Maya" }]} accessibilityLabel="Maya, @maya" />,
+    <LabCard
+      title="Profile · joined Oct 2026"
+      fields={[{ label: "Name", value: "Maya" }]}
+      accessibilityLabel="Maya, @maya"
+    />,
   );
   expect(screen.getByText("Maya", { includeHiddenElements: true })).toBeOnTheScreen();
 });
