@@ -1,8 +1,8 @@
 import { useCameraPermissions } from "expo-camera";
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-// React Native's own Clipboard, as the invite sharing uses: expo-clipboard would need a native rebuild.
-import { Clipboard, Linking } from "react-native";
+import { Linking } from "react-native";
 import { extractInvitationToken, looksLikeInvite } from "../lib/invite";
 
 /** The camera as the scanner sees it: still asking, on, or off until Settings turns it on. */
@@ -20,6 +20,8 @@ export const useJoinScanScreen = () => {
   const [fromClipboard, setFromClipboard] = useState(false);
   // A QR stays in view for many frames: open it once.
   const opened = useRef(false);
+  // Open the envelope only after the paste sheet has fully gone (Android Fabric).
+  const pendingToken = useRef<string | null>(null);
 
   const camera: CameraState = !permission
     ? "checking"
@@ -35,12 +37,20 @@ export const useJoinScanScreen = () => {
     if (undetermined) void requestPermission();
   }, [undetermined, requestPermission]);
 
+  const goToEnvelope = (token: string) => {
+    router.replace({ pathname: "/join/[token]", params: { token } });
+  };
+
   const openEnvelope = (input: string) => {
     const token = extractInvitationToken(input);
     if (!token || opened.current) return;
     opened.current = true;
-    setPasteVisible(false);
-    router.replace({ pathname: "/join/[token]", params: { token } });
+    if (pasteVisible) {
+      pendingToken.current = token;
+      setPasteVisible(false);
+      return;
+    }
+    goToEnvelope(token);
   };
 
   return {
@@ -58,7 +68,7 @@ export const useJoinScanScreen = () => {
     // 06.2: offer what's on the clipboard when it looks like an envelope.
     onPasteInstead: async () => {
       setPasteVisible(true);
-      const text = await Clipboard.getString().catch(() => "");
+      const text = await Clipboard.getStringAsync().catch(() => "");
       if (looksLikeInvite(text)) {
         setLink(text.trim());
         setFromClipboard(true);
@@ -69,6 +79,15 @@ export const useJoinScanScreen = () => {
       setFromClipboard(false);
     },
     onOpenLink: () => openEnvelope(link),
-    onClosePaste: () => setPasteVisible(false),
+    onClosePaste: () => {
+      pendingToken.current = null;
+      setPasteVisible(false);
+    },
+    onPasteClosed: () => {
+      const token = pendingToken.current;
+      if (!token) return;
+      pendingToken.current = null;
+      goToEnvelope(token);
+    },
   };
 };
