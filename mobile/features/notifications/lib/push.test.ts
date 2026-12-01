@@ -108,8 +108,8 @@ describe("Android channels", () => {
       name: "Reports to check (organizers)",
       importance: 4,
     });
-    expect(setChannel).toHaveBeenCalledWith("roll_opens", { name: "A roll opens", importance: 4 });
-    expect(setChannel).toHaveBeenCalledWith("roll_closing", {
+    expect(setChannel).toHaveBeenCalledWith("event_opens", { name: "An event opens", importance: 4 });
+    expect(setChannel).toHaveBeenCalledWith("event_closing", {
       name: "The day before it closes",
       importance: 4,
     });

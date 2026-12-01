@@ -620,7 +620,7 @@ export type InvitePreviewResponseDto = {
    */
   date: string;
   /**
-   * The invite's shareable link, as organizers share it: what a QR code on the envelope carries.
+   * The invite's shareable link, as organizers share it: what the invite's QR code carries.
    */
   invitationUrl: string;
   /**
