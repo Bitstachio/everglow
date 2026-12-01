@@ -4,7 +4,7 @@ import { BackButton } from "@/components/ui/top-bar";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { Ionicons } from "@expo/vector-icons";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomSheetPresentation } from "./use-bottom-sheet";
@@ -12,7 +12,7 @@ import { useBottomSheetPresentation } from "./use-bottom-sheet";
 type BottomSheetProps = {
   visible: boolean;
   onClose: () => void;
-  /** After the exit animation has finished, for something that must not open over it. */
+  /** After the sheet has fully gone, for something that must not open over it. */
   onClosed?: () => void;
   children: ReactNode;
   title?: string;
@@ -41,16 +41,34 @@ export const BottomSheet = ({
   backAccessibilityLabel,
 }: BottomSheetProps) => {
   const insets = useSafeAreaInsets();
-  // Same on iOS and Android: wait for the exit animation, then unmount the
-  // modal. Callers that open a picker or navigate next use onClosed so they
-  // do not race the sheet (Fabric remounts when replace runs too early).
-  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(visible, onClosed);
+  // Exit animation (both platforms) and Modal onDismiss (iOS / tests) can both
+  // signal that the sheet is gone; notify once so callers do not run twice.
+  const closedNotified = useRef(false);
+  useEffect(() => {
+    if (visible) closedNotified.current = false;
+  }, [visible]);
+  const notifyClosed = () => {
+    if (!onClosed || closedNotified.current) return;
+    closedNotified.current = true;
+    onClosed();
+  };
+
+  // Wait for the exit animation before unmounting, and before navigating or
+  // opening a picker (Fabric remounts when replace runs too early on Android).
+  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(visible, notifyClosed);
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
   const closeLabel = closeAccessibilityLabel ?? i18n.t("actions.close", { ns: "common" });
   const backLabel = backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" });
 
   return (
-    <Modal testID={testID} animationType="none" visible={presented} transparent onRequestClose={onBack ?? onClose}>
+    <Modal
+      testID={testID}
+      animationType="none"
+      visible={presented}
+      transparent
+      onRequestClose={onBack ?? onClose}
+      onDismiss={notifyClosed}
+    >
       <View className="flex-1 justify-end" pointerEvents={pointerEvents}>
         <View className="absolute inset-0">
           <Animated.View style={{ flex: 1, opacity: scrimOpacity }}>
