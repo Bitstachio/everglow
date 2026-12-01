@@ -6,11 +6,34 @@
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
+    "usage": "Usage",
+    "usageValue": "{{count}} / {{limit}} events",
+    "usageValueNoLimit": "{{count}} events",
     "blocked": "Blocked people",
     "terms": "Terms of use",
     "privacy": "Privacy",
     "signOut": "Sign out",
     "delete": "Delete account"
+  },
+  "plan": {
+    "title": "Plan",
+    "freeTitle": "Free plan",
+    "usage": "You’re running",
+    "usageDim": "{{count}} of {{limit}} events.",
+    "usageDimNoLimit": "{{count}} events.",
+    "usageLoading": "Loading your usage…",
+    "loadFailed": "Couldn’t load your plan.",
+    "retry": "Try again",
+    "limitsEdge": "Free plan",
+    "limits": {
+      "active": "Active events",
+      "activeValue": "{{count}} at once",
+      "activeUnlimited": "No limit",
+      "members": "People per event",
+      "membersValue": "{{count}}",
+      "storage": "Storage per event"
+    },
+    "comingSoon": "Additional plans will be coming soon to the app."
   },
   "signOut": {
     "title": "Sign out?",
