@@ -25,3 +25,4 @@ Shared process docs live in [`.context/`](.context/). Read the matching file in 
 
 - Project plugins in [`.cursor/settings.json`](.cursor/settings.json): **Linear** (issues) and **Auth0** (auth guidance). Authenticate each once so they work from chat.
 - If Linear is not authenticated, say so and still draft the issue to the template so a person can paste it.
+- After an agent edits a file, [`.cursor/hooks/format.sh`](.cursor/hooks/format.sh) runs that package's Prettier (see [`.cursor/hooks.json`](.cursor/hooks.json)). Fail-open; does not replace a PR-time lint check.
