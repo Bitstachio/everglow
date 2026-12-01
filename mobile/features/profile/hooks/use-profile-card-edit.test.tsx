@@ -31,9 +31,15 @@ jest.mock("./use-username-availability", () => ({
 const render = () => renderHook(() => useProfileCardEdit(), { wrapper: I18nProvider });
 
 beforeEach(() => {
+  // Keep reopen dates ahead of "now" so these cases stay stable across years.
+  jest.useFakeTimers({ now: new Date(2026, 10, 1, 12) });
   jest.clearAllMocks();
   mockAvailableAt = null;
   mockRefreshProfile.mockResolvedValue(null);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 test("opens and cancels name editing without leaving a draft mode", async () => {
