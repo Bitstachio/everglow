@@ -325,6 +325,45 @@ describe("upcoming (07.1, 07.2)", () => {
   });
 });
 
+describe("cover subtitle", () => {
+  const windowed = {
+    galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+    galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
+    galleryWindowDays: 14,
+  } as const;
+
+  test("shows the gallery range and duration for organizers and participants", async () => {
+    await renderScreen({ event: openEvent(windowed) });
+    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+    expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
+
+    await screen.unmount();
+    mockUser = { id: "user-2" };
+    await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
+    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+  });
+
+  test("shows the same schedule on an upcoming roll", async () => {
+    await renderScreen({
+      event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
+    });
+    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+  });
+
+  test("open-ended galleries show only the open date", async () => {
+    await renderScreen({
+      event: openEvent({
+        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+        galleryClosesAt: null,
+        galleryWindowDays: null,
+      }),
+    });
+    expect(await screen.findByText("Sat, 14 Nov")).toBeOnTheScreen();
+    expect(screen.queryByText(/14 days/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
+  });
+});
+
 describe("it opens (07.3)", () => {
   test("shows once to someone who looked before it opened", async () => {
     mockVisits.set("roll-visit.user-1.event-1", fromNow(-3 * DAY));
