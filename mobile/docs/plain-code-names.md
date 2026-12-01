@@ -34,11 +34,12 @@ Event cards already dropped the film strips, so the strip is removed, along with
 | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `components/ui/film-strip.tsx`: `FilmStrip`, `StripFrame`, `Sprockets`, with its test and test ID `film-strip-photo` | `cant-connect-screen.tsx`, `welcome-screen.tsx`, `events-screen.tsx` (first-event strip), `unexposed-roll.tsx`, `tray-row.tsx` (sprockets), the design kit |
 | `features/events/components/cut-strip.tsx`: `CutStrip`                                                               | `cut-roll-screen.tsx`, with `cutFrames` in `use-cut-roll-screen.ts`                                                                                        |
+| `features/events/components/unexposed-roll.tsx`: `UnexposedRoll` (the empty grid of blank film frames)               | `event-detail-screen.tsx`, before an event opens and after its photos are gone. EV-258 wants these states to work without film empty-frames                |
 | `components/roll-card.tsx`, `hooks/use-roll-preview.ts`, with their tests                                            | nothing since the full-bleed Home cards (#355)                                                                                                             |
 
 Each screen that loses its strip either shows nothing in its place or gets the plain look the redesign uses. That is a design call for the removal PR, not this doc.
 
-The same rule applies to anything else in the lists below: if a piece is on its way out, delete it instead of renaming it. Open question 1 asks which of the remaining drawing pieces that is.
+The same rule applies to anything else in the lists below: if a piece is on its way out, delete it instead of renaming it. Open question 1 lists the film-look pieces that might be next.
 
 ## 1. Shared UI (`components/ui/`)
 
@@ -123,7 +124,6 @@ The same rule applies to anything else in the lists below: if a piece is on its 
 | `RollLabel` (name and cover on the new-event screen)                                                           | `EventTitleCard`                                                                                                         |
 | `RollBand` (storage, time left and people under the name)                                                      | `EventStatsBar`                                                                                                          |
 | `CoverPrint`                                                                                                   | `CoverPicker`                                                                                                            |
-| `UnexposedRoll` (blank grid before opening or after photos go)                                                 | `EmptyPhotoGrid`                                                                                                         |
 | `FilmChoice`                                                                                                   | `DurationChoice`                                                                                                         |
 | `RollsInUse`, `useRollsInUse` (plan limit reached)                                                             | `EventLimitReached`, `useEventLimit`                                                                                     |
 | `DeleteRollSlip`, `LeaveRollSlip`, `RemovePersonSlip`, `NeedOrganizerSlip`, `PasteLinkSlip`, `BlockSlip`       | `DeleteEventDialog`, `LeaveEventDialog`, `RemovePersonDialog`, `NeedOrganizerDialog`, `PasteInviteDialog`, `BlockDialog` |
@@ -133,12 +133,11 @@ Each file is renamed to match its component, for example `roll-menu.tsx` to `eve
 
 ## 6. Profile
 
-| Now                                                | Proposed                                   |
-| -------------------------------------------------- | ------------------------------------------ |
-| `components/edit-lab-card.tsx`: `EditLabCard`      | `edit-profile-card.tsx`: `EditProfileCard` |
-| `hooks/use-lab-card.ts`: `useLabCard`              | `use-profile-card.ts`: `useProfileCard`    |
-| `components/signature-frame.tsx`: `SignatureFrame` | `signature-sample.tsx`: `SignatureSample`  |
-| `RollFate` (in `use-delete-account-screen.ts`)     | `EventOutcome`                             |
+| Now                                                | Proposed                                  |
+| -------------------------------------------------- | ----------------------------------------- |
+| `hooks/use-lab-card.ts`: `useLabCard`              | `use-profile-card.ts`: `useProfileCard`   |
+| `components/signature-frame.tsx`: `SignatureFrame` | `signature-sample.tsx`: `SignatureSample` |
+| `RollFate` (in `use-delete-account-screen.ts`)     | `EventOutcome`                            |
 
 ## 7. Test IDs and Maestro
 
@@ -170,6 +169,9 @@ Mobile docs that name any of these files (`photo-gallery.md`, `photo-uploads.md`
 ## Open questions
 
 1. **Drawing pieces.** After the strip removal, `GreasePencil` (and `grease-pencil-paths.ts`), `FilmGrain`, `EdgePrint`/`EdgeValue` and `lab-paper.tsx` (`Paper`, `PaperHead`, `PaperBox`, `PaperField`, `PaperButton`) still draw film things. For each: remove it like the strip, keep its name because it says what it draws, or rename it (`PencilMark`, `GrainOverlay`, `MonoLabel`/`MonoValue`, `paper-card.tsx`). `EdgePrint` is in about 55 files, so removing or renaming it is its own PR.
+
+   The same question goes for pieces that still look like film, even though their rename is listed above: `FrameCounter`, `FilmBox`/`FilmChoice`, `Shutter`, `LabEnvelope`, `LabTicket`, `CoverPrint`, `RollBand`, `SignatureFrame`, `WhenSlip`, and the film rebate strip behind `viewer-film-strip` (EV-258 replaces it). If the album design drops one, it moves to [Remove first](#remove-first) and its rename row goes away.
+
 2. **Copy.** About 45 strings in `locales/en` still say envelope, developing, developed, tray or lab card; #354 kept them on purpose. Proposal: leave copy to `docs/voice.md` and change only code names here.
 3. **Design tokens.** `frameEmpty`/`bg-frame-empty`, `rounded-frame`, `text-frame-label`, `bg-sheet`, `sprocket`, `film` in `theme/tokens.ts`. Proposal: rename `frame*` to `photo*` and `sheet` to `gallery`, or leave tokens with the design system.
 
