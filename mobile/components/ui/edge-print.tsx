@@ -9,6 +9,11 @@ type EdgePrintProps = Omit<TextProps, "children"> & {
   /** `edge` for metadata lines, `frame-label` under frames. Default: edge. */
   size?: EdgePrintSize;
   tone?: EdgePrintTone;
+  /**
+   * Edge print is uppercase by default. Turn off for identity or prose that
+   * must keep its written case (an email, an event name).
+   */
+  uppercase?: boolean;
   className?: string;
 };
 
@@ -28,8 +33,20 @@ const TONE_CLASSES: Record<EdgePrintTone, string> = {
  * Metadata printed like a film's edge: IBM Plex Mono, uppercase, tracked.
  * Counts, dates, frame numbers and labels. Wrap the key value in `EdgeValue`.
  */
-export const EdgePrint = ({ children, size = "edge", tone = "edge", className = "", ...props }: EdgePrintProps) => (
-  <Text className={`font-mono uppercase ${SIZE_CLASSES[size]} ${TONE_CLASSES[tone]} ${className}`.trim()} {...props}>
+export const EdgePrint = ({
+  children,
+  size = "edge",
+  tone = "edge",
+  uppercase = true,
+  className = "",
+  ...props
+}: EdgePrintProps) => (
+  <Text
+    className={["font-mono", uppercase ? "uppercase" : null, SIZE_CLASSES[size], TONE_CLASSES[tone], className]
+      .filter(Boolean)
+      .join(" ")}
+    {...props}
+  >
     {children}
   </Text>
 );

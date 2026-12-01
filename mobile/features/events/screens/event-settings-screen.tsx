@@ -42,14 +42,25 @@ const EventSettingsScreen = () => {
         <EdgePrint className="mt-2">{screen.subtitle}</EdgePrint>
 
         <View className="mt-10">
-          <IndexRow first label={t("event:settings.name")} value={screen.nameValue} onPress={screen.onOpenName} />
+          <IndexRow
+            first
+            label={t("event:settings.name")}
+            value={screen.nameValue}
+            preserveCase
+            onPress={screen.onOpenName}
+          />
           <IndexRow
             label={t("event:settings.cover")}
             value={screen.coverValue}
             disabled={screen.isUpdatingCover}
             onPress={screen.onOpenCover}
           />
-          <IndexRow label={t("event:settings.note")} value={screen.noteValue} onPress={screen.onOpenNote} />
+          <IndexRow
+            label={t("event:settings.note")}
+            value={screen.noteValue}
+            preserveCase
+            onPress={screen.onOpenNote}
+          />
           <IndexRow
             label={t("event:settings.when")}
             value={screen.whenValue}

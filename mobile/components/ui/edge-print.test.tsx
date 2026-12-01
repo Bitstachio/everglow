@@ -16,3 +16,12 @@ test("frame labels use the smaller size", async () => {
   await render(<EdgePrint size="frame-label">144 · Leila</EdgePrint>);
   expect(screen.getByText("144 · Leila")).toHaveProp("className", expect.stringContaining("text-frame-label"));
 });
+
+test("identity lines can keep their written case", async () => {
+  await render(
+    <EdgePrint uppercase={false} tone="edge">
+      ada@example.com
+    </EdgePrint>,
+  );
+  expect(screen.getByText("ada@example.com")).toHaveProp("className", expect.not.stringContaining("uppercase"));
+});
