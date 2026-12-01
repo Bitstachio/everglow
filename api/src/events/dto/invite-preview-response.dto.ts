@@ -43,7 +43,7 @@ export class InvitePreviewResponseDto {
   date: string;
 
   @ApiProperty({
-    description: "The invite's shareable link, as organizers share it: what a QR code on the envelope carries.",
+    description: "The invite's shareable link, as organizers share it: what the invite's QR code carries.",
   })
   invitationUrl: string;
 
