@@ -4,15 +4,15 @@ import { BackButton } from "@/components/ui/top-bar";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Modal, Platform, Pressable, View } from "react-native";
+import type { ReactNode } from "react";
+import { Animated, Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomSheetPresentation } from "./use-bottom-sheet";
 
 type BottomSheetProps = {
   visible: boolean;
   onClose: () => void;
-  /** After the sheet has fully gone, for something that must not open over it. */
+  /** After the exit animation has finished, for something that must not open over it. */
   onClosed?: () => void;
   children: ReactNode;
   title?: string;
@@ -41,35 +41,16 @@ export const BottomSheet = ({
   backAccessibilityLabel,
 }: BottomSheetProps) => {
   const insets = useSafeAreaInsets();
-  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(
-    visible,
-    Platform.OS === "ios" ? undefined : onClosed,
-  );
-  // iOS reports the dismissal after the sheet has gone, so read the latest
-  // `visible` rather than the one the Modal's callback was rendered with.
-  const visibleRef = useRef(visible);
-  useEffect(() => {
-    visibleRef.current = visible;
-  }, [visible]);
+  // Same on iOS and Android: wait for the exit animation, then unmount the
+  // modal. Callers that open a picker or navigate next use onClosed so they
+  // do not race the sheet (Fabric remounts when replace runs too early).
+  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(visible, onClosed);
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
   const closeLabel = closeAccessibilityLabel ?? i18n.t("actions.close", { ns: "common" });
   const backLabel = backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" });
 
   return (
-    <Modal
-      testID={testID}
-      animationType="none"
-      visible={presented}
-      transparent
-      onRequestClose={onBack ?? onClose}
-      onDismiss={
-        Platform.OS === "ios"
-          ? () => {
-              if (!visibleRef.current) onClosed?.();
-            }
-          : undefined
-      }
-    >
+    <Modal testID={testID} animationType="none" visible={presented} transparent onRequestClose={onBack ?? onClose}>
       <View className="flex-1 justify-end" pointerEvents={pointerEvents}>
         <View className="absolute inset-0">
           <Animated.View style={{ flex: 1, opacity: scrimOpacity }}>
