@@ -32,7 +32,7 @@ export const resolveNotificationLocale = (tag: string | null | undefined): Notif
  * creates the same ids (mobile/features/notifications/lib/push.ts); a new id
  * goes in both lists (docs/notifications.md §3).
  */
-export const NOTIFICATION_CHANNELS = ["account", "reports", "roll_opens", "roll_closing"] as const;
+export const NOTIFICATION_CHANNELS = ["account", "reports", "event_opens", "event_closing"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /**
@@ -205,7 +205,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_OPENED: {
     required: false,
-    channel: "roll_opens",
+    channel: "event_opens",
     // Stale once the opening moment has passed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["GALLERY_OPENED"] => hasStringFields(data, "eventId"),
@@ -217,7 +217,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_CLOSING: {
     required: false,
-    channel: "roll_closing",
+    channel: "event_closing",
     // Pointless once the roll has closed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["GALLERY_CLOSING"] =>

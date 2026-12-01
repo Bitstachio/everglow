@@ -92,8 +92,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `PHOTO_HIDDEN`    | Photo open reports hit the hide threshold. EV-33                                                   | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
-| `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `roll_opens`   | 1 day  |
-| `GALLERY_CLOSING` | Hourly job: gallery closes within 1 day (and within 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `roll_closing` | 1 day  |
+| `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
+| `GALLERY_CLOSING` | Hourly job: gallery closes within 1 day (and within 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
 
 ### Languages
 
@@ -114,8 +114,8 @@ cannot name a channel that does not exist.
 | -------------- | ---------------------------------------------------------------- |
 | `account`      | Account notices, `TEST`, and required removals                   |
 | `reports`      | Organizer report queue and hidden-photo notices (`REPORT_TO_CHECK`, `PHOTO_HIDDEN`) |
-| `roll_opens`   | Gallery opened (`GALLERY_OPENED`)                                |
-| `roll_closing` | Closing reminders (`GALLERY_CLOSING`)                            |
+| `event_opens`  | Gallery opened (`GALLERY_OPENED`)                                |
+| `event_closing` | Closing reminders (`GALLERY_CLOSING`)                            |
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
 channels from, in the same release. That list arrives with the app's side of EV-73
@@ -240,7 +240,7 @@ The mobile side lives in `mobile/features/notifications/`.
   its roll is on screen.
 - **Android.** One channel per kind of notification, matching the 14.9 toggles, created from
   `NOTIFICATION_CHANNELS` in `lib/push.ts`: `account` (account notices, `TEST`, required removals), `reports`
-  (host reports to check), `roll_opens` (a roll just opened), and `roll_closing` (the day before a roll closes),
+  (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
   at high importance. A type's catalogue `channel` must be one of these ids. Android fixes a
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
   deleted. The small icon is tinted with the stamp colour (`app.json`). It has no `icon` of its own yet: the only
