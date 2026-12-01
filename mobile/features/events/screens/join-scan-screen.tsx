@@ -111,7 +111,7 @@ const JoinScanScreen = () => {
         </View>
       </SafeAreaView>
 
-      <BottomSheet visible={pasteVisible} onClose={onClosePaste} onClosed={onPasteClosed}>
+      <BottomSheet testID="paste-link-sheet" visible={pasteVisible} onClose={onClosePaste} onClosed={onPasteClosed}>
         <PasteLinkSlip
           edge={t("paste.edge")}
           title={t("paste.title")}

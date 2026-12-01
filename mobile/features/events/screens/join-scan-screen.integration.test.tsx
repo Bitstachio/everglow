@@ -44,8 +44,13 @@ const press = async (name: string | RegExp) => userEvent.setup().press(screen.ge
 
 /** Open the envelope from the paste sheet and wait until navigation runs after close. */
 const openPastedEnvelope = async () => {
+  const nativeDismiss = screen.getByTestId("paste-link-sheet", { includeHiddenElements: true }).props.onDismiss as
+    | (() => void)
+    | undefined;
   await press("Open the envelope");
-  await act(async () => {});
+  await act(async () => {
+    nativeDismiss?.();
+  });
   await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
 };
 
@@ -152,30 +157,20 @@ describe("06.2 Paste a link", () => {
   });
 
   test("waits for the paste sheet to close before opening the envelope", async () => {
-    let exitAnimation: ((result: { finished: boolean }) => void) | null = null;
-    jest.spyOn(Animated, "parallel").mockImplementation(
-      () =>
-        ({
-          start: (callback?: (result: { finished: boolean }) => void) => {
-            exitAnimation = callback ?? null;
-          },
-          stop: jest.fn(),
-        }) as unknown as Animated.CompositeAnimation,
-    );
-
     getClipboard.mockResolvedValue("https://everglow.social/join/k8Qm2");
     await renderWithI18n(<JoinScanScreen />);
     await press("Paste a link instead");
     await screen.findByText("Found on your clipboard");
-    // Opening the sheet started an animation; only the close callback should navigate.
-    exitAnimation = null;
+    // iOS drops a screen presented over a modal that is still closing.
+    const nativeDismiss = screen.getByTestId("paste-link-sheet", { includeHiddenElements: true }).props.onDismiss as
+      | (() => void)
+      | undefined;
 
     await press("Open the envelope");
     expect(mockRouter.replace).not.toHaveBeenCalled();
-    expect(exitAnimation).toEqual(expect.any(Function));
 
     await act(async () => {
-      exitAnimation?.({ finished: true });
+      nativeDismiss?.();
     });
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
   });

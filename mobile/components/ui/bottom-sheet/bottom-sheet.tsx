@@ -5,7 +5,7 @@ import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Modal, Pressable, View } from "react-native";
+import { Animated, Modal, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomSheetPresentation } from "./use-bottom-sheet";
 
@@ -41,21 +41,18 @@ export const BottomSheet = ({
   backAccessibilityLabel,
 }: BottomSheetProps) => {
   const insets = useSafeAreaInsets();
-  // Exit animation (both platforms) and Modal onDismiss (iOS / tests) can both
-  // signal that the sheet is gone; notify once so callers do not run twice.
-  const closedNotified = useRef(false);
+  // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
+  // the native modal is gone (opening a picker or another screen too early drops).
+  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(
+    visible,
+    Platform.OS === "ios" ? undefined : onClosed,
+  );
+  // iOS reports the dismissal after the sheet has gone, so read the latest
+  // `visible` rather than the one the Modal's callback was rendered with.
+  const visibleRef = useRef(visible);
   useEffect(() => {
-    if (visible) closedNotified.current = false;
+    visibleRef.current = visible;
   }, [visible]);
-  const notifyClosed = () => {
-    if (!onClosed || closedNotified.current) return;
-    closedNotified.current = true;
-    onClosed();
-  };
-
-  // Wait for the exit animation before unmounting, and before navigating or
-  // opening a picker (Fabric remounts when replace runs too early on Android).
-  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(visible, notifyClosed);
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
   const closeLabel = closeAccessibilityLabel ?? i18n.t("actions.close", { ns: "common" });
   const backLabel = backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" });
@@ -67,7 +64,13 @@ export const BottomSheet = ({
       visible={presented}
       transparent
       onRequestClose={onBack ?? onClose}
-      onDismiss={notifyClosed}
+      onDismiss={
+        Platform.OS === "ios"
+          ? () => {
+              if (!visibleRef.current) onClosed?.();
+            }
+          : undefined
+      }
     >
       <View className="flex-1 justify-end" pointerEvents={pointerEvents}>
         <View className="absolute inset-0">
