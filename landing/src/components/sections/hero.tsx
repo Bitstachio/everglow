@@ -67,8 +67,8 @@ export const Hero = async () => {
           <Image
             src="/design/hero-phone.jpg"
             alt={t("imageAlt")}
-            width={600}
-            height={1200}
+            width={780}
+            height={1688}
             priority
             className="border-border absolute top-0 left-1/2 h-full w-auto max-w-full -translate-x-1/2 rounded-[36px] object-contain shadow-[0_0_0_1px_var(--border-default)] lg:rounded-[40px]"
             sizes="(min-width: 1024px) 45vw, 42vw"
