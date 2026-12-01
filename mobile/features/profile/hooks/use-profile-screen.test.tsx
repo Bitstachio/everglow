@@ -1,3 +1,4 @@
+import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { useProfileScreen } from "./use-profile-screen";
 
@@ -37,9 +38,15 @@ jest.mock("@/context/auth-context", () => ({
     identity: { sub: mockSub, email: "ada@example.com" },
     logout: mockLogout,
     isLoading: false,
+    isSuspended: false,
   }),
 }));
-jest.mock("../api/queries", () => ({ useBlocksQuery: () => ({ data: [{ userId: "u2" }, { userId: "u3" }] }) }));
+jest.mock("../api/queries", () => ({
+  useBlocksQuery: () => ({ data: [{ userId: "u2" }, { userId: "u3" }] }),
+  useMyLimitsQuery: () => ({
+    data: { plan: "FREE", limits: { activeEvents: 2 }, usage: { activeEvents: 1 } },
+  }),
+}));
 const mockChangePassword = jest.fn();
 jest.mock("./use-change-password", () => ({
   useChangePassword: () => ({
@@ -57,18 +64,19 @@ beforeEach(() => {
 });
 
 test.each([
+  ["onOpenUsage", "/usage"],
   ["onOpenBlocked", "/blocked-people"],
   ["onOpenPrivacy", "/privacy-policy"],
   ["onDeleteAccount", "/delete-account"],
   ["onOpenTerms", "/terms-of-use"],
 ] as const)("%s opens %s", async (handler, path) => {
-  const { result } = await renderHook(() => useProfileScreen());
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
   expect(mockPush).toHaveBeenCalledWith(path);
 });
 
 test("an email and password account opens Auth0's page for Password", async () => {
-  const { result } = await renderHook(() => useProfileScreen());
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current.onOpenPassword();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
   expect(mockPush).not.toHaveBeenCalled();
@@ -76,14 +84,14 @@ test("an email and password account opens Auth0's page for Password", async () =
 
 test("an Apple account opens the explanation for Password", async () => {
   mockSub = "apple|001.abc";
-  const { result } = await renderHook(() => useProfileScreen());
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current.onOpenPassword();
   expect(mockPush).toHaveBeenCalledWith("/password");
   expect(mockChangePassword).not.toHaveBeenCalled();
 });
 
 test("Sign out asks on a slip first, then signs out", async () => {
-  const { result } = await renderHook(() => useProfileScreen());
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   expect(result.current.signOutVisible).toBe(false);
   await act(() => result.current.onSignOut());
   expect(result.current.signOutVisible).toBe(true);
@@ -95,21 +103,23 @@ test("Sign out asks on a slip first, then signs out", async () => {
 
 test("Back returns Home when there is nothing to go back to", async () => {
   mockCanGoBack = false;
-  const { result } = await renderHook(() => useProfileScreen());
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current.onBack();
   expect(mockReplace).toHaveBeenCalledWith("/events");
 });
 
 test("name and username pencils edit on this screen", async () => {
-  await renderHook(() => useProfileScreen());
+  await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   expect(mockUseLabCard).toHaveBeenCalledWith({
     onEditName: mockStartName,
     onEditUsername: mockStartUsername,
   });
 });
 
-test("shows the sign-in email and blocked count", async () => {
-  const { result } = await renderHook(() => useProfileScreen());
+test("shows the sign-in email, usage and blocked count", async () => {
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   expect(result.current.email).toBe("ada@example.com");
+  expect(result.current.usageLabel).toBe("Usage");
+  expect(result.current.usageValue).toBe("1 / 2 events");
   expect(result.current.blockedCount).toBe(2);
 });

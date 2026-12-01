@@ -1,14 +1,16 @@
 import { useAuth } from "@/context/auth-context";
 import { router } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import { useBlocksQuery } from "../api/queries";
+import { useBlocksQuery, useMyLimitsQuery } from "../api/queries";
 import { useChangePassword } from "./use-change-password";
 import { useLabCard } from "./use-lab-card";
 import { useProfileCardEdit } from "./use-profile-card-edit";
 
 /** 14.1 You: the lab card, and the index of everything else on the account. */
 export const useProfileScreen = () => {
-  const { user, identity, logout, isLoading } = useAuth();
+  const { t } = useTranslation("you");
+  const { user, identity, logout, isLoading, isSuspended } = useAuth();
   const edit = useProfileCardEdit();
   const { card } = useLabCard({
     onEditName: edit.editing ? undefined : edit.startName,
@@ -17,12 +19,22 @@ export const useProfileScreen = () => {
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
   const [signOutVisible, setSignOutVisible] = useState(false);
   const { data: blocks } = useBlocksQuery();
+  // A suspended account can only read itself; the API refuses its limits.
+  const { data: limits } = useMyLimitsQuery({ enabled: !isSuspended });
+
+  const usageValue = limits
+    ? limits.limits.activeEvents == null
+      ? t("index.usageValueNoLimit", { count: limits.usage.activeEvents })
+      : t("index.usageValue", { count: limits.usage.activeEvents, limit: limits.limits.activeEvents })
+    : undefined;
 
   return {
     user,
     card,
     edit,
     email: identity?.email,
+    usageLabel: t("index.usage"),
+    usageValue,
     blockedCount: blocks?.length,
     isLoading,
     isChangingPassword,
@@ -31,6 +43,7 @@ export const useProfileScreen = () => {
     // Email and password accounts go straight to Auth0's page (14.6); Apple
     // and Google accounts have no Everglow password (14.7).
     onOpenPassword: canChangePassword ? handleChangePassword : () => router.push("/password"),
+    onOpenUsage: () => router.push("/usage"),
     onOpenBlocked: () => router.push("/blocked-people"),
     onOpenTerms: () => router.push("/terms-of-use"),
     onOpenPrivacy: () => router.push("/privacy-policy"),

@@ -17,6 +17,11 @@ type IndexRowProps = {
   /** Done on the spot, such as Sign out: no "›", since it opens nothing. */
   action?: boolean;
   /**
+   * Keep the value's written case. For identity or prose (email, event name,
+   * note); leave off for counts and dates, which stay edge-print uppercase.
+   */
+  preserveCase?: boolean;
+  /**
    * Which side gives way when both don't fit. A setting's value (a name, a
    * note) shortens by default; `label` for a row named by a roll's title, so
    * its state stays whole.
@@ -37,6 +42,7 @@ export const IndexRow = ({
   muted = false,
   lit = false,
   action = false,
+  preserveCase = false,
   truncate = "value",
 }: IndexRowProps) => {
   const arrow = Boolean(onPress) && !action;
@@ -60,6 +66,7 @@ export const IndexRow = ({
       {value || arrow ? (
         <EdgePrint
           tone={lit ? "text" : "edge"}
+          uppercase={!preserveCase}
           numberOfLines={1}
           className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
         >

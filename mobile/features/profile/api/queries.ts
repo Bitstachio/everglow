@@ -28,7 +28,7 @@ export const checkUsernameAvailability = async (
   return unwrapEnvelope(data);
 };
 
-/** The plan and how many rolls you're running against its limit. */
+/** The plan and how many events you're running against its limit. */
 export const useMyLimitsQuery = ({ enabled = true }: { enabled?: boolean } = {}) =>
   useQuery({
     queryKey: profileKeys.limits(),

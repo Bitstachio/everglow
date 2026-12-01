@@ -15,6 +15,16 @@ test("a row without an action only shows its value", async () => {
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
 });
 
+test("preserveCase keeps the value's written case", async () => {
+  await render(<IndexRow label="Email" value="ada@example.com" preserveCase />);
+  expect(screen.getByText("ada@example.com")).toHaveProp("className", expect.not.stringContaining("uppercase"));
+});
+
+test("counts stay edge-print uppercase by default", async () => {
+  await render(<IndexRow label="Free plan" value="1 of 2" />);
+  expect(screen.getByText("1 of 2")).toHaveProp("className", expect.stringContaining("uppercase"));
+});
+
 test("a disabled row does not open", async () => {
   const onPress = jest.fn();
   await render(<IndexRow label="Sign out" onPress={onPress} disabled />);
