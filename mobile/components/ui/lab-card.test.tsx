@@ -4,17 +4,18 @@ import { LabCard } from "./lab-card";
 test("reads as one summary of the account", async () => {
   await render(
     <LabCard
-      title="Lab card"
+      title="Profile · joined Oct 2026"
       fields={[{ label: "Name", value: "Maya Chen" }]}
       accessibilityLabel="Maya Chen, @maya.chen"
     />,
   );
   expect(screen.getByLabelText("Maya Chen, @maya.chen")).toBeOnTheScreen();
+  expect(screen.getByText("Profile · joined Oct 2026")).toBeOnTheScreen();
 });
 
 test("marks the empty photo spot when there is no photo yet", async () => {
   await render(
-    <LabCard title="Lab card" fields={[{ label: "Name", value: "Maya" }]} accessibilityLabel="Maya, @maya" />,
+    <LabCard title="Profile · joined Oct 2026" fields={[{ label: "Name", value: "Maya" }]} accessibilityLabel="Maya, @maya" />,
   );
   expect(screen.getByText("Maya", { includeHiddenElements: true })).toBeOnTheScreen();
 });
@@ -23,7 +24,7 @@ test("caches the photo by its key, since the presigned URL changes on every fetc
   const uri = "https://bucket.example.com/avatars/u1/a.jpg?X-Amz-Signature=abc";
   await render(
     <LabCard
-      title="Lab card"
+      title="Profile · joined Oct 2026"
       photoUri={uri}
       photoCacheKey="avatar:u1:a"
       fields={[{ label: "Name", value: "Maya" }]}

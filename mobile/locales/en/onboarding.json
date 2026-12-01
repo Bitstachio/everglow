@@ -34,7 +34,7 @@
     "failedTitle": "Couldn’t save your lab card"
   },
   "card": {
-    "title": "Lab card · since {{since}}",
+    "title": "Profile · joined {{since}}",
     "name": "Name",
     "username": "Username",
     "a11y": "Your lab card: {{name}}, @{{username}}"

@@ -21,7 +21,7 @@ export type LabCardField = {
 };
 
 type LabCardProps = {
-  /** The printed head, for example "Lab card · since Oct 2026". */
+  /** The printed head, for example "Profile · joined Oct 2026". */
   title: string;
   /** The person's photo, shown in black and white. Without one, a camera marks the empty spot. */
   photoUri?: string;
@@ -29,7 +29,7 @@ type LabCardProps = {
   photoCacheKey?: string;
   /** Spoken name while a new photo is being saved in the photo spot. */
   photoBusyLabel?: string;
-  /** Makes the photo spot a control (for example, change photo while editing name). */
+  /** Makes the photo spot a control (for example, change photo on You). */
   onPressPhoto?: () => void;
   photoAccessibilityLabel?: string;
   /** Name, username, and any other printed labels with values in hand. */
@@ -37,7 +37,7 @@ type LabCardProps = {
   accessibilityLabel: string;
 };
 
-/** Your account, as a lab card: photo on the left, details filled in by hand below printed labels. */
+/** Your account on paper: photo on the left, details filled in by hand below printed labels. */
 export const LabCard = ({
   title,
   photoUri,

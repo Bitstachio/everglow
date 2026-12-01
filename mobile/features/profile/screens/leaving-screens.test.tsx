@@ -17,7 +17,9 @@ const mockLogout = jest.fn();
 let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
 jest.mock("../hooks/use-lab-card", () => ({
-  useLabCard: () => ({ card: { title: "Lab card", fields: [], accessibilityLabel: "Your lab card: Ada, @ada" } }),
+  useLabCard: () => ({
+    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your lab card: Ada, @ada" },
+  }),
 }));
 
 const mockDeleteScreen = {

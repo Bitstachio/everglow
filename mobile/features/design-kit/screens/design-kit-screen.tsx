@@ -234,7 +234,7 @@ const DesignKitScreen = () => {
 
         <Section title="Card" only={only}>
           <LabCard
-            title="Lab card · since Oct 2026"
+            title="Profile · joined Oct 2026"
             photoUri={photo(40)}
             fields={[
               { label: "Name", value: "Maya Chen", showEdit: true },

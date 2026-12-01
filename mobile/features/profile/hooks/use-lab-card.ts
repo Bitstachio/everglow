@@ -11,7 +11,7 @@ type UseLabCardOptions = {
 };
 
 /**
- * The signed-in person's lab card: name, username and photo.
+ * The signed-in person's profile card: name, username and photo.
  */
 export const useLabCard = ({ onEditName, onEditUsername }: UseLabCardOptions = {}) => {
   const { t } = useTranslation(["onboarding", "you"]);
