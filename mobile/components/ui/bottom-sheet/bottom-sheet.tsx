@@ -41,6 +41,8 @@ export const BottomSheet = ({
   backAccessibilityLabel,
 }: BottomSheetProps) => {
   const insets = useSafeAreaInsets();
+  // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
+  // the native modal is gone (opening a picker or another screen too early drops).
   const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(
     visible,
     Platform.OS === "ios" ? undefined : onClosed,

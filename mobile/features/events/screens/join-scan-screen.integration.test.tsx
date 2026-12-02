@@ -1,9 +1,14 @@
 import { mockCameraPermission, mockRequestPermission } from "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
-import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
-// The clipboard and Settings are native boundaries the screen hook reaches.
-import { Clipboard, Linking } from "react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import * as Clipboard from "expo-clipboard";
+// Settings is a native boundary the screen hook reaches.
+import { Animated, Linking } from "react-native";
 import JoinScanScreen from "./join-scan-screen";
+
+jest.mock("expo-clipboard", () => ({
+  getStringAsync: jest.fn(),
+}));
 
 const mockRouter = { replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) };
 jest.mock("expo-router", () => ({
@@ -14,19 +19,40 @@ jest.mock("expo-router", () => ({
   },
 }));
 
-const getClipboard = jest.fn<Promise<string>, []>();
+const getClipboard = Clipboard.getStringAsync as jest.MockedFunction<typeof Clipboard.getStringAsync>;
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockCameraPermission.mockReturnValue({ granted: true, canAskAgain: true, status: "granted" } as never);
   mockRouter.canGoBack.mockReturnValue(true);
   getClipboard.mockResolvedValue("");
-  jest.spyOn(Clipboard, "getString").mockImplementation(() => getClipboard());
   jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+  // Finish sheet exit animations in the same turn so onClosed can run in tests.
+  jest.spyOn(Animated, "parallel").mockImplementation(
+    () =>
+      ({
+        start: (callback?: (result: { finished: boolean }) => void) => {
+          callback?.({ finished: true });
+        },
+        stop: jest.fn(),
+      }) as unknown as Animated.CompositeAnimation,
+  );
 });
 afterEach(() => jest.restoreAllMocks());
 
 const press = async (name: string | RegExp) => userEvent.setup().press(screen.getByRole("button", { name }));
+
+/** Open the envelope from the paste sheet and wait until navigation runs after close. */
+const openPastedEnvelope = async () => {
+  const nativeDismiss = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true }).props.onDismiss as
+    | (() => void)
+    | undefined;
+  await press("Open the envelope");
+  await act(async () => {
+    nativeDismiss?.();
+  });
+  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+};
 
 describe("06.1 Scan", () => {
   test("says what it's looking for under the viewfinder", async () => {
@@ -126,7 +152,26 @@ describe("06.2 Paste a link", () => {
     expect(screen.getByLabelText("Invite link")).toHaveDisplayValue("https://everglow.social/join/k8Qm2");
     expect(screen.getByTestId("camera").props.onBarcodeScanned).toBeUndefined();
 
+    await openPastedEnvelope();
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
+  });
+
+  test("waits for the paste sheet to close before opening the envelope", async () => {
+    getClipboard.mockResolvedValue("https://everglow.social/join/k8Qm2");
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Paste a link instead");
+    await screen.findByText("Found on your clipboard");
+    // iOS drops a screen presented over a modal that is still closing.
+    const nativeDismiss = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true }).props.onDismiss as
+      | (() => void)
+      | undefined;
+
     await press("Open the envelope");
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    await act(async () => {
+      nativeDismiss?.();
+    });
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
   });
 
@@ -150,7 +195,7 @@ describe("06.2 Paste a link", () => {
     await userEvent.setup().paste(screen.getByLabelText("Invite link"), "everglow.social/join/abc123");
 
     expect(screen.queryByText("Found on your clipboard")).not.toBeOnTheScreen();
-    await press("Open the envelope");
+    await openPastedEnvelope();
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "abc123" } });
   });
 
