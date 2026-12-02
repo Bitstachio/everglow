@@ -7,31 +7,39 @@ import { useState, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 
 /**
- * What sits at the foot of the roll:
- * - leader: one leader, such as "Send the invite" (07.1)
- * - shutter: Save all · shutter · Invite or People (07.4–07.8)
- * - locked: the shutter locked, with why (07.2, 07.10, 08.7)
- * - viewer: Save all · a note · People (07.7)
- * - text: a single text button on the right, such as "Cut the roll" (07.11)
+ * What sits at the foot of the event:
+ * - leader: one leader button (kept for one-action stages)
+ * - shutter: Save all · add photos · optional Invite (07.4–07.8)
+ * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
+ * - viewer: Save all only (People is on the band like every other role)
+ * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
   | { kind: "leader"; title: string; mark: string; onPress: () => void }
   | {
       kind: "shutter";
       addPhotosLabel: string;
-      /** Edge print under the shutter while photos develop. */
+      /** Edge print under the row while photos develop. */
       progress?: string;
       busy: boolean;
       onAddPhotos: () => void;
       save: FooterAction;
-      right: FooterAction;
+      /** Organizer Invite; People lives on the band. */
+      right?: FooterAction;
       /** Circle the shutter: the first shot (07.4) and the last day (07.8). */
       circled?: boolean;
       /** "first shot's yours ↓" over the shutter (07.4). */
       note?: string;
     }
-  | { kind: "locked"; label: string; accessibilityLabel: string; save?: FooterAction; right?: FooterAction }
-  | { kind: "viewer"; note: string; save: FooterAction; right: FooterAction }
+  | {
+      kind: "locked";
+      /** Reason under the row; omit when the screen already says why (upcoming). */
+      label?: string;
+      accessibilityLabel: string;
+      save?: FooterAction;
+      right?: FooterAction;
+    }
+  | { kind: "viewer"; save: FooterAction }
   | { kind: "text"; action: FooterAction }
   | { kind: "none" };
 
@@ -66,11 +74,38 @@ const TextAction = ({ action }: { action: FooterAction }) => (
 );
 
 /** Save all on the left, something on the right, and what's between them. */
-const Row = ({ left, middle, right }: { left?: ReactNode; middle: ReactNode; right?: ReactNode }) => (
+const Row = ({ left, middle, right }: { left?: ReactNode; middle?: ReactNode; right?: ReactNode }) => (
   <View className="flex-row items-center justify-between px-3">
     <View className="flex-1 items-start">{left}</View>
-    {middle}
+    {middle ?? null}
     <View className="flex-1 flex-row justify-end">{right}</View>
+  </View>
+);
+
+/**
+ * Shared chrome for shutter, locked, and viewer: one action row, and a caption
+ * only when there is something to say. No empty reserved strip under the row.
+ */
+const ActionBar = ({
+  left,
+  middle,
+  right,
+  caption,
+  captionTone,
+}: {
+  left?: ReactNode;
+  middle?: ReactNode;
+  right?: ReactNode;
+  caption?: string;
+  captionTone?: "text";
+}) => (
+  <View className={caption ? "gap-2" : undefined}>
+    <Row left={left} middle={middle} right={right} />
+    {caption ? (
+      <EdgePrint tone={captionTone} className="text-center">
+        {caption}
+      </EdgePrint>
+    ) : null}
   </View>
 );
 
@@ -115,7 +150,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
                 <PencilNote>{props.note}</PencilNote>
               </View>
             ) : null}
-            <Row
+            <ActionBar
               left={<TextAction action={props.save} />}
               middle={
                 <CircledAddPhotos circled={props.circled ?? false}>
@@ -127,35 +162,23 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
                   />
                 </CircledAddPhotos>
               }
-              right={<TextAction action={props.right} />}
+              right={props.right ? <TextAction action={props.right} /> : null}
+              caption={props.progress}
+              captionTone="text"
             />
-            <EdgePrint tone="text" className="mt-2 h-4 text-center">
-              {props.progress ?? ""}
-            </EdgePrint>
           </>
         ) : null}
 
         {props.kind === "locked" ? (
-          // The reason runs under the whole row, so a long one never squeezes Save all.
-          <View className="gap-2">
-            <Row
-              left={props.save ? <TextAction action={props.save} /> : null}
-              middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
-              right={props.right ? <TextAction action={props.right} /> : null}
-            />
-            <EdgePrint className="text-center">{props.label}</EdgePrint>
-          </View>
+          <ActionBar
+            left={props.save ? <TextAction action={props.save} /> : null}
+            middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
+            right={props.right ? <TextAction action={props.right} /> : null}
+            caption={props.label}
+          />
         ) : null}
 
-        {props.kind === "viewer" ? (
-          <View className="gap-1 pb-4">
-            <View className="flex-row items-center justify-between px-3">
-              <TextAction action={props.save} />
-              <TextAction action={props.right} />
-            </View>
-            <EdgePrint className="text-center">{props.note}</EdgePrint>
-          </View>
-        ) : null}
+        {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} />} /> : null}
 
         {props.kind === "text" ? (
           <View className="flex-row justify-end px-3 pb-4">

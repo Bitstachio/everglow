@@ -204,14 +204,12 @@ const EventDetailScreen = () => {
   }
 
   const time = bandTime(event, now);
-  const stock = bandStock(stage, role);
+  const stock = bandStock(stage);
   const used = formatStorageBytes(Number(event.usage.storageBytes));
 
   const stockText =
     stock.kind === "hidden" ? (
       t("band.hidden")
-    ) : stock.kind === "frames" ? (
-      <Trans t={t} i18nKey="band.photos" values={{ count }} components={{ value }} />
     ) : event.limits.storageBytes === null ? (
       <Trans t={t} i18nKey="band.storageNoLimit" values={{ used }} components={{ value }} />
     ) : (
@@ -222,8 +220,6 @@ const EventDetailScreen = () => {
         components={{ value }}
       />
     );
-
-  const viewerBand = role === "viewer" && stage !== "suspended";
 
   const timeText =
     time.kind === "opensIn" ? (
@@ -251,11 +247,6 @@ const EventDetailScreen = () => {
     onPress: screen.onSaveAll,
     disabled: count === 0 || screen.busy !== null,
   };
-  const people: FooterAction = {
-    title: t("footer.people"),
-    accessibilityLabel: t("footer.peopleLabel"),
-    onPress: screen.onOpenPeople,
-  };
   const invite: FooterAction = {
     title: t("footer.invite"),
     accessibilityLabel: t("footer.inviteLabel"),
@@ -268,15 +259,18 @@ const EventDetailScreen = () => {
   };
 
   const footer: EventFooterProps = (() => {
+    // People lives on the band for every role. Organizers get Invite (or More room when full) on the right.
+    const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
-        return role === "organizer"
-          ? { kind: "leader", title: t("footer.sendInvite"), mark: "↗", onPress: screen.onOpenInvite }
-          : {
-              kind: "locked",
-              label: t("footer.opensAt", { when: formatDate(event.galleryOpensAt) }),
-              accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
-            };
+        // Viewers never add photos, so there is nothing to lock. People is on the band.
+        if (role === "viewer") return { kind: "none" };
+        return {
+          kind: "locked",
+          // Subtitle / band already say when it opens; keep the date only for a11y.
+          accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
+          right: organizerRight,
+        };
       case "underReview":
         return { kind: "locked", label: t("footer.onHold"), accessibilityLabel: t("footer.onHold"), save };
       case "suspended":
@@ -287,7 +281,7 @@ const EventDetailScreen = () => {
             }
           : { kind: "none" };
       default:
-        if (role === "viewer") return { kind: "viewer", note: t("footer.viewerNote"), save, right: people };
+        if (role === "viewer") return { kind: "viewer", save };
         // 08.7: at the limit the shutter locks for everyone. Organizers can make room; others are told who to ask.
         if (screen.isFull) {
           const label =
@@ -301,7 +295,7 @@ const EventDetailScreen = () => {
             label,
             accessibilityLabel: t("footer.fullLabel"),
             save,
-            right: role === "organizer" ? moreRoom : people,
+            right: role === "organizer" ? moreRoom : undefined,
           };
         }
         return {
@@ -311,7 +305,7 @@ const EventDetailScreen = () => {
           busy: screen.preparing,
           onAddPhotos: screen.onAddPhotos,
           save,
-          right: role === "organizer" ? invite : people,
+          right: organizerRight,
           circled: (stage === "empty" || lastDay) && !screen.preparing,
           note: stage === "empty" && !screen.preparing ? t("footer.firstShot") : undefined,
         };
@@ -332,17 +326,10 @@ const EventDetailScreen = () => {
       <EventStatsBar
         stock={stockText}
         time={timeText}
-        // Viewers see their role where the people count goes; People is in their footer (07.7).
-        people={
-          viewerBand ? (
-            t("band.viewer")
-          ) : (
-            <Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />
-          )
-        }
-        peopleLabel={viewerBand ? t("band.viewer") : t("band.peopleLabel", { count: event.usage.members })}
-        onPeople={viewerBand || screen.selecting ? undefined : screen.onOpenPeople}
-        circleTime={(stage === "upcoming" && role === "organizer") || lastDay}
+        people={<Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />}
+        peopleLabel={t("band.peopleLabel", { count: event.usage.members })}
+        onPeople={screen.selecting ? undefined : screen.onOpenPeople}
+        circleTime={lastDay}
         circleStock={screen.isFull}
       />
       {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
@@ -354,7 +341,7 @@ const EventDetailScreen = () => {
           more={{ title: t("notice.whatThisMeans"), onPress: screen.onOpenRules }}
         />
       ) : null}
-      {stage === "upcoming" || stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
+      {stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
           count={screen.galleryCount}
