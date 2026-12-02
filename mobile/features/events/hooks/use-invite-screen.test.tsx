@@ -2,7 +2,7 @@ import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
-import { useEnvelopeScreen } from "./use-envelope-screen";
+import { useInviteScreen } from "./use-invite-screen";
 
 type QueryState = { data?: unknown; isLoading?: boolean; isError?: boolean; isSuccess?: boolean };
 
@@ -39,7 +39,7 @@ jest.mock("expo-router", () => ({
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 const share = jest.spyOn(Share, "share");
 
-const render = () => renderHook(() => useEnvelopeScreen(), { wrapper: I18nProvider });
+const render = () => renderHook(() => useInviteScreen(), { wrapper: I18nProvider });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -62,7 +62,7 @@ test("fills the participant envelope in first", async () => {
   const { result } = await render();
 
   expect(result.current.edge).toBe("Envelope · Nadia turns 30");
-  expect(result.current.envelope).toEqual({
+  expect(result.current.invite).toEqual({
     title: "Nadia turns 30",
     from: "Ada Lovelace",
     startsAt: "Sat, 7 Nov",
@@ -78,7 +78,7 @@ test("switches to the viewer envelope and its own link", async () => {
   await act(() => result.current.onSelectKind("viewer"));
 
   expect(result.current.kind).toBe("viewer");
-  expect(result.current.envelope).toMatchObject({
+  expect(result.current.invite).toMatchObject({
     admits: "viewer",
     accessibilityLabel: "Viewer envelope for Nadia turns 30",
   });
@@ -88,14 +88,14 @@ test("switches to the viewer envelope and its own link", async () => {
 test("a roll that never closes has no pick-up date", async () => {
   mockEvent = { data: buildEvent({ galleryClosesAt: null }) };
   const { result } = await render();
-  expect(result.current.envelope?.pickUpBy).toBe("It stays open");
+  expect(result.current.invite?.pickUpBy).toBe("It stays open");
 });
 
 test("sends anyone but an organizer back to the roll", async () => {
   mockParticipants = { data: [buildParticipant({ accessLevel: "PARTICIPANT" })] };
   const { result } = await render();
 
-  expect(result.current.envelope).toBeNull();
+  expect(result.current.invite).toBeNull();
   expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
 });
 
@@ -104,7 +104,7 @@ test("waits for the roll before filling anything in", async () => {
   mockParticipants = { isLoading: true };
   const { result } = await render();
 
-  expect(result.current).toMatchObject({ isLoading: true, envelope: null, edge: null, invitationUrl: null });
+  expect(result.current).toMatchObject({ isLoading: true, invite: null, edge: null, invitationUrl: null });
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
@@ -224,7 +224,7 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
     stampLine: "No new guests",
     date: "Mon, 21 Sep",
   });
-  expect(result.current.envelope).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
+  expect(result.current.invite).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
   expect(result.current.invitationUrl).toBeNull();
 });
 
@@ -239,7 +239,7 @@ test("05.7 a roll under review is on hold, and its links are kept back", async (
     stampLine: "Under review",
     date: undefined,
   });
-  expect(result.current.envelope?.admits).toBe("participant");
+  expect(result.current.invite?.admits).toBe("participant");
   expect(result.current.invitationUrl).toBeNull();
 });
 

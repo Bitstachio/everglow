@@ -35,7 +35,7 @@
     "body": "Start one for your next night out, or join one someone sends you.",
     "note": "yours goes here",
     "startEvent": "Start an event",
-    "joinEnvelope": "Join with an envelope"
+    "joinInvite": "Join with an envelope"
   },
   "newEvent": "New event",
   "event": {

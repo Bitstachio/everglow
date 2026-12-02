@@ -26,7 +26,7 @@ export const ordinalCategory = (place: number, locale: string): OrdinalCategory 
 export const ARRIVAL_NOTE_MS = 4000;
 
 /**
- * The note a roll shows when an envelope opened it (06.6, 06.7), read from
+ * The note a roll shows when an invite opened it (06.6, 06.7), read from
  * the route: `arrival=joined&place=25` or `arrival=already`. It goes after a
  * few seconds and takes the params with it, so coming back doesn't repeat it.
  */

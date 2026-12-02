@@ -21,16 +21,16 @@ import {
   startOfMonth,
   WEEKDAY_INITIALS,
 } from "../lib/new-roll";
-import { closedOn, envelopeCount, envelopeState } from "../lib/envelope";
+import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteRoll } from "./use-delete-roll";
 
-// A roll has at most two envelopes: participant and viewer.
+// A roll has at most two invites: participant and viewer.
 const ENVELOPE_COUNT_KEYS = [
-  "event:settings.envelopeCount.0",
-  "event:settings.envelopeCount.1",
-  "event:settings.envelopeCount.2",
+  "event:settings.inviteCount.0",
+  "event:settings.inviteCount.1",
+  "event:settings.inviteCount.2",
 ] as const;
 
 /** Roll settings for upcoming and open galleries. */
@@ -94,20 +94,20 @@ export const useEventSettingsScreen = () => {
 
   const note = event?.description?.trim() ?? "";
 
-  // The envelopes as the API lists them: how many, and whether they can be
+  // The invites as the API lists them: how many, and whether they can be
   // reset now. A closed roll lists none, since nobody can join it.
-  const envelopesValue = (() => {
+  const invitesValue = (() => {
     if (!event) return "";
-    const state = envelopeState(event);
-    if (state === "closed") return t("event:settings.envelopesClosed");
-    if (state === "suspended") return t("event:settings.envelopesSuspended");
-    const held = envelopeCount(event);
+    const state = inviteState(event);
+    if (state === "closed") return t("event:settings.invitesClosed");
+    if (state === "suspended") return t("event:settings.invitesSuspended");
+    const held = inviteCount(event);
     const count = t(ENVELOPE_COUNT_KEYS[Math.min(held, ENVELOPE_COUNT_KEYS.length - 1)]);
-    // No envelope, nothing to reset.
+    // No invite, nothing to reset.
     if (held === 0) return count;
     return state === "onHold"
-      ? t("event:settings.envelopesOnHold", { count })
-      : t("event:settings.envelopesReset", { count });
+      ? t("event:settings.invitesOnHold", { count })
+      : t("event:settings.invitesReset", { count });
   })();
 
   const now = new Date();
@@ -234,7 +234,7 @@ export const useEventSettingsScreen = () => {
     whenValue: scheduleLocked ? t("event:settings.locked", { value: whenValue }) : whenValue,
     filmValue: scheduleLocked ? t("event:settings.locked", { value: filmValue }) : filmValue,
     storageValue: t("event:settings.storageUsed", { used: storage.used, limit: storage.limit }),
-    envelopesValue,
+    invitesValue,
     deleteValue: isClosed ? undefined : t("event:settings.deleteAfter"),
     onBack: () => router.back(),
     onOpenName: () => {
@@ -248,8 +248,8 @@ export const useEventSettingsScreen = () => {
     },
     onOpenWhen: canOpenWhen ? openWhen : undefined,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
-    onOpenEnvelopes: () => {
-      if (eventId) router.push(`/events/${eventId}/envelope`);
+    onOpenInvites: () => {
+      if (eventId) router.push(`/events/${eventId}/invite`);
     },
     // Closed, the delete slip; before then, why it can't go yet (EVENT_STILL_ACTIVE).
     onOpenDelete: () => {

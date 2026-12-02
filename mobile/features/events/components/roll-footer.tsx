@@ -8,7 +8,7 @@ import { View, type LayoutChangeEvent } from "react-native";
 
 /**
  * What sits at the foot of the roll:
- * - leader: one leader, such as "Send the envelope" (07.1)
+ * - leader: one leader, such as "Send the invite" (07.1)
  * - shutter: Save all · shutter · Invite or People (07.4–07.8)
  * - locked: the shutter locked, with why (07.2, 07.10, 08.7)
  * - viewer: Save all · a note · People (07.7)

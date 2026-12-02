@@ -55,7 +55,7 @@ export const useNewRollScreen = () => {
           Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
         }
       }
-      router.replace(`/events/${event.id}/envelope?ready=1`);
+      router.replace(`/events/${event.id}/invite?ready=1`);
     },
     onLimitReached: () => {
       setHitLimit(true);

@@ -6,15 +6,15 @@ import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
 
-type EnvelopeField = { label: string; value?: ReactNode };
+type InviteField = { label: string; value?: ReactNode };
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
-type EnvelopeOption = { label: string; checked: boolean; onPress?: () => void };
+type InviteOption = { label: string; checked: boolean; onPress?: () => void };
 
 type InviteCardProps = {
-  /** Name, date, who's on the roll, pick-up date. Leave values out for a sealed envelope. */
-  fields: EnvelopeField[];
-  /** What the envelope admits, as printed boxes: "Participant", "Viewer". */
-  options?: EnvelopeOption[];
+  /** Name, date, who's on the roll, pick-up date. Leave values out for a sealed invite. */
+  fields: InviteField[];
+  /** What the invite admits, as printed boxes: "Participant", "Viewer". */
+  options?: InviteOption[];
   /** Written under the boxes in pencil, with an arrow up to the ticked one: what it lets people do. */
   note?: string;
   /** The QR code, centred at the bottom. */
@@ -23,14 +23,14 @@ type InviteCardProps = {
   action?: ReactNode;
   /** A `Stamp` over the paper's bottom right corner. */
   stamp?: ReactNode;
-  /** Dim the paper (a returned envelope); the stamp stays at full strength. */
+  /** Dim the paper (a returned invite); the stamp stays at full strength. */
   dimmed?: boolean;
-  /** Spoken summary of the filled-in envelope, since its parts are laid out visually. */
+  /** Spoken summary of the filled-in invite, since its parts are laid out visually. */
   accessibilityLabel: string;
 };
 
 /**
- * The invite: a photo-lab envelope filled in by hand, edge to edge. Every
+ * The invite: a photo-lab invite filled in by hand, edge to edge. Every
  * string comes from the caller, translated. Put a `Stamp` beside it to repeat
  * the button.
  */
@@ -86,7 +86,7 @@ export const InviteCard = ({
         ) : null}
         {note ? (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="-mt-2">
-            {/* The arrow moves to the ticked box; the note stays at the left on one line, so both envelopes are the same height. */}
+            {/* The arrow moves to the ticked box; the note stays at the left on one line, so both invites are the same height. */}
             <View testID="envelope-note" style={{ marginLeft: tickedX }}>
               <GreasePencil mark="arrow" width={20} height={34} from={[12, 32]} to={[5, 3]} bend={0.25} seed={5} />
             </View>
@@ -106,7 +106,7 @@ export const InviteCard = ({
 };
 
 /**
- * The back of a sealed envelope: the flap folded down to a point with the
+ * The back of a sealed invite: the flap folded down to a point with the
  * stamp sealing it, and nothing written on it. For an invite that opens only
  * once you sign in (06.3); the filled-in `InviteCard` is its front.
  */

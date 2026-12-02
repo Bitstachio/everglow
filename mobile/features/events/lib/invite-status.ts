@@ -1,0 +1,36 @@
+import type { EventResponseDto, InviteAccessLevel } from "@/lib/api/generated";
+
+/** The two invites an organizer can send (05.1–05.2): one admits people who add photos, one people who only look. */
+export type InviteKind = "participant" | "viewer";
+
+export const ENVELOPE_KINDS: InviteKind[] = ["participant", "viewer"];
+
+const ACCESS_LEVELS: Record<InviteKind, InviteAccessLevel> = { participant: "PARTICIPANT", viewer: "VIEWER" };
+
+export const inviteAccessLevel = (kind: InviteKind): InviteAccessLevel => ACCESS_LEVELS[kind];
+
+/**
+ * Whether the invite still admits anyone. A closed roll can't be joined
+ * (05.6); one under review is on hold until Everglow decides (05.7); a
+ * suspended one stays shut. The API refuses joins in all three.
+ */
+export type InviteState = "open" | "closed" | "onHold" | "suspended";
+
+export const inviteState = (event: Pick<EventResponseDto, "galleryState" | "status">): InviteState => {
+  if (event.galleryState === "CLOSED") return "closed";
+  if (event.status === "SUSPENDED") return "suspended";
+  if (event.status === "UNDER_REVIEW") return "onHold";
+  return "open";
+};
+
+/** When a closed roll's photos went: cut short by an organizer, or at the end of its window. */
+export const closedOn = (event: Pick<EventResponseDto, "deactivatedAt" | "galleryClosesAt" | "updatedAt">): string =>
+  event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt;
+
+/** The link an invite carries. The API lists invites for organizers only, so anyone else gets none. */
+export const inviteUrl = (event: Pick<EventResponseDto, "invites">, kind: InviteKind): string | null =>
+  event.invites.find((invite) => invite.accessLevel === ACCESS_LEVELS[kind])?.invitationUrl ?? null;
+
+/** How many invites the organizer holds: one per kind the API listed an invite for. A closed roll has none. */
+export const inviteCount = (event: Pick<EventResponseDto, "invites">): number =>
+  ENVELOPE_KINDS.filter((kind) => inviteUrl(event, kind) !== null).length;

@@ -9,8 +9,8 @@ import { extractInvitationToken, looksLikeInvite } from "../lib/invite";
 export type CameraState = "checking" | "on" | "off" | "blocked";
 
 /**
- * 06.1 Scan and 06.2 Paste a link. A scanned or pasted envelope replaces the
- * scanner with the envelope itself, so going back from it lands on Home.
+ * 06.1 Scan and 06.2 Paste a link. A scanned or pasted invite replaces the
+ * scanner with the invite itself, so going back from it lands on Home.
  */
 export const useJoinScanScreen = () => {
   const [permission, requestPermission] = useCameraPermissions();
@@ -35,7 +35,7 @@ export const useJoinScanScreen = () => {
     if (undetermined) void requestPermission();
   }, [undetermined, requestPermission]);
 
-  const openEnvelope = (input: string) => {
+  const openInvite = (input: string) => {
     const token = extractInvitationToken(input);
     if (!token || opened.current) return;
     opened.current = true;
@@ -50,12 +50,12 @@ export const useJoinScanScreen = () => {
     link,
     fromClipboard,
     canOpenLink: extractInvitationToken(link).length > 0,
-    onScanned: ({ data }: { data: string }) => openEnvelope(data),
+    onScanned: ({ data }: { data: string }) => openInvite(data),
     onToggleTorch: () => setTorch((on) => !on),
     onAllowCamera: () => void requestPermission(),
     onOpenSettings: () => void Linking.openSettings(),
     onClose: () => (router.canGoBack() ? router.back() : router.replace("/events")),
-    // 06.2: offer what's on the clipboard when it looks like an envelope.
+    // 06.2: offer what's on the clipboard when it looks like an invite.
     onPasteInstead: async () => {
       setPasteVisible(true);
       const text = await Clipboard.getString().catch(() => "");
@@ -68,7 +68,7 @@ export const useJoinScanScreen = () => {
       setLink(value);
       setFromClipboard(false);
     },
-    onOpenLink: () => openEnvelope(link),
+    onOpenLink: () => openInvite(link),
     onClosePaste: () => setPasteVisible(false),
   };
 };

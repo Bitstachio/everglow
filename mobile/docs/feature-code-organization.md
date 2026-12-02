@@ -283,7 +283,7 @@ reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).
 Chapter 06. Home's scanner button and "Join with an envelope" open `/join`
 (`join-scan-screen.tsx`, 06.1): the camera reads QR codes, and Paste a link
 (06.2) offers a link found on the clipboard. Either one replaces the scanner
-with `/join/[token]` (`join-envelope-screen.tsx`), so going back lands on
+with `/join/[token]` (`join-invite-screen.tsx`), so going back lands on
 Home. Tokens are read the way the API reads them (`extractInvitationToken` in
 `lib/invite.ts`: a bare token, or a link's last path segment on any domain).
 

@@ -1,7 +1,7 @@
 /*
  * An invite opened before the person could open it (06.3): signed out, or
  * signed in but not onboarded yet. It waits here while they sign in and
- * finish onboarding, then the app opens its envelope. Kept in memory for the
+ * finish onboarding, then the app opens its invite. Kept in memory for the
  * session: it survives the sign-in browser and onboarding, not a restart.
  * App-wide, because the auth context routes on it and can't import features.
  */
@@ -24,7 +24,7 @@ export const clearPendingInvite = () => {
   pendingToken = null;
 };
 
-/** Where to land once signed in and onboarded: the waiting envelope, or Home. */
+/** Where to land once signed in and onboarded: the waiting invite, or Home. */
 export const takeLandingRoute = (): `/join/${string}` | "/events" => {
   const token = takePendingInvite();
   return token ? `/join/${encodeURIComponent(token)}` : "/events";

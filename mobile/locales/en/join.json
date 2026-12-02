@@ -21,7 +21,7 @@
     "fromClipboard": "Found on your clipboard",
     "open": "Open the envelope"
   },
-  "envelope": {
+  "invite": {
     "label": "Envelope for {{title}}",
     "labelLoading": "Opening the envelope",
     "pickUpNever": "It stays open"

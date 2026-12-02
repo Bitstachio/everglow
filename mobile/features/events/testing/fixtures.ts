@@ -66,7 +66,7 @@ export const deferred = <T>() => {
   return { promise, resolve, reject };
 };
 
-/** The envelope behind an invite (06.4): Sam's wedding, joinable, adding photos. */
+/** The invite behind an invite (06.4): Sam's wedding, joinable, adding photos. */
 export const buildInvitePreview = (overrides: Partial<InvitePreviewResponseDto> = {}): InvitePreviewResponseDto => ({
   state: "JOINABLE",
   eventId: null,

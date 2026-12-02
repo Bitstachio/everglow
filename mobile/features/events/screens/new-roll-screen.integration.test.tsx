@@ -174,7 +174,7 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   expect(screen.getByText(/Photos kept until Fri, 13 Nov/)).toBeOnTheScreen();
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/envelope?ready=1"));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
   expect(mockCreate).toHaveBeenCalledWith({
     body: {
       title: "Nadia turns 30",
@@ -235,7 +235,7 @@ test("adds a first frame and uploads it once the roll is loaded", async () => {
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
 
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/envelope?ready=1"));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
   expect(mockMintCover).toHaveBeenCalledWith(
     expect.objectContaining({ path: { eventId: "roll-1" }, body: { contentType: "image/jpeg", sizeBytes: 2048 } }),
   );
@@ -255,7 +255,7 @@ test("loads the roll even when its first frame didn't take", async () => {
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
 
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/envelope?ready=1"));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
   expect(Alert.alert).toHaveBeenCalledWith(
     "The cover didn’t take",
     "The event is ready. Add the cover from its settings.",
@@ -403,7 +403,7 @@ test("goes without asking once the roll is loaded", async () => {
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/envelope?ready=1"));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
 
   await leaveScreen();
   expect(mockDispatch).toHaveBeenCalledWith(back);

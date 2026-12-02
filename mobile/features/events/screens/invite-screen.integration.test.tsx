@@ -6,7 +6,7 @@ import { screen, userEvent, waitFor } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Share } from "react-native";
-import EnvelopeScreen from "./envelope-screen";
+import InviteScreen from "./invite-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
@@ -48,7 +48,7 @@ const renderScreen = async (event = nadia, participants = [buildParticipant()]) 
   });
   await renderWithI18n(
     <QueryClientProvider client={client}>
-      <EnvelopeScreen />
+      <InviteScreen />
     </QueryClientProvider>,
   );
   return client;
@@ -78,7 +78,7 @@ test("05.2 switches to the viewer envelope", async () => {
   await renderScreen();
   await screen.findByLabelText("Participant envelope for Nadia turns 30");
 
-  // The boxes on the envelope are the switch.
+  // The boxes on the invite are the switch.
   await userEvent.setup().press(screen.getByRole("radio", { name: "Viewer" }));
 
   expect(screen.getByLabelText("Viewer envelope for Nadia turns 30")).toBeOnTheScreen();
@@ -92,7 +92,7 @@ test("shows a blank envelope while the roll loads", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
-      <EnvelopeScreen />
+      <InviteScreen />
     </QueryClientProvider>,
   );
 
@@ -105,7 +105,7 @@ test("says when the envelope couldn't load, and tries again", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
-      <EnvelopeScreen />
+      <InviteScreen />
     </QueryClientProvider>,
   );
 

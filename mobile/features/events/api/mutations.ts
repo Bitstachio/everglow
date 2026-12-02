@@ -64,7 +64,7 @@ export const useJoinEventMutation = () => {
       return unwrapEnvelope(data);
     },
     onSuccess: async (_event, body) => {
-      // The envelope's preview no longer holds: the caller is on the roll now.
+      // The invite's preview no longer holds: the caller is on the roll now.
       queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
@@ -278,7 +278,7 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
   });
 };
 
-/** A new link and QR for one envelope; the old ones stop working and the other envelope keeps its own. */
+/** A new link and QR for one invite; the old ones stop working and the other invite keeps its own. */
 export const useRegenerateInviteMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 

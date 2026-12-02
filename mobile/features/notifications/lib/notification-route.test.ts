@@ -5,7 +5,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 describe("notificationRoute", () => {
   it.each([
     [`/events/${ID}`, `/events/${ID}`],
-    [`/events/${ID}/envelope`, `/events/${ID}/envelope`],
+    [`/events/${ID}/invite`, `/events/${ID}/invite`],
     [`/events/${ID}/uploads`, `/events/${ID}/uploads`],
     [`/events/${ID}/reports`, `/events/${ID}/reports`],
     [`/events/${ID.toUpperCase()}`, `/events/${ID.toUpperCase()}`],

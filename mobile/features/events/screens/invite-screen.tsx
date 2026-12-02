@@ -10,15 +10,15 @@ import { colorTokens } from "@/theme/tokens";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
-import { RollEnvelope } from "../components/roll-envelope";
-import { useEnvelopeScreen } from "../hooks/use-envelope-screen";
+import { EventInvite } from "../components/event-invite";
+import { useInviteScreen } from "../hooks/use-invite-screen";
 
-/** 05.1–05.7 The envelope: what an organizer sends so people can join the roll. */
-const EnvelopeScreen = () => {
-  const { t } = useTranslation("envelope");
+/** 05.1–05.7 The invite: what an organizer sends so people can join the roll. */
+const InviteScreen = () => {
+  const { t } = useTranslation("invite");
   const {
     edge,
-    envelope,
+    invite,
     readyStamp,
     invitationUrl,
     shut,
@@ -33,7 +33,7 @@ const EnvelopeScreen = () => {
     onConfirmReset,
     onRetry,
     onClose,
-  } = useEnvelopeScreen();
+  } = useInviteScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -41,7 +41,7 @@ const EnvelopeScreen = () => {
         tone="paper"
         title={edge ?? undefined}
         left={
-          envelope && invitationUrl ? (
+          invite && invitationUrl ? (
             <PaperButton title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
           ) : undefined
         }
@@ -52,13 +52,13 @@ const EnvelopeScreen = () => {
           <Text className="font-sans text-body text-paper-ink-2">{t("loadFailed")}</Text>
           <PaperButton title={t("retry")} onPress={onRetry} />
         </View>
-      ) : isLoading || !envelope ? (
+      ) : isLoading || !invite ? (
         <View testID="envelope-loading" className="flex-1 bg-paper" />
       ) : shut ? (
         <ScrollView className="flex-1" contentContainerClassName="flex-grow pb-6">
-          {/* No one new comes in: the envelope lies dimmed under a stamp that says why (05.6–05.7). */}
+          {/* No one new comes in: the invite lies dimmed under a stamp that says why (05.6–05.7). */}
           <View className="min-h-80 flex-1 opacity-55">
-            <RollEnvelope {...envelope} />
+            <EventInvite {...invite} />
           </View>
           <View className="h-26">
             <Stamp title={shut.stamp} subtitle={shut.stampLine} className="absolute right-14.5 top-2" />
@@ -74,8 +74,8 @@ const EnvelopeScreen = () => {
         </ScrollView>
       ) : (
         <View className="flex-1">
-          <RollEnvelope
-            {...envelope}
+          <EventInvite
+            {...invite}
             onSelect={onSelectKind}
             stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
             action={
@@ -125,4 +125,4 @@ const EnvelopeScreen = () => {
   );
 };
 
-export default EnvelopeScreen;
+export default InviteScreen;

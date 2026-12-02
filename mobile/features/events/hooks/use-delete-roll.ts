@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteEventMutation } from "../api/mutations";
-import { closedOn } from "../lib/envelope";
+import { closedOn } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 
 type DeleteRollOptions = {

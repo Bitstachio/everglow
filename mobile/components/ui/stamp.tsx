@@ -5,7 +5,7 @@ type StampProps = {
   title: string;
   /** The line under it, for example "The roll". */
   subtitle?: string;
-  /** `stamp` on the invite; `pencil` for a returned envelope. Default: stamp. */
+  /** `stamp` on the invite; `pencil` for a returned invite. Default: stamp. */
   tone?: "stamp" | "pencil";
   className?: string;
 };

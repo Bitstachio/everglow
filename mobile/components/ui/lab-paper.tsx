@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 /*
- * Shared parts of the lab's paper: the envelope, the ticket and the lab card.
+ * Shared parts of the lab's paper: the invite, the ticket and the lab card.
  * Paper is the only light surface, and it always lies on the dark ground.
  */
 
@@ -51,7 +51,7 @@ export const PaperBox = ({ checked }: { checked: boolean }) => (
 /**
  * An action printed on the paper, in the same mono type as the labels, in
  * ink, with its mark right after it. For the one thing a paper lets you do,
- * such as the envelope's Share link.
+ * such as the invite's Share link.
  */
 export const PaperButton = ({
   title,

@@ -67,11 +67,11 @@ const RootNavigator = () => {
         <Stack.Screen name="events/list" options={{ title: t("screens.myEvents"), headerBackTitle: backTitle }} />
         {/* Chapter 04, load a roll: it draws its own top bar. */}
         <Stack.Screen name="events/create" options={{ headerShown: false }} />
-        {/* Chapter 06, Join: the scanner. The envelope is above, open to everyone. */}
+        {/* Chapter 06, Join: the scanner. The invite is above, open to everyone. */}
         <Stack.Screen name="join/index" options={{ headerShown: false }} />
         <Stack.Screen name="events/[id]/index" options={{ headerShown: false }} />
-        {/* Chapter 05: the envelope draws its own top bar. */}
-        <Stack.Screen name="events/[id]/envelope" options={{ headerShown: false }} />
+        {/* Chapter 05: the invite draws its own top bar. */}
+        <Stack.Screen name="events/[id]/invite" options={{ headerShown: false }} />
         {/* 08.3: the queue draws its own top bar. */}
         <Stack.Screen name="events/[id]/uploads" options={{ headerShown: false }} />
         {/* Chapter 10: a report rises over the roll and closes with its X. */}
