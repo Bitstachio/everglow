@@ -3,7 +3,7 @@ import { AppIcon } from "@/components/ui/app-icon";
 import { colorTokens } from "@/theme/tokens";
 import { WarningCircle } from "phosphor-react-native";
 import { Pressable, View } from "react-native";
-import type { FooterAction } from "./roll-footer";
+import type { FooterAction } from "./event-footer";
 
 type UploadStatusLineProps = {
   /** "Developing 1 of 5", "1 didn’t take · offline". */

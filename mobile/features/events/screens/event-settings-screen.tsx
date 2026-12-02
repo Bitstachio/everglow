@@ -10,9 +10,9 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { CoverCrop } from "../components/cover-crop";
-import { DeleteRollSlip } from "../components/delete-roll-slip";
-import { FilmChoice } from "../components/film-choice";
-import { WhenSlip } from "../components/when-slip";
+import { DeleteEventDialog } from "../components/delete-event-dialog";
+import { DurationChoice } from "../components/duration-choice";
+import { DatePickerCard } from "../components/date-picker-card";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -28,7 +28,7 @@ const EventSettingsScreen = () => {
     );
   }
 
-  const { when, film, deleteRoll } = screen;
+  const { when, film, deleteEvent } = screen;
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -88,7 +88,7 @@ const EventSettingsScreen = () => {
       <CoverCrop {...screen.coverCrop} />
 
       <BottomSheet visible={when.visible} onClose={when.onClose}>
-        <WhenSlip
+        <DatePickerCard
           edge={when.edge}
           months={when.months}
           monthIndex={when.monthIndex}
@@ -113,7 +113,7 @@ const EventSettingsScreen = () => {
       </BottomSheet>
 
       <BottomSheet visible={film.visible} onClose={film.onClose}>
-        <FilmChoice
+        <DurationChoice
           heading={film.heading}
           unit={film.unit}
           options={film.options}
@@ -148,18 +148,18 @@ const EventSettingsScreen = () => {
 
       <BottomSheet
         testID="delete-roll-dialog"
-        visible={deleteRoll.visible}
-        onClose={deleteRoll.onClose}
-        onClosed={deleteRoll.onClosed}
+        visible={deleteEvent.visible}
+        onClose={deleteEvent.onClose}
+        onClosed={deleteEvent.onClosed}
       >
-        <DeleteRollSlip
-          edge={deleteRoll.edge}
-          body={deleteRoll.body}
-          confirmLabel={deleteRoll.confirmLabel}
-          error={deleteRoll.error}
-          isDeleting={deleteRoll.isDeleting}
-          onConfirm={deleteRoll.onConfirm}
-          onKeep={deleteRoll.onClose}
+        <DeleteEventDialog
+          edge={deleteEvent.edge}
+          body={deleteEvent.body}
+          confirmLabel={deleteEvent.confirmLabel}
+          error={deleteEvent.error}
+          isDeleting={deleteEvent.isDeleting}
+          onConfirm={deleteEvent.onConfirm}
+          onKeep={deleteEvent.onClose}
         />
       </BottomSheet>
     </SafeAreaView>

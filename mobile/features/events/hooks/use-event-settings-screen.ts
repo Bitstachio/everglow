@@ -20,11 +20,11 @@ import {
   startOfDay,
   startOfMonth,
   WEEKDAY_INITIALS,
-} from "../lib/new-roll";
+} from "../lib/new-event";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
-import { useDeleteRoll } from "./use-delete-roll";
+import { useDeleteEvent } from "./use-delete-event";
 
 // A roll has at most two invites: participant and viewer.
 const ENVELOPE_COUNT_KEYS = [
@@ -50,8 +50,8 @@ export const useEventSettingsScreen = () => {
   // A roll can be deleted once it has closed (EVENT_STILL_ACTIVE before then).
   // Before that, Delete the roll explains why instead of calling the API.
   const [deleteVisible, setDeleteVisible] = useState(false);
-  const deleteRoll = useDeleteRoll(event, { onDeleted: () => setDeleteVisible(false) });
-  const isRollDeleted = deleteRoll.isDeleted;
+  const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
+  const isEventDeleted = deleteEvent.isDeleted;
   const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
   const participants = participantsQuery.data ?? [];
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
@@ -59,10 +59,10 @@ export const useEventSettingsScreen = () => {
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
   useEffect(() => {
-    if (!eventQuery.isError || isRollDeleted()) return;
+    if (!eventQuery.isError || isEventDeleted()) return;
     Alert.alert(t("event:settings.loadFailed"), getErrorMessage(eventQuery.error));
     router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isRollDeleted, router, t]);
+  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -126,7 +126,7 @@ export const useEventSettingsScreen = () => {
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
   // Everyone else on the roll: the organizer moving it knows already.
-  const othersOnRoll = participants.filter((participant) => participant.userId !== user?.id).length;
+  const othersOnEvent = participants.filter((participant) => participant.userId !== user?.id).length;
 
   const openWhen = () => {
     if (!event || !canOpenWhen) return;
@@ -257,16 +257,16 @@ export const useEventSettingsScreen = () => {
         if (eventId) router.push(`/events/${eventId}/cant-delete`);
         return;
       }
-      deleteRoll.reset();
+      deleteEvent.reset();
       setDeleteVisible(true);
     },
-    deleteRoll: {
-      ...deleteRoll.slip,
+    deleteEvent: {
+      ...deleteEvent.slip,
       visible: deleteVisible,
       // Home once the slip has gone.
-      onClosed: deleteRoll.leaveIfDeleted,
+      onClosed: deleteEvent.leaveIfDeleted,
       onClose: () => {
-        if (deleteRoll.isDeleting) return;
+        if (deleteEvent.isDeleting) return;
         setDeleteVisible(false);
       },
     },
@@ -289,7 +289,7 @@ export const useEventSettingsScreen = () => {
         disabled: whenMonth.getTime() >= lastMonth.getTime(),
       },
       weekdays: WEEKDAY_INITIALS,
-      people: othersOnRoll > 0 ? t("event:settings.editWhen.people", { count: othersOnRoll }) : null,
+      people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
       error: whenError,
       setLabel: t("event:settings.editWhen.move", { day: formatDate(whenDraft) }),
       onSet: () => void saveWhen(),

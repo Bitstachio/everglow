@@ -1,4 +1,4 @@
-import { notificationRoute, rollIdOf } from "./notification-route";
+import { notificationRoute, eventIdOf } from "./notification-route";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -39,7 +39,7 @@ describe("notificationRoute", () => {
   });
 });
 
-describe("rollIdOf", () => {
+describe("eventIdOf", () => {
   it.each([
     [`/events/${ID}`, ID],
     [`/events/${ID}/settings`, ID],
@@ -48,6 +48,6 @@ describe("rollIdOf", () => {
     ["/events/list", null],
     [null, null],
   ])("finds the roll in %s", (path, id) => {
-    expect(rollIdOf(path)).toBe(id);
+    expect(eventIdOf(path)).toBe(id);
   });
 });

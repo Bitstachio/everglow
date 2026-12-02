@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
-import { useDeleteEventPhotoMutation, useRefreshRollAfterUpload } from "../api/mutations";
+import { useDeleteEventPhotoMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import { useRenewEventPhoto } from "../api/queries";
 import {
   isGonePhotoError,
@@ -51,7 +51,7 @@ export const useEventGallery = ({
   const { t } = useTranslation("event");
   const renewPhoto = useRenewEventPhoto(eventId);
   const deletePhoto = useDeleteEventPhotoMutation();
-  const refreshRoll = useRefreshRollAfterUpload();
+  const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<PhotoResponseDto[]>([]);
@@ -126,7 +126,7 @@ export const useEventGallery = ({
   const markGone = (ids: string[]) => {
     if (!ids.length) return;
     setDeleted((previous) => new Set([...previous, ...ids]));
-    void refreshRoll(eventId).catch(() => undefined);
+    void refreshEvent(eventId).catch(() => undefined);
   };
 
   const start = (kind: Busy) => {
@@ -241,7 +241,7 @@ export const useEventGallery = ({
     } catch (error) {
       if (task.scopeGone() || isAbort(error)) return;
       // Someone deleted one of them: reload the roll so another try leaves it out.
-      if (isGonePhotoError(error)) void refreshRoll(eventId).catch(() => undefined);
+      if (isGonePhotoError(error)) void refreshEvent(eventId).catch(() => undefined);
       showNotice(t("gallery.shareFailed"));
     } finally {
       task.finish();

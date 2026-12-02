@@ -12,7 +12,7 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { GalleryDeleteSheet } from "@/features/events/components/gallery-delete-sheet";
-import { RemovePersonSlip } from "@/features/events/components/remove-person-slip";
+import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
 /** A label and its value on a ruled line. A reporter's note is their own words, so it stays in plain type. */
@@ -174,7 +174,7 @@ const ReportCheckScreen = () => {
       />
       <BottomSheet visible={screen.confirming === "person"} onClose={screen.onCancelConfirm}>
         {screen.subject ? (
-          <RemovePersonSlip
+          <RemovePersonDialog
             name={screen.subject.name || t("check.left")}
             frameCount={screen.subject.photoCount}
             reportedFrame={screen.kind === "frame"}

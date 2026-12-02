@@ -1,5 +1,5 @@
 import { formatStorageBytes } from "../utils";
-import { isLastDay } from "./rolls";
+import { isLastDay } from "./events";
 import type { EventParticipantResponseDto, EventResponseDto, PhotoResponseDto } from "../types";
 
 /**
@@ -76,7 +76,7 @@ export const bandTime = (
 };
 
 /** 07.8: an open roll's last 24 hours, as on Home. The time left and the shutter are circled; not while it's held. */
-export const isRollLastDay = (event: EventResponseDto, now: Date): boolean =>
+export const isEventLastDay = (event: EventResponseDto, now: Date): boolean =>
   event.status === "ACTIVE" && isLastDay(event, now);
 
 /** An upcoming roll whose gallery has opened since it loaded. */

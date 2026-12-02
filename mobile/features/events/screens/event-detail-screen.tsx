@@ -24,19 +24,19 @@ import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
-import { RollBand } from "../components/roll-band";
-import { RollCover } from "../components/roll-cover";
-import { RollFooter, type FooterAction, type RollFooterProps } from "../components/roll-footer";
-import { DeleteRollSlip } from "../components/delete-roll-slip";
-import { LeaveRollSlip } from "../components/leave-roll-slip";
-import { NeedOrganizerSlip } from "../components/need-organizer-slip";
-import { RollMenu } from "../components/roll-menu";
-import { RollNotice } from "../components/roll-notice";
-import { RollOpened } from "../components/roll-opened";
-import { ROLE_KEY, RollPeopleList } from "../components/roll-people-list";
+import { EventStatsBar } from "../components/event-stats-bar";
+import { EventHeader } from "../components/event-header";
+import { EventFooter, type FooterAction, type EventFooterProps } from "../components/event-footer";
+import { DeleteEventDialog } from "../components/delete-event-dialog";
+import { LeaveEventDialog } from "../components/leave-event-dialog";
+import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
+import { EventMenu } from "../components/event-menu";
+import { EventNotice } from "../components/event-notice";
+import { EventOpened } from "../components/event-opened";
+import { ROLE_KEY, EventPeopleList } from "../components/event-people-list";
 import { PersonMenu } from "../components/person-menu";
-import { RemovePersonSlip } from "../components/remove-person-slip";
-import { BlockSlip } from "@/features/moderation/components/block-slip";
+import { RemovePersonDialog } from "../components/remove-person-dialog";
+import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
@@ -51,7 +51,7 @@ import {
   type GalleryPhoto,
 } from "../lib/event-page";
 import { photoPreview } from "../lib/photo-preview";
-import { rollFrameCount } from "../lib/rolls";
+import { eventPhotoCount } from "../lib/events";
 import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 
@@ -92,12 +92,12 @@ const EventDetailScreen = () => {
   }
 
   const organizer = organizerName(event, participants);
-  const count = rollFrameCount(frames.length, event.photoCount);
+  const count = eventPhotoCount(frames.length, event.photoCount);
 
   if (screen.openedVisible) {
     const opens = formatDate(event.galleryOpensAt);
     return (
-      <RollOpened
+      <EventOpened
         title={event.title}
         isOpenLine={t("opened.isOpen")}
         edge={
@@ -267,7 +267,7 @@ const EventDetailScreen = () => {
     onPress: screen.onOpenSettings,
   };
 
-  const footer: RollFooterProps = (() => {
+  const footer: EventFooterProps = (() => {
     switch (stage) {
       case "upcoming":
         return role === "organizer"
@@ -306,10 +306,10 @@ const EventDetailScreen = () => {
         }
         return {
           kind: "shutter",
-          shutterLabel: screen.preparing ? t("footer.preparing") : t("footer.addPhotos"),
+          addPhotosLabel: screen.preparing ? t("footer.preparing") : t("footer.addPhotos"),
           progress: screen.preparing ? t("footer.preparing") : undefined,
           busy: screen.preparing,
-          onShutter: screen.onAddPhotos,
+          onAddPhotos: screen.onAddPhotos,
           save,
           right: role === "organizer" ? invite : people,
           circled: (stage === "empty" || lastDay) && !screen.preparing,
@@ -322,14 +322,14 @@ const EventDetailScreen = () => {
 
   const header = (
     <View>
-      <RollCover
+      <EventHeader
         eventId={event.id}
         uri={stage === "suspended" ? null : event.coverUrl}
         title={event.title}
         sub={sub}
         dim={stage === "upcoming"}
       />
-      <RollBand
+      <EventStatsBar
         stock={stockText}
         time={timeText}
         // Viewers see their role where the people count goes; People is in their footer (07.7).
@@ -345,9 +345,9 @@ const EventDetailScreen = () => {
         circleTime={(stage === "upcoming" && role === "organizer") || lastDay}
         circleStock={screen.isFull}
       />
-      {stage === "underReview" ? <RollNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
+      {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
       {stage === "suspended" ? (
-        <RollNotice
+        <EventNotice
           pencil
           edge={t("notice.suspendedEdge")}
           body={t("notice.suspendedBody")}
@@ -570,7 +570,7 @@ const EventDetailScreen = () => {
           />
         </View>
       ) : (
-        <RollFooter {...footer} bottomInset={insets.bottom} status={galleryStatus} />
+        <EventFooter {...footer} bottomInset={insets.bottom} status={galleryStatus} />
       )}
 
       {!screen.selecting && uploadStatusLine && (!screen.notice || uploadsNeedAttention) ? (
@@ -640,31 +640,31 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "menu" ? (
-          <RollMenu
+          <EventMenu
             role={role}
             canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
             canCut={role === "organizer" && event.galleryState !== "CLOSED"}
-            canDelete={screen.canDeleteRoll}
+            canDelete={screen.canDeleteEvent}
             canLeave={screen.canLeave}
             reports={
               screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
             }
             onSendInvite={screen.onOpenInvite}
-            onOpenRollCall={screen.onOpenPeople}
+            onOpenPeopleList={screen.onOpenPeople}
             onOpenSettings={screen.onOpenSettings}
             onCut={screen.onCut}
-            onDelete={screen.onDeleteRoll}
-            onReportRoll={screen.onReportRoll}
+            onDelete={screen.onDeleteEvent}
+            onReportEvent={screen.onReportEvent}
             onLeave={screen.onLeave}
           />
         ) : null}
 
-        {screen.sheet === "deleteRoll" ? (
-          <DeleteRollSlip {...screen.deleteRollSlip} onKeep={screen.onCloseSheet} />
+        {screen.sheet === "deleteEvent" ? (
+          <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
         ) : null}
 
         {screen.sheet === "people" ? (
-          <RollPeopleList
+          <EventPeopleList
             participants={screen.participants}
             currentUserId={screen.currentUserId}
             onPerson={screen.onOpenPerson}
@@ -683,7 +683,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "block" && screen.rollBlocking ? (
-          <BlockSlip
+          <BlockDialog
             name={screen.rollBlocking.name}
             busy={screen.rollBlocking.busy}
             error={screen.rollBlocking.error}
@@ -693,7 +693,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "leave" ? (
-          <LeaveRollSlip
+          <LeaveEventDialog
             rollTitle={event.title}
             frameCount={screen.leaveFrameCount}
             closed={screen.leaveClosed}
@@ -707,7 +707,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "needOrganizer" ? (
-          <NeedOrganizerSlip onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
+          <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
         ) : null}
 
         {screen.sheet === "room" && room ? (
@@ -734,7 +734,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "remove" && screen.removing ? (
-          <RemovePersonSlip
+          <RemovePersonDialog
             name={screen.removing.name || t("people.unknown")}
             frameCount={screen.removing.photoCount}
             busy={screen.isRemoving}

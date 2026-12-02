@@ -16,7 +16,7 @@ export type {
 } from "@/lib/api/generated";
 export type { EditEventDescriptionValues } from "./hooks/use-edit-event-description-form";
 export type { EditEventTitleValues } from "./hooks/use-edit-event-title-form";
-export type { NewRollValues } from "./hooks/use-new-roll-form";
+export type { NewEventValues } from "./hooks/use-new-event-form";
 
 export type Event = EventResponseDto & {
   isJoined?: boolean;

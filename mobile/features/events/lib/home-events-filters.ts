@@ -1,6 +1,6 @@
 import type { AccessLevel, Event, EventResponseDto } from "../types";
 import { sortEvents, type EventsListSortDirection } from "../utils";
-import type { GroupedRolls } from "./rolls";
+import type { GroupedEvents } from "./events";
 
 export type HomeEventsGalleryStatus = EventResponseDto["galleryState"];
 
@@ -39,7 +39,7 @@ export const filterHomeEvents = (events: Event[], filters: HomeEventsFilters): E
  * Order each gallery-state section by event date. Live / upcoming / closed
  * buckets stay; only the order inside them follows Earliest / Latest.
  */
-export const sortHomeEventGroups = (groups: GroupedRolls, direction: EventsListSortDirection): GroupedRolls => ({
+export const sortHomeEventGroups = (groups: GroupedEvents, direction: EventsListSortDirection): GroupedEvents => ({
   live: sortEvents(groups.live, direction),
   upcoming: sortEvents(groups.upcoming, direction),
   closed: sortEvents(groups.closed, direction),

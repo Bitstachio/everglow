@@ -13,7 +13,7 @@ const ROUTES = [
 ];
 
 /** The roll a path is in, for /events/<id> and the screens under it. */
-export const rollIdOf = (path: string | null | undefined): string | null =>
+export const eventIdOf = (path: string | null | undefined): string | null =>
   path?.match(new RegExp(`^/events/(${UUID})(?:/|$)`, "i"))?.[1]?.toLowerCase() ?? null;
 
 /**

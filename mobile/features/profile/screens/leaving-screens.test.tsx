@@ -29,11 +29,11 @@ const mockDeleteScreen = {
     { id: "e2", title: "Picnic, just me", fate: "DELETED" as const },
     { id: "e3", title: "On hold", fate: "KEPT_FOR_REVIEW" as const },
   ],
-  showRolls: true,
+  showEvents: true,
   rollsFailed: false,
   isDeleting: false,
   onChoosePhotos: jest.fn(),
-  onRetryRolls: jest.fn(),
+  onRetryEvents: jest.fn(),
   onDelete: jest.fn(),
   onBack: jest.fn(),
 };
@@ -54,7 +54,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAuthLoading = false;
   mockDeleteScreen.photos = null;
-  mockDeleteScreen.showRolls = true;
+  mockDeleteScreen.showEvents = true;
   mockDeleteScreen.rollsFailed = false;
   mockDeleteScreen.isDeleting = false;
 });
@@ -91,17 +91,17 @@ describe("14.11 Delete account", () => {
     expect(screen.getByText("Couldn’t load your events.")).toBeOnTheScreen();
     expect(screen.queryByLabelText("Nadia turns 30, Stays with the people on it")).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-    expect(mockDeleteScreen.onRetryRolls).toHaveBeenCalledTimes(1);
+    expect(mockDeleteScreen.onRetryEvents).toHaveBeenCalledTimes(1);
   });
 
   test("leaves the rolls section out when there's nothing in it", async () => {
-    mockDeleteScreen.showRolls = false;
+    mockDeleteScreen.showEvents = false;
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.queryByText("Events you organize alone")).not.toBeOnTheScreen();
   });
 
-  test.each([true, false])("says what is kept after deletion (rolls shown: %s)", async (showRolls) => {
-    mockDeleteScreen.showRolls = showRolls;
+  test.each([true, false])("says what is kept after deletion (rolls shown: %s)", async (showEvents) => {
+    mockDeleteScreen.showEvents = showEvents;
     await renderScreen(<DeleteAccountScreen />);
     expect(
       screen.getByText(
