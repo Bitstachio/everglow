@@ -5,19 +5,19 @@ import { WarningCircle } from "phosphor-react-native";
 import { Pressable, View } from "react-native";
 import type { FooterAction } from "./roll-footer";
 
-type RollTrayLineProps = {
+type UploadStatusLineProps = {
   /** "Developing 1 of 5", "1 didn’t take · offline". */
   text: string;
-  /** Opens the tray for progress or recovery controls. */
+  /** Opens the queue for progress or recovery controls. */
   action: FooterAction;
   needsAttention?: boolean;
 };
 
 /**
- * One line of edge print over the shutter while photos are in the tray
+ * One line of edge print over the shutter while photos are in the queue
  * (08.2, 08.4): how they're doing, and the one thing to do about it.
  */
-export const RollTrayLine = ({ text, action, needsAttention = false }: RollTrayLineProps) => (
+export const UploadStatusLine = ({ text, action, needsAttention = false }: UploadStatusLineProps) => (
   <Pressable
     accessibilityRole="button"
     accessibilityLabel={action.accessibilityLabel}

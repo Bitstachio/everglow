@@ -68,9 +68,9 @@ test("a tap that woke the app opens its roll once Home is up, and is cleared", a
 test("a tap while the app is running opens its roll", async () => {
   await renderTaps();
 
-  await act(async () => mockSetResponse(tap("system-1", { url: `${ROLL}/tray`, notificationId: "n1" })));
+  await act(async () => mockSetResponse(tap("system-1", { url: `${ROLL}/uploads`, notificationId: "n1" })));
 
-  expect(mockPush).toHaveBeenCalledWith(`${ROLL}/tray`);
+  expect(mockPush).toHaveBeenCalledWith(`${ROLL}/uploads`);
 });
 
 test("the same notification opens once, whichever way it reached the app", async () => {

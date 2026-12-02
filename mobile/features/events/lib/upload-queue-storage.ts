@@ -1,11 +1,11 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { z } from "zod";
-import type { Tray, TrayItem } from "./upload-tray";
+import type { UploadQueue, UploadItem } from "./upload-queue";
 
 const status = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("waiting") }),
   z.object({ kind: z.literal("sending"), bytesSent: z.number() }),
-  z.object({ kind: z.literal("developed"), photoId: z.string() }),
+  z.object({ kind: z.literal("uploaded"), photoId: z.string() }),
   z.object({
     kind: z.literal("failed"),
     reason: z.enum(["connection", "refused", "noRoom", "closed", "interrupted", "missing", "cantAdd"]),
@@ -23,7 +23,7 @@ const item = z.object({
 });
 const snapshot = z.object({
   version: z.literal(1),
-  trays: z.array(
+  queues: z.array(
     z.tuple([
       z.string(),
       z.object({
@@ -35,7 +35,7 @@ const snapshot = z.object({
   ),
 });
 
-const folder = (userId: string) => new Directory(Paths.document, "upload-trays", encodeURIComponent(userId));
+const folder = (userId: string) => new Directory(Paths.document, "upload-queue", encodeURIComponent(userId));
 const snapshots = (directory: Directory) =>
   directory
     .list()
@@ -45,16 +45,16 @@ let revision = Date.now();
 const lastSnapshot = new Map<string, string>();
 
 /** New files never replace the last readable snapshot until the write succeeds. */
-export const persistUploadTrays = (userId: string, trays: Map<string, Tray>) => {
+export const persistUploadQueues = (userId: string, queues: Map<string, UploadQueue>) => {
   const directory = folder(userId);
   directory.create({ intermediates: true, idempotent: true });
   const data = JSON.stringify({
     version: 1,
-    trays: [...trays].map(([eventId, tray]) => [
+    queues: [...queues].map(([eventId, queue]) => [
       eventId,
       {
-        ...tray,
-        items: tray.items.map((file) =>
+        ...queue,
+        items: queue.items.map((file) =>
           file.status.kind === "sending" ? { ...file, status: { kind: "sending", bytesSent: 0 } } : file,
         ),
       },
@@ -76,7 +76,7 @@ export const persistUploadTrays = (userId: string, trays: Map<string, Tray>) => 
 };
 
 /** A stopped JS runtime has no live progress callbacks: show interrupted frames with Retry. */
-export const restoreUploadTrays = (userId: string): Map<string, Tray> => {
+export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> => {
   const directory = folder(userId);
   if (!directory.exists) return new Map();
   let files: File[];
@@ -88,13 +88,13 @@ export const restoreUploadTrays = (userId: string): Map<string, Tray> => {
   for (const file of files) {
     try {
       const saved = snapshot.parse(JSON.parse(file.textSync()));
-      const restored = new Map<string, Tray>(
-        saved.trays.map(([eventId, tray]) => [
+      const restored = new Map<string, UploadQueue>(
+        saved.queues.map(([eventId, queue]) => [
           eventId,
           {
-            ...tray,
+            ...queue,
             running: false,
-            items: tray.items
+            items: queue.items
               .filter(
                 (entry) =>
                   entry.status.kind === "rejected" ||
@@ -110,7 +110,7 @@ export const restoreUploadTrays = (userId: string): Map<string, Tray> => {
         ]),
       );
       // Reclaim copies no longer referenced after successful uploads or cancellation.
-      const retained = new Set([...restored.values()].flatMap((tray) => tray.items.map((entry) => entry.uri)));
+      const retained = new Set([...restored.values()].flatMap((queue) => queue.items.map((entry) => entry.uri)));
       for (const entry of directory.list()) {
         if (entry instanceof File && entry.name.startsWith("picked-") && !retained.has(entry.uri)) entry.delete();
       }
@@ -123,12 +123,12 @@ export const restoreUploadTrays = (userId: string): Map<string, Tray> => {
 };
 
 /** Picker cache files may disappear after termination; retain exact bytes in private app storage. */
-export const retainUploadFiles = async (userId: string, items: TrayItem[]): Promise<TrayItem[]> => {
+export const retainUploadFiles = async (userId: string, items: UploadItem[]): Promise<UploadItem[]> => {
   const directory = folder(userId);
   directory.create({ intermediates: true, idempotent: true });
   const created: File[] = [];
   try {
-    const retained: TrayItem[] = [];
+    const retained: UploadItem[] = [];
     for (const entry of items) {
       if (entry.status.kind === "failed" && entry.status.reason === "missing") {
         retained.push({ ...entry, uri: "" });

@@ -1,11 +1,11 @@
 import type { PhotoResponseDto } from "../types";
-import type { Tray, TrayItem } from "./upload-tray";
+import type { UploadQueue, UploadItem } from "./upload-queue";
 
-/** What the tray adds up to, for the line over the shutter and the tray's title. */
-export type TraySummary = {
+/** What the queue adds up to, for the line over the shutter and the queue's title. */
+export type UploadSummary = {
   /** Files that can go: everything but the rejected. */
   sendable: number;
-  developed: number;
+  uploaded: number;
   /** Waiting or sending. */
   inFlight: number;
   /** Failed for a reason retrying can fix. */
@@ -17,10 +17,10 @@ export type TraySummary = {
   rejected: number;
 };
 
-export const summarizeTray = (tray: Tray): TraySummary => {
-  const summary: TraySummary = {
+export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
+  const summary: UploadSummary = {
     sendable: 0,
-    developed: 0,
+    uploaded: 0,
     inFlight: 0,
     retryable: 0,
     offline: 0,
@@ -28,7 +28,7 @@ export const summarizeTray = (tray: Tray): TraySummary => {
     closed: 0,
     rejected: 0,
   };
-  for (const { status } of tray.items) {
+  for (const { status } of queue.items) {
     if (status.kind === "rejected") {
       summary.rejected += 1;
       continue;
@@ -39,7 +39,7 @@ export const summarizeTray = (tray: Tray): TraySummary => {
       continue;
     }
     summary.sendable += 1;
-    if (status.kind === "developed") summary.developed += 1;
+    if (status.kind === "uploaded") summary.uploaded += 1;
     else if (status.kind === "waiting" || status.kind === "sending") summary.inFlight += 1;
     else if (status.reason === "noRoom") summary.noRoom += 1;
     else if (status.reason === "closed") summary.closed += 1;
@@ -51,20 +51,20 @@ export const summarizeTray = (tray: Tray): TraySummary => {
   return summary;
 };
 
-/** How far a file has developed, from 0 (just picked) to 1 (on the roll). */
-export const developedAmount = (item: TrayItem): number => {
+/** How far a file has uploaded, from 0 (just picked) to 1 (on the roll). */
+export const uploadedAmount = (item: UploadItem): number => {
   const { status } = item;
-  if (status.kind === "developed") return 1;
+  if (status.kind === "uploaded") return 1;
   if (status.kind === "sending") return item.sizeBytes > 0 ? Math.min(0.9, status.bytesSent / item.sizeBytes) : 0;
   return 0;
 };
 
 /** A picked photo on the sheet before it's on the roll (08.2, 08.4, 08.8). */
-export type DevelopingFrame = {
-  item: TrayItem;
+export type UploadingPhoto = {
+  item: UploadItem;
   /** The number it takes on the roll, after the frames already there. */
   number: number;
-  /** 0 (just picked) to 1 (developed). */
+  /** 0 (just picked) to 1 (uploaded). */
   develop: number;
   /** It didn't make it: crossed out where it was. */
   crossed: boolean;
@@ -74,30 +74,30 @@ export type DevelopingFrame = {
  * The roll lists photos newest first: a later mint first, and within one mint
  * (one timestamp) by id, descending. Files not minted yet will be newer still.
  */
-const sheetOrder = (a: TrayItem, b: TrayItem): number => {
+const sheetOrder = (a: UploadItem, b: UploadItem): number => {
   if (!a.minted || !b.minted) return (a.minted ? 1 : 0) - (b.minted ? 1 : 0);
   if (a.minted.seq !== b.minted.seq) return b.minted.seq - a.minted.seq;
   return a.minted.photoId < b.minted.photoId ? 1 : a.minted.photoId > b.minted.photoId ? -1 : 0;
 };
 
 /**
- * The tray's photos at the top of the sheet, in the order the roll will list
+ * The queue's photos at the top of the sheet, in the order the roll will list
  * them once they land, until the roll's own photos include them. Rejected
  * files never reach the sheet.
  */
-export const developingFrames = (
-  items: TrayItem[],
+export const uploadingPhotos = (
+  items: UploadItem[],
   photos: Pick<PhotoResponseDto, "id">[],
   frameCount: number,
-): DevelopingFrame[] => {
+): UploadingPhoto[] => {
   const onRoll = new Set(photos.map((photo) => photo.id));
   const pending = items
-    .filter(({ status }) => status.kind !== "rejected" && !(status.kind === "developed" && onRoll.has(status.photoId)))
+    .filter(({ status }) => status.kind !== "rejected" && !(status.kind === "uploaded" && onRoll.has(status.photoId)))
     .sort(sheetOrder);
   return pending.map((item, index) => ({
     item,
     number: frameCount + pending.length - index,
-    develop: developedAmount(item),
+    develop: uploadedAmount(item),
     crossed: item.status.kind === "failed",
   }));
 };

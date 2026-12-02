@@ -35,7 +35,7 @@ export type EventPhotoFile = {
  * - refused: storage or the API turned the file down; retrying can work
  * - noRoom: the roll ran out of room (EVENT_STORAGE_LIMIT_REACHED)
  * - closed: the gallery closed while it was sending (EVENT_GALLERY_CLOSED)
- * - interrupted: the app stopped mid-upload; set when the tray is restored, and
+ * - interrupted: the app stopped mid-upload; set when the queue is restored, and
  *   Retry reconciles its reservation before minting again
  * - missing: the local file can no longer be read; it can only be removed
  * - cantAdd: the API refused these bytes for good (PHOTO_REJECTED_MATCHES_REMOVED_IMAGE);
@@ -55,7 +55,7 @@ export type EventPhotoFailure =
 /** What happened to one file, by its index in the list passed in. */
 export type EventPhotoUpdate =
   | { kind: "sending"; bytesSent: number }
-  | { kind: "developed"; photoId: string }
+  | { kind: "uploaded"; photoId: string }
   | { kind: "failed"; reason: EventPhotoFailure };
 
 type EventPhotoUploadResult = {
@@ -258,7 +258,7 @@ const runPooled = async (tasks: (() => Promise<void>)[], concurrency: number) =>
 /**
  * Uploads event photos in batches of PHOTO_UPLOAD_BATCH_SIZE, one batch after
  * another (`docs/uploads.md`): mint the batch, PUT each file, confirm the ones
- * that landed. Every file ends with one `developed` or `failed` update. A file
+ * that landed. Every file ends with one `uploaded` or `failed` update. A file
  * that fails its PUT or confirm is reported and the rest go on; a mint that
  * fails after its retries stops the upload, since every later batch would be
  * refused the same way (a full or closed gallery).
@@ -323,7 +323,7 @@ const uploadFreshEventPhotos = async (
           onFile?.(
             index,
             ready.has(photoId)
-              ? { kind: "developed", photoId }
+              ? { kind: "uploaded", photoId }
               : { kind: "failed", reason: cantAdd.has(photoId) ? "cantAdd" : "refused" },
           );
         }
@@ -361,7 +361,7 @@ export const uploadEventPhotos = async (
         const verdict = verdicts.get(photoId);
         if (verdict === "READY") {
           uploaded += 1;
-          options.onFile?.(index, { kind: "developed", photoId });
+          options.onFile?.(index, { kind: "uploaded", photoId });
         } else if (cantAdd.has(photoId)) options.onFile?.(index, { kind: "failed", reason: "cantAdd" });
         else if (verdict) pending.push(index);
         else options.onFile?.(index, { kind: "failed", reason: "connection" });
