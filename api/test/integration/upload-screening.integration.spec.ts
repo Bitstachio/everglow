@@ -152,7 +152,7 @@ describe("Upload screening (integration)", () => {
     expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
   });
 
-  it("lists a member's roll without held photos, except their own, and without automatically flagged ones", async () => {
+  it("lists a member's event without held photos, except their own, and without automatically flagged ones", async () => {
     prisma.photo.findMany.mockResolvedValue([]);
 
     await request(httpServer).get(photosListPath()).set(authHeader()).expect(200);
