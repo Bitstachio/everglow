@@ -119,6 +119,7 @@ describeDb("upload screening against Postgres", () => {
         galleryOpensAt: new Date(Date.now() - 60_000),
         invitationUrl: `dbtest-${eventId}`,
         planId: plan.id,
+        timezone: "UTC",
         eventAccesses: {
           create: [
             { userId: organizerId, accessLevel: AccessLevel.ORGANIZER },
