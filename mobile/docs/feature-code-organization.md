@@ -271,9 +271,9 @@ from the roll's settings.
 
 Chapter 08 uses a per-roll upload tray independently of its screens. The
 screen hook handles picking and quota prompts, `api/upload-event-photos.ts`
-owns mint/PUT/confirm, and `lib/upload-tray.ts` owns job state, retries and
-cancellation. `lib/upload-tray-storage.ts` retains files and account-scoped
-snapshots. `UploadTrayProvider` restores them after authentication.
+owns mint/PUT/confirm, and `lib/upload-queue.ts` owns job state, retries and
+cancellation. `lib/upload-queue-storage.ts` retains files and account-scoped
+snapshots. `UploadQueueProvider` restores them after authentication.
 
 The shared protocol is in `docs/uploads.md`; device lifecycle, retry,
 reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).

@@ -12,14 +12,14 @@ bytes, format and aspect ratio. The server protocol is
   smallest-files-that-fit prompt.
 - `features/events/api/upload-event-photos.ts`: batches of 20, four concurrent
   file PUTs, mint conflicts/rate limits, confirmation and reconciliation.
-- `features/events/lib/upload-tray.ts`: one queue per event, subscriptions,
+- `features/events/lib/upload-queue.ts`: one queue per event, subscriptions,
   bounded connection retries, cancellation and account ownership.
-- `features/events/lib/upload-tray-view.ts`: pure progress, numbering and
+- `features/events/lib/upload-queue-view.ts`: pure progress, numbering and
   presentation selectors, independent of network and persistence.
-- `features/events/lib/upload-tray-storage.ts`: private retained files and
+- `features/events/lib/upload-queue-storage.ts`: private retained files and
   validated versioned snapshots; keep the preceding snapshot if a write is
   interrupted. Byte progress does not rewrite snapshots.
-- `features/events/providers/upload-tray-provider.tsx`: authenticated-account
+- `features/events/providers/upload-queue-provider.tsx`: authenticated-account
   restoration independent of any event screen. Auth clears the queue through
   the shared account-cleared registry, without importing feature code, and
   says why: a sign-out or an expired session.
@@ -27,7 +27,7 @@ bytes, format and aspect ratio. The server protocol is
 ## App lifecycle
 
 A picked file is copied from the picker cache into
-`Paths.document/upload-trays/<account>/` before sending. The queue records
+`Paths.document/upload-queue/<account>/` before sending. The queue records
 reservation IDs before starting PUTs; it never persists signed URLs or
 credentials. Disk-copy failure prevents enqueueing and shows an error.
 

@@ -6,7 +6,7 @@ import { colorTokens } from "@/theme/tokens";
 import { ImageSquare, type Icon } from "phosphor-react-native";
 import { Pressable, View } from "react-native";
 
-type TrayRowProps = {
+type UploadRowProps = {
   uri: string;
   /** Stable identity of a server thumbnail, independent of its signed URL. */
   cacheKey?: string;
@@ -23,7 +23,7 @@ type TrayRowProps = {
 };
 
 /** A small square film print beside its upload status and recovery actions. */
-export const TrayRow = ({
+export const UploadRow = ({
   uri,
   cacheKey,
   fallback,
@@ -33,7 +33,7 @@ export const TrayRow = ({
   done = false,
   progress,
   actions,
-}: TrayRowProps) => (
+}: UploadRowProps) => (
   <View className="flex-row items-center gap-4 border-b border-line py-3">
     <View
       accessibilityElementsHidden

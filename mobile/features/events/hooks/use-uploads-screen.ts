@@ -1,19 +1,19 @@
 import { photoPreview } from "../lib/photo-preview";
-import { summarizeTray } from "../lib/upload-tray-view";
+import { summarizeQueue } from "../lib/upload-queue-view";
 import { useCallback, useEffect } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEventPhotosQuery, useEventQuery } from "../api/queries";
 import {
-  cancelTray,
-  openTraySession,
-  reconcileTrayPhotos,
-  removeFromTray,
-  retryTray,
-  useUploadTraySession,
-} from "../lib/upload-tray";
+  cancelQueue,
+  openQueueSession,
+  reconcileQueuePhotos,
+  removeFromQueue,
+  retryQueue,
+  useUploadQueueSession,
+} from "../lib/upload-queue";
 
-/** 08.3 / 08.5: every file in the tray and how it's doing. Leaving doesn't stop it. */
-export const useUploadTrayScreen = () => {
+/** 08.3 / 08.5: every file in the queue and how it's doing. Leaving doesn't stop it. */
+export const useUploadsScreen = () => {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -24,17 +24,17 @@ export const useUploadTrayScreen = () => {
   const photosQuery = useEventPhotosQuery(eventId, visible);
   const photos = visible ? (photosQuery.data ?? []) : [];
   const uploaded = new Map(photos.map((photo) => [photo.id, photo]));
-  useFocusEffect(useCallback(() => (eventId ? openTraySession(eventId) : undefined), [eventId]));
-  const tray = useUploadTraySession(eventId);
+  useFocusEffect(useCallback(() => (eventId ? openQueueSession(eventId) : undefined), [eventId]));
+  const queue = useUploadQueueSession(eventId);
   useEffect(() => {
-    if (eventId && visible && photosQuery.data) reconcileTrayPhotos(eventId, photosQuery.data);
+    if (eventId && visible && photosQuery.data) reconcileQueuePhotos(eventId, photosQuery.data);
   }, [eventId, visible, photosQuery.data]);
 
   return {
     title: event?.title ?? "",
-    entries: tray.items.map((item) => {
+    entries: queue.items.map((item) => {
       const status = item.status;
-      const photo = status.kind === "developed" ? uploaded.get(status.photoId) : undefined;
+      const photo = status.kind === "uploaded" ? uploaded.get(status.photoId) : undefined;
       // The roll can release a completed local file once its thumbnail loads.
       const previewable = visible && !(status.kind === "rejected" && status.reason === "video");
       const progress =
@@ -53,19 +53,19 @@ export const useUploadTrayScreen = () => {
         progress,
       };
     }),
-    summary: summarizeTray(tray),
+    summary: summarizeQueue(queue),
     onBack: () => (router.canGoBack() ? router.back() : eventId && router.replace(`/events/${eventId}`)),
     onCancelRest: () => {
-      if (eventId) cancelTray(eventId);
+      if (eventId) cancelQueue(eventId);
     },
     onRetry: () => {
-      if (eventId) retryTray(eventId);
+      if (eventId) retryQueue(eventId);
     },
     onRetryOne: (key: string) => {
-      if (eventId) retryTray(eventId, undefined, false, key);
+      if (eventId) retryQueue(eventId, undefined, false, key);
     },
     onRemove: (key: string) => {
-      if (eventId) removeFromTray(eventId, key);
+      if (eventId) removeFromQueue(eventId, key);
     },
   };
 };

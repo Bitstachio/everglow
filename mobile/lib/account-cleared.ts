@@ -1,5 +1,5 @@
 /**
- * State that lives outside React Query, such as a roll's upload tray, registers
+ * State that lives outside React Query, such as a roll's upload queue, registers
  * here to be dropped when the account on this phone is cleared. The auth
  * context runs them.
  *

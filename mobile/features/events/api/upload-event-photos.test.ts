@@ -89,7 +89,7 @@ test("uploads a large selection in batches of 20, one after another, and develop
   expect(mockConfirmUploads).toHaveBeenCalledTimes(3);
   expect(mockConfirmUploads.mock.calls[2][0].body.photoIds).toHaveLength(5);
   expect(lastUpdates(onFile)).toEqual(
-    Array.from({ length: 45 }, (_, index) => ({ kind: "developed", photoId: `photo-${index}` })),
+    Array.from({ length: 45 }, (_, index) => ({ kind: "uploaded", photoId: `photo-${index}` })),
   );
   expect(onFile).toHaveBeenCalledWith(0, { kind: "sending", bytesSent: 3 });
 });
@@ -118,7 +118,7 @@ test.each([
 
   expect(result).toEqual({ total: 45, uploaded: 20, error: refusal });
   const updates = lastUpdates(onFile);
-  expect(updates.slice(0, 20).every((update) => update.kind === "developed")).toBe(true);
+  expect(updates.slice(0, 20).every((update) => update.kind === "uploaded")).toBe(true);
   expect(updates.slice(20)).toEqual(Array.from({ length: 25 }, () => ({ kind: "failed", reason })));
   expect(mockCreateUploadUrls).toHaveBeenCalledTimes(2);
   expect(mockConfirmUploads).toHaveBeenCalledTimes(1);
@@ -186,10 +186,10 @@ test("fails a file refused at its PUT or confirm and carries on with the rest", 
 
   expect(result).toEqual({ total: 4, uploaded: 2, error: null });
   expect(lastUpdates(onFile)).toEqual([
-    { kind: "developed", photoId: "photo-0" },
+    { kind: "uploaded", photoId: "photo-0" },
     { kind: "failed", reason: "refused" },
     { kind: "failed", reason: "refused" },
-    { kind: "developed", photoId: "photo-3" },
+    { kind: "uploaded", photoId: "photo-3" },
   ]);
   expect(mockConfirmUploads).toHaveBeenCalledWith({
     path: { eventId: "event-1" },
@@ -221,7 +221,7 @@ test("cancels the files not yet sent when the signal aborts", async () => {
   const result = await uploadEventPhotos("event-1", photoFiles(25), { onFile, put, signal: controller.signal });
 
   const updates = lastUpdates(onFile);
-  expect(updates[0]).toEqual({ kind: "developed", photoId: "photo-0" });
+  expect(updates[0]).toEqual({ kind: "uploaded", photoId: "photo-0" });
   expect(updates.slice(4)).toEqual(Array.from({ length: 21 }, () => ({ kind: "failed", reason: "cancelled" })));
   expect(result.uploaded).toBe(1);
   expect(mockCreateUploadUrls).toHaveBeenCalledTimes(1);
@@ -347,7 +347,7 @@ test("reconciles an interrupted upload without creating a duplicate reservation"
   await expect(uploadEventPhotos("event-1", files, { onFile, put })).resolves.toMatchObject({ uploaded: 1 });
   expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   expect(put).not.toHaveBeenCalled();
-  expect(onFile).toHaveBeenCalledWith(0, { kind: "developed", photoId: "already-ready" });
+  expect(onFile).toHaveBeenCalledWith(0, { kind: "uploaded", photoId: "already-ready" });
 });
 
 test("keeps an uncertain confirmation recoverable without minting duplicates", async () => {
@@ -401,9 +401,9 @@ describe("a photo the API refuses for good (PHOTO_REJECTED_MATCHES_REMOVED_IMAGE
     // The refusal left the rest pending; confirming again gave their verdicts.
     expect(mockConfirmUploads).toHaveBeenCalledTimes(2);
     expect(lastUpdates(onFile)).toEqual([
-      { kind: "developed", photoId: "photo-0" },
+      { kind: "uploaded", photoId: "photo-0" },
       { kind: "failed", reason: "cantAdd" },
-      { kind: "developed", photoId: "photo-2" },
+      { kind: "uploaded", photoId: "photo-2" },
     ]);
   });
 

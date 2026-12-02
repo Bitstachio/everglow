@@ -6,61 +6,61 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { ArrowClockwise, Trash } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { FlatList, View } from "react-native";
-import { TrayRow } from "../components/tray-row";
-import { useUploadTrayScreen } from "../hooks/use-upload-tray-screen";
-import type { TrayItem } from "../lib/upload-tray";
+import { UploadRow } from "../components/upload-row";
+import { useUploadsScreen } from "../hooks/use-uploads-screen";
+import type { UploadItem } from "../lib/upload-queue";
 
-/** 08.3 In the tray, and 08.5 Can't be added. */
-const UploadTrayScreen = () => {
+/** 08.3 In the queue, and 08.5 Can't be added. */
+const UploadsScreen = () => {
   const { t } = useTranslation(["event", "common"]);
-  const screen = useUploadTrayScreen();
+  const screen = useUploadsScreen();
   const { summary, entries } = screen;
 
   const [title, dim] =
     summary.rejected > 0 && summary.inFlight > 0
-      ? [t("tray.developingRejected", { count: summary.inFlight }), t("tray.rejected", { count: summary.rejected })]
-      : summary.inFlight > 0 || summary.developed > 0
+      ? [t("queue.uploadingRejected", { count: summary.inFlight }), t("queue.rejected", { count: summary.rejected })]
+      : summary.inFlight > 0 || summary.uploaded > 0
         ? [
-            t("tray.title"),
-            t("tray.progress", { developed: summary.developed, total: summary.developed + summary.inFlight }),
+            t("queue.title"),
+            t("queue.progress", { uploaded: summary.uploaded, total: summary.uploaded + summary.inFlight }),
           ]
         : summary.retryable > 0
-          ? [t("tray.didntTake", { count: summary.retryable }), t("tray.didntTakeDim")]
+          ? [t("queue.didntTake", { count: summary.retryable }), t("queue.didntTakeDim")]
           : summary.rejected > 0
-            ? [t("tray.rejected", { count: summary.rejected }), undefined]
+            ? [t("queue.rejected", { count: summary.rejected }), undefined]
             : summary.noRoom > 0
               ? [t("room.noneTitle"), undefined]
               : summary.closed > 0
                 ? [t("closedSending.title", { count: summary.closed }), t("closedSending.bodyNone")]
-                : [t("tray.emptyTitle"), t("tray.emptyDim")];
+                : [t("queue.emptyTitle"), t("queue.emptyDim")];
 
-  const status = (item: TrayItem): string => {
+  const status = (item: UploadItem): string => {
     const { status: s } = item;
     switch (s.kind) {
-      case "developed":
-        return t("tray.row.developed");
+      case "uploaded":
+        return t("queue.row.uploaded");
       case "sending":
-        return t(item.sizeBytes > 0 && s.bytesSent >= item.sizeBytes ? "tray.row.finishing" : "tray.row.developing");
+        return t(item.sizeBytes > 0 && s.bytesSent >= item.sizeBytes ? "queue.row.finishing" : "queue.row.uploading");
       case "waiting":
-        return t("tray.row.waiting");
+        return t("queue.row.waiting");
       case "failed":
         return t(
           s.reason === "connection"
-            ? "tray.row.offline"
+            ? "queue.row.offline"
             : s.reason === "missing"
-              ? "tray.row.missing"
+              ? "queue.row.missing"
               : s.reason === "cantAdd"
-                ? "tray.row.cantAdd"
+                ? "queue.row.cantAdd"
                 : s.reason === "interrupted"
-                  ? "tray.row.interrupted"
+                  ? "queue.row.interrupted"
                   : s.reason === "noRoom"
-                    ? "tray.row.noRoom"
+                    ? "queue.row.noRoom"
                     : s.reason === "closed"
-                      ? "tray.row.closed"
-                      : "tray.row.refused",
+                      ? "queue.row.closed"
+                      : "queue.row.refused",
         );
       case "rejected":
-        return t(s.reason === "video" ? "tray.row.video" : "tray.row.tooLarge");
+        return t(s.reason === "video" ? "queue.row.video" : "queue.row.tooLarge");
     }
   };
 
@@ -70,11 +70,11 @@ const UploadTrayScreen = () => {
         title={screen.title}
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
       />
-      {/* A tray can hold hundreds of picks: only the rows on screen mount and decode. */}
+      {/* A queue can hold hundreds of picks: only the rows on screen mount and decode. */}
       <FlatList
         data={entries}
         keyExtractor={(item) => item.key}
-        accessibilityLabel={t("tray.rows")}
+        accessibilityLabel={t("queue.rows")}
         className="flex-1"
         contentContainerClassName="px-5 pb-8 pt-4"
         ListHeaderComponent={
@@ -89,14 +89,14 @@ const UploadTrayScreen = () => {
           const failed = rowStatus.kind === "failed";
           const retryable = failed && ["connection", "refused", "interrupted"].includes(rowStatus.reason);
           return (
-            <TrayRow
+            <UploadRow
               uri={item.uri}
               cacheKey={item.cacheKey}
               fallback={item.fallback}
               mayBeLate={item.mayBeLate}
               status={text}
               accessibilityLabel={`${item.name}, ${text}`}
-              done={rowStatus.kind === "developed"}
+              done={rowStatus.kind === "uploaded"}
               progress={item.progress}
               actions={
                 failed || rejected
@@ -105,14 +105,14 @@ const UploadTrayScreen = () => {
                         ? [
                             {
                               icon: ArrowClockwise,
-                              accessibilityLabel: t("tray.row.retryLabel", { name: item.name }),
+                              accessibilityLabel: t("queue.row.retryLabel", { name: item.name }),
                               onPress: () => screen.onRetryOne(item.key),
                             },
                           ]
                         : []),
                       {
                         icon: Trash,
-                        accessibilityLabel: t("tray.row.removeLabel", { name: item.name }),
+                        accessibilityLabel: t("queue.row.removeLabel", { name: item.name }),
                         onPress: () => screen.onRemove(item.key),
                       },
                     ]
@@ -129,12 +129,12 @@ const UploadTrayScreen = () => {
             <Button
               variant="ghost"
               fullWidth={false}
-              title={t("tray.cancelRest")}
+              title={t("queue.cancelRest")}
               className="opacity-70"
               onPress={screen.onCancelRest}
             />
           ) : (
-            <Button variant="ghost" fullWidth={false} title={t("tray.retry")} onPress={screen.onRetry} />
+            <Button variant="ghost" fullWidth={false} title={t("queue.retry")} onPress={screen.onRetry} />
           )}
         </View>
       ) : null}
@@ -143,4 +143,4 @@ const UploadTrayScreen = () => {
   );
 };
 
-export default UploadTrayScreen;
+export default UploadsScreen;

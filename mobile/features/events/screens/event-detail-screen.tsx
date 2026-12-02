@@ -37,7 +37,7 @@ import { ROLE_KEY, RollPeopleList } from "../components/roll-people-list";
 import { PersonMenu } from "../components/person-menu";
 import { RemovePersonSlip } from "../components/remove-person-slip";
 import { BlockSlip } from "@/features/moderation/components/block-slip";
-import { RollTrayLine } from "../components/roll-tray-line";
+import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { closedOn } from "../lib/envelope";
@@ -52,14 +52,14 @@ import {
 } from "../lib/event-page";
 import { photoPreview } from "../lib/photo-preview";
 import { rollFrameCount } from "../lib/rolls";
-import type { DevelopingFrame } from "../lib/upload-tray-view";
+import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
 
-/** A frame on the sheet: one on the roll, or one still developing from the tray. */
-type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "developing"; frame: DevelopingFrame };
+/** A frame on the sheet: one on the roll, or one still uploading from the queue. */
+type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "uploading"; frame: UploadingPhoto };
 
 const value = <EdgeValue>{null}</EdgeValue>;
 
@@ -411,10 +411,10 @@ const EventDetailScreen = () => {
           crossed={item.frame.crossed}
           accessibilityLabel={
             item.frame.crossed
-              ? t("tray.photoFailed", { number: item.frame.number })
-              : t("tray.photoDeveloping", { number: item.frame.number })
+              ? t("queue.photoFailed", { number: item.frame.number })
+              : t("queue.photoUploading", { number: item.frame.number })
           }
-          onPress={screen.onOpenTray}
+          onPress={screen.onOpenUploads}
         />
       )}
     </View>
@@ -422,40 +422,41 @@ const EventDetailScreen = () => {
 
   const sheetItems: SheetItem[] = showsSheet
     ? [
-        ...screen.developing.map((frame) => ({ kind: "developing" as const, frame })),
+        ...screen.uploading.map((frame) => ({ kind: "uploading" as const, frame })),
         ...frames.map((frame) => ({ kind: "photo" as const, frame })),
       ]
     : [];
 
-  // 08.2 / 08.4: one line over the shutter while the tray has something to say.
-  const trayNeedsAttention = screen.tray.retryable + screen.tray.noRoom + screen.tray.closed + screen.tray.rejected > 0;
-  const trayLine = (() => {
-    const tray = screen.tray;
+  // 08.2 / 08.4: one line over the shutter while the queue has something to say.
+  const uploadsNeedAttention =
+    screen.queue.retryable + screen.queue.noRoom + screen.queue.closed + screen.queue.rejected > 0;
+  const uploadStatusLine = (() => {
+    const queue = screen.queue;
     const open: FooterAction = {
-      title: t("tray.line.open"),
-      accessibilityLabel: t(trayNeedsAttention ? "tray.line.openFailedLabel" : "tray.line.openLabel"),
-      onPress: screen.onOpenTray,
+      title: t("queue.line.open"),
+      accessibilityLabel: t(uploadsNeedAttention ? "queue.line.openFailedLabel" : "queue.line.openLabel"),
+      onPress: screen.onOpenUploads,
     };
-    if (tray.inFlight > 0) {
-      // Files that didn't take aren't developing: they count in their own line once these finish.
-      const total = tray.inFlight + tray.developed;
+    if (queue.inFlight > 0) {
+      // Files that didn't take aren't uploading: they count in their own line once these finish.
+      const total = queue.inFlight + queue.uploaded;
       return {
-        text: t("tray.line.developing", { current: Math.min(tray.developed + 1, total), total }),
+        text: t("queue.line.uploading", { current: Math.min(queue.uploaded + 1, total), total }),
         action: open,
       };
     }
-    if (tray.retryable > 0) {
+    if (queue.retryable > 0) {
       return {
         text:
-          tray.offline === tray.retryable
-            ? t("tray.line.offline", { count: tray.retryable })
-            : t("tray.line.didntTake", { count: tray.retryable }),
+          queue.offline === queue.retryable
+            ? t("queue.line.offline", { count: queue.retryable })
+            : t("queue.line.didntTake", { count: queue.retryable }),
         action: open,
       };
     }
-    if (tray.noRoom > 0) return { text: t("tray.line.noRoom", { count: tray.noRoom }), action: open };
-    if (tray.closed > 0) return { text: t("tray.line.closed", { count: tray.closed }), action: open };
-    if (tray.rejected > 0) return { text: t("tray.line.cantAdd", { count: tray.rejected }), action: open };
+    if (queue.noRoom > 0) return { text: t("queue.line.noRoom", { count: queue.noRoom }), action: open };
+    if (queue.closed > 0) return { text: t("queue.line.closed", { count: queue.closed }), action: open };
+    if (queue.rejected > 0) return { text: t("queue.line.cantAdd", { count: queue.rejected }), action: open };
     return null;
   })();
 
@@ -572,16 +573,20 @@ const EventDetailScreen = () => {
         <RollFooter {...footer} bottomInset={insets.bottom} status={galleryStatus} />
       )}
 
-      {!screen.selecting && trayLine && (!screen.notice || trayNeedsAttention) ? (
+      {!screen.selecting && uploadStatusLine && (!screen.notice || uploadsNeedAttention) ? (
         <View className="absolute left-0 right-0" style={{ bottom: insets.bottom + FOOT_SPACE - 52 }}>
-          <RollTrayLine text={trayLine.text} action={trayLine.action} needsAttention={trayNeedsAttention} />
+          <UploadStatusLine
+            text={uploadStatusLine.text}
+            action={uploadStatusLine.action}
+            needsAttention={uploadsNeedAttention}
+          />
         </View>
       ) : null}
 
       {screen.notice && !screen.openFrame ? (
         <Notice
           message={screen.notice}
-          style={{ bottom: insets.bottom + FOOT_SPACE + (trayLine && trayNeedsAttention ? 4 : -40) }}
+          style={{ bottom: insets.bottom + FOOT_SPACE + (uploadStatusLine && uploadsNeedAttention ? 4 : -40) }}
         />
       ) : null}
 
@@ -627,7 +632,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             edge={t("closedSending.edge", {
               when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
             })}
-            title={t("closedSending.title", { count: screen.tray.closed })}
+            title={t("closedSending.title", { count: screen.queue.closed })}
             body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
           >
             <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />

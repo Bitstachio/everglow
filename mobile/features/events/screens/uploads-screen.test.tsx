@@ -2,25 +2,25 @@ import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type { TrayItem } from "../lib/upload-tray";
-import UploadTrayScreen from "./upload-tray-screen";
+import type { UploadItem } from "../lib/upload-queue";
+import UploadsScreen from "./uploads-screen";
 
 const mockBack = jest.fn();
 const mockCancelRest = jest.fn();
 const mockRetry = jest.fn();
 const mockRetryOne = jest.fn();
 const mockRemove = jest.fn();
-let mockEntries: (TrayItem & { progress?: number })[] = [];
+let mockEntries: (UploadItem & { progress?: number })[] = [];
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@react-native-community/netinfo", () => ({ addEventListener: () => () => undefined }));
-jest.mock("../hooks/use-upload-tray-screen", () => ({
-  useUploadTrayScreen: () => ({
+jest.mock("../hooks/use-uploads-screen", () => ({
+  useUploadsScreen: () => ({
     title: "Sam & Jo’s wedding",
     entries: mockEntries,
     summary: jest
-      .requireActual<typeof import("../lib/upload-tray-view")>("../lib/upload-tray-view")
-      .summarizeTray({ items: mockEntries, running: false, closed: null }),
+      .requireActual<typeof import("../lib/upload-queue-view")>("../lib/upload-queue-view")
+      .summarizeQueue({ items: mockEntries, running: false, closed: null }),
     onBack: mockBack,
     onCancelRest: mockCancelRest,
     onRetry: mockRetry,
@@ -31,7 +31,7 @@ jest.mock("../hooks/use-upload-tray-screen", () => ({
 
 const MB = 1024 * 1024;
 
-const entry = (name: string, status: TrayItem["status"], progress?: number): TrayItem & { progress?: number } => ({
+const entry = (name: string, status: UploadItem["status"], progress?: number): UploadItem & { progress?: number } => ({
   key: name,
   name,
   uri: `file://${name}.jpg`,
@@ -42,7 +42,7 @@ const entry = (name: string, status: TrayItem["status"], progress?: number): Tra
 });
 
 const renderScreen = () =>
-  renderWithI18n(<UploadTrayScreen />, {
+  renderWithI18n(<UploadsScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider
         initialMetrics={{
@@ -64,7 +64,7 @@ beforeEach(() => {
 
 test("08.3: shows each file's progress, and can cancel the rest or go back", async () => {
   mockEntries = [
-    entry("IMG_2231", { kind: "developed", photoId: "p1" }),
+    entry("IMG_2231", { kind: "uploaded", photoId: "p1" }),
     entry("IMG_2234", { kind: "sending", bytesSent: 1.7 * MB }, 0.5),
     entry("IMG_2251", { kind: "waiting" }),
   ];
@@ -159,7 +159,7 @@ test("each recoverable failure can be retried or removed independently", async (
 });
 
 test("completed rows use a film thumbnail and Developed without a filename or frame number", async () => {
-  mockEntries = [entry("IMG_2231", { kind: "developed", photoId: "p1" })];
+  mockEntries = [entry("IMG_2231", { kind: "uploaded", photoId: "p1" })];
   await renderScreen();
   expect(title()).toHaveTextContent("In the tray\n1 of 1 developed");
   expect(screen.getByLabelText("IMG_2231, Developed")).toBeOnTheScreen();

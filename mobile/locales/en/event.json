@@ -326,9 +326,9 @@
     "removed": "{{name}} is off the event."
   },
   "loadFailed": "Couldn’t load this event",
-  "tray": {
+  "queue": {
     "line": {
-      "developing": "Developing {{current}} of {{total}}",
+      "uploading": "Developing {{current}} of {{total}}",
       "open": "Tray ›",
       "openLabel": "Open the tray",
       "openFailedLabel": "Open the tray, some photos need attention",
@@ -339,8 +339,8 @@
       "cantAdd": "{{count}} can’t be added"
     },
     "title": "In the tray",
-    "progress": "{{developed}} of {{total}} developed",
-    "developingRejected": "{{count}} developing,",
+    "progress": "{{uploaded}} of {{total}} developed",
+    "uploadingRejected": "{{count}} developing,",
     "rejected": "{{count}} can’t be added.",
     "didntTake": "{{count}} didn’t take.",
     "didntTakeDim": "Retry sends them again.",
@@ -348,7 +348,7 @@
     "emptyDim": "Nothing waiting here.",
     "rows": "Files in the tray",
     "row": {
-      "developed": "Developed",
+      "uploaded": "Developed",
       "waiting": "Waiting",
       "offline": "Didn’t take · offline",
       "interrupted": "Didn’t take · interrupted",
@@ -361,12 +361,12 @@
       "video": "Video · can’t be added",
       "removeLabel": "Remove {{name}} from the tray",
       "retryLabel": "Retry {{name}}",
-      "developing": "Developing",
+      "uploading": "Developing",
       "finishing": "Finishing"
     },
     "cancelRest": "Cancel the rest",
     "retry": "Retry ↻",
-    "photoDeveloping": "Photo {{number}}, developing",
+    "photoUploading": "Photo {{number}}, developing",
     "photoFailed": "Photo {{number}}, didn’t take",
     "fallbackName": "Photo {{number}}"
   },

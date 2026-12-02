@@ -15,8 +15,8 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 import { eventsKeys } from "../api/keys";
 import { takeLeftRoll } from "../lib/left-roll";
 import { createApiError } from "@/lib/api/errors";
-import UploadTrayScreen from "./upload-tray-screen";
-import { addToTray, activateUploadTrays, getTray } from "../lib/upload-tray";
+import UploadsScreen from "./uploads-screen";
+import { addToQueue, activateUploadQueues, getQueue } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
 
 const mockFindOne = jest.fn();
@@ -47,7 +47,7 @@ const mockVisits = new Map<string, string>();
 
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
-let mockTrayFocused = true;
+let mockUploadsFocused = true;
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 const mockBlock = jest.fn().mockResolvedValue({});
@@ -82,7 +82,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
-    const focused = mockTrayFocused;
+    const focused = mockUploadsFocused;
     useEffect(() => {
       if (focused) return callback();
     }, [callback, focused]);
@@ -104,10 +104,10 @@ jest.mock("expo-media-library", () => ({
     throw new Error("Use Asset.create instead");
   },
 }));
-jest.mock("../lib/upload-tray-storage", () => ({
+jest.mock("../lib/upload-queue-storage", () => ({
   retainUploadFiles: async (_userId: string, items: unknown[]) => items,
-  persistUploadTrays: jest.fn(),
-  restoreUploadTrays: () => new Map(),
+  persistUploadQueues: jest.fn(),
+  restoreUploadQueues: () => new Map(),
   releaseUploadFile: jest.fn(),
   removeUploadStorage: jest.fn(),
 }));
@@ -233,7 +233,7 @@ beforeEach(() => {
   mockUser = { id: "user-1" };
   mockParams = { id: "event-1" };
   mockReadPushPermission.mockReset().mockResolvedValue("granted");
-  mockTrayFocused = true;
+  mockUploadsFocused = true;
   mockVisits.clear();
   mockFindOne.mockReset();
   mockListPhotos.mockReset();
@@ -251,7 +251,7 @@ beforeEach(() => {
   mockUploadAsync.mockReset().mockResolvedValue({ status: 200, body: "", headers: {} });
   mockUploadProgress.clear();
   runAccountCleared("signedOut");
-  activateUploadTrays("user-1", async () => undefined);
+  activateUploadQueues("user-1", async () => undefined);
   mockFindPhoto.mockClear();
   mockSharePhotos.mockClear();
   mockRemovePhoto.mockReset().mockResolvedValue({});
@@ -935,7 +935,7 @@ describe("adding photos (08)", () => {
     expect(screen.getByText("Developing 1 of 2")).toBeOnTheScreen();
 
     await user.press(screen.getByText("Developing 1 of 2"));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/tray");
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await user.press(screen.getByText("Tray ›"));
     expect(mockPush).toHaveBeenCalledTimes(2);
     sent.resolve({ status: 200, body: "", headers: {} });
@@ -973,10 +973,10 @@ describe("adding photos (08)", () => {
     expect(screen.getByLabelText("Photo 2, didn’t take")).toBeOnTheScreen();
     expect(screen.getByTestId("tray-needs-attention", { includeHiddenElements: true })).toBeOnTheScreen();
     await user.press(screen.getByText("1 didn’t take · offline"));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/tray");
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await screen.rerender(
       <QueryClientProvider client={client}>
-        <UploadTrayScreen />
+        <UploadsScreen />
       </QueryClientProvider>,
     );
 
@@ -999,7 +999,7 @@ describe("adding photos (08)", () => {
     await user.press(await screen.findByText("Developing 1 of 1"));
     await screen.rerender(
       <QueryClientProvider client={client}>
-        <UploadTrayScreen />
+        <UploadsScreen />
       </QueryClientProvider>,
     );
     expect(await screen.findByRole("progressbar", { name: "Photo 1, Developing" })).toHaveAccessibilityValue({
@@ -1029,7 +1029,7 @@ describe("adding photos (08)", () => {
     await user.press(screen.getByRole("button", { name: "Open the tray, some photos need attention" }));
     await screen.rerender(
       <QueryClientProvider client={client}>
-        <UploadTrayScreen />
+        <UploadsScreen />
       </QueryClientProvider>,
     );
     mockUploadAsync.mockReset().mockResolvedValue({ status: 200, body: "", headers: {} });
@@ -1056,13 +1056,13 @@ describe("adding photos (08)", () => {
     mockFileSize.mockImplementation((uri: string) => (uri.includes("unavailable") ? 0 : IMAGE_BYTES.length));
     const client = await renderScreen();
     await userEvent.setup().press(await screen.findByRole("button", { name: "Add photos" }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/tray"));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads"));
     expect(mockCreateUploadUrls).toHaveBeenCalledWith(
       expect.objectContaining({ body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] } }),
     );
     await screen.rerender(
       <QueryClientProvider client={client}>
-        <UploadTrayScreen />
+        <UploadsScreen />
       </QueryClientProvider>,
     );
     expect(await screen.findByLabelText("Unavailable, Didn’t take · file unavailable")).toBeOnTheScreen();
@@ -1083,7 +1083,7 @@ describe("adding photos (08)", () => {
     expect(screen.getByText("Developing 1 of 1")).toBeOnTheScreen();
     expect(screen.getByTestId("tray-needs-attention", { includeHiddenElements: true })).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Open the tray, some photos need attention" }));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/tray");
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await act(async () => pending.resolve({ status: 200, body: "", headers: {} }));
     expect(await screen.findByText("1 didn’t take")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Open the tray, some photos need attention" })).toBeOnTheScreen();
@@ -1103,7 +1103,7 @@ describe("adding photos (08)", () => {
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/tray"));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads"));
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
@@ -1758,7 +1758,7 @@ describe("people and the menu", () => {
     mockUser = { id: "user-2" };
     await renderScreen({ participants: [organizer, { ...participant, photoCount: 1 }], photos: oneFrame });
     await act(async () => {
-      addToTray(
+      addToQueue(
         "event-1",
         [
           {
@@ -1786,10 +1786,10 @@ describe("people and the menu", () => {
 
     expect(screen.getByRole("header", { name: "What about your photo?" })).toBeOnTheScreen();
     expect(mockLeave).toHaveBeenCalledTimes(1);
-    expect(getTray("event-1").items).toHaveLength(1);
+    expect(getQueue("event-1").items).toHaveLength(1);
     await act(async () => leaving.resolve({}));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
-    expect(getTray("event-1").items).toEqual([]);
+    expect(getQueue("event-1").items).toEqual([]);
   });
 
   test("a failed Leave stays on the slip so the member can retry or stay", async () => {
@@ -2108,7 +2108,7 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   mockUploadAsync.mockReturnValueOnce(upload.promise);
   const content = () => (
     <QueryClientProvider client={client}>
-      <UploadTrayScreen />
+      <UploadsScreen />
     </QueryClientProvider>
   );
   const view = await render(content());
@@ -2126,7 +2126,7 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
     await client.invalidateQueries({ queryKey: eventsKeys.photos("event-1") });
   };
   await act(async () => {
-    addToTray("event-1", [picked("First")], refresh);
+    addToQueue("event-1", [picked("First")], refresh);
   });
   await waitFor(() => expect(mockUploadAsync).toHaveBeenCalledTimes(1));
   await act(async () => upload.resolve({ status: 200, body: "", headers: {} }));
@@ -2138,14 +2138,14 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   ]);
 
   // Focus cleanup also runs on a system back gesture, without requiring a button handler.
-  mockTrayFocused = false;
+  mockUploadsFocused = false;
   await view.rerender(content());
   const nextUpload = deferred<{ status: number; body: string; headers: object }>();
   mockUploadAsync.mockReturnValueOnce(nextUpload.promise);
   await act(async () => {
-    addToTray("event-1", [picked("Next")], refresh);
+    addToQueue("event-1", [picked("Next")], refresh);
   });
-  mockTrayFocused = true;
+  mockUploadsFocused = true;
   await view.rerender(content());
   expect(screen.queryByLabelText(/First,/)).not.toBeOnTheScreen();
   expect(screen.getByLabelText(/Next,/)).toBeOnTheScreen();
@@ -2164,7 +2164,7 @@ test.each([
   mockFindOne.mockResolvedValue({ data: { data: event } });
   client.setQueryData(eventsKeys.detail("event-1"), event);
   client.setQueryData(eventsKeys.photos("event-1"), oneFrame);
-  addToTray(
+  addToQueue(
     "event-1",
     [
       {
@@ -2180,7 +2180,7 @@ test.each([
   );
   await render(
     <QueryClientProvider client={client}>
-      <UploadTrayScreen />
+      <UploadsScreen />
     </QueryClientProvider>,
   );
   expect(await screen.findByLabelText("Local, Didn’t take · interrupted")).toBeOnTheScreen();

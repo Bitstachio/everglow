@@ -1,8 +1,13 @@
 import { onAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
 import NetInfo from "@react-native-community/netinfo";
 import { useSyncExternalStore } from "react";
-import { retainCompletedTrayRows } from "./upload-tray-session";
-import { persistUploadTrays, restoreUploadTrays, removeUploadStorage, releaseUploadFile } from "./upload-tray-storage";
+import { retainCompletedQueueRows } from "./upload-queue-session";
+import {
+  persistUploadQueues,
+  restoreUploadQueues,
+  removeUploadStorage,
+  releaseUploadFile,
+} from "./upload-queue-storage";
 import type { PhotoResponseDto } from "../types";
 import {
   uploadEventPhotos,
@@ -12,37 +17,37 @@ import {
 } from "../api/upload-event-photos";
 
 /**
- * The tray (08.2–08.8): the photos someone picked for a roll, from the moment
+ * The queue (08.2–08.8): the photos someone picked for a roll, from the moment
  * they're chosen until they're on the sheet. It lives outside any screen, so
- * leaving the roll doesn't stop an upload, and the tray screen and the sheet
+ * leaving the roll doesn't stop an upload, and the queue screen and the sheet
  * read the same state.
  */
 
 /**
  * - waiting: not sent yet
  * - sending: bytes on their way
- * - developed: confirmed and on the roll
+ * - uploaded: confirmed and on the roll
  * - failed: sent but didn't make it, and why
  * - rejected: never sent: a video, or over 25 MB (08.5)
  */
-export type TrayStatus =
+export type UploadStatus =
   | { kind: "waiting" }
   | { kind: "sending"; bytesSent: number }
-  | { kind: "developed"; photoId: string }
+  | { kind: "uploaded"; photoId: string }
   | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled"> }
   | { kind: "rejected"; reason: "video" | "tooLarge" };
 
-export type TrayItem = EventPhotoFile & {
+export type UploadItem = EventPhotoFile & {
   key: string;
   /** The file's name in the library, for example "IMG_2231". */
   name: string;
-  status: TrayStatus;
+  status: UploadStatus;
   /** Once its upload URL is minted: its photo id, and which mint it came from (later mints are newer). */
   minted?: { photoId: string; seq: number };
 };
 
-export type Tray = {
-  items: TrayItem[];
+export type UploadQueue = {
+  items: UploadItem[];
   running: boolean;
   /** Pause if durable state cannot be written; never send unrecorded jobs. */
   storageError?: boolean;
@@ -50,10 +55,10 @@ export type Tray = {
   closed: { at: string; landed: number } | null;
 };
 
-const EMPTY_TRAY: Tray = { items: [], running: false, closed: null };
+const EMPTY_TRAY: UploadQueue = { items: [], running: false, closed: null };
 
-const trays = new Map<string, Tray>();
-const sessions = new Map<string, { snapshot: Tray }>();
+const queues = new Map<string, UploadQueue>();
+const sessions = new Map<string, { snapshot: UploadQueue }>();
 let activeUserId: string | null = null;
 const controllers = new Map<string, AbortController>();
 // Separate from Cancel the rest: sign-out also aborts API requests and confirmation.
@@ -71,7 +76,7 @@ const listeners = new Set<() => void>();
 /** The local file of each photo this phone added, so its frame never blanks while the roll's copy loads. */
 const localFiles = new Map<string, string>();
 
-export const ownsUploadTrays = (userId: string) => activeUserId === userId;
+export const ownsUploadQueues = (userId: string) => activeUserId === userId;
 
 export const localFileFor = (photoId: string): string | undefined => localFiles.get(photoId);
 
@@ -80,7 +85,7 @@ let mintSeq = 0;
 
 const emit = () => {
   for (const [eventId, session] of sessions) {
-    session.snapshot = retainCompletedTrayRows(session.snapshot, getTray(eventId));
+    session.snapshot = retainCompletedQueueRows(session.snapshot, getQueue(eventId));
   }
   listeners.forEach((listener) => listener());
 };
@@ -92,13 +97,13 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export const getTray = (eventId: string): Tray => trays.get(eventId) ?? EMPTY_TRAY;
+export const getQueue = (eventId: string): UploadQueue => queues.get(eventId) ?? EMPTY_TRAY;
 
-export const getTraySession = (eventId: string): Tray => sessions.get(eventId)?.snapshot ?? getTray(eventId);
+export const getQueueSession = (eventId: string): UploadQueue => sessions.get(eventId)?.snapshot ?? getQueue(eventId);
 
 /** Focus owns this visit's completed rows; blur discards history without cancelling jobs. */
-export const openTraySession = (eventId: string) => {
-  const session = { snapshot: getTray(eventId) };
+export const openQueueSession = (eventId: string) => {
+  const session = { snapshot: getQueue(eventId) };
   sessions.set(eventId, session);
   emit();
   return () => {
@@ -108,14 +113,14 @@ export const openTraySession = (eventId: string) => {
   };
 };
 
-const setTray = (eventId: string, update: (tray: Tray) => Tray, durable = true) => {
-  let next = update(getTray(eventId));
+const setQueue = (eventId: string, update: (queue: UploadQueue) => UploadQueue, durable = true) => {
+  let next = update(getQueue(eventId));
   if (durable) delete next.storageError;
   try {
     if (durable && activeUserId) {
-      const snapshot = new Map(trays);
+      const snapshot = new Map(queues);
       snapshot.set(eventId, next);
-      persistUploadTrays(activeUserId, snapshot);
+      persistUploadQueues(activeUserId, snapshot);
     }
   } catch {
     controllers.get(eventId)?.abort();
@@ -130,17 +135,17 @@ const setTray = (eventId: string, update: (tray: Tray) => Tray, durable = true) 
       ),
     };
   }
-  if (next.items.length === 0 && !next.running && next.closed === null && !next.storageError) trays.delete(eventId);
-  else trays.set(eventId, next);
+  if (next.items.length === 0 && !next.running && next.closed === null && !next.storageError) queues.delete(eventId);
+  else queues.set(eventId, next);
   emit();
 };
 
-const mapItems = (eventId: string, map: (item: TrayItem) => TrayItem | null, durable = true) =>
-  setTray(
+const mapItems = (eventId: string, map: (item: UploadItem) => UploadItem | null, durable = true) =>
+  setQueue(
     eventId,
-    (tray) => ({
-      ...tray,
-      items: tray.items.map(map).filter((item): item is TrayItem => item !== null),
+    (queue) => ({
+      ...queue,
+      items: queue.items.map(map).filter((item): item is UploadItem => item !== null),
     }),
     durable,
   );
@@ -149,8 +154,8 @@ const wholePercent = (bytesSent: number, sizeBytes: number) =>
   sizeBytes > 0 ? Math.floor((Math.min(bytesSent, sizeBytes) / sizeBytes) * 100) : 0;
 
 const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => {
-  if (getTray(eventId).storageError) return;
-  const previous = getTray(eventId).items.find((item) => item.key === key);
+  if (getQueue(eventId).storageError) return;
+  const previous = getQueue(eventId).items.find((item) => item.key === key);
   // Native byte callbacks arrive many times a second. Only a new whole percent
   // reaches the screen, and none of them rewrites the durable queue.
   if (
@@ -161,11 +166,11 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
     return;
   const durable = update.kind !== "sending" || previous?.status.kind !== "sending";
   if (update.kind === "failed" && update.reason === "closed") {
-    setTray(eventId, (tray) => ({
-      ...tray,
-      closed: tray.closed ?? {
+    setQueue(eventId, (queue) => ({
+      ...queue,
+      closed: queue.closed ?? {
         at: new Date().toISOString(),
-        landed: tray.items.filter((item) => item.status.kind === "developed").length,
+        landed: queue.items.filter((item) => item.status.kind === "uploaded").length,
       },
     }));
   }
@@ -174,11 +179,11 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
     (item) => {
       if (item.key !== key) return item;
       if (update.kind === "sending") return { ...item, status: { kind: "sending", bytesSent: update.bytesSent } };
-      if (update.kind === "developed") {
+      if (update.kind === "uploaded") {
         localFiles.set(update.photoId, item.uri);
-        return { ...item, status: { kind: "developed", photoId: update.photoId } };
+        return { ...item, status: { kind: "uploaded", photoId: update.photoId } };
       }
-      // A cancelled file leaves the tray: it was never on the roll.
+      // A cancelled file leaves the queue: it was never on the roll.
       if (update.reason === "cancelled") {
         if (activeUserId) releaseUploadFile(activeUserId, item.uri);
         return null;
@@ -191,18 +196,18 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
 
 /** Sends whatever is waiting, until nothing is, then refreshes the roll. */
 const run = async (eventId: string) => {
-  if (getTray(eventId).running) return;
+  if (getQueue(eventId).running) return;
   const controller = new AbortController();
   controllers.set(eventId, controller);
   const requests = new AbortController();
   requestControllers.set(eventId, requests);
   const isCurrent = () => controllers.get(eventId) === controller;
-  setTray(eventId, (tray) => ({ ...tray, running: true }));
+  setQueue(eventId, (queue) => ({ ...queue, running: true }));
 
   try {
     for (;;) {
       if (!isCurrent() || controller.signal.aborted) break;
-      const waiting = getTray(eventId).items.filter((item) => item.status.kind === "waiting");
+      const waiting = getQueue(eventId).items.filter((item) => item.status.kind === "waiting");
       if (waiting.length === 0) break;
       await uploadEventPhotos(
         eventId,
@@ -251,17 +256,17 @@ const run = async (eventId: string) => {
     controllers.delete(eventId);
     requestControllers.delete(eventId);
     // Developed frames are on the sheet now; what's left is what needs a word.
-    if (trays.has(eventId)) {
-      setTray(eventId, (tray) => ({
-        ...tray,
+    if (queues.has(eventId)) {
+      setQueue(eventId, (queue) => ({
+        ...queue,
         running: false,
-        items: refreshed ? tray.items.filter((item) => item.status.kind !== "developed") : tray.items,
+        items: refreshed ? queue.items.filter((item) => item.status.kind !== "uploaded") : queue.items,
       }));
       // Photos picked while the roll was refreshing found it still running; they go now.
-      if (getTray(eventId).items.some((item) => item.status.kind === "waiting")) void run(eventId);
+      if (getQueue(eventId).items.some((item) => item.status.kind === "waiting")) void run(eventId);
       else if (
         connected &&
-        getTray(eventId).items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")
+        getQueue(eventId).items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")
       ) {
         const attempt = retryAttempts.get(eventId) ?? 0;
         const delay = [1000, 3000, 10000][attempt];
@@ -272,7 +277,7 @@ const run = async (eventId: string) => {
             eventId,
             setTimeout(() => {
               retryTimers.delete(eventId);
-              if (connected) retryTray(eventId, ["connection"], true);
+              if (connected) retryQueue(eventId, ["connection"], true);
             }, delay),
           );
         }
@@ -291,10 +296,10 @@ const watchConnection = () => {
   NetInfo.addEventListener((state) => {
     connected = state.isConnected !== false && state.isInternetReachable !== false;
     if (connected && !wasConnected) {
-      for (const [eventId, tray] of trays) {
-        if (tray.items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
+      for (const [eventId, queue] of queues) {
+        if (queue.items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
           retryAttempts.delete(eventId);
-          retryTray(eventId, ["connection"], true);
+          retryQueue(eventId, ["connection"], true);
         }
       }
     }
@@ -302,18 +307,18 @@ const watchConnection = () => {
   });
 };
 
-/** Puts picked photos in the tray and starts sending the ones that can go. */
-export const addToTray = (eventId: string, items: TrayItem[], settle: () => Promise<unknown>) => {
+/** Puts picked photos in the queue and starts sending the ones that can go. */
+export const addToQueue = (eventId: string, items: UploadItem[], settle: () => Promise<unknown>) => {
   watchConnection();
   settlers.set(eventId, settle);
-  setTray(eventId, (tray) => ({ ...tray, items: [...items, ...tray.items] }));
+  setQueue(eventId, (queue) => ({ ...queue, items: [...items, ...queue.items] }));
   void run(eventId);
 };
 
 /** Sends the files that didn't take again. Connection, refusal and interruption can work a second time. */
-export const retryTray = (
+export const retryQueue = (
   eventId: string,
-  reasons: TrayRetryReason[] = ["connection", "refused", "interrupted"],
+  reasons: UploadRetryReason[] = ["connection", "refused", "interrupted"],
   automatic = false,
   key?: string,
 ) => {
@@ -330,10 +335,10 @@ export const retryTray = (
   void run(eventId);
 };
 
-export type TrayRetryReason = "connection" | "refused" | "interrupted";
+export type UploadRetryReason = "connection" | "refused" | "interrupted";
 
 /** "Cancel the rest": stops what's sending and drops what hasn't gone. */
-export const cancelTray = (eventId: string) => {
+export const cancelQueue = (eventId: string) => {
   clearRetry(eventId);
   retryAttempts.delete(eventId);
   controllers.get(eventId)?.abort();
@@ -346,11 +351,11 @@ export const cancelTray = (eventId: string) => {
 };
 
 /**
- * After leaving a roll: nothing more can land on it, so its tray stops without
+ * After leaving a roll: nothing more can land on it, so its queue stops without
  * settling and is forgotten, on disk too. A slot already minted is released by
  * the API's sweeper.
  */
-export const forgetTray = (eventId: string) => {
+export const forgetQueue = (eventId: string) => {
   clearRetry(eventId);
   retryAttempts.delete(eventId);
   controllers.get(eventId)?.abort();
@@ -360,36 +365,36 @@ export const forgetTray = (eventId: string) => {
   settlers.delete(eventId);
   sessions.delete(eventId);
   const userId = activeUserId;
-  if (userId) getTray(eventId).items.forEach((item) => releaseUploadFile(userId, item.uri));
-  if (trays.delete(eventId) && userId) {
+  if (userId) getQueue(eventId).items.forEach((item) => releaseUploadFile(userId, item.uri));
+  if (queues.delete(eventId) && userId) {
     try {
-      persistUploadTrays(userId, trays);
+      persistUploadQueues(userId, queues);
     } catch {
-      // The next write of any tray leaves this one out.
+      // The next write of any queue leaves this one out.
     }
   }
   emit();
 };
 
-/** Takes one file off the tray: a rejected one (08.5), or one that won't go. */
-export const removeFromTray = (eventId: string, key: string) => {
+/** Takes one file off the queue: a rejected one (08.5), or one that won't go. */
+export const removeFromQueue = (eventId: string, key: string) => {
   mapItems(eventId, (item) => {
     if (item.key !== key) return item;
     if (activeUserId) releaseUploadFile(activeUserId, item.uri);
     return null;
   });
-  if (!getTray(eventId).items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
+  if (!getQueue(eventId).items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
     clearRetry(eventId);
     retryAttempts.delete(eventId);
   }
 };
 
-/** 08.8 "Ok": the files the closed roll refused leave the tray. */
+/** 08.8 "Ok": the files the closed roll refused leave the queue. */
 export const dismissClosed = (eventId: string) =>
-  setTray(eventId, (tray) => ({
-    ...tray,
+  setQueue(eventId, (queue) => ({
+    ...queue,
     closed: null,
-    items: tray.items.filter((item) => !(item.status.kind === "failed" && item.status.reason === "closed")),
+    items: queue.items.filter((item) => !(item.status.kind === "failed" && item.status.reason === "closed")),
   }));
 
 /**
@@ -398,7 +403,7 @@ export const dismissClosed = (eventId: string) =>
  * account's files and queue on disk. After an expired session they wait, scoped
  * to that account, and come back as interrupted with Retry when it signs in.
  */
-export const clearUploadTrays = (reason: AccountClearedReason = "signedOut") => {
+export const clearUploadQueues = (reason: AccountClearedReason = "signedOut") => {
   const oldUserId = activeUserId;
   activeUserId = null;
   retryTimers.forEach(clearTimeout);
@@ -409,7 +414,7 @@ export const clearUploadTrays = (reason: AccountClearedReason = "signedOut") => 
   requestControllers.forEach((controller) => controller.abort());
   requestControllers.clear();
   settlers.clear();
-  trays.clear();
+  queues.clear();
   sessions.clear();
   localFiles.clear();
   if (oldUserId && reason === "signedOut") removeUploadStorage(oldUserId);
@@ -417,14 +422,14 @@ export const clearUploadTrays = (reason: AccountClearedReason = "signedOut") => 
 };
 
 /** Restore only the authenticated account; interrupted jobs wait for explicit Retry. */
-export const activateUploadTrays = (userId: string, settle: (eventId: string) => Promise<unknown>) => {
+export const activateUploadQueues = (userId: string, settle: (eventId: string) => Promise<unknown>) => {
   if (activeUserId === userId) return;
   // Not a sign-out: another account's queue stays on disk, scoped to it.
-  clearUploadTrays("sessionExpired");
+  clearUploadQueues("sessionExpired");
   activeUserId = userId;
-  for (const [eventId, tray] of restoreUploadTrays(userId)) {
-    trays.set(eventId, tray);
-    mintSeq = Math.max(mintSeq, ...tray.items.map((item) => item.minted?.seq ?? 0));
+  for (const [eventId, queue] of restoreUploadQueues(userId)) {
+    queues.set(eventId, queue);
+    mintSeq = Math.max(mintSeq, ...queue.items.map((item) => item.minted?.seq ?? 0));
     settlers.set(eventId, () => settle(eventId));
   }
   watchConnection();
@@ -432,10 +437,10 @@ export const activateUploadTrays = (userId: string, settle: (eventId: string) =>
 };
 
 /** A completed server photo wins over a stale local failure after a lost response. */
-export const reconcileTrayPhotos = (eventId: string, photos: Pick<PhotoResponseDto, "id">[]) => {
+export const reconcileQueuePhotos = (eventId: string, photos: Pick<PhotoResponseDto, "id">[]) => {
   const ready = new Set(photos.map((photo) => photo.id));
-  const tray = getTray(eventId);
-  if (!tray.items.some((entry) => entry.minted && ready.has(entry.minted.photoId))) return;
+  const queue = getQueue(eventId);
+  if (!queue.items.some((entry) => entry.minted && ready.has(entry.minted.photoId))) return;
   mapItems(eventId, (entry) => {
     if (
       !entry.minted ||
@@ -451,7 +456,7 @@ export const reconcileTrayPhotos = (eventId: string, photos: Pick<PhotoResponseD
       session.snapshot = {
         ...session.snapshot,
         items: session.snapshot.items.map((item) =>
-          item.key === entry.key ? { ...entry, status: { kind: "developed", photoId } } : item,
+          item.key === entry.key ? { ...entry, status: { kind: "uploaded", photoId } } : item,
         ),
       };
     }
@@ -465,10 +470,10 @@ export const releaseLocalFile = (photoId: string) => {
   localFiles.delete(photoId);
 };
 
-onAccountCleared(clearUploadTrays);
+onAccountCleared(clearUploadQueues);
 
-export const useUploadTray = (eventId: string | undefined): Tray =>
-  useSyncExternalStore(subscribe, () => (eventId ? getTray(eventId) : EMPTY_TRAY));
+export const useUploadQueue = (eventId: string | undefined): UploadQueue =>
+  useSyncExternalStore(subscribe, () => (eventId ? getQueue(eventId) : EMPTY_TRAY));
 
-export const useUploadTraySession = (eventId: string | undefined): Tray =>
-  useSyncExternalStore(subscribe, () => (eventId ? getTraySession(eventId) : EMPTY_TRAY));
+export const useUploadQueueSession = (eventId: string | undefined): UploadQueue =>
+  useSyncExternalStore(subscribe, () => (eventId ? getQueueSession(eventId) : EMPTY_TRAY));

@@ -34,7 +34,7 @@ type PhotoTileProps = Omit<PressableProps, "children"> & {
   /** Ticked in pencil: added since the person last looked. */
   isNew?: boolean;
   /**
-   * Still developing, from 0 (just picked) to 1 (on the roll): a warm blur that
+   * Still uploading, from 0 (just picked) to 1 (on the roll): a warm blur that
    * sharpens as the upload goes. Omit for a frame that's on the roll.
    */
   develop?: number;
@@ -47,7 +47,7 @@ type PhotoTileProps = Omit<PressableProps, "children"> & {
 const MAX_BLUR = 18;
 const MAX_CAST = 0.55;
 
-/** The blur and warm cast of a photo `amount` of the way developed (0 to 1). */
+/** The blur and warm cast of a photo `amount` of the way uploaded (0 to 1). */
 export const uploadingLook = (amount: number) => {
   const left = 1 - Math.max(0, Math.min(1, amount));
   return { blurRadius: Math.round(MAX_BLUR * left), castOpacity: MAX_CAST * left };
@@ -75,7 +75,7 @@ export const PhotoTile = ({
 }: PhotoTileProps) => {
   const [size, setSize] = useState(0);
   const amount = Math.max(0, Math.min(1, develop ?? 1));
-  const developing = !crossed && amount < 1;
+  const uploading = !crossed && amount < 1;
   const onLayout = (event: LayoutChangeEvent) => setSize(Math.round(event.nativeEvent.layout.width));
 
   return (
@@ -103,10 +103,10 @@ export const PhotoTile = ({
             fallback={fallback}
             mayBeLate={mayBeLate}
             contentFit="cover"
-            blurRadius={developing ? uploadingLook(amount).blurRadius : undefined}
+            blurRadius={uploading ? uploadingLook(amount).blurRadius : undefined}
             className="h-full w-full"
           />
-          {developing ? (
+          {uploading ? (
             <View
               testID="frame-developing"
               className="absolute inset-0 bg-developer"

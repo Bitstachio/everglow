@@ -1,5 +1,5 @@
-import { roomShortfall, toTrayItems, trayName, trayPendingBytes, type PickedFile } from "./picked-photos";
-import type { TrayItem } from "./upload-tray";
+import { roomShortfall, toUploadItems, queueName, queuePendingBytes, type PickedFile } from "./picked-photos";
+import type { UploadItem } from "./upload-queue";
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@react-native-community/netinfo", () => ({ addEventListener: () => () => undefined }));
@@ -16,13 +16,13 @@ const picked = (overrides: Partial<PickedFile> = {}): PickedFile => ({
 });
 
 test("names a photo without its extension and a video with it", () => {
-  expect(trayName(picked(), "Photo 1")).toBe("IMG_2231");
-  expect(trayName(picked({ fileName: "IMG_2260.MOV", isVideo: true }), "Photo 1")).toBe("IMG_2260.MOV");
-  expect(trayName(picked({ fileName: null }), "Photo 1")).toBe("Photo 1");
+  expect(queueName(picked(), "Photo 1")).toBe("IMG_2231");
+  expect(queueName(picked({ fileName: "IMG_2260.MOV", isVideo: true }), "Photo 1")).toBe("IMG_2260.MOV");
+  expect(queueName(picked({ fileName: null }), "Photo 1")).toBe("Photo 1");
 });
 
 test("rejects videos and photos over 25 MB before anything is sent", () => {
-  const items = toTrayItems(
+  const items = toUploadItems(
     [picked(), picked({ sizeBytes: 26 * MB }), picked({ fileName: "clip.MOV", isVideo: true })],
     (index) => `Photo ${index + 1}`,
   );
@@ -36,20 +36,20 @@ test("rejects videos and photos over 25 MB before anything is sent", () => {
 });
 
 test("says nothing when the photos fit, or the roll has no limit", () => {
-  const items = toTrayItems([picked(), picked()], String);
+  const items = toUploadItems([picked(), picked()], String);
   expect(roomShortfall(items, 6 * MB)).toBeNull();
   expect(roomShortfall(items, null)).toBeNull();
 });
 
 test("an unmeasurable photo stays as a removable failure without taking upload space", () => {
-  const items = toTrayItems([picked({ sizeBytes: 0 }), picked()], String);
+  const items = toUploadItems([picked({ sizeBytes: 0 }), picked()], String);
   expect(items[0]?.status).toEqual({ kind: "failed", reason: "missing" });
   expect(items[1]?.status).toEqual({ kind: "waiting" });
   expect(roomShortfall(items, 3 * MB)).toBeNull();
 });
 
 test("offers the smallest photos that fit together when they don't all fit", () => {
-  const items = toTrayItems(
+  const items = toUploadItems(
     [4, 1, 3, 2, 5].map((size) => picked({ sizeBytes: size * MB })),
     String,
   );
@@ -61,12 +61,12 @@ test("offers the smallest photos that fit together when they don't all fit", () 
 });
 
 test("ignores rejected files when counting the room needed", () => {
-  const items = toTrayItems([picked(), picked({ sizeBytes: 30 * MB })], String);
+  const items = toUploadItems([picked(), picked({ sizeBytes: 30 * MB })], String);
   expect(roomShortfall(items, 3 * MB)).toBeNull();
 });
 
 test("counts the tray photos the roll's storage doesn't show yet", () => {
-  const inTray = (key: string, sizeMb: number, status: TrayItem["status"]): TrayItem => ({
+  const inQueue = (key: string, sizeMb: number, status: UploadItem["status"]): UploadItem => ({
     key,
     name: key,
     uri: `file://${key}`,
@@ -75,13 +75,13 @@ test("counts the tray photos the roll's storage doesn't show yet", () => {
     status,
   });
   const items = [
-    inTray("waiting", 1, { kind: "waiting" }),
-    inTray("sending", 2, { kind: "sending", bytesSent: 10 }),
-    inTray("landed", 4, { kind: "developed", photoId: "not-fetched-yet" }),
-    inTray("onRoll", 8, { kind: "developed", photoId: "on-roll" }),
-    inTray("failed", 16, { kind: "failed", reason: "connection" }),
-    inTray("video", 32, { kind: "rejected", reason: "video" }),
+    inQueue("waiting", 1, { kind: "waiting" }),
+    inQueue("sending", 2, { kind: "sending", bytesSent: 10 }),
+    inQueue("landed", 4, { kind: "uploaded", photoId: "not-fetched-yet" }),
+    inQueue("onRoll", 8, { kind: "uploaded", photoId: "on-roll" }),
+    inQueue("failed", 16, { kind: "failed", reason: "connection" }),
+    inQueue("video", 32, { kind: "rejected", reason: "video" }),
   ];
 
-  expect(trayPendingBytes(items, [{ id: "on-roll" }]) / MB).toBe(7);
+  expect(queuePendingBytes(items, [{ id: "on-roll" }]) / MB).toBe(7);
 });
