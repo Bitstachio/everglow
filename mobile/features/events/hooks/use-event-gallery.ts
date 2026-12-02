@@ -13,7 +13,7 @@ import {
   saveEventPhoto,
 } from "../api/save-event-photos";
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
-import type { SheetFrame } from "../lib/roll-page";
+import type { GalleryPhoto } from "../lib/event-page";
 import type { PhotoResponseDto } from "../types";
 
 type Props = {
@@ -23,7 +23,7 @@ type Props = {
   enabled: boolean;
   canDeleteOthers: boolean;
   canDelete: boolean;
-  frames: SheetFrame[];
+  frames: GalleryPhoto[];
   /** The contact sheet's frames by id, with when their links were signed. */
   listed: Map<string, SignedPhoto>;
   /** Applied gallery filters — Save all / Select all follow the same scope. */
@@ -37,7 +37,7 @@ type Progress = { kind: "save" | "share"; done: number; total: number };
 const isAbort = (error: unknown) => error instanceof Error && error.name === "AbortError";
 
 /** Chapter 09 actions share one lock and are cancelled when the visible roll/account changes. */
-export const useRollGallery = ({
+export const useEventGallery = ({
   eventId,
   userId,
   enabled,
@@ -308,7 +308,7 @@ export const useRollGallery = ({
     return renewPhoto(openFrame.photo.id, signal);
   };
 
-  const toggle = (frame: SheetFrame) => {
+  const toggle = (frame: GalleryPhoto) => {
     if (!enabled || busy) return;
     setSelecting(true);
     setSelected((previous) =>
@@ -335,7 +335,7 @@ export const useRollGallery = ({
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
     openFrameIsDeletable: !!openFrame && deletable(openFrame.photo),
-    onOpenFrame: (frame: SheetFrame) => {
+    onOpenFrame: (frame: GalleryPhoto) => {
       if (selecting) toggle(frame);
       else setOpenId(frame.photo.id);
     },

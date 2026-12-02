@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { rollRole } from "../lib/roll-page";
+import { memberRole } from "../lib/event-page";
 
 type BlockerRow = {
   key: string;
@@ -37,7 +37,7 @@ export const useCantDeleteRollScreen = () => {
   const event = eventQuery.data ?? null;
   const participants = participantsQuery.data ?? [];
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const isOrganizer = event ? rollRole(event, participants, user?.id) === "organizer" : false;
+  const isOrganizer = event ? memberRole(event, participants, user?.id) === "organizer" : false;
   const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
 
   // Only organizers delete a roll, and a closed one is deleted from settings instead.

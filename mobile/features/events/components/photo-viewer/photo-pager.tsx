@@ -1,15 +1,15 @@
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import type { SheetFrame } from "../../lib/roll-page";
-import { FramePhoto } from "./frame-photo";
+import type { GalleryPhoto } from "../../lib/event-page";
+import { ViewerPhoto } from "./viewer-photo";
 import { loadsOriginal, pageWindow } from "./paging";
-import type { RenewFrame } from "./use-frame-photo";
-import { useFramePageStyle, type useFramePager } from "./use-frame-pager";
+import type { RenewPhoto } from "./use-viewer-photo";
+import { usePhotoPageStyle, type usePhotoPager } from "./use-photo-pager";
 
-type Pager = ReturnType<typeof useFramePager>;
+type Pager = ReturnType<typeof usePhotoPager>;
 
-const FramePage = ({
+const PhotoPage = ({
   frame,
   page,
   index,
@@ -19,17 +19,17 @@ const FramePage = ({
   pager,
   onRetry,
 }: {
-  frame: SheetFrame;
+  frame: GalleryPhoto;
   page: number;
   index: number;
   width: number;
   label: string;
   fadeMs: number;
   pager: Pager;
-  onRetry: RenewFrame;
+  onRetry: RenewPhoto;
 }) => {
   const active = page === index;
-  const style = useFramePageStyle(pager.zoom, active);
+  const style = usePhotoPageStyle(pager.zoom, active);
   return (
     <Animated.View
       testID={`frame-page-${frame.photo.id}`}
@@ -38,7 +38,7 @@ const FramePage = ({
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
       style={[{ position: "absolute", top: 0, bottom: 0, left: page * pager.stride, width }, style]}
     >
-      <FramePhoto
+      <ViewerPhoto
         frame={frame}
         label={label}
         active={active}
@@ -56,7 +56,7 @@ const FramePage = ({
  * costs the same as a short one and a neighbour keeps its image as it
  * becomes current.
  */
-export const FramePager = ({
+export const PhotoPager = ({
   frame,
   frames,
   index,
@@ -66,14 +66,14 @@ export const FramePager = ({
   pager,
   onRetry,
 }: {
-  frame: SheetFrame;
-  frames: SheetFrame[];
+  frame: GalleryPhoto;
+  frames: GalleryPhoto[];
   index: number;
   width: number;
   label: string;
   fadeMs: number;
   pager: Pager;
-  onRetry: RenewFrame;
+  onRetry: RenewPhoto;
 }) => {
   const { first, last } = pageWindow(index, frames.length);
   return (
@@ -81,7 +81,7 @@ export const FramePager = ({
       <View testID="frame-viewer-pager" className="flex-1 overflow-hidden" onLayout={pager.onLayout}>
         <Animated.View style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, pager.stripStyle]}>
           {frames.slice(first, last + 1).map((item, offset) => (
-            <FramePage
+            <PhotoPage
               key={item.photo.id}
               // The open frame may carry a renewed URL the list does not have yet.
               frame={first + offset === index ? frame : item}

@@ -1,12 +1,12 @@
 # Looking and saving (chapter 09)
 
 The event screen composes the contact sheet, selection controls and viewer.
-`useRollGallery` owns photo actions. `api/gallery.ts` owns the paged contact
+`useEventGallery` owns photo actions. `api/gallery.ts` owns the paged contact
 sheet and the bulk read; `api/save-event-photos.ts` owns downloads, saving to
 Photos and the files handed to the share sheet; `useRenewEventPhoto` and
 `useDeleteEventPhotoMutation` renew one frame's links and delete a frame.
 Viewer presentation and original-loading state live in colocated component
-hooks under `components/frame-viewer/`.
+hooks under `components/photo-viewer/`.
 
 The contact sheet fetches 60 photos at a time. Only scrolling near the end
 requests another page. Select all and Save all deliberately enumerate the
@@ -20,7 +20,7 @@ actions move the same viewer. The strip and grid use stable thumbnail cache
 keys. Attribution comes from the participant list, with a fallback for a
 departed/deleted uploader.
 
-The viewer's pager (`frame-viewer/use-frame-pager.ts`) runs on the UI thread
+The viewer's pager (`photo-viewer/use-photo-pager.ts`) runs on the UI thread
 with Gesture Handler and Reanimated. Frames sit on one strip with a 16pt gap;
 the current frame follows the finger 1:1 and neighbours slide in from the
 edges. Release settles with a spring: a flick moves one frame even after a
@@ -29,7 +29,7 @@ rubber-band. The current index is derived from the strip's offset, so
 attribution and the film strip change as the swipe passes halfway. A strip
 tap or a screen-reader step glides there from the adjacent frame. The geometry
 (snap target, rubber band, window, zoom limits) is pure and unit-tested in
-`frame-viewer/paging.ts`.
+`photo-viewer/paging.ts`.
 
 Only the current frame and two on each side are mounted, so a 1,000-frame roll
 renders five pages. The current frame and one on each side load originals;

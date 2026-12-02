@@ -1,4 +1,4 @@
-import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveRollSheet } from "../components/gallery-controls";
+import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventSheet } from "../components/gallery-controls";
 import { GalleryDeleteSheet } from "../components/gallery-delete-sheet";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
@@ -21,7 +21,7 @@ import { FlatList, RefreshControl, Text, View, type ViewStyle } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
-import { FrameViewer } from "../components/frame-viewer/frame-viewer";
+import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
 import { RollBand } from "../components/roll-band";
@@ -44,12 +44,12 @@ import { closedOn } from "../lib/envelope";
 import {
   bandStock,
   bandTime,
-  frameSeed,
+  photoSeed,
   organizerName,
   storagePair,
   type Duration,
-  type SheetFrame,
-} from "../lib/roll-page";
+  type GalleryPhoto,
+} from "../lib/event-page";
 import { photoPreview } from "../lib/photo-preview";
 import { rollFrameCount } from "../lib/rolls";
 import type { DevelopingFrame } from "../lib/upload-tray-view";
@@ -59,7 +59,7 @@ import { formatEventStorage, formatStorageBytes } from "../utils";
 const FOOT_SPACE = 190;
 
 /** A frame on the sheet: one on the roll, or one still developing from the tray. */
-type SheetItem = { kind: "photo"; frame: SheetFrame } | { kind: "developing"; frame: DevelopingFrame };
+type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "developing"; frame: DevelopingFrame };
 
 const value = <EdgeValue>{null}</EdgeValue>;
 
@@ -366,8 +366,8 @@ const EventDetailScreen = () => {
     </View>
   );
 
-  const frameBy = (frame: SheetFrame) => frame.by ?? (frame.deleted ? t("photo.deletedAccount") : null);
-  const frameLabel = (frame: SheetFrame) => {
+  const frameBy = (frame: GalleryPhoto) => frame.by ?? (frame.deleted ? t("photo.deletedAccount") : null);
+  const frameLabel = (frame: GalleryPhoto) => {
     const by = frameBy(frame);
     const label = by
       ? t("photo.labelBy", { number: frame.number, name: by })
@@ -385,7 +385,7 @@ const EventDetailScreen = () => {
           onPreviewReady={() => screen.onPreviewReady(item.frame.photo.id)}
           number={item.frame.number}
           isNew={item.frame.isNew}
-          ringSeed={frameSeed(item.frame.photo.id)}
+          ringSeed={photoSeed(item.frame.photo.id)}
           selected={screen.selectedIds.has(item.frame.photo.id)}
           onLongPress={() => screen.onSelectFrame(item.frame)}
           accessibilityLabel={frameLabel(item.frame)}
@@ -754,7 +754,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onApply={screen.onApplyFilters}
       />
 
-      <SaveRollSheet
+      <SaveEventSheet
         visible={screen.saveAllPhotos !== null}
         count={screen.saveCount}
         ownCount={screen.ownPhotoCount}
@@ -772,7 +772,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           onConfirm={screen.onConfirmDelete}
         />
       ) : null}
-      <FrameViewer
+      <PhotoViewer
         frame={screen.openFrame}
         frames={screen.frames}
         canDelete={screen.openFrameIsDeletable}

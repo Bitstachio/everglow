@@ -96,7 +96,7 @@ export const GallerySelectionBar = ({
   );
 };
 
-export const SaveRollSheet = ({
+export const SaveEventSheet = ({
   visible,
   count,
   ownCount,

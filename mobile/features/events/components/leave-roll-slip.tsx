@@ -3,7 +3,7 @@ import { OptionRow } from "@/components/ui/option-row";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { asksAboutFrames } from "../lib/leave-roll";
+import { asksAboutPhotos } from "../lib/leave-roll";
 import type { MemberPhotos } from "../types";
 
 type LeaveRollSlipProps = {
@@ -32,7 +32,7 @@ export const LeaveRollSlip = ({
   onStay,
 }: LeaveRollSlipProps) => {
   const { t } = useTranslation("event");
-  const asks = asksAboutFrames(frameCount, closed);
+  const asks = asksAboutPhotos(frameCount, closed);
 
   return (
     <DialogCard

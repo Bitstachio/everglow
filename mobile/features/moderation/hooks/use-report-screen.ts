@@ -1,6 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useEventParticipantsQuery, useEventQuery } from "@/features/events/api/queries";
-import { firstName as firstNameOf } from "@/features/events/lib/roll-page";
+import { firstName as firstNameOf } from "@/features/events/lib/event-page";
 import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -35,7 +35,7 @@ export const useReportScreen = () => {
   const eventId = first(params.id) ?? "";
   const photoId = first(params.photoId);
   const userId = first(params.userId);
-  const frameNumber = Number(first(params.number));
+  const photoNumber = Number(first(params.number));
   const target: ReportTarget = photoId ? "frame" : userId ? "person" : "roll";
 
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -60,7 +60,7 @@ export const useReportScreen = () => {
   // Until the roll call loads, or for someone who has left it.
   const name = subject?.name || t("event:people.unknown");
   const firstName = firstNameOf(name) || name;
-  const number = Number.isInteger(frameNumber) && frameNumber > 0 ? frameNumber : null;
+  const number = Number.isInteger(photoNumber) && photoNumber > 0 ? photoNumber : null;
   const serious = reason !== null && goesOnlyToEverglow(reason);
 
   const title =

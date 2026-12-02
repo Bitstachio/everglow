@@ -13,21 +13,21 @@ import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { X } from "phosphor-react-native";
 import { colorTokens } from "@/theme/tokens";
 import { photoPreview } from "../../lib/photo-preview";
-import type { SheetFrame } from "../../lib/roll-page";
+import type { GalleryPhoto } from "../../lib/event-page";
 import { GalleryDeleteSheet } from "../gallery-delete-sheet";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
-import { FrameMenu, frameMenuHasActions } from "./frame-menu";
-import { FramePager } from "./frame-pager";
-import { useFrameViewer } from "./use-frame-viewer";
+import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
+import { PhotoPager } from "./photo-pager";
+import { usePhotoViewer } from "./use-photo-viewer";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { BlockSlip } from "@/features/moderation/components/block-slip";
-import type { RenewFrame } from "./use-frame-photo";
+import type { RenewPhoto } from "./use-viewer-photo";
 import type { PhotoResponseDto } from "../../types";
 
 type Props = {
-  frame: SheetFrame | null;
-  frames: SheetFrame[];
+  frame: GalleryPhoto | null;
+  frames: GalleryPhoto[];
   canDelete: boolean;
   isOwn: boolean;
   busy: boolean;
@@ -40,7 +40,7 @@ type Props = {
   onDismissUnsaved: () => void;
   onClose: () => void;
   /** Renews the open frame's links. */
-  onRetry: RenewFrame;
+  onRetry: RenewPhoto;
   onSave: () => void;
   onShare: () => void;
   onDelete: () => void;
@@ -65,13 +65,13 @@ type Props = {
  * Chapter 09's viewer. Frames slide on the UI thread; the current frame and
  * one on each side load their originals, two on each side keep thumbnails.
  */
-export const FrameViewer = (props: Props) => {
+export const PhotoViewer = (props: Props) => {
   const { frame, frames, busy, onReport, onBlock } = props;
   const { t } = useTranslation("event");
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const stripStep = Math.floor(width / 5);
-  const showMore = frameMenuHasActions({ canDelete: props.canDelete, onReport, onBlock });
+  const showMore = photoMenuHasActions({ canDelete: props.canDelete, onReport, onBlock });
   const index = frames.findIndex((item) => item.photo.id === frame?.photo.id);
   const moveTo = (page: number) => {
     const target = frames[page];
@@ -90,7 +90,7 @@ export const FrameViewer = (props: Props) => {
     requestClose,
     closeThen,
     onDismiss,
-  } = useFrameViewer({
+  } = usePhotoViewer({
     index,
     count: frames.length,
     stripStep,
@@ -166,7 +166,7 @@ export const FrameViewer = (props: Props) => {
             </View>
           </Animated.View>
           <View className="flex-1">
-            <FramePager
+            <PhotoPager
               frame={frame}
               frames={frames}
               index={index}
@@ -276,7 +276,7 @@ export const FrameViewer = (props: Props) => {
         </View>
       </GestureHandlerRootView>
       {showMore ? (
-        <FrameMenu
+        <PhotoMenu
           frame={frame}
           name={name}
           isOwn={props.isOwn}

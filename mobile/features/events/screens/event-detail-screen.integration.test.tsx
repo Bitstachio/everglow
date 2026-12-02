@@ -8,7 +8,7 @@ import { Alert, Dimensions } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import EventDetailScreen from "./event-detail-screen";
-import { PAGE_GAP } from "../components/frame-viewer/paging";
+import { PAGE_GAP } from "../components/photo-viewer/paging";
 import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/fixtures";
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports

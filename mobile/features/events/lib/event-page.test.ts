@@ -5,16 +5,16 @@ import {
   durationUntil,
   organizerName,
   isRollLastDay,
-  rollRole,
-  rollStage,
-  sheetFrames,
+  memberRole,
+  eventStage,
+  galleryPhotos,
   shouldShowOpened,
   storagePair,
-} from "./roll-page";
+} from "./event-page";
 
 const NOW = new Date("2026-10-10T12:00:00.000Z");
 
-describe("rollRole", () => {
+describe("memberRole", () => {
   it("reads the caller's access level from the roll call", () => {
     const participants = [
       buildParticipant({ userId: "organizer", accessLevel: "ORGANIZER" }),
@@ -22,22 +22,22 @@ describe("rollRole", () => {
       buildParticipant({ userId: "viewer", accessLevel: "VIEWER" }),
     ];
     const event = buildEvent({ creatorId: "someone-else" });
-    expect(rollRole(event, participants, "organizer")).toBe("organizer");
-    expect(rollRole(event, participants, "participant")).toBe("participant");
-    expect(rollRole(event, participants, "viewer")).toBe("viewer");
+    expect(memberRole(event, participants, "organizer")).toBe("organizer");
+    expect(memberRole(event, participants, "participant")).toBe("participant");
+    expect(memberRole(event, participants, "viewer")).toBe("viewer");
   });
 
   it("treats the creator as organizer until the roll call loads", () => {
-    expect(rollRole(buildEvent({ creatorId: "user-1" }), [], "user-1")).toBe("organizer");
+    expect(memberRole(buildEvent({ creatorId: "user-1" }), [], "user-1")).toBe("organizer");
   });
 
   it("goes by the roll call over the creator: a creator demoted to participant is a participant", () => {
     const participants = [buildParticipant({ userId: "user-1", accessLevel: "PARTICIPANT" })];
-    expect(rollRole(buildEvent({ creatorId: "user-1" }), participants, "user-1")).toBe("participant");
+    expect(memberRole(buildEvent({ creatorId: "user-1" }), participants, "user-1")).toBe("participant");
   });
 });
 
-describe("rollStage", () => {
+describe("eventStage", () => {
   it.each([
     [{ status: "ACTIVE", galleryState: "UPCOMING" }, 0, "upcoming"],
     [{ status: "ACTIVE", galleryState: "OPEN" }, 0, "empty"],
@@ -48,7 +48,7 @@ describe("rollStage", () => {
     [{ status: "SUSPENDED", galleryState: "OPEN" }, 0, "suspended"],
     [{ status: "SUSPENDED", galleryState: "CLOSED" }, 0, "suspended"],
   ] as const)("%o with %i frames is %s", (event, frames, stage) => {
-    expect(rollStage(event, frames)).toBe(stage);
+    expect(eventStage(event, frames)).toBe(stage);
   });
 });
 
@@ -123,7 +123,7 @@ describe("storagePair", () => {
   });
 });
 
-describe("sheetFrames", () => {
+describe("galleryPhotos", () => {
   const participants = [
     buildParticipant({ userId: "user-1", name: "Ada Lovelace" }),
     buildParticipant({ userId: "maya", name: "Maya Chen", accessLevel: "PARTICIPANT", avatarUrl: "https://img/maya" }),
@@ -135,7 +135,7 @@ describe("sheetFrames", () => {
   ];
 
   it("numbers newest-first frames by their place on the roll and signs them", () => {
-    const frames = sheetFrames(photos, participants, "user-1", null, "You");
+    const frames = galleryPhotos(photos, participants, "user-1", null, "You");
     expect(frames.map((frame) => [frame.number, frame.by])).toEqual([
       [3, "Maya"],
       [2, "You"],
@@ -146,7 +146,7 @@ describe("sheetFrames", () => {
   });
 
   it("does not attribute a departed or deleted uploader to another participant", () => {
-    const frames = sheetFrames(
+    const frames = galleryPhotos(
       [buildPhoto({ addedById: "departed" }), buildPhoto({ addedById: null })],
       participants,
       "user-1",
@@ -160,7 +160,7 @@ describe("sheetFrames", () => {
   });
 
   it("marks only a frame whose uploader is gone from the row as from a deleted account", () => {
-    const frames = sheetFrames(
+    const frames = galleryPhotos(
       [buildPhoto({ addedById: "departed" }), buildPhoto({ addedById: null }), buildPhoto({ addedById: "maya" })],
       participants,
       "user-1",
@@ -171,7 +171,7 @@ describe("sheetFrames", () => {
   });
 
   it("ticks other people's frames added since the last visit", () => {
-    const frames = sheetFrames(photos, participants, "user-1", "2026-10-09T12:00:00.000Z", "You");
+    const frames = galleryPhotos(photos, participants, "user-1", "2026-10-09T12:00:00.000Z", "You");
     expect(frames.map((frame) => frame.isNew)).toEqual([true, false, false]);
   });
 });

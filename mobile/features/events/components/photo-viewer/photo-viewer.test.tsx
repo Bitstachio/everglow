@@ -5,7 +5,7 @@ import type { ComponentProps } from "react";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { buildPhoto } from "../../testing/fixtures";
-import { FrameViewer } from "./frame-viewer";
+import { PhotoViewer } from "./photo-viewer";
 import { PAGE_GAP } from "./paging";
 
 // iOS keeps the closing modal's contents mounted until its native fade ends.
@@ -22,7 +22,7 @@ jest.mock("react-native/Libraries/Modal/Modal", () => {
   };
 });
 
-const props = (): ComponentProps<typeof FrameViewer> => {
+const props = (): ComponentProps<typeof PhotoViewer> => {
   const frame = { photo: buildPhoto(), number: 1, by: "You", uploader: null, deleted: false, isNew: false };
   return {
     frame,
@@ -69,9 +69,9 @@ const roll = (count: number) =>
   }));
 
 /** Renders the viewer with fake timers and lets the pager's UI-thread reactions start. */
-const renderPager = async (input: ComponentProps<typeof FrameViewer>) => {
+const renderPager = async (input: ComponentProps<typeof PhotoViewer>) => {
   jest.useFakeTimers();
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   await act(async () => jest.advanceTimersByTime(50));
   return view;
 };
@@ -103,7 +103,7 @@ test("only a window of frames is mounted: originals one either side, thumbnails 
   const input = props();
   input.frames = roll(1000);
   input.frame = input.frames[500];
-  await render(<FrameViewer {...input} />);
+  await render(<PhotoViewer {...input} />);
   const mounted = (id: string) => screen.queryByTestId(`frame-page-${id}`, { includeHiddenElements: true });
   expect(mounted("photo-498")).not.toBeOnTheScreen();
   expect(mounted("photo-504")).not.toBeOnTheScreen();
@@ -150,7 +150,7 @@ test("the first and last frames rubber-band instead of moving on", async () => {
   const view = await renderPager(input);
   await drag({ translationX: stride * 0.8, velocityX: 2000 });
   expect(input.onMove).not.toHaveBeenCalled();
-  await view.rerender(<FrameViewer {...input} frame={input.frames[1]} />);
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
   await drag({ translationX: -stride * 0.8, velocityX: -2000 });
   expect(input.onMove).not.toHaveBeenCalled();
 });
@@ -159,9 +159,9 @@ test("a preloaded neighbour is already sharp when it becomes current", async () 
   const input = props();
   input.frames = roll(3);
   input.frame = input.frames[0];
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   await fireEvent(screen.getByTestId("frame-original-photo-2", { includeHiddenElements: true }), "display");
-  await view.rerender(<FrameViewer {...input} frame={input.frames[1]} />);
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
   expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-2:original");
   expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
   // The neighbour that is now one away starts loading its original too.
@@ -225,7 +225,7 @@ test("tapping a strip frame moves the viewer there", async () => {
     .setup({ advanceTimers: jest.advanceTimersByTime })
     .press(screen.getByRole("imagebutton", { name: "Photo 5, by You" }));
   expect(input.onMove).toHaveBeenCalledWith("photo-5");
-  await view.rerender(<FrameViewer {...input} frame={input.frames[4]} />);
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[4]} />);
   await act(async () => jest.advanceTimersByTime(1000));
   expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-5:original");
   expect(screen.queryByTestId("frame-page-photo-1", { includeHiddenElements: true })).not.toBeOnTheScreen();
@@ -235,24 +235,24 @@ test("reaching the loaded end asks for more frames once", async () => {
   const input = props();
   input.frames = roll(10);
   input.frame = input.frames[2];
-  const view = await render(<FrameViewer {...input} hasMore />);
+  const view = await render(<PhotoViewer {...input} hasMore />);
   expect(input.onLoadMore).not.toHaveBeenCalled();
-  await view.rerender(<FrameViewer {...input} hasMore frame={input.frames[7]} notice="Saved" />);
+  await view.rerender(<PhotoViewer {...input} hasMore frame={input.frames[7]} notice="Saved" />);
   expect(input.onLoadMore).toHaveBeenCalledTimes(1);
-  await view.rerender(<FrameViewer {...input} hasMore frame={input.frames[7]} notice={null} />);
+  await view.rerender(<PhotoViewer {...input} hasMore frame={input.frames[7]} notice={null} />);
   expect(input.onLoadMore).toHaveBeenCalledTimes(1);
 });
 
 test("save progress and results sit over the photo and keep it on screen", async () => {
   const input = props();
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
-  await view.rerender(<FrameViewer {...input} busy progressLabel="Saving 1 of 1" />);
+  await view.rerender(<PhotoViewer {...input} busy progressLabel="Saving 1 of 1" />);
   expect(screen.getByTestId("frame-viewer-status")).toHaveStyle({ position: "absolute", bottom: 0 });
   expect(within(screen.getByTestId("frame-viewer-status")).getByText("Saving 1 of 1")).toBeOnTheScreen();
-  await view.rerender(<FrameViewer {...input} notice="Saved to Photos." />);
+  await view.rerender(<PhotoViewer {...input} notice="Saved to Photos." />);
   expect(within(screen.getByTestId("frame-viewer-status")).getByText("Saved to Photos.")).toBeOnTheScreen();
-  await view.rerender(<FrameViewer {...input} unsavedCount={1} />);
+  await view.rerender(<PhotoViewer {...input} unsavedCount={1} />);
   expect(
     within(screen.getByTestId("frame-viewer-status")).getByRole("button", { name: "Retry 1 unsaved" }),
   ).toBeOnTheScreen();
@@ -265,7 +265,7 @@ test("a stalled original exposes retry after 30 seconds and resets when reopened
   jest.useFakeTimers();
   const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   const input = props();
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   try {
     expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
     await act(async () => jest.advanceTimersByTime(30_000));
@@ -273,8 +273,8 @@ test("a stalled original exposes retry after 30 seconds and resets when reopened
     expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
     expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
     expect(warn).toHaveBeenCalledWith("photo.viewer.load_failed", { photoId: "photo-1", reason: "timeout" });
-    await view.rerender(<FrameViewer {...input} frame={null} />);
-    await view.rerender(<FrameViewer {...input} />);
+    await view.rerender(<PhotoViewer {...input} frame={null} />);
+    await view.rerender(<PhotoViewer {...input} />);
     expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
   } finally {
     await view.unmount();
@@ -285,7 +285,7 @@ test("a stalled original exposes retry after 30 seconds and resets when reopened
 
 test("displaying an original cancels the loading timeout", async () => {
   jest.useFakeTimers();
-  const view = await render(<FrameViewer {...props()} />);
+  const view = await render(<PhotoViewer {...props()} />);
   try {
     await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
     await act(async () => jest.advanceTimersByTime(30_000));
@@ -301,7 +301,7 @@ test("displaying an original cancels the loading timeout", async () => {
 test("a slow original keeps loading while bytes arrive, and gives up only once they stop", async () => {
   jest.useFakeTimers();
   const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-  const view = await render(<FrameViewer {...props()} />);
+  const view = await render(<PhotoViewer {...props()} />);
   try {
     // Two minutes of a slow download, a chunk every 20 seconds.
     for (let loaded = 1; loaded <= 6; loaded += 1) {
@@ -329,7 +329,7 @@ test("Try again renews the link and starts a new stall timer", async () => {
   jest.useFakeTimers();
   const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   const input = props();
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   try {
     await act(async () => jest.advanceTimersByTime(30_000));
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
@@ -351,7 +351,7 @@ test("a renewal shows the thumbnail and doesn't count toward the stall timer", a
   const input = props();
   let completeRenewal!: () => void;
   input.onRetry = jest.fn(() => new Promise<void>((resolve) => (completeRenewal = resolve)));
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   try {
     await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
     expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
@@ -373,7 +373,7 @@ test("a renewal loads the links it resolves with, before the contact sheet catch
     url: "https://cdn.example.com/renewed.jpg",
     thumbnailUrl: "https://cdn.example.com/renewed-thumb.webp",
   });
-  await render(<FrameViewer {...input} />);
+  await render(<PhotoViewer {...input} />);
   await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
   await act(async () => {});
   expect(input.onRetry).toHaveBeenCalledTimes(1);
@@ -388,7 +388,7 @@ test("a neighbour that fails waits, then renews its link once it is current", as
   const input = props();
   input.frames = roll(3);
   input.frame = input.frames[0];
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   try {
     await fireEvent(screen.getByTestId("frame-original-photo-2", { includeHiddenElements: true }), "error", {
       nativeEvent: { error: "HTTP 403" },
@@ -396,7 +396,7 @@ test("a neighbour that fails waits, then renews its link once it is current", as
     // Renewal follows the open frame, so a neighbour's failure can't use it yet.
     expect(input.onRetry).not.toHaveBeenCalled();
     expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
-    await view.rerender(<FrameViewer {...input} frame={input.frames[1]} />);
+    await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
     expect(input.onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
     await act(async () => {});
@@ -416,10 +416,10 @@ test("a neighbour still loading has no deadline until it is current", async () =
   const input = props();
   input.frames = roll(3);
   input.frame = input.frames[0];
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
   await act(async () => jest.advanceTimersByTime(60_000));
-  await view.rerender(<FrameViewer {...input} frame={input.frames[1]} />);
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
   expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
   expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
   await act(async () => jest.advanceTimersByTime(30_000));
@@ -433,20 +433,20 @@ test("the time reads on a 24-hour clock that starts at 00", async () => {
   const input = props();
   const midnight = new Date(2026, 9, 31, 0, 5).toISOString();
   input.frame = { ...input.frame!, photo: buildPhoto({ createdAt: midnight }) };
-  await render(<FrameViewer {...input} />);
+  await render(<PhotoViewer {...input} />);
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toMatch(/00:05$/);
 });
 
 test("a save under way can be stopped, and what didn't save can be retried or let go", async () => {
   const input = props();
   const onStop = jest.fn();
-  const view = await render(<FrameViewer {...input} busy progressLabel="Saving 1 of 3" onStop={onStop} />);
+  const view = await render(<PhotoViewer {...input} busy progressLabel="Saving 1 of 3" onStop={onStop} />);
   const user = userEvent.setup();
   expect(screen.getByText("Saving 1 of 3")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Stop saving or sharing" }));
   expect(onStop).toHaveBeenCalledTimes(1);
 
-  await view.rerender(<FrameViewer {...input} unsavedCount={2} />);
+  await view.rerender(<PhotoViewer {...input} unsavedCount={2} />);
   await user.press(screen.getByRole("button", { name: "Retry 2 unsaved" }));
   expect(input.onRetrySave).toHaveBeenCalledTimes(1);
   await user.press(screen.getByRole("button", { name: "Dismiss unsaved photos" }));
@@ -459,14 +459,14 @@ test("automatic renewal keeps loading visible and cannot replace a different pho
   input.frames = [input.frame!, second];
   let completeRenewal!: () => void;
   input.onRetry = jest.fn(() => new Promise<void>((resolve) => (completeRenewal = resolve)));
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
   expect(input.onRetry).toHaveBeenCalledTimes(1);
   expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
   expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
   expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
 
-  await view.rerender(<FrameViewer {...input} frames={[input.frame!, second]} frame={second} />);
+  await view.rerender(<PhotoViewer {...input} frames={[input.frame!, second]} frame={second} />);
   await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
   await act(async () => completeRenewal());
   expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(second.photo.url);
@@ -477,14 +477,14 @@ test("the compact attribution retains accessible next/previous navigation", asyn
   const input = props();
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), number: 2 };
   input.frames = [input.frame!, second];
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   try {
     await fireEvent(screen.getByRole("adjustable"), "accessibilityAction", {
       nativeEvent: { actionName: "increment" },
     });
     expect(input.onMove).toHaveBeenCalledWith("photo-2");
     input.onMove = jest.fn();
-    await view.rerender(<FrameViewer {...input} frames={[input.frame!, second]} frame={second} />);
+    await view.rerender(<PhotoViewer {...input} frames={[input.frame!, second]} frame={second} />);
     await fireEvent(screen.getByRole("adjustable"), "accessibilityAction", {
       nativeEvent: { actionName: "decrement" },
     });
@@ -499,7 +499,7 @@ test("the compact attribution retains accessible next/previous navigation", asyn
 test("iOS close preserves the photo and attribution until the native fade finishes", async () => {
   const input = props();
   input.frame = { ...input.frame!, by: "Leila" };
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   await userEvent.setup().press(screen.getByRole("button", { name: "Close photo" }));
   const closing = screen.getByTestId("frame-viewer-dialog", { includeHiddenElements: true });
   expect(closing.props.visible).toBe(false);
@@ -509,9 +509,9 @@ test("iOS close preserves the photo and attribution until the native fade finish
   expect(screen.queryByText("Unknown photographer", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await act(async () => closing.props.onDismiss());
   expect(input.onClose).toHaveBeenCalledTimes(1);
-  await view.rerender(<FrameViewer {...input} frame={null} />);
+  await view.rerender(<PhotoViewer {...input} frame={null} />);
   expect(screen.queryByTestId("frame-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
-  await view.rerender(<FrameViewer {...input} />);
+  await view.rerender(<PhotoViewer {...input} />);
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toContain("Leila");
 });
 
@@ -519,7 +519,7 @@ test("Android close does not wait for the iOS-only dismissal event", async () =>
   const platform = jest.replaceProperty(Platform, "OS", "android");
   try {
     const input = props();
-    await render(<FrameViewer {...input} />);
+    await render(<PhotoViewer {...input} />);
     await userEvent.setup().press(screen.getByRole("button", { name: "Close photo" }));
     expect(input.onClose).toHaveBeenCalledTimes(1);
   } finally {
@@ -530,7 +530,7 @@ test("Android close does not wait for the iOS-only dismissal event", async () =>
 test("changing photos clears a closing menu's deferred action", async () => {
   const input = props();
   input.canDelete = true;
-  const view = await render(<FrameViewer {...input} />);
+  const view = await render(<PhotoViewer {...input} />);
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "More" }));
   await user.press(
@@ -538,7 +538,7 @@ test("changing photos clears a closing menu's deferred action", async () => {
   );
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), by: "Leila" };
   await view.rerender(
-    <FrameViewer
+    <PhotoViewer
       {...input}
       frames={[input.frame!, second]}
       frame={second}
@@ -559,7 +559,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   input.canDelete = true;
   input.frame = { ...input.frame!, photo: buildPhoto({ addedById: null }), by: null, deleted: true };
   input.frames = [input.frame];
-  await render(<FrameViewer {...input} />);
+  await render(<PhotoViewer {...input} />);
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toMatch(/^Deleted account · /);
   expect(screen.getByLabelText("Photo by Deleted account")).toBeOnTheScreen();
   expect(screen.getByTestId("deleted-avatar", { includeHiddenElements: true })).toBeOnTheScreen();
@@ -579,7 +579,7 @@ test("the uploader's portrait sits in the header next to their name", async () =
   input.frames = [input.frame];
   input.isOwn = false;
   input.onReport = jest.fn();
-  await render(<FrameViewer {...input} />);
+  await render(<PhotoViewer {...input} />);
   expect(screen.getByTestId("avatar-image", { includeHiddenElements: true })).toHaveProp(
     "source",
     expect.arrayContaining([expect.objectContaining({ uri: "https://img/grace" })]),
@@ -592,7 +592,7 @@ test("hides More when the sheet would have no actions", async () => {
   const input = props();
   input.canDelete = false;
   input.isOwn = true;
-  await render(<FrameViewer {...input} />);
+  await render(<PhotoViewer {...input} />);
   expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Share" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();

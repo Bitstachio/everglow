@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Flag, Prohibit, Trash } from "phosphor-react-native";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { MenuAction } from "@/components/ui/menu-action";
-import { firstName, type SheetFrame } from "../../lib/roll-page";
+import { firstName, type GalleryPhoto } from "../../lib/event-page";
 
 /** Whether More has any actions (Save/Share live on the viewer bar). */
-export const frameMenuHasActions = ({
+export const photoMenuHasActions = ({
   canDelete,
   onReport,
   onBlock,
@@ -20,7 +20,7 @@ export const frameMenuHasActions = ({
  * Overflow actions for the open photo. Save and Share stay on the viewer bar;
  * someone else's frame can be reported, and its owner blocked.
  */
-export const FrameMenu = ({
+export const PhotoMenu = ({
   frame,
   name,
   isOwn,
@@ -32,7 +32,7 @@ export const FrameMenu = ({
   onReport,
   onBlock,
 }: {
-  frame: SheetFrame | null;
+  frame: GalleryPhoto | null;
   name: string;
   isOwn: boolean;
   canDelete: boolean;
