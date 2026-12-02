@@ -663,7 +663,7 @@ describe("PhotosService", () => {
       });
     });
 
-    describe("a second copy of a photo already on the roll", () => {
+    describe("a second copy of a photo already in the event", () => {
       const existingPhotoId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
       const sameBytes = "ab".repeat(32);
 
@@ -681,14 +681,14 @@ describe("PhotosService", () => {
        * the lock (`current`, unless a test says they changed meanwhile), then
        * the READY photos with their hashes.
        */
-      const onRoll = (batch: Photo[], ready: { id: string; sha256: string | null }[], current: Photo[] = batch) =>
+      const inEvent = (batch: Photo[], ready: { id: string; sha256: string | null }[], current: Photo[] = batch) =>
         prisma.photo.findMany
           .mockResolvedValueOnce(batch)
           .mockResolvedValueOnce(current)
           .mockResolvedValueOnce(ready as unknown as Photo[]);
 
-      it("answers DUPLICATE with the photo on the roll, and removes the upload and its slot", async () => {
-        onRoll([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
+      it("answers DUPLICATE with the photo in the event, and removes the upload and its slot", async () => {
+        inEvent([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
 
         const results = await service.confirmUploads(eventId, callerId, [photoId]);
 
@@ -722,7 +722,7 @@ describe("PhotosService", () => {
       });
 
       it("keeps the first of identical files in one request, by request order", async () => {
-        onRoll([buildPhoto(otherPhotoId), buildPhoto(photoId)], []);
+        inEvent([buildPhoto(otherPhotoId), buildPhoto(photoId)], []);
         // The first id's HEAD answers last, so it is verified after the second.
         s3Service.headObject.mockImplementation(async (key: string) => {
           if (key.endsWith(photoId)) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -743,8 +743,8 @@ describe("PhotosService", () => {
         expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: otherPhotoId, status: "PENDING" } });
       });
 
-      it("points a later copy at the oldest photo on the roll when several share the bytes", async () => {
-        onRoll(
+      it("points a later copy at the oldest photo in the event when several share the bytes", async () => {
+        inEvent(
           [buildPhoto(photoId)],
           [
             { id: existingPhotoId, sha256: sameBytes },
@@ -758,7 +758,7 @@ describe("PhotosService", () => {
       });
 
       it("lets photos with other bytes through in the same request", async () => {
-        onRoll([buildPhoto(photoId), buildPhoto(otherPhotoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
+        inEvent([buildPhoto(photoId), buildPhoto(otherPhotoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
         s3Service.sha256OfObject.mockImplementation((key: string) =>
           Promise.resolve(key.endsWith(photoId) ? sameBytes : hashOf(key)),
         );
@@ -781,7 +781,11 @@ describe("PhotosService", () => {
       });
 
       it("keeps a photo of the request that a concurrent confirm already made READY", async () => {
-        onRoll([buildPhoto(photoId)], [{ id: photoId, sha256: sameBytes }], [buildPhoto(photoId, { status: "READY" })]);
+        inEvent(
+          [buildPhoto(photoId)],
+          [{ id: photoId, sha256: sameBytes }],
+          [buildPhoto(photoId, { status: "READY" })],
+        );
 
         const results = await service.confirmUploads(eventId, callerId, [photoId]);
 
@@ -791,9 +795,9 @@ describe("PhotosService", () => {
         expect(prisma.photo.updateMany).not.toHaveBeenCalled();
       });
 
-      it("never discards a photo a concurrent confirm made READY without a hash, though its bytes are on the roll", async () => {
-        // The other confirm couldn't hash it, so the roll's lookup by hash finds only the older photo.
-        onRoll(
+      it("never discards a photo a concurrent confirm made READY without a hash, though its bytes are in the event", async () => {
+        // The other confirm couldn't hash it, so the event's lookup by hash finds only the older photo.
+        inEvent(
           [buildPhoto(photoId)],
           [{ id: existingPhotoId, sha256: sameBytes }],
           [buildPhoto(photoId, { status: "READY" })],
@@ -808,7 +812,7 @@ describe("PhotosService", () => {
 
       it("promotes the next pick when the first of identical files was cancelled meanwhile", async () => {
         // The first id's slot is gone by the time the lock is held.
-        onRoll([buildPhoto(photoId), buildPhoto(otherPhotoId)], [], [buildPhoto(otherPhotoId)]);
+        inEvent([buildPhoto(photoId), buildPhoto(otherPhotoId)], [], [buildPhoto(otherPhotoId)]);
 
         const results = await service.confirmUploads(eventId, callerId, [photoId, otherPhotoId]);
 
@@ -825,7 +829,7 @@ describe("PhotosService", () => {
       });
 
       it("promotes the next pick when the first one's slot goes between the check and the flip", async () => {
-        onRoll([buildPhoto(photoId), buildPhoto(otherPhotoId)], []);
+        inEvent([buildPhoto(photoId), buildPhoto(otherPhotoId)], []);
         prisma.photo.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
 
         const results = await service.confirmUploads(eventId, callerId, [photoId, otherPhotoId]);
@@ -844,7 +848,7 @@ describe("PhotosService", () => {
         const results = await service.confirmUploads(eventId, callerId, [photoId]);
 
         expect(results).toEqual([{ photoId, status: "READY" }]);
-        // The lock is taken whether or not anything was hashed; the roll isn't searched without a hash.
+        // The lock is taken whether or not anything was hashed; the event isn't searched without a hash.
         expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), `photo-copies:${eventId}:${callerId}`);
         expect(prisma.photo.findMany).toHaveBeenCalledTimes(2);
         expect(prisma.photo.updateMany).toHaveBeenCalledWith({
@@ -854,7 +858,7 @@ describe("PhotosService", () => {
       });
 
       it("says so when the copy's object can't be deleted: its slot is already released", async () => {
-        onRoll([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
+        inEvent([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
         s3Service.deleteObjects.mockRejectedValueOnce(new Error("s3 down"));
 
         const results = await service.confirmUploads(eventId, callerId, [photoId]);
@@ -873,7 +877,7 @@ describe("PhotosService", () => {
       });
 
       it("refuses the bytes of a removed image before looking for copies", async () => {
-        onRoll([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
+        inEvent([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
         identicalCopiesService.findRemovedImages.mockResolvedValue(new Map([[sameBytes, "report-1"]]));
 
         await expect(service.confirmUploads(eventId, callerId, [photoId])).rejects.toMatchObject({

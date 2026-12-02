@@ -22,7 +22,7 @@ import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
 import { ListPhotosQueryDto } from "./dto/list-photos-query.dto";
 import { PhotoWithUrl } from "./mappers/photo.mapper";
-import { settleCopiesOnTheRoll } from "./photo-copies";
+import { settleCopiesInTheEvent } from "./photo-copies";
 import { hashPhotoOriginals } from "./photo-hashing";
 import { deleteObjectWithDerivatives } from "./photo-object-deletion";
 import { PhotoStorageService } from "./photo-storage.service";
@@ -46,7 +46,7 @@ export interface UploadSlot {
 export interface ConfirmResult {
   photoId: string;
   status: ConfirmPhotoStatus;
-  /** With DUPLICATE only: the caller's photo on the roll that has the same bytes. */
+  /** With DUPLICATE only: the caller's photo in the event that has the same bytes. */
   existingPhotoId?: string;
 }
 
@@ -225,10 +225,10 @@ export class PhotosService {
 
       // One update per photo, since each carries its own hash; together, so a
       // batch flips READY as one. A second copy of a photo the caller already
-      // has on the roll is not flipped: its slot is released in the same
+      // has in the event is not flipped: its slot is released in the same
       // transaction, and its object deleted below.
       const { first, copies, gone } = await this.prisma.$transaction((tx) =>
-        settleCopiesOnTheRoll(tx, {
+        settleCopiesInTheEvent(tx, {
           eventId,
           uploaderId: callerId,
           photos: verified,
@@ -237,7 +237,7 @@ export class PhotosService {
           readyData: (photo) => ({ status: PhotoStatus.READY, sha256: hashes.get(photo.id) ?? null }),
         }),
       );
-      // A slot cancelled or swept while its photo was verified is not on the roll.
+      // A slot cancelled or swept while its photo was verified is not in the event.
       for (const result of results) {
         if (gone.includes(result.photoId)) result.status = CONFIRM_PHOTO_STATUSES.NOT_FOUND;
       }
@@ -314,7 +314,7 @@ export class PhotosService {
 
   /**
    * Answers DUPLICATE for second copies of photos the caller already has on
-   * the roll, and deletes their objects with their renditions. Their slots
+   * the event, and deletes their objects with their renditions. Their slots
    * went in the READY transaction, which returned their storage and settled
    * that no confirm can make them READY, so the object goes after the row
    * here, unlike a manual delete. An object that could not be deleted has no

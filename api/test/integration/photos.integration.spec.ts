@@ -428,7 +428,7 @@ describe("PhotosController (integration)", () => {
       });
     });
 
-    it("returns 201 with DUPLICATE and the photo on the roll, and removes the second copy and its slot", async () => {
+    it("returns 201 with DUPLICATE and the photo in the event, and removes the second copy and its slot", async () => {
       const photo = buildPhoto({ status: "PENDING" });
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
       // The caller's slots, the same rows read again under the lock, then the READY photos with these bytes.

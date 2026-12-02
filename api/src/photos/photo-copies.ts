@@ -2,7 +2,7 @@ import { Photo, PhotoStatus, Prisma } from "generated/prisma/client";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 
 /** What became of the photos of one confirm once second copies were told apart. */
-export interface CopiesOnTheRoll {
+export interface CopiesInTheEvent {
   /** Photos made READY, in request order. */
   first: Photo[];
   /**
@@ -20,7 +20,7 @@ export const photoCopiesLockKey = (eventId: string, uploaderId: string): string 
 
 /**
  * Makes the verified photos of one confirm READY, except the ones that
- * already sit on the roll: a READY photo of the same uploader in the same
+ * already sit in the event: a READY photo of the same uploader in the same
  * event has the same hash, or an earlier photo in this request does (request
  * order, so the first pick wins). Photos without a hash always go through.
  * Another person's copy never counts, and a deleted photo has no row to
@@ -38,7 +38,7 @@ export const photoCopiesLockKey = (eventId: string, uploaderId: string): string 
  * - a photo whose slot is gone (cancelled, or swept) is neither made READY
  *   nor counted as the first of its bytes, so the next pick takes its place.
  */
-export const settleCopiesOnTheRoll = async (
+export const settleCopiesInTheEvent = async (
   tx: Prisma.TransactionClient,
   {
     eventId,
@@ -56,7 +56,7 @@ export const settleCopiesOnTheRoll = async (
     /** What the READY flip writes for a photo. */
     readyData: (photo: Photo) => Prisma.PhotoUpdateManyMutationInput;
   },
-): Promise<CopiesOnTheRoll> => {
+): Promise<CopiesInTheEvent> => {
   const position = new Map(requestOrder.map((id, index) => [id, index]));
   const ordered = [...photos].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
 
@@ -70,7 +70,7 @@ export const settleCopiesOnTheRoll = async (
   const gone = ordered.filter((photo) => !statusNow.has(photo.id)).map((photo) => photo.id);
 
   const hashed = [...new Set(pending.map((photo) => hashes.get(photo.id)).filter((hash): hash is string => !!hash))];
-  const onRoll =
+  const inEvent =
     hashed.length > 0
       ? await tx.photo.findMany({
           where: { eventId, addedById: uploaderId, status: PhotoStatus.READY, sha256: { in: hashed } },
@@ -80,7 +80,7 @@ export const settleCopiesOnTheRoll = async (
       : [];
   // The oldest READY photo of each hash: the one a later copy points at.
   const kept = new Map<string, string>();
-  for (const photo of onRoll) {
+  for (const photo of inEvent) {
     if (photo.sha256 && !kept.has(photo.sha256)) kept.set(photo.sha256, photo.id);
   }
 

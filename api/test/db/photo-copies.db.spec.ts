@@ -1,7 +1,7 @@
 /**
  * Confirm's refusal of a second copy of a photo, against a real Postgres: the
  * advisory lock and the READY lookup every other suite mocks. Two confirms of
- * the same bytes by the same person, at the same time, must leave one frame.
+ * the same bytes by the same person, at the same time, must leave one photo.
  * Opt-in, and not in CI:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
@@ -146,7 +146,7 @@ describeDb("photo copies against Postgres", () => {
     await a.photo.deleteMany({ where: { eventId } });
   });
 
-  it("leaves one frame when two confirms of the same bytes run at once", async () => {
+  it("leaves one photo when two confirms of the same bytes run at once", async () => {
     const [first, second] = [await pendingPhoto(userId), await pendingPhoto(userId)];
     const s3 = fakeS3(() => sameBytes);
 
@@ -179,7 +179,7 @@ describeDb("photo copies against Postgres", () => {
     const left = await rows([first, second]);
     expect(left).toHaveLength(1);
     expect(left[0]).toMatchObject({ status: "READY", sha256: sameBytes });
-    // Only the discarded copy's object was deleted, never the one on the roll.
+    // Only the discarded copy's object was deleted, never the one in the event.
     const deletedOriginals = s3.deleteObjects.mock.calls.map(([keys]) => keys[0]);
     expect(deletedOriginals).not.toContain(buildPhotoS3Key(eventId, left[0].id));
   });
@@ -202,7 +202,7 @@ describeDb("photo copies against Postgres", () => {
   });
 
   it("never deletes the file of a photo a concurrent confirm made READY without a hash", async () => {
-    // An older photo with these bytes is on the roll already.
+    // An older photo with these bytes is in the event already.
     const older = await pendingPhoto(userId);
     await serviceOn(
       a,
