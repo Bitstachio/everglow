@@ -3,13 +3,13 @@ import { GalleryDeleteSheet } from "../components/gallery-delete-sheet";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { ContactFrame } from "@/components/ui/contact-frame";
+import { PhotoTile } from "@/components/ui/photo-tile";
 import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { formatDate, formatDateRange } from "@/lib/format-date";
@@ -378,7 +378,7 @@ const EventDetailScreen = () => {
   const renderFrame = ({ item }: { item: SheetItem }) => (
     <View className="w-1/3 p-0.5">
       {item.kind === "photo" ? (
-        <ContactFrame
+        <PhotoTile
           testID="roll-frame"
           {...photoPreview(item.frame.photo)}
           placeholderUri={screen.localFileFor(item.frame.photo.id)}
@@ -403,7 +403,7 @@ const EventDetailScreen = () => {
           onPress={() => screen.onOpenFrame(item.frame)}
         />
       ) : (
-        <ContactFrame
+        <PhotoTile
           testID="roll-frame-developing"
           uri={item.frame.item.uri}
           number={item.frame.number}
@@ -623,7 +623,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
       >
         {screen.sheet === "closedSending" && closed ? (
           // 08.8: the gallery closed while photos were sending. There's no Retry.
-          <Slip
+          <DialogCard
             edge={t("closedSending.edge", {
               when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
             })}
@@ -631,7 +631,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
           >
             <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />
-          </Slip>
+          </DialogCard>
         ) : null}
 
         {screen.sheet === "menu" ? (
@@ -707,7 +707,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
 
         {screen.sheet === "room" && room ? (
           // 08.6: not enough room for everything picked.
-          <Slip
+          <DialogCard
             edge={formatEventStorage(event)}
             title={
               room.fits.length > 0
@@ -725,7 +725,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
               mark="‹"
               onPress={screen.onPickAgain}
             />
-          </Slip>
+          </DialogCard>
         ) : null}
 
         {screen.sheet === "remove" && screen.removing ? (

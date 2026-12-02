@@ -10,7 +10,7 @@ type EnvelopeField = { label: string; value?: ReactNode };
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
 type EnvelopeOption = { label: string; checked: boolean; onPress?: () => void };
 
-type LabEnvelopeProps = {
+type InviteCardProps = {
   /** Name, date, who's on the roll, pick-up date. Leave values out for a sealed envelope. */
   fields: EnvelopeField[];
   /** What the envelope admits, as printed boxes: "Participant", "Viewer". */
@@ -34,7 +34,7 @@ type LabEnvelopeProps = {
  * string comes from the caller, translated. Put a `Stamp` beside it to repeat
  * the button.
  */
-export const LabEnvelope = ({
+export const InviteCard = ({
   fields,
   options,
   note,
@@ -43,7 +43,7 @@ export const LabEnvelope = ({
   stamp,
   dimmed = false,
   accessibilityLabel,
-}: LabEnvelopeProps) => {
+}: InviteCardProps) => {
   // Where each box sits, so the note's arrow can point at whichever is ticked.
   // Measured once: ticking a box doesn't move any of them.
   const [boxX, setBoxX] = useState<Record<string, number>>({});
@@ -108,9 +108,9 @@ export const LabEnvelope = ({
 /**
  * The back of a sealed envelope: the flap folded down to a point with the
  * stamp sealing it, and nothing written on it. For an invite that opens only
- * once you sign in (06.3); the filled-in `LabEnvelope` is its front.
+ * once you sign in (06.3); the filled-in `InviteCard` is its front.
  */
-export const LabEnvelopeBack = ({ stamp, accessibilityLabel }: { stamp?: ReactNode; accessibilityLabel: string }) => (
+export const InviteCardBack = ({ stamp, accessibilityLabel }: { stamp?: ReactNode; accessibilityLabel: string }) => (
   <View accessible accessibilityLabel={accessibilityLabel} className="flex-1 overflow-hidden bg-paper">
     <View className="absolute inset-0">
       <Svg width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="none">

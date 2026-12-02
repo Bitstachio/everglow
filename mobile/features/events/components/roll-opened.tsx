@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { FrameCounter } from "@/components/ui/frame-counter";
+import { PhotoCounter } from "@/components/ui/photo-counter";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
@@ -46,7 +46,7 @@ export const RollOpened = ({
       <TopBar left={<BackButton testID="roll-opened-back" accessibilityLabel={backLabel} onPress={onBack} />} />
       <View className="flex-1 items-center justify-center gap-9 px-5">
         <View onLayout={onDialLayout}>
-          <FrameCounter count={count} label={counterLabel} accessibilityLabel={counterAccessibilityLabel} />
+          <PhotoCounter count={count} label={counterLabel} accessibilityLabel={counterAccessibilityLabel} />
           {dial > 0 ? (
             // Around the counter's window, centred on the dial whatever its rendered size.
             <View

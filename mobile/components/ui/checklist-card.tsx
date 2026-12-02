@@ -3,18 +3,18 @@ import { Pressable, Text, View } from "react-native";
 import { GreasePencil } from "./grease-pencil";
 import { Paper, PaperHead } from "./lab-paper";
 
-export type TicketOption = {
+export type ChecklistOption = {
   key: string;
   label: string;
   checked: boolean;
   onPress?: () => void;
 };
 
-type LabTicketProps = {
+type ChecklistCardProps = {
   /** The printed head, for example "Report a frame". */
   title: string;
   number?: string;
-  options: TicketOption[];
+  options: ChecklistOption[];
   /** A printed note that splits the options, for example the serious reasons. */
   divider?: { afterKey: string; label: string };
   /** Small print at the bottom, for example "Anonymous to hosts". */
@@ -27,7 +27,7 @@ type LabTicketProps = {
  * A lab ticket: printed options ticked in pencil. Reporting uses it. Each
  * option is a checkbox for assistive tech.
  */
-export const LabTicket = ({ title, number, options, divider, footer, writeIn }: LabTicketProps) => (
+export const ChecklistCard = ({ title, number, options, divider, footer, writeIn }: ChecklistCardProps) => (
   <Paper tilt="right">
     <PaperHead title={title} number={number} />
     {options.map((option) => (

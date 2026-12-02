@@ -7,7 +7,7 @@ import { Paper, PaperHead } from "./lab-paper";
 import { Photo } from "./photo";
 import { Spinner } from "./spinner";
 
-export type LabCardField = {
+export type ProfileCardField = {
   id?: string;
   label: string;
   value?: ReactNode;
@@ -19,7 +19,7 @@ export type LabCardField = {
   editAccessibilityLabel?: string;
 };
 
-type LabCardProps = {
+type ProfileCardProps = {
   /** The printed head, for example "Profile · joined Oct 2026". */
   title: string;
   /** The person's photo. Without one, a camera marks the empty spot. */
@@ -32,12 +32,12 @@ type LabCardProps = {
   onPressPhoto?: () => void;
   photoAccessibilityLabel?: string;
   /** Name, username, and any other printed labels with values in hand. */
-  fields: LabCardField[];
+  fields: ProfileCardField[];
   accessibilityLabel: string;
 };
 
 /** Your account on paper: photo on the left, details filled in by hand below printed labels. */
-export const LabCard = ({
+export const ProfileCard = ({
   title,
   photoUri,
   photoCacheKey,
@@ -46,7 +46,7 @@ export const LabCard = ({
   photoAccessibilityLabel,
   fields,
   accessibilityLabel,
-}: LabCardProps) => {
+}: ProfileCardProps) => {
   const hasControls = Boolean(onPressPhoto) || fields.some((field) => field.editor || (field.showEdit && field.onEdit));
 
   const photoSpot = photoBusyLabel ? (

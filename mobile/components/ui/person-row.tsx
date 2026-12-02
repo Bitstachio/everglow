@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { Pressable, Text, View, type PressableProps } from "react-native";
 import { EdgePrint } from "./edge-print";
 
-type RollCallRowProps = Omit<PressableProps, "children"> & {
+type PersonRowProps = Omit<PressableProps, "children"> & {
   /** Position on the roll call, 1-based. */
   number: number;
   /** The person's photo, usually an `Avatar`. */
@@ -15,7 +15,7 @@ type RollCallRowProps = Omit<PressableProps, "children"> & {
 };
 
 /** One person on the roll call: number, photo, name, role. */
-export const RollCallRow = ({
+export const PersonRow = ({
   number,
   avatar,
   name,
@@ -23,7 +23,7 @@ export const RollCallRow = ({
   gone = false,
   className = "",
   ...props
-}: RollCallRowProps) => (
+}: PersonRowProps) => (
   <Pressable
     accessibilityRole="button"
     accessibilityLabel={roleLabel ? `${name}, ${roleLabel}` : name}

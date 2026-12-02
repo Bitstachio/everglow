@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { LabTicket } from "./lab-ticket";
+import { ChecklistCard } from "./checklist-card";
 
 test("each reason is a checkbox, and the divider sits after its option", async () => {
   const onPress = jest.fn();
   await render(
-    <LabTicket
+    <ChecklistCard
       title="Report a photo"
       options={[
         { key: "rude", label: "Rude or hurtful", checked: true },

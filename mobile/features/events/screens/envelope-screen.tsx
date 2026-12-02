@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { PaperButton } from "@/components/ui/lab-paper";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
@@ -98,7 +98,7 @@ const EnvelopeScreen = () => {
       )}
 
       <BottomSheet visible={reset.visible} onClose={onCloseReset}>
-        <Slip title={t("reset.title")} body={reset.body}>
+        <DialogCard title={t("reset.title")} body={reset.body}>
           <View accessibilityRole="radiogroup">
             {reset.choices.map((choice) => (
               <OptionRow
@@ -119,7 +119,7 @@ const EnvelopeScreen = () => {
             disabled={reset.isResetting}
             onPress={onCloseReset}
           />
-        </Slip>
+        </DialogCard>
       </BottomSheet>
     </SafeAreaView>
   );

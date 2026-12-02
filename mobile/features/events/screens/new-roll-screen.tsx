@@ -4,7 +4,7 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
@@ -193,10 +193,10 @@ const NewRollScreen = () => {
       </BottomSheet>
 
       <BottomSheet visible={leave.visible} onClose={leave.onKeepEditing}>
-        <Slip edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
+        <DialogCard edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
           <Button title={t("leave.keep")} mark="‹" onPress={leave.onKeepEditing} />
           <Button title={t("leave.throwAway")} variant="secondary" mark="✕" onPress={leave.onThrowAway} />
-        </Slip>
+        </DialogCard>
       </BottomSheet>
     </SafeAreaView>
   );

@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { EdgePrint } from "./edge-print";
 
-type SlipProps = {
+type DialogCardProps = {
   /** Edge print above the title: what this is about, for example "Frame 144 · by Leila". */
   edge?: string;
   title: string;
@@ -16,7 +16,7 @@ type SlipProps = {
  * The content of a confirmation slip: edge print, a title, what will happen,
  * then the actions. Put it in a `BottomSheet` without a sheet title.
  */
-export const Slip = ({ edge, title, body, children }: SlipProps) => (
+export const DialogCard = ({ edge, title, body, children }: DialogCardProps) => (
   <View className="gap-2">
     {edge ? <EdgePrint>{edge}</EdgePrint> : null}
     <Text accessibilityRole="header" className="font-display text-title-slip text-text">

@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { PencilNote } from "@/components/ui/pencil-note";
-import { Shutter } from "@/components/ui/shutter";
+import { AddPhotosButton } from "@/components/ui/add-photos-button";
 import { useState, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 
@@ -119,7 +119,7 @@ export const RollFooter = ({ bottomInset, status, ...props }: RollFooterProps & 
               left={<TextAction action={props.save} />}
               middle={
                 <CircledShutter circled={props.circled ?? false}>
-                  <Shutter
+                  <AddPhotosButton
                     testID="roll-add-photos"
                     accessibilityLabel={props.shutterLabel}
                     disabled={props.busy}
@@ -140,7 +140,7 @@ export const RollFooter = ({ bottomInset, status, ...props }: RollFooterProps & 
           <View className="gap-2">
             <Row
               left={props.save ? <TextAction action={props.save} /> : null}
-              middle={<Shutter accessibilityLabel={props.accessibilityLabel} locked />}
+              middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
               right={props.right ? <TextAction action={props.right} /> : null}
             />
             <EdgePrint className="text-center">{props.label}</EdgePrint>

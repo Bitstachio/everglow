@@ -4,7 +4,7 @@ import { Pressable, View, type PressableProps } from "react-native";
 import { AppIcon } from "./app-icon";
 import { EdgePrint } from "./edge-print";
 
-type ShutterProps = Omit<PressableProps, "children"> & {
+type AddPhotosButtonProps = Omit<PressableProps, "children"> & {
   accessibilityLabel: string;
   /** Edge print under the shutter, for example "Add photos". */
   label?: string;
@@ -13,14 +13,14 @@ type ShutterProps = Omit<PressableProps, "children"> & {
 };
 
 /** Adding photos: a camera shutter, the one large round control. 78pt. */
-export const Shutter = ({
+export const AddPhotosButton = ({
   accessibilityLabel,
   label,
   locked = false,
   disabled = false,
   className = "",
   ...props
-}: ShutterProps) => (
+}: AddPhotosButtonProps) => (
   <View className={`items-center gap-2 ${className}`.trim()}>
     <Pressable
       accessibilityRole="button"

@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import Svg, { Line } from "react-native-svg";
 import { EdgePrint } from "./edge-print";
 
-type FrameCounterProps = {
+type PhotoCounterProps = {
   /** Photos on the roll so far. */
   count: number;
   /** Edge print under the dial, for example "Frames on the roll". */
@@ -19,7 +19,7 @@ const TICKS = Array.from({ length: 30 }, (_, i) => (i * 360) / 30);
  * The gallery opening, drawn as a camera's frame counter: a dial with a white
  * window that shows the count. It climbs as people add photos.
  */
-export const FrameCounter = ({ count, label, accessibilityLabel }: FrameCounterProps) => (
+export const PhotoCounter = ({ count, label, accessibilityLabel }: PhotoCounterProps) => (
   <View accessible accessibilityLabel={accessibilityLabel} className="items-center gap-4">
     <View className="size-57.5 items-center justify-center rounded-full border-2 border-sprocket bg-sheet">
       <View className="absolute inset-0 items-center justify-center">

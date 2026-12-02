@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { asksAboutFrames } from "../lib/leave-roll";
@@ -35,7 +35,7 @@ export const LeaveRollSlip = ({
   const asks = asksAboutFrames(frameCount, closed);
 
   return (
-    <Slip
+    <DialogCard
       edge={asks ? t("leave.edge", { title: rollTitle }) : undefined}
       title={asks ? t("leave.photosTitle", { count: frameCount }) : t("leave.title", { title: rollTitle })}
       body={asks ? undefined : closed ? t("leave.bodyClosed") : t("leave.return")}
@@ -69,6 +69,6 @@ export const LeaveRollSlip = ({
       ) : null}
       <Button title={t("leave.confirm")} variant="danger" mark="⇥" onPress={onConfirm} isLoading={isLeaving} />
       <Button title={t("leave.cancel")} variant="secondary" mark="‹" onPress={onStay} disabled={isLeaving} />
-    </Slip>
+    </DialogCard>
   );
 };

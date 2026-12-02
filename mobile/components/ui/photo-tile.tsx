@@ -7,7 +7,7 @@ import { GreasePencil } from "./grease-pencil";
 import { Photo } from "./photo";
 import { RetryingPhoto, type PhotoVariant } from "./retrying-photo";
 
-type ContactFrameProps = Omit<PressableProps, "children"> & {
+type PhotoTileProps = Omit<PressableProps, "children"> & {
   /** Photo URL; omit for an empty frame. */
   uri?: string;
   /** Stable identity for this photo variant, independent of URL signatures. */
@@ -48,7 +48,7 @@ const MAX_BLUR = 18;
 const MAX_CAST = 0.55;
 
 /** The blur and warm cast of a photo `amount` of the way developed (0 to 1). */
-export const developLook = (amount: number) => {
+export const uploadingLook = (amount: number) => {
   const left = 1 - Math.max(0, Math.min(1, amount));
   return { blurRadius: Math.round(MAX_BLUR * left), castOpacity: MAX_CAST * left };
 };
@@ -57,7 +57,7 @@ export const developLook = (amount: number) => {
  * One square tile in the album grid. Uploader credits live on the open photo;
  * lay tiles out three to a row with the same hairline gap between columns and rows.
  */
-export const ContactFrame = ({
+export const PhotoTile = ({
   uri,
   cacheKey,
   fallback,
@@ -72,7 +72,7 @@ export const ContactFrame = ({
   crossed = false,
   className = "",
   ...props
-}: ContactFrameProps) => {
+}: PhotoTileProps) => {
   const [size, setSize] = useState(0);
   const amount = Math.max(0, Math.min(1, develop ?? 1));
   const developing = !crossed && amount < 1;
@@ -103,14 +103,14 @@ export const ContactFrame = ({
             fallback={fallback}
             mayBeLate={mayBeLate}
             contentFit="cover"
-            blurRadius={developing ? developLook(amount).blurRadius : undefined}
+            blurRadius={developing ? uploadingLook(amount).blurRadius : undefined}
             className="h-full w-full"
           />
           {developing ? (
             <View
               testID="frame-developing"
               className="absolute inset-0 bg-developer"
-              style={{ opacity: developLook(amount).castOpacity }}
+              style={{ opacity: uploadingLook(amount).castOpacity }}
             />
           ) : null}
           {crossed ? <View testID="frame-crossed" className="absolute inset-0 bg-scrim" /> : null}

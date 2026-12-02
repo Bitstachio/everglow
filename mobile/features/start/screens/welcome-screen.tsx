@@ -18,7 +18,7 @@ import { FilmStrip } from "@/components/ui/film-strip";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View, type LayoutChangeEvent, type LayoutRectangle } from "react-native";
@@ -171,15 +171,15 @@ const WelcomeScreen = () => {
       <FilmGrain />
 
       <BottomSheet visible={showSignedOut} onClose={onDismissSignedOut}>
-        <Slip edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
+        <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
           <Button title={t("signedOut.signIn")} mark="▸" onPress={onSignInAgain} />
-        </Slip>
+        </DialogCard>
       </BottomSheet>
 
       <BottomSheet visible={showDeleting} onClose={onDismissSignedOut}>
-        <Slip edge={t("deleting.edge")} title={t("deleting.title")} body={t("deleting.body")}>
+        <DialogCard edge={t("deleting.edge")} title={t("deleting.title")} body={t("deleting.body")}>
           <Button title={t("deleting.close")} variant="secondary" onPress={onDismissSignedOut} />
-        </Slip>
+        </DialogCard>
       </BottomSheet>
     </SafeAreaView>
   );

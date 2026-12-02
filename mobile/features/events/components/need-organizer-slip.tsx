@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 
 type NeedOrganizerSlipProps = {
@@ -12,9 +12,9 @@ export const NeedOrganizerSlip = ({ onOpenPeople, onStay }: NeedOrganizerSlipPro
   const { t } = useTranslation("event");
 
   return (
-    <Slip title={t("leave.needOrganizer.title")} body={t("leave.needOrganizer.body")}>
+    <DialogCard title={t("leave.needOrganizer.title")} body={t("leave.needOrganizer.body")}>
       <Button title={t("leave.needOrganizer.openPeople")} mark="▸" onPress={onOpenPeople} />
       <Button title={t("leave.needOrganizer.stay")} variant="secondary" mark="‹" onPress={onStay} />
-    </Slip>
+    </DialogCard>
   );
 };

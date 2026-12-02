@@ -1,4 +1,4 @@
-import { LabEnvelope, LabEnvelopeBack } from "@/components/ui/lab-envelope";
+import { InviteCard, InviteCardBack } from "@/components/ui/invite-card";
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -31,7 +31,7 @@ type RollEnvelopeProps = {
 };
 
 /**
- * A roll's envelope: the kit's `LabEnvelope` filled in with the roll. The
+ * A roll's envelope: the kit's `InviteCard` filled in with the roll. The
  * printed parts are the lab's; the caller formats what is written in by hand.
  */
 export const RollEnvelope = ({
@@ -51,10 +51,10 @@ export const RollEnvelope = ({
 }: RollEnvelopeProps) => {
   const { t } = useTranslation("envelope");
 
-  if (sealed) return <LabEnvelopeBack stamp={stamp} accessibilityLabel={accessibilityLabel} />;
+  if (sealed) return <InviteCardBack stamp={stamp} accessibilityLabel={accessibilityLabel} />;
 
   return (
-    <LabEnvelope
+    <InviteCard
       fields={[
         { label: t("paper.name"), value: title },
         ...(from ? [{ label: t("paper.from"), value: from }] : []),
