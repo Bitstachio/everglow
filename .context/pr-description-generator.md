@@ -73,7 +73,6 @@ Stacked on #N; retarget to main once that merges.
 
 ## Test plan
 - [x] ...
-- [ ] CI passes on PR
 
 Closes [EV-N](https://linear.app/mehrshadfb/issue/EV-N). Part of [EV-M](https://linear.app/mehrshadfb/issue/EV-M).
 ```
@@ -121,7 +120,7 @@ When a long-lived PR is brought up to date and conflicts had to be resolved, add
 
 ## Test plan (required)
 
-A checkbox per command or check. **Tick a box only for something you actually ran and saw pass in this branch's final state**, with counts where they help (`npx jest --forceExit` (58 suites, 789 tests)). Leave `- [ ] CI passes on PR` unticked until CI is green, then tick it. For UI changes include the manual steps you took on a device.
+A checkbox per command or check beyond what required CI already gates. **Tick a box only for something you actually ran and saw pass in this branch's final state**, with counts where they help (`npx jest --forceExit` (58 suites, 789 tests)). Do not add a CI checkbox. For UI changes include the manual steps you took on a device.
 
 Run API commands from `api/` and mobile commands from `mobile/` with pnpm 11.25.0.
 
@@ -151,7 +150,7 @@ Before posting, check:
 - The title follows Conventional Commits with the right scope, is ≤ 50 characters, imperative, lowercase after the colon, no trailing period.
 - Every branch commit subject on this PR starts with a lowercase letter, has no trailing period, and has no extended description under it.
 - Summary, Why and Test plan exist; every other section present has real content.
-- Every ticked box was actually run on the final state; CI is unticked unless green.
+- Every ticked box was actually run on the final state.
 - A contract change is called out in Notes together with the mobile client regeneration.
 - The Linear line links the right issues with markdown links, and the issue has the PR attached. Skip the line only when the requester said not to file an issue.
 - The posted PR body has no agent stamp (`Made with Cursor` or the other forbidden phrases), and `git log <base>..HEAD` has no agent `Co-authored-by`. Re-read both after create; edit or rewrite if the tool added one.
@@ -189,7 +188,6 @@ Every event looks the same in the list and on its detail screen. Organizers need
 - [x] `npx jest --forceExit` (51 suites, 689 tests)
 - [x] `npm run test:integration -- --forceExit` (5 suites, 188 tests)
 - [x] `pnpm exec tsc --noEmit` and the events tests in `mobile/`
-- [x] CI passes on PR
 
 Closes [EV-15](https://linear.app/mehrshadfb/issue/EV-15). Part of [EV-13](https://linear.app/mehrshadfb/issue/EV-13).
 ```
