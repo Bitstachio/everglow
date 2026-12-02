@@ -15,7 +15,7 @@ type TopBarProps = {
   left?: ReactNode;
   /** A ghost `Button` such as Edit or Save. */
   right?: ReactNode;
-  /** `paper` when the bar sits on the envelope's paper. Default: ground. */
+  /** `paper` when the bar sits on the invite's paper. Default: ground. */
   tone?: ChromeTone;
 };
 

@@ -12,7 +12,7 @@ import { useInvitePreviewQuery } from "../api/queries";
 import { firstName } from "../lib/invite";
 import type { InvitePreviewState } from "../types";
 
-/** Why an envelope doesn't admit the caller (06.8–06.13): a preview state, or a link that doesn't open. */
+/** Why an invite doesn't admit the caller (06.8–06.13): a preview state, or a link that doesn't open. */
 export type JoinRefusal = Exclude<InvitePreviewState, "JOINABLE" | "ALREADY_A_MEMBER"> | "NOT_VALID";
 
 /** Join refusals the preview describes better than the error: fetch it again and show what it says now. */
@@ -32,16 +32,16 @@ const isNotFound = (error: unknown) => isApiError(error) && error.status === 404
 const backToRolls = () => router.dismissTo("/events");
 
 /**
- * 06.4–06.13 The envelope someone opens. It shows what the invite leads to
+ * 06.4–06.13 The invite someone opens. It shows what the invite leads to
  * and joins it; someone already on the roll goes straight in (06.7), and a
  * join lands on the roll with a note saying which member they are (06.6).
- * When the envelope doesn't admit them, it says why (06.8–06.13).
+ * When the invite doesn't admit them, it says why (06.8–06.13).
  *
  * Signed out, it stays sealed (06.3): the preview needs an account. The
  * invite waits through sign-in and onboarding (`lib/pending-invite.ts`), and
  * the auth context opens it again once they're in.
  */
-export const useJoinEnvelopeScreen = () => {
+export const useJoinInviteScreen = () => {
   const { t } = useTranslation("join");
   const params = useLocalSearchParams<{ token: string }>();
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
@@ -94,7 +94,7 @@ export const useJoinEnvelopeScreen = () => {
             params: { id: event.id, arrival: "joined", place: String(event.usage.members) },
           }),
         onError: (error) => {
-          // The roll changed since the envelope opened: show it as it is now.
+          // The roll changed since the invite opened: show it as it is now.
           if (isNotFound(error) || REFUSAL_CODES.includes(getErrorCode(error) ?? "")) {
             void preview.refetch();
             return;
@@ -110,11 +110,11 @@ export const useJoinEnvelopeScreen = () => {
   return {
     status,
     refusal,
-    envelope: data
+    invite: data
       ? {
           title: data.title,
           startsAt: formatDate(data.date),
-          pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("envelope.pickUpNever"),
+          pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("invite.pickUpNever"),
           admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
           invitationUrl: data.invitationUrl,
         }

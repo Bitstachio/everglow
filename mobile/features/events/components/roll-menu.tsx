@@ -16,7 +16,7 @@ type RollMenuProps = {
   canLeave?: boolean;
   /** Reports to check, for an organizer who can review them; left out hides the row. */
   reports?: { toCheck: number; onOpen: () => void };
-  onSendEnvelope: () => void;
+  onSendInvite: () => void;
   onOpenRollCall: () => void;
   onOpenSettings: () => void;
   onCut: () => void;
@@ -33,7 +33,7 @@ export const RollMenu = ({
   canDelete = false,
   canLeave = true,
   reports,
-  onSendEnvelope,
+  onSendInvite,
   onOpenRollCall,
   onOpenSettings,
   onCut,
@@ -46,7 +46,7 @@ export const RollMenu = ({
   if (role === "organizer") {
     return (
       <View testID="roll-menu">
-        <MenuAction first label={t("menuSheet.sendEnvelope")} icon={QrCode} onPress={onSendEnvelope} />
+        <MenuAction first label={t("menuSheet.sendInvite")} icon={QrCode} onPress={onSendInvite} />
         {reports ? (
           <MenuAction
             label={

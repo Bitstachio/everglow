@@ -172,7 +172,7 @@ const EventsScreen = () => {
         {showFirstRun ? (
           <>
             <Button testID="home-new-roll" title={t("firstRun.startEvent")} mark="+" onPress={onNewEvent} />
-            <Button title={t("firstRun.joinEnvelope")} variant="secondary" mark="▸" onPress={onScan} />
+            <Button title={t("firstRun.joinInvite")} variant="secondary" mark="▸" onPress={onScan} />
           </>
         ) : (
           <>

@@ -1,6 +1,6 @@
 import common from "./common.json";
 import create from "./create.json";
-import envelope from "./envelope.json";
+import invite from "./invite.json";
 import errors from "./errors/catalog";
 import event from "./event.json";
 import home from "./home.json";
@@ -13,7 +13,7 @@ import you from "./you.json";
 const en = {
   common,
   create,
-  envelope,
+  invite,
   errors,
   event,
   home,

@@ -6,14 +6,14 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { RollEnvelope } from "../components/roll-envelope";
-import { useJoinEnvelopeScreen, type JoinRefusal } from "../hooks/use-join-envelope-screen";
+import { EventInvite } from "../components/event-invite";
+import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
 type RefusalCopy = { stamp: string; stampSub: string; title: string; dim: string; body: string };
 
 type RefusalFacts = { organizer: string | null; memberLimit: number | null; closedOn: string | null };
 
-/** What a returned envelope says (06.8–06.13), and the stamp on it. */
+/** What a returned invite says (06.8–06.13), and the stamp on it. */
 const refusalCopy = (
   t: TFunction<"join">,
   refusal: JoinRefusal,
@@ -87,16 +87,16 @@ const refusalCopy = (
 };
 
 /**
- * 06.4–06.13 The envelope someone opens before joining: whose event it is,
+ * 06.4–06.13 The invite someone opens before joining: whose event it is,
  * when it starts and ends and what it admits, or, returned and dimmed, why
  * it doesn't admit them. Signed out, it's sealed (06.3).
  */
-const JoinEnvelopeScreen = () => {
+const JoinInviteScreen = () => {
   const { t } = useTranslation("join");
   const {
     status,
     refusal,
-    envelope,
+    invite,
     organizer,
     memberLimit,
     closedOn,
@@ -110,12 +110,12 @@ const JoinEnvelopeScreen = () => {
     onBack,
     onBackToRolls,
     onScanAnother,
-  } = useJoinEnvelopeScreen();
+  } = useJoinInviteScreen();
 
-  const isViewerEnvelope = envelope?.admits === "viewer";
+  const isViewerInvite = invite?.admits === "viewer";
   const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn }) : null;
   const organizerName = organizer ?? t("open.theOrganizer");
-  const edge = refusal === "NOT_VALID" ? t("refused.edgeNotValid") : refusal ? envelope?.title : undefined;
+  const edge = refusal === "NOT_VALID" ? t("refused.edgeNotValid") : refusal ? invite?.title : undefined;
 
   if (status === "sealed") {
     return (
@@ -124,7 +124,7 @@ const JoinEnvelopeScreen = () => {
           <Wordmark className="text-paper-ink" />
         </View>
         <View className="flex-1">
-          <RollEnvelope
+          <EventInvite
             title=""
             sealed
             stamp={<Stamp title={t("sealed.stamp")} subtitle={t("sealed.stampSub")} />}
@@ -153,12 +153,12 @@ const JoinEnvelopeScreen = () => {
       />
 
       <View className="flex-1">
-        <RollEnvelope
+        <EventInvite
           dimmed={status !== "ready"}
-          title={envelope?.title ?? ""}
-          startsAt={envelope?.startsAt}
-          pickUpBy={envelope?.pickUpBy}
-          admits={envelope?.admits ?? (refusal === "NOT_VALID" ? "participant" : undefined)}
+          title={invite?.title ?? ""}
+          startsAt={invite?.startsAt}
+          pickUpBy={invite?.pickUpBy}
+          admits={invite?.admits ?? (refusal === "NOT_VALID" ? "participant" : undefined)}
           stamp={
             refused ? (
               <Stamp title={refused.stamp} subtitle={refused.stampSub} tone="pencil" />
@@ -166,7 +166,7 @@ const JoinEnvelopeScreen = () => {
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
             ) : undefined
           }
-          accessibilityLabel={envelope ? t("envelope.label", { title: envelope.title }) : t("envelope.labelLoading")}
+          accessibilityLabel={invite ? t("invite.label", { title: invite.title }) : t("invite.labelLoading")}
         />
 
         {refused || status === "failed" ? (
@@ -199,7 +199,7 @@ const JoinEnvelopeScreen = () => {
         ) : (
           <>
             <Button
-              title={isViewerEnvelope ? t("open.joinViewer") : t("open.joinParticipant")}
+              title={isViewerInvite ? t("open.joinViewer") : t("open.joinParticipant")}
               mark="▸"
               onPress={onJoin}
               isLoading={isJoining || status === "loading"}
@@ -211,4 +211,4 @@ const JoinEnvelopeScreen = () => {
   );
 };
 
-export default JoinEnvelopeScreen;
+export default JoinInviteScreen;

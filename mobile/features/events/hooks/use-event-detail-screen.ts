@@ -21,7 +21,7 @@ import {
   type PickedFile,
   type RoomShortfall,
 } from "../lib/picked-photos";
-import { closedOn } from "../lib/envelope";
+import { closedOn } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-roll";
 import { handOverLeftRoll } from "../lib/left-roll";
 import {
@@ -172,7 +172,7 @@ export const useEventDetailScreen = () => {
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
   const refreshRoll = useRefreshRollAfterUpload();
   const queue = useUploadQueue(eventId);
-  // After joining, or opening an envelope you're already on (06.6, 06.7).
+  // After joining, or opening an invite you're already on (06.6, 06.7).
   const arrivalNote = useArrivalNote();
   // 06.6 asks about notes after a join, with the arrival note on its edge instead of under it.
   const [notesAskOpen, setNotesAskOpen] = useState(false);
@@ -681,10 +681,10 @@ export const useEventDetailScreen = () => {
     onCloseSheet,
     onSheetClosed,
     onOpenPeople: () => setSheet("people"),
-    // Organizer envelope screen: from Send the envelope and Invite on the roll.
-    onOpenEnvelope: () => {
+    // Organizer invite screen: from Send the invite and Invite on the roll.
+    onOpenInvite: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/envelope`);
+      if (eventId) router.push(`/events/${eventId}/invite`);
     },
     onOpenSettings: () => {
       closeSheet();

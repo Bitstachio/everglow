@@ -25,7 +25,7 @@ test("a sealed envelope leaves its fields blank", async () => {
 });
 
 test("the note's arrow follows the ticked box", async () => {
-  const envelope = (adds: boolean) => (
+  const invite = (adds: boolean) => (
     <InviteCard
       fields={[{ label: "Name", value: "Test" }]}
       options={[
@@ -36,14 +36,14 @@ test("the note's arrow follows the ticked box", async () => {
       accessibilityLabel="Invite"
     />
   );
-  const { rerender } = await render(envelope(true));
+  const { rerender } = await render(invite(true));
   const layoutAt = (x: number) => ({ nativeEvent: { layout: { x, y: 0, width: 120, height: 44 } } });
   await fireEvent(screen.getByRole("radio", { name: "Participant" }), "layout", layoutAt(0));
   await fireEvent(screen.getByRole("radio", { name: "Viewer" }), "layout", layoutAt(136));
   expect(screen.getByTestId("envelope-note", { includeHiddenElements: true })).toHaveStyle({ marginLeft: 0 });
 
   // Ticking the other box moves no box, so no new layout comes: the arrow must still move.
-  await rerender(envelope(false));
+  await rerender(invite(false));
   expect(screen.getByTestId("envelope-note", { includeHiddenElements: true })).toHaveStyle({ marginLeft: 136 });
 });
 

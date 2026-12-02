@@ -1,6 +1,6 @@
 /**
  * Reading invites (chapter 06). Pure helpers, shared by the scanner, the
- * paste slip and the envelope.
+ * paste slip and the invite.
  */
 
 /**
@@ -22,7 +22,7 @@ export const extractInvitationToken = (input: string): string => {
 const INVITE_PATH = /^(?:[a-z][a-z\d+.-]*:\/\/[^/]*)?\/*(?:join|invite)\/([^/?#]+)\/?(?:[?#].*)?$/i;
 
 /**
- * Where a link that opened the app should land: the envelope for an invite
+ * Where a link that opened the app should land: the invite for an invite
  * link (`everglowmobile://join/k8Qm2`, `…/invite/k8Qm2`, or a web link once
  * EV-140 routes one here), unchanged for anything else.
  */
@@ -43,5 +43,5 @@ export const looksLikeInvite = (text: string): boolean => {
   return UUID.test(trimmed) || (trimmed.includes("/") && extractInvitationToken(trimmed).length > 0);
 };
 
-/** "Sam" from "Sam Rivera": the envelope names the organizer the way friends would. */
+/** "Sam" from "Sam Rivera": the invite names the organizer the way friends would. */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name;

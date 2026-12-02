@@ -50,7 +50,7 @@ export const useEventsListScreen = () => {
     onRefresh: () => {
       if (user?.id) void refetch({ cancelRefetch: false });
     },
-    handleEventShare: (event: Event) => router.push(`/events/${event.id}/envelope`),
+    handleEventShare: (event: Event) => router.push(`/events/${event.id}/invite`),
     handleOpenFilters: () => {
       setDraftFilters(appliedFilters);
       setFiltersVisible(true);

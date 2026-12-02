@@ -297,7 +297,7 @@ describe("the envelopes value comes from the roll's invites", () => {
 test("envelopes opens the roll's envelopes", async () => {
   await renderScreen(buildEvent({ galleryState: "OPEN" }));
   await userEvent.setup().press(await screen.findByRole("button", { name: "Envelopes, Two · reset" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/event-1/envelope");
+  expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
 });
 
 describe("a closed roll", () => {

@@ -74,8 +74,8 @@ Manual runs can go faster where these pass, but still run the P1 cases by hand o
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Login and account settings                               | Maestro: `mobile/.maestro/flows/login-smoke.yaml`, `profile.yaml`                      |
 | Roll page states, closing, delete, leave, notes question | `features/events/screens/event-detail-screen.integration.test.tsx`                     |
-| Join refusals and sealed envelopes                       | `features/events/screens/join-envelope-screen.integration.test.tsx`                    |
-| Envelope and reset                                       | `features/events/screens/envelope-screen.integration.test.tsx`                         |
+| Join refusals and sealed envelopes                       | `features/events/screens/join-invite-screen.integration.test.tsx`                      |
+| Envelope and reset                                       | `features/events/screens/invite-screen.integration.test.tsx`                           |
 | New roll, limit, leave unsaved                           | `features/events/screens/new-roll-screen.integration.test.tsx`                         |
 | Settings and locked schedule                             | `features/events/screens/event-settings-screen.integration.test.tsx`                   |
 | Cut and can't-delete                                     | `cut-roll-screen.integration.test.tsx`, `cant-delete-roll-screen.integration.test.tsx` |

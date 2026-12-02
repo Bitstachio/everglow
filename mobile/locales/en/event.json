@@ -37,7 +37,7 @@
     "new": "{{label}}, new"
   },
   "footer": {
-    "sendEnvelope": "Send the envelope",
+    "sendInvite": "Send the envelope",
     "saveAll": "Save all ↓",
     "saveAllLabel": "Save all photos to Photos",
     "saving": "Saving {{done}} of {{total}}",
@@ -93,7 +93,7 @@
     "whatThisMeans": "What this means ▸"
   },
   "menuSheet": {
-    "sendEnvelope": "Send the envelope",
+    "sendInvite": "Send the envelope",
     "people": "People",
     "settings": "Event settings",
     "cut": "End the event now",
@@ -138,16 +138,16 @@
     "locked": "{{value}} · locked",
     "storage": "Storage",
     "storageUsed": "{{used}} of {{limit}}",
-    "envelopes": "Envelopes",
-    "envelopeCount": {
+    "invites": "Envelopes",
+    "inviteCount": {
       "0": "None",
       "1": "One",
       "2": "Two"
     },
-    "envelopesReset": "{{count}} · reset",
-    "envelopesOnHold": "{{count}} · on hold",
-    "envelopesClosed": "Closed",
-    "envelopesSuspended": "Suspended",
+    "invitesReset": "{{count}} · reset",
+    "invitesOnHold": "{{count}} · on hold",
+    "invitesClosed": "Closed",
+    "invitesSuspended": "Suspended",
     "delete": "Delete the event",
     "deleteAfter": "After it closes",
     "deleteEvent": {

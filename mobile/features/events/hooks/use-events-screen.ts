@@ -118,7 +118,7 @@ export const useEventsScreen = () => {
       void refetch({ cancelRefetch: false });
     },
     onNewEvent: () => router.push("/events/create"),
-    // 06.1: the header's scanner and "Join with an envelope" both open the scanner.
+    // 06.1: the header's scanner and "Join with an invite" both open the scanner.
     onScan: () => router.push("/join"),
     onOpenRoll: (event: Event) => router.push(`/events/${event.id}`),
     onOpenCard: () => router.push("/account-settings"),

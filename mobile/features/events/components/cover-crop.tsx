@@ -23,7 +23,7 @@ const FRAME_GUTTER = 20;
 
 /**
  * 04.5 Move and scale the first frame: the photo under a 16:9 window, the
- * shape the cover has on Home, the envelope and the top of the roll. Laid
+ * shape the cover has on Home, the invite and the top of the roll. Laid
  * out like the avatar's crop (02.8).
  */
 export const CoverCrop = ({ photo, onCancel, onUse }: CoverCropProps) => {

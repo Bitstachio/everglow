@@ -10,19 +10,19 @@ import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import {
   closedOn,
   ENVELOPE_KINDS,
-  envelopeAccessLevel,
-  envelopeState,
-  envelopeUrl,
-  type EnvelopeKind,
-} from "../lib/envelope";
+  inviteAccessLevel,
+  inviteState,
+  inviteUrl,
+  type InviteKind,
+} from "../lib/invite-status";
 
 /**
- * 05.1–05.7 The organizer's envelopes: one admits people who add photos, the other
+ * 05.1–05.7 The organizer's invites: one admits people who add photos, the other
  * people who only look. Each is shared or reset on its own while the
  * roll is open; a closed or on-hold roll shows why no one new can come in.
  */
-export const useEnvelopeScreen = () => {
-  const { t } = useTranslation("envelope");
+export const useInviteScreen = () => {
+  const { t } = useTranslation("invite");
   const router = useRouter();
   const { id, ready } = useLocalSearchParams<{ id: string; ready?: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -33,16 +33,16 @@ export const useEnvelopeScreen = () => {
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
   const regenerate = useRegenerateInviteMutation(eventId ?? "");
-  const [kind, setKind] = useState<EnvelopeKind>("participant");
+  const [kind, setKind] = useState<InviteKind>("participant");
   const [resetVisible, setResetVisible] = useState(false);
-  // Which envelope the reset slip will reset: the one on the table unless the organizer picks the other.
-  const [resetKind, setResetKind] = useState<EnvelopeKind>("participant");
+  // Which invite the reset slip will reset: the one on the table unless the organizer picks the other.
+  const [resetKind, setResetKind] = useState<InviteKind>("participant");
 
   const event = eventQuery.data;
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
   const isError = eventQuery.isError || participantsQuery.isError;
 
-  // Only organizers hold the envelopes; the API lists invites for no one else.
+  // Only organizers hold the invites; the API lists invites for no one else.
   const role = participantsQuery.data?.find((participant) => participant.userId === user?.id)?.accessLevel;
   const isOrganizer = role === "ORGANIZER";
   const notOrganizer = participantsQuery.isSuccess && !isOrganizer;
@@ -50,10 +50,10 @@ export const useEnvelopeScreen = () => {
     if (notOrganizer && eventId) router.replace(`/events/${eventId}`);
   }, [notOrganizer, eventId, router]);
 
-  const state = event ? envelopeState(event) : "open";
+  const state = event ? inviteState(event) : "open";
   const isOpen = state === "open";
-  // Shut, the participant envelope stays on the table without its code (05.6–05.7).
-  const shown: EnvelopeKind = isOpen ? kind : "participant";
+  // Shut, the participant invite stays on the table without its code (05.6–05.7).
+  const shown: InviteKind = isOpen ? kind : "participant";
 
   const pickUpBy = () => {
     if (!event) return undefined;
@@ -61,7 +61,7 @@ export const useEnvelopeScreen = () => {
     return event.galleryClosesAt ? formatDate(event.galleryClosesAt) : t("pickUp.never");
   };
 
-  const envelope =
+  const invite =
     event && isOrganizer
       ? {
           title: event.title,
@@ -73,7 +73,7 @@ export const useEnvelopeScreen = () => {
         }
       : null;
 
-  const invitationUrl = event && isOpen ? envelopeUrl(event, kind) : null;
+  const invitationUrl = event && isOpen ? inviteUrl(event, kind) : null;
 
   const shut =
     event && state !== "open"
@@ -96,9 +96,9 @@ export const useEnvelopeScreen = () => {
 
   const onConfirmReset = async () => {
     try {
-      await regenerate.mutateAsync(envelopeAccessLevel(resetKind));
+      await regenerate.mutateAsync(inviteAccessLevel(resetKind));
       setResetVisible(false);
-      // Show the envelope that was reset, with its new code.
+      // Show the invite that was reset, with its new code.
       setKind(resetKind);
     } catch (error) {
       setResetVisible(false);
@@ -108,7 +108,7 @@ export const useEnvelopeScreen = () => {
 
   return {
     edge: event ? t("edge", { title: event.title }) : null,
-    envelope,
+    invite,
     readyStamp: justLoaded && state === "open" ? t("ready") : null,
     invitationUrl,
     state,

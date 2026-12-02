@@ -4,7 +4,7 @@ import { screen, userEvent } from "@testing-library/react-native";
 import { RollMenu } from "./roll-menu";
 
 const handlers = () => ({
-  onSendEnvelope: jest.fn(),
+  onSendInvite: jest.fn(),
   onOpenRollCall: jest.fn(),
   onOpenSettings: jest.fn(),
   onCut: jest.fn(),
@@ -27,7 +27,7 @@ test("an organizer runs the roll from the menu", async () => {
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "Send the envelope" }));
   await user.press(screen.getByRole("button", { name: "End the event now" }));
-  expect(on.onSendEnvelope).toHaveBeenCalledTimes(1);
+  expect(on.onSendInvite).toHaveBeenCalledTimes(1);
   expect(on.onCut).toHaveBeenCalledTimes(1);
 });
 

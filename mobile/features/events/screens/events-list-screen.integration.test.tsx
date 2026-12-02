@@ -86,7 +86,7 @@ test("the creator's share button opens the roll's envelope", async () => {
   await screen.findByText(event.title);
   expect(screen.queryByRole("button", { name: "Share Guest event" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: `Share ${event.title}` }));
-  expect(mockPush).toHaveBeenCalledWith("/events/event-1/envelope");
+  expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
 });
 
 test("pull-to-refresh retains current events until the refreshed list arrives", async () => {

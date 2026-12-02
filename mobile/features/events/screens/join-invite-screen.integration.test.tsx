@@ -9,7 +9,7 @@ import { screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
-import JoinEnvelopeScreen from "./join-envelope-screen";
+import JoinInviteScreen from "./join-invite-screen";
 import { buildEvent, buildInvitePreview, deferred } from "../testing/fixtures";
 import type { InvitePreviewResponseDto } from "../types";
 
@@ -50,7 +50,7 @@ const renderScreen = () => {
   });
   return renderWithI18n(
     <QueryClientProvider client={client}>
-      <JoinEnvelopeScreen />
+      <JoinInviteScreen />
     </QueryClientProvider>,
   );
 };
@@ -82,7 +82,7 @@ describe("06.4 The envelope", () => {
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
-    // Nothing to scan on the invitee's envelope.
+    // Nothing to scan on the invitee's invite.
 
     expect(screen.queryByLabelText(/^QR code/)).not.toBeOnTheScreen();
     // Stamped on the card: who invited you.
@@ -239,7 +239,7 @@ describe("Refusals", () => {
     ).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Envelope" })).toBeOnTheScreen();
-    // Nothing is filled in on an envelope that doesn't open.
+    // Nothing is filled in on an invite that doesn't open.
     expect(screen.queryByText(/so far/)).not.toBeOnTheScreen();
 
     await press("Scan another");
@@ -264,7 +264,7 @@ describe("Refusals", () => {
     await renderScreen();
 
     expect(await screen.findByText("The event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
-    // Past the pick-up date, the envelope says it's gone.
+    // Past the pick-up date, the invite says it's gone.
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
     expect(stampText("Closed")).toBeOnTheScreen();
   });

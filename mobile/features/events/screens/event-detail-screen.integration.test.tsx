@@ -299,7 +299,7 @@ describe("upcoming (07.1, 07.2)", () => {
     expect(mockListPhotos).not.toHaveBeenCalled();
 
     await userEvent.setup().press(screen.getByRole("button", { name: "Send the envelope" }));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/envelope");
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
   test("unlocks the shutter when it opens while on screen", async () => {
@@ -437,7 +437,7 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByRole("button", { name: "Add photos" })).toBeEnabled();
 
     await userEvent.setup().press(screen.getByRole("button", { name: "Invite people" }));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/envelope");
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
   test("a frame kept by a deleted account names them in its label; a departed member's stays unsigned", async () => {
@@ -798,7 +798,7 @@ describe("closed (07.9)", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
-    // A closed roll can't be joined again, so the slip doesn't offer the envelope.
+    // A closed roll can't be joined again, so the slip doesn't offer the invite.
     expect(await screen.findByText("It has closed, so you can’t join it again.")).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
 
@@ -1979,7 +1979,7 @@ describe("people and the menu", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Send the envelope" }));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/envelope");
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
   test("an organizer removes someone from the people sheet", async () => {

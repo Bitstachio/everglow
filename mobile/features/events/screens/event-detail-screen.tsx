@@ -40,7 +40,7 @@ import { BlockSlip } from "@/features/moderation/components/block-slip";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
-import { closedOn } from "../lib/envelope";
+import { closedOn } from "../lib/invite-status";
 import {
   bandStock,
   bandTime,
@@ -259,7 +259,7 @@ const EventDetailScreen = () => {
   const invite: FooterAction = {
     title: t("footer.invite"),
     accessibilityLabel: t("footer.inviteLabel"),
-    onPress: screen.onOpenEnvelope,
+    onPress: screen.onOpenInvite,
   };
   const moreRoom: FooterAction = {
     title: t("footer.moreRoom"),
@@ -271,7 +271,7 @@ const EventDetailScreen = () => {
     switch (stage) {
       case "upcoming":
         return role === "organizer"
-          ? { kind: "leader", title: t("footer.sendEnvelope"), mark: "↗", onPress: screen.onOpenEnvelope }
+          ? { kind: "leader", title: t("footer.sendInvite"), mark: "↗", onPress: screen.onOpenInvite }
           : {
               kind: "locked",
               label: t("footer.opensAt", { when: formatDate(event.galleryOpensAt) }),
@@ -608,7 +608,7 @@ const EventDetailScreen = () => {
   );
 };
 
-/** Everything that opens over the roll: the menu, people, slips, the envelope, a frame. */
+/** Everything that opens over the roll: the menu, people, slips, the invite, a frame. */
 const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> }) => {
   const { t } = useTranslation(["event", "report"]);
   const { event, role } = screen;
@@ -649,7 +649,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             reports={
               screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
             }
-            onSendEnvelope={screen.onOpenEnvelope}
+            onSendInvite={screen.onOpenInvite}
             onOpenRollCall={screen.onOpenPeople}
             onOpenSettings={screen.onOpenSettings}
             onCut={screen.onCut}

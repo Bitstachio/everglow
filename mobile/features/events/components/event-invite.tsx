@@ -2,16 +2,16 @@ import { InviteCard, InviteCardBack } from "@/components/ui/invite-card";
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-type RollEnvelopeProps = {
+type EventInviteProps = {
   /** The roll's name. */
   title: string;
-  /** Who filled the envelope in: the organizer's display name (Send the envelope). */
+  /** Who filled the invite in: the organizer's display name (Send the invite). */
   from?: string;
   /** When the roll is, formatted: "Sat, 7 Nov". */
   startsAt?: string;
   /** When the gallery ends, formatted: "Sat, 14 Nov". */
   pickUpBy?: string;
-  /** Which box is ticked: the participant or the viewer envelope. */
+  /** Which box is ticked: the participant or the viewer invite. */
   admits?: "participant" | "viewer";
   /** Sealed until the invitee signs in: its back, with the flap shut and nothing written on it (06.3). */
   sealed?: boolean;
@@ -19,22 +19,22 @@ type RollEnvelopeProps = {
   code?: ReactNode;
   /** A button at the foot of the paper (the organizer's Share link). */
   action?: ReactNode;
-  /** A pencilled note under the boxes, with an arrow to the ticked one (the organizer's envelope). */
+  /** A pencilled note under the boxes, with an arrow to the ticked one (the organizer's invite). */
   note?: string;
-  /** Makes the boxes tappable, to switch between the two envelopes (the organizer's envelope). */
+  /** Makes the boxes tappable, to switch between the two invites (the organizer's invite). */
   onSelect?: (admits: "participant" | "viewer") => void;
   /** A `Stamp` on the paper's bottom right corner. */
   stamp?: ReactNode;
-  /** A returned envelope: the paper dims, its stamp doesn't. */
+  /** A returned invite: the paper dims, its stamp doesn't. */
   dimmed?: boolean;
   accessibilityLabel: string;
 };
 
 /**
- * A roll's envelope: the kit's `InviteCard` filled in with the roll. The
+ * A roll's invite: the kit's `InviteCard` filled in with the roll. The
  * printed parts are the lab's; the caller formats what is written in by hand.
  */
-export const RollEnvelope = ({
+export const EventInvite = ({
   title,
   from,
   startsAt,
@@ -48,8 +48,8 @@ export const RollEnvelope = ({
   stamp,
   dimmed,
   accessibilityLabel,
-}: RollEnvelopeProps) => {
-  const { t } = useTranslation("envelope");
+}: EventInviteProps) => {
+  const { t } = useTranslation("invite");
 
   if (sealed) return <InviteCardBack stamp={stamp} accessibilityLabel={accessibilityLabel} />;
 
