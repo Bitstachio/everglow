@@ -15,13 +15,13 @@ jest.mock("expo-router", () => ({
   },
 }));
 let mockSub = "auth0|user-1";
-const mockUseLabCard = jest.fn((_options?: unknown) => ({
+const mockUseProfileCard = jest.fn((_options?: unknown) => ({
   card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "" },
 }));
 const mockStartName = jest.fn();
 const mockStartUsername = jest.fn();
-jest.mock("./use-lab-card", () => ({
-  useLabCard: (options?: unknown) => mockUseLabCard(options),
+jest.mock("./use-profile-card", () => ({
+  useProfileCard: (options?: unknown) => mockUseProfileCard(options),
 }));
 jest.mock("./use-profile-card-edit", () => ({
   useProfileCardEdit: () => ({
@@ -110,7 +110,7 @@ test("Back returns Home when there is nothing to go back to", async () => {
 
 test("name and username pencils edit on this screen", async () => {
   await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  expect(mockUseLabCard).toHaveBeenCalledWith({
+  expect(mockUseProfileCard).toHaveBeenCalledWith({
     onEditName: mockStartName,
     onEditUsername: mockStartUsername,
   });

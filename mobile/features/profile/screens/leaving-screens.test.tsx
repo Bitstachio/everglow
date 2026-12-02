@@ -16,8 +16,8 @@ jest.mock("expo-router", () => ({
 const mockLogout = jest.fn();
 let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
-jest.mock("../hooks/use-lab-card", () => ({
-  useLabCard: () => ({
+jest.mock("../hooks/use-profile-card", () => ({
+  useProfileCard: () => ({
     card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your lab card: Ada, @ada" },
   }),
 }));

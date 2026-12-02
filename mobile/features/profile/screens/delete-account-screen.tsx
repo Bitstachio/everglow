@@ -8,13 +8,13 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { useDeleteAccountScreen, type RollFate } from "../hooks/use-delete-account-screen";
+import { useDeleteAccountScreen, type EventOutcome } from "../hooks/use-delete-account-screen";
 
-const ROLL_FATE_LABELS = {
+const EVENT_OUTCOME_LABELS = {
   DELETED: "delete.eventDeleted",
   HANDED_OVER: "delete.eventStays",
   KEPT_FOR_REVIEW: "delete.eventKept",
-} as const satisfies Record<RollFate, string>;
+} as const satisfies Record<EventOutcome, string>;
 
 /** 14.11 Delete account: what happens to your frames, and to each roll you started. */
 const DeleteAccountScreen = () => {
@@ -73,7 +73,7 @@ const DeleteAccountScreen = () => {
                   first={index === 0}
                   truncate="label"
                   label={roll.title}
-                  value={t(ROLL_FATE_LABELS[roll.fate])}
+                  value={t(EVENT_OUTCOME_LABELS[roll.fate])}
                   lit
                 />
               ))

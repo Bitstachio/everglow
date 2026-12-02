@@ -11,8 +11,8 @@ jest.mock("expo-router", () => ({ router: { replace: (href: unknown) => mockRepl
 const mockBlockHardwareBack = jest.fn();
 jest.mock("@/hooks/use-block-hardware-back", () => ({ useBlockHardwareBack: () => mockBlockHardwareBack() }));
 
-jest.mock("../hooks/use-lab-card", () => ({
-  useLabCard: () => ({
+jest.mock("../hooks/use-profile-card", () => ({
+  useProfileCard: () => ({
     firstName: "Maya",
     card: {
       title: "Profile · joined Oct 2026",
