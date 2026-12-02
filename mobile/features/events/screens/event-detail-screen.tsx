@@ -342,7 +342,7 @@ const EventDetailScreen = () => {
         }
         peopleLabel={viewerBand ? t("band.viewer") : t("band.peopleLabel", { count: event.usage.members })}
         onPeople={viewerBand || screen.selecting ? undefined : screen.onOpenPeople}
-        circleTime={(stage === "upcoming" && role === "organizer") || lastDay}
+        circleTime={lastDay}
         circleStock={screen.isFull}
       />
       {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
@@ -354,7 +354,7 @@ const EventDetailScreen = () => {
           more={{ title: t("notice.whatThisMeans"), onPress: screen.onOpenRules }}
         />
       ) : null}
-      {stage === "upcoming" || stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
+      {stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
           count={screen.galleryCount}
