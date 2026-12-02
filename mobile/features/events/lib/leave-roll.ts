@@ -1,10 +1,10 @@
-import type { RollRole } from "./roll-page";
+import type { MemberRole } from "./event-page";
 
 /**
  * Whether leaving asks what happens to your frames: not with none, and not on a
  * closed event, whose photos are already gone.
  */
-export const asksAboutFrames = (frameCount: number, closed: boolean) => !closed && frameCount > 0;
+export const asksAboutPhotos = (frameCount: number, closed: boolean) => !closed && frameCount > 0;
 
 /**
  * What the roll menu does with Leave for the caller.
@@ -21,7 +21,7 @@ export const leaveMenuState = ({
   organizerCount,
   memberCount,
 }: {
-  role: RollRole;
+  role: MemberRole;
   /** Organizers known on the roll call. */
   organizerCount: number;
   /** Everyone on the roll call, organizers included. */

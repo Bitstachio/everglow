@@ -1,10 +1,10 @@
-import { asksAboutFrames, leaveMenuState } from "./leave-roll";
+import { asksAboutPhotos, leaveMenuState } from "./leave-roll";
 
-describe("asksAboutFrames", () => {
+describe("asksAboutPhotos", () => {
   test("asks only when the gallery is open and they added frames", () => {
-    expect(asksAboutFrames(3, false)).toBe(true);
-    expect(asksAboutFrames(0, false)).toBe(false);
-    expect(asksAboutFrames(3, true)).toBe(false);
+    expect(asksAboutPhotos(3, false)).toBe(true);
+    expect(asksAboutPhotos(0, false)).toBe(false);
+    expect(asksAboutPhotos(3, true)).toBe(false);
   });
 });
 

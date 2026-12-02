@@ -4,14 +4,14 @@ import type { PhotoResponseDto } from "../../types";
 /** How long an original may go without a byte arriving before the viewer offers Try again. */
 export const STALL_MS = 30_000;
 
-type FramePhotoStatus = "loading" | "loaded" | "failed";
+type ViewerPhotoStatus = "loading" | "loaded" | "failed";
 
 type FailReason = "image_error" | "timeout" | "refresh_error";
 
 type Links = Pick<PhotoResponseDto, "url" | "thumbnailUrl">;
 
 /** Renews the current frame's links; resolves with them when it can. */
-export type RenewFrame = () => Promise<Links | void>;
+export type RenewPhoto = () => Promise<Links | void>;
 
 type Sources = { photoId: string; attempt: number; original: string; thumbnail?: string };
 
@@ -30,7 +30,7 @@ type Sources = { photoId: string; attempt: number; original: string; thumbnail?:
  * spinner still up. A second error, a failed renewal or a stall offers Try
  * again. A neighbour that fails waits until it is current, then does the same.
  */
-export const useFramePhoto = ({
+export const useViewerPhoto = ({
   photo,
   active,
   onRetry,
@@ -38,10 +38,10 @@ export const useFramePhoto = ({
   photo: PhotoResponseDto;
   /** The frame on screen, rather than a neighbour kept ready. */
   active: boolean;
-  onRetry: RenewFrame;
+  onRetry: RenewPhoto;
 }) => {
   const photoId = photo.id;
-  const [status, setStatus] = useState<FramePhotoStatus>("loading");
+  const [status, setStatus] = useState<ViewerPhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   // Gallery refetches re-sign every URL, including when the app returns from

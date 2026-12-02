@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useResolveReportMutation } from "../api/mutations";
 import { useEventOpenReportsQuery } from "../api/queries";
-import { frameNumbers, groupOpenReports, SEVERE_REASONS } from "../lib/report-groups";
+import { photoNumbers, groupOpenReports, SEVERE_REASONS } from "../lib/report-groups";
 import type { MemberPhotos, ResolveReportDto } from "../types";
 
 /** `key` is the group's key from 10.8 (`frame:…`, `person:…` or `report:…`). */
@@ -44,7 +44,7 @@ export const useReportCheckScreen = () => {
   const photosQuery = useEventPhotosQuery(eventId, kind === "frame");
   const photos = photosQuery.data ?? [];
   const photo = photoId ? (photos.find((item) => item.id === photoId) ?? null) : null;
-  const number = photoId ? frameNumbers(photos.map((item) => item.id)).get(photoId) : undefined;
+  const number = photoId ? photoNumbers(photos.map((item) => item.id)).get(photoId) : undefined;
   const subject = (participantsQuery.data ?? []).find((person) => person.userId === group?.userId) ?? null;
   // Someone who left the roll, or deleted their account, is no longer in the roll call.
   const name = subject?.name || t("check.left");

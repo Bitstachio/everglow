@@ -41,7 +41,7 @@ const PANNING_ZOOM = 3;
  * strip keep up with the finger. The current frame can be pinched, double
  * tapped and dragged down to close.
  */
-export const useFramePager = ({
+export const usePhotoPager = ({
   index,
   count,
   frameId,
@@ -313,14 +313,14 @@ export const useFramePager = ({
   };
 };
 
-type Zoom = ReturnType<typeof useFramePager>["zoom"];
+type Zoom = ReturnType<typeof usePhotoPager>["zoom"];
 
 /**
  * Each page's own transform: the current frame follows zoom and dismissal,
  * and a page that stops being current returns to rest instead of keeping the
  * last transform it was given.
  */
-export const useFramePageStyle = (zoom: Zoom, active: boolean) =>
+export const usePhotoPageStyle = (zoom: Zoom, active: boolean) =>
   useAnimatedStyle(() => {
     if (!active) return { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] };
     return {

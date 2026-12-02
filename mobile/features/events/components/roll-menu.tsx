@@ -2,10 +2,10 @@ import { MenuAction } from "@/components/ui/menu-action";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Flag, QrCode, Scissors, SignOut, SlidersHorizontal, Trash, Users } from "phosphor-react-native";
-import type { RollRole } from "../lib/roll-page";
+import type { MemberRole } from "../lib/event-page";
 
 type RollMenuProps = {
-  role: RollRole;
+  role: MemberRole;
   /** Organizers manage settings except on a suspended roll. */
   canOpenSettings: boolean;
   /** Cut while the gallery is still open (or upcoming). */

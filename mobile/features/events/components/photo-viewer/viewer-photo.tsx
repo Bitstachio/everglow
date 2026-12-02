@@ -5,8 +5,8 @@ import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { SheetFrame } from "../../lib/roll-page";
-import { useFramePhoto, type RenewFrame } from "./use-frame-photo";
+import type { GalleryPhoto } from "../../lib/event-page";
+import { useViewerPhoto, type RenewPhoto } from "./use-viewer-photo";
 
 /**
  * One frame in the viewer: its thumbnail underneath, and its original on top
@@ -15,7 +15,7 @@ import { useFramePhoto, type RenewFrame } from "./use-frame-photo";
  * renews. Only the current frame shows loading and failure, and can be
  * retried.
  */
-export const FramePhoto = ({
+export const ViewerPhoto = ({
   frame,
   label,
   active,
@@ -23,7 +23,7 @@ export const FramePhoto = ({
   fadeMs,
   onRetry,
 }: {
-  frame: SheetFrame;
+  frame: GalleryPhoto;
   label: string;
   /** The frame on screen, rather than a neighbour kept ready. */
   active: boolean;
@@ -31,11 +31,11 @@ export const FramePhoto = ({
   original: boolean;
   /** How long the original takes to fade in over the thumbnail. */
   fadeMs: number;
-  onRetry: RenewFrame;
+  onRetry: RenewPhoto;
 }) => {
   const { t } = useTranslation("event");
   const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, originalUri, thumbnailUri } =
-    useFramePhoto({ photo: frame.photo, active, onRetry });
+    useViewerPhoto({ photo: frame.photo, active, onRetry });
 
   return (
     <View className="flex-1">

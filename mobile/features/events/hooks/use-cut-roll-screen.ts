@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeactivateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery, useRollPreviewQuery } from "../api/queries";
-import { rollRole } from "../lib/roll-page";
+import { memberRole } from "../lib/event-page";
 import { ROLL_FRAMES, toRollPhotos, type RollPhoto } from "../lib/rolls";
 
 /** The latest photos on the left of the cut, dimmed on the right; blank numbered frames when there are fewer. */
@@ -41,7 +41,7 @@ export const useCutRollScreen = () => {
   const event = eventQuery.data ?? null;
   const participants = participantsQuery.data ?? [];
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const isOrganizer = event ? rollRole(event, participants, user?.id) === "organizer" : false;
+  const isOrganizer = event ? memberRole(event, participants, user?.id) === "organizer" : false;
   // A suspended roll's photos are hidden from everyone, and only an open roll has any.
   const hidden = event?.status === "SUSPENDED";
   const hasPhotos = event !== null && !hidden && event.galleryState === "OPEN";

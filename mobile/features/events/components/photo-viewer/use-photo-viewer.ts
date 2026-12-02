@@ -1,14 +1,14 @@
-import type { SheetFrame } from "../../lib/roll-page";
+import type { GalleryPhoto } from "../../lib/event-page";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FlatList, Platform } from "react-native";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { fadeDuration } from "./paging";
-import { useFramePager } from "./use-frame-pager";
+import { usePhotoPager } from "./use-photo-pager";
 
 /** Load the next page of the roll this close to its loaded end. */
 const LOAD_MORE_WITHIN = 3;
 
-export const useFrameViewer = ({
+export const usePhotoViewer = ({
   index,
   count,
   stripStep,
@@ -30,7 +30,7 @@ export const useFrameViewer = ({
   onLoadMore: () => void;
 }) => {
   const reduceMotion = useReduceMotion();
-  const stripRef = useRef<FlatList<SheetFrame>>(null);
+  const stripRef = useRef<FlatList<GalleryPhoto>>(null);
   // The strip jumps into place when the viewer opens and glides after that.
   const stripPlaced = useRef(false);
   useEffect(() => {
@@ -90,7 +90,7 @@ export const useFrameViewer = ({
     next?.();
   };
 
-  const pager = useFramePager({
+  const pager = usePhotoPager({
     index,
     count,
     frameId,

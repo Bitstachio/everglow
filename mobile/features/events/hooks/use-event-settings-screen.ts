@@ -22,7 +22,7 @@ import {
   WEEKDAY_INITIALS,
 } from "../lib/new-roll";
 import { closedOn, envelopeCount, envelopeState } from "../lib/envelope";
-import { rollRole, storagePair } from "../lib/roll-page";
+import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteRoll } from "./use-delete-roll";
 
@@ -54,7 +54,7 @@ export const useEventSettingsScreen = () => {
   const isRollDeleted = deleteRoll.isDeleted;
   const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
   const participants = participantsQuery.data ?? [];
-  const role = event ? rollRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 

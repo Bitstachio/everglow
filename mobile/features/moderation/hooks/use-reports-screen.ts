@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useEventOpenReportsQuery, useEventRecentReportsQuery } from "../api/queries";
-import { doneThisWeek, frameNumbers, groupOpenReports, toCheckCount } from "../lib/report-groups";
+import { doneThisWeek, photoNumbers, groupOpenReports, toCheckCount } from "../lib/report-groups";
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
@@ -24,7 +24,7 @@ export const useReportsScreen = () => {
   const memberCount = eventQuery.data?.usage.members ?? participantsQuery.data?.length ?? 0;
   const groups = groupOpenReports(reportsQuery.data ?? [], memberCount);
   const toCheck = toCheckCount(groups);
-  const numbers = frameNumbers((photosQuery.data ?? []).map((photo) => photo.id));
+  const numbers = photoNumbers((photosQuery.data ?? []).map((photo) => photo.id));
   const photos = new Map((photosQuery.data ?? []).map((photo) => [photo.id, photo]));
   const people = new Map((participantsQuery.data ?? []).map((person) => [person.userId, person]));
 

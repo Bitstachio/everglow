@@ -9,7 +9,7 @@ import type { EventParticipantResponseDto, EventResponseDto, PhotoResponseDto } 
  */
 
 /** Organizers manage the event; participants add photos; viewers look and save. */
-export type RollRole = "organizer" | "participant" | "viewer";
+export type MemberRole = "organizer" | "participant" | "viewer";
 
 /**
  * - upcoming: 07.1 / 07.2, before the gallery opens
@@ -18,17 +18,17 @@ export type RollRole = "organizer" | "participant" | "viewer";
  * - closed: 07.9, the photos are gone
  * - underReview / suspended: 07.10 / 07.11, held by Everglow
  */
-export type RollStage = "upcoming" | "empty" | "open" | "closed" | "underReview" | "suspended";
+export type EventStage = "upcoming" | "empty" | "open" | "closed" | "underReview" | "suspended";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-export const rollRole = (
+export const memberRole = (
   event: Pick<EventResponseDto, "creatorId">,
   participants: EventParticipantResponseDto[],
   userId: string | undefined,
-): RollRole => {
+): MemberRole => {
   if (!userId) return "viewer";
   const accessLevel = participants.find((participant) => participant.userId === userId)?.accessLevel;
   if (accessLevel === "ORGANIZER" || (accessLevel === undefined && event.creatorId === userId)) return "organizer";
@@ -36,7 +36,10 @@ export const rollRole = (
 };
 
 /** Moderation comes first: a held roll says so whatever its gallery is doing. */
-export const rollStage = (event: Pick<EventResponseDto, "status" | "galleryState">, frameCount: number): RollStage => {
+export const eventStage = (
+  event: Pick<EventResponseDto, "status" | "galleryState">,
+  frameCount: number,
+): EventStage => {
   if (event.status === "SUSPENDED") return "suspended";
   if (event.galleryState === "CLOSED") return "closed";
   if (event.status === "UNDER_REVIEW") return "underReview";
@@ -86,7 +89,7 @@ export const hasOpened = (event: Pick<EventResponseDto, "galleryState" | "galler
  */
 export type BandStock = { kind: "storage" } | { kind: "frames" } | { kind: "hidden" };
 
-export const bandStock = (stage: RollStage, role: RollRole): BandStock => {
+export const bandStock = (stage: EventStage, role: MemberRole): BandStock => {
   if (stage === "suspended") return { kind: "hidden" };
   if (role === "viewer" || (role === "participant" && stage === "upcoming")) return { kind: "frames" };
   return { kind: "storage" };
@@ -109,7 +112,7 @@ export const storagePair = (usedBytes: number, limitBytes: number): { used: stri
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
 
 /** A frame on the contact sheet: newest first, numbered in the order it was added. */
-export type SheetFrame = {
+export type GalleryPhoto = {
   photo: PhotoResponseDto;
   number: number;
   /** The uploader's first name, "You", or null once they've left or deleted their account. */
@@ -126,13 +129,13 @@ export type SheetFrame = {
   isNew: boolean;
 };
 
-export const sheetFrames = (
+export const galleryPhotos = (
   photos: PhotoResponseDto[],
   participants: EventParticipantResponseDto[],
   userId: string | undefined,
   lastVisit: string | null,
   you: string,
-): SheetFrame[] => {
+): GalleryPhoto[] => {
   const uploaders = new Map(participants.map((participant) => [participant.userId, participant]));
   const since = lastVisit ? new Date(lastVisit).getTime() : null;
   return photos.map((photo, index) => {
@@ -174,7 +177,7 @@ export const organizerName = (
 };
 
 /** A stable seed from a photo's id (FNV-1a), so its pencil ring is the same each time it's marked. */
-export const frameSeed = (photoId: string) => {
+export const photoSeed = (photoId: string) => {
   let hash = 2166136261;
   for (let index = 0; index < photoId.length; index += 1) {
     hash ^= photoId.charCodeAt(index);

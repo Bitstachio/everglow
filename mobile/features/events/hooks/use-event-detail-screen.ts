@@ -1,4 +1,4 @@
-import { useRollGallery } from "./use-roll-gallery";
+import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
 import { developingFrames, summarizeTray } from "../lib/upload-tray-view";
 import { useAuth } from "@/context/auth-context";
@@ -22,7 +22,7 @@ import {
   type RoomShortfall,
 } from "../lib/picked-photos";
 import { closedOn } from "../lib/envelope";
-import { asksAboutFrames, leaveMenuState } from "../lib/leave-roll";
+import { asksAboutPhotos, leaveMenuState } from "../lib/leave-roll";
 import { handOverLeftRoll } from "../lib/left-roll";
 import {
   clampGalleryUploadedRange,
@@ -32,7 +32,7 @@ import {
   toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
-import { hasOpened, isRollLastDay, rollRole, rollStage, sheetFrames, shouldShowOpened } from "../lib/roll-page";
+import { hasOpened, isRollLastDay, memberRole, eventStage, galleryPhotos, shouldShowOpened } from "../lib/event-page";
 import { hasClosed, rollFrameCount, toRollPhotos } from "../lib/rolls";
 import { readLastVisit, writeLastVisit } from "../lib/roll-visits";
 import {
@@ -113,7 +113,7 @@ const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
 };
 
 /** What the sheet over the roll shows: the menu, people, or a slip. */
-export type RollSheet =
+export type EventSheet =
   | "menu"
   | "people"
   | "person"
@@ -191,7 +191,7 @@ export const useEventDetailScreen = () => {
 
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
-  const [sheet, setSheet] = useState<RollSheet | null>(null);
+  const [sheet, setSheet] = useState<EventSheet | null>(null);
   const [leavePhotos, setLeavePhotos] = useState<MemberPhotos>("KEEP");
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<EventParticipantResponseDto | null>(null);
@@ -230,8 +230,8 @@ export const useEventDetailScreen = () => {
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
   const participants = leftRoll?.participants ?? participantsQuery.data ?? [];
-  const role = event ? rollRole(event, participants, user?.id) : "viewer";
-  const frames = sheetFrames(photos, participants, user?.id, lastVisit, t("photo.you"));
+  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const frames = galleryPhotos(photos, participants, user?.id, lastVisit, t("photo.you"));
   // Developing frames are always the caller's; hide them when filtering them out.
   const developing =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
@@ -239,7 +239,7 @@ export const useEventDetailScreen = () => {
       : [];
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
   const stageFrameCount = rollFrameCount(photos.length, event?.photoCount) + developing.length;
-  const stage = event ? rollStage(event, stageFrameCount) : "open";
+  const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
@@ -380,7 +380,7 @@ export const useEventDetailScreen = () => {
 
   const onConfirmLeave = () => {
     if (!eventId || !event || leavingRoll) return;
-    const photosChoice = asksAboutFrames(leaveFrameCount, leaveClosed) ? leavePhotos : "KEEP";
+    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveClosed) ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
     // evicted, and keep the roll on screen until Home replaces it.
@@ -435,7 +435,7 @@ export const useEventDetailScreen = () => {
 
   // 08.8 takes the sheet once nothing else is on it: one sheet, so iOS never drops it.
   const closedWhileSending = tray.closed && !tray.running ? tray.closed : null;
-  const shownSheet: RollSheet | null = sheet ?? (closedWhileSending ? "closedSending" : null);
+  const shownSheet: EventSheet | null = sheet ?? (closedWhileSending ? "closedSending" : null);
   const onDismissClosed = () => {
     if (eventId) dismissClosed(eventId);
   };
@@ -447,7 +447,7 @@ export const useEventDetailScreen = () => {
   };
 
   const openedVisible = !openedDismissed && event !== null && shouldShowOpened(event, lastVisit);
-  const gallery = useRollGallery({
+  const gallery = useEventGallery({
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.

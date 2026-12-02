@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { firstName } from "@/features/events/lib/roll-page";
+import { firstName } from "@/features/events/lib/event-page";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";

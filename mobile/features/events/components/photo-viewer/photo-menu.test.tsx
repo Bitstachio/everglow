@@ -2,7 +2,7 @@ import "../../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import { buildPhoto } from "../../testing/fixtures";
-import { FrameMenu, frameMenuHasActions } from "./frame-menu";
+import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
 
 test.each([
   { isOwn: true, canDelete: true, action: "Delete for everyone" },
@@ -14,7 +14,7 @@ test.each([
   async ({ isOwn, canDelete, deleted, action }) => {
     const onDelete = jest.fn();
     await renderWithI18n(
-      <FrameMenu
+      <PhotoMenu
         frame={{
           photo: buildPhoto({ addedById: deleted ? null : "leila" }),
           number: 1,
@@ -47,7 +47,7 @@ test("someone else's frame can be reported and its owner blocked", async () => {
   const onReport = jest.fn();
   const onBlock = jest.fn();
   await renderWithI18n(
-    <FrameMenu
+    <PhotoMenu
       frame={{ photo: buildPhoto(), number: 1, by: "Leila", uploader: null, deleted: false, isNew: false }}
       name="Leila"
       isOwn={false}
@@ -69,7 +69,7 @@ test("someone else's frame can be reported and its owner blocked", async () => {
 
 test("your own frame offers neither report nor block", async () => {
   await renderWithI18n(
-    <FrameMenu
+    <PhotoMenu
       frame={{ photo: buildPhoto(), number: 1, by: "You", uploader: null, deleted: false, isNew: false }}
       name="You"
       isOwn
@@ -89,6 +89,6 @@ test.each([
   { canDelete: true, onReport: undefined, onBlock: undefined, expected: true },
   { canDelete: false, onReport: jest.fn(), onBlock: undefined, expected: true },
   { canDelete: false, onReport: undefined, onBlock: jest.fn(), expected: true },
-])("frameMenuHasActions is $expected when delete=$canDelete", ({ canDelete, onReport, onBlock, expected }) => {
-  expect(frameMenuHasActions({ canDelete, onReport, onBlock })).toBe(expected);
+])("photoMenuHasActions is $expected when delete=$canDelete", ({ canDelete, onReport, onBlock, expected }) => {
+  expect(photoMenuHasActions({ canDelete, onReport, onBlock })).toBe(expected);
 });
