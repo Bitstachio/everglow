@@ -60,7 +60,7 @@ const EndEarlyScreen = () => {
           </Text>
         ) : null}
         <Button
-          testID="cut-roll-confirm"
+          testID="end-early-confirm"
           title={screen.confirmLabel}
           variant="danger"
           mark="✂"

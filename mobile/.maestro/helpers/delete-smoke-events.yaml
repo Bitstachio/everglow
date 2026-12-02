@@ -30,7 +30,7 @@ appId: ${APP_ID}
       - tapOn:
           id: "event-card"
           text: "Smoke-.*"
-      - runFlow: delete-roll.yaml
+      - runFlow: delete-event.yaml
 - assertNotVisible:
     id: "event-card"
     text: "Smoke-.*"

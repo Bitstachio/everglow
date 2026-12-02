@@ -53,7 +53,7 @@ export const ProfileCard = ({
     <Spinner label={photoBusyLabel} />
   ) : photoUri ? (
     <Photo
-      testID="lab-card-photo"
+      testID="profile-card-photo"
       source={{ uri: photoUri, cacheKey: photoCacheKey }}
       contentFit="cover"
       className="h-full w-full"

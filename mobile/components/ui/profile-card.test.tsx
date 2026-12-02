@@ -35,6 +35,6 @@ test("caches the photo by its key, since the presigned URL changes on every fetc
       accessibilityLabel="Maya, @maya"
     />,
   );
-  const photo = screen.getByTestId("lab-card-photo", { includeHiddenElements: true });
+  const photo = screen.getByTestId("profile-card-photo", { includeHiddenElements: true });
   expect(JSON.stringify(photo.props.source)).toContain('"cacheKey":"avatar:u1:a"');
 });

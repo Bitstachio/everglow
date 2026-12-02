@@ -45,7 +45,7 @@ export const EventMenu = ({
 
   if (role === "organizer") {
     return (
-      <View testID="roll-menu">
+      <View testID="event-menu">
         <MenuAction first label={t("menuSheet.sendInvite")} icon={QrCode} onPress={onSendInvite} />
         {reports ? (
           <MenuAction
@@ -61,10 +61,10 @@ export const EventMenu = ({
           <MenuAction label={t("menuSheet.settings")} icon={SlidersHorizontal} onPress={onOpenSettings} />
         ) : null}
         {canCut ? (
-          <MenuAction testID="roll-menu-cut" label={t("menuSheet.cut")} icon={Scissors} onPress={onCut} />
+          <MenuAction testID="event-menu-end-early" label={t("menuSheet.cut")} icon={Scissors} onPress={onCut} />
         ) : null}
         {canDelete && onDelete ? (
-          <MenuAction testID="roll-menu-delete" label={t("menuSheet.delete")} icon={Trash} onPress={onDelete} />
+          <MenuAction testID="event-menu-delete" label={t("menuSheet.delete")} icon={Trash} onPress={onDelete} />
         ) : null}
         {canLeave ? <MenuAction muted label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} /> : null}
       </View>
@@ -72,7 +72,7 @@ export const EventMenu = ({
   }
 
   return (
-    <View testID="roll-menu">
+    <View testID="event-menu">
       <MenuAction first label={t("menuSheet.people")} icon={Users} onPress={onOpenPeopleList} />
       <MenuAction label={t("report:menu.reportEvent")} icon={Flag} onPress={onReportEvent} />
       <MenuAction label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} />

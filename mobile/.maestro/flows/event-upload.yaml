@@ -7,9 +7,9 @@ tags:
 # by an earlier run are deleted first, and this run's event is deleted when the
 # flow ends, whether it passed or not.
 onFlowStart:
-  - runFlow: ../helpers/delete-smoke-rolls.yaml
+  - runFlow: ../helpers/delete-smoke-events.yaml
 onFlowComplete:
-  - runFlow: ../helpers/delete-smoke-rolls.yaml
+  - runFlow: ../helpers/delete-smoke-events.yaml
 ---
 # Needs a signed-in session (the login flow runs first in the smoke suite) and
 # a photo in the simulator's library (CI adds .maestro/fixtures/smoke-photo.jpg
@@ -22,21 +22,21 @@ onFlowComplete:
     visible:
       id: "events-profile-button"
     timeout: 60000
-- takeScreenshot: roll-upload-home
+- takeScreenshot: event-upload-home
 - evalScript: ${output.rollName = 'Smoke-' + Date.now()}
 
 - tapOn:
-    id: "home-new-roll"
+    id: "home-new-event"
 # The account's plan runs a limited number of events at a time. When every one
 # is in use, New event says so instead of showing the label.
 - extendedWaitUntil:
     visible:
-      id: "new-roll-name|new-roll-full-back"
+      id: "new-event-name|new-event-full-back"
     timeout: 30000
 - assertNotVisible:
-    id: "new-roll-full-back"
+    id: "new-event-full-back"
 - tapOn:
-    id: "new-roll-name"
+    id: "new-event-name"
 - inputText: ${output.rollName}
 
 # Photos can be added only once the event has opened. A new event starts tonight
@@ -46,20 +46,20 @@ onFlowComplete:
 - evalScript: ${output.pastSlot = String(Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 30) * 30)}
 - evalScript: ${output.swiped = false}
 - tapOn:
-    id: "new-roll-when"
+    id: "new-event-when"
 - extendedWaitUntil:
     visible:
-      id: "when-slip-times"
+      id: "date-picker-times"
     timeout: 10000
 - repeat:
     times: 40
     while:
       notVisible:
-        id: "when-slip-time-${output.pastSlot}"
+        id: "date-picker-time-${output.pastSlot}"
     commands:
       - swipe:
           from:
-            id: "when-slip-times"
+            id: "date-picker-times"
           direction: RIGHT
       - evalScript: ${output.swiped = true}
 # It can stop with that time half off the left edge; one more swipe brings it in.
@@ -69,40 +69,40 @@ onFlowComplete:
     commands:
       - swipe:
           from:
-            id: "when-slip-times"
+            id: "date-picker-times"
           direction: RIGHT
 - tapOn:
-    id: "when-slip-time-${output.pastSlot}"
+    id: "date-picker-time-${output.pastSlot}"
 - tapOn:
-    id: "when-slip-set"
+    id: "date-picker-set"
 - tapOn:
-    id: "new-roll-load"
+    id: "new-event-load"
 
 # A new event opens on its envelope; closing it shows the event.
 - extendedWaitUntil:
     visible:
-      id: "envelope-close"
+      id: "invite-close"
     timeout: 30000
 - tapOn:
-    id: "envelope-close"
+    id: "invite-close"
 - extendedWaitUntil:
     visible:
-      id: "roll-opened-action|roll-add-photos"
+      id: "event-opened-action|event-add-photos"
     timeout: 30000
 - runFlow:
     when:
       visible:
-        id: "roll-opened-action"
+        id: "event-opened-action"
     commands:
       - tapOn:
-          id: "roll-opened-action"
+          id: "event-opened-action"
 - runFlow:
     when:
       visible:
-        id: "roll-add-photos"
+        id: "event-add-photos"
     commands:
       - tapOn:
-          id: "roll-add-photos"
+          id: "event-add-photos"
 
 # The system photo picker labels each photo with its date. The fixture is the
 # only one dated 1 January 2001; the simulator's sample photos are later. On a
@@ -118,6 +118,6 @@ onFlowComplete:
 
 - extendedWaitUntil:
     visible:
-      id: "roll-frame"
+      id: "gallery-photo"
     timeout: 120000
-- takeScreenshot: roll-upload-frame
+- takeScreenshot: event-upload-frame

@@ -141,7 +141,7 @@ const EventDetailScreen = () => {
           title={screen.closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatDate(removedOn) })}
           left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
           right={
-            <IconButton testID="roll-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
+            <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
               <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
             </IconButton>
           }
@@ -379,7 +379,7 @@ const EventDetailScreen = () => {
     <View className="w-1/3 p-0.5">
       {item.kind === "photo" ? (
         <PhotoTile
-          testID="roll-frame"
+          testID="gallery-photo"
           {...photoPreview(item.frame.photo)}
           placeholderUri={screen.localFileFor(item.frame.photo.id)}
           onPreviewReady={() => screen.onPreviewReady(item.frame.photo.id)}
@@ -404,7 +404,7 @@ const EventDetailScreen = () => {
         />
       ) : (
         <PhotoTile
-          testID="roll-frame-developing"
+          testID="gallery-photo-uploading"
           uri={item.frame.item.uri}
           number={item.frame.number}
           develop={item.frame.develop}
@@ -473,7 +473,7 @@ const EventDetailScreen = () => {
   return (
     <View className="flex-1 bg-ground">
       <FlatList
-        testID="roll-sheet"
+        testID="event-gallery"
         data={sheetItems}
         keyExtractor={(item) => (item.kind === "photo" ? item.frame.photo.id : item.frame.item.key)}
         numColumns={3}
@@ -550,7 +550,7 @@ const EventDetailScreen = () => {
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
           </CoverButton>
           <CoverButton>
-            <IconButton testID="roll-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
+            <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
               <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
             </IconButton>
           </CoverButton>
@@ -621,7 +621,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
   return (
     <>
       <BottomSheet
-        testID="roll-dialog"
+        testID="event-dialog"
         visible={screen.sheet !== null}
         onClose={screen.onCloseSheet}
         onClosed={screen.onSheetClosed}

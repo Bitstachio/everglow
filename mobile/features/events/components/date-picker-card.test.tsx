@@ -44,7 +44,7 @@ const renderDialog = async ({ monthIndex = 0 } = {}) => {
       onSet={jest.fn()}
     />,
   );
-  const strip = screen.getByTestId("when-slip-months");
+  const strip = screen.getByTestId("date-picker-months");
   await fireEvent(strip, "layout", { nativeEvent: { layout: { width: PAGE, height: 300 } } });
   return { strip, onMonthChange };
 };
@@ -101,5 +101,5 @@ test("gives every month six weeks, so the slip keeps its height", async () => {
   await renderDialog();
 
   // 42 cells a month: of the 126, 92 are days and the rest blank, before the 1st or after the last.
-  expect(screen.getAllByTestId("when-slip-blank", { includeHiddenElements: true })).toHaveLength(126 - 92);
+  expect(screen.getAllByTestId("date-picker-blank", { includeHiddenElements: true })).toHaveLength(126 - 92);
 });

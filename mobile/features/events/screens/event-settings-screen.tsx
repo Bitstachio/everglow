@@ -147,7 +147,7 @@ const EventSettingsScreen = () => {
       </BottomSheet>
 
       <BottomSheet
-        testID="delete-roll-dialog"
+        testID="delete-event-dialog"
         visible={deleteEvent.visible}
         onClose={deleteEvent.onClose}
         onClosed={deleteEvent.onClosed}

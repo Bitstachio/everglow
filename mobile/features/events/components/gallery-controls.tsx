@@ -117,7 +117,7 @@ export const SaveEventSheet = ({
 }) => {
   const { t } = useTranslation("event");
   return (
-    <BottomSheet testID="save-roll-dialog" visible={visible} onClose={onClose} onClosed={onClosed}>
+    <BottomSheet testID="save-event-dialog" visible={visible} onClose={onClose} onClosed={onClosed}>
       <DialogCard edge={t("gallery.saveEvent")} title={t("gallery.saveTitle", { count })} body={t("gallery.saveBody")}>
         {ownCount > 0 ? (
           <Pressable

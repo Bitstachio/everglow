@@ -343,7 +343,7 @@ test("waits for the film, and offers to try again if it can't be had", async () 
       <NewEventScreen />
     </QueryClientProvider>,
   );
-  expect(screen.getByTestId("new-roll-loading")).toBeOnTheScreen();
+  expect(screen.getByTestId("new-event-loading")).toBeOnTheScreen();
   first.reject(new Error("Network unavailable"));
 
   expect(await screen.findByText("Couldn’t load the options. Check your connection and try again.")).toBeOnTheScreen();

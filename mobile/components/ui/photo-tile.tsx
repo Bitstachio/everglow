@@ -89,14 +89,14 @@ export const PhotoTile = ({
         <View className="h-full w-full overflow-hidden bg-frame-empty">
           {placeholderUri ? (
             <Photo
-              testID="contact-frame-placeholder"
+              testID="photo-tile-placeholder"
               source={{ uri: placeholderUri }}
               contentFit="cover"
               className="absolute inset-0 h-full w-full"
             />
           ) : null}
           <RetryingPhoto
-            testID="contact-frame-photo"
+            testID="photo-tile-photo"
             uri={uri}
             onDisplay={onPreviewReady}
             cacheKey={cacheKey}
@@ -108,15 +108,15 @@ export const PhotoTile = ({
           />
           {uploading ? (
             <View
-              testID="frame-developing"
+              testID="photo-uploading"
               className="absolute inset-0 bg-developer"
               style={{ opacity: uploadingLook(amount).castOpacity }}
             />
           ) : null}
-          {crossed ? <View testID="frame-crossed" className="absolute inset-0 bg-scrim" /> : null}
+          {crossed ? <View testID="photo-crossed" className="absolute inset-0 bg-scrim" /> : null}
           {crossed ? (
             <View
-              testID="frame-upload-error"
+              testID="photo-upload-error"
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
               className="absolute right-1 top-1 rounded-full bg-ground p-1"

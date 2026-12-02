@@ -74,7 +74,7 @@ test("08.3: shows each file's progress, and can cancel the rest or go back", asy
   expect(screen.getByLabelText("IMG_2231, Developed")).toBeOnTheScreen();
   expect(screen.queryByText("IMG_2231")).not.toBeOnTheScreen();
   expect(screen.queryByText(/Developed ·/)).not.toBeOnTheScreen();
-  expect(screen.getAllByTestId("tray-row-photo", { includeHiddenElements: true })[0]!.props.source).toEqual([
+  expect(screen.getAllByTestId("upload-row-photo", { includeHiddenElements: true })[0]!.props.source).toEqual([
     { uri: "file://IMG_2231.jpg" },
   ]);
   expect(screen.getByRole("progressbar", { name: "IMG_2234, Developing" })).toHaveAccessibilityValue({
@@ -165,7 +165,7 @@ test("completed rows use a film thumbnail and Developed without a filename or fr
   expect(screen.getByLabelText("IMG_2231, Developed")).toBeOnTheScreen();
   expect(screen.queryByText("IMG_2231")).not.toBeOnTheScreen();
   expect(screen.queryByText(/Developed ·/)).not.toBeOnTheScreen();
-  expect(screen.getAllByTestId("tray-row-photo", { includeHiddenElements: true })[0]!.props.source).toEqual([
+  expect(screen.getAllByTestId("upload-row-photo", { includeHiddenElements: true })[0]!.props.source).toEqual([
     { uri: "file://IMG_2231.jpg" },
   ]);
   expect(screen.queryByRole("button", { name: "Cancel the rest" })).not.toBeOnTheScreen();

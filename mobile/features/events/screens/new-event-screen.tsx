@@ -64,7 +64,7 @@ const NewEventScreen = () => {
       />
 
       {status === "loading" ? (
-        <View testID="new-roll-loading" className="flex-1 items-center justify-center">
+        <View testID="new-event-loading" className="flex-1 items-center justify-center">
           <Spinner />
         </View>
       ) : status === "full" && full ? (
@@ -83,7 +83,7 @@ const NewEventScreen = () => {
             ))}
           </EventLimitReached>
           <View className="px-5 pb-1 pt-3">
-            <Button testID="new-roll-full-back" title={t("full.back")} mark="‹" onPress={onBackToEvents} />
+            <Button testID="new-event-full-back" title={t("full.back")} mark="‹" onPress={onBackToEvents} />
           </View>
         </>
       ) : status === "notReady" ? (
@@ -102,7 +102,7 @@ const NewEventScreen = () => {
               name="title"
               render={({ field }) => (
                 <EventTitleCard
-                  testID="new-roll-name"
+                  testID="new-event-name"
                   stock={t("label.stock")}
                   placeholder={t("label.namePlaceholder")}
                   nameA11y={t("label.nameA11y")}
@@ -137,7 +137,7 @@ const NewEventScreen = () => {
 
             <View className="mt-10">
               <WhenField
-                testID="new-roll-when"
+                testID="new-event-when"
                 heading={t("when.heading")}
                 disabled={isLoading}
                 onPress={when.onOpen}
@@ -173,7 +173,7 @@ const NewEventScreen = () => {
               </Text>
             ) : null}
             <Button
-              testID="new-roll-load"
+              testID="new-event-load"
               title={t("load")}
               mark="▸"
               onPress={onLoad}

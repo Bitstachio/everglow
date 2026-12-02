@@ -327,7 +327,7 @@ describe("a closed roll", () => {
     // iOS reports the dismissal through the Modal once the sheet has gone, and
     // the sheet leaves the tree when its close animation ends, so take the
     // callback while the slip is open rather than racing that animation.
-    const { onDismiss } = screen.getByTestId("delete-roll-dialog").props as { onDismiss: () => void };
+    const { onDismiss } = screen.getByTestId("delete-event-dialog").props as { onDismiss: () => void };
     await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalled());
@@ -360,7 +360,7 @@ test.each(["UPCOMING", "OPEN"] as const)(
     await userEvent.setup().press(await screen.findByRole("button", { name: "Delete the event, After it closes" }));
 
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/cant-delete");
-    expect(screen.queryByTestId("delete-roll-dialog")).toBeNull();
+    expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
     expect(mockRemove).not.toHaveBeenCalled();
   },
 );

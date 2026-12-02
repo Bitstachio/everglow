@@ -27,7 +27,7 @@ export const EventPeopleList = ({ participants, currentUserId, onPerson }: Event
   ];
 
   return (
-    <View testID="roll-people" className="gap-4">
+    <View testID="event-people" className="gap-4">
       <EdgePrint accessibilityRole="header">{t("people.edge", { count: participants.length })}</EdgePrint>
       <ScrollView className="max-h-96">
         {ordered.map((participant, index) => {

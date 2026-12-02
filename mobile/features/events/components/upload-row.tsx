@@ -46,7 +46,7 @@ export const UploadRow = ({
           // expo-image decodes at the 56pt frame's size (allowDownscaling), not
           // the original's, and a retry or recycled row never shows another file.
           <RetryingPhoto
-            testID="tray-row-photo"
+            testID="upload-row-photo"
             uri={uri}
             cacheKey={cacheKey}
             fallback={fallback}

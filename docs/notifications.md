@@ -233,7 +233,7 @@ The mobile side lives in `mobile/features/notifications/`.
   Auth0 sign-out.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
   launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>`,
-  `/events/<id>/invite-status` and `/events/<id>/uploads` open, without any query string or hash. A notification opens
+  `/events/<id>/invite` and `/events/<id>/uploads` open, without any query string or hash. A notification opens
   once, by its `notificationId`, whether it woke the app or reached it running. A tap the account had not opened
   yet is dropped when the account is cleared.
 - **In the foreground.** A notification shows as a banner, without sound, and stays in the list. No banner while
