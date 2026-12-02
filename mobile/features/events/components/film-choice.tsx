@@ -1,16 +1,16 @@
 import { EdgePrint } from "@/components/ui/edge-print";
-import { FilmBox } from "@/components/ui/film-box";
+import { DurationOption } from "@/components/ui/duration-option";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
-export type FilmOption = { days: number; name: string; accessibilityLabel: string };
+export type DurationValue = { days: number; name: string; accessibilityLabel: string };
 
 type FilmChoiceProps = {
   heading: string;
   /** Edge print under each number, "day roll". */
   unit: string;
   /** The gallery lengths the plan offers, from the API. */
-  options: FilmOption[];
+  options: DurationValue[];
   selected: number | null;
   onSelect: (days: number) => void;
   /** "Photos kept until Sat, 14 Nov", once there is a date. */
@@ -25,7 +25,7 @@ export const FilmChoice = ({ heading, unit, options, selected, onSelect, removed
     </EdgePrint>
     <View accessibilityRole="radiogroup" className="flex-row gap-2">
       {options.map((option) => (
-        <FilmBox
+        <DurationOption
           key={option.days}
           days={option.days}
           name={option.name}

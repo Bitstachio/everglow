@@ -1,7 +1,7 @@
 import { Pressable, Text, View, type PressableProps } from "react-native";
 import { EdgePrint } from "./edge-print";
 
-type FilmBoxProps = Omit<PressableProps, "children"> & {
+type DurationOptionProps = Omit<PressableProps, "children"> & {
   /** The gallery length in days: 3, 7, 14 or 30. */
   days: number;
   /** Edge print under the number, for example "day roll". */
@@ -16,7 +16,14 @@ type FilmBoxProps = Omit<PressableProps, "children"> & {
  * Choosing how long a gallery stays open is picking a box of film. Four sit
  * in a row (`flex-1` each, `gap-2`); the chosen one is white.
  */
-export const FilmBox = ({ days, label, name, selected = false, className = "", ...props }: FilmBoxProps) => {
+export const DurationOption = ({
+  days,
+  label,
+  name,
+  selected = false,
+  className = "",
+  ...props
+}: DurationOptionProps) => {
   const tone = selected ? "paper" : "edge";
   const count = (
     <Text className={`font-display text-title-screen ${selected ? "text-on-leader" : "text-text"}`}>{days}</Text>

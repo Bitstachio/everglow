@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -35,7 +35,7 @@ export const RemovePersonSlip = ({
   const others = Math.max(frameCount - (reportedFrame ? 1 : 0), 0);
 
   return (
-    <Slip
+    <DialogCard
       edge={t("remove.edge", { name })}
       title={
         others === 0
@@ -80,6 +80,6 @@ export const RemovePersonSlip = ({
         onPress={() => onConfirm(photos)}
       />
       <Button title={t("remove.cancel")} variant="secondary" mark="‹" disabled={busy} onPress={onCancel} />
-    </Slip>
+    </DialogCard>
   );
 };

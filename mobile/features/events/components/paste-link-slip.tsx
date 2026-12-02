@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { colorTokens } from "@/theme/tokens";
 import { KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
 
@@ -36,7 +36,7 @@ export const PasteLinkSlip = ({
   onOpen,
 }: PasteLinkSlipProps) => (
   <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <Slip edge={edge} title={title}>
+    <DialogCard edge={edge} title={title}>
       <View className={`border-b-2 pb-2 ${value ? "border-text" : "border-outline-soft"}`}>
         <TextInput
           value={value}
@@ -57,6 +57,6 @@ export const PasteLinkSlip = ({
       </View>
       {note ? <EdgePrint className="mb-2">{note}</EdgePrint> : null}
       <Button title={openLabel} mark="▸" onPress={onOpen} disabled={!canOpen} />
-    </Slip>
+    </DialogCard>
   </KeyboardAvoidingView>
 );

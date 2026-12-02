@@ -277,17 +277,17 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
 | An event on Home            | `FilmStrip` (frames are photos, blank numbered frames, or dimmed)          |
-| A photo in the gallery      | `ContactFrame`, three to a row; `selected` circles it, `isNew` ticks it    |
-| Adding photos               | `Shutter`                                                                  |
-| The gallery opening         | `FrameCounter`                                                             |
-| Choosing the gallery length | `FilmBox`, four in a row                                                   |
-| The invite                  | `LabEnvelope`, with a `Stamp` beside it                                    |
-| Reporting                   | `LabTicket`                                                                |
-| The account                 | `LabCard`                                                                  |
-| A confirmation              | `Slip` inside a `BottomSheet` with no sheet title                          |
+| A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
+| Adding photos               | `AddPhotosButton`                                                          |
+| The gallery opening         | `PhotoCounter`                                                             |
+| Choosing the gallery length | `DurationOption`, four in a row                                            |
+| The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
+| Reporting                   | `ChecklistCard`                                                            |
+| The account                 | `ProfileCard`                                                              |
+| A confirmation              | `DialogCard` inside a `BottomSheet` with no sheet title                    |
 | A row in a ⋯ sheet menu     | `MenuAction` (`first` when no header sits above it)                        |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
-| A person on the roll call   | `RollCallRow`                                                              |
+| A person on the roll call   | `PersonRow`                                                                |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
 | A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
 | Native stack header title   | Leave to Expo Router; the navigation theme sets Funnel Sans                |

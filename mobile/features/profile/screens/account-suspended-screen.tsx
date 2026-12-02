@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { LabCard } from "@/components/ui/lab-card";
+import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
@@ -23,7 +23,7 @@ const AccountSuspendedScreen = () => {
       <TopBar left={<Wordmark />} />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
         <View className="px-0.5">
-          <LabCard {...card} />
+          <ProfileCard {...card} />
         </View>
         <View className="mt-11.5 border-t-2 border-pencil pt-3">
           <EdgePrint tone="pencil">{t("suspended.edge")}</EdgePrint>

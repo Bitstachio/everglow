@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react-native";
-import { LabCard } from "./lab-card";
+import { ProfileCard } from "./profile-card";
 
 test("reads as one summary of the account", async () => {
   await render(
-    <LabCard
+    <ProfileCard
       title="Profile · joined Oct 2026"
       fields={[{ label: "Name", value: "Maya Chen" }]}
       accessibilityLabel="Maya Chen, @maya.chen"
@@ -15,7 +15,7 @@ test("reads as one summary of the account", async () => {
 
 test("marks the empty photo spot when there is no photo yet", async () => {
   await render(
-    <LabCard
+    <ProfileCard
       title="Profile · joined Oct 2026"
       fields={[{ label: "Name", value: "Maya" }]}
       accessibilityLabel="Maya, @maya"
@@ -27,7 +27,7 @@ test("marks the empty photo spot when there is no photo yet", async () => {
 test("caches the photo by its key, since the presigned URL changes on every fetch", async () => {
   const uri = "https://bucket.example.com/avatars/u1/a.jpg?X-Amz-Signature=abc";
   await render(
-    <LabCard
+    <ProfileCard
       title="Profile · joined Oct 2026"
       photoUri={uri}
       photoCacheKey="avatar:u1:a"

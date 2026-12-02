@@ -1,6 +1,6 @@
 import { Avatar } from "@/components/ui/avatar";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { RollCallRow } from "@/components/ui/roll-call-row";
+import { PersonRow } from "@/components/ui/person-row";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 import type { AccessLevel, EventParticipantResponseDto } from "../types";
@@ -34,7 +34,7 @@ export const RollPeopleList = ({ participants, currentUserId, onPerson }: RollPe
           const isYou = participant.userId === currentUserId;
           const name = participant.name || t("people.unknown");
           return (
-            <RollCallRow
+            <PersonRow
               key={participant.userId}
               number={index + 1}
               avatar={<Avatar userId={participant.userId} name={participant.name} uri={participant.avatarUrl} />}

@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 
@@ -27,7 +27,7 @@ export const DeleteRollSlip = ({
   const { t } = useTranslation("event");
 
   return (
-    <Slip edge={edge} title={t("settings.deleteEvent.title")} body={body}>
+    <DialogCard edge={edge} title={t("settings.deleteEvent.title")} body={body}>
       {error ? (
         <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
           {error}
@@ -42,6 +42,6 @@ export const DeleteRollSlip = ({
         isLoading={isDeleting}
       />
       <Button title={t("settings.deleteEvent.cancel")} variant="secondary" mark="‹" onPress={onKeep} />
-    </Slip>
+    </DialogCard>
   );
 };

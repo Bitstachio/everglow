@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { firstName } from "@/features/events/lib/roll-page";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 
@@ -22,7 +22,7 @@ export const BlockSlip = ({ name, busy, error, onConfirm, onCancel }: BlockSlipP
   const { t } = useTranslation("report");
   const first = firstName(name) || name;
   return (
-    <Slip edge={t("block.edge", { name })} title={t("block.title")} body={t("block.body", { name: first })}>
+    <DialogCard edge={t("block.edge", { name })} title={t("block.title")} body={t("block.body", { name: first })}>
       {error ? (
         <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
           {error}
@@ -36,6 +36,6 @@ export const BlockSlip = ({ name, busy, error, onConfirm, onCancel }: BlockSlipP
         onPress={onConfirm}
       />
       <Button title={t("block.cancel")} variant="secondary" mark="‹" disabled={busy} onPress={onCancel} />
-    </Slip>
+    </DialogCard>
   );
 };

@@ -2,9 +2,9 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
-import { LabCard } from "@/components/ui/lab-card";
+import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useEffect } from "react";
@@ -104,7 +104,7 @@ const AccountSettingsScreen = () => {
               availability={edit.availability}
             />
           ) : (
-            <LabCard
+            <ProfileCard
               {...card}
               photoBusyLabel={edit.isUpdatingAvatar ? t("editCard.updatingPhoto") : undefined}
               onPressPhoto={edit.isUpdatingAvatar ? undefined : edit.onChangePhoto}
@@ -139,10 +139,10 @@ const AccountSettingsScreen = () => {
       <FilmGrain />
 
       <BottomSheet visible={signOutVisible} onClose={onCloseSignOut}>
-        <Slip edge={email} title={t("signOut.title")} body={t("signOut.body")}>
+        <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
           <Button title={t("signOut.confirm")} mark="⇥" onPress={onConfirmSignOut} />
           <Button title={t("signOut.cancel")} variant="secondary" mark="‹" onPress={onCloseSignOut} />
-        </Slip>
+        </DialogCard>
       </BottomSheet>
     </SafeAreaView>
   );
