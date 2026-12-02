@@ -291,7 +291,7 @@ const EventDetailScreen = () => {
             }
           : { kind: "none" };
       default:
-        if (role === "viewer") return { kind: "viewer", note: t("footer.viewerNote"), save, right: people };
+        if (role === "viewer") return { kind: "viewer", save, right: people };
         // 08.7: at the limit the shutter locks for everyone. Organizers can make room; others are told who to ask.
         if (screen.isFull) {
           const label =

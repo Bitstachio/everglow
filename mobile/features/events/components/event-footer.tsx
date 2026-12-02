@@ -11,7 +11,7 @@ import { View, type LayoutChangeEvent } from "react-native";
  * - leader: one leader button (kept for one-action stages)
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
  * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
- * - viewer: Save all · a note · People (07.7; band shows Viewer instead)
+ * - viewer: Save all · People (band shows Viewer, so People stays here)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
@@ -39,7 +39,7 @@ export type EventFooterProps =
       save?: FooterAction;
       right?: FooterAction;
     }
-  | { kind: "viewer"; note: string; save: FooterAction; right: FooterAction }
+  | { kind: "viewer"; save: FooterAction; right: FooterAction }
   | { kind: "text"; action: FooterAction }
   | { kind: "none" };
 
@@ -74,17 +74,17 @@ const TextAction = ({ action }: { action: FooterAction }) => (
 );
 
 /** Save all on the left, something on the right, and what's between them. */
-const Row = ({ left, middle, right }: { left?: ReactNode; middle: ReactNode; right?: ReactNode }) => (
+const Row = ({ left, middle, right }: { left?: ReactNode; middle?: ReactNode; right?: ReactNode }) => (
   <View className="flex-row items-center justify-between px-3">
     <View className="flex-1 items-start">{left}</View>
-    {middle}
+    {middle ?? null}
     <View className="flex-1 flex-row justify-end">{right}</View>
   </View>
 );
 
 /**
- * Shared chrome for shutter and locked: one action row, and a caption only when
- * there is something to say. No empty reserved strip under the row.
+ * Shared chrome for shutter, locked, and viewer: one action row, and a caption
+ * only when there is something to say. No empty reserved strip under the row.
  */
 const ActionBar = ({
   left,
@@ -94,7 +94,7 @@ const ActionBar = ({
   captionTone,
 }: {
   left?: ReactNode;
-  middle: ReactNode;
+  middle?: ReactNode;
   right?: ReactNode;
   caption?: string;
   captionTone?: "text";
@@ -179,13 +179,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
         ) : null}
 
         {props.kind === "viewer" ? (
-          <View className="gap-1 pb-4">
-            <View className="flex-row items-center justify-between px-3">
-              <TextAction action={props.save} />
-              <TextAction action={props.right} />
-            </View>
-            <EdgePrint className="text-center">{props.note}</EdgePrint>
-          </View>
+          <ActionBar left={<TextAction action={props.save} />} right={<TextAction action={props.right} />} />
         ) : null}
 
         {props.kind === "text" ? (

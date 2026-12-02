@@ -587,16 +587,17 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
   });
 
-  test("a viewer has no shutter, but can save", async () => {
+  test("a viewer has no shutter, but can save and open People", async () => {
     mockUser = { id: "user-3" };
     await renderScreen({ participants: [organizer, viewer], photos: oneFrame });
 
-    expect(await screen.findByText("You can look and save")).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "People in this event" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    expect(screen.queryByText("You can look and save")).not.toBeOnTheScreen();
     // The band and the Gallery header both say how many photos there are.
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
     expect(screen.getAllByText(/1.*photo/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
   });
 
   test("on the last day, the time left counts hours and minutes", async () => {
