@@ -111,7 +111,7 @@ export const useReportCheckScreen = () => {
   // Keep closes ordinary reports, but the API hands severe ones to Everglow
   // instead (docs/moderation.md §3), so say so before the organizer taps it.
   const keepGoesToEverglow = (group?.decidable ?? []).some((report) => SEVERE_REASONS.includes(report.reason));
-  // An automated report stays with Everglow whatever the host decides, and
+  // An automated report stays with Everglow whatever an organizer decides, and
   // keeps the photo hidden until then (§5), so Keep alone won't show it again.
   const keepLeavesItFlagged = kind === "frame" && !!group?.automated;
 

@@ -42,7 +42,7 @@ test("one spam report doesn't hide a frame; one for nudity does", () => {
   expect(groupOpenReports([report({ reason: "VIOLENCE" })], 24)[0].hidden).toBe(true);
 });
 
-test("an automated report hides a frame whatever its reason, and the group says it was automatic", () => {
+test("an automated report hides a photo whatever its reason, and the group says it was automatic", () => {
   const [group] = groupOpenReports([report({ source: "AUTOMATED", reason: "HARASSMENT", queue: "PLATFORM" })], 24);
   expect(group).toMatchObject({ hidden: true, automated: true, withEverglow: true });
   expect(groupOpenReports([report()], 24)[0].automated).toBe(false);
