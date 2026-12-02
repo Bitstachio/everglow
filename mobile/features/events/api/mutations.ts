@@ -164,7 +164,7 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
  * since its storage usage changed and a gallery that closed mid-upload has a
  * new galleryState. The upload itself runs in the queue (`lib/upload-queue.ts`).
  */
-export const useRefreshRollAfterUpload = () => {
+export const useRefreshEventAfterUpload = () => {
   const queryClient = useQueryClient();
 
   return useCallback(
@@ -298,7 +298,7 @@ export const useRegenerateInviteMutation = (eventId: string) => {
  * 04.5 A new roll's first frame. It is picked before the roll exists, so the
  * roll is named when the upload starts rather than when the hook is created.
  */
-export const useSetNewRollCoverMutation = () => {
+export const useSetNewEventCoverMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation<EventResponseDto, Error, { eventId: string; image: CoverImage }>({

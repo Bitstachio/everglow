@@ -13,7 +13,7 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
-import { takeLeftRoll } from "../lib/left-roll";
+import { takeLeftEvent } from "../lib/left-event";
 import { createApiError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue } from "../lib/upload-queue";
@@ -366,7 +366,7 @@ describe("cover subtitle", () => {
 
 describe("it opens (07.3)", () => {
   test("shows once to someone who looked before it opened", async () => {
-    mockVisits.set("roll-visit.user-1.event-1", fromNow(-3 * DAY));
+    mockVisits.set("event-visit.user-1.event-1", fromNow(-3 * DAY));
     await renderScreen();
 
     expect(await screen.findByTestId("roll-opened")).toBeOnTheScreen();
@@ -375,7 +375,7 @@ describe("it opens (07.3)", () => {
 
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
     expect(screen.queryByTestId("roll-opened")).not.toBeOnTheScreen();
-    expect(new Date(mockVisits.get("roll-visit.user-1.event-1")!).getTime()).toBeGreaterThan(Date.now() - 60_000);
+    expect(new Date(mockVisits.get("event-visit.user-1.event-1")!).getTime()).toBeGreaterThan(Date.now() - 60_000);
   });
 
   test("doesn't show for another account's visit on this device", async () => {
@@ -396,7 +396,7 @@ describe("it opens (07.3)", () => {
   });
 
   test("doesn't show to someone who already looked since", async () => {
-    mockVisits.set("roll-visit.user-1.event-1", fromNow(-DAY));
+    mockVisits.set("event-visit.user-1.event-1", fromNow(-DAY));
     await renderScreen();
     expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.queryByTestId("roll-opened")).not.toBeOnTheScreen();
@@ -590,7 +590,7 @@ describe("open (07.4–07.8)", () => {
   });
 
   test("ticks other people's frames added since the last visit", async () => {
-    mockVisits.set("roll-visit.user-1.event-1", fromNow(-DAY / 2));
+    mockVisits.set("event-visit.user-1.event-1", fromNow(-DAY / 2));
     await renderScreen({
       participants: [organizer, participant],
       photos: [
@@ -840,7 +840,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
 
     // No sheet is open, so the cut screen opens straight away.
     await userEvent.setup().press(screen.getByRole("button", { name: "End the event early" }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/cut", params: { id: "event-1" } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
 
@@ -1728,7 +1728,7 @@ describe("people and the menu", () => {
     );
     expect(mockReplace).toHaveBeenCalledWith("/events");
     // Home keeps the card, with the strip it had, while it goes.
-    expect(takeLeftRoll()).toEqual({
+    expect(takeLeftEvent()).toEqual({
       event: expect.objectContaining({ title: "Weekend meetup" }),
       photos: [
         {
@@ -1970,7 +1970,7 @@ describe("people and the menu", () => {
     await waitFor(() => expect(screen.queryByTestId("roll-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockPush).not.toHaveBeenCalled();
     await act(async () => nativeDismiss());
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/cut", params: { id: "event-1" } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
 

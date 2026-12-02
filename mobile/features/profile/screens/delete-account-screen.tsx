@@ -19,7 +19,7 @@ const ROLL_FATE_LABELS = {
 /** 14.11 Delete account: what happens to your frames, and to each roll you started. */
 const DeleteAccountScreen = () => {
   const { t } = useTranslation(["you", "common"]);
-  const { photos, rolls, showRolls, rollsFailed, isDeleting, onChoosePhotos, onRetryRolls, onDelete, onBack } =
+  const { photos, rolls, showEvents, rollsFailed, isDeleting, onChoosePhotos, onRetryEvents, onDelete, onBack } =
     useDeleteAccountScreen();
 
   return (
@@ -51,7 +51,7 @@ const DeleteAccountScreen = () => {
           </View>
         </View>
 
-        {showRolls ? (
+        {showEvents ? (
           <View className="mt-9.5">
             <EdgePrint className="mb-1">{t("delete.eventsEdge")}</EdgePrint>
             <Text className="mb-3 font-sans text-body text-text-2">{t("delete.eventsBody")}</Text>
@@ -63,7 +63,7 @@ const DeleteAccountScreen = () => {
                   variant="ghost"
                   fullWidth={false}
                   className="-ml-2"
-                  onPress={onRetryRolls}
+                  onPress={onRetryEvents}
                 />
               </View>
             ) : (

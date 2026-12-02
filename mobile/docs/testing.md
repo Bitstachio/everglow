@@ -108,8 +108,8 @@ Device E2E coverage remains a separate follow-up.
 Run the new-roll unit and screen-integration suites from `mobile/`:
 
 ```sh
-pnpm test -- features/events/lib/new-roll features/events/hooks/use-new-roll features/events/api features/events/components/event-invite features/events/components/when-slip
-pnpm test:integration -- features/events/screens/new-roll-screen.integration.test.tsx
+pnpm test -- features/events/lib/new-event features/events/hooks/use-new-event features/events/api features/events/components/event-invite features/events/components/date-picker-card
+pnpm test:integration -- features/events/screens/new-event-screen.integration.test.tsx
 ```
 
 The integration suite renders the real screen, form, hooks and React Query, with the film on offer
@@ -132,4 +132,4 @@ plan-limit screen shows the open events as cards instead of the form when
 
 The form-hook probe covers the payload (trimming, the optional line, the plan's default film, and a
 plan that never closes), validation, and retrying after a failure. Date helpers have their own unit
-tests in `features/events/lib/new-roll.test.ts`.
+tests in `features/events/lib/new-event.test.ts`.

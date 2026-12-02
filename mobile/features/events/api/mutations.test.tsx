@@ -6,7 +6,7 @@ import { profileKeys } from "@/features/profile/api/keys";
 import { eventsKeys } from "./keys";
 import { useEventsQuery } from "./queries";
 import { buildEvent, deferred } from "../testing/fixtures";
-import { useCreateEventMutation, useRefreshRollAfterUpload } from "./mutations";
+import { useCreateEventMutation, useRefreshEventAfterUpload } from "./mutations";
 
 const mockCreate = jest.fn();
 const mockFindAll = jest.fn();
@@ -110,7 +110,7 @@ test("refreshing after an upload invalidates the photos, the event's storage and
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
 
-  const { result } = await renderHook(() => useRefreshRollAfterUpload(), { wrapper });
+  const { result } = await renderHook(() => useRefreshEventAfterUpload(), { wrapper });
   await result.current("event-1");
 
   expect(client.getQueryState(eventsKeys.photos("event-1"))?.isInvalidated).toBe(true);

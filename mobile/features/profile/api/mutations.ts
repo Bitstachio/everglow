@@ -130,7 +130,7 @@ export const useRemoveAvatarMutation = () => {
 const UNBLOCK_KEY = ["profile", "unblock"] as const;
 
 /** Every roll's photos and roll call, whichever roll: blocks hide photos and mark the roll call. */
-const ROLL_QUERIES_AFTER_UNBLOCK = [
+const EVENT_QUERIES_AFTER_UNBLOCK = [
   [{ _id: "photosControllerListPhotos" }],
   [{ _id: "eventsControllerGetParticipants" }],
 ];
@@ -167,7 +167,7 @@ export const useUnblockMutation = () => {
       // Refetch once the last of several quick unblocks settles, so an earlier refetch can't bring a row back.
       if (queryClient.isMutating({ mutationKey: UNBLOCK_KEY }) > 1) return;
       await Promise.all(
-        [profileKeys.blocks(), ...ROLL_QUERIES_AFTER_UNBLOCK].map((queryKey) =>
+        [profileKeys.blocks(), ...EVENT_QUERIES_AFTER_UNBLOCK].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
         ),
       );

@@ -262,8 +262,8 @@ the detail screen, renders nothing when `coverUrl` is null, and caches by
 event id and uploaded object like `Avatar`.
 
 A new roll's first frame (04.5) is picked before the roll exists:
-`useNewRollCover` crops and re-encodes it on the device, and once the create
-returns, `useSetNewRollCoverMutation` uploads it to the new roll. If that
+`useNewEventCover` crops and re-encodes it on the device, and once the create
+returns, `useSetNewEventCoverMutation` uploads it to the new roll. If that
 upload fails the roll is still loaded, and the organizer is told to add the cover
 from the roll's settings.
 

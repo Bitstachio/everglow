@@ -4,7 +4,7 @@ import {
   bandTime,
   durationUntil,
   organizerName,
-  isRollLastDay,
+  isEventLastDay,
   memberRole,
   eventStage,
   galleryPhotos,
@@ -75,15 +75,15 @@ describe("bandTime and isRollLastDay", () => {
   it("says how long an open roll has left, and circles its last day", () => {
     const event = buildEvent({ galleryClosesAt: "2026-10-10T17:42:00.000Z" });
     expect(bandTime(event, NOW)).toEqual({ kind: "left", duration: { kind: "hoursMinutes", hours: 5, minutes: 42 } });
-    expect(isRollLastDay(event, NOW)).toBe(true);
-    expect(isRollLastDay(buildEvent({ galleryClosesAt: "2026-10-12T12:00:00.000Z" }), NOW)).toBe(false);
+    expect(isEventLastDay(event, NOW)).toBe(true);
+    expect(isEventLastDay(buildEvent({ galleryClosesAt: "2026-10-12T12:00:00.000Z" }), NOW)).toBe(false);
   });
 
   it("puts the hold before the time", () => {
     expect(bandTime(buildEvent({ status: "UNDER_REVIEW" }), NOW)).toEqual({ kind: "onHold" });
     expect(bandTime(buildEvent({ status: "SUSPENDED" }), NOW)).toEqual({ kind: "suspended" });
     expect(
-      isRollLastDay(buildEvent({ status: "UNDER_REVIEW", galleryClosesAt: "2026-10-10T13:00:00.000Z" }), NOW),
+      isEventLastDay(buildEvent({ status: "UNDER_REVIEW", galleryClosesAt: "2026-10-10T13:00:00.000Z" }), NOW),
     ).toBe(false);
   });
 

@@ -108,7 +108,7 @@ const JoinInviteScreen = () => {
     onSignIn,
     onRetry,
     onBack,
-    onBackToRolls,
+    onBackToEvents,
     onScanAnother,
   } = useJoinInviteScreen();
 
@@ -190,12 +190,12 @@ const JoinInviteScreen = () => {
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
             />
-            <Button title={t("open.notNow")} variant="ghost" onPress={onBackToRolls} disabled={isJoining} />
+            <Button title={t("open.notNow")} variant="ghost" onPress={onBackToEvents} disabled={isJoining} />
           </>
         ) : refusal === "NOT_VALID" ? (
           <Button title={t("refused.scanAnother")} variant="secondary" mark="▸" onPress={onScanAnother} />
         ) : refusal ? (
-          <Button title={t("open.backToEvents")} variant="secondary" mark="‹" onPress={onBackToRolls} />
+          <Button title={t("open.backToEvents")} variant="secondary" mark="‹" onPress={onBackToEvents} />
         ) : (
           <>
             <Button

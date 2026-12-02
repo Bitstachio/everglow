@@ -29,7 +29,7 @@ const REFUSAL_CODES: readonly string[] = [
 const isNotFound = (error: unknown) => isApiError(error) && error.status === 404;
 
 /** Home: back down the stack when it's there, in this screen's place when a link opened the app. */
-const backToRolls = () => router.dismissTo("/events");
+const backToEvents = () => router.dismissTo("/events");
 
 /**
  * 06.4–06.13 The invite someone opens. It shows what the invite leads to
@@ -146,8 +146,8 @@ export const useJoinInviteScreen = () => {
       );
     },
     onRetry: () => void preview.refetch(),
-    onBack: () => (router.canGoBack() ? router.back() : backToRolls()),
-    onBackToRolls: backToRolls,
+    onBack: () => (router.canGoBack() ? router.back() : backToEvents()),
+    onBackToEvents: backToEvents,
     onScanAnother: () => router.replace("/join"),
   };
 };

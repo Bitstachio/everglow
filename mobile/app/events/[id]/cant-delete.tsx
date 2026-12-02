@@ -1,1 +1,1 @@
-export { default } from "@/features/events/screens/cant-delete-roll-screen";
+export { default } from "@/features/events/screens/cant-delete-event-screen";

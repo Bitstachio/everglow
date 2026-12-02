@@ -1,5 +1,5 @@
 import type * as Notifications from "expo-notifications";
-import { notificationRoute, rollIdOf } from "./notification-route";
+import { notificationRoute, eventIdOf } from "./notification-route";
 
 /** The path on screen, kept by the notifications provider. */
 let openPath: string | null = null;
@@ -14,7 +14,7 @@ export const setOpenPath = (path: string | null): void => {
  */
 export const foregroundBehavior = (notification: Notifications.Notification): Notifications.NotificationBehavior => {
   const route = notificationRoute(notification.request.content.data);
-  const roll = rollIdOf(typeof route === "string" ? route : null);
-  const onIt = roll !== null && roll === rollIdOf(openPath);
+  const roll = eventIdOf(typeof route === "string" ? route : null);
+  const onIt = roll !== null && roll === eventIdOf(openPath);
   return { shouldShowBanner: !onIt, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
 };

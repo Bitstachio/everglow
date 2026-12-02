@@ -15,7 +15,7 @@ export const useWelcomeScreen = () => {
   const { login, signup, isLoading } = useAuth();
   const { t } = useTranslation(["start", "common"]);
   const { signedOut, deleting } = useLocalSearchParams<{ signedOut?: string; deleting?: string }>();
-  const [slipDismissed, setSlipDismissed] = useState(false);
+  const [dialogDismissed, setDialogDismissed] = useState(false);
 
   const run = (action: () => Promise<void>) => async () => {
     try {
@@ -34,11 +34,11 @@ export const useWelcomeScreen = () => {
     isLoading,
     onStart: run(signup),
     onSignIn,
-    showSignedOut: signedOut === "1" && deleting !== "1" && !slipDismissed,
-    showDeleting: deleting === "1" && !slipDismissed,
-    onDismissSignedOut: () => setSlipDismissed(true),
+    showSignedOut: signedOut === "1" && deleting !== "1" && !dialogDismissed,
+    showDeleting: deleting === "1" && !dialogDismissed,
+    onDismissSignedOut: () => setDialogDismissed(true),
     onSignInAgain: () => {
-      setSlipDismissed(true);
+      setDialogDismissed(true);
       void onSignIn();
     },
   };

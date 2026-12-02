@@ -21,7 +21,7 @@ import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
 import { PhotoPager } from "./photo-pager";
 import { usePhotoViewer } from "./use-photo-viewer";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
-import { BlockSlip } from "@/features/moderation/components/block-slip";
+import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import type { RenewPhoto } from "./use-viewer-photo";
 import type { PhotoResponseDto } from "../../types";
 
@@ -297,7 +297,7 @@ export const PhotoViewer = (props: Props) => {
       />
       <BottomSheet testID="viewer-block-dialog" visible={props.blocking !== null} onClose={props.onCancelBlock}>
         {props.blocking ? (
-          <BlockSlip
+          <BlockDialog
             name={props.blocking.name}
             busy={props.blocking.busy}
             error={props.blocking.error}
