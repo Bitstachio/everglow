@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 
 type EventStatsBarProps = {
-  /** Storage or frames, on the left. */
+  /** Storage on the left (or Hidden when suspended). */
   stock: ReactNode;
   /** When it opens, the time left, or why it's held. */
   time: ReactNode;

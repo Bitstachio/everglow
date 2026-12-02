@@ -204,14 +204,12 @@ const EventDetailScreen = () => {
   }
 
   const time = bandTime(event, now);
-  const stock = bandStock(stage, role);
+  const stock = bandStock(stage);
   const used = formatStorageBytes(Number(event.usage.storageBytes));
 
   const stockText =
     stock.kind === "hidden" ? (
       t("band.hidden")
-    ) : stock.kind === "frames" ? (
-      <Trans t={t} i18nKey="band.photos" values={{ count }} components={{ value }} />
     ) : event.limits.storageBytes === null ? (
       <Trans t={t} i18nKey="band.storageNoLimit" values={{ used }} components={{ value }} />
     ) : (
@@ -222,8 +220,6 @@ const EventDetailScreen = () => {
         components={{ value }}
       />
     );
-
-  const viewerBand = role === "viewer" && stage !== "suspended";
 
   const timeText =
     time.kind === "opensIn" ? (
@@ -251,11 +247,6 @@ const EventDetailScreen = () => {
     onPress: screen.onSaveAll,
     disabled: count === 0 || screen.busy !== null,
   };
-  const people: FooterAction = {
-    title: t("footer.people"),
-    accessibilityLabel: t("footer.peopleLabel"),
-    onPress: screen.onOpenPeople,
-  };
   const invite: FooterAction = {
     title: t("footer.invite"),
     accessibilityLabel: t("footer.inviteLabel"),
@@ -268,12 +259,11 @@ const EventDetailScreen = () => {
   };
 
   const footer: EventFooterProps = (() => {
-    // People lives on the band for members. Viewers keep it in the footer because their
-    // band shows "Viewer" instead. Organizers get Invite (or More room when full) on the right.
+    // People lives on the band for every role. Organizers get Invite (or More room when full) on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
-        // Viewers never add photos, so there is nothing to lock. People stays in the menu.
+        // Viewers never add photos, so there is nothing to lock. People is on the band.
         if (role === "viewer") return { kind: "none" };
         return {
           kind: "locked",
@@ -291,7 +281,7 @@ const EventDetailScreen = () => {
             }
           : { kind: "none" };
       default:
-        if (role === "viewer") return { kind: "viewer", save, right: people };
+        if (role === "viewer") return { kind: "viewer", save };
         // 08.7: at the limit the shutter locks for everyone. Organizers can make room; others are told who to ask.
         if (screen.isFull) {
           const label =
@@ -336,16 +326,9 @@ const EventDetailScreen = () => {
       <EventStatsBar
         stock={stockText}
         time={timeText}
-        // Viewers see their role where the people count goes; People is in their footer (07.7).
-        people={
-          viewerBand ? (
-            t("band.viewer")
-          ) : (
-            <Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />
-          )
-        }
-        peopleLabel={viewerBand ? t("band.viewer") : t("band.peopleLabel", { count: event.usage.members })}
-        onPeople={viewerBand || screen.selecting ? undefined : screen.onOpenPeople}
+        people={<Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />}
+        peopleLabel={t("band.peopleLabel", { count: event.usage.members })}
+        onPeople={screen.selecting ? undefined : screen.onOpenPeople}
         circleTime={lastDay}
         circleStock={screen.isFull}
       />

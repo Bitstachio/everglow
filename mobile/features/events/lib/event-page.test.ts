@@ -93,12 +93,11 @@ describe("bandTime and isRollLastDay", () => {
 });
 
 describe("bandStock", () => {
-  it("shows room to those who add photos and frames to those who only look", () => {
-    expect(bandStock("open", "organizer")).toEqual({ kind: "storage" });
-    expect(bandStock("open", "participant")).toEqual({ kind: "storage" });
-    expect(bandStock("upcoming", "participant")).toEqual({ kind: "frames" });
-    expect(bandStock("open", "viewer")).toEqual({ kind: "frames" });
-    expect(bandStock("suspended", "organizer")).toEqual({ kind: "hidden" });
+  it("shows storage on open and upcoming for every role; only suspended hides it", () => {
+    for (const stage of ["upcoming", "empty", "open", "closed", "underReview"] as const) {
+      expect(bandStock(stage)).toEqual({ kind: "storage" });
+    }
+    expect(bandStock("suspended")).toEqual({ kind: "hidden" });
   });
 });
 

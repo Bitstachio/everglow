@@ -11,7 +11,7 @@ import { View, type LayoutChangeEvent } from "react-native";
  * - leader: one leader button (kept for one-action stages)
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
  * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
- * - viewer: Save all · People (band shows Viewer, so People stays here)
+ * - viewer: Save all only (People is on the band like every other role)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
@@ -24,7 +24,7 @@ export type EventFooterProps =
       busy: boolean;
       onAddPhotos: () => void;
       save: FooterAction;
-      /** Organizer Invite; members use the band for People. */
+      /** Organizer Invite; People lives on the band. */
       right?: FooterAction;
       /** Circle the shutter: the first shot (07.4) and the last day (07.8). */
       circled?: boolean;
@@ -39,7 +39,7 @@ export type EventFooterProps =
       save?: FooterAction;
       right?: FooterAction;
     }
-  | { kind: "viewer"; save: FooterAction; right: FooterAction }
+  | { kind: "viewer"; save: FooterAction }
   | { kind: "text"; action: FooterAction }
   | { kind: "none" };
 
@@ -178,9 +178,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
           />
         ) : null}
 
-        {props.kind === "viewer" ? (
-          <ActionBar left={<TextAction action={props.save} />} right={<TextAction action={props.right} />} />
-        ) : null}
+        {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} />} /> : null}
 
         {props.kind === "text" ? (
           <View className="flex-row justify-end px-3 pb-4">

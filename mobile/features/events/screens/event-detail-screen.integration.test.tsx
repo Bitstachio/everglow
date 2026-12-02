@@ -322,19 +322,73 @@ describe("upcoming (07.1, 07.2)", () => {
 
     const shutter = await screen.findByRole("button", { name: /Adding photos opens/ });
     expect(shutter).toBeDisabled();
-    expect(screen.getByText(/0.*photos/)).toBeOnTheScreen();
+    expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
   });
 
   test("a viewer has no locked shutter before it opens", async () => {
     mockUser = { id: "user-3" };
-    await renderScreen({ event: upcoming(), participants: [organizer, viewer] });
+    await renderScreen({
+      event: buildEvent({
+        galleryState: "UPCOMING",
+        galleryOpensAt: fromNow(4 * DAY - 60_000),
+        galleryClosesAt: null,
+        usage: { members: 2, storageBytes: "0" },
+      }),
+      participants: [organizer, viewer],
+    });
 
     expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /Adding photos opens/ })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
+    expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
+  });
+});
+
+describe("info bar roles (open and upcoming)", () => {
+  const members = { members: 2, storageBytes: String(1.2 * 1024 ** 3) } as const;
+
+  test.each([
+    ["organizer", "user-1", organizer] as const,
+    ["participant", "user-2", participant] as const,
+    ["viewer", "user-3", viewer] as const,
+  ])("%s sees storage and people on an open event", async (_role, userId, member) => {
+    mockUser = { id: userId };
+    await renderScreen({
+      event: openEvent({ usage: members }),
+      participants: [organizer, member.userId === organizer.userId ? participant : member],
+      photos: oneFrame,
+    });
+
+    expect(await screen.findByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ["organizer", "user-1", organizer] as const,
+    ["participant", "user-2", participant] as const,
+    ["viewer", "user-3", viewer] as const,
+  ])("%s sees storage and people on an upcoming event", async (_role, userId, member) => {
+    mockUser = { id: userId };
+    await renderScreen({
+      event: buildEvent({
+        galleryState: "UPCOMING",
+        galleryOpensAt: fromNow(4 * DAY),
+        galleryClosesAt: null,
+        usage: members,
+      }),
+      participants: [organizer, member.userId === organizer.userId ? participant : member],
+    });
+
+    expect(await screen.findByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    expect(screen.getByText(/Opens in/)).toBeOnTheScreen();
+    expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
 });
 
@@ -587,17 +641,21 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
   });
 
-  test("a viewer has no shutter, but can save and open People", async () => {
+  test("a viewer has no shutter, but can save; People lives on the band", async () => {
     mockUser = { id: "user-3" };
-    await renderScreen({ participants: [organizer, viewer], photos: oneFrame });
+    await renderScreen({
+      event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
+      participants: [organizer, viewer],
+      photos: oneFrame,
+    });
 
     expect(await screen.findByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "People in this event" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-    expect(screen.queryByText("You can look and save")).not.toBeOnTheScreen();
-    // The band and the Gallery header both say how many photos there are.
+    expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
+    expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
-    expect(screen.getAllByText(/1.*photo/).length).toBeGreaterThan(0);
   });
 
   test("on the last day, the time left counts hours and minutes", async () => {
