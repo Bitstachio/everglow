@@ -1,0 +1,57 @@
+# From an event you host: cut it if it is still open, then delete it, and land on
+# Home. Only a closed event can be deleted. Not discovered as a standalone test.
+appId: ${APP_ID}
+---
+# The first visit after an event opens shows "it opens" before the event itself.
+- extendedWaitUntil:
+    visible:
+      id: "event-opened-back|event-menu-button"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "event-opened-back"
+    commands:
+      - tapOn:
+          id: "event-opened-back"
+- tapOn:
+    id: "event-menu-button"
+- extendedWaitUntil:
+    visible:
+      id: "event-menu-end-early|event-menu-delete"
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "event-menu-end-early"
+    commands:
+      - tapOn:
+          id: "event-menu-end-early"
+      - extendedWaitUntil:
+          visible:
+            id: "end-early-confirm"
+          timeout: 30000
+      - tapOn:
+          id: "end-early-confirm"
+      - extendedWaitUntil:
+          visible:
+            id: "event-menu-button"
+          timeout: 30000
+      - tapOn:
+          id: "event-menu-button"
+- extendedWaitUntil:
+    visible:
+      id: "event-menu-delete"
+    timeout: 30000
+- tapOn:
+    id: "event-menu-delete"
+- extendedWaitUntil:
+    visible:
+      id: "delete-event-confirm"
+    timeout: 10000
+- tapOn:
+    id: "delete-event-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 30000

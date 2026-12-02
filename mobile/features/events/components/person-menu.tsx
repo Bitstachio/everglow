@@ -5,7 +5,7 @@ import { Monochrome } from "@/components/ui/monochrome";
 import { Flag, Prohibit, UserMinus } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { firstName } from "../lib/roll-page";
+import { firstName } from "../lib/event-page";
 import type { EventParticipantResponseDto } from "../types";
 
 type PersonMenuProps = {

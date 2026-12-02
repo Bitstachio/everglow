@@ -82,7 +82,7 @@ describe("in the foreground", () => {
     await unmount();
   });
 
-  it.each([`/events/${ROLL}`, `/events/${ROLL}/tray`])("shows no banner about the roll open at %s", async (path) => {
+  it.each([`/events/${ROLL}`, `/events/${ROLL}/uploads`])("shows no banner about the roll open at %s", async (path) => {
     mockPathname = path;
     const { unmount } = await render(<NotificationsProvider />);
 

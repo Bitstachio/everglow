@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { LabCard } from "@/components/ui/lab-card";
+import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Stamp } from "@/components/ui/stamp";
 import { useTranslation } from "react-i18next";
@@ -16,7 +16,7 @@ const OnboardingReadyScreen = () => {
   return (
     <SafeAreaView className="flex-1 bg-ground">
       <View className="px-5.5 pt-16">
-        <LabCard {...card} />
+        <ProfileCard {...card} />
         <Stamp title={t("ready.stamp")} subtitle={t("ready.stampSub")} className="absolute -bottom-17 right-12" />
       </View>
 

@@ -1,6 +1,6 @@
-import { useRollGallery } from "./use-roll-gallery";
+import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
-import { developingFrames, summarizeTray } from "../lib/upload-tray-view";
+import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import * as ImagePicker from "expo-image-picker";
@@ -9,21 +9,21 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { useLeaveEventMutation, useRefreshRollAfterUpload, useRemoveEventParticipantMutation } from "../api/mutations";
+import { useLeaveEventMutation, useRefreshEventAfterUpload, useRemoveEventParticipantMutation } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
-import { useDeleteRoll } from "./use-delete-roll";
+import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { retainUploadFiles, releaseUploadFile } from "../lib/upload-tray-storage";
+import { retainUploadFiles, releaseUploadFile } from "../lib/upload-queue-storage";
 import {
   roomShortfall,
-  toTrayItems,
-  trayPendingBytes,
+  toUploadItems,
+  queuePendingBytes,
   type PickedFile,
   type RoomShortfall,
 } from "../lib/picked-photos";
-import { closedOn } from "../lib/envelope";
-import { asksAboutFrames, leaveMenuState } from "../lib/leave-roll";
-import { handOverLeftRoll } from "../lib/left-roll";
+import { closedOn } from "../lib/invite-status";
+import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
+import { handOverLeftEvent } from "../lib/left-event";
 import {
   clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
@@ -32,20 +32,20 @@ import {
   toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
-import { hasOpened, isRollLastDay, rollRole, rollStage, sheetFrames, shouldShowOpened } from "../lib/roll-page";
-import { hasClosed, rollFrameCount, toRollPhotos } from "../lib/rolls";
-import { readLastVisit, writeLastVisit } from "../lib/roll-visits";
+import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos, shouldShowOpened } from "../lib/event-page";
+import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
+import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
-  addToTray,
+  addToQueue,
   dismissClosed,
-  getTray,
+  getQueue,
   localFileFor,
-  reconcileTrayPhotos,
-  ownsUploadTrays,
+  reconcileQueuePhotos,
+  ownsUploadQueues,
   releaseLocalFile,
-  useUploadTray,
-  type TrayItem,
-} from "../lib/upload-tray";
+  useUploadQueue,
+  type UploadItem,
+} from "../lib/upload-queue";
 import type { EventParticipantResponseDto, EventResponseDto, MemberPhotos, PhotoResponseDto } from "../types";
 import { eventStorageLeftBytes } from "../utils";
 import { useArrivalNote } from "./use-arrival-note";
@@ -55,7 +55,7 @@ import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 
 /** What the roll's page shows, read from its three queries. */
-type RollOnScreen = {
+type EventOnScreen = {
   event: EventResponseDto;
   photos: PhotoResponseDto[];
   participants: EventParticipantResponseDto[];
@@ -64,7 +64,7 @@ type RollOnScreen = {
 // 08.1: event photos upload as picked: no crop step and no re-encode, so group
 // shots and portraits keep their original aspect ratio. Only avatars and covers
 // crop. A selectionLimit of 0 allows as many as the platform's picker does; the
-// tray sends them 20 at a time, and the room check bounds a selection.
+// queue sends them 20 at a time, and the room check bounds a selection.
 const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
   mediaTypes: ["images"],
   quality: 1,
@@ -113,7 +113,7 @@ const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
 };
 
 /** What the sheet over the roll shows: the menu, people, or a slip. */
-export type RollSheet =
+export type EventSheet =
   | "menu"
   | "people"
   | "person"
@@ -123,7 +123,7 @@ export type RollSheet =
   | "remove"
   | "room"
   | "closedSending"
-  | "deleteRoll";
+  | "deleteEvent";
 
 /** Who is about to be blocked (10.11), and whether the slip is over the roll or the viewer. */
 type BlockTarget = { userId: string; name: string; over: "roll" | "viewer" };
@@ -134,7 +134,7 @@ const REPORTED_COPY_KEY = { frame: "photo", person: "person", roll: "event" } as
 type ReportReturn = { reported?: (typeof REPORTED)[number]; resume?: string };
 
 /** 08.6: picked photos that don't all fit, waiting on Send or Pick again. */
-type RoomCheck = RoomShortfall & { items: TrayItem[]; leftBytes: number };
+type RoomCheck = RoomShortfall & { items: UploadItem[]; leftBytes: number };
 
 /** How long a result stays in the footer. */
 const NOTICE_MS = 4000;
@@ -152,11 +152,11 @@ export const useEventDetailScreen = () => {
   // The roll as it was when Leave was confirmed. Leaving evicts its caches
   // before the screen is replaced, so it keeps showing this until then
   // instead of falling back to the loading spinner.
-  const [leftRoll, setLeftRoll] = useState<RollOnScreen | null>(null);
-  const leavingRoll = leftRoll !== null;
+  const [leftEvent, setLeftEvent] = useState<EventOnScreen | null>(null);
+  const leavingEventPreview = leftEvent !== null;
 
-  const eventQuery = useEventQuery(eventId, !leavingRoll);
-  const event = leftRoll?.event ?? eventQuery.data ?? null;
+  const eventQuery = useEventQuery(eventId, !leavingEventPreview);
+  const event = leftEvent?.event ?? eventQuery.data ?? null;
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
   // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
@@ -165,14 +165,14 @@ export const useEventDetailScreen = () => {
   const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
-  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingRoll, appliedFilters);
-  const participantsQuery = useEventParticipantsQuery(eventId, !leavingRoll);
+  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingEventPreview, appliedFilters);
+  const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
 
   const leaveEventMutation = useLeaveEventMutation();
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
-  const refreshRoll = useRefreshRollAfterUpload();
-  const tray = useUploadTray(eventId);
-  // After joining, or opening an envelope you're already on (06.6, 06.7).
+  const refreshEvent = useRefreshEventAfterUpload();
+  const queue = useUploadQueue(eventId);
+  // After joining, or opening an invite you're already on (06.6, 06.7).
   const arrivalNote = useArrivalNote();
   // 06.6 asks about notes after a join, with the arrival note on its edge instead of under it.
   const [notesAskOpen, setNotesAskOpen] = useState(false);
@@ -182,7 +182,7 @@ export const useEventDetailScreen = () => {
   const [openedDismissed, setOpenedDismissed] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
-  // From the moment the picker closes until its photos are in the tray: iOS
+  // From the moment the picker closes until its photos are in the queue: iOS
   // copies every selected photo into the app first, which takes a while.
   const [preparing, setPreparing] = useState(false);
   const [roomCheck, setRoomCheck] = useState<RoomCheck | null>(null);
@@ -191,7 +191,7 @@ export const useEventDetailScreen = () => {
 
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
-  const [sheet, setSheet] = useState<RollSheet | null>(null);
+  const [sheet, setSheet] = useState<EventSheet | null>(null);
   const [leavePhotos, setLeavePhotos] = useState<MemberPhotos>("KEEP");
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<EventParticipantResponseDto | null>(null);
@@ -204,13 +204,13 @@ export const useEventDetailScreen = () => {
   const afterSheetCloses = useRef<(() => void) | null>(null);
   const closeSheet = () => setSheet(null);
   // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
-  const deleteRoll = useDeleteRoll(eventQuery.data ?? null, {
+  const deleteEvent = useDeleteEvent(eventQuery.data ?? null, {
     onDeleted: () => {
-      afterSheetCloses.current = deleteRoll.leaveIfDeleted;
+      afterSheetCloses.current = deleteEvent.leaveIfDeleted;
       closeSheet();
     },
   });
-  const isRollDeleted = deleteRoll.isDeleted;
+  const isEventDeleted = deleteEvent.isDeleted;
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
@@ -220,31 +220,32 @@ export const useEventDetailScreen = () => {
   const listed = new Map<string, SignedPhoto>(
     pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
   );
-  const photos = leftRoll?.photos ?? [...listed.values()].map((item) => item.photo);
+  const photos = leftEvent?.photos ?? [...listed.values()].map((item) => item.photo);
   useEffect(() => {
-    // A filtered page is not the full gallery: do not mark tray items developed from it.
+    // A filtered page is not the full gallery: do not mark queue items uploaded from it.
     if (eventId && hasPhotos && !filtersActive && photosQuery.data)
-      reconcileTrayPhotos(
+      reconcileQueuePhotos(
         eventId,
         photosQuery.data.pages.flatMap((page) => page.items),
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
-  const participants = leftRoll?.participants ?? participantsQuery.data ?? [];
-  const role = event ? rollRole(event, participants, user?.id) : "viewer";
-  const frames = sheetFrames(photos, participants, user?.id, lastVisit, t("photo.you"));
+  const participants = leftEvent?.participants ?? participantsQuery.data ?? [];
+  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const frames = galleryPhotos(photos, participants, user?.id, lastVisit, t("photo.you"));
   // Developing frames are always the caller's; hide them when filtering them out.
-  const developing =
+  const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
-      ? developingFrames(tray.items, photos, frames.length)
+      ? uploadingPhotos(queue.items, photos, frames.length)
       : [];
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
-  const stageFrameCount = rollFrameCount(photos.length, event?.photoCount) + developing.length;
-  const stage = event ? rollStage(event, stageFrameCount) : "open";
+  const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;
+  const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
   const isLoading =
-    !leavingRoll && (eventQuery.isLoading || participantsQuery.isLoading || (hasPhotos && photosQuery.isLoading));
+    !leavingEventPreview &&
+    (eventQuery.isLoading || participantsQuery.isLoading || (hasPhotos && photosQuery.isLoading));
   const refreshing = eventQuery.isRefetching || photosQuery.isRefetching || participantsQuery.isRefetching;
 
   useEffect(() => {
@@ -272,10 +273,10 @@ export const useEventDetailScreen = () => {
   );
 
   useEffect(() => {
-    if (!eventQuery.isError || isRollDeleted()) return;
+    if (!eventQuery.isError || isEventDeleted()) return;
     Alert.alert(t("loadFailed"), getErrorMessage(eventQuery.error));
     router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isRollDeleted, router, t]);
+  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
 
   const showNotice = (message: string) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -294,20 +295,20 @@ export const useEventDetailScreen = () => {
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
-  const openTray = () => {
-    if (eventId) router.push(`/events/${eventId}/tray`);
+  const openUploads = () => {
+    if (eventId) router.push(`/events/${eventId}/uploads`);
   };
 
-  /** Puts the photos in the tray and starts them developing. 08.5 opens the tray to say why some can't go. */
-  const sendToTray = async (items: TrayItem[]) => {
+  /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
+  const sendToQueue = async (items: UploadItem[]) => {
     if (!eventId || !user || items.length === 0) return;
     const retained = await retainUploadFiles(user.id, items);
-    if (!ownsUploadTrays(user.id)) {
+    if (!ownsUploadQueues(user.id)) {
       retained.forEach((item) => releaseUploadFile(user.id, item.uri));
       return;
     }
-    addToTray(eventId, retained, () => refreshRoll(eventId));
-    if (items.some((item) => item.status.kind === "rejected" || item.status.kind === "failed")) openTray();
+    addToQueue(eventId, retained, () => refreshEvent(eventId));
+    if (items.some((item) => item.status.kind === "rejected" || item.status.kind === "failed")) openUploads();
   };
 
   const onAddPhotos = async () => {
@@ -331,19 +332,19 @@ export const useEventDetailScreen = () => {
         fileName: asset.fileName ?? null,
         isVideo: asset.type === "video",
       }));
-      const items = toTrayItems(picked, (index) => t("tray.fallbackName", { number: index + 1 }));
+      const items = toUploadItems(picked, (index) => t("queue.fallbackName", { number: index + 1 }));
 
-      // The tray as it is now that the picker has closed: photos still sending
+      // The queue as it is now that the picker has closed: photos still sending
       // take room the roll's numbers don't show yet.
       const roomLeft =
-        leftBytes === null ? null : Math.max(0, leftBytes - trayPendingBytes(getTray(eventId).items, photos));
+        leftBytes === null ? null : Math.max(0, leftBytes - queuePendingBytes(getQueue(eventId).items, photos));
       const shortfall = roomShortfall(items, roomLeft);
       if (shortfall && roomLeft !== null) {
         setRoomCheck({ ...shortfall, items, leftBytes: roomLeft });
         setSheet("room");
         return;
       }
-      await sendToTray(items);
+      await sendToQueue(items);
     } catch (error) {
       showNotice(getErrorMessage(error, t("result.didntTake")));
     } finally {
@@ -356,7 +357,7 @@ export const useEventDetailScreen = () => {
     if (!roomCheck) return;
     const fits = new Set(roomCheck.fits.map((item) => item.key));
     closeSheet();
-    void sendToTray(roomCheck.items.filter((item) => fits.has(item.key) || item.status.kind === "rejected")).catch(
+    void sendToQueue(roomCheck.items.filter((item) => fits.has(item.key) || item.status.kind === "rejected")).catch(
       (error) => showNotice(getErrorMessage(error, t("result.didntTake"))),
     );
     setRoomCheck(null);
@@ -379,24 +380,24 @@ export const useEventDetailScreen = () => {
   const leaveClosed = event?.galleryState === "CLOSED";
 
   const onConfirmLeave = () => {
-    if (!eventId || !event || leavingRoll) return;
-    const photosChoice = asksAboutFrames(leaveFrameCount, leaveClosed) ? leavePhotos : "KEEP";
+    if (!eventId || !event || leavingEventPreview) return;
+    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveClosed) ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
     // evicted, and keep the roll on screen until Home replaces it.
-    setLeftRoll({ event, photos, participants });
+    setLeftEvent({ event, photos, participants });
     leaveEventMutation.mutate(
       { eventId, photos: photosChoice },
       {
         onSuccess: () => {
           // Home keeps its card, strip and all, while it goes (13.3).
-          handOverLeftRoll({ event, photos: toRollPhotos(photos) });
+          handOverLeftEvent({ event, photos: toEventPhotos(photos) });
           closeSheet();
           router.replace("/events");
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.
-          setLeftRoll(null);
+          setLeftEvent(null);
           setLeaveError(getErrorMessage(error, t("leave.failed")));
         },
       },
@@ -406,7 +407,7 @@ export const useEventDetailScreen = () => {
   // Cut the roll is a screen of its own over the roll; it can't open over a closing sheet.
   const onCut = () => {
     if (!eventId) return;
-    const openCut = () => router.push({ pathname: "/events/[id]/cut", params: { id: eventId } });
+    const openCut = () => router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
     if (sheet === null) {
       openCut();
       return;
@@ -434,24 +435,27 @@ export const useEventDetailScreen = () => {
   };
 
   // 08.8 takes the sheet once nothing else is on it: one sheet, so iOS never drops it.
-  const closedWhileSending = tray.closed && !tray.running ? tray.closed : null;
-  const shownSheet: RollSheet | null = sheet ?? (closedWhileSending ? "closedSending" : null);
+  const closedWhileSending = queue.closed && !queue.running ? queue.closed : null;
+  const shownSheet: EventSheet | null = sheet ?? (closedWhileSending ? "closedSending" : null);
   const onDismissClosed = () => {
     if (eventId) dismissClosed(eventId);
   };
   const onCloseSheet = () => {
     if (shownSheet === "closedSending") onDismissClosed();
     // A leave or delete on its way can't be dismissed: its result, or why it was refused, shows on the slip.
-    else if (!(shownSheet === "leave" && leavingRoll) && !(shownSheet === "deleteRoll" && deleteRoll.isDeleting))
+    else if (
+      !(shownSheet === "leave" && leavingEventPreview) &&
+      !(shownSheet === "deleteEvent" && deleteEvent.isDeleting)
+    )
       closeSheet();
   };
 
   const openedVisible = !openedDismissed && event !== null && shouldShowOpened(event, lastVisit);
-  const gallery = useRollGallery({
+  const gallery = useEventGallery({
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    enabled: hasPhotos && !leavingRoll && !eventQuery.isError && !photosRevoked,
+    enabled: hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,
@@ -467,7 +471,7 @@ export const useEventDetailScreen = () => {
           .reduce((sum, participant) => sum + participant.photoCount, 0) || frames.length
       : filtersActive
         ? frames.length
-        : rollFrameCount(frames.length, event?.photoCount);
+        : eventPhotoCount(frames.length, event?.photoCount);
   // No frames for the applied filter (empty page or a failed fetch while filtered).
   const filterEmpty =
     filtersActive &&
@@ -475,7 +479,7 @@ export const useEventDetailScreen = () => {
     !photosQuery.isLoading &&
     !photosQuery.isFetching &&
     frames.length === 0 &&
-    developing.length === 0;
+    uploading.length === 0;
 
   // 10.4: a sent report says so on the roll for a few seconds, then the
   // param goes so coming back doesn't repeat it, as the arrival note does.
@@ -554,7 +558,7 @@ export const useEventDetailScreen = () => {
   // 12.1: organizers see how many reports wait for them in the roll's menu. A
   // suspended roll is read-only (EVENT_SUSPENDED), so it has no Reports row.
   const canReviewReports = role === "organizer" && event?.status !== "SUSPENDED";
-  const reportsQuery = useEventOpenReportsQuery(eventId, canReviewReports && !leavingRoll);
+  const reportsQuery = useEventOpenReportsQuery(eventId, canReviewReports && !leavingEventPreview);
   const reportsToCheck = canReviewReports
     ? toCheckCount(groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0))
     : 0;
@@ -587,21 +591,21 @@ export const useEventDetailScreen = () => {
     role,
     stage,
     now,
-    lastDay: event ? isRollLastDay(event, now) : false,
+    lastDay: event ? isEventLastDay(event, now) : false,
     isLoading,
     refreshing,
     currentUserId: user?.id,
-    developing,
+    uploading,
     localFileFor,
     onPreviewReady: releaseLocalFile,
-    tray: summarizeTray(tray),
-    trayRunning: tray.running,
+    queue: summarizeQueue(queue),
+    queueRunning: queue.running,
     closedWhileSending,
     isFull,
     leftBytes,
     roomCheck,
     preparing,
-    notice: tray.storageError
+    notice: queue.storageError
       ? t("result.localStorage")
       : (notice ?? sentNotice ?? (suspendedCutNotice ? t("result.cut") : null)),
     closedJustNow,
@@ -673,7 +677,7 @@ export const useEventDetailScreen = () => {
       void onAddPhotos();
     },
     onAddPhotos: () => void onAddPhotos(),
-    onOpenTray: openTray,
+    onOpenUploads: openUploads,
     onSendWhatFits,
     onPickAgain,
     onDismissClosed,
@@ -681,10 +685,10 @@ export const useEventDetailScreen = () => {
     onCloseSheet,
     onSheetClosed,
     onOpenPeople: () => setSheet("people"),
-    // Organizer envelope screen: from Send the envelope and Invite on the roll.
-    onOpenEnvelope: () => {
+    // Organizer invite screen: from Send the invite and Invite on the roll.
+    onOpenInvite: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/envelope`);
+      if (eventId) router.push(`/events/${eventId}/invite`);
     },
     onOpenSettings: () => {
       closeSheet();
@@ -703,13 +707,13 @@ export const useEventDetailScreen = () => {
     onConfirmLeave,
     onCut,
     // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
-    canDeleteRoll: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
+    canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
-    onDeleteRoll: () => {
-      deleteRoll.reset();
-      setSheet("deleteRoll");
+    onDeleteEvent: () => {
+      deleteEvent.reset();
+      setSheet("deleteEvent");
     },
-    deleteRollSlip: deleteRoll.slip,
+    deleteEventDialog: deleteEvent.slip,
     // 11.2 / 11.8: someone else on the roll call.
     onOpenPerson: (participant: EventParticipantResponseDto) => {
       setPerson(participant);
@@ -752,7 +756,7 @@ export const useEventDetailScreen = () => {
       if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
     },
     // 10.6: anyone but an organizer can report the roll from its menu.
-    onReportRoll: () => reportAfterSheet({}),
+    onReportEvent: () => reportAfterSheet({}),
     // 10.1: someone else's frame, from the frame menu (09.3, 09.4). The viewer is closed by then.
     onReportFrame:
       openFrame && !ownsOpenFrame

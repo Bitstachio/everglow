@@ -1,15 +1,15 @@
-import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveRollSheet } from "../components/gallery-controls";
+import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventSheet } from "../components/gallery-controls";
 import { GalleryDeleteSheet } from "../components/gallery-delete-sheet";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { ContactFrame } from "@/components/ui/contact-frame";
+import { PhotoTile } from "@/components/ui/photo-tile";
 import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { formatDate, formatDateRange } from "@/lib/format-date";
@@ -21,45 +21,45 @@ import { FlatList, RefreshControl, Text, View, type ViewStyle } from "react-nati
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
-import { FrameViewer } from "../components/frame-viewer/frame-viewer";
+import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
-import { RollBand } from "../components/roll-band";
-import { RollCover } from "../components/roll-cover";
-import { RollFooter, type FooterAction, type RollFooterProps } from "../components/roll-footer";
-import { DeleteRollSlip } from "../components/delete-roll-slip";
-import { LeaveRollSlip } from "../components/leave-roll-slip";
-import { NeedOrganizerSlip } from "../components/need-organizer-slip";
-import { RollMenu } from "../components/roll-menu";
-import { RollNotice } from "../components/roll-notice";
-import { RollOpened } from "../components/roll-opened";
-import { ROLE_KEY, RollPeopleList } from "../components/roll-people-list";
+import { EventStatsBar } from "../components/event-stats-bar";
+import { EventHeader } from "../components/event-header";
+import { EventFooter, type FooterAction, type EventFooterProps } from "../components/event-footer";
+import { DeleteEventDialog } from "../components/delete-event-dialog";
+import { LeaveEventDialog } from "../components/leave-event-dialog";
+import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
+import { EventMenu } from "../components/event-menu";
+import { EventNotice } from "../components/event-notice";
+import { EventOpened } from "../components/event-opened";
+import { ROLE_KEY, EventPeopleList } from "../components/event-people-list";
 import { PersonMenu } from "../components/person-menu";
-import { RemovePersonSlip } from "../components/remove-person-slip";
-import { BlockSlip } from "@/features/moderation/components/block-slip";
-import { RollTrayLine } from "../components/roll-tray-line";
+import { RemovePersonDialog } from "../components/remove-person-dialog";
+import { BlockDialog } from "@/features/moderation/components/block-dialog";
+import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
-import { closedOn } from "../lib/envelope";
+import { closedOn } from "../lib/invite-status";
 import {
   bandStock,
   bandTime,
-  frameSeed,
+  photoSeed,
   organizerName,
   storagePair,
   type Duration,
-  type SheetFrame,
-} from "../lib/roll-page";
+  type GalleryPhoto,
+} from "../lib/event-page";
 import { photoPreview } from "../lib/photo-preview";
-import { rollFrameCount } from "../lib/rolls";
-import type { DevelopingFrame } from "../lib/upload-tray-view";
+import { eventPhotoCount } from "../lib/events";
+import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
 
-/** A frame on the sheet: one on the roll, or one still developing from the tray. */
-type SheetItem = { kind: "photo"; frame: SheetFrame } | { kind: "developing"; frame: DevelopingFrame };
+/** A frame on the sheet: one on the roll, or one still uploading from the queue. */
+type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "uploading"; frame: UploadingPhoto };
 
 const value = <EdgeValue>{null}</EdgeValue>;
 
@@ -92,12 +92,12 @@ const EventDetailScreen = () => {
   }
 
   const organizer = organizerName(event, participants);
-  const count = rollFrameCount(frames.length, event.photoCount);
+  const count = eventPhotoCount(frames.length, event.photoCount);
 
   if (screen.openedVisible) {
     const opens = formatDate(event.galleryOpensAt);
     return (
-      <RollOpened
+      <EventOpened
         title={event.title}
         isOpenLine={t("opened.isOpen")}
         edge={
@@ -141,7 +141,7 @@ const EventDetailScreen = () => {
           title={screen.closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatDate(removedOn) })}
           left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
           right={
-            <IconButton testID="roll-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
+            <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
               <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
             </IconButton>
           }
@@ -259,7 +259,7 @@ const EventDetailScreen = () => {
   const invite: FooterAction = {
     title: t("footer.invite"),
     accessibilityLabel: t("footer.inviteLabel"),
-    onPress: screen.onOpenEnvelope,
+    onPress: screen.onOpenInvite,
   };
   const moreRoom: FooterAction = {
     title: t("footer.moreRoom"),
@@ -267,11 +267,11 @@ const EventDetailScreen = () => {
     onPress: screen.onOpenSettings,
   };
 
-  const footer: RollFooterProps = (() => {
+  const footer: EventFooterProps = (() => {
     switch (stage) {
       case "upcoming":
         return role === "organizer"
-          ? { kind: "leader", title: t("footer.sendEnvelope"), mark: "↗", onPress: screen.onOpenEnvelope }
+          ? { kind: "leader", title: t("footer.sendInvite"), mark: "↗", onPress: screen.onOpenInvite }
           : {
               kind: "locked",
               label: t("footer.opensAt", { when: formatDate(event.galleryOpensAt) }),
@@ -306,10 +306,10 @@ const EventDetailScreen = () => {
         }
         return {
           kind: "shutter",
-          shutterLabel: screen.preparing ? t("footer.preparing") : t("footer.addPhotos"),
+          addPhotosLabel: screen.preparing ? t("footer.preparing") : t("footer.addPhotos"),
           progress: screen.preparing ? t("footer.preparing") : undefined,
           busy: screen.preparing,
-          onShutter: screen.onAddPhotos,
+          onAddPhotos: screen.onAddPhotos,
           save,
           right: role === "organizer" ? invite : people,
           circled: (stage === "empty" || lastDay) && !screen.preparing,
@@ -322,14 +322,14 @@ const EventDetailScreen = () => {
 
   const header = (
     <View>
-      <RollCover
+      <EventHeader
         eventId={event.id}
         uri={stage === "suspended" ? null : event.coverUrl}
         title={event.title}
         sub={sub}
         dim={stage === "upcoming"}
       />
-      <RollBand
+      <EventStatsBar
         stock={stockText}
         time={timeText}
         // Viewers see their role where the people count goes; People is in their footer (07.7).
@@ -345,9 +345,9 @@ const EventDetailScreen = () => {
         circleTime={(stage === "upcoming" && role === "organizer") || lastDay}
         circleStock={screen.isFull}
       />
-      {stage === "underReview" ? <RollNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
+      {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
       {stage === "suspended" ? (
-        <RollNotice
+        <EventNotice
           pencil
           edge={t("notice.suspendedEdge")}
           body={t("notice.suspendedBody")}
@@ -366,8 +366,8 @@ const EventDetailScreen = () => {
     </View>
   );
 
-  const frameBy = (frame: SheetFrame) => frame.by ?? (frame.deleted ? t("photo.deletedAccount") : null);
-  const frameLabel = (frame: SheetFrame) => {
+  const frameBy = (frame: GalleryPhoto) => frame.by ?? (frame.deleted ? t("photo.deletedAccount") : null);
+  const frameLabel = (frame: GalleryPhoto) => {
     const by = frameBy(frame);
     const label = by
       ? t("photo.labelBy", { number: frame.number, name: by })
@@ -378,14 +378,14 @@ const EventDetailScreen = () => {
   const renderFrame = ({ item }: { item: SheetItem }) => (
     <View className="w-1/3 p-0.5">
       {item.kind === "photo" ? (
-        <ContactFrame
-          testID="roll-frame"
+        <PhotoTile
+          testID="gallery-photo"
           {...photoPreview(item.frame.photo)}
           placeholderUri={screen.localFileFor(item.frame.photo.id)}
           onPreviewReady={() => screen.onPreviewReady(item.frame.photo.id)}
           number={item.frame.number}
           isNew={item.frame.isNew}
-          ringSeed={frameSeed(item.frame.photo.id)}
+          ringSeed={photoSeed(item.frame.photo.id)}
           selected={screen.selectedIds.has(item.frame.photo.id)}
           onLongPress={() => screen.onSelectFrame(item.frame)}
           accessibilityLabel={frameLabel(item.frame)}
@@ -403,18 +403,18 @@ const EventDetailScreen = () => {
           onPress={() => screen.onOpenFrame(item.frame)}
         />
       ) : (
-        <ContactFrame
-          testID="roll-frame-developing"
+        <PhotoTile
+          testID="gallery-photo-uploading"
           uri={item.frame.item.uri}
           number={item.frame.number}
           develop={item.frame.develop}
           crossed={item.frame.crossed}
           accessibilityLabel={
             item.frame.crossed
-              ? t("tray.photoFailed", { number: item.frame.number })
-              : t("tray.photoDeveloping", { number: item.frame.number })
+              ? t("queue.photoFailed", { number: item.frame.number })
+              : t("queue.photoUploading", { number: item.frame.number })
           }
-          onPress={screen.onOpenTray}
+          onPress={screen.onOpenUploads}
         />
       )}
     </View>
@@ -422,40 +422,41 @@ const EventDetailScreen = () => {
 
   const sheetItems: SheetItem[] = showsSheet
     ? [
-        ...screen.developing.map((frame) => ({ kind: "developing" as const, frame })),
+        ...screen.uploading.map((frame) => ({ kind: "uploading" as const, frame })),
         ...frames.map((frame) => ({ kind: "photo" as const, frame })),
       ]
     : [];
 
-  // 08.2 / 08.4: one line over the shutter while the tray has something to say.
-  const trayNeedsAttention = screen.tray.retryable + screen.tray.noRoom + screen.tray.closed + screen.tray.rejected > 0;
-  const trayLine = (() => {
-    const tray = screen.tray;
+  // 08.2 / 08.4: one line over the shutter while the queue has something to say.
+  const uploadsNeedAttention =
+    screen.queue.retryable + screen.queue.noRoom + screen.queue.closed + screen.queue.rejected > 0;
+  const uploadStatusLine = (() => {
+    const queue = screen.queue;
     const open: FooterAction = {
-      title: t("tray.line.open"),
-      accessibilityLabel: t(trayNeedsAttention ? "tray.line.openFailedLabel" : "tray.line.openLabel"),
-      onPress: screen.onOpenTray,
+      title: t("queue.line.open"),
+      accessibilityLabel: t(uploadsNeedAttention ? "queue.line.openFailedLabel" : "queue.line.openLabel"),
+      onPress: screen.onOpenUploads,
     };
-    if (tray.inFlight > 0) {
-      // Files that didn't take aren't developing: they count in their own line once these finish.
-      const total = tray.inFlight + tray.developed;
+    if (queue.inFlight > 0) {
+      // Files that didn't take aren't uploading: they count in their own line once these finish.
+      const total = queue.inFlight + queue.uploaded;
       return {
-        text: t("tray.line.developing", { current: Math.min(tray.developed + 1, total), total }),
+        text: t("queue.line.uploading", { current: Math.min(queue.uploaded + 1, total), total }),
         action: open,
       };
     }
-    if (tray.retryable > 0) {
+    if (queue.retryable > 0) {
       return {
         text:
-          tray.offline === tray.retryable
-            ? t("tray.line.offline", { count: tray.retryable })
-            : t("tray.line.didntTake", { count: tray.retryable }),
+          queue.offline === queue.retryable
+            ? t("queue.line.offline", { count: queue.retryable })
+            : t("queue.line.didntTake", { count: queue.retryable }),
         action: open,
       };
     }
-    if (tray.noRoom > 0) return { text: t("tray.line.noRoom", { count: tray.noRoom }), action: open };
-    if (tray.closed > 0) return { text: t("tray.line.closed", { count: tray.closed }), action: open };
-    if (tray.rejected > 0) return { text: t("tray.line.cantAdd", { count: tray.rejected }), action: open };
+    if (queue.noRoom > 0) return { text: t("queue.line.noRoom", { count: queue.noRoom }), action: open };
+    if (queue.closed > 0) return { text: t("queue.line.closed", { count: queue.closed }), action: open };
+    if (queue.rejected > 0) return { text: t("queue.line.cantAdd", { count: queue.rejected }), action: open };
     return null;
   })();
 
@@ -472,7 +473,7 @@ const EventDetailScreen = () => {
   return (
     <View className="flex-1 bg-ground">
       <FlatList
-        testID="roll-sheet"
+        testID="event-gallery"
         data={sheetItems}
         keyExtractor={(item) => (item.kind === "photo" ? item.frame.photo.id : item.frame.item.key)}
         numColumns={3}
@@ -549,7 +550,7 @@ const EventDetailScreen = () => {
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
           </CoverButton>
           <CoverButton>
-            <IconButton testID="roll-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
+            <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
               <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
             </IconButton>
           </CoverButton>
@@ -569,19 +570,23 @@ const EventDetailScreen = () => {
           />
         </View>
       ) : (
-        <RollFooter {...footer} bottomInset={insets.bottom} status={galleryStatus} />
+        <EventFooter {...footer} bottomInset={insets.bottom} status={galleryStatus} />
       )}
 
-      {!screen.selecting && trayLine && (!screen.notice || trayNeedsAttention) ? (
+      {!screen.selecting && uploadStatusLine && (!screen.notice || uploadsNeedAttention) ? (
         <View className="absolute left-0 right-0" style={{ bottom: insets.bottom + FOOT_SPACE - 52 }}>
-          <RollTrayLine text={trayLine.text} action={trayLine.action} needsAttention={trayNeedsAttention} />
+          <UploadStatusLine
+            text={uploadStatusLine.text}
+            action={uploadStatusLine.action}
+            needsAttention={uploadsNeedAttention}
+          />
         </View>
       ) : null}
 
       {screen.notice && !screen.openFrame ? (
         <Notice
           message={screen.notice}
-          style={{ bottom: insets.bottom + FOOT_SPACE + (trayLine && trayNeedsAttention ? 4 : -40) }}
+          style={{ bottom: insets.bottom + FOOT_SPACE + (uploadStatusLine && uploadsNeedAttention ? 4 : -40) }}
         />
       ) : null}
 
@@ -603,7 +608,7 @@ const EventDetailScreen = () => {
   );
 };
 
-/** Everything that opens over the roll: the menu, people, slips, the envelope, a frame. */
+/** Everything that opens over the roll: the menu, people, slips, the invite, a frame. */
 const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> }) => {
   const { t } = useTranslation(["event", "report"]);
   const { event, role } = screen;
@@ -616,50 +621,50 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
   return (
     <>
       <BottomSheet
-        testID="roll-dialog"
+        testID="event-dialog"
         visible={screen.sheet !== null}
         onClose={screen.onCloseSheet}
         onClosed={screen.onSheetClosed}
       >
         {screen.sheet === "closedSending" && closed ? (
           // 08.8: the gallery closed while photos were sending. There's no Retry.
-          <Slip
+          <DialogCard
             edge={t("closedSending.edge", {
               when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
             })}
-            title={t("closedSending.title", { count: screen.tray.closed })}
+            title={t("closedSending.title", { count: screen.queue.closed })}
             body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
           >
             <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />
-          </Slip>
+          </DialogCard>
         ) : null}
 
         {screen.sheet === "menu" ? (
-          <RollMenu
+          <EventMenu
             role={role}
             canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
             canCut={role === "organizer" && event.galleryState !== "CLOSED"}
-            canDelete={screen.canDeleteRoll}
+            canDelete={screen.canDeleteEvent}
             canLeave={screen.canLeave}
             reports={
               screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
             }
-            onSendEnvelope={screen.onOpenEnvelope}
-            onOpenRollCall={screen.onOpenPeople}
+            onSendInvite={screen.onOpenInvite}
+            onOpenPeopleList={screen.onOpenPeople}
             onOpenSettings={screen.onOpenSettings}
             onCut={screen.onCut}
-            onDelete={screen.onDeleteRoll}
-            onReportRoll={screen.onReportRoll}
+            onDelete={screen.onDeleteEvent}
+            onReportEvent={screen.onReportEvent}
             onLeave={screen.onLeave}
           />
         ) : null}
 
-        {screen.sheet === "deleteRoll" ? (
-          <DeleteRollSlip {...screen.deleteRollSlip} onKeep={screen.onCloseSheet} />
+        {screen.sheet === "deleteEvent" ? (
+          <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
         ) : null}
 
         {screen.sheet === "people" ? (
-          <RollPeopleList
+          <EventPeopleList
             participants={screen.participants}
             currentUserId={screen.currentUserId}
             onPerson={screen.onOpenPerson}
@@ -678,7 +683,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "block" && screen.rollBlocking ? (
-          <BlockSlip
+          <BlockDialog
             name={screen.rollBlocking.name}
             busy={screen.rollBlocking.busy}
             error={screen.rollBlocking.error}
@@ -688,7 +693,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "leave" ? (
-          <LeaveRollSlip
+          <LeaveEventDialog
             rollTitle={event.title}
             frameCount={screen.leaveFrameCount}
             closed={screen.leaveClosed}
@@ -702,12 +707,12 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         ) : null}
 
         {screen.sheet === "needOrganizer" ? (
-          <NeedOrganizerSlip onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
+          <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
         ) : null}
 
         {screen.sheet === "room" && room ? (
           // 08.6: not enough room for everything picked.
-          <Slip
+          <DialogCard
             edge={formatEventStorage(event)}
             title={
               room.fits.length > 0
@@ -725,11 +730,11 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
               mark="‹"
               onPress={screen.onPickAgain}
             />
-          </Slip>
+          </DialogCard>
         ) : null}
 
         {screen.sheet === "remove" && screen.removing ? (
-          <RemovePersonSlip
+          <RemovePersonDialog
             name={screen.removing.name || t("people.unknown")}
             frameCount={screen.removing.photoCount}
             busy={screen.isRemoving}
@@ -754,7 +759,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onApply={screen.onApplyFilters}
       />
 
-      <SaveRollSheet
+      <SaveEventSheet
         visible={screen.saveAllPhotos !== null}
         count={screen.saveCount}
         ownCount={screen.ownPhotoCount}
@@ -772,7 +777,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           onConfirm={screen.onConfirmDelete}
         />
       ) : null}
-      <FrameViewer
+      <PhotoViewer
         frame={screen.openFrame}
         frames={screen.frames}
         canDelete={screen.openFrameIsDeletable}

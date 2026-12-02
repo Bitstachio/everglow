@@ -44,7 +44,7 @@ const press = async (name: string | RegExp) => userEvent.setup().press(screen.ge
 
 /** Open the envelope from the paste sheet and wait until navigation runs after close. */
 const openPastedEnvelope = async () => {
-  const nativeDismiss = screen.getByTestId("paste-link-sheet", { includeHiddenElements: true }).props.onDismiss as
+  const nativeDismiss = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true }).props.onDismiss as
     | (() => void)
     | undefined;
   await press("Open the envelope");
@@ -162,7 +162,7 @@ describe("06.2 Paste a link", () => {
     await press("Paste a link instead");
     await screen.findByText("Found on your clipboard");
     // iOS drops a screen presented over a modal that is still closing.
-    const nativeDismiss = screen.getByTestId("paste-link-sheet", { includeHiddenElements: true }).props.onDismiss as
+    const nativeDismiss = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true }).props.onDismiss as
       | (() => void)
       | undefined;
 

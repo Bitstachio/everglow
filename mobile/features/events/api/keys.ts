@@ -33,7 +33,7 @@ export const eventsKeys = {
         uploadedTo: filters?.uploadedTo ?? null,
       },
     ] as const,
-  /** The envelope behind an invite token (06.4–06.13). */
+  /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
   /** A roll's first frames on Home. Nested under `photos`, so invalidating those refreshes it. */
   preview: (eventId: string, limit: number) =>

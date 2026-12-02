@@ -8,10 +8,10 @@ import { styled } from "nativewind";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { describeTime } from "../lib/describe-time";
-import { rollTime } from "../lib/rolls";
+import { eventTime } from "../lib/events";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
-import { ROLE_KEY } from "./roll-people-list";
+import { ROLE_KEY } from "./event-people-list";
 
 type EventCardProps = {
   event: EventResponseDto;
@@ -97,7 +97,7 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
   const { t } = useTranslation(["home", "event"]);
   const closed = event.galleryState === "CLOSED";
 
-  const timeText = describeTime(t, rollTime(event, now));
+  const timeText = describeTime(t, eventTime(event, now));
   const untilText = event.galleryClosesAt ? t("time.until", { date: formatDate(event.galleryClosesAt, now) }) : null;
   const untilLine = showUntil && savedAt === null ? untilText : null;
   // Offline the timing would be stale, so the card says when it was loaded instead.

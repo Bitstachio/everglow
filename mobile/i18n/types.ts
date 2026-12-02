@@ -10,7 +10,7 @@ declare module "i18next" {
     resources: {
       common: typeof en.common;
       create: typeof en.create;
-      envelope: typeof en.envelope;
+      invite: typeof en.invite;
       errors: typeof en.errors;
       event: typeof en.event;
       home: typeof en.home;

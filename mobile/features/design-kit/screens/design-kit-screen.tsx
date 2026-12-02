@@ -3,24 +3,24 @@ import { LaunchScreen } from "@/components/launch-screen";
 import { AppIcon } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { ContactFrame } from "@/components/ui/contact-frame";
+import { PhotoTile } from "@/components/ui/photo-tile";
 import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
-import { FilmBox } from "@/components/ui/film-box";
+import { DurationOption } from "@/components/ui/duration-option";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { FilmStrip } from "@/components/ui/film-strip";
-import { FrameCounter } from "@/components/ui/frame-counter";
+import { PhotoCounter } from "@/components/ui/photo-counter";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { IconButton } from "@/components/ui/icon-button";
-import { LabCard } from "@/components/ui/lab-card";
-import { LabEnvelope } from "@/components/ui/lab-envelope";
-import { LabTicket } from "@/components/ui/lab-ticket";
+import { ProfileCard } from "@/components/ui/profile-card";
+import { InviteCard } from "@/components/ui/invite-card";
+import { ChecklistCard } from "@/components/ui/checklist-card";
 import { OptionRow } from "@/components/ui/option-row";
 import { PencilNote } from "@/components/ui/pencil-note";
-import { RollCallRow } from "@/components/ui/roll-call-row";
+import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Shutter } from "@/components/ui/shutter";
-import { Slip } from "@/components/ui/slip";
+import { AddPhotosButton } from "@/components/ui/add-photos-button";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
 import { ThemedText } from "@/components/ui/themed-text";
 import { colorTokens } from "@/theme/tokens";
@@ -160,7 +160,7 @@ const DesignKitScreen = () => {
           <View className="flex-row flex-wrap">
             {[144, 145, 146, 147, 148, 149].map((n, i) => (
               <View key={n} className="w-1/3 p-0.5">
-                <ContactFrame
+                <PhotoTile
                   uri={photo(n)}
                   number={n}
                   selected={i === 1}
@@ -179,7 +179,7 @@ const DesignKitScreen = () => {
                 [30, "A month"],
               ] as const
             ).map(([days, name]) => (
-              <FilmBox
+              <DurationOption
                 key={days}
                 days={days}
                 name={name}
@@ -190,18 +190,18 @@ const DesignKitScreen = () => {
             ))}
           </View>
           <View className="flex-row items-end justify-around pt-2">
-            <Shutter accessibilityLabel="Add photos" label="Add photos" />
-            <Shutter accessibilityLabel="Add photos" label="Opens Sun" disabled />
+            <AddPhotosButton accessibilityLabel="Add photos" label="Add photos" />
+            <AddPhotosButton accessibilityLabel="Add photos" label="Opens Sun" disabled />
           </View>
         </Section>
 
         <Section title="Counter" only={only}>
-          <FrameCounter count={12} label="Photos in the event" accessibilityLabel="12 photos in the event" />
+          <PhotoCounter count={12} label="Photos in the event" accessibilityLabel="12 photos in the event" />
         </Section>
 
         <Section title="Paper" only={only}>
           <View className="pb-4">
-            <LabEnvelope
+            <InviteCard
               fields={[
                 { label: "Event", value: "Sam & Jo’s wedding" },
                 { label: "From", value: "Maya Chen" },
@@ -218,7 +218,7 @@ const DesignKitScreen = () => {
               <Stamp title="Join" subtitle="The event" />
             </View>
           </View>
-          <LabTicket
+          <ChecklistCard
             title="Report a photo"
             number="Photo 144"
             options={[
@@ -233,7 +233,7 @@ const DesignKitScreen = () => {
         </Section>
 
         <Section title="Card" only={only}>
-          <LabCard
+          <ProfileCard
             title="Profile · joined Oct 2026"
             photoUri={photo(40)}
             fields={[
@@ -247,7 +247,7 @@ const DesignKitScreen = () => {
         <Section title="Lists" only={only}>
           <View>
             {PEOPLE.map(([name, role], i) => (
-              <RollCallRow
+              <PersonRow
                 key={name}
                 number={i + 1}
                 name={name}
@@ -255,7 +255,7 @@ const DesignKitScreen = () => {
                 avatar={<Avatar userId={name} name={name} uri={photo(60 + i)} />}
               />
             ))}
-            <RollCallRow
+            <PersonRow
               number={4}
               name="Dan Ruiz"
               roleLabel="Removed"
@@ -269,16 +269,16 @@ const DesignKitScreen = () => {
           </View>
         </Section>
 
-        <Section title="Slip" only={only}>
+        <Section title="DialogCard" only={only}>
           <View className="border-t-2 border-text bg-sheet px-5 pb-6 pt-5">
-            <Slip
+            <DialogCard
               edge="Photo 144 · by Leila"
               title="Delete it for everyone?"
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
             >
               <Button title="Delete photo 144" variant="danger" />
               <Button title="Keep it" variant="outline" mark="‹" />
-            </Slip>
+            </DialogCard>
           </View>
         </Section>
       </ScrollView>

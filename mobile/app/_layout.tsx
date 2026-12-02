@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { QueryProvider } from "@/providers/query-provider";
-import { UploadTrayProvider } from "@/features/events/providers/upload-tray-provider";
+import { UploadQueueProvider } from "@/features/events/providers/upload-queue-provider";
 import { NotificationsProvider } from "@/features/notifications/providers/notifications-provider";
 import { AppThemeProvider } from "@/theme/provider";
 import "./global.css";
@@ -19,7 +19,7 @@ const RootLayout = () => (
     {/* Above AuthProvider, which clears the cache whenever the account signs out. */}
     <QueryProvider>
       <AuthProvider>
-        <UploadTrayProvider />
+        <UploadQueueProvider />
         <AppThemeProvider>
           <NotificationsProvider />
           <RootNavigator />
@@ -67,13 +67,13 @@ const RootNavigator = () => {
         <Stack.Screen name="events/list" options={{ title: t("screens.myEvents"), headerBackTitle: backTitle }} />
         {/* Chapter 04, load a roll: it draws its own top bar. */}
         <Stack.Screen name="events/create" options={{ headerShown: false }} />
-        {/* Chapter 06, Join: the scanner. The envelope is above, open to everyone. */}
+        {/* Chapter 06, Join: the scanner. The invite is above, open to everyone. */}
         <Stack.Screen name="join/index" options={{ headerShown: false }} />
         <Stack.Screen name="events/[id]/index" options={{ headerShown: false }} />
-        {/* Chapter 05: the envelope draws its own top bar. */}
-        <Stack.Screen name="events/[id]/envelope" options={{ headerShown: false }} />
-        {/* 08.3: the tray draws its own top bar. */}
-        <Stack.Screen name="events/[id]/tray" options={{ headerShown: false }} />
+        {/* Chapter 05: the invite draws its own top bar. */}
+        <Stack.Screen name="events/[id]/invite" options={{ headerShown: false }} />
+        {/* 08.3: the queue draws its own top bar. */}
+        <Stack.Screen name="events/[id]/uploads" options={{ headerShown: false }} />
         {/* Chapter 10: a report rises over the roll and closes with its X. */}
         <Stack.Screen name="events/[id]/report" options={{ headerShown: false, presentation: "fullScreenModal" }} />
         {/* 10.8–10.10: the organizers' reports draw their own top bars. */}
@@ -84,7 +84,7 @@ const RootNavigator = () => {
         <Stack.Screen name="events/[id]/edit-title" options={{ headerShown: false }} />
         <Stack.Screen name="events/[id]/edit-description" options={{ headerShown: false }} />
         {/* Cut the roll rises over the roll and closes with its X. */}
-        <Stack.Screen name="events/[id]/cut" options={{ headerShown: false, presentation: "fullScreenModal" }} />
+        <Stack.Screen name="events/[id]/end-early" options={{ headerShown: false, presentation: "fullScreenModal" }} />
         <Stack.Screen name="events/[id]/cant-delete" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>

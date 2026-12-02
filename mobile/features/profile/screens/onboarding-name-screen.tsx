@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { OnboardingField } from "../components/onboarding-field";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
-import { SignatureFrame } from "../components/signature-frame";
+import { SignatureSample } from "../components/signature-sample";
 import { useOnboardingNameScreen } from "../hooks/use-onboarding-name-screen";
 
 /**
@@ -42,7 +42,7 @@ const OnboardingNameScreen = () => {
       </View>
 
       <View className="mt-8 items-center">
-        <SignatureFrame
+        <SignatureSample
           number={t("name.photoNumber")}
           signature={signature}
           note={t("name.note")}

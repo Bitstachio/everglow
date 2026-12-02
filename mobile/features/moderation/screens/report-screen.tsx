@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
-import { LabTicket } from "@/components/ui/lab-ticket";
+import { ChecklistCard } from "@/components/ui/checklist-card";
 import { TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { X } from "phosphor-react-native";
@@ -56,7 +56,7 @@ const ReportScreen = () => {
         >
           {subjectPrint}
           <View testID="report-ticket" className="px-1">
-            <LabTicket
+            <ChecklistCard
               title={
                 target === "person"
                   ? t("ticket.person", { name: screen.firstName })

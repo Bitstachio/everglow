@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 import { describeTime } from "../lib/describe-time";
-import { isLastDay, ROLL_FRAMES, rollTime, type RollPhoto } from "../lib/rolls";
+import { isLastDay, PREVIEW_PHOTOS, eventTime, type EventPhoto } from "../lib/events";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
 
@@ -15,7 +15,7 @@ type RollCardProps = {
   event: EventResponseDto;
   onPress?: () => void;
   /** An open roll's latest photos, newest first. Blank frames fill the rest. */
-  photos?: RollPhoto[];
+  photos?: EventPhoto[];
   /** Injectable clock so the last-day countdown is deterministic in tests. */
   now?: Date;
   /** Offline, when the list was last loaded ("21:40"). It replaces the roll's time (03.5). */
@@ -34,13 +34,13 @@ const sizeOf = (event: LayoutChangeEvent): Size => ({
  * rolls are unexposed and closed ones have lost their photos, so their frames
  * are blank. A blank frame carries its number.
  */
-export const buildFrames = (event: EventResponseDto, photos: RollPhoto[]): StripFrame[] => {
+export const buildFrames = (event: EventResponseDto, photos: EventPhoto[]): StripFrame[] => {
   const closed = event.galleryState === "CLOSED";
   const cover = event.coverUrl
     ? [{ uri: event.coverUrl, cacheKey: getEventCoverCacheKey(event.id, event.coverUrl) }]
     : [];
   const exposed = event.galleryState !== "OPEN" ? [] : photos.length > 0 ? photos : cover;
-  return Array.from({ length: ROLL_FRAMES }, (_, i) => {
+  return Array.from({ length: PREVIEW_PHOTOS }, (_, i) => {
     const photo = exposed[i];
     if (photo) return { key: `${event.id}-photo-${i}`, ...photo };
     return { key: `${event.id}-${i + 1}`, number: i + 1, dim: closed };
@@ -53,7 +53,7 @@ export const RollCard = ({ event, onPress, photos = [], now = new Date(), savedA
   const [noteSize, setNoteSize] = useState<Size>({ width: 0, height: 0 });
   const [stripSize, setStripSize] = useState<Size>({ width: 0, height: 0 });
 
-  const descriptor = rollTime(event, now);
+  const descriptor = eventTime(event, now);
   // Offline the countdown would be stale, so it isn't shown (03.5).
   const lastDay = savedAt === null && isLastDay(event, now);
   const upcoming = event.galleryState === "UPCOMING";

@@ -141,7 +141,7 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
   });
 
 /**
- * The envelope behind an invite token. Previews share join's rate limit
+ * The invite behind an invite token. Previews share join's rate limit
  * budget, so a refusal (4xx) is never retried and a return to the app doesn't
  * refetch; only a dropped connection or a server error is retried.
  */

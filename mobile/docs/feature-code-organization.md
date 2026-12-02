@@ -262,8 +262,8 @@ the detail screen, renders nothing when `coverUrl` is null, and caches by
 event id and uploaded object like `Avatar`.
 
 A new roll's first frame (04.5) is picked before the roll exists:
-`useNewRollCover` crops and re-encodes it on the device, and once the create
-returns, `useSetNewRollCoverMutation` uploads it to the new roll. If that
+`useNewEventCover` crops and re-encodes it on the device, and once the create
+returns, `useSetNewEventCoverMutation` uploads it to the new roll. If that
 upload fails the roll is still loaded, and the organizer is told to add the cover
 from the roll's settings.
 
@@ -271,9 +271,9 @@ from the roll's settings.
 
 Chapter 08 uses a per-roll upload tray independently of its screens. The
 screen hook handles picking and quota prompts, `api/upload-event-photos.ts`
-owns mint/PUT/confirm, and `lib/upload-tray.ts` owns job state, retries and
-cancellation. `lib/upload-tray-storage.ts` retains files and account-scoped
-snapshots. `UploadTrayProvider` restores them after authentication.
+owns mint/PUT/confirm, and `lib/upload-queue.ts` owns job state, retries and
+cancellation. `lib/upload-queue-storage.ts` retains files and account-scoped
+snapshots. `UploadQueueProvider` restores them after authentication.
 
 The shared protocol is in `docs/uploads.md`; device lifecycle, retry,
 reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).
@@ -283,7 +283,7 @@ reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).
 Chapter 06. Home's scanner button and "Join with an envelope" open `/join`
 (`join-scan-screen.tsx`, 06.1): the camera reads QR codes, and Paste a link
 (06.2) offers a link found on the clipboard. Either one replaces the scanner
-with `/join/[token]` (`join-envelope-screen.tsx`), so going back lands on
+with `/join/[token]` (`join-invite-screen.tsx`), so going back lands on
 Home. Tokens are read the way the API reads them (`extractInvitationToken` in
 `lib/invite.ts`: a bare token, or a link's last path segment on any domain).
 

@@ -8,8 +8,8 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useEventsQuery } from "../api/queries";
 import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filters";
-import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftRoll, type LeftRoll } from "../lib/left-roll";
-import { groupRolls, hasClosed, isLastDay } from "../lib/rolls";
+import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
+import { groupEvents, hasClosed, isLastDay } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
 
@@ -44,12 +44,12 @@ export const useEventsScreen = () => {
   // goes and the list closes up ("going"). That is the confirmation. Reduce
   // Motion shows Home without it straight away.
   const reduceMotion = useReduceMotion();
-  const [leaving, setLeaving] = useState<{ roll: LeftRoll; phase: "holding" | "going" } | null>(null);
+  const [leaving, setLeaving] = useState<{ roll: LeftEvent; phase: "holding" | "going" } | null>(null);
 
   // Legacy detail pages do not invalidate queries yet. Refresh when returning.
   useFocusEffect(
     useCallback(() => {
-      const roll = takeLeftRoll();
+      const roll = takeLeftEvent();
       if (roll) setLeaving({ roll, phase: "holding" });
       if (user?.id) void refetch({ cancelRefetch: false });
     }, [refetch, user?.id]),
@@ -77,7 +77,7 @@ export const useEventsScreen = () => {
   const hasEvents = shown.length > 0;
   const groups = useMemo(() => {
     const filtered = filterHomeEvents(shown, filters.appliedFilters);
-    return sortHomeEventGroups(groupRolls(filtered), filters.appliedFilters.sortDirection);
+    return sortHomeEventGroups(groupEvents(filtered), filters.appliedFilters.sortDirection);
   }, [shown, filters.appliedFilters]);
   const visibleCount = groups.live.length + groups.upcoming.length + groups.closed.length;
   const filtersEmpty = hasEvents && visibleCount === 0;
@@ -101,7 +101,7 @@ export const useEventsScreen = () => {
   return {
     groups,
     /** The roll going from the list, while it goes: its id and the strip it had. */
-    leavingRoll: leaving && !reduceMotion ? { id: leaving.roll.event.id, photos: leaving.roll.photos } : null,
+    leavingEventPreview: leaving && !reduceMotion ? { id: leaving.roll.event.id, photos: leaving.roll.photos } : null,
     /** Unfiltered membership — drives first-run vs filter controls. */
     hasEvents,
     /** Filtered list is empty while the caller still has events. */
@@ -118,9 +118,9 @@ export const useEventsScreen = () => {
       void refetch({ cancelRefetch: false });
     },
     onNewEvent: () => router.push("/events/create"),
-    // 06.1: the header's scanner and "Join with an envelope" both open the scanner.
+    // 06.1: the header's scanner and "Join with an invite" both open the scanner.
     onScan: () => router.push("/join"),
-    onOpenRoll: (event: Event) => router.push(`/events/${event.id}`),
+    onOpenEvent: (event: Event) => router.push(`/events/${event.id}`),
     onOpenCard: () => router.push("/account-settings"),
   };
 };

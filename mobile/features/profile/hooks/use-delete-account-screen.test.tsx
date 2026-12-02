@@ -56,7 +56,7 @@ test("lists the rolls you organize alone with what the API says deleting would d
   const { result } = await render();
   // Before a choice, what Leave them would do.
   expect(mockPreviewQuery).toHaveBeenLastCalledWith("KEEP");
-  expect(result.current.showRolls).toBe(true);
+  expect(result.current.showEvents).toBe(true);
   expect(result.current.rolls).toEqual([
     { id: "e1", title: "Nadia turns 30", fate: "HANDED_OVER" },
     { id: "e2", title: "Picnic, just me", fate: "DELETED" },
@@ -73,14 +73,14 @@ test("asks again with the photos choice, which can change an outcome", async () 
 test("leaves the rolls out when you organize none alone", async () => {
   mockPreview = { isError: false, data: { events: [] } };
   const { result } = await render();
-  expect(result.current.showRolls).toBe(false);
+  expect(result.current.showEvents).toBe(false);
 });
 
 test("says when the rolls couldn't load, and tries again", async () => {
   mockPreview = { isError: true };
   const { result } = await render();
-  expect(result.current).toMatchObject({ showRolls: true, rollsFailed: true, rolls: [] });
-  result.current.onRetryRolls();
+  expect(result.current).toMatchObject({ showEvents: true, rollsFailed: true, rolls: [] });
+  result.current.onRetryEvents();
   expect(mockRefetch).toHaveBeenCalledTimes(1);
 });
 

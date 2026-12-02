@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 
 /** In-flow feedback inside the footer, never a strip floating over the photos. */
@@ -96,7 +96,7 @@ export const GallerySelectionBar = ({
   );
 };
 
-export const SaveRollSheet = ({
+export const SaveEventSheet = ({
   visible,
   count,
   ownCount,
@@ -117,8 +117,8 @@ export const SaveRollSheet = ({
 }) => {
   const { t } = useTranslation("event");
   return (
-    <BottomSheet testID="save-roll-dialog" visible={visible} onClose={onClose} onClosed={onClosed}>
-      <Slip edge={t("gallery.saveEvent")} title={t("gallery.saveTitle", { count })} body={t("gallery.saveBody")}>
+    <BottomSheet testID="save-event-dialog" visible={visible} onClose={onClose} onClosed={onClosed}>
+      <DialogCard edge={t("gallery.saveEvent")} title={t("gallery.saveTitle", { count })} body={t("gallery.saveBody")}>
         {ownCount > 0 ? (
           <Pressable
             accessibilityRole="checkbox"
@@ -135,7 +135,7 @@ export const SaveRollSheet = ({
         ) : null}
         <Button title={t("gallery.saveCount", { count })} disabled={!count} onPress={onSave} />
         <Button title={t("gallery.cancel")} variant="secondary" onPress={onClose} />
-      </Slip>
+      </DialogCard>
     </BottomSheet>
   );
 };

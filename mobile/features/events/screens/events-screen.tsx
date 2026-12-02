@@ -18,7 +18,7 @@ import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanim
 import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
-import { LEAVE_MOTION } from "../lib/left-roll";
+import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
 
 const UNEXPOSED: StripFrame[] = [1, 2, 3, 4].map((n) => ({ key: String(n), number: n }));
@@ -46,7 +46,7 @@ const EventsScreen = () => {
   const { t } = useTranslation("home");
   const {
     groups,
-    leavingRoll,
+    leavingEventPreview,
     hasEvents,
     filtersEmpty,
     filters,
@@ -59,16 +59,16 @@ const EventsScreen = () => {
     onRefresh,
     onNewEvent,
     onScan,
-    onOpenRoll,
+    onOpenEvent,
     onOpenCard,
   } = useEventsScreen();
 
   const showFirstRun = !isLoading && !hasEvents && !isOffline;
   // Archive rule only when closed sits under live/upcoming — not for a closed-only list.
   const showClosedHeading = groups.closed.length > 0 && (groups.live.length > 0 || groups.upcoming.length > 0);
-  const moving = leavingRoll !== null;
+  const moving = leavingEventPreview !== null;
   // The roll you left can't be opened while it goes.
-  const openRoll = (event: Event) => (event.id === leavingRoll?.id ? undefined : () => onOpenRoll(event));
+  const openEvent = (event: Event) => (event.id === leavingEventPreview?.id ? undefined : () => onOpenEvent(event));
   // Offline, each roll says when it was last loaded (03.5).
   const offlineAsOf = isOffline ? savedAtLabel : null;
 
@@ -143,12 +143,12 @@ const EventsScreen = () => {
           <View className="gap-5.5">
             {groups.live.map((event) => (
               <ListRow key={event.id} moving={moving}>
-                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
+                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openEvent(event)} />
               </ListRow>
             ))}
             {groups.upcoming.map((event) => (
               <ListRow key={event.id} moving={moving}>
-                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
+                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openEvent(event)} />
               </ListRow>
             ))}
             {showClosedHeading ? (
@@ -161,7 +161,7 @@ const EventsScreen = () => {
             ) : null}
             {groups.closed.map((event) => (
               <ListRow key={event.id} moving={moving}>
-                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openRoll(event)} />
+                <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openEvent(event)} />
               </ListRow>
             ))}
           </View>
@@ -171,12 +171,12 @@ const EventsScreen = () => {
       <View className="gap-3 px-5 pb-1">
         {showFirstRun ? (
           <>
-            <Button testID="home-new-roll" title={t("firstRun.startEvent")} mark="+" onPress={onNewEvent} />
-            <Button title={t("firstRun.joinEnvelope")} variant="secondary" mark="▸" onPress={onScan} />
+            <Button testID="home-new-event" title={t("firstRun.startEvent")} mark="+" onPress={onNewEvent} />
+            <Button title={t("firstRun.joinInvite")} variant="secondary" mark="▸" onPress={onScan} />
           </>
         ) : (
           <>
-            <Button testID="home-new-roll" title={t("newEvent")} mark="+" onPress={onNewEvent} disabled={isOffline} />
+            <Button testID="home-new-event" title={t("newEvent")} mark="+" onPress={onNewEvent} disabled={isOffline} />
             {isOffline ? <EdgePrint className="self-center">{t("offline.waiting")}</EdgePrint> : null}
           </>
         )}

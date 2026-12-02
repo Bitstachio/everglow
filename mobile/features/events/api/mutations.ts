@@ -20,7 +20,7 @@ import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-i
 import type { CoverImage } from "../lib/cover-image";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
-import { forgetTray } from "../lib/upload-tray";
+import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
 import type { InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type { CreateEventDto, EventResponseDto, JoinEventDto, UpdateEventDto } from "../types";
@@ -64,7 +64,7 @@ export const useJoinEventMutation = () => {
       return unwrapEnvelope(data);
     },
     onSuccess: async (_event, body) => {
-      // The envelope's preview no longer holds: the caller is on the roll now.
+      // The invite's preview no longer holds: the caller is on the roll now.
       queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
@@ -129,8 +129,8 @@ export const useLeaveEventMutation = () => {
       await eventsControllerLeave({ path: { eventId }, query: { photos }, throwOnError: true });
     },
     onSuccess: async (_data, { eventId }) => {
-      // Frames still developing can no longer land on the roll.
-      forgetTray(eventId);
+      // Frames still uploading can no longer land on the roll.
+      forgetQueue(eventId);
       // Membership is gone: refetching these active queries now only returns 403.
       // Cancel and evict them before refreshing Home and navigating away.
       const keys = [eventsKeys.detail(eventId), eventsKeys.photos(eventId), eventsKeys.participants(eventId)];
@@ -162,9 +162,9 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
 /**
  * Refreshes a roll after photos were added: its photos, and the event too,
  * since its storage usage changed and a gallery that closed mid-upload has a
- * new galleryState. The upload itself runs in the tray (`lib/upload-tray.ts`).
+ * new galleryState. The upload itself runs in the queue (`lib/upload-queue.ts`).
  */
-export const useRefreshRollAfterUpload = () => {
+export const useRefreshEventAfterUpload = () => {
   const queryClient = useQueryClient();
 
   return useCallback(
@@ -173,7 +173,7 @@ export const useRefreshRollAfterUpload = () => {
         queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }, { throwOnError: true }),
         queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }, { throwOnError: true }),
         // The roll call counts each member's frames, and leaving asks about yours (13.2).
-        // A failed refetch here keeps the tray's developed rows no longer than the others do.
+        // A failed refetch here keeps the queue's uploaded rows no longer than the others do.
         queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
       ]),
     [queryClient],
@@ -278,7 +278,7 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
   });
 };
 
-/** A new link and QR for one envelope; the old ones stop working and the other envelope keeps its own. */
+/** A new link and QR for one invite; the old ones stop working and the other invite keeps its own. */
 export const useRegenerateInviteMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
@@ -298,7 +298,7 @@ export const useRegenerateInviteMutation = (eventId: string) => {
  * 04.5 A new roll's first frame. It is picked before the roll exists, so the
  * roll is named when the upload starts rather than when the hook is created.
  */
-export const useSetNewRollCoverMutation = () => {
+export const useSetNewEventCoverMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation<EventResponseDto, Error, { eventId: string; image: CoverImage }>({

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import type { PhotoResponseDto } from "../types";
 
 export const GalleryDeleteSheet = ({
@@ -18,13 +18,13 @@ export const GalleryDeleteSheet = ({
   const { t } = useTranslation("event");
   return (
     <BottomSheet visible={!!targets?.length} onClose={onClose}>
-      <Slip
+      <DialogCard
         title={t("gallery.deleteTitle", { count: targets?.length ?? 0 })}
         body={t("gallery.deleteBody", { count: targets?.length ?? 0 })}
       >
         <Button title={t("viewer.deleteConfirm")} variant="danger" isLoading={busy} onPress={onConfirm} />
         <Button title={t("viewer.deleteCancel")} variant="secondary" disabled={busy} onPress={onClose} />
-      </Slip>
+      </DialogCard>
     </BottomSheet>
   );
 };

@@ -1,9 +1,9 @@
 import { formatDate } from "@/lib/format-date";
 import type { TFunction } from "i18next";
-import type { RollTime } from "./rolls";
+import type { EventTime } from "./events";
 
 /** The timing line of an event, in the `home` copy. */
-export const describeTime = (t: TFunction<"home">, descriptor: RollTime): string => {
+export const describeTime = (t: TFunction<"home">, descriptor: EventTime): string => {
   switch (descriptor.kind) {
     case "closingSoon":
       return t("time.left", { hours: descriptor.hours, minutes: descriptor.minutes });

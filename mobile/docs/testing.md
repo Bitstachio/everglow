@@ -95,7 +95,7 @@ Create, detail and join routes are separate from this page; this suite tests nav
 ## Join (chapter 06)
 
 ```sh
-pnpm test:integration -- features/events/screens/join-scan-screen.integration.test.tsx features/events/screens/join-envelope-screen.integration.test.tsx
+pnpm test:integration -- features/events/screens/join-scan-screen.integration.test.tsx features/events/screens/join-invite-screen.integration.test.tsx
 ```
 
 The scanner suite fires native barcode events at the mocked camera and stubs the clipboard and
@@ -108,8 +108,8 @@ Device E2E coverage remains a separate follow-up.
 Run the new-roll unit and screen-integration suites from `mobile/`:
 
 ```sh
-pnpm test -- features/events/lib/new-roll features/events/hooks/use-new-roll features/events/api features/events/components/roll-envelope features/events/components/when-slip
-pnpm test:integration -- features/events/screens/new-roll-screen.integration.test.tsx
+pnpm test -- features/events/lib/new-event features/events/hooks/use-new-event features/events/api features/events/components/event-invite features/events/components/date-picker-card
+pnpm test:integration -- features/events/screens/new-event-screen.integration.test.tsx
 ```
 
 The integration suite renders the real screen, form, hooks and React Query, with the film on offer
@@ -120,7 +120,7 @@ lengths without a name, the guest line, a failed create, and limits that fail to
 frame goes through the photo picker, the on-device crop and the byte upload, which are mocked at
 their native boundaries; the suite checks the cover is minted and confirmed for the new roll, and
 that the roll still loads when the cover doesn't take, then opens on the organizer's envelope stamped
-Ready (`/events/[id]/envelope?ready=1`). The envelope suite checks that stamp and that closing it
+Ready (`/events/[id]/invite?ready=1`). The envelope suite checks that stamp and that closing it
 goes on to the roll.
 
 Leaving is asked about through React Navigation's `usePreventRemove`, which the suite replaces so a
@@ -132,4 +132,4 @@ plan-limit screen shows the open events as cards instead of the form when
 
 The form-hook probe covers the payload (trimming, the optional line, the plan's default film, and a
 plan that never closes), validation, and retrying after a failure. Date helpers have their own unit
-tests in `features/events/lib/new-roll.test.ts`.
+tests in `features/events/lib/new-event.test.ts`.

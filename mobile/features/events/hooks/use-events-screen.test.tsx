@@ -24,7 +24,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const Probe = () => {
-  const { groups, isLoading, isOffline, onNewEvent, onOpenRoll, onScan } = useEventsScreen();
+  const { groups, isLoading, isOffline, onNewEvent, onOpenEvent, onScan } = useEventsScreen();
   const firstLive = groups.live[0];
   return (
     <View>
@@ -35,7 +35,7 @@ const Probe = () => {
       <Text testID="closed">{groups.closed.length}</Text>
       <Button title="New event" onPress={onNewEvent} />
       <Button title="Scan" onPress={onScan} />
-      {firstLive ? <Button title="Open roll" onPress={() => onOpenRoll(firstLive)} /> : null}
+      {firstLive ? <Button title="Open roll" onPress={() => onOpenEvent(firstLive)} /> : null}
     </View>
   );
 };

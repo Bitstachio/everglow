@@ -1,0 +1,601 @@
+import { uploadedAmount, uploadingPhotos, summarizeQueue } from "./upload-queue-view";
+import type { EventPhotoFile, EventPhotoUpdate } from "../api/upload-event-photos";
+import {
+  addToQueue,
+  activateUploadQueues,
+  reconcileQueuePhotos,
+  cancelQueue,
+  clearUploadQueues,
+  dismissClosed,
+  forgetQueue,
+  getQueue,
+  getQueueSession,
+  openQueueSession,
+  localFileFor,
+  removeFromQueue,
+  retryQueue,
+  type UploadItem,
+} from "./upload-queue";
+import { runAccountCleared } from "@/lib/account-cleared";
+
+type Upload = (
+  eventId: string,
+  files: EventPhotoFile[],
+  options: {
+    onFile: (index: number, update: EventPhotoUpdate) => void;
+    onMinted: (minted: { index: number; photoId: string }[]) => void;
+    signal: AbortSignal;
+    requestSignal: AbortSignal;
+  },
+) => Promise<unknown>;
+
+const mockRestore = jest.fn(() => new Map());
+const mockPersist = jest.fn();
+const mockRemoveStorage = jest.fn();
+jest.mock("./upload-queue-storage", () => ({
+  restoreUploadQueues: () => mockRestore(),
+  persistUploadQueues: (...args: unknown[]) => mockPersist(...args),
+  releaseUploadFile: jest.fn(),
+  removeUploadStorage: (...args: unknown[]) => mockRemoveStorage(...args),
+}));
+
+const mockUpload = jest.fn<ReturnType<Upload>, Parameters<Upload>>();
+let mockConnectionListener: ((state: { isConnected: boolean }) => void) | null = null;
+
+jest.mock("../api/upload-event-photos", () => ({
+  uploadEventPhotos: (...args: Parameters<Upload>) => mockUpload(...args),
+}));
+jest.mock("@react-native-community/netinfo", () => ({
+  addEventListener: (listener: (state: { isConnected: boolean }) => void) => {
+    mockConnectionListener = listener;
+    return () => undefined;
+  },
+}));
+
+const item = (key: string, status: UploadItem["status"] = { kind: "waiting" }): UploadItem => ({
+  key,
+  name: key,
+  uri: `file://${key}.jpg`,
+  contentType: "image/jpeg",
+  sizeBytes: 100,
+  status,
+});
+
+/** Every file develops, as photo-<key>. */
+const developAll: Upload = async (_eventId, files, { onFile }) => {
+  files.forEach((file, index) => onFile(index, { kind: "uploaded", photoId: file.uri }));
+};
+
+const settle = jest.fn().mockResolvedValue(undefined);
+
+const flush = () => new Promise<void>((resolve) => setImmediate(() => resolve()));
+
+beforeEach(() => {
+  clearUploadQueues();
+  mockUpload.mockReset().mockImplementation(developAll);
+  settle.mockReset().mockResolvedValue(undefined);
+  mockPersist.mockReset();
+  mockRestore.mockReset().mockReturnValue(new Map());
+});
+
+test("sends what can go, refreshes the roll, then drops the developed photos", async () => {
+  addToQueue("event-1", [item("a"), item("b"), item("big", { kind: "rejected", reason: "tooLarge" })], settle);
+  expect(getQueue("event-1").running).toBe(true);
+  await flush();
+
+  expect(mockUpload.mock.calls[0][1].map((file) => file.uri)).toEqual(["file://a.jpg", "file://b.jpg"]);
+  expect(settle).toHaveBeenCalledTimes(1);
+  expect(getQueue("event-1")).toEqual({
+    running: false,
+    closed: null,
+    items: [item("big", { kind: "rejected", reason: "tooLarge" })],
+  });
+});
+
+test("sends photos added while the roll was refreshing after the last ones", async () => {
+  let refreshed: () => void = () => undefined;
+  settle.mockImplementationOnce(() => new Promise<void>((resolve) => (refreshed = resolve)));
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(settle).toHaveBeenCalledTimes(1);
+
+  // Picked again before the roll's refresh came back.
+  addToQueue("event-1", [item("b")], settle);
+  refreshed();
+  await flush();
+
+  expect(mockUpload.mock.calls.map(([, files]) => files.map((file) => file.uri))).toEqual([
+    ["file://a.jpg"],
+    ["file://b.jpg"],
+  ]);
+  expect(getQueue("event-1")).toEqual({ running: false, closed: null, items: [] });
+});
+
+test("an open tray keeps completed rows in place after refresh without persisting history", async () => {
+  activateUploadQueues("account-a", settle);
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "uploaded", photoId: "p1" });
+    onFile(1, { kind: "failed", reason: "refused" });
+    onFile(2, { kind: "uploaded", photoId: "p3" });
+  });
+  const close = openQueueSession("event-1");
+  addToQueue("event-1", [item("a"), item("b"), item("c")], settle);
+  await flush();
+
+  expect(getQueueSession("event-1").items.map(({ key, status }) => [key, status.kind])).toEqual([
+    ["a", "uploaded"],
+    ["b", "failed"],
+    ["c", "uploaded"],
+  ]);
+  expect(getQueue("event-1").items.map(({ key }) => key)).toEqual(["b"]);
+  expect(
+    mockPersist.mock.calls
+      .at(-1)![1]
+      .get("event-1")
+      .items.map(({ key }: UploadItem) => key),
+  ).toEqual(["b"]);
+  close();
+  const closeNext = openQueueSession("event-1");
+  addToQueue("event-1", [item("new")], settle);
+  await flush();
+  expect(getQueueSession("event-1").items.map(({ key }) => key)).toEqual(["new", "b"]);
+  closeNext();
+});
+
+test("closing the tray while uploading keeps work running and drops success history for the next visit", async () => {
+  let finish: () => void = () => undefined;
+  mockUpload.mockImplementationOnce(
+    (_eventId, _files, { onFile }) =>
+      new Promise<void>((resolve) => {
+        finish = () => {
+          onFile(0, { kind: "uploaded", photoId: "p1" });
+          resolve();
+        };
+      }),
+  );
+  const close = openQueueSession("event-1");
+  addToQueue("event-1", [item("a")], settle);
+  close();
+  expect(mockUpload.mock.calls[0]![2].signal.aborted).toBe(false);
+  expect(getQueue("event-1").items.map(({ key }) => key)).toEqual(["a"]);
+  finish();
+  await flush();
+  const closeNext = openQueueSession("event-1");
+  expect(getQueueSession("event-1").items).toEqual([]);
+  closeNext();
+});
+
+test("server reconciliation marks a recovered row as completed for this visit only", () => {
+  const recovered = {
+    ...item("restored", { kind: "failed" as const, reason: "interrupted" as const }),
+    minted: { photoId: "ready", seq: 1 },
+  };
+  mockRestore.mockReturnValueOnce(new Map([["event-1", { items: [recovered], running: false, closed: null }]]));
+  activateUploadQueues("account-a", settle);
+  const close = openQueueSession("event-1");
+  reconcileQueuePhotos("event-1", [{ id: "ready" }]);
+  expect(getQueueSession("event-1").items[0]?.status).toEqual({ kind: "uploaded", photoId: "ready" });
+  expect(getQueue("event-1").items).toEqual([]);
+  close();
+  expect(getQueueSession("event-1").items).toEqual([]);
+  expect(mockUpload).not.toHaveBeenCalled();
+});
+
+test("cancelled rows disappear while completed rows remain until the tray closes", async () => {
+  const close = openQueueSession("event-1");
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "uploaded", photoId: "p1" });
+    onFile(1, { kind: "failed", reason: "cancelled" });
+  });
+  addToQueue("event-1", [item("a"), item("b")], settle);
+  await flush();
+  expect(getQueueSession("event-1").items.map(({ key }) => key)).toEqual(["a"]);
+  close();
+  expect(getQueueSession("event-1").items).toEqual([]);
+});
+
+test("sign-out clears visible history and an old focus cleanup cannot close a new account's tray", async () => {
+  const closeOld = openQueueSession("event-1");
+  addToQueue("event-1", [item("old")], settle);
+  await flush();
+  runAccountCleared("signedOut");
+  expect(getQueueSession("event-1").items).toEqual([]);
+  const closeNew = openQueueSession("event-1");
+  addToQueue("event-1", [item("new")], settle);
+  await flush();
+  closeOld();
+  expect(getQueueSession("event-1").items.map(({ key }) => key)).toEqual(["new"]);
+  closeNew();
+});
+
+test("keeps a frame that didn't take, and retries it", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "failed", reason: "connection" });
+    onFile(1, { kind: "uploaded", photoId: "p" });
+  });
+  addToQueue("event-1", [item("a"), item("b")], settle);
+  await flush();
+
+  expect(getQueue("event-1").items).toEqual([item("a", { kind: "failed", reason: "connection" })]);
+  expect(summarizeQueue(getQueue("event-1"))).toMatchObject({ retryable: 1, offline: 1 });
+
+  retryQueue("event-1");
+  await flush();
+  expect(mockUpload).toHaveBeenCalledTimes(2);
+  expect(getQueue("event-1").items).toEqual([]);
+});
+
+test("retrying one failed row preserves the other failures and its original reservation", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onMinted, onFile }) => {
+    onMinted([
+      { index: 0, photoId: "first" },
+      { index: 1, photoId: "second" },
+    ]);
+    onFile(0, { kind: "failed", reason: "refused" });
+    onFile(1, { kind: "failed", reason: "refused" });
+  });
+  addToQueue("event-1", [item("a"), item("b")], settle);
+  await flush();
+  retryQueue("event-1", undefined, false, "a");
+  await flush();
+  expect(mockUpload.mock.calls[1]![1]).toEqual([
+    expect.objectContaining({ uri: "file://a.jpg", resumePhotoId: "first" }),
+  ]);
+  expect(getQueue("event-1").items.map(({ key, status }) => [key, status.kind])).toEqual([["b", "failed"]]);
+  removeFromQueue("event-1", "b");
+  expect(getQueue("event-1").items).toEqual([]);
+  expect(mockUpload).toHaveBeenCalledTimes(2);
+});
+
+test("removing the last connection failure clears its scheduled retry", async () => {
+  jest.useFakeTimers();
+  try {
+    mockConnectionListener?.({ isConnected: true });
+    mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+      onFile(0, { kind: "failed", reason: "connection" });
+    });
+    addToQueue("event-1", [item("a")], settle);
+    await jest.advanceTimersByTimeAsync(0);
+    removeFromQueue("event-1", "a");
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(getQueue("event-1").items).toEqual([]);
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("retries a frame that lost its connection once the phone is back online", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "failed", reason: "connection" });
+  });
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+
+  mockConnectionListener?.({ isConnected: false });
+  mockConnectionListener?.({ isConnected: true });
+  await flush();
+
+  expect(mockUpload).toHaveBeenCalledTimes(2);
+  expect(getQueue("event-1").items).toEqual([]);
+});
+
+test("doesn't retry a roll that closed, and Ok clears it", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "uploaded", photoId: "p" });
+    onFile(1, { kind: "failed", reason: "closed" });
+  });
+  addToQueue("event-1", [item("a"), item("b")], settle);
+  await flush();
+
+  expect(getQueue("event-1").closed).toEqual({ at: expect.any(String), landed: 1 });
+  retryQueue("event-1");
+  await flush();
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+
+  dismissClosed("event-1");
+  expect(getQueue("event-1")).toEqual({ items: [], running: false, closed: null });
+});
+
+test("Cancel the rest stops the upload and drops what hadn't gone", async () => {
+  let release: () => void = () => undefined;
+  mockUpload.mockImplementationOnce(
+    (_eventId, _files, { onFile, signal }) =>
+      new Promise<void>((resolve) => {
+        onFile(0, { kind: "sending", bytesSent: 50 });
+        release = () => {
+          onFile(0, { kind: "failed", reason: signal.aborted ? "cancelled" : "refused" });
+          resolve();
+        };
+      }),
+  );
+  addToQueue("event-1", [item("a"), item("b")], settle);
+  expect(uploadedAmount(getQueue("event-1").items[0]!)).toBe(0.5);
+
+  cancelQueue("event-1");
+  expect(getQueue("event-1").items.map((entry) => entry.key)).toEqual(["a"]);
+  release();
+  await flush();
+
+  expect(getQueue("event-1").items).toEqual([]);
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+});
+
+test("leaving the roll stops its tray without refreshing it and forgets what was on it", async () => {
+  let release: () => void = () => undefined;
+  mockUpload.mockImplementationOnce(
+    (_eventId, _files, { onFile, signal }) =>
+      new Promise<void>((resolve) => {
+        onFile(0, { kind: "sending", bytesSent: 50 });
+        release = () => {
+          onFile(0, { kind: "failed", reason: signal.aborted ? "cancelled" : "refused" });
+          resolve();
+        };
+      }),
+  );
+  const settleLeft = jest.fn().mockResolvedValue(undefined);
+  activateUploadQueues("user-1", settle);
+  addToQueue("event-1", [item("a"), item("b"), item("clip", { kind: "rejected", reason: "video" })], settleLeft);
+  addToQueue("event-2", [item("c", { kind: "rejected", reason: "video" })], settle);
+  mockPersist.mockClear();
+
+  forgetQueue("event-1");
+  release();
+  await flush();
+
+  expect(getQueue("event-1")).toEqual({ items: [], running: false, closed: null });
+  expect(getQueue("event-2").items.map((entry) => entry.key)).toEqual(["c"]);
+  expect(settleLeft).not.toHaveBeenCalled();
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+  const written = mockPersist.mock.calls.at(-1)?.[1] as Map<string, unknown>;
+  expect([...written.keys()]).toEqual(["event-2"]);
+});
+
+test("removes a file that can't be added", () => {
+  mockUpload.mockImplementation(() => new Promise(() => undefined));
+  addToQueue("event-1", [item("a"), item("clip", { kind: "rejected", reason: "video" })], settle);
+
+  removeFromQueue("event-1", "clip");
+
+  expect(getQueue("event-1").items.map((entry) => entry.key)).toEqual(["a"]);
+});
+
+test("clearing the account empties every tray", () => {
+  mockUpload.mockImplementation(() => new Promise(() => undefined));
+  addToQueue("event-1", [item("a")], settle);
+
+  runAccountCleared("signedOut");
+
+  expect(getQueue("event-1").items).toEqual([]);
+});
+
+test("a deliberate sign-out removes the account's queue and files from the phone", () => {
+  activateUploadQueues("account-a", settle);
+  mockUpload.mockImplementation(() => new Promise(() => undefined));
+  addToQueue("event-1", [item("a")], settle);
+  mockRemoveStorage.mockClear();
+
+  runAccountCleared("signedOut");
+
+  expect(mockRemoveStorage).toHaveBeenCalledWith("account-a");
+});
+
+test("an expired session stops the work but keeps the queue for the same account to retry", async () => {
+  activateUploadQueues("account-a", settle);
+  mockUpload.mockImplementation(() => new Promise(() => undefined));
+  addToQueue("event-1", [item("a")], settle);
+  const { signal, requestSignal } = mockUpload.mock.calls[0]![2];
+  mockRemoveStorage.mockClear();
+
+  runAccountCleared("sessionExpired");
+
+  expect(signal.aborted).toBe(true);
+  expect(requestSignal.aborted).toBe(true);
+  expect(getQueue("event-1").items).toEqual([]);
+  expect(mockRemoveStorage).not.toHaveBeenCalled();
+
+  // Signing back in restores what was on disk as interrupted, with Retry.
+  const interrupted = { ...item("a", { kind: "failed", reason: "interrupted" }), minted: { photoId: "p1", seq: 1 } };
+  mockRestore.mockReturnValueOnce(new Map([["event-1", { items: [interrupted], running: false, closed: null }]]));
+  activateUploadQueues("account-a", settle);
+  expect(getQueue("event-1").items).toEqual([interrupted]);
+  expect(mockRemoveStorage).not.toHaveBeenCalled();
+});
+
+test("puts the tray's photos at the top of the sheet, numbered after the roll, until the roll has them", () => {
+  const items = [
+    item("c", { kind: "uploaded", photoId: "on-roll" }),
+    item("b", { kind: "sending", bytesSent: 25 }),
+    item("a", { kind: "failed", reason: "connection" }),
+    item("v", { kind: "rejected", reason: "video" }),
+  ];
+
+  const frames = uploadingPhotos(items, [{ id: "on-roll" }, { id: "older" }], 2);
+
+  expect(frames.map(({ item: frame, number, develop, crossed }) => [frame.key, number, develop, crossed])).toEqual([
+    ["b", 4, 0.25, false],
+    ["a", 3, 0, true],
+  ]);
+});
+
+test("orders developing frames the way the roll will list them once they land", async () => {
+  // The API lists one mint's photos by id, descending, and a later mint first.
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onMinted, onFile }) => {
+    onMinted([
+      { index: 0, photoId: "b" },
+      { index: 1, photoId: "d" },
+    ]);
+    onMinted([{ index: 2, photoId: "a" }]);
+    onFile(0, { kind: "sending", bytesSent: 10 });
+    await new Promise(() => undefined);
+  });
+  addToQueue("event-1", [item("first"), item("second"), item("third"), item("fourth")], settle);
+  await flush();
+
+  const order = uploadingPhotos(getQueue("event-1").items, [], 0).map(({ item: frame, number }) => [frame.key, number]);
+  expect(order).toEqual([
+    ["fourth", 4],
+    ["third", 3],
+    ["second", 2],
+    ["first", 1],
+  ]);
+});
+
+test("remembers the local file of a developed photo, until the account is cleared", async () => {
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+
+  expect(localFileFor("file://a.jpg")).toBe("file://a.jpg");
+  runAccountCleared("signedOut");
+  expect(localFileFor("file://a.jpg")).toBeUndefined();
+});
+
+test("late updates from a cleared account cannot change its replacement tray", async () => {
+  let finishOld: () => void = () => undefined;
+  mockUpload.mockImplementationOnce(
+    (_eventId, _files, { onFile }) =>
+      new Promise<void>((resolve) => {
+        finishOld = () => {
+          onFile(0, { kind: "failed", reason: "closed" });
+          resolve();
+        };
+      }),
+  );
+  addToQueue("event-1", [item("old")], settle);
+  runAccountCleared("signedOut");
+  expect(mockUpload.mock.calls[0]![2].requestSignal.aborted).toBe(true);
+  const settleNew = jest.fn().mockResolvedValue(undefined);
+  mockUpload.mockImplementationOnce(() => new Promise(() => undefined));
+  addToQueue("event-1", [item("new")], settleNew);
+  finishOld();
+  await flush();
+  expect(getQueue("event-1")).toEqual({ items: [item("new")], running: true, closed: null });
+  expect(settleNew).not.toHaveBeenCalled();
+  cancelQueue("event-1");
+  expect(mockUpload.mock.calls[1]![2].signal.aborted).toBe(true);
+});
+
+test("retains confirmed frames if refreshing the roll fails", async () => {
+  settle.mockRejectedValueOnce(new Error("Offline"));
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "uploaded", photoId: "file://a.jpg" });
+  expect(getQueue("event-1").running).toBe(false);
+});
+
+test("restores interrupted photos for the signed-in account without silently starting them", async () => {
+  const interrupted = {
+    ...item("restored", { kind: "failed" as const, reason: "interrupted" as const }),
+    minted: { photoId: "previous", seq: 1 },
+  };
+  mockRestore.mockReturnValueOnce(new Map([["event-1", { items: [interrupted], running: false, closed: null }]]));
+  activateUploadQueues("account-a", settle);
+  expect(getQueue("event-1").items[0]).toEqual(interrupted);
+  expect(mockUpload).not.toHaveBeenCalled();
+  retryQueue("event-1");
+  await flush();
+  expect(mockUpload.mock.calls[0]![1][0]).toMatchObject({ resumePhotoId: "previous" });
+});
+
+test("a photo already on the server clears a stale recovered failure", () => {
+  const recovered = {
+    ...item("restored", { kind: "failed" as const, reason: "interrupted" as const }),
+    minted: { photoId: "ready", seq: 1 },
+  };
+  mockRestore.mockReturnValueOnce(new Map([["event-1", { items: [recovered], running: false, closed: null }]]));
+  activateUploadQueues("account-a", settle);
+  reconcileQueuePhotos("event-1", [{ id: "ready" }]);
+  expect(getQueue("event-1").items).toEqual([]);
+  expect(mockUpload).not.toHaveBeenCalled();
+});
+
+test("bounds automatic connection retries and clears scheduled work on sign-out", async () => {
+  jest.useFakeTimers();
+  try {
+    mockConnectionListener?.({ isConnected: true });
+    mockUpload.mockImplementation(async (_eventId, _files, { onFile }) =>
+      onFile(0, { kind: "failed", reason: "connection" }),
+    );
+    addToQueue("event-1", [item("a")], settle);
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(mockUpload).toHaveBeenCalledTimes(4);
+    expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "failed", reason: "connection" });
+    runAccountCleared("signedOut");
+    await jest.advanceTimersByTimeAsync(60000);
+    expect(mockUpload).toHaveBeenCalledTimes(4);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("does not send jobs when their durable state cannot be written", async () => {
+  activateUploadQueues("account-a", settle);
+  mockPersist.mockImplementation(() => {
+    throw new Error("Disk full");
+  });
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(mockUpload).not.toHaveBeenCalled();
+  expect(getQueue("event-1").storageError).toBe(true);
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "failed", reason: "refused" });
+});
+
+test("native byte progress does not serialize the durable queue for every callback", () => {
+  activateUploadQueues("account-a", settle);
+  mockUpload.mockImplementationOnce((_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "sending", bytesSent: 0 });
+    const writes = mockPersist.mock.calls.length;
+    for (let bytesSent = 1; bytesSent <= 100; bytesSent += 1) onFile(0, { kind: "sending", bytesSent });
+    expect(mockPersist).toHaveBeenCalledTimes(writes);
+    return new Promise(() => undefined);
+  });
+  addToQueue("event-1", [item("a")], settle);
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "sending", bytesSent: 100 });
+});
+
+test("native byte progress only reaches the screen when the whole percent changes", () => {
+  activateUploadQueues("account-a", settle);
+  const big = { ...item("a"), sizeBytes: 1_000_000 };
+  let onFile: (index: number, update: EventPhotoUpdate) => void = () => undefined;
+  mockUpload.mockImplementationOnce((_eventId, _files, options) => {
+    onFile = options.onFile;
+    return new Promise(() => undefined);
+  });
+  addToQueue("event-1", [big], settle);
+  onFile(0, { kind: "sending", bytesSent: 0 });
+  const before = getQueue("event-1");
+
+  // A thousand callbacks inside the first percent change nothing.
+  for (let bytesSent = 1; bytesSent < 10_000; bytesSent += 10) onFile(0, { kind: "sending", bytesSent });
+  expect(getQueue("event-1")).toBe(before);
+
+  onFile(0, { kind: "sending", bytesSent: 10_000 });
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "sending", bytesSent: 10_000 });
+  onFile(0, { kind: "sending", bytesSent: 1_000_000 });
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "sending", bytesSent: 1_000_000 });
+});
+
+test("Cancel removes pending connection retries so reconnecting cannot resume cancelled work", async () => {
+  let finish: () => void = () => undefined;
+  mockUpload.mockImplementationOnce(
+    (_eventId, _files, { onFile }) =>
+      new Promise<void>((resolve) => {
+        onFile(0, { kind: "failed", reason: "connection" });
+        onFile(1, { kind: "sending", bytesSent: 1 });
+        finish = () => {
+          onFile(1, { kind: "failed", reason: "cancelled" });
+          resolve();
+        };
+      }),
+  );
+  addToQueue("event-1", [item("offline"), item("sending")], settle);
+  cancelQueue("event-1");
+  finish();
+  await flush();
+  mockConnectionListener?.({ isConnected: false });
+  mockConnectionListener?.({ isConnected: true });
+  await flush();
+  expect(mockUpload).toHaveBeenCalledTimes(1);
+  expect(getQueue("event-1").items).toEqual([]);
+});

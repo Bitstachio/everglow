@@ -10,7 +10,7 @@ import { CameraView } from "expo-camera";
 import { Lightning, X } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { PasteLinkSlip } from "../components/paste-link-slip";
+import { PasteInviteDialog } from "../components/paste-invite-dialog";
 import { Viewfinder } from "../components/viewfinder";
 import { useJoinScanScreen } from "../hooks/use-join-scan-screen";
 
@@ -111,8 +111,8 @@ const JoinScanScreen = () => {
         </View>
       </SafeAreaView>
 
-      <BottomSheet testID="paste-link-sheet" visible={pasteVisible} onClose={onClosePaste} onClosed={onPasteClosed}>
-        <PasteLinkSlip
+      <BottomSheet testID="paste-invite-sheet" visible={pasteVisible} onClose={onClosePaste} onClosed={onPasteClosed}>
+        <PasteInviteDialog
           edge={t("paste.edge")}
           title={t("paste.title")}
           label={t("paste.label")}

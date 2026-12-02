@@ -9,7 +9,7 @@ import { useDeleteProfileMutation } from "../api/mutations";
 import { useDeletionPreviewQuery } from "../api/queries";
 import type { AccountDeletionEventOutcome, DeleteAccountPhotoPolicy } from "../types";
 
-export type RollFate = AccountDeletionEventOutcome;
+export type EventOutcome = AccountDeletionEventOutcome;
 
 /**
  * 14.11 Delete account. The photos choice is required by the API and has no
@@ -76,11 +76,11 @@ export const useDeleteAccountScreen = () => {
     photos,
     rolls,
     /** The rolls section, unless there's nothing in it to talk about. */
-    showRolls: preview.isError || rolls.length > 0,
+    showEvents: preview.isError || rolls.length > 0,
     rollsFailed: preview.isError,
     isDeleting,
     onChoosePhotos: setPhotos,
-    onRetryRolls: () => void preview.refetch(),
+    onRetryEvents: () => void preview.refetch(),
     onDelete: () => void onDelete(),
     onBack: () =>
       router.canGoBack() ? router.back() : router.replace(isSuspended ? "/account-suspended" : "/account-settings"),

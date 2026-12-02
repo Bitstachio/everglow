@@ -3,7 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { useLabCard } from "./use-lab-card";
+import { useProfileCard } from "./use-profile-card";
 
 type PhotoSource = "camera" | "library";
 
@@ -14,7 +14,7 @@ type PhotoSource = "camera" | "library";
  */
 export const useOnboardingPhotoScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
-  const { card } = useLabCard();
+  const { card } = useProfileCard();
   useBlockHardwareBack();
 
   const pick = async (source: PhotoSource) => {

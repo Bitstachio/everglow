@@ -2,13 +2,13 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { Slip } from "@/components/ui/slip";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { requestNotificationPermission } from "../lib/notification-permission";
 import { mayOfferNotes, rememberNotNow } from "../lib/notes-offer";
 import { readPushPermission } from "../lib/push";
 
 type NotesAskProps = {
-  /** The person just joined this roll from an envelope. */
+  /** The person just joined this roll from an invite. */
   justJoined: boolean;
   /** The arrival note ("You're on the roll · 25th"), printed on the slip's edge. */
   edge?: string | null;
@@ -73,10 +73,10 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
 
   return (
     <BottomSheet testID="notes-ask" visible={visible} onClose={notNow}>
-      <Slip edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
+      <DialogCard edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
         <Button title={t("notes.turnOn")} mark="✓" onPress={() => void turnOn()} isLoading={isAsking} />
         <Button title={t("notes.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
-      </Slip>
+      </DialogCard>
     </BottomSheet>
   );
 };

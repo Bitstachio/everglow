@@ -1,0 +1,71 @@
+import { photoPreview } from "../lib/photo-preview";
+import { summarizeQueue } from "../lib/upload-queue-view";
+import { useCallback, useEffect } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useEventPhotosQuery, useEventQuery } from "../api/queries";
+import {
+  cancelQueue,
+  openQueueSession,
+  reconcileQueuePhotos,
+  removeFromQueue,
+  retryQueue,
+  useUploadQueueSession,
+} from "../lib/upload-queue";
+
+/** 08.3 / 08.5: every file in the queue and how it's doing. Leaving doesn't stop it. */
+export const useUploadsScreen = () => {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const eventId = Array.isArray(id) ? id[0] : id;
+
+  const eventQuery = useEventQuery(eventId);
+  const event = eventQuery.data ?? null;
+  const visible = event?.galleryState === "OPEN" && event.status !== "SUSPENDED";
+  const photosQuery = useEventPhotosQuery(eventId, visible);
+  const photos = visible ? (photosQuery.data ?? []) : [];
+  const uploaded = new Map(photos.map((photo) => [photo.id, photo]));
+  useFocusEffect(useCallback(() => (eventId ? openQueueSession(eventId) : undefined), [eventId]));
+  const queue = useUploadQueueSession(eventId);
+  useEffect(() => {
+    if (eventId && visible && photosQuery.data) reconcileQueuePhotos(eventId, photosQuery.data);
+  }, [eventId, visible, photosQuery.data]);
+
+  return {
+    title: event?.title ?? "",
+    entries: queue.items.map((item) => {
+      const status = item.status;
+      const photo = status.kind === "uploaded" ? uploaded.get(status.photoId) : undefined;
+      // The roll can release a completed local file once its thumbnail loads.
+      const previewable = visible && !(status.kind === "rejected" && status.reason === "video");
+      const progress =
+        status.kind === "sending"
+          ? Math.max(0, Math.min(1, item.sizeBytes > 0 ? status.bytesSent / item.sizeBytes : 0))
+          : undefined;
+      // The event's preview under the same stable keys the photo grid caches it by;
+      // otherwise the local file, which the row decodes at its own small size.
+      const preview = previewable && photo ? photoPreview(photo) : undefined;
+      return {
+        ...item,
+        uri: previewable ? (preview ? (preview.uri ?? "") : item.uri) : "",
+        cacheKey: preview?.cacheKey,
+        fallback: preview?.fallback,
+        mayBeLate: preview?.mayBeLate,
+        progress,
+      };
+    }),
+    summary: summarizeQueue(queue),
+    onBack: () => (router.canGoBack() ? router.back() : eventId && router.replace(`/events/${eventId}`)),
+    onCancelRest: () => {
+      if (eventId) cancelQueue(eventId);
+    },
+    onRetry: () => {
+      if (eventId) retryQueue(eventId);
+    },
+    onRetryOne: (key: string) => {
+      if (eventId) retryQueue(eventId, undefined, false, key);
+    },
+    onRemove: (key: string) => {
+      if (eventId) removeFromQueue(eventId, key);
+    },
+  };
+};

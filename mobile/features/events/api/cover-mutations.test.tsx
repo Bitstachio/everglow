@@ -4,7 +4,7 @@ import type { PropsWithChildren } from "react";
 import { createApiError } from "@/lib/api/errors";
 import { buildEvent } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
-import { useRemoveEventCoverMutation, useSetEventCoverMutation, useSetNewRollCoverMutation } from "./mutations";
+import { useRemoveEventCoverMutation, useSetEventCoverMutation, useSetNewEventCoverMutation } from "./mutations";
 
 const mockCreateUploadUrl = jest.fn();
 const mockConfirm = jest.fn();
@@ -135,7 +135,7 @@ test("removing clears the cover on the cached event", async () => {
 test("uploads a new roll's first frame to the roll named when it starts", async () => {
   const { client, wrapper } = setup();
   client.removeQueries({ queryKey: eventsKeys.detail("event-1") });
-  const { result } = await renderHook(() => useSetNewRollCoverMutation(), { wrapper });
+  const { result } = await renderHook(() => useSetNewEventCoverMutation(), { wrapper });
 
   await settle(() => result.current.mutateAsync({ eventId: "event-1", image }));
 

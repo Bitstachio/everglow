@@ -1,18 +1,18 @@
-import { notificationRoute, rollIdOf } from "./notification-route";
+import { notificationRoute, eventIdOf } from "./notification-route";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
 describe("notificationRoute", () => {
   it.each([
     [`/events/${ID}`, `/events/${ID}`],
-    [`/events/${ID}/envelope`, `/events/${ID}/envelope`],
-    [`/events/${ID}/tray`, `/events/${ID}/tray`],
+    [`/events/${ID}/invite`, `/events/${ID}/invite`],
+    [`/events/${ID}/uploads`, `/events/${ID}/uploads`],
     [`/events/${ID}/reports`, `/events/${ID}/reports`],
     [`/events/${ID.toUpperCase()}`, `/events/${ID.toUpperCase()}`],
     // Screen params are the app's own: a payload can't pass them.
     [`/events/${ID}?arrival=joined&place=1`, `/events/${ID}`],
     [`/events/${ID}#frames`, `/events/${ID}`],
-    [`/events/${ID}/tray?x=1#y`, `/events/${ID}/tray`],
+    [`/events/${ID}/uploads?x=1#y`, `/events/${ID}/uploads`],
   ])("opens %s as %s", (url, route) => {
     expect(notificationRoute({ url, type: "TEST" })).toBe(route);
   });
@@ -30,7 +30,7 @@ describe("notificationRoute", () => {
     ["onboarding", { url: "/onboarding/username" }],
     ["a roll id that is not a uuid", { url: "/events/abc" }],
     ["a roll's settings", { url: `/events/${ID}/settings` }],
-    ["a path under a roll screen", { url: `/events/${ID}/tray/x` }],
+    ["a path under a roll screen", { url: `/events/${ID}/uploads/x` }],
     ["a path that only starts like a roll", { url: `/events/${ID}x` }],
     ["the roll list", { url: "/events/list" }],
     ["a join link", { url: "/join/token" }],
@@ -39,15 +39,15 @@ describe("notificationRoute", () => {
   });
 });
 
-describe("rollIdOf", () => {
+describe("eventIdOf", () => {
   it.each([
     [`/events/${ID}`, ID],
     [`/events/${ID}/settings`, ID],
-    [`/events/${ID.toUpperCase()}/tray`, ID],
+    [`/events/${ID.toUpperCase()}/uploads`, ID],
     ["/events", null],
     ["/events/list", null],
     [null, null],
   ])("finds the roll in %s", (path, id) => {
-    expect(rollIdOf(path)).toBe(id);
+    expect(eventIdOf(path)).toBe(id);
   });
 });

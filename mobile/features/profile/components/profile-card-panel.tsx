@@ -1,5 +1,5 @@
 import { Display } from "@/components/ui/display";
-import { LabCard, type LabCardField } from "@/components/ui/lab-card";
+import { ProfileCard, type ProfileCardField } from "@/components/ui/profile-card";
 import { colorTokens } from "@/theme/tokens";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ type CardModel = {
   title: string;
   photoUri?: string;
   photoCacheKey?: string;
-  fields: LabCardField[];
+  fields: ProfileCardField[];
   accessibilityLabel: string;
 };
 
@@ -75,7 +75,7 @@ export const ProfileCardPanel = ({
 
   return (
     <View>
-      <LabCard
+      <ProfileCard
         title={card.title}
         photoUri={card.photoUri}
         photoCacheKey={card.photoCacheKey}

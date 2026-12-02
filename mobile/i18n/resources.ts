@@ -7,7 +7,7 @@ export const defaultNS = "common" as const;
 export const ns = [
   "common",
   "create",
-  "envelope",
+  "invite",
   "errors",
   "event",
   "home",
@@ -22,7 +22,7 @@ export const resources = {
   en: {
     common: en.common,
     create: en.create,
-    envelope: en.envelope,
+    invite: en.invite,
     errors: en.errors,
     event: en.event,
     home: en.home,
