@@ -129,6 +129,7 @@ describeDb("photo copies against Postgres", () => {
         date: new Date(),
         invitationUrl: `dbtest-copies-${eventId}`,
         planId: plan.id,
+        timezone: "UTC",
         galleryOpensAt: new Date(),
       },
     });
