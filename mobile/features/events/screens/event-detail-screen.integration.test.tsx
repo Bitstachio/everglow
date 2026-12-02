@@ -326,6 +326,16 @@ describe("upcoming (07.1, 07.2)", () => {
     expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
   });
+
+  test("a viewer has no locked shutter before it opens", async () => {
+    mockUser = { id: "user-3" };
+    await renderScreen({ event: upcoming(), participants: [organizer, viewer] });
+
+    expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Adding photos opens/ })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
+  });
 });
 
 describe("cover subtitle", () => {

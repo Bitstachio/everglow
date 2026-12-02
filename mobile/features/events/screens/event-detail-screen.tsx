@@ -273,6 +273,8 @@ const EventDetailScreen = () => {
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
+        // Viewers never add photos, so there is nothing to lock. People stays in the menu.
+        if (role === "viewer") return { kind: "none" };
         return {
           kind: "locked",
           // Subtitle / band already say when it opens; keep the date only for a11y.
