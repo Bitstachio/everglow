@@ -41,7 +41,7 @@ export const ViewerPhoto = ({
     <View className="flex-1">
       <View className="absolute inset-0">
         <RetryingPhoto
-          testID={active ? "frame-viewer-thumbnail" : `frame-preview-${frame.photo.id}`}
+          testID={active ? "photo-viewer-thumbnail" : `photo-preview-${frame.photo.id}`}
           uri={thumbnailUri}
           cacheKey={`photo:${frame.photo.id}:thumbnail`}
           contentFit="contain"
@@ -51,7 +51,7 @@ export const ViewerPhoto = ({
       {original && status !== "failed" && !refreshing ? (
         <Photo
           key={attempt}
-          testID={active ? "frame-viewer-photo" : `frame-original-${frame.photo.id}`}
+          testID={active ? "photo-viewer-photo" : `photo-original-${frame.photo.id}`}
           accessibilityLabel={active ? label : undefined}
           source={{ uri: originalUri, cacheKey: `photo:${frame.photo.id}:original` }}
           transition={{ duration: fadeMs, effect: "cross-dissolve" }}

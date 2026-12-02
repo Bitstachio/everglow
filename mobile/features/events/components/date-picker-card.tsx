@@ -96,7 +96,7 @@ const MonthGrid = ({ days, width }: { days: DatePickerDay[]; width: number }) =>
     {padToSixWeeks(days).map((day) => {
       const classes = DAY_CLASSES[day.state];
       return day.label === null ? (
-        <View key={day.key} testID="when-slip-blank" className="h-9.5 w-1/7" />
+        <View key={day.key} testID="date-picker-blank" className="h-9.5 w-1/7" />
       ) : (
         <Pressable
           key={day.key}
@@ -182,7 +182,7 @@ export const DatePickerCard = ({
       </View>
       <ScrollView
         ref={monthsRef}
-        testID="when-slip-months"
+        testID="date-picker-months"
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -215,7 +215,7 @@ export const DatePickerCard = ({
       {times.length > 0 ? (
         <ScrollView
           ref={timesRef}
-          testID="when-slip-times"
+          testID="date-picker-times"
           horizontal
           showsHorizontalScrollIndicator={false}
           className="-mx-5 mt-3.5"
@@ -233,7 +233,7 @@ export const DatePickerCard = ({
           {times.map((time) => (
             <Pressable
               key={time.key}
-              testID={`when-slip-${time.key}`}
+              testID={`date-picker-${time.key}`}
               accessibilityRole="button"
               accessibilityLabel={time.label}
               accessibilityState={{ selected: time.selected, disabled: time.disabled }}
@@ -258,7 +258,7 @@ export const DatePickerCard = ({
 
       <View className="mt-4">
         <Button
-          testID="when-slip-set"
+          testID="date-picker-set"
           title={setLabel}
           mark="✓"
           onPress={onSet}

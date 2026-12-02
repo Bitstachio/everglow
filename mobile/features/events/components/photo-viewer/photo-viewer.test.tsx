@@ -81,7 +81,7 @@ type PanEvent = { translationX?: number; translationY?: number; velocityX?: numb
 const drag = async (...points: PanEvent[]) => {
   const last = points[points.length - 1];
   await act(async () => {
-    fireGestureHandler(getByGestureTestId("frame-viewer-pan"), [
+    fireGestureHandler(getByGestureTestId("photo-viewer-pan"), [
       { state: State.BEGAN, translationX: 0, translationY: 0 },
       {
         state: State.ACTIVE,
@@ -104,19 +104,19 @@ test("only a window of frames is mounted: originals one either side, thumbnails 
   input.frames = roll(1000);
   input.frame = input.frames[500];
   await render(<PhotoViewer {...input} />);
-  const mounted = (id: string) => screen.queryByTestId(`frame-page-${id}`, { includeHiddenElements: true });
+  const mounted = (id: string) => screen.queryByTestId(`photo-page-${id}`, { includeHiddenElements: true });
   expect(mounted("photo-498")).not.toBeOnTheScreen();
   expect(mounted("photo-504")).not.toBeOnTheScreen();
   for (const page of [499, 500, 501, 502, 503]) expect(mounted(`photo-${page}`)).toBeOnTheScreen();
   expect(
-    screen.getAllByTestId(/^frame-original-/, { includeHiddenElements: true }).map((node) => node.props.testID),
-  ).toEqual(["frame-original-photo-500", "frame-original-photo-502"]);
-  expect(screen.getByTestId("frame-viewer-photo").props.source[0]).toEqual({
+    screen.getAllByTestId(/^photo-original-/, { includeHiddenElements: true }).map((node) => node.props.testID),
+  ).toEqual(["photo-original-photo-500", "photo-original-photo-502"]);
+  expect(screen.getByTestId("photo-viewer-photo").props.source[0]).toEqual({
     uri: "https://cdn.example.com/photo-501.jpg",
     cacheKey: "photo:photo-501:original",
   });
-  expect(screen.getByTestId("frame-viewer-thumbnail").props.source[0].cacheKey).toBe("photo:photo-501:thumbnail");
-  expect(screen.getByTestId("frame-preview-photo-499", { includeHiddenElements: true }).props.source[0].cacheKey).toBe(
+  expect(screen.getByTestId("photo-viewer-thumbnail").props.source[0].cacheKey).toBe("photo:photo-501:thumbnail");
+  expect(screen.getByTestId("photo-preview-photo-499", { includeHiddenElements: true }).props.source[0].cacheKey).toBe(
     "photo:photo-499:thumbnail",
   );
 });
@@ -160,12 +160,12 @@ test("a preloaded neighbour is already sharp when it becomes current", async () 
   input.frames = roll(3);
   input.frame = input.frames[0];
   const view = await render(<PhotoViewer {...input} />);
-  await fireEvent(screen.getByTestId("frame-original-photo-2", { includeHiddenElements: true }), "display");
+  await fireEvent(screen.getByTestId("photo-original-photo-2", { includeHiddenElements: true }), "display");
   await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
-  expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-2:original");
+  expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-2:original");
   expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
   // The neighbour that is now one away starts loading its original too.
-  expect(screen.getByTestId("frame-original-photo-3", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByTestId("photo-original-photo-3", { includeHiddenElements: true })).toBeOnTheScreen();
 });
 
 test("zooming disables paging until the frame is back at rest", async () => {
@@ -175,7 +175,7 @@ test("zooming disables paging until the frame is back at rest", async () => {
   await renderPager(input);
   const doubleTap = async () =>
     act(async () => {
-      fireGestureHandler(getByGestureTestId("frame-viewer-double-tap"), [
+      fireGestureHandler(getByGestureTestId("photo-viewer-double-tap"), [
         { state: State.BEGAN, x: 100, y: 100 },
         { state: State.ACTIVE, x: 100, y: 100 },
         { state: State.END, x: 100, y: 100 },
@@ -196,7 +196,7 @@ test("a pinch zooms the current frame and disables paging", async () => {
   input.frame = input.frames[1];
   await renderPager(input);
   await act(async () => {
-    fireGestureHandler(getByGestureTestId("frame-viewer-pinch"), [
+    fireGestureHandler(getByGestureTestId("photo-viewer-pinch"), [
       { state: State.BEGAN, scale: 1, focalX: 100, focalY: 100 },
       { state: State.ACTIVE, scale: 1, focalX: 100, focalY: 100 },
       { scale: 2, focalX: 100, focalY: 100 },
@@ -212,9 +212,9 @@ test("dragging the photo down closes the viewer; a short drag springs back", asy
   const input = props();
   await renderPager(input);
   await drag({ translationY: 60, velocityY: 100 });
-  expect(screen.getByTestId("frame-viewer-dialog").props.visible).toBe(true);
+  expect(screen.getByTestId("photo-viewer-dialog").props.visible).toBe(true);
   await drag({ translationY: 220, velocityY: 300 });
-  expect(screen.getByTestId("frame-viewer-dialog", { includeHiddenElements: true }).props.visible).toBe(false);
+  expect(screen.getByTestId("photo-viewer-dialog", { includeHiddenElements: true }).props.visible).toBe(false);
 });
 
 test("tapping a strip frame moves the viewer there", async () => {
@@ -227,8 +227,8 @@ test("tapping a strip frame moves the viewer there", async () => {
   expect(input.onMove).toHaveBeenCalledWith("photo-5");
   await view.rerender(<PhotoViewer {...input} frame={input.frames[4]} />);
   await act(async () => jest.advanceTimersByTime(1000));
-  expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-5:original");
-  expect(screen.queryByTestId("frame-page-photo-1", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-5:original");
+  expect(screen.queryByTestId("photo-page-photo-1", { includeHiddenElements: true })).not.toBeOnTheScreen();
 });
 
 test("reaching the loaded end asks for more frames once", async () => {
@@ -246,18 +246,18 @@ test("reaching the loaded end asks for more frames once", async () => {
 test("save progress and results sit over the photo and keep it on screen", async () => {
   const input = props();
   const view = await render(<PhotoViewer {...input} />);
-  await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
   await view.rerender(<PhotoViewer {...input} busy progressLabel="Saving 1 of 1" />);
-  expect(screen.getByTestId("frame-viewer-status")).toHaveStyle({ position: "absolute", bottom: 0 });
-  expect(within(screen.getByTestId("frame-viewer-status")).getByText("Saving 1 of 1")).toBeOnTheScreen();
+  expect(screen.getByTestId("photo-viewer-status")).toHaveStyle({ position: "absolute", bottom: 0 });
+  expect(within(screen.getByTestId("photo-viewer-status")).getByText("Saving 1 of 1")).toBeOnTheScreen();
   await view.rerender(<PhotoViewer {...input} notice="Saved to Photos." />);
-  expect(within(screen.getByTestId("frame-viewer-status")).getByText("Saved to Photos.")).toBeOnTheScreen();
+  expect(within(screen.getByTestId("photo-viewer-status")).getByText("Saved to Photos.")).toBeOnTheScreen();
   await view.rerender(<PhotoViewer {...input} unsavedCount={1} />);
   expect(
-    within(screen.getByTestId("frame-viewer-status")).getByRole("button", { name: "Retry 1 unsaved" }),
+    within(screen.getByTestId("photo-viewer-status")).getByRole("button", { name: "Retry 1 unsaved" }),
   ).toBeOnTheScreen();
-  expect(screen.getByTestId("frame-viewer-photo")).toBeOnTheScreen();
-  expect(screen.getByTestId("frame-viewer-thumbnail")).toBeOnTheScreen();
+  expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
+  expect(screen.getByTestId("photo-viewer-thumbnail")).toBeOnTheScreen();
   expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
 });
 
@@ -287,11 +287,11 @@ test("displaying an original cancels the loading timeout", async () => {
   jest.useFakeTimers();
   const view = await render(<PhotoViewer {...props()} />);
   try {
-    await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
+    await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
     await act(async () => jest.advanceTimersByTime(30_000));
     expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
     expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
-    expect(screen.getByTestId("frame-viewer-photo")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
   } finally {
     await view.unmount();
     jest.useRealTimers();
@@ -306,7 +306,7 @@ test("a slow original keeps loading while bytes arrive, and gives up only once t
     // Two minutes of a slow download, a chunk every 20 seconds.
     for (let loaded = 1; loaded <= 6; loaded += 1) {
       await act(async () => jest.advanceTimersByTime(20_000));
-      await fireEvent(screen.getByTestId("frame-viewer-photo"), "progress", {
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "progress", {
         nativeEvent: { loaded: loaded * 1024, total: 10 * 1024 },
       });
     }
@@ -314,7 +314,7 @@ test("a slow original keeps loading while bytes arrive, and gives up only once t
     expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
 
     await act(async () => jest.advanceTimersByTime(29_000));
-    expect(screen.getByTestId("frame-viewer-photo")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
     await act(async () => jest.advanceTimersByTime(1_000));
     expect(screen.getByText("Couldn’t load this photo.")).toBeOnTheScreen();
     expect(warn).toHaveBeenCalledWith("photo.viewer.load_failed", { photoId: "photo-1", reason: "timeout" });
@@ -336,7 +336,7 @@ test("Try again renews the link and starts a new stall timer", async () => {
     expect(input.onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
     await act(async () => jest.advanceTimersByTime(29_000));
-    expect(screen.getByTestId("frame-viewer-photo")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
     await act(async () => jest.advanceTimersByTime(1_000));
     expect(screen.getByText("Couldn’t load this photo.")).toBeOnTheScreen();
   } finally {
@@ -353,14 +353,14 @@ test("a renewal shows the thumbnail and doesn't count toward the stall timer", a
   input.onRetry = jest.fn(() => new Promise<void>((resolve) => (completeRenewal = resolve)));
   const view = await render(<PhotoViewer {...input} />);
   try {
-    await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
-    expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
-    expect(screen.getByTestId("frame-viewer-thumbnail").props.source[0].cacheKey).toBe("photo:photo-1:thumbnail");
+    await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
+    expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-thumbnail").props.source[0].cacheKey).toBe("photo:photo-1:thumbnail");
     await act(async () => jest.advanceTimersByTime(60_000));
     expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
     await act(async () => completeRenewal());
-    expect(screen.getByTestId("frame-viewer-photo")).toBeOnTheScreen();
-    expect(screen.getByTestId("frame-viewer-thumbnail")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-thumbnail")).toBeOnTheScreen();
   } finally {
     await view.unmount();
     jest.useRealTimers();
@@ -374,10 +374,10 @@ test("a renewal loads the links it resolves with, before the contact sheet catch
     thumbnailUrl: "https://cdn.example.com/renewed-thumb.webp",
   });
   await render(<PhotoViewer {...input} />);
-  await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
   await act(async () => {});
   expect(input.onRetry).toHaveBeenCalledTimes(1);
-  expect(screen.getByTestId("frame-viewer-photo").props.source[0]).toEqual({
+  expect(screen.getByTestId("photo-viewer-photo").props.source[0]).toEqual({
     uri: "https://cdn.example.com/renewed.jpg",
     cacheKey: "photo:photo-1:original",
   });
@@ -390,7 +390,7 @@ test("a neighbour that fails waits, then renews its link once it is current", as
   input.frame = input.frames[0];
   const view = await render(<PhotoViewer {...input} />);
   try {
-    await fireEvent(screen.getByTestId("frame-original-photo-2", { includeHiddenElements: true }), "error", {
+    await fireEvent(screen.getByTestId("photo-original-photo-2", { includeHiddenElements: true }), "error", {
       nativeEvent: { error: "HTTP 403" },
     });
     // Renewal follows the open frame, so a neighbour's failure can't use it yet.
@@ -400,9 +400,9 @@ test("a neighbour that fails waits, then renews its link once it is current", as
     expect(input.onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
     await act(async () => {});
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-2:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-2:original");
     // That was this visit's renewal; another error offers Try again.
-    await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
+    await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
     expect(input.onRetry).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Couldn’t load this photo.")).toBeOnTheScreen();
   } finally {
@@ -417,7 +417,7 @@ test("a neighbour still loading has no deadline until it is current", async () =
   input.frames = roll(3);
   input.frame = input.frames[0];
   const view = await render(<PhotoViewer {...input} />);
-  await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
   await act(async () => jest.advanceTimersByTime(60_000));
   await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
   expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
@@ -460,16 +460,16 @@ test("automatic renewal keeps loading visible and cannot replace a different pho
   let completeRenewal!: () => void;
   input.onRetry = jest.fn(() => new Promise<void>((resolve) => (completeRenewal = resolve)));
   const view = await render(<PhotoViewer {...input} />);
-  await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "HTTP 403" } });
   expect(input.onRetry).toHaveBeenCalledTimes(1);
   expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
   expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
-  expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
+  expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
 
   await view.rerender(<PhotoViewer {...input} frames={[input.frame!, second]} frame={second} />);
-  await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
   await act(async () => completeRenewal());
-  expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(second.photo.url);
+  expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(second.photo.url);
   expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
 });
 
@@ -501,16 +501,16 @@ test("iOS close preserves the photo and attribution until the native fade finish
   input.frame = { ...input.frame!, by: "Leila" };
   const view = await render(<PhotoViewer {...input} />);
   await userEvent.setup().press(screen.getByRole("button", { name: "Close photo" }));
-  const closing = screen.getByTestId("frame-viewer-dialog", { includeHiddenElements: true });
+  const closing = screen.getByTestId("photo-viewer-dialog", { includeHiddenElements: true });
   expect(closing.props.visible).toBe(false);
   expect(input.onClose).not.toHaveBeenCalled();
-  expect(screen.getByTestId("frame-viewer-photo", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByTestId("photo-viewer-photo", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole("adjustable", { includeHiddenElements: true }).props.accessibilityLabel).toContain("Leila");
   expect(screen.queryByText("Unknown photographer", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await act(async () => closing.props.onDismiss());
   expect(input.onClose).toHaveBeenCalledTimes(1);
   await view.rerender(<PhotoViewer {...input} frame={null} />);
-  expect(screen.queryByTestId("frame-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.queryByTestId("photo-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await view.rerender(<PhotoViewer {...input} />);
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toContain("Leila");
 });
@@ -534,7 +534,7 @@ test("changing photos clears a closing menu's deferred action", async () => {
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "More" }));
   await user.press(
-    within(screen.getByTestId("frame-menu-dialog")).getByRole("button", { name: "Delete for everyone" }),
+    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete for everyone" }),
   );
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), by: "Leila" };
   await view.rerender(
@@ -547,7 +547,7 @@ test("changing photos clears a closing menu's deferred action", async () => {
       onReport={jest.fn()}
     />,
   );
-  await act(async () => screen.getByTestId("frame-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
+  await act(async () => screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
   expect(input.onDelete).not.toHaveBeenCalled();
   await user.press(screen.getByRole("button", { name: "More" }));
   expect(screen.getByRole("button", { name: "Delete Leila’s photo" })).toBeOnTheScreen();

@@ -59,7 +59,7 @@ export const EventStatsBar = ({
   circleTime = false,
   circleStock = false,
 }: EventStatsBarProps) => (
-  <View testID="roll-band" className="mt-4 border-t border-b border-outline-soft bg-rebate">
+  <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
     <View className="min-h-12 flex-row items-center justify-between px-5 py-3">
       <Circled circled={circleStock} seed={5}>
         {stock}

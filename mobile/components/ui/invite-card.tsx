@@ -87,7 +87,7 @@ export const InviteCard = ({
         {note ? (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="-mt-2">
             {/* The arrow moves to the ticked box; the note stays at the left on one line, so both invites are the same height. */}
-            <View testID="envelope-note" style={{ marginLeft: tickedX }}>
+            <View testID="invite-note" style={{ marginLeft: tickedX }}>
               <GreasePencil mark="arrow" width={20} height={34} from={[12, 32]} to={[5, 3]} bend={0.25} seed={5} />
             </View>
             {/* Ends before a stamp in the corner, the stamp's own width (size-24). */}

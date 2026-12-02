@@ -45,7 +45,7 @@ const InviteScreen = () => {
             <PaperButton title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
           ) : undefined
         }
-        right={<CloseButton testID="envelope-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
+        right={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
       {isError ? (
         <View className="items-start gap-2 px-5 pt-4">
@@ -53,7 +53,7 @@ const InviteScreen = () => {
           <PaperButton title={t("retry")} onPress={onRetry} />
         </View>
       ) : isLoading || !invite ? (
-        <View testID="envelope-loading" className="flex-1 bg-paper" />
+        <View testID="invite-loading" className="flex-1 bg-paper" />
       ) : shut ? (
         <ScrollView className="flex-1" contentContainerClassName="flex-grow pb-6">
           {/* No one new comes in: the invite lies dimmed under a stamp that says why (05.6–05.7). */}

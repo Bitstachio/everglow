@@ -226,7 +226,7 @@ const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine =
   const include = await screen.findByRole("checkbox", { name: /^Include \d+ you added$/ });
   if (includeMine) await user.press(include);
   await user.press(screen.getByRole("button", { name: /^Save \d+$/ }));
-  await act(async () => screen.getByTestId("save-roll-dialog", { includeHiddenElements: true }).props.onDismiss());
+  await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
 };
 
 beforeEach(() => {
@@ -369,12 +369,12 @@ describe("it opens (07.3)", () => {
     mockVisits.set("event-visit.user-1.event-1", fromNow(-3 * DAY));
     await renderScreen();
 
-    expect(await screen.findByTestId("roll-opened")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-opened")).toBeOnTheScreen();
     expect(screen.getByText(/is open\./)).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "Add the first photos" }));
 
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-    expect(screen.queryByTestId("roll-opened")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
     expect(new Date(mockVisits.get("event-visit.user-1.event-1")!).getTime()).toBeGreaterThan(Date.now() - 60_000);
   });
 
@@ -392,14 +392,14 @@ describe("it opens (07.3)", () => {
     mockUser = { id: "user-1" };
     await renderScreen({ participants: [organizer, participant] });
     expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
-    expect(screen.queryByTestId("roll-opened")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
   });
 
   test("doesn't show to someone who already looked since", async () => {
     mockVisits.set("event-visit.user-1.event-1", fromNow(-DAY));
     await renderScreen();
     expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
-    expect(screen.queryByTestId("roll-opened")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
   });
 });
 
@@ -613,7 +613,7 @@ describe("open (07.4–07.8)", () => {
     await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
 
     expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
-    await fireEvent(screen.getByTestId("roll-sheet"), "endReached");
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
     expect(await screen.findByLabelText("Photo 3, by You")).toBeOnTheScreen();
     expect(mockListPhotos).toHaveBeenLastCalledWith(expect.objectContaining({ query: { limit: 60, cursor: "next" } }));
   });
@@ -761,7 +761,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Mon, 21 Sep · 11 people")).toBeOnTheScreen();
     expect(screen.getByText(/for all 11 people/)).toBeOnTheScreen();
-    const nativeDismiss = screen.getByTestId("roll-dialog", { includeHiddenElements: true }).props.onDismiss;
+    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
     await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
 
     await waitFor(() =>
@@ -770,7 +770,7 @@ describe("closed (07.9)", () => {
     // Home only once the slip has gone, and the deleted roll isn't fetched again.
     expect(mockReplace).not.toHaveBeenCalled();
     const fetches = mockFindOne.mock.calls.length;
-    await waitFor(() => expect(screen.queryByTestId("roll-dialog", { includeHiddenElements: true })).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     await act(async () => nativeDismiss());
     expect(mockDismissAll).toHaveBeenCalled();
     expect(mockReplace).toHaveBeenCalledWith("/events");
@@ -971,7 +971,7 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("1 didn’t take · offline")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 2, didn’t take")).toBeOnTheScreen();
-    expect(screen.getByTestId("tray-needs-attention", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByTestId("uploads-need-attention", { includeHiddenElements: true })).toBeOnTheScreen();
     await user.press(screen.getByText("1 didn’t take · offline"));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await screen.rerender(
@@ -1081,7 +1081,7 @@ describe("adding photos (08)", () => {
     await user.press(await screen.findByRole("button", { name: "Add photos" }));
     expect(await screen.findByRole("button", { name: "Open the tray, some photos need attention" })).toBeOnTheScreen();
     expect(screen.getByText("Developing 1 of 1")).toBeOnTheScreen();
-    expect(screen.getByTestId("tray-needs-attention", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByTestId("uploads-need-attention", { includeHiddenElements: true })).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Open the tray, some photos need attention" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await act(async () => pending.resolve({ status: 200, body: "", headers: {} }));
@@ -1174,8 +1174,8 @@ describe("adding photos (08)", () => {
     expect(screen.queryByRole("button", { name: /^Send/ })).not.toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Pick again" }));
     // A finished JS animation is not proof that iOS dismissed its native modal.
-    const nativeDismiss = screen.getByTestId("roll-dialog", { includeHiddenElements: true }).props.onDismiss;
-    await waitFor(() => expect(screen.queryByTestId("roll-dialog", { includeHiddenElements: true })).toBeNull());
+    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
     await act(async () => nativeDismiss());
     await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalledTimes(2));
@@ -1259,8 +1259,8 @@ describe("saving and deleting photos", () => {
     await renderScreen({ photos });
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 2, by You"));
-    await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
-    const original = screen.getByTestId("frame-viewer-photo").props.source[0];
+    await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+    const original = screen.getByTestId("photo-viewer-photo").props.source[0];
     // iOS backgrounds the app for the permission prompt; returning refetches
     // every stale query, and the gallery comes back with re-signed URLs.
     mockRequestMediaPermission.mockImplementation(async () => {
@@ -1290,19 +1290,19 @@ describe("saving and deleting photos", () => {
       await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
 
       // Progress sits over the photo instead of shrinking it.
-      expect(screen.getByTestId("frame-viewer-status")).toHaveStyle({ position: "absolute" });
-      expect(screen.getByTestId("frame-viewer-photo").props.source[0]).toEqual(original);
+      expect(screen.getByTestId("photo-viewer-status")).toHaveStyle({ position: "absolute" });
+      expect(screen.getByTestId("photo-viewer-photo").props.source[0]).toEqual(original);
       await act(async () => download.resolve({ uri: "file://temporary.jpg", delete: mockDeleteDownload }));
       expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
 
       // The same image, from the same request: nothing reloads, and the thumbnail is still underneath.
-      expect(screen.getByTestId("frame-viewer-photo").props.source[0]).toEqual(original);
-      expect(screen.getByTestId("frame-viewer-thumbnail").props.source[0].cacheKey).toBe("photo:photo-2:thumbnail");
+      expect(screen.getByTestId("photo-viewer-photo").props.source[0]).toEqual(original);
+      expect(screen.getByTestId("photo-viewer-thumbnail").props.source[0].cacheKey).toBe("photo:photo-2:thumbnail");
       expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
       expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
       // Neighbours that mount later pick up the fresh URLs.
       expect(
-        screen.getByTestId("frame-original-photo-3", { includeHiddenElements: true }).props.source[0].cacheKey,
+        screen.getByTestId("photo-original-photo-3", { includeHiddenElements: true }).props.source[0].cacheKey,
       ).toBe("photo:photo-3:original");
     } finally {
       focusManager.setFocused(undefined);
@@ -1331,7 +1331,7 @@ describe("saving and deleting photos", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
     await userEvent.setup().press(await screen.findByRole("checkbox", { name: "Include 2 you added" }));
     await userEvent.setup().press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-roll-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
     expect(await screen.findByText("1 of 2 saved. The rest didn’t save; try again.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(2);
     expect(mockDeleteDownload).toHaveBeenCalledTimes(2);
@@ -1344,32 +1344,32 @@ describe("saving and deleting photos", () => {
       const user = userEvent.setup();
       await user.press(await screen.findByLabelText("Photo 1, by You"));
       expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
-      await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
       expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
       const refreshed = buildPhoto({ url: "https://cdn.example.com/original?renewed" });
       mockFindPhoto.mockResolvedValue({ data: { data: refreshed } });
       const listFetches = mockListPhotos.mock.calls.length;
-      await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", {
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", {
         nativeEvent: { error: "Failed https://private-bucket/photo?signature=secret" },
       });
-      await waitFor(() => expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(refreshed.url));
+      await waitFor(() => expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(refreshed.url));
       expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
       expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
       expect(warn).not.toHaveBeenCalled();
       const readsAfterRenewal = mockFindPhoto.mock.calls.length;
-      await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "network" } });
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "network" } });
       expect(screen.getByText("Couldn’t load this photo.")).toBeOnTheScreen();
-      expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
+      expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
       expect(warn).toHaveBeenCalledWith("photo.viewer.load_failed", { photoId: "photo-1", reason: "image_error" });
       expect(mockFindPhoto).toHaveBeenCalledTimes(readsAfterRenewal);
 
       await user.press(screen.getByRole("button", { name: "Try again" }));
-      await waitFor(() => expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(refreshed.url));
+      await waitFor(() => expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(refreshed.url));
       expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
       // Only the open photo's link is renewed; the roll's pages aren't fetched again.
       expect(mockFindPhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "photo-1" } }));
       expect(mockListPhotos).toHaveBeenCalledTimes(listFetches);
-      await fireEvent(screen.getByTestId("frame-viewer-photo"), "display");
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
       expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
       await user.press(screen.getByRole("button", { name: "Save to Photos" }));
       await waitFor(() =>
@@ -1381,11 +1381,11 @@ describe("saving and deleting photos", () => {
       );
 
       // The renewed link replaced the old one on the roll, so the frame opens with it next time.
-      const dismissViewer = screen.getByTestId("frame-viewer-dialog").props.onDismiss;
+      const dismissViewer = screen.getByTestId("photo-viewer-dialog").props.onDismiss;
       await user.press(screen.getByRole("button", { name: "Close photo" }));
       await act(async () => dismissViewer());
       await user.press(screen.getByLabelText("Photo 1, by You"));
-      expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(refreshed.url);
+      expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(refreshed.url);
     } finally {
       warn.mockRestore();
     }
@@ -1398,7 +1398,7 @@ describe("saving and deleting photos", () => {
       const user = userEvent.setup();
       await user.press(await screen.findByLabelText("Photo 1, by You"));
       mockFindPhoto.mockRejectedValueOnce(new Error("offline"));
-      await fireEvent(screen.getByTestId("frame-viewer-photo"), "error", { nativeEvent: { error: "network" } });
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "network" } });
       expect(await screen.findByText("Couldn’t load this photo.")).toBeOnTheScreen();
       mockFindPhoto.mockRejectedValueOnce(new Error("offline"));
       await user.press(screen.getByRole("button", { name: "Try again" }));
@@ -1407,14 +1407,14 @@ describe("saving and deleting photos", () => {
       const pending = deferred<{ data: { data: ReturnType<typeof buildPhoto> } }>();
       mockFindPhoto.mockReturnValueOnce(pending.promise);
       await user.press(screen.getByRole("button", { name: "Try again" }));
-      const dismissViewer = screen.getByTestId("frame-viewer-dialog").props.onDismiss;
+      const dismissViewer = screen.getByTestId("photo-viewer-dialog").props.onDismiss;
       await user.press(screen.getByRole("button", { name: "Close photo" }));
       await act(async () => dismissViewer());
       pending.resolve({
         data: { data: buildPhoto({ url: "https://cdn.example.com/renewed" }) },
       });
       await waitFor(() => expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen());
-      expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
+      expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
       expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
     } finally {
       warn.mockRestore();
@@ -1430,7 +1430,7 @@ describe("saving and deleting photos", () => {
 
     await userEvent.setup().press(await screen.findByRole("checkbox", { name: "Include 2 you added" }));
     await userEvent.setup().press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-roll-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
     expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledWith(
       "https://cdn.example.com/2.jpg",
@@ -1538,16 +1538,16 @@ describe("saving and deleting photos", () => {
 
   /** An older photo's thumbnail fails for good: once, then again on its one retry two seconds later. */
   const failThumbnailForGood = async () => {
-    const thumbnail = await screen.findByTestId("contact-frame-photo");
+    const thumbnail = await screen.findByTestId("photo-tile-photo");
     jest.useFakeTimers();
     try {
       await fireEvent(thumbnail, "error", { nativeEvent: { error: "404" } });
       // One failure could be an expired link: the photo isn't downloaded for it.
-      expect(screen.queryByTestId("contact-frame-photo")).not.toBeOnTheScreen();
+      expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
       await act(async () => {
         jest.advanceTimersByTime(2000);
       });
-      await fireEvent(screen.getByTestId("contact-frame-photo"), "error", { nativeEvent: { error: "404" } });
+      await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "404" } });
     } finally {
       jest.useRealTimers();
     }
@@ -1562,15 +1562,15 @@ describe("saving and deleting photos", () => {
     await renderScreen({ photos: [legacy] });
     await failThumbnailForGood();
     // Under the viewer's key for the original, so opening the photo doesn't download it again.
-    expect(screen.getByTestId("contact-frame-photo").props.source).toEqual([
+    expect(screen.getByTestId("photo-tile-photo").props.source).toEqual([
       { uri: legacy.url, cacheKey: "photo:photo-legacy:original" },
     ]);
-    expect(screen.getByTestId("contact-frame-photo").props.priority).toBe("low");
+    expect(screen.getByTestId("photo-tile-photo").props.priority).toBe("low");
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
     expect(mockDownloadFile).not.toHaveBeenCalled();
 
     await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
-    expect(screen.getByTestId("frame-viewer-photo").props.source).toEqual([
+    expect(screen.getByTestId("photo-viewer-photo").props.source).toEqual([
       { uri: legacy.url, cacheKey: "photo:photo-legacy:original" },
     ]);
     // The viewer's thumbnail row falls back the same way.
@@ -1582,7 +1582,7 @@ describe("saving and deleting photos", () => {
   test("a photo with no thumbnail link goes straight to the original", async () => {
     const unlinked = buildPhoto({ id: "photo-unlinked", thumbnailUrl: "" });
     await renderScreen({ photos: [unlinked] });
-    expect((await screen.findByTestId("contact-frame-photo")).props.source).toEqual([
+    expect((await screen.findByTestId("photo-tile-photo")).props.source).toEqual([
       { uri: unlinked.url, cacheKey: "photo:photo-unlinked:original" },
     ]);
   });
@@ -1590,9 +1590,9 @@ describe("saving and deleting photos", () => {
   test("a new photo waits for its thumbnail before downloading the original", async () => {
     const fresh = buildPhoto({ id: "photo-fresh", createdAt: fromNow(-60_000) });
     await renderScreen({ photos: [fresh] });
-    await fireEvent(await screen.findByTestId("contact-frame-photo"), "error", { nativeEvent: { error: "not ready" } });
+    await fireEvent(await screen.findByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "not ready" } });
     // Still processing: the empty preview stays while the thumbnail is asked for again.
-    expect(screen.queryByTestId("contact-frame-photo")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
   });
 
@@ -1600,34 +1600,34 @@ describe("saving and deleting photos", () => {
     const broken = buildPhoto({ id: "photo-broken", createdAt: fromNow(-DAY) });
     await renderScreen({ photos: [broken] });
     await failThumbnailForGood();
-    expect(screen.getByTestId("contact-frame-photo").props.source[0].cacheKey).toBe("photo:photo-broken:original");
+    expect(screen.getByTestId("photo-tile-photo").props.source[0].cacheKey).toBe("photo:photo-broken:original");
     jest.useFakeTimers();
     try {
       for (const delay of [2000, 5000, 10000]) {
-        await fireEvent(screen.getByTestId("contact-frame-photo"), "error", { nativeEvent: { error: "403" } });
-        expect(screen.queryByTestId("contact-frame-photo")).not.toBeOnTheScreen();
+        await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "403" } });
+        expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
         await act(async () => {
           jest.advanceTimersByTime(delay);
         });
       }
-      await fireEvent(screen.getByTestId("contact-frame-photo"), "error", { nativeEvent: { error: "403" } });
+      await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "403" } });
       await act(async () => {
         jest.advanceTimersByTime(60_000);
       });
-      expect(screen.queryByTestId("contact-frame-photo")).not.toBeOnTheScreen();
+      expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
     } finally {
       jest.useRealTimers();
     }
     await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(broken.url);
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(broken.url);
     // Closed, the viewer is gone for good, and the empty preview opens it again.
-    const dismissViewer = screen.getByTestId("frame-viewer-dialog").props.onDismiss;
+    const dismissViewer = screen.getByTestId("photo-viewer-dialog").props.onDismiss;
     await userEvent.setup().press(screen.getByRole("button", { name: "Close photo" }));
-    expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
     await act(async () => dismissViewer());
-    expect(screen.queryByTestId("frame-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("photo-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].uri).toBe(broken.url);
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(broken.url);
   });
 
   test("a frame opens full size, saves, and deletes after the slip", async () => {
@@ -1636,13 +1636,13 @@ describe("saving and deleting photos", () => {
       event: openEvent({ usage: { members: 1, storageBytes: String(18 * 1024 ** 2) } }),
     });
     const user = userEvent.setup();
-    const preview = await screen.findByTestId("contact-frame-photo");
+    const preview = await screen.findByTestId("photo-tile-photo");
     expect(preview.props.source).toEqual([{ uri: buildPhoto().thumbnailUrl, cacheKey: "photo:photo-1:thumbnail" }]);
-    expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
     expect(mockDownloadFile).not.toHaveBeenCalled();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
-    expect(screen.getByTestId("frame-viewer-photo")).toBeOnTheScreen();
-    expect(screen.getByTestId("frame-viewer-photo").props.source).toEqual([
+    expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo").props.source).toEqual([
       {
         uri: buildPhoto().url,
         cacheKey: "photo:photo-1:original",
@@ -1655,7 +1655,7 @@ describe("saving and deleting photos", () => {
     mockDetailResponses({ photos: [] });
     await user.press(screen.getAllByRole("button", { name: "More" })[0]);
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => screen.getByTestId("frame-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() =>
@@ -1875,7 +1875,7 @@ describe("people and the menu", () => {
     expect(mockLeave).not.toHaveBeenCalled();
 
     await user.press(screen.getByRole("button", { name: "People" }));
-    expect(await screen.findByTestId("roll-people")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-people")).toBeOnTheScreen();
     expect(mockLeave).not.toHaveBeenCalled();
   });
 
@@ -1886,7 +1886,7 @@ describe("people and the menu", () => {
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await user.press(await screen.findByRole("button", { name: "Stay" }));
 
-    await waitFor(() => expect(screen.queryByTestId("roll-dialog", { includeHiddenElements: true })).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockLeave).not.toHaveBeenCalled();
   });
 
@@ -1897,7 +1897,7 @@ describe("people and the menu", () => {
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "People" }));
 
-    expect(await screen.findByTestId("roll-people")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-people")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Grace Hopper (you), Participant" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
   });
@@ -1964,10 +1964,10 @@ describe("people and the menu", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     // iOS drops a modal presented over one that is still closing.
-    const nativeDismiss = screen.getByTestId("roll-dialog", { includeHiddenElements: true }).props.onDismiss;
+    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
     await user.press(screen.getByRole("button", { name: "End the event now" }));
 
-    await waitFor(() => expect(screen.queryByTestId("roll-dialog", { includeHiddenElements: true })).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockPush).not.toHaveBeenCalled();
     await act(async () => nativeDismiss());
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
@@ -2133,7 +2133,7 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   await waitFor(() => expect(screen.getByLabelText("First, Developed")).toBeOnTheScreen());
   expect(screen.queryByText("The tray is empty.")).not.toBeOnTheScreen();
   expect(screen.getByRole("header", { name: /In the tray/ })).toHaveTextContent("In the tray\n1 of 1 developed");
-  expect(screen.getByTestId("tray-row-photo", { includeHiddenElements: true }).props.source).toEqual([
+  expect(screen.getByTestId("upload-row-photo", { includeHiddenElements: true }).props.source).toEqual([
     { uri: completed.thumbnailUrl, cacheKey: `photo:${completed.id}:thumbnail` },
   ]);
 
@@ -2185,7 +2185,7 @@ test.each([
   );
   expect(await screen.findByLabelText("Local, Didn’t take · interrupted")).toBeOnTheScreen();
   expect(mockListPhotos).not.toHaveBeenCalled();
-  expect(screen.queryAllByTestId("tray-row-photo", { includeHiddenElements: true })).toHaveLength(0);
+  expect(screen.queryAllByTestId("upload-row-photo", { includeHiddenElements: true })).toHaveLength(0);
 });
 
 describe("chapter 09 gallery", () => {
@@ -2236,7 +2236,7 @@ describe("chapter 09 gallery", () => {
     await user.press(screen.getByRole("checkbox", { name: "Include 1 you added" }));
     mockCreateAsset.mockRejectedValueOnce(new Error("full"));
     await user.press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-roll-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
     await user.press(await screen.findByRole("button", { name: "Retry 1 unsaved" }));
     expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(3);
@@ -2326,13 +2326,13 @@ describe("chapter 09 gallery", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 2, by Grace"));
     expect(screen.getByText("Grace Hopper")).toBeOnTheScreen();
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:original");
     await user.press(
-      within(screen.getByTestId("viewer-film-strip")).getByRole("imagebutton", { name: "Photo 1, by You" }),
+      within(screen.getByTestId("viewer-thumbnails")).getByRole("imagebutton", { name: "Photo 1, by You" }),
     );
     expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:original");
-    expect(screen.getAllByTestId("frame-viewer-photo")).toHaveLength(1);
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:original");
+    expect(screen.getAllByTestId("photo-viewer-photo")).toHaveLength(1);
     expect(mockDownloadFile).not.toHaveBeenCalled();
   });
 
@@ -2342,13 +2342,13 @@ describe("chapter 09 gallery", () => {
     await user.press(await screen.findByLabelText("Photo 2, by Grace"));
     const stride = Dimensions.get("window").width + PAGE_GAP;
     expect(screen.getByText("Grace Hopper")).toBeOnTheScreen();
-    expect(screen.getAllByTestId("frame-viewer-photo")).toHaveLength(1);
-    expect(screen.getByTestId("frame-original-theirs", { includeHiddenElements: true }).props.source[0].cacheKey).toBe(
+    expect(screen.getAllByTestId("photo-viewer-photo")).toHaveLength(1);
+    expect(screen.getByTestId("photo-original-theirs", { includeHiddenElements: true }).props.source[0].cacheKey).toBe(
       "photo:theirs:original",
     );
     const swipe = async (translationX: number, velocityX: number) =>
       act(async () => {
-        fireGestureHandler(getByGestureTestId("frame-viewer-pan"), [
+        fireGestureHandler(getByGestureTestId("photo-viewer-pan"), [
           { state: State.BEGAN, translationX: 0, translationY: 0 },
           { state: State.ACTIVE, translationX: Math.sign(translationX) * 10, translationY: 0 },
           { translationX, translationY: 0 },
@@ -2359,14 +2359,14 @@ describe("chapter 09 gallery", () => {
     await swipe(-stride * 0.6, -200);
     await waitFor(() => expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen());
     expect(
-      within(screen.getByTestId("viewer-film-strip")).getByRole("imagebutton", { name: "Photo 1, by You" }),
+      within(screen.getByTestId("viewer-thumbnails")).getByRole("imagebutton", { name: "Photo 1, by You" }),
     ).toBeSelected();
-    expect(screen.getAllByTestId("frame-viewer-photo")).toHaveLength(1);
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:original");
+    expect(screen.getAllByTestId("photo-viewer-photo")).toHaveLength(1);
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:original");
 
     await swipe(stride * 0.15, 1500);
     await waitFor(() => expect(screen.getByText("Grace Hopper")).toBeOnTheScreen());
-    expect(screen.getByTestId("frame-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:original");
     expect(mockDownloadFile).not.toHaveBeenCalled();
   });
 
@@ -2379,7 +2379,7 @@ describe("chapter 09 gallery", () => {
     await user.press(screen.getByRole("button", { name: "Save to Photos" }));
     await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
     await act(async () => client.setQueryData(eventsKeys.detail("event-1"), openEvent({ status: "SUSPENDED" })));
-    await waitFor(() => expect(screen.queryByTestId("frame-viewer-photo")).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen());
     await act(async () => download.resolve({ uri: "file://temporary.jpg", delete: mockDeleteDownload }));
     expect(mockCreateAsset).not.toHaveBeenCalled();
     expect(mockDeleteDownload).toHaveBeenCalledTimes(1);

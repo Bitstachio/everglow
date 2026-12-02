@@ -120,7 +120,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
               middle={
                 <CircledAddPhotos circled={props.circled ?? false}>
                   <AddPhotosButton
-                    testID="roll-add-photos"
+                    testID="event-add-photos"
                     accessibilityLabel={props.addPhotosLabel}
                     disabled={props.busy}
                     onPress={props.onAddPhotos}

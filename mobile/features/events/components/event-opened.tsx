@@ -42,8 +42,8 @@ export const EventOpened = ({
   const onDialLayout = (event: LayoutChangeEvent) => setDial(Math.round(event.nativeEvent.layout.width));
 
   return (
-    <SafeAreaView testID="roll-opened" className="flex-1 bg-ground">
-      <TopBar left={<BackButton testID="roll-opened-back" accessibilityLabel={backLabel} onPress={onBack} />} />
+    <SafeAreaView testID="event-opened" className="flex-1 bg-ground">
+      <TopBar left={<BackButton testID="event-opened-back" accessibilityLabel={backLabel} onPress={onBack} />} />
       <View className="flex-1 items-center justify-center gap-9 px-5">
         <View onLayout={onDialLayout}>
           <PhotoCounter count={count} label={counterLabel} accessibilityLabel={counterAccessibilityLabel} />
@@ -65,7 +65,7 @@ export const EventOpened = ({
         </View>
       </View>
       <View className="px-5 pb-4">
-        <Button testID="roll-opened-action" title={action.title} mark={action.mark} onPress={action.onPress} />
+        <Button testID="event-opened-action" title={action.title} mark={action.mark} onPress={action.onPress} />
       </View>
       <FilmGrain />
     </SafeAreaView>

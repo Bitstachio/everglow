@@ -36,7 +36,7 @@ export const UploadStatusLine = ({ text, action, needsAttention = false }: Uploa
           icon={WarningCircle}
           size="sm"
           color={colorTokens.text}
-          testID="tray-needs-attention"
+          testID="uploads-need-attention"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         />

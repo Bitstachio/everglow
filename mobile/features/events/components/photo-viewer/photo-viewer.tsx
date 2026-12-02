@@ -118,7 +118,7 @@ export const PhotoViewer = (props: Props) => {
   const unsaved = props.unsavedCount > 0 && !busy;
   return (
     <Modal
-      testID="frame-viewer-dialog"
+      testID="photo-viewer-dialog"
       visible={!closing}
       animationType="fade"
       onRequestClose={requestClose}
@@ -180,7 +180,7 @@ export const PhotoViewer = (props: Props) => {
                 up: resizing the photo mid-save reloaded the original. */}
             {status || unsaved ? (
               <View
-                testID="frame-viewer-status"
+                testID="photo-viewer-status"
                 className="bg-scrim"
                 style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
               >
@@ -197,7 +197,7 @@ export const PhotoViewer = (props: Props) => {
           </View>
           <Animated.View style={pager.chromeStyle}>
             {/* Thumbnail strip for jumping between frames in the viewer. */}
-            <View testID="viewer-film-strip" className="border-t border-b border-outline-soft bg-rebate py-3">
+            <View testID="viewer-thumbnails" className="border-t border-b border-outline-soft bg-rebate py-3">
               <FlatList
                 ref={stripRef}
                 horizontal

@@ -34,7 +34,7 @@ export const DeleteEventDialog = ({
         </Text>
       ) : null}
       <Button
-        testID="delete-roll-confirm"
+        testID="delete-event-confirm"
         title={confirmLabel}
         variant="danger"
         mark="✕"

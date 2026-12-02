@@ -96,7 +96,7 @@ test("shows a blank envelope while the roll loads", async () => {
     </QueryClientProvider>,
   );
 
-  expect(screen.getByTestId("envelope-loading")).toBeOnTheScreen();
+  expect(screen.getByTestId("invite-loading")).toBeOnTheScreen();
 });
 
 test("says when the envelope couldn't load, and tries again", async () => {
@@ -118,7 +118,7 @@ test("says when the envelope couldn't load, and tries again", async () => {
 test("a non-organizer is sent back to the roll", async () => {
   await renderScreen(buildEvent({ invites: [] }), [buildParticipant({ accessLevel: "VIEWER" })]);
 
-  await screen.findByTestId("envelope-loading");
+  await screen.findByTestId("invite-loading");
   await screen.findByRole("header", { name: "Envelope · Weekend meetup" });
   expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();

@@ -32,7 +32,7 @@ const PhotoPage = ({
   const style = usePhotoPageStyle(pager.zoom, active);
   return (
     <Animated.View
-      testID={`frame-page-${frame.photo.id}`}
+      testID={`photo-page-${frame.photo.id}`}
       pointerEvents={active ? "auto" : "none"}
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
@@ -78,7 +78,7 @@ export const PhotoPager = ({
   const { first, last } = pageWindow(index, frames.length);
   return (
     <GestureDetector gesture={pager.gesture}>
-      <View testID="frame-viewer-pager" className="flex-1 overflow-hidden" onLayout={pager.onLayout}>
+      <View testID="photo-viewer-pager" className="flex-1 overflow-hidden" onLayout={pager.onLayout}>
         <Animated.View style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, pager.stripStyle]}>
           {frames.slice(first, last + 1).map((item, offset) => (
             <PhotoPage

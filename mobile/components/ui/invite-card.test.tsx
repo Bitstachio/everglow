@@ -40,11 +40,11 @@ test("the note's arrow follows the ticked box", async () => {
   const layoutAt = (x: number) => ({ nativeEvent: { layout: { x, y: 0, width: 120, height: 44 } } });
   await fireEvent(screen.getByRole("radio", { name: "Participant" }), "layout", layoutAt(0));
   await fireEvent(screen.getByRole("radio", { name: "Viewer" }), "layout", layoutAt(136));
-  expect(screen.getByTestId("envelope-note", { includeHiddenElements: true })).toHaveStyle({ marginLeft: 0 });
+  expect(screen.getByTestId("invite-note", { includeHiddenElements: true })).toHaveStyle({ marginLeft: 0 });
 
   // Ticking the other box moves no box, so no new layout comes: the arrow must still move.
   await rerender(invite(false));
-  expect(screen.getByTestId("envelope-note", { includeHiddenElements: true })).toHaveStyle({ marginLeft: 136 });
+  expect(screen.getByTestId("invite-note", { includeHiddenElements: true })).toHaveStyle({ marginLeft: 136 });
 });
 
 test("a printed action at the foot of the paper is a button", async () => {

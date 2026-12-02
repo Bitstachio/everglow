@@ -11,8 +11,8 @@ test("opens on press and keeps the accessibility label without a visible frame n
 
 test("marks a frame that didn't make it with the warning icon, hidden from screen readers", async () => {
   await render(<PhotoTile number={150} crossed accessibilityLabel="Photo 150, didn't take" />);
-  expect(screen.queryByTestId("frame-upload-error")).toBeNull();
-  expect(screen.getByTestId("frame-upload-error", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.queryByTestId("photo-upload-error")).toBeNull();
+  expect(screen.getByTestId("photo-upload-error", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.queryByText("!", { includeHiddenElements: true })).toBeNull();
 });
 
@@ -33,16 +33,16 @@ test("shows the photo when its thumbnail is missing, and reports it ready", asyn
   // An older photo's thumbnail is tried once more before the photo stands in.
   jest.useFakeTimers();
   try {
-    await fireEvent(screen.getByTestId("contact-frame-photo"), "error", { nativeEvent: { error: "404" } });
+    await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "404" } });
     await act(async () => {
       jest.advanceTimersByTime(2000);
     });
-    await fireEvent(screen.getByTestId("contact-frame-photo"), "error", { nativeEvent: { error: "404" } });
+    await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "404" } });
   } finally {
     jest.useRealTimers();
   }
-  expect(screen.getByTestId("contact-frame-photo").props.source).toEqual([fallback]);
-  await fireEvent(screen.getByTestId("contact-frame-photo"), "display");
+  expect(screen.getByTestId("photo-tile-photo").props.source).toEqual([fallback]);
+  await fireEvent(screen.getByTestId("photo-tile-photo"), "display");
   expect(onPreviewReady).toHaveBeenCalledTimes(1);
 });
 
@@ -53,14 +53,14 @@ test("reports the selected state", async () => {
 
 test("develops from a warm blur to sharp", async () => {
   await render(<PhotoTile uri="file://photo.jpg" number={150} develop={0.25} accessibilityLabel="Photo 150" />);
-  expect(screen.getByTestId("frame-developing")).toHaveStyle({ opacity: 0.55 * 0.75 });
+  expect(screen.getByTestId("photo-uploading")).toHaveStyle({ opacity: 0.55 * 0.75 });
 
   await render(<PhotoTile uri="file://photo.jpg" number={150} develop={1} accessibilityLabel="Photo 150" />);
-  expect(screen.queryByTestId("frame-developing")).toBeNull();
+  expect(screen.queryByTestId("photo-uploading")).toBeNull();
 });
 
 test("darkens a frame that didn't make it", async () => {
   await render(<PhotoTile uri="file://photo.jpg" number={150} crossed develop={0} accessibilityLabel="Photo 150" />);
-  expect(screen.getByTestId("frame-crossed")).toBeOnTheScreen();
-  expect(screen.queryByTestId("frame-developing")).toBeNull();
+  expect(screen.getByTestId("photo-crossed")).toBeOnTheScreen();
+  expect(screen.queryByTestId("photo-uploading")).toBeNull();
 });

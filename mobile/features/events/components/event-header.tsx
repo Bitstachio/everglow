@@ -41,7 +41,7 @@ export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHead
     >
       {uri ? (
         <Photo
-          testID="roll-cover-image"
+          testID="event-cover-image"
           source={{ uri, cacheKey: getEventCoverCacheKey(eventId, uri) }}
           contentFit="cover"
           contentPosition={{ top: "40%" }}

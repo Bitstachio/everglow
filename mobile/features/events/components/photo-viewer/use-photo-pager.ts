@@ -188,7 +188,7 @@ export const usePhotoPager = ({
   };
 
   const pan = Gesture.Pan()
-    .withTestId("frame-viewer-pan")
+    .withTestId("photo-viewer-pan")
     .maxPointers(1)
     .minDistance(8)
     .onStart((event) => {
@@ -256,7 +256,7 @@ export const usePhotoPager = ({
     });
 
   const pinch = Gesture.Pinch()
-    .withTestId("frame-viewer-pinch")
+    .withTestId("photo-viewer-pinch")
     .onStart((event) => {
       const { width: across, height: tall } = metrics.value;
       startScale.set(scale.value);
@@ -284,7 +284,7 @@ export const usePhotoPager = ({
     });
 
   const doubleTap = Gesture.Tap()
-    .withTestId("frame-viewer-double-tap")
+    .withTestId("photo-viewer-double-tap")
     .numberOfTaps(2)
     .maxDuration(300)
     .onEnd((event, success) => {
