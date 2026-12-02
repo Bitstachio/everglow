@@ -1,6 +1,6 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { renderHook } from "@testing-library/react-native";
-import { useLabCard } from "./use-lab-card";
+import { useProfileCard } from "./use-profile-card";
 
 const mockUser = {
   createdAt: "2026-10-15T12:00:00.000Z",
@@ -8,7 +8,7 @@ const mockUser = {
 };
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 
-const render = () => renderHook(() => useLabCard(), { wrapper: I18nProvider });
+const render = () => renderHook(() => useProfileCard(), { wrapper: I18nProvider });
 
 beforeEach(() => {
   mockUser.createdAt = "2026-10-15T12:00:00.000Z";
@@ -32,7 +32,7 @@ test("fills the card from the account", async () => {
 test("wires edit pencils on You", async () => {
   const onEditName = jest.fn();
   const onEditUsername = jest.fn();
-  const { result } = await renderHook(() => useLabCard({ onEditName, onEditUsername }), {
+  const { result } = await renderHook(() => useProfileCard({ onEditName, onEditUsername }), {
     wrapper: I18nProvider,
   });
 

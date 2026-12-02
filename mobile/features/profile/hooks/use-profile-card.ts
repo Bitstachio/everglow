@@ -3,7 +3,7 @@ import { useAuth } from "@/context/auth-context";
 import { formatMonthYear } from "@/lib/format-date";
 import { useTranslation } from "react-i18next";
 
-type UseLabCardOptions = {
+type UseProfileCardOptions = {
   /** Pencil on name. When set, the You card shows an edit control. */
   onEditName?: () => void;
   /** Pencil on username. When set, the You card shows an edit control. */
@@ -13,7 +13,7 @@ type UseLabCardOptions = {
 /**
  * The signed-in person's profile card: name, username and photo.
  */
-export const useLabCard = ({ onEditName, onEditUsername }: UseLabCardOptions = {}) => {
+export const useProfileCard = ({ onEditName, onEditUsername }: UseProfileCardOptions = {}) => {
   const { t } = useTranslation(["onboarding", "you"]);
   const { user } = useAuth();
   const details = user?.details;

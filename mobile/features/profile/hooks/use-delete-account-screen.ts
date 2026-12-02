@@ -9,7 +9,7 @@ import { useDeleteProfileMutation } from "../api/mutations";
 import { useDeletionPreviewQuery } from "../api/queries";
 import type { AccountDeletionEventOutcome, DeleteAccountPhotoPolicy } from "../types";
 
-export type RollFate = AccountDeletionEventOutcome;
+export type EventOutcome = AccountDeletionEventOutcome;
 
 /**
  * 14.11 Delete account. The photos choice is required by the API and has no

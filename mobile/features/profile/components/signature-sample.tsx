@@ -4,7 +4,7 @@ import { Photo } from "@/components/ui/photo";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
-type SignatureFrameProps = {
+type SignatureSampleProps = {
   /** The frame number printed before the name, "▸ 142". */
   number: string;
   /** The name as it is signed, or the placeholder before anything is typed. */
@@ -21,7 +21,7 @@ type SignatureFrameProps = {
 const FIRST_LETTER_CENTRE = 4;
 
 /** A sample frame on its rebate, signed in edge print the way every photo you add will be. */
-export const SignatureFrame = ({ number, signature, note, showNote, accessibilityLabel }: SignatureFrameProps) => {
+export const SignatureSample = ({ number, signature, note, showNote, accessibilityLabel }: SignatureSampleProps) => {
   // Where the name starts, measured inside the frame.
   const [nameX, setNameX] = useState<number | null>(null);
   const arrowX = nameX == null ? null : nameX + FIRST_LETTER_CENTRE;

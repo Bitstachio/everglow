@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useBlocksQuery, useMyLimitsQuery } from "../api/queries";
 import { useChangePassword } from "./use-change-password";
-import { useLabCard } from "./use-lab-card";
+import { useProfileCard } from "./use-profile-card";
 import { useProfileCardEdit } from "./use-profile-card-edit";
 
 /** 14.1 You: the lab card, and the index of everything else on the account. */
@@ -12,7 +12,7 @@ export const useProfileScreen = () => {
   const { t } = useTranslation("you");
   const { user, identity, logout, isLoading, isSuspended } = useAuth();
   const edit = useProfileCardEdit();
-  const { card } = useLabCard({
+  const { card } = useProfileCard({
     onEditName: edit.editing ? undefined : edit.startName,
     onEditUsername: edit.editing ? undefined : edit.startUsername,
   });
