@@ -10,7 +10,7 @@ import { View, type LayoutChangeEvent } from "react-native";
  * What sits at the foot of the event:
  * - leader: one leader button (kept for one-action stages)
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
- * - locked: the add control locked, with why (07.2, 07.10, 08.7)
+ * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
  * - viewer: Save all · a note · People (07.7; band shows Viewer instead)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
@@ -19,7 +19,7 @@ export type EventFooterProps =
   | {
       kind: "shutter";
       addPhotosLabel: string;
-      /** Edge print under the shutter while photos develop. */
+      /** Edge print under the row while photos develop. */
       progress?: string;
       busy: boolean;
       onAddPhotos: () => void;
@@ -82,6 +82,33 @@ const Row = ({ left, middle, right }: { left?: ReactNode; middle: ReactNode; rig
   </View>
 );
 
+/**
+ * Shared chrome for shutter and locked: one action row, and a caption only when
+ * there is something to say. No empty reserved strip under the row.
+ */
+const ActionBar = ({
+  left,
+  middle,
+  right,
+  caption,
+  captionTone,
+}: {
+  left?: ReactNode;
+  middle: ReactNode;
+  right?: ReactNode;
+  caption?: string;
+  captionTone?: "text";
+}) => (
+  <View className={caption ? "gap-2" : undefined}>
+    <Row left={left} middle={middle} right={right} />
+    {caption ? (
+      <EdgePrint tone={captionTone} className="text-center">
+        {caption}
+      </EdgePrint>
+    ) : null}
+  </View>
+);
+
 // How far the pencil ring reaches past the shutter.
 const RING_MARGIN = 12;
 
@@ -123,7 +150,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
                 <PencilNote>{props.note}</PencilNote>
               </View>
             ) : null}
-            <Row
+            <ActionBar
               left={<TextAction action={props.save} />}
               middle={
                 <CircledAddPhotos circled={props.circled ?? false}>
@@ -136,23 +163,19 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
                 </CircledAddPhotos>
               }
               right={props.right ? <TextAction action={props.right} /> : null}
+              caption={props.progress}
+              captionTone="text"
             />
-            <EdgePrint tone="text" className="mt-2 h-4 text-center">
-              {props.progress ?? ""}
-            </EdgePrint>
           </>
         ) : null}
 
         {props.kind === "locked" ? (
-          // The reason runs under the whole row, so a long one never squeezes Save all.
-          <View className={props.label ? "gap-2" : undefined}>
-            <Row
-              left={props.save ? <TextAction action={props.save} /> : null}
-              middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
-              right={props.right ? <TextAction action={props.right} /> : null}
-            />
-            {props.label ? <EdgePrint className="text-center">{props.label}</EdgePrint> : null}
-          </View>
+          <ActionBar
+            left={props.save ? <TextAction action={props.save} /> : null}
+            middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
+            right={props.right ? <TextAction action={props.right} /> : null}
+            caption={props.label}
+          />
         ) : null}
 
         {props.kind === "viewer" ? (
