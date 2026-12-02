@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 
 type EventStatsBarProps = {
-  /** Storage or frames, on the left. */
+  /** Storage on the left (or Hidden when suspended). */
   stock: ReactNode;
   /** When it opens, the time left, or why it's held. */
   time: ReactNode;
@@ -12,7 +12,7 @@ type EventStatsBarProps = {
   people: ReactNode;
   peopleLabel: string;
   onPeople?: () => void;
-  /** Circle the time: before it opens for organizers, and on the last day. */
+  /** Circle the time on the last day. */
   circleTime?: boolean;
   /** Circle the storage: the roll is full. */
   circleStock?: boolean;
