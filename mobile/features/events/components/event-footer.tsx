@@ -7,12 +7,12 @@ import { useState, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 
 /**
- * What sits at the foot of the roll:
- * - leader: one leader, such as "Send the invite" (07.1)
- * - shutter: Save all · shutter · Invite or People (07.4–07.8)
- * - locked: the shutter locked, with why (07.2, 07.10, 08.7)
- * - viewer: Save all · a note · People (07.7)
- * - text: a single text button on the right, such as "Cut the roll" (07.11)
+ * What sits at the foot of the event:
+ * - leader: one leader button (kept for one-action stages)
+ * - shutter: Save all · add photos · optional Invite (07.4–07.8)
+ * - locked: the add control locked, with why (07.2, 07.10, 08.7)
+ * - viewer: Save all · a note · People (07.7; band shows Viewer instead)
+ * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
   | { kind: "leader"; title: string; mark: string; onPress: () => void }
@@ -24,13 +24,21 @@ export type EventFooterProps =
       busy: boolean;
       onAddPhotos: () => void;
       save: FooterAction;
-      right: FooterAction;
+      /** Organizer Invite; members use the band for People. */
+      right?: FooterAction;
       /** Circle the shutter: the first shot (07.4) and the last day (07.8). */
       circled?: boolean;
       /** "first shot's yours ↓" over the shutter (07.4). */
       note?: string;
     }
-  | { kind: "locked"; label: string; accessibilityLabel: string; save?: FooterAction; right?: FooterAction }
+  | {
+      kind: "locked";
+      /** Reason under the row; omit when the screen already says why (upcoming). */
+      label?: string;
+      accessibilityLabel: string;
+      save?: FooterAction;
+      right?: FooterAction;
+    }
   | { kind: "viewer"; note: string; save: FooterAction; right: FooterAction }
   | { kind: "text"; action: FooterAction }
   | { kind: "none" };
@@ -127,7 +135,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
                   />
                 </CircledAddPhotos>
               }
-              right={<TextAction action={props.right} />}
+              right={props.right ? <TextAction action={props.right} /> : null}
             />
             <EdgePrint tone="text" className="mt-2 h-4 text-center">
               {props.progress ?? ""}
@@ -137,13 +145,13 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
 
         {props.kind === "locked" ? (
           // The reason runs under the whole row, so a long one never squeezes Save all.
-          <View className="gap-2">
+          <View className={props.label ? "gap-2" : undefined}>
             <Row
               left={props.save ? <TextAction action={props.save} /> : null}
               middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
               right={props.right ? <TextAction action={props.right} /> : null}
             />
-            <EdgePrint className="text-center">{props.label}</EdgePrint>
+            {props.label ? <EdgePrint className="text-center">{props.label}</EdgePrint> : null}
           </View>
         ) : null}
 

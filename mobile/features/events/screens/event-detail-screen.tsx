@@ -268,15 +268,17 @@ const EventDetailScreen = () => {
   };
 
   const footer: EventFooterProps = (() => {
+    // People lives on the band for members. Viewers keep it in the footer because their
+    // band shows "Viewer" instead. Organizers get Invite (or More room when full) on the right.
+    const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
-        return role === "organizer"
-          ? { kind: "leader", title: t("footer.sendInvite"), mark: "↗", onPress: screen.onOpenInvite }
-          : {
-              kind: "locked",
-              label: t("footer.opensAt", { when: formatDate(event.galleryOpensAt) }),
-              accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
-            };
+        return {
+          kind: "locked",
+          // Subtitle / band already say when it opens; keep the date only for a11y.
+          accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
+          right: organizerRight,
+        };
       case "underReview":
         return { kind: "locked", label: t("footer.onHold"), accessibilityLabel: t("footer.onHold"), save };
       case "suspended":
@@ -301,7 +303,7 @@ const EventDetailScreen = () => {
             label,
             accessibilityLabel: t("footer.fullLabel"),
             save,
-            right: role === "organizer" ? moreRoom : people,
+            right: role === "organizer" ? moreRoom : undefined,
           };
         }
         return {
@@ -311,7 +313,7 @@ const EventDetailScreen = () => {
           busy: screen.preparing,
           onAddPhotos: screen.onAddPhotos,
           save,
-          right: role === "organizer" ? invite : people,
+          right: organizerRight,
           circled: (stage === "empty" || lastDay) && !screen.preparing,
           note: stage === "empty" && !screen.preparing ? t("footer.firstShot") : undefined,
         };

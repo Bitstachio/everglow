@@ -289,16 +289,18 @@ describe("upcoming (07.1, 07.2)", () => {
   const upcoming = () =>
     buildEvent({ galleryState: "UPCOMING", galleryOpensAt: fromNow(4 * DAY - 60_000), galleryClosesAt: null });
 
-  test("an organizer sees when it opens and can send the envelope", async () => {
+  test("an organizer sees the locked shutter and can Invite", async () => {
     await renderScreen({ event: upcoming() });
 
     expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.getByText(/Opens in/)).toHaveTextContent("Opens in 4 days");
-    expect(screen.getByRole("button", { name: "Send the envelope" })).toBeOnTheScreen();
+    const shutter = screen.getByRole("button", { name: /Adding photos opens/ });
+    expect(shutter).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Send the envelope" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Invite people" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
@@ -321,7 +323,8 @@ describe("upcoming (07.1, 07.2)", () => {
     const shutter = await screen.findByRole("button", { name: /Adding photos opens/ });
     expect(shutter).toBeDisabled();
     expect(screen.getByText(/0.*photos/)).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
   });
 });
 
@@ -561,12 +564,17 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByLabelText(/by You/)).toBeOnTheScreen();
   });
 
-  test("a participant gets People instead of Invite", async () => {
+  test("a participant has no footer Invite or People; People lives on the band", async () => {
     mockUser = { id: "user-2" };
-    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
-    expect(await screen.findByRole("button", { name: "People in this event" })).toBeOnTheScreen();
+    await renderScreen({
+      event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
+      participants: [organizer, participant],
+      photos: oneFrame,
+    });
+    expect(await screen.findByRole("button", { name: "Add photos" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Add photos" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
   });
 
   test("a viewer has no shutter, but can save", async () => {
