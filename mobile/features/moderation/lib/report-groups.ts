@@ -82,7 +82,7 @@ export const groupOpenReports = (reports: ReportResponseDto[], memberCount: numb
         reports: items,
         reason,
         reasonCount,
-        // An automated report hides the frame whatever its reason (§5, rule 3).
+        // An automated report hides the photo whatever its reason (§5, rule 3).
         hidden:
           isFrame &&
           (automated ||
