@@ -1,12 +1,12 @@
 # Proposal: plain names in the mobile code
 
-Status: proposal, not implemented. Owner: Barbod.
+Status: approved. The renames ship as stacked PRs on top of this doc, one per section. Owner: Barbod.
 
 #354 replaced the film words in the app's copy with plain ones (event, photo, duration) because people read roll, frame and film as video. Its notes left code names (files, components, test IDs, routes) as a follow-up. This is that follow-up: the full list of what would be renamed, so it can be agreed before anyone moves files.
 
 The app hasn't been released, so nothing here needs to stay compatible with old installs: saved keys and file paths on the phone are renamed too.
 
-Film pieces the design no longer uses are deleted, not renamed. That removal comes first (see [Remove first](#remove-first)); the renames below then cover only what is still live.
+Film pieces the design no longer uses are deleted, not renamed (see [Remove first](#remove-first)). The rename PRs leave those files alone, so Barbod's removal can land before or after them.
 
 ## Word map
 
@@ -166,18 +166,18 @@ Mobile docs that name any of these files (`photo-gallery.md`, `photo-uploads.md`
 - `bottom-sheet/`, `gallery-filters-sheet`, `home-events-filters-sheet`, `events-list-filters-sheet`, `gallery-delete-sheet`: "sheet" is the UI term for a bottom sheet.
 - The API and `mobile/lib/api/generated`: they already say event and photo.
 
-## Open questions
+## Decisions
 
-1. **Drawing pieces.** After the strip removal, `GreasePencil` (and `grease-pencil-paths.ts`), `FilmGrain`, `EdgePrint`/`EdgeValue` and `lab-paper.tsx` (`Paper`, `PaperHead`, `PaperBox`, `PaperField`, `PaperButton`) still draw film things. For each: remove it like the strip, keep its name because it says what it draws, or rename it (`PencilMark`, `GrainOverlay`, `MonoLabel`/`MonoValue`, `paper-card.tsx`). `EdgePrint` is in about 55 files, so removing or renaming it is its own PR.
+1. **Drawing pieces: keep their names for now.** After the strip removal, `GreasePencil` (and `grease-pencil-paths.ts`), `FilmGrain`, `EdgePrint`/`EdgeValue` and `lab-paper.tsx` (`Paper`, `PaperHead`, `PaperBox`, `PaperField`, `PaperButton`) still draw film things. For each: remove it like the strip, keep its name because it says what it draws, or rename it (`PencilMark`, `GrainOverlay`, `MonoLabel`/`MonoValue`, `paper-card.tsx`). The rename PRs keep them as they are; removing one later is its own PR. `EdgePrint` is in about 55 files.
 
-   The same question goes for pieces that still look like film, even though their rename is listed above: `FrameCounter`, `FilmBox`/`FilmChoice`, `Shutter`, `LabEnvelope`, `LabTicket`, `CoverPrint`, `RollBand`, `SignatureFrame`, `WhenSlip`, and the film rebate strip behind `viewer-film-strip` (EV-258 replaces it). If the album design drops one, it moves to [Remove first](#remove-first) and its rename row goes away.
+   The same question goes for pieces that still look like film, even though their rename is listed above: `FrameCounter`, `FilmBox`/`FilmChoice`, `Shutter`, `LabEnvelope`, `LabTicket`, `CoverPrint`, `RollBand`, `SignatureFrame`, `WhenSlip`, and the film rebate strip behind `viewer-film-strip` (EV-258 replaces it). They are all still on screen, so the rename PRs rename them. If the album design drops one later, it is deleted under its new name.
 
-2. **Copy.** About 45 strings in `locales/en` still say envelope, developing, developed, tray or lab card; #354 kept them on purpose. Proposal: leave copy to `docs/voice.md` and change only code names here.
-3. **Design tokens.** `frameEmpty`/`bg-frame-empty`, `rounded-frame`, `text-frame-label`, `bg-sheet`, `sprocket`, `film` in `theme/tokens.ts`. Proposal: rename `frame*` to `photo*` and `sheet` to `gallery`, or leave tokens with the design system.
+2. **Copy: unchanged.** About 45 strings in `locales/en` still say envelope, developing, developed, tray or lab card; #354 kept them on purpose. Copy stays with `docs/voice.md`; only code names change here.
+3. **Design tokens: unchanged.** `frameEmpty`/`bg-frame-empty`, `rounded-frame`, `text-frame-label`, `bg-sheet`, `sprocket`, `film` in `theme/tokens.ts`. They stay with the design system for now.
 
 ## How it would ship
 
-1. **Removal first:** the [Remove first](#remove-first) group, plus any drawing pieces open question 1 decides to drop. This changes how some screens look, so it is reviewed as UI, not as a rename.
-2. **Then renames:** stacked PRs on top of `main` after the removal, one per section above (1 to 7), each a pure rename that passes CI on its own, so a reviewer can read each diff as "same code, new names." Anything the removal deleted drops out of these lists.
+1. **Renames:** stacked PRs on top of this doc, one per section above (1 to 7), each a pure rename that passes CI on its own, so a reviewer can read each diff as "same code, new names." They skip the [Remove first](#remove-first) files.
+2. **Removal:** Barbod deletes the [Remove first](#remove-first) group in his own PR. It changes how some screens look, so it is reviewed as UI, not as a rename.
 
 Open PRs touching these files (#307, #352) will need a rebase.
