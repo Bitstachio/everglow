@@ -5,7 +5,6 @@ import { Monochrome } from "@/components/ui/monochrome";
 import { Flag, Prohibit, UserMinus } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { firstName } from "../lib/event-page";
 import type { EventParticipantResponseDto } from "../types";
 
 type PersonMenuProps = {
@@ -41,11 +40,12 @@ export const PersonMenu = ({ person, roleLabel, onReport, onBlock, onUnblock, on
           </EdgePrint>
         </View>
       </View>
-      <MenuAction label={t("menu.reportPerson", { name: firstName(name) })} icon={Flag} onPress={onReport} />
+      {/* Name lives in the header; keep the rows short. */}
+      <MenuAction label={t("menu.reportPerson")} icon={Flag} onPress={onReport} />
       {person.isBlockedByCaller ? (
-        <MenuAction label={t("menu.unblock", { name: firstName(name) })} icon={Prohibit} onPress={onUnblock} />
+        <MenuAction label={t("menu.unblockPerson")} icon={Prohibit} onPress={onUnblock} />
       ) : (
-        <MenuAction muted label={t("menu.block", { name: firstName(name) })} icon={Prohibit} onPress={onBlock} />
+        <MenuAction muted label={t("menu.blockPerson")} icon={Prohibit} onPress={onBlock} />
       )}
       {onRemove ? <MenuAction label={t("menu.remove")} icon={UserMinus} onPress={onRemove} /> : null}
     </View>
