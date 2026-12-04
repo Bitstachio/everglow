@@ -41,6 +41,9 @@ export type EventPhotoFile = {
  * - cantAdd: the API refused these bytes for good (PHOTO_REJECTED_MATCHES_REMOVED_IMAGE);
  *   it can only be removed, and nothing more is said about why
  * - cancelled: "Cancel the rest" stopped it
+ * - expired: its upload link ran out before its turn came (a slow batch, or
+ *   the app in the background), so nothing was sent; it goes back in line for
+ *   a fresh link
  * - removed: the person is no longer on the roll, or the roll is gone (the
  *   bare 403 `FORBIDDEN` these endpoints give someone with no access to the
  *   event, or 404); nothing more can land on it
@@ -54,7 +57,8 @@ export type EventPhotoFailure =
   | "interrupted"
   | "missing"
   | "cantAdd"
-  | "cancelled";
+  | "cancelled"
+  | "expired";
 
 /** What happened to one file, by its index in the list passed in. */
 export type EventPhotoUpdate =
@@ -118,6 +122,8 @@ const defaultSleep = (ms: number, signal?: AbortSignal) =>
 /** Thrown when the PUT got an answer and it was a refusal, so it isn't a lost connection. */
 class RefusedUpload extends Error {}
 class MissingUploadFile extends Error {}
+/** Thrown before a PUT whose link has run out: nothing was sent, so a fresh link can take its place. */
+class ExpiredUploadLink extends Error {}
 
 /**
  * Streams the file from disk with byte progress. iOS keeps the transfer going
@@ -126,7 +132,7 @@ class MissingUploadFile extends Error {}
  * attempt already landed these bytes, so confirm can go ahead.
  */
 export const putEventPhoto: PutEventPhoto = async (file, slot, { onBytes, signal }) => {
-  if (slot.expiresAt && Date.parse(slot.expiresAt) <= Date.now()) throw new RefusedUpload("Upload link expired");
+  if (slot.expiresAt && Date.parse(slot.expiresAt) <= Date.now()) throw new ExpiredUploadLink("Upload link expired");
   const source = new File(file.uri);
   if (source.exists === false) throw new MissingUploadFile("Local photo is no longer available");
   // The URL is signed for an exact Content-Length: bytes that changed since
@@ -157,6 +163,7 @@ const failureFor = (error: unknown): EventPhotoFailure => {
   // leave use, kept in case these endpoints ever say more.
   if (code === "FORBIDDEN" || code === "REMOVED_FROM_EVENT" || code === "NOT_A_MEMBER") return "removed";
   if (isApiError(error) && error.status === 404) return "removed";
+  if (error instanceof ExpiredUploadLink) return "expired";
   if (error instanceof MissingUploadFile) return "missing";
   if (error instanceof RefusedUpload) return "refused";
   if (isApiError(error)) return isConnectionError(error) ? "connection" : "refused";
@@ -167,6 +174,23 @@ const failureFor = (error: unknown): EventPhotoFailure => {
 // The spec documents these responses as one object, but both endpoints return
 // one entry per file (EV-112).
 const toList = <T>(raw: T | T[] | null | undefined): T[] => (Array.isArray(raw) ? raw : raw ? [raw] : []);
+
+/**
+ * The API stamps expiresAt with its own clock. This moves it onto the phone's
+ * clock by the response's Date header, so a phone set an hour ahead doesn't
+ * take a fresh link for a dead one. Without the header the check is left to
+ * storage, which refuses a link that has really run out.
+ */
+const onPhoneClock = (slots: UploadSlotResponseDto[], serverDate: unknown): UploadSlotResponseDto[] => {
+  const serverNow = typeof serverDate === "string" ? Date.parse(serverDate) : Number.NaN;
+  const phoneNow = Date.now();
+  return slots.map((slot) => {
+    const expiresAt = Date.parse(slot.expiresAt);
+    if (Number.isNaN(expiresAt)) return slot;
+    if (Number.isNaN(serverNow)) return { ...slot, expiresAt: "" };
+    return { ...slot, expiresAt: new Date(phoneNow + (expiresAt - serverNow)).toISOString() };
+  });
+};
 
 /**
  * Mints one slot per file. A reservation conflict means concurrent batches for
@@ -187,13 +211,13 @@ const mintSlots = async (
     checkAborted(signal);
     checkAborted(requestSignal);
     try {
-      const { data } = await photosControllerCreateUploadUrls({
+      const { data, headers } = await photosControllerCreateUploadUrls({
         path: { eventId },
         body: { files: files.map(({ contentType, sizeBytes }) => ({ contentType, sizeBytes })) },
         signal: requestSignal ?? signal,
         throwOnError: true,
       });
-      return toList(unwrapEnvelope(data));
+      return onPhoneClock(toList(unwrapEnvelope(data)), (headers as Record<string, unknown> | undefined)?.date);
     } catch (error) {
       checkAborted(signal);
       checkAborted(requestSignal);

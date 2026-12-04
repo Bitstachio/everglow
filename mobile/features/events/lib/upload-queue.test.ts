@@ -262,6 +262,26 @@ test("retrying one failed row preserves the other failures and its original rese
   expect(mockUpload).toHaveBeenCalledTimes(2);
 });
 
+test("a file whose link ran out goes back in line and gets a fresh one, releasing the old at confirm", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onMinted, onFile }) => {
+    onMinted([
+      { index: 0, photoId: "first" },
+      { index: 1, photoId: "second" },
+    ]);
+    onFile(0, { kind: "uploaded", photoId: "first" });
+    onFile(1, { kind: "failed", reason: "expired" });
+  });
+  addToQueue("event-1", [item("a"), item("b")], settle);
+  await flush();
+
+  expect(mockUpload).toHaveBeenCalledTimes(2);
+  expect(mockUpload.mock.calls[1]![1]).toEqual([
+    expect.objectContaining({ uri: "file://b.jpg", resumePhotoId: "second" }),
+  ]);
+  expect(getQueue("event-1").items).toEqual([]);
+  expect(settle).toHaveBeenCalledTimes(1);
+});
+
 test("removing the last connection failure clears its scheduled retry", async () => {
   jest.useFakeTimers();
   try {

@@ -295,6 +295,52 @@ describe("putEventPhoto", () => {
     await expect(putEventPhoto(file, slot, { onBytes: jest.fn() })).resolves.toBeUndefined();
   });
 
+  test("doesn't PUT once its link has run out, and reports it expired so it can get a fresh one", async () => {
+    const onFile = jest.fn();
+
+    await expect(
+      putEventPhoto(file, { ...slot, expiresAt: new Date(Date.now() - 1000).toISOString() }, { onBytes: jest.fn() }),
+    ).rejects.toThrow("expired");
+    expect(mockUploadTask).not.toHaveBeenCalled();
+
+    const serverNow = Date.now();
+    mockCreateUploadUrls.mockResolvedValueOnce({
+      data: { data: [{ ...slot, expiresAt: new Date(serverNow - 1000).toISOString() }] },
+      headers: { date: new Date(serverNow).toUTCString() },
+    });
+    await uploadEventPhotos("event-1", [file], { onFile });
+    expect(lastUpdates(onFile)).toEqual([{ kind: "failed", reason: "expired" }]);
+    expect(mockUploadTask).not.toHaveBeenCalled();
+    expect(mockConfirmUploads).not.toHaveBeenCalled();
+  });
+
+  test("reads a link's hour on the phone's clock, so a phone set ahead still sends", async () => {
+    // The phone's clock is two hours ahead of the API's: by the API's own
+    // stamp the link expired an hour ago here, but it was minted just now.
+    const serverNow = Date.now() - 2 * 60 * 60 * 1000;
+    mockCreateUploadUrls.mockResolvedValueOnce({
+      data: { data: [{ ...slot, expiresAt: new Date(serverNow + 60 * 60 * 1000).toISOString() }] },
+      headers: { date: new Date(serverNow).toUTCString() },
+    });
+    const onFile = jest.fn();
+
+    await uploadEventPhotos("event-1", [file], { onFile });
+
+    expect(mockUploadTask).toHaveBeenCalledTimes(1);
+    expect(lastUpdates(onFile)).toEqual([{ kind: "uploaded", photoId: "photo-0" }]);
+  });
+
+  test("leaves the expiry to storage when the API's clock isn't known", async () => {
+    mockCreateUploadUrls.mockResolvedValueOnce({
+      data: { data: [{ ...slot, expiresAt: new Date(Date.now() - 1000).toISOString() }] },
+    });
+    const onFile = jest.fn();
+
+    await uploadEventPhotos("event-1", [file], { onFile });
+
+    expect(mockUploadTask).toHaveBeenCalledTimes(1);
+  });
+
   test("rejects when storage refuses the bytes, which the upload reports as refused", async () => {
     mockUploadAsync.mockResolvedValue({ status: 403, body: "", headers: {} });
     const onFile = jest.fn();

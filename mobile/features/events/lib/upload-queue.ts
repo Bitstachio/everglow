@@ -34,7 +34,7 @@ export type UploadStatus =
   | { kind: "waiting" }
   | { kind: "sending"; bytesSent: number }
   | { kind: "uploaded"; photoId: string }
-  | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled" | "removed"> }
+  | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled" | "removed" | "expired"> }
   | { kind: "rejected"; reason: "video" | "tooLarge" };
 
 export type UploadItem = EventPhotoFile & {
@@ -196,6 +196,10 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
         if (activeUserId) releaseUploadFile(activeUserId, item.uri);
         return null;
       }
+      // Its link ran out before a byte was sent: it goes back in line with its
+      // reservation, which the next pass confirms (releasing it, since nothing
+      // landed) before minting a fresh link.
+      if (update.reason === "expired") return { ...item, status: { kind: "waiting" } };
       return { ...item, status: { kind: "failed", reason: update.reason } };
     },
     durable,
