@@ -6,6 +6,18 @@ import type { AccessLevel } from "../types";
 
 const ROLES = ["ORGANIZER", "PARTICIPANT", "VIEWER"] as const satisfies readonly AccessLevel[];
 
+const ROLE_TITLE = {
+  ORGANIZER: "role.organizer",
+  PARTICIPANT: "role.participant",
+  VIEWER: "role.viewer",
+} as const satisfies Record<AccessLevel, string>;
+
+const ROLE_BODY = {
+  ORGANIZER: "role.organizerBody",
+  PARTICIPANT: "role.participantBody",
+  VIEWER: "role.viewerBody",
+} as const satisfies Record<AccessLevel, string>;
+
 type ChangeRoleDialogProps = {
   /** Their role right now on this event. */
   current: AccessLevel;
@@ -28,8 +40,8 @@ export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, on
         {ROLES.map((accessLevel) => (
           <OptionRow
             key={accessLevel}
-            title={t(`role.${accessLevel.toLowerCase()}`)}
-            description={t(`role.${accessLevel.toLowerCase()}Body`)}
+            title={t(ROLE_TITLE[accessLevel])}
+            description={t(ROLE_BODY[accessLevel])}
             selected={selected === accessLevel}
             disabled={busy}
             onPress={() => onSelect(accessLevel)}
