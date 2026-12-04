@@ -269,6 +269,7 @@
     "participant": "Participant",
     "viewer": "Viewer",
     "you": "{{name}} (you)",
+    "youMark": "you",
     "unknown": "Someone"
   },
   "remove": {

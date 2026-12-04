@@ -10,6 +10,11 @@ type PersonRowProps = Omit<PressableProps, "children"> & {
   name: string;
   /** Edge print on the right: the role ("Organizer", "Participant", "Viewer"). */
   roleLabel?: string;
+  /**
+   * Your own row: edge print after the name (`· you`), same quiet mark as the
+   * contact sheet. Pair with `disabled` so the row isn't a button.
+   */
+  youMark?: string;
   /** A removed person: greyed, for the removed list. */
   gone?: boolean;
 };
@@ -20,21 +25,53 @@ export const PersonRow = ({
   avatar,
   name,
   roleLabel,
+  youMark,
   gone = false,
   className = "",
+  disabled,
+  onPress,
   ...props
-}: PersonRowProps) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={roleLabel ? `${name}, ${roleLabel}` : name}
-    className={`min-h-14 flex-row items-center gap-3 border-b border-line py-2.5 active:bg-sheet ${className}`.trim()}
-    {...props}
-  >
-    {number !== undefined ? <EdgePrint className="w-6">{String(number).padStart(2, "0")}</EdgePrint> : null}
-    <View className={gone ? "opacity-35" : ""}>{avatar}</View>
-    <Text className={`flex-1 font-sans-medium text-name ${gone ? "text-edge" : "text-text"}`} numberOfLines={1}>
-      {name}
-    </Text>
-    {roleLabel ? <EdgePrint>{roleLabel}</EdgePrint> : null}
-  </Pressable>
-);
+}: PersonRowProps) => {
+  const named = youMark ? `${name}, ${youMark}` : name;
+  const label = roleLabel ? `${named}, ${roleLabel}` : named;
+  const rowClass = `min-h-14 flex-row items-center gap-3 border-b border-line py-2.5 ${className}`.trim();
+  const body = (
+    <>
+      {number !== undefined ? <EdgePrint className="w-6">{String(number).padStart(2, "0")}</EdgePrint> : null}
+      <View className={gone ? "opacity-35" : ""}>{avatar}</View>
+      <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+        <Text className={`shrink font-sans-medium text-name ${gone ? "text-edge" : "text-text"}`} numberOfLines={1}>
+          {name}
+        </Text>
+        {youMark ? (
+          <>
+            <EdgePrint className="shrink-0">·</EdgePrint>
+            <EdgePrint className="shrink-0">{youMark}</EdgePrint>
+          </>
+        ) : null}
+      </View>
+      {roleLabel ? <EdgePrint className="shrink-0">{roleLabel}</EdgePrint> : null}
+    </>
+  );
+
+  // You (or any inert row): not a button, no press wash — contrast with people you can open.
+  if (disabled || onPress == null) {
+    return (
+      <View accessibilityLabel={label} className={rowClass}>
+        {body}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className={`${rowClass} active:bg-sheet`}
+      onPress={onPress}
+      {...props}
+    >
+      {body}
+    </Pressable>
+  );
+};

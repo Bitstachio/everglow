@@ -2,20 +2,24 @@ import { Avatar } from "@/components/ui/avatar";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { AppIcon } from "@/components/ui/app-icon";
+import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { colorTokens } from "@/theme/tokens";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 import { UserPlus } from "phosphor-react-native";
 import { ROLE_KEY } from "../components/event-people-list";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
+import { PersonMenu } from "../components/person-menu";
+import { RemovePersonDialog } from "../components/remove-person-dialog";
 import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 
-/** People on this event. Layout only — rows are not actionable yet. */
+/** People on this event. Tap someone else for their actions; your own row stays still. */
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useEventPeopleScreen();
@@ -73,14 +77,54 @@ const EventPeopleScreen = () => {
               <PersonRow
                 key={participant.userId}
                 avatar={<Avatar userId={participant.userId} name={participant.name} uri={participant.avatarUrl} />}
-                name={isYou ? t("event:people.you", { name }) : name}
+                name={name}
+                youMark={isYou ? t("event:people.youMark") : undefined}
                 roleLabel={t(ROLE_KEY[participant.accessLevel])}
-                disabled
+                disabled={isYou}
+                onPress={isYou ? undefined : () => screen.onOpenPerson(participant)}
               />
             );
           })}
         </View>
       </ScrollView>
+
+      <BottomSheet
+        testID="people-person-sheet"
+        visible={screen.sheet !== null}
+        onClose={screen.onCloseSheet}
+        onClosed={screen.onSheetClosed}
+      >
+        {screen.sheet === "person" && screen.person ? (
+          <PersonMenu
+            person={screen.person}
+            roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+            onReport={screen.onReportPerson}
+            onBlock={screen.onBlockPerson}
+            onUnblock={screen.onUnblockPerson}
+            onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
+          />
+        ) : null}
+
+        {screen.sheet === "block" && screen.blocking ? (
+          <BlockDialog
+            name={screen.blocking.name}
+            busy={screen.blocking.busy}
+            error={screen.blocking.error}
+            onConfirm={screen.onConfirmBlock}
+            onCancel={screen.onCancelBlock}
+          />
+        ) : null}
+
+        {screen.sheet === "remove" && screen.person ? (
+          <RemovePersonDialog
+            name={screen.person.name || t("event:people.unknown")}
+            frameCount={screen.person.photoCount}
+            busy={screen.isRemoving}
+            onConfirm={screen.onConfirmRemove}
+            onCancel={screen.onBackToPerson}
+          />
+        ) : null}
+      </BottomSheet>
 
       <FilmGrain />
     </SafeAreaView>

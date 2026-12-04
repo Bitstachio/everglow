@@ -37,7 +37,8 @@ export const EventPeopleList = ({ participants, currentUserId, onPerson }: Event
             <PersonRow
               key={participant.userId}
               avatar={<Avatar userId={participant.userId} name={participant.name} uri={participant.avatarUrl} />}
-              name={isYou ? t("people.you", { name }) : name}
+              name={name}
+              youMark={isYou ? t("people.youMark") : undefined}
               roleLabel={t(ROLE_KEY[participant.accessLevel])}
               disabled={isYou}
               onPress={isYou ? undefined : () => onPerson(participant)}
