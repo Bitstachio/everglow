@@ -75,6 +75,8 @@ const clearRetry = (eventId: string) => {
 /** Refreshes the roll once a run ends: its photos and storage changed. */
 const settlers = new Map<string, () => Promise<unknown>>();
 const listeners = new Set<() => void>();
+/** Told when a roll stopped taking this account's photos for good, and how many it dropped. */
+const droppedListeners = new Set<(dropped: { eventId: string; count: number }) => void>();
 /** The local file of each photo this phone added, so its frame never blanks while the roll's copy loads. */
 const localFiles = new Map<string, string>();
 
@@ -167,10 +169,13 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
   )
     return;
   const durable = update.kind !== "sending" || previous?.status.kind !== "sending";
-  // Taken off the roll while these waited, or the roll is gone: they can never
-  // land, so the queue goes as it does after leaving.
+  // Taken off the roll or made a viewer while these waited, or the roll is
+  // gone: they can never land, so the queue goes as it does after leaving, and
+  // the person is told how many photos didn't make it.
   if (update.kind === "failed" && update.reason === "removed") {
+    const count = getQueue(eventId).items.filter((item) => item.status.kind !== "uploaded").length;
     forgetQueue(eventId);
+    if (count > 0) droppedListeners.forEach((listener) => listener({ eventId, count }));
     return;
   }
   if (update.kind === "failed" && update.reason === "closed") {
@@ -362,6 +367,14 @@ const watchConnection = () => {
   NetInfo.addEventListener((state) => {
     if (noteConnection(state)) resumeQueued();
   });
+};
+
+/** Calls back when a roll refuses this account's photos for good (see `removed`). */
+export const onPhotosDropped = (listener: (dropped: { eventId: string; count: number }) => void) => {
+  droppedListeners.add(listener);
+  return () => {
+    droppedListeners.delete(listener);
+  };
 };
 
 /** Whether the queue can send now. Offline, picked photos wait in the queue instead. */

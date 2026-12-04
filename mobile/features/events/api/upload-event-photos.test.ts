@@ -113,6 +113,8 @@ test.each([
   ["FORBIDDEN", 403, "removed"],
   ["REMOVED_FROM_EVENT", 403, "removed"],
   ["NOT_A_MEMBER", 403, "removed"],
+  // What mint answers a member who was made a viewer.
+  ["VIEWER_CANNOT_UPLOAD", 403, "removed"],
   ["NOT_FOUND", 404, "removed"],
   // A 404 without the API's code came from something in between, not the API.
   [undefined, 404, "refused"],

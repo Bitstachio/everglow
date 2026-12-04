@@ -86,9 +86,14 @@ These are platform references, not claims about another app's internals.
   nothing is copied. Online picks are bounded by the roll's room instead.
 - Once online, the usual refusals apply: a closed roll gives the closed-roll
   message and doesn't retry; a full roll keeps its "didn't fit" rows. A roll
-  the person was taken off (mint and confirm answer the bare 403 `FORBIDDEN`
-  to someone with no access to the event) or that is gone (404 `NOT_FOUND`)
-  drops its tray, as leaving it does. A 404 without the API's code came from
+  that won't take the person's photos anymore drops its tray, as leaving it
+  does: they were taken off it (mint and confirm answer the bare 403
+  `FORBIDDEN` to someone with no access to the event), made a viewer
+  (`VIEWER_CANNOT_UPLOAD`), or it is gone (404 `NOT_FOUND`). Retry couldn't
+  change any of these, so there's no row to act on: an alert from
+  `UploadQueueProvider` says once how many photos weren't added and that
+  they're still in Photos, wherever the person is in the app. Leaving a roll
+  yourself says nothing. A 404 without the API's code came from
   something in between and is a refusal with Retry, so it never drops a tray.
 - The room check uses the roll as last loaded, minus what the tray already
   holds; the API stays the authority when the files are minted.

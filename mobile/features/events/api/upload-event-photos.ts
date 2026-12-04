@@ -44,9 +44,10 @@ export type EventPhotoFile = {
  * - expired: its upload link ran out before its turn came (a slow batch, or
  *   the app in the background), so nothing was sent; it goes back in line for
  *   a fresh link
- * - removed: the person is no longer on the roll, or the roll is gone (the
- *   bare 403 `FORBIDDEN` these endpoints give someone with no access to the
- *   event, or the API's 404 `NOT_FOUND`); nothing more can land on it
+ * - removed: the person can't add to the roll anymore: taken off it, made a
+ *   viewer, or the roll is gone (the bare 403 `FORBIDDEN` these endpoints give
+ *   someone with no access to the event, `VIEWER_CANNOT_UPLOAD`, or the API's
+ *   404 `NOT_FOUND`); nothing more can land on it
  */
 export type EventPhotoFailure =
   | "removed"
@@ -158,12 +159,19 @@ const failureFor = (error: unknown): EventPhotoFailure => {
   if (code === "EVENT_GALLERY_CLOSED") return "closed";
   if (code === "EVENT_STORAGE_LIMIT_REACHED") return "noRoom";
   // Mint and confirm tell someone with no access to the event nothing more
-  // than FORBIDDEN (a viewer or a suspended account gets its own code), and
-  // NOT_FOUND once the event is gone. The membership codes are the ones join
-  // and leave use, kept in case these endpoints ever say more. Only the API's
-  // own codes count: this drops the queue, so a 404 from something in between
-  // (a proxy, a deploy) is a refusal that Retry can get past.
-  if (code === "FORBIDDEN" || code === "NOT_FOUND" || code === "REMOVED_FROM_EVENT" || code === "NOT_A_MEMBER")
+  // than FORBIDDEN, a member made a viewer VIEWER_CANNOT_UPLOAD, and NOT_FOUND
+  // once the event is gone. Retry can't change any of them, so the photos are
+  // dropped and the person is told once. The membership codes are the ones
+  // join and leave use, kept in case these endpoints ever say more. Only the
+  // API's own codes count: a 404 from something in between (a proxy, a
+  // deploy) is a refusal that Retry can get past.
+  if (
+    code === "FORBIDDEN" ||
+    code === "VIEWER_CANNOT_UPLOAD" ||
+    code === "NOT_FOUND" ||
+    code === "REMOVED_FROM_EVENT" ||
+    code === "NOT_A_MEMBER"
+  )
     return "removed";
   if (error instanceof ExpiredUploadLink) return "expired";
   if (error instanceof MissingUploadFile) return "missing";

@@ -12,6 +12,7 @@ import {
   getQueue,
   isQueueOnline,
   OFFLINE_QUEUE_LIMIT,
+  onPhotosDropped,
   getQueueSession,
   openQueueSession,
   localFileFor,
@@ -781,6 +782,32 @@ describe("offline", () => {
     expect(getQueue("event-1")).toEqual({ items: [], running: false, closed: null });
     expect(mockPersist.mock.calls.at(-1)![1].has("event-1")).toBe(false);
     expect(settle).not.toHaveBeenCalled();
+  });
+
+  test("a roll that won't take your photos anymore says once how many didn't make it", async () => {
+    const dropped = jest.fn();
+    const stop = onPhotosDropped(dropped);
+    activateUploadQueues("account-a", settle);
+    mockConnectionListener?.({ isConnected: false });
+    addToQueue("event-1", [item("a"), item("b"), item("c")], settle);
+    // The first photo lands; then the person is made a viewer, and the rest are refused.
+    mockUpload.mockImplementationOnce(async (_eventId, files, { onFile }) => {
+      onFile(0, { kind: "uploaded", photoId: "p" });
+      files.slice(1).forEach((_file, index) => onFile(index + 1, { kind: "failed", reason: "removed" }));
+    });
+
+    mockConnectionListener?.({ isConnected: true });
+    await flush();
+
+    expect(dropped).toHaveBeenCalledTimes(1);
+    expect(dropped).toHaveBeenCalledWith({ eventId: "event-1", count: 2 });
+    expect(getQueue("event-1").items).toEqual([]);
+
+    // Leaving a roll yourself drops its tray too, but there's nothing to tell.
+    addToQueue("event-2", [item("d")], settle);
+    forgetQueue("event-2");
+    expect(dropped).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   test("a roll that closed while offline keeps the closed-roll message and doesn't retry", async () => {

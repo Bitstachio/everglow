@@ -357,6 +357,11 @@
     },
     "title": "In the tray",
     "full": "The tray is full. Let what’s waiting go first.",
+    "dropped": {
+      "title": "Photos not added",
+      "body_one": "You can’t add photos to this event anymore, so {{count}} photo wasn’t added. It’s still in your Photos.",
+      "body_other": "You can’t add photos to this event anymore, so {{count}} photos weren’t added. They’re still in your Photos."
+    },
     "progress": "{{uploaded}} of {{total}} developed",
     "uploadingRejected": "{{count}} developing,",
     "rejected": "{{count}} can’t be added.",
