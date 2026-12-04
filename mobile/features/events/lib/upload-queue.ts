@@ -176,7 +176,10 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
   // gone: they can never land, so the queue goes as it does after leaving, and
   // the person is told how many photos didn't make it.
   if (update.kind === "failed" && update.reason === "removed") {
-    const count = getQueue(eventId).items.filter((item) => item.status.kind !== "uploaded").length;
+    // Photos already on the roll, sent or kept from an earlier copy, aren't lost.
+    const count = getQueue(eventId).items.filter(
+      (item) => item.status.kind !== "uploaded" && item.status.kind !== "inEvent",
+    ).length;
     forgetQueue(eventId);
     if (count > 0) droppedListeners.forEach((listener) => listener({ eventId, count }));
     return;

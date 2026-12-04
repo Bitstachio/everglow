@@ -791,10 +791,13 @@ describe("offline", () => {
     activateUploadQueues("account-a", settle);
     mockConnectionListener?.({ isConnected: false });
     addToQueue("event-1", [item("a"), item("b"), item("c")], settle);
-    // The first photo lands; then the person is made a viewer, and the rest are refused.
+    addToQueue("event-1", [item("again")], settle);
+    // One photo lands and one was already on the roll; then the person is made
+    // a viewer, and the rest are refused. Only those two count as not added.
     mockUpload.mockImplementationOnce(async (_eventId, files, { onFile }) => {
       onFile(0, { kind: "uploaded", photoId: "p" });
-      files.slice(1).forEach((_file, index) => onFile(index + 1, { kind: "failed", reason: "removed" }));
+      onFile(1, { kind: "inEvent", photoId: "kept" });
+      files.slice(2).forEach((_file, index) => onFile(index + 2, { kind: "failed", reason: "removed" }));
     });
 
     mockConnectionListener?.({ isConnected: true });
