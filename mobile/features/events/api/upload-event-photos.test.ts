@@ -113,7 +113,9 @@ test.each([
   ["FORBIDDEN", 403, "removed"],
   ["REMOVED_FROM_EVENT", 403, "removed"],
   ["NOT_A_MEMBER", 403, "removed"],
-  [undefined, 404, "removed"],
+  ["NOT_FOUND", 404, "removed"],
+  // A 404 without the API's code came from something in between, not the API.
+  [undefined, 404, "refused"],
 ])("stops at a batch refused with %s (%s) and fails the rest as %s", async (code, status, reason) => {
   const refusal = createApiError("Refused", { status, code });
   mockCreateUploadUrls.mockImplementationOnce(mintSlots).mockRejectedValueOnce(refusal);

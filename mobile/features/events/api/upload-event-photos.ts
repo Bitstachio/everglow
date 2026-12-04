@@ -46,7 +46,7 @@ export type EventPhotoFile = {
  *   a fresh link
  * - removed: the person is no longer on the roll, or the roll is gone (the
  *   bare 403 `FORBIDDEN` these endpoints give someone with no access to the
- *   event, or 404); nothing more can land on it
+ *   event, or the API's 404 `NOT_FOUND`); nothing more can land on it
  */
 export type EventPhotoFailure =
   | "removed"
@@ -159,10 +159,12 @@ const failureFor = (error: unknown): EventPhotoFailure => {
   if (code === "EVENT_STORAGE_LIMIT_REACHED") return "noRoom";
   // Mint and confirm tell someone with no access to the event nothing more
   // than FORBIDDEN (a viewer or a suspended account gets its own code), and
-  // 404 once the event is gone. The membership codes are the ones join and
-  // leave use, kept in case these endpoints ever say more.
-  if (code === "FORBIDDEN" || code === "REMOVED_FROM_EVENT" || code === "NOT_A_MEMBER") return "removed";
-  if (isApiError(error) && error.status === 404) return "removed";
+  // NOT_FOUND once the event is gone. The membership codes are the ones join
+  // and leave use, kept in case these endpoints ever say more. Only the API's
+  // own codes count: this drops the queue, so a 404 from something in between
+  // (a proxy, a deploy) is a refusal that Retry can get past.
+  if (code === "FORBIDDEN" || code === "NOT_FOUND" || code === "REMOVED_FROM_EVENT" || code === "NOT_A_MEMBER")
+    return "removed";
   if (error instanceof ExpiredUploadLink) return "expired";
   if (error instanceof MissingUploadFile) return "missing";
   if (error instanceof RefusedUpload) return "refused";
