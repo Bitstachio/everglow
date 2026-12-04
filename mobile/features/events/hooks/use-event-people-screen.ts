@@ -6,10 +6,10 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { useRemoveEventParticipantMutation } from "../api/mutations";
+import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { memberRole } from "../lib/event-page";
-import type { EventParticipantResponseDto, MemberPhotos } from "../types";
+import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
 /** Organizers first, then everyone else in list order. */
 export const orderParticipants = (participants: EventParticipantResponseDto[]) => [
@@ -17,7 +17,7 @@ export const orderParticipants = (participants: EventParticipantResponseDto[]) =
   ...participants.filter((participant) => participant.accessLevel !== "ORGANIZER"),
 ];
 
-type PeopleSheet = "person" | "block" | "remove";
+type PeopleSheet = "person" | "role" | "promote" | "block" | "remove";
 
 /** People on this event. Tap someone else to open their actions. */
 export const useEventPeopleScreen = () => {
@@ -30,6 +30,7 @@ export const useEventPeopleScreen = () => {
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
+  const updateAccessMutation = useUpdateParticipantAccessMutation(eventId ?? "");
   const blockMutation = useBlockMutation();
   const unblockMutation = useUnblockMutation();
 
@@ -41,6 +42,7 @@ export const useEventPeopleScreen = () => {
 
   const [sheet, setSheet] = useState<PeopleSheet | null>(null);
   const [person, setPerson] = useState<EventParticipantResponseDto | null>(null);
+  const [draftAccess, setDraftAccess] = useState<AccessLevel | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const afterSheetCloses = useRef<(() => void) | null>(null);
 
@@ -52,8 +54,34 @@ export const useEventPeopleScreen = () => {
     router.back();
   }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, router, t]);
 
+  // Keep the open person in sync when the roll call refetches (role change, block).
+  useEffect(() => {
+    if (!person) return;
+    const next = participants.find((participant) => participant.userId === person.userId);
+    if (!next) {
+      setPerson(null);
+      setSheet(null);
+      return;
+    }
+    setPerson(next);
+  }, [participants, person?.userId]);
+
+  const applyAccess = (accessLevel: AccessLevel) => {
+    if (!person || updateAccessMutation.isPending) return;
+    updateAccessMutation.mutate(
+      { targetUserId: person.userId, accessLevel },
+      {
+        onSuccess: () => closeSheet(),
+        onError: (error) => {
+          Alert.alert(getErrorMessage(error));
+        },
+      },
+    );
+  };
+
   const memberCount = event?.usage.members ?? participants.length;
   const memberLimit = event?.limits.members ?? null;
+  const canManagePerson = isOrganizer && event?.status === "ACTIVE" && !!person;
 
   return {
     isLoading,
@@ -64,8 +92,11 @@ export const useEventPeopleScreen = () => {
     showInvite: isOrganizer,
     sheet,
     person,
-    canRemovePerson: isOrganizer && event?.status === "ACTIVE" && !!person && person.accessLevel !== "ORGANIZER",
+    draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
+    canChangeRole: canManagePerson,
+    canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
     isRemoving: removeParticipantMutation.isPending,
+    isChangingRole: updateAccessMutation.isPending,
     blocking:
       sheet === "block" && person
         ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
@@ -76,6 +107,7 @@ export const useEventPeopleScreen = () => {
     },
     onOpenPerson: (participant: EventParticipantResponseDto) => {
       setPerson(participant);
+      setDraftAccess(participant.accessLevel);
       setSheet("person");
     },
     onCloseSheet: closeSheet,
@@ -84,6 +116,31 @@ export const useEventPeopleScreen = () => {
       afterSheetCloses.current = null;
       next?.();
     },
+    onSheetBack: () => {
+      if (sheet === "promote") {
+        setSheet("role");
+        return;
+      }
+      if (sheet === "role" || sheet === "block" || sheet === "remove") {
+        setSheet("person");
+      }
+    },
+    onChangeRole: () => {
+      if (!person) return;
+      setDraftAccess(person.accessLevel);
+      setSheet("role");
+    },
+    onSelectRole: (accessLevel: AccessLevel) => setDraftAccess(accessLevel),
+    onSaveRole: () => {
+      if (!person || !draftAccess || draftAccess === person.accessLevel) return;
+      if (draftAccess === "ORGANIZER" && person.accessLevel !== "ORGANIZER") {
+        setSheet("promote");
+        return;
+      }
+      applyAccess(draftAccess);
+    },
+    onConfirmPromote: () => applyAccess("ORGANIZER"),
+    onCancelPromote: () => setSheet("role"),
     onReportPerson: () => {
       if (!person || !eventId) return;
       const userId = person.userId;

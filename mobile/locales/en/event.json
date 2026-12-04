@@ -272,6 +272,20 @@
     "youMark": "you",
     "unknown": "Someone"
   },
+  "role": {
+    "change": "Change role",
+    "save": "Save",
+    "organizer": "Organizer",
+    "organizerBody": "Invites, changes roles, removes people, deletes any photo",
+    "participant": "Participant",
+    "participantBody": "Adds, saves and deletes their own photos",
+    "viewer": "Viewer",
+    "viewerBody": "Looks and saves",
+    "promoteTitle": "Make them an organizer?",
+    "promoteBody": "Organizers can invite and remove people, change roles and delete the event.",
+    "promoteConfirm": "Confirm",
+    "promoteCancel": "Cancel"
+  },
   "remove": {
     "edge": "Remove {{name}}",
     "title": "Remove {{name}}?",

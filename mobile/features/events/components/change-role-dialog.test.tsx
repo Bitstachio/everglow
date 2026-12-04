@@ -1,0 +1,26 @@
+import { renderWithI18n } from "@/testing/render";
+import { screen, userEvent } from "@testing-library/react-native";
+import { ChangeRoleDialog } from "./change-role-dialog";
+
+test("lists the three roles and saves a new one", async () => {
+  const onSelect = jest.fn();
+  const onSave = jest.fn();
+  await renderWithI18n(
+    <ChangeRoleDialog current="PARTICIPANT" selected="VIEWER" onSelect={onSelect} onSave={onSave} />,
+  );
+
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("radio", { name: /Organizer/ }));
+  expect(onSelect).toHaveBeenCalledWith("ORGANIZER");
+
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledTimes(1);
+});
+
+test("save stays off while the role is unchanged", async () => {
+  await renderWithI18n(
+    <ChangeRoleDialog current="PARTICIPANT" selected="PARTICIPANT" onSelect={jest.fn()} onSave={jest.fn()} />,
+  );
+
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});

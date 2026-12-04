@@ -13,9 +13,11 @@ import { colorTokens } from "@/theme/tokens";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 import { UserPlus } from "phosphor-react-native";
+import { ChangeRoleDialog } from "../components/change-role-dialog";
 import { ROLE_KEY } from "../components/event-people-list";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
 import { PersonMenu } from "../components/person-menu";
+import { PromoteOrganizerDialog } from "../components/promote-organizer-dialog";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
 import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 
@@ -23,6 +25,12 @@ import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useEventPeopleScreen();
+  const sheetTitle =
+    screen.sheet === "role"
+      ? t("event:role.change")
+      : screen.sheet === "promote"
+        ? t("event:role.promoteTitle")
+        : undefined;
 
   if (screen.isLoading) {
     return (
@@ -91,6 +99,7 @@ const EventPeopleScreen = () => {
       <BottomSheet
         testID="people-person-sheet"
         visible={screen.sheet !== null}
+        title={sheetTitle}
         onClose={screen.onCloseSheet}
         onClosed={screen.onSheetClosed}
       >
@@ -98,10 +107,31 @@ const EventPeopleScreen = () => {
           <PersonMenu
             person={screen.person}
             roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+            onChangeRole={screen.canChangeRole ? screen.onChangeRole : undefined}
             onReport={screen.onReportPerson}
             onBlock={screen.onBlockPerson}
             onUnblock={screen.onUnblockPerson}
             onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
+          />
+        ) : null}
+
+        {screen.sheet === "role" && screen.person ? (
+          <ChangeRoleDialog
+            current={screen.person.accessLevel}
+            selected={screen.draftAccess}
+            busy={screen.isChangingRole}
+            onSelect={screen.onSelectRole}
+            onSave={screen.onSaveRole}
+          />
+        ) : null}
+
+        {screen.sheet === "promote" && screen.person ? (
+          <PromoteOrganizerDialog
+            name={screen.person.name || t("event:people.unknown")}
+            username={screen.person.username}
+            busy={screen.isChangingRole}
+            onConfirm={screen.onConfirmPromote}
+            onCancel={screen.onCancelPromote}
           />
         ) : null}
 

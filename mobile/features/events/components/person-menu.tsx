@@ -2,7 +2,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { MenuAction } from "@/components/ui/menu-action";
 import { Monochrome } from "@/components/ui/monochrome";
-import { Flag, Prohibit, UserMinus } from "phosphor-react-native";
+import { Flag, Prohibit, UserMinus, Users } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { EventParticipantResponseDto } from "../types";
@@ -14,12 +14,22 @@ type PersonMenuProps = {
   onReport: () => void;
   onBlock: () => void;
   onUnblock: () => void;
+  /** Organizers only: open the role picker for someone else. */
+  onChangeRole?: () => void;
   /** Organizers only, for someone who isn't an organizer. */
   onRemove?: () => void;
 };
 
 /** Actions for someone on the people list: report, block or unblock, and for organizers remove. */
-export const PersonMenu = ({ person, roleLabel, onReport, onBlock, onUnblock, onRemove }: PersonMenuProps) => {
+export const PersonMenu = ({
+  person,
+  roleLabel,
+  onReport,
+  onBlock,
+  onUnblock,
+  onChangeRole,
+  onRemove,
+}: PersonMenuProps) => {
   const { t } = useTranslation(["report", "event"]);
   const name = person.name || t("event:people.unknown");
   const frames = t("person.photos", { count: person.photoCount });
@@ -29,18 +39,17 @@ export const PersonMenu = ({ person, roleLabel, onReport, onBlock, onUnblock, on
         <Monochrome className="size-[52px] overflow-hidden rounded-frame">
           <Avatar userId={person.userId} name={person.name} uri={person.avatarUrl} size="fill" />
         </Monochrome>
-        <View className="flex-1 gap-1">
+        <View className="min-w-0 flex-1 gap-1">
           <Text accessibilityRole="header" className="font-display text-title-sheet text-text" numberOfLines={1}>
             {name}
           </Text>
           <EdgePrint size="frame-label" numberOfLines={1}>
-            {person.username
-              ? t("person.edge", { role: roleLabel, username: person.username, frames })
-              : t("person.edgeNoUsername", { role: roleLabel, frames })}
+            {t("person.edge", { role: roleLabel, frames })}
           </EdgePrint>
         </View>
       </View>
       {/* Name lives in the header; keep the rows short. */}
+      {onChangeRole ? <MenuAction label={t("event:role.change")} icon={Users} onPress={onChangeRole} /> : null}
       <MenuAction label={t("menu.reportPerson")} icon={Flag} onPress={onReport} />
       {person.isBlockedByCaller ? (
         <MenuAction label={t("menu.unblockPerson")} icon={Prohibit} onPress={onUnblock} />

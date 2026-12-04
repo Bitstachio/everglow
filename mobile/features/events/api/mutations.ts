@@ -12,6 +12,7 @@ import {
   eventsControllerRemoveCover,
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
+  eventsControllerUpdateParticipantAccess,
   photosControllerRemove,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
@@ -22,8 +23,14 @@ import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
-import type { InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
-import type { CreateEventDto, EventResponseDto, JoinEventDto, UpdateEventDto } from "../types";
+import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
+import type {
+  CreateEventDto,
+  EventParticipantResponseDto,
+  EventResponseDto,
+  JoinEventDto,
+  UpdateEventDto,
+} from "../types";
 
 const invalidateEventCaches = async (queryClient: ReturnType<typeof useQueryClient>, eventId?: string) => {
   await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
@@ -152,6 +159,25 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
         ...(photos === "DELETE" ? { query: { photos } } : {}),
         throwOnError: true,
       });
+    },
+    onSuccess: async () => {
+      await invalidateEventCaches(queryClient, eventId);
+    },
+  });
+};
+
+/** Organizer changes someone else's role on the event (promote, demote, or viewer). */
+export const useUpdateParticipantAccessMutation = (eventId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation<EventParticipantResponseDto, Error, { targetUserId: string; accessLevel: AccessLevel }>({
+    mutationFn: async ({ targetUserId, accessLevel }) => {
+      const { data } = await eventsControllerUpdateParticipantAccess({
+        path: { eventId, targetUserId },
+        body: { accessLevel },
+        throwOnError: true,
+      });
+      return unwrapEnvelope(data);
     },
     onSuccess: async () => {
       await invalidateEventCaches(queryClient, eventId);
