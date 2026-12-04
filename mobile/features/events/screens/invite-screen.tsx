@@ -20,6 +20,7 @@ const InviteScreen = () => {
     edge,
     invite,
     readyStamp,
+    goToEvent,
     invitationUrl,
     shut,
     isLoading,
@@ -32,6 +33,7 @@ const InviteScreen = () => {
     onCloseReset,
     onConfirmReset,
     onRetry,
+    onGoToEvent,
     onClose,
   } = useInviteScreen();
 
@@ -96,6 +98,12 @@ const InviteScreen = () => {
           />
         </View>
       )}
+
+      {goToEvent ? (
+        <View className="px-5 pb-1 pt-3">
+          <Button testID="invite-go-to-event" title={goToEvent} mark="▸" onPress={onGoToEvent} />
+        </View>
+      ) : null}
 
       <BottomSheet visible={reset.visible} onClose={onCloseReset}>
         <DialogCard title={t("reset.title")} body={reset.body}>

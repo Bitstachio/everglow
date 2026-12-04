@@ -110,6 +110,8 @@ export const useInviteScreen = () => {
     edge: event ? t("edge", { title: event.title }) : null,
     invite,
     readyStamp: justLoaded && state === "open" ? t("ready") : null,
+    // Straight after creating an event the organizer is sent on to it; opened later, the X goes back.
+    goToEvent: justLoaded && eventId ? t("goToEvent") : null,
     invitationUrl,
     state,
     shut,
@@ -141,6 +143,9 @@ export const useInviteScreen = () => {
     onRetry: () => {
       void eventQuery.refetch();
       void participantsQuery.refetch();
+    },
+    onGoToEvent: () => {
+      if (eventId) router.replace(`/events/${eventId}`);
     },
     onClose: () => {
       if (justLoaded && eventId) router.replace(`/events/${eventId}`);
