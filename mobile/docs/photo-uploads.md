@@ -87,8 +87,9 @@ These are platform references, not claims about another app's internals.
 - Once online, the usual refusals apply: a closed roll gives the closed-roll
   message and doesn't retry; a full roll keeps its "didn't fit" rows. A roll
   the person was taken off (mint and confirm answer the bare 403 `FORBIDDEN`
-  to someone with no access to the event) or that is gone (404) drops its
-  tray, as leaving it does.
+  to someone with no access to the event) or that is gone (404 `NOT_FOUND`)
+  drops its tray, as leaving it does. A 404 without the API's code came from
+  something in between and is a refusal with Retry, so it never drops a tray.
 - The room check uses the roll as last loaded, minus what the tray already
   holds; the API stays the authority when the files are minted.
 
@@ -123,6 +124,14 @@ These are platform references, not claims about another app's internals.
 - Connection failures stay on the sheet with Retry. While online, retry after
   1, 3 and 10 seconds, then leave the failure visible. Reconnection retries
   connection failures. Refused files and interrupted jobs require manual Retry.
+- An upload link lasts an hour from its mint, and a batch's later files can
+  reach their turn after it ran out (a slow network, or the app in the
+  background, where JS doesn't start new PUTs). Such a file sends nothing and
+  goes back to waiting with its reservation; the next pass confirms it, which
+  releases the empty slot, and mints a fresh link. The hour is read on the
+  phone's clock, by the mint response's Date header, so a phone whose clock
+  is wrong doesn't take a fresh link for a dead one. Without that header the
+  check is left to storage, which refuses a link that has really run out.
 - A 429 honors Retry-After up to three waits per batch; Cancel interrupts the
   timer. A reservation conflict retries once. Confirm retries its same IDs once.
 - Closed and full galleries have distinct outcomes; never retry a closed roll.
