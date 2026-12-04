@@ -81,15 +81,17 @@
     "block": "Block {{name}}",
     "unblock": "Unblock {{name}}",
     "unblocked": "{{name}} is unblocked",
-    "reportPerson": "Report {{name}}",
+    "reportPerson": "Report",
+    "blockPerson": "Block",
+    "unblockPerson": "Unblock",
     "reportEvent": "Report this event",
     "remove": "Remove from the event",
     "reports": "Reports",
     "reportsToCheck": "Reports · {{count}} to check"
   },
   "person": {
-    "edge": "@{{username}} · {{role}} · {{frames}}",
-    "edgeNoUsername": "{{role}} · {{frames}}",
+    "username": "@{{username}}",
+    "edge": "{{role}} · {{frames}}",
     "photos_one": "{{count}} photo",
     "photos_other": "{{count}} photos"
   },
