@@ -34,7 +34,7 @@ export type UploadStatus =
   | { kind: "waiting" }
   | { kind: "sending"; bytesSent: number }
   | { kind: "uploaded"; photoId: string }
-  | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled"> }
+  | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled" | "removed" | "expired"> }
   | { kind: "rejected"; reason: "video" | "tooLarge" };
 
 export type UploadItem = EventPhotoFile & {
@@ -44,6 +44,8 @@ export type UploadItem = EventPhotoFile & {
   status: UploadStatus;
   /** Once its upload URL is minted: its photo id, and which mint it came from (later mints are newer). */
   minted?: { photoId: string; seq: number };
+  /** When it was put in the queue, so what waits is sent in the order it was picked. */
+  pickedAt?: number;
 };
 
 export type UploadQueue = {
@@ -73,6 +75,8 @@ const clearRetry = (eventId: string) => {
 /** Refreshes the roll once a run ends: its photos and storage changed. */
 const settlers = new Map<string, () => Promise<unknown>>();
 const listeners = new Set<() => void>();
+/** Told when a roll stopped taking this account's photos for good, and how many it dropped. */
+const droppedListeners = new Set<(dropped: { eventId: string; count: number }) => void>();
 /** The local file of each photo this phone added, so its frame never blanks while the roll's copy loads. */
 const localFiles = new Map<string, string>();
 
@@ -165,6 +169,15 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
   )
     return;
   const durable = update.kind !== "sending" || previous?.status.kind !== "sending";
+  // Taken off the roll or made a viewer while these waited, or the roll is
+  // gone: they can never land, so the queue goes as it does after leaving, and
+  // the person is told how many photos didn't make it.
+  if (update.kind === "failed" && update.reason === "removed") {
+    const count = getQueue(eventId).items.filter((item) => item.status.kind !== "uploaded").length;
+    forgetQueue(eventId);
+    if (count > 0) droppedListeners.forEach((listener) => listener({ eventId, count }));
+    return;
+  }
   if (update.kind === "failed" && update.reason === "closed") {
     setQueue(eventId, (queue) => ({
       ...queue,
@@ -184,19 +197,27 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
         return { ...item, status: { kind: "uploaded", photoId: update.photoId } };
       }
       // A cancelled file leaves the queue: it was never on the roll.
-      if (update.reason === "cancelled") {
+      if (update.reason === "cancelled" || update.reason === "removed") {
         if (activeUserId) releaseUploadFile(activeUserId, item.uri);
         return null;
       }
+      // Its link ran out before a byte was sent: it goes back in line with its
+      // reservation, which the next pass confirms (releasing it, since nothing
+      // landed) before minting a fresh link.
+      if (update.reason === "expired") return { ...item, status: { kind: "waiting" } };
       return { ...item, status: { kind: "failed", reason: update.reason } };
     },
     durable,
   );
 };
 
-/** Sends whatever is waiting, until nothing is, then refreshes the roll. */
+/**
+ * Sends whatever is waiting, until nothing is, then refreshes the roll.
+ * Offline it doesn't start: the files stay waiting, nothing is minted, and
+ * they go once the connection is back (`resumeQueued`).
+ */
 const run = async (eventId: string) => {
-  if (getQueue(eventId).running) return;
+  if (getQueue(eventId).running || !connected) return;
   const controller = new AbortController();
   controllers.set(eventId, controller);
   const requests = new AbortController();
@@ -206,8 +227,15 @@ const run = async (eventId: string) => {
 
   try {
     for (;;) {
-      if (!isCurrent() || controller.signal.aborted) break;
-      const waiting = getQueue(eventId).items.filter((item) => item.status.kind === "waiting");
+      // Offline by now: what was picked meanwhile stays waiting, with nothing minted.
+      if (!isCurrent() || controller.signal.aborted || !connected) break;
+      // The queue lists the latest pick first; what waits goes oldest pick first,
+      // so photos land on the roll in the order they were picked.
+      const waiting = getQueue(eventId)
+        .items.filter((item) => item.status.kind === "waiting")
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => (a.item.pickedAt ?? 0) - (b.item.pickedAt ?? 0) || a.index - b.index)
+        .map(({ item }) => item);
       if (waiting.length === 0) break;
       await uploadEventPhotos(
         eventId,
@@ -288,30 +316,102 @@ const run = async (eventId: string) => {
 
 let watchingConnection = false;
 
-/** 08.4: a file that didn't take because the connection dropped goes again once it's back. */
+type ConnectionState = { isConnected: boolean | null; isInternetReachable?: boolean | null };
+
+/**
+ * No network at all, which is when the queue doesn't try. A network the phone
+ * hasn't vouched for (`isInternetReachable` false) is still tried: that
+ * reading is wrong often enough, on Wi-Fi the OS hasn't validated, that going
+ * by it would keep photos from being sent at all.
+ */
+const hasNetwork = (state: ConnectionState) => state.isConnected !== false;
+
+/** A network the phone says reaches the internet: when it turns true, what didn't take goes again. */
+const isReachable = (state: ConnectionState) => hasNetwork(state) && state.isInternetReachable !== false;
+
+let reachable = true;
+
+let lastPickedAt = 0;
+
+/**
+ * With a connection: files picked offline, or left waiting when the app
+ * stopped, start sending, and files that didn't take because the connection
+ * dropped go again, whether or not their queue has other files waiting or
+ * sending.
+ */
+const resumeQueued = () => {
+  for (const [eventId, queue] of queues) {
+    if (queue.storageError) continue;
+    if (queue.items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
+      retryAttempts.delete(eventId);
+      retryQueue(eventId, ["connection"], true);
+    } else if (!queue.running && queue.items.some((item) => item.status.kind === "waiting")) void run(eventId);
+  }
+};
+
+/** Takes a NetInfo reading; returns whether the connection just came back. */
+const noteConnection = (state: ConnectionState): boolean => {
+  const online = hasNetwork(state);
+  const reaches = isReachable(state);
+  const back = (online && !connected) || (reaches && !reachable);
+  const changed = online !== connected;
+  connected = online;
+  reachable = reaches;
+  if (changed) emit();
+  return back;
+};
+
 const watchConnection = () => {
   if (watchingConnection) return;
   watchingConnection = true;
-  let wasConnected = true;
   NetInfo.addEventListener((state) => {
-    connected = state.isConnected !== false && state.isInternetReachable !== false;
-    if (connected && !wasConnected) {
-      for (const [eventId, queue] of queues) {
-        if (queue.items.some((item) => item.status.kind === "failed" && item.status.reason === "connection")) {
-          retryAttempts.delete(eventId);
-          retryQueue(eventId, ["connection"], true);
-        }
-      }
-    }
-    wasConnected = connected;
+    if (noteConnection(state)) resumeQueued();
   });
+};
+
+/** Calls back when a roll refuses this account's photos for good (see `removed`). */
+export const onPhotosDropped = (listener: (dropped: { eventId: string; count: number }) => void) => {
+  droppedListeners.add(listener);
+  return () => {
+    droppedListeners.delete(listener);
+  };
+};
+
+/** Whether the queue can send now. Offline, picked photos wait in the queue instead. */
+export const isQueueOnline = () => connected;
+
+export const useQueueOnline = (): boolean => useSyncExternalStore(subscribe, isQueueOnline);
+
+/**
+ * The most that may wait on this phone for a connection, across every roll:
+ * each waiting file is a private copy on disk until it lands.
+ */
+export const OFFLINE_QUEUE_LIMIT = { files: 200, bytes: 2 * 1024 ** 3 };
+
+/** Still holding a local copy that hasn't reached the roll. */
+const holdsCopy = ({ status }: UploadItem) =>
+  status.kind === "waiting" ||
+  status.kind === "sending" ||
+  (status.kind === "failed" && status.reason !== "missing" && status.reason !== "cantAdd");
+
+/** Whether these picks fit beside what already waits, within `OFFLINE_QUEUE_LIMIT`. */
+export const fitsOfflineQueue = (items: UploadItem[]): boolean => {
+  const queued = [...[...queues.values()].flatMap((queue) => queue.items), ...items].filter(holdsCopy);
+  const bytes = queued.reduce((sum, item) => sum + item.sizeBytes, 0);
+  return queued.length <= OFFLINE_QUEUE_LIMIT.files && bytes <= OFFLINE_QUEUE_LIMIT.bytes;
 };
 
 /** Puts picked photos in the queue and starts sending the ones that can go. */
 export const addToQueue = (eventId: string, items: UploadItem[], settle: () => Promise<unknown>) => {
   watchConnection();
   settlers.set(eventId, settle);
-  setQueue(eventId, (queue) => ({ ...queue, items: [...items, ...queue.items] }));
+  // Later than any earlier pick, even one made in the same millisecond.
+  lastPickedAt = Math.max(Date.now(), lastPickedAt + 1);
+  const pickedAt = lastPickedAt;
+  setQueue(eventId, (queue) => ({
+    ...queue,
+    items: [...items.map((item) => ({ ...item, pickedAt })), ...queue.items],
+  }));
   void run(eventId);
 };
 
@@ -421,7 +521,7 @@ export const clearUploadQueues = (reason: AccountClearedReason = "signedOut") =>
   emit();
 };
 
-/** Restore only the authenticated account; interrupted jobs wait for explicit Retry. */
+/** Restore only the authenticated account; queued files resume, interrupted ones wait for explicit Retry. */
 export const activateUploadQueues = (userId: string, settle: (eventId: string) => Promise<unknown>) => {
   if (activeUserId === userId) return;
   // Not a sign-out: another account's queue stays on disk, scoped to it.
@@ -434,6 +534,15 @@ export const activateUploadQueues = (userId: string, settle: (eventId: string) =
   }
   watchConnection();
   emit();
+  // What was queued before the app stopped goes by itself once the phone says it can.
+  void Promise.resolve()
+    .then(() => NetInfo.fetch())
+    .then((state) => {
+      if (activeUserId !== userId) return;
+      noteConnection(state);
+      if (connected) resumeQueued();
+    })
+    .catch(() => undefined);
 };
 
 /** A completed server photo wins over a stale local failure after a lost response. */

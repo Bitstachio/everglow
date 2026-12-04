@@ -424,6 +424,10 @@ const EventDetailScreen = () => {
       accessibilityLabel: t(uploadsNeedAttention ? "queue.line.openFailedLabel" : "queue.line.openLabel"),
       onPress: screen.onOpenUploads,
     };
+    if (queue.inFlight > 0 && screen.queueOffline) {
+      // Picked without a connection: they wait in the queue and go once it's back.
+      return { text: t("queue.line.waitingOffline", { count: queue.inFlight }), action: open };
+    }
     if (queue.inFlight > 0) {
       // Files that didn't take aren't uploading: they count in their own line once these finish.
       const total = queue.inFlight + queue.uploaded;

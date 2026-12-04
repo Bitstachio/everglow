@@ -9,6 +9,7 @@ import {
   reconcileQueuePhotos,
   removeFromQueue,
   retryQueue,
+  useQueueOnline,
   useUploadQueueSession,
 } from "../lib/upload-queue";
 
@@ -26,6 +27,7 @@ export const useUploadsScreen = () => {
   const uploaded = new Map(photos.map((photo) => [photo.id, photo]));
   useFocusEffect(useCallback(() => (eventId ? openQueueSession(eventId) : undefined), [eventId]));
   const queue = useUploadQueueSession(eventId);
+  const online = useQueueOnline();
   useEffect(() => {
     if (eventId && visible && photosQuery.data) reconcileQueuePhotos(eventId, photosQuery.data);
   }, [eventId, visible, photosQuery.data]);
@@ -54,6 +56,8 @@ export const useUploadsScreen = () => {
       };
     }),
     summary: summarizeQueue(queue),
+    /** Waiting files wait for the connection, and say so. */
+    offline: !online,
     onBack: () => (router.canGoBack() ? router.back() : eventId && router.replace(`/events/${eventId}`)),
     onCancelRest: () => {
       if (eventId) cancelQueue(eventId);

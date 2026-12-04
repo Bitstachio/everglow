@@ -36,9 +36,12 @@ The OS can continue native transfers while the app is backgrounded. Native
 transfer scheduling remains under OS control; later JavaScript phases such
 as another batch and confirmation can wait for the app to resume.
 
-After process termination, restore unfinished jobs as **Interrupted** with
-failure marks and Retry on the event page. Do not silently declare success or
-immediately restart restored jobs. Before retrying an existing reservation,
+After process termination, restore jobs that had started (sending, or waiting
+with a reservation) as **Interrupted** with failure marks and Retry on the
+event page. Do not silently declare success or immediately restart those.
+Files that never got a reservation never started a PUT: they come back
+**waiting** and, like connection failures, send by themselves once NetInfo
+says the phone is online. Before retrying an existing reservation,
 confirm its ID: READY completes it without another PUT or mint; MISSING,
 MISMATCHED or NOT_FOUND permits a new reservation. A missing confirmation
 response remains recoverable and never authorizes another mint. Photos
@@ -59,6 +62,41 @@ References: [Apple background sessions](<https://developer.apple.com/documentati
 [Apple background transfers](https://developer.apple.com/documentation/foundation/downloading-files-in-the-background),
 [Android persistent work](https://developer.android.com/develop/background-work/background-tasks/persistent).
 These are platform references, not claims about another app's internals.
+
+## Offline
+
+- Photos picked while NetInfo says the phone has no network (`isConnected`
+  false) are copied into the account's tray folder as usual and stay
+  **waiting**: nothing is minted, also when the connection drops while an
+  earlier batch is still sending. The roll's line reads "{n} waiting · offline"
+  and the tray's rows "Waiting · offline". When the connection returns, every
+  tray with waiting files runs through the same `run` and `uploadEventPhotos`
+  path, earliest pick first (`pickedAt`), so photos land in the order they
+  were picked. Files that didn't take because the connection dropped go again
+  with them.
+- A network the phone hasn't vouched for (`isInternetReachable` false) is
+  still tried. That reading is often wrong on Wi-Fi the OS hasn't validated,
+  and going by it would keep photos from being sent at all. When it turns
+  true, what didn't take goes again.
+- Retry while offline puts files back in the queue instead of failing them
+  again.
+- What may wait offline is capped across all rolls at
+  `OFFLINE_QUEUE_LIMIT` (200 files or 2 GB of local copies). Past it, the
+  pick is refused with "The tray is full. Let what’s waiting go first." and
+  nothing is copied. Online picks are bounded by the roll's room instead.
+- Once online, the usual refusals apply: a closed roll gives the closed-roll
+  message and doesn't retry; a full roll keeps its "didn't fit" rows. A roll
+  that won't take the person's photos anymore drops its tray, as leaving it
+  does: they were taken off it (mint and confirm answer the bare 403
+  `FORBIDDEN` to someone with no access to the event), made a viewer
+  (`VIEWER_CANNOT_UPLOAD`), or it is gone (404 `NOT_FOUND`). Retry couldn't
+  change any of these, so there's no row to act on: an alert from
+  `UploadQueueProvider` says once how many photos weren't added and that
+  they're still in Photos, wherever the person is in the app. Leaving a roll
+  yourself says nothing. A 404 without the API's code came from
+  something in between and is a refusal with Retry, so it never drops a tray.
+- The room check uses the roll as last loaded, minus what the tray already
+  holds; the API stays the authority when the files are minted.
 
 ## Failures and cancellation
 
@@ -91,6 +129,14 @@ These are platform references, not claims about another app's internals.
 - Connection failures stay on the sheet with Retry. While online, retry after
   1, 3 and 10 seconds, then leave the failure visible. Reconnection retries
   connection failures. Refused files and interrupted jobs require manual Retry.
+- An upload link lasts an hour from its mint, and a batch's later files can
+  reach their turn after it ran out (a slow network, or the app in the
+  background, where JS doesn't start new PUTs). Such a file sends nothing and
+  goes back to waiting with its reservation; the next pass confirms it, which
+  releases the empty slot, and mints a fresh link. The hour is read on the
+  phone's clock, by the mint response's Date header, so a phone whose clock
+  is wrong doesn't take a fresh link for a dead one. Without that header the
+  check is left to storage, which refuses a link that has really run out.
 - A 429 honors Retry-After up to three waits per batch; Cancel interrupts the
   timer. A reservation conflict retries once. Confirm retries its same IDs once.
 - Closed and full galleries have distinct outcomes; never retry a closed roll.
