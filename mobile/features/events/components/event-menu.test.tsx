@@ -90,7 +90,7 @@ test("an open roll alone still offers Cut without Leave", async () => {
   expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
 });
 
-test("a participant gets the roll call, a report and leave", async () => {
+test("a participant gets People, a report and leave", async () => {
   const on = handlers();
   await renderWithI18n(<EventMenu role="participant" canOpenSettings={false} canCut={false} {...on} />);
 

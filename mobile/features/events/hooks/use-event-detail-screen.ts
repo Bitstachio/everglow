@@ -375,7 +375,7 @@ export const useEventDetailScreen = () => {
     next?.();
   };
 
-  // 13.2: the frames you added, as the roll call counts them.
+  // Frames you added, as the people list counts them.
   const leaveFrameCount = participants.find((participant) => participant.userId === user?.id)?.photoCount ?? 0;
   const leaveClosed = event?.galleryState === "CLOSED";
 
@@ -565,9 +565,9 @@ export const useEventDetailScreen = () => {
 
   const openFrame = gallery.openFrame;
   const ownsOpenFrame = !!openFrame && !!user && openFrame.photo.addedById === user.id;
-  // Only someone still on the roll can be blocked from their frame: a leaver
-  // has no name to show, and a block needs a roll in common. Someone already
-  // blocked only shows up in a roll you organize, and Unblock is in the roll call.
+  // Only someone still on the event can be blocked from their frame: a leaver
+  // has no name to show, and a block needs an event in common. Someone already
+  // blocked only shows up on an event you organize, and Unblock is in People.
   const openFrameOwner =
     openFrame && !ownsOpenFrame
       ? participants.find((participant) => participant.userId === openFrame.photo.addedById)
@@ -684,7 +684,10 @@ export const useEventDetailScreen = () => {
     onOpenMenu: () => setSheet("menu"),
     onCloseSheet,
     onSheetClosed,
-    onOpenPeople: () => setSheet("people"),
+    onOpenPeople: () => {
+      closeSheet();
+      if (eventId) router.push(`/events/${eventId}/people`);
+    },
     // Organizer invite screen: from Send the invite and Invite on the roll.
     onOpenInvite: () => {
       closeSheet();
@@ -714,7 +717,7 @@ export const useEventDetailScreen = () => {
       setSheet("deleteEvent");
     },
     deleteEventDialog: deleteEvent.slip,
-    // 11.2 / 11.8: someone else on the roll call.
+    // Someone else on the people list.
     onOpenPerson: (participant: EventParticipantResponseDto) => {
       setPerson(participant);
       setSheet("person");
@@ -776,7 +779,10 @@ export const useEventDetailScreen = () => {
       : undefined,
     onCancelBlock,
     onConfirmBlock,
-    onBackToPeople: () => setSheet("people"),
+    onBackToPeople: () => {
+      closeSheet();
+      if (eventId) router.push(`/events/${eventId}/people`);
+    },
     onConfirmRemove,
     onOpenRules: () => router.push("/terms-of-use"),
   };

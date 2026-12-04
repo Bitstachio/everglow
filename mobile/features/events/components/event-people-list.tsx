@@ -18,7 +18,7 @@ export const ROLE_KEY = {
   VIEWER: "people.viewer",
 } as const satisfies Record<AccessLevel, string>;
 
-/** Who's on the roll, for the sheet over the roll: organizers first, then everyone else as they appear. */
+/** People list for a sheet: organizers first, then everyone else as they appear. */
 export const EventPeopleList = ({ participants, currentUserId, onPerson }: EventPeopleListProps) => {
   const { t } = useTranslation("event");
   const ordered = [
@@ -30,13 +30,12 @@ export const EventPeopleList = ({ participants, currentUserId, onPerson }: Event
     <View testID="event-people" className="gap-4">
       <EdgePrint accessibilityRole="header">{t("people.edge", { count: participants.length })}</EdgePrint>
       <ScrollView className="max-h-96">
-        {ordered.map((participant, index) => {
+        {ordered.map((participant) => {
           const isYou = participant.userId === currentUserId;
           const name = participant.name || t("people.unknown");
           return (
             <PersonRow
               key={participant.userId}
-              number={index + 1}
               avatar={<Avatar userId={participant.userId} name={participant.name} uri={participant.avatarUrl} />}
               name={isYou ? t("people.you", { name }) : name}
               roleLabel={t(ROLE_KEY[participant.accessLevel])}
