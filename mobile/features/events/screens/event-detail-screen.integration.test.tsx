@@ -1129,12 +1129,12 @@ describe("adding photos (08)", () => {
         },
       };
     });
-    await renderScreen({ photos: onePhoto });
+    await renderScreen({ photos: oneFrame });
     await screen.findByLabelText("Photo 1, by You");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
     expect(await screen.findByLabelText("Photo 3, developing")).toBeOnTheScreen();
     mockListPhotos.mockResolvedValue({
-      data: { data: { items: [buildPhoto({ id: "photo-new-1" }), ...onePhoto], nextCursor: null } },
+      data: { data: { items: [buildPhoto({ id: "photo-new-1" }), ...oneFrame], nextCursor: null } },
     });
 
     confirmed.resolve(undefined);
