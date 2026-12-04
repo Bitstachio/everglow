@@ -90,6 +90,7 @@
     "reportsToCheck": "Reports · {{count}} to check"
   },
   "person": {
+    "username": "@{{username}}",
     "edge": "{{role}} · {{frames}}",
     "photos_one": "{{count}} photo",
     "photos_other": "{{count}} photos"

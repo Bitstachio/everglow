@@ -33,6 +33,7 @@ export const PersonMenu = ({
   const { t } = useTranslation(["report", "event"]);
   const name = person.name || t("event:people.unknown");
   const frames = t("person.photos", { count: person.photoCount });
+  const meta = t("person.edge", { role: roleLabel, frames });
   return (
     <View testID="person-menu">
       <View className="flex-row items-center gap-3 pb-4">
@@ -43,9 +44,17 @@ export const PersonMenu = ({
           <Text accessibilityRole="header" className="font-display text-title-sheet text-text" numberOfLines={1}>
             {name}
           </Text>
-          <EdgePrint size="frame-label" numberOfLines={1}>
-            {t("person.edge", { role: roleLabel, frames })}
-          </EdgePrint>
+          <View className="min-w-0 flex-row flex-wrap items-baseline gap-x-1.5">
+            {person.username ? (
+              <Text className="shrink font-sans text-body text-text-2" numberOfLines={1}>
+                {t("person.username", { username: person.username })}
+              </Text>
+            ) : null}
+            {person.username ? <EdgePrint size="frame-label">·</EdgePrint> : null}
+            <EdgePrint size="frame-label" numberOfLines={1} className="shrink">
+              {meta}
+            </EdgePrint>
+          </View>
         </View>
       </View>
       {/* Name lives in the header; keep the rows short. */}
