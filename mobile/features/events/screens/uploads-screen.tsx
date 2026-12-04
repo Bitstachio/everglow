@@ -32,13 +32,17 @@ const UploadsScreen = () => {
               ? [t("room.noneTitle"), undefined]
               : summary.closed > 0
                 ? [t("closedSending.title", { count: summary.closed }), t("closedSending.bodyNone")]
-                : [t("queue.emptyTitle"), t("queue.emptyDim")];
+                : summary.inEvent > 0
+                  ? [t("queue.title"), t("queue.inEvent", { count: summary.inEvent })]
+                  : [t("queue.emptyTitle"), t("queue.emptyDim")];
 
   const status = (item: UploadItem): string => {
     const { status: s } = item;
     switch (s.kind) {
       case "uploaded":
         return t("queue.row.uploaded");
+      case "inEvent":
+        return t("queue.row.inEvent");
       case "sending":
         return t(item.sizeBytes > 0 && s.bytesSent >= item.sizeBytes ? "queue.row.finishing" : "queue.row.uploading");
       case "waiting":
@@ -96,7 +100,7 @@ const UploadsScreen = () => {
               mayBeLate={item.mayBeLate}
               status={text}
               accessibilityLabel={`${item.name}, ${text}`}
-              done={rowStatus.kind === "uploaded"}
+              done={rowStatus.kind === "uploaded" || rowStatus.kind === "inEvent"}
               progress={item.progress}
               actions={
                 failed || rejected

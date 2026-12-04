@@ -61,10 +61,16 @@ export type EventPhotoFailure =
   | "cancelled"
   | "expired";
 
-/** What happened to one file, by its index in the list passed in. */
+/**
+ * What happened to one file, by its index in the list passed in. `inEvent`
+ * means the uploader already has these bytes on the roll (a DUPLICATE
+ * verdict): the API discarded this copy, and `photoId` is the frame kept,
+ * when the verdict names it.
+ */
 export type EventPhotoUpdate =
   | { kind: "sending"; bytesSent: number }
   | { kind: "uploaded"; photoId: string }
+  | { kind: "inEvent"; photoId?: string }
   | { kind: "failed"; reason: EventPhotoFailure };
 
 type EventPhotoUploadResult = {
@@ -287,6 +293,13 @@ const confirmSlots = async (eventId: string, photoIds: string[], signal?: AbortS
   return { results, cantAdd };
 };
 
+/**
+ * A DUPLICATE verdict is final whether or not it names the frame kept: the
+ * copy is discarded, and sending it again would only be refused again.
+ */
+const isInEvent = (result: ConfirmPhotoResultDto | undefined): result is ConfirmPhotoResultDto =>
+  result?.status === "DUPLICATE";
+
 const runPooled = async (tasks: (() => Promise<void>)[], concurrency: number) => {
   let next = 0;
   const worker = async () => {
@@ -302,7 +315,7 @@ const runPooled = async (tasks: (() => Promise<void>)[], concurrency: number) =>
 /**
  * Uploads event photos in batches of PHOTO_UPLOAD_BATCH_SIZE, one batch after
  * another (`docs/uploads.md`): mint the batch, PUT each file, confirm the ones
- * that landed. Every file ends with one `uploaded` or `failed` update. A file
+ * that landed. Every file ends with one `uploaded`, `inEvent` or `failed` update. A file
  * that fails its PUT or confirm is reported and the rest go on; a mint that
  * fails after its retries stops the upload, since every later batch would be
  * refused the same way (a full or closed gallery).
@@ -361,15 +374,14 @@ const uploadFreshEventPhotos = async (
     if (landed.size > 0 && !requestSignal?.aborted) {
       try {
         const { results, cantAdd } = await confirmSlots(eventId, [...landed.keys()], requestSignal);
-        const ready = new Set(results.filter((result) => result.status === "READY").map((result) => result.photoId));
-        uploaded += ready.size;
+        const verdicts = new Map(results.map((result) => [result.photoId, result]));
         for (const [photoId, index] of landed) {
-          onFile?.(
-            index,
-            ready.has(photoId)
-              ? { kind: "uploaded", photoId }
-              : { kind: "failed", reason: cantAdd.has(photoId) ? "cantAdd" : "refused" },
-          );
+          const verdict = verdicts.get(photoId);
+          if (verdict?.status === "READY") {
+            uploaded += 1;
+            onFile?.(index, { kind: "uploaded", photoId });
+          } else if (isInEvent(verdict)) onFile?.(index, { kind: "inEvent", photoId: verdict.existingPhotoId });
+          else onFile?.(index, { kind: "failed", reason: cantAdd.has(photoId) ? "cantAdd" : "refused" });
         }
       } catch (error) {
         for (const index of landed.values()) onFile?.(index, { kind: "failed", reason: failureFor(error) });
@@ -400,13 +412,15 @@ export const uploadEventPhotos = async (
         batch.map((item) => item.photoId),
         options.requestSignal ?? options.signal,
       );
-      const verdicts = new Map(results.map((result) => [result.photoId, result.status]));
+      const verdicts = new Map(results.map((result) => [result.photoId, result]));
       for (const { index, photoId } of batch) {
-        const verdict = verdicts.get(photoId);
+        const result = verdicts.get(photoId);
+        const verdict = result?.status;
         if (verdict === "READY") {
           uploaded += 1;
           options.onFile?.(index, { kind: "uploaded", photoId });
-        } else if (cantAdd.has(photoId)) options.onFile?.(index, { kind: "failed", reason: "cantAdd" });
+        } else if (isInEvent(result)) options.onFile?.(index, { kind: "inEvent", photoId: result.existingPhotoId });
+        else if (cantAdd.has(photoId)) options.onFile?.(index, { kind: "failed", reason: "cantAdd" });
         else if (verdict) pending.push(index);
         else options.onFile?.(index, { kind: "failed", reason: "connection" });
       }

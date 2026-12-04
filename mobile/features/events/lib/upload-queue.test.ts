@@ -20,6 +20,7 @@ import {
   retryQueue,
   type UploadItem,
 } from "./upload-queue";
+import { releaseUploadFile } from "./upload-queue-storage";
 import { runAccountCleared } from "@/lib/account-cleared";
 
 type Upload = (
@@ -790,10 +791,13 @@ describe("offline", () => {
     activateUploadQueues("account-a", settle);
     mockConnectionListener?.({ isConnected: false });
     addToQueue("event-1", [item("a"), item("b"), item("c")], settle);
-    // The first photo lands; then the person is made a viewer, and the rest are refused.
+    addToQueue("event-1", [item("again")], settle);
+    // One photo lands and one was already on the roll; then the person is made
+    // a viewer, and the rest are refused. Only those two count as not added.
     mockUpload.mockImplementationOnce(async (_eventId, files, { onFile }) => {
       onFile(0, { kind: "uploaded", photoId: "p" });
-      files.slice(1).forEach((_file, index) => onFile(index + 1, { kind: "failed", reason: "removed" }));
+      onFile(1, { kind: "inEvent", photoId: "kept" });
+      files.slice(2).forEach((_file, index) => onFile(index + 2, { kind: "failed", reason: "removed" }));
     });
 
     mockConnectionListener?.({ isConnected: true });
@@ -842,5 +846,67 @@ describe("offline", () => {
     expect(fitsOfflineQueue([item("one-more"), item("two-more")])).toBe(false);
     // Files that can't go hold no copy waiting to send.
     expect(fitsOfflineQueue([item("video", { kind: "rejected", reason: "video" }), item("one-more")])).toBe(true);
+  });
+});
+
+describe("a photo the roll already has from this person", () => {
+  const sameBytes: Upload = async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "uploaded", photoId: "kept" });
+    onFile(1, { kind: "inEvent", photoId: "kept" });
+  };
+
+  test("leaves the tray like a developed frame, and its picked copy is released at once", async () => {
+    activateUploadQueues("account-a", settle);
+    mockUpload.mockImplementationOnce(sameBytes);
+    const close = openQueueSession("event-1");
+    addToQueue("event-1", [item("first"), item("again")], settle);
+    await flush();
+
+    expect(getQueueSession("event-1").items.map(({ key, status }) => [key, status])).toEqual([
+      ["first", { kind: "uploaded", photoId: "kept" }],
+      ["again", { kind: "inEvent", photoId: "kept" }],
+    ]);
+    expect(getQueue("event-1").items).toEqual([]);
+    expect(jest.mocked(releaseUploadFile)).toHaveBeenCalledWith("account-a", "file://again.jpg");
+    expect(localFileFor("kept")).toBe("file://first.jpg");
+    close();
+  });
+
+  test("leaves the tray even when the roll can't be refreshed, since nothing later would clear it", async () => {
+    activateUploadQueues("account-a", settle);
+    settle.mockRejectedValueOnce(new Error("offline"));
+    mockUpload.mockImplementationOnce(sameBytes);
+    addToQueue("event-1", [item("first"), item("again")], settle);
+    await flush();
+
+    // The uploaded frame waits for a list that has it; the copy has nothing to wait for.
+    expect(getQueue("event-1").items.map(({ key }) => key)).toEqual(["first"]);
+  });
+
+  test("is never sent again by Retry", async () => {
+    let refreshed: () => void = () => undefined;
+    settle.mockImplementationOnce(() => new Promise<void>((resolve) => (refreshed = resolve)));
+    mockUpload.mockImplementationOnce(sameBytes);
+    addToQueue("event-1", [item("first"), item("again")], settle);
+    await flush();
+
+    retryQueue("event-1");
+    refreshed();
+    await flush();
+
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+  });
+
+  test("adds no developing frame to the sheet, and counts apart from developed", () => {
+    const items = [item("again", { kind: "inEvent", photoId: "kept" }), item("b", { kind: "sending", bytesSent: 25 })];
+
+    expect(uploadingPhotos(items, [{ id: "kept" }], 1).map(({ item: frame }) => frame.key)).toEqual(["b"]);
+    expect(summarizeQueue({ items, running: true, closed: null })).toMatchObject({
+      uploaded: 0,
+      inEvent: 1,
+      inFlight: 1,
+      retryable: 0,
+      rejected: 0,
+    });
   });
 });

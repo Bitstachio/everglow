@@ -132,6 +132,26 @@ test("an unavailable picked file keeps its failure after restart without blockin
   expect(mockFiles.get(restored.items[1]!.uri)).toBe("jpg");
 });
 
+test("reads a snapshot holding a photo the roll already had, and leaves that finished row behind", async () => {
+  const files = await retainUploadFiles("account-a", [picked(), picked()]);
+  persistUploadQueues(
+    "account-a",
+    new Map([
+      [
+        "event",
+        queue([
+          { ...files[0]!, status: { kind: "inEvent", photoId: "kept" } },
+          { ...files[1]!, status: { kind: "failed", reason: "connection" } },
+        ]),
+      ],
+    ]),
+  );
+  const restored = restoreUploadQueues("account-a").get("event")!;
+  // The snapshot still parses, so the file that needs Retry comes back; the
+  // copy has no Retry or Remove and nothing would ever clear it.
+  expect(restored.items.map((entry) => entry.status)).toEqual([{ kind: "failed", reason: "connection" }]);
+});
+
 test("does not serialize signed URLs, skips byte-only writes and deletes only the signed-out account", async () => {
   const files = await retainUploadFiles("account-a", [picked()]);
   persistUploadQueues(

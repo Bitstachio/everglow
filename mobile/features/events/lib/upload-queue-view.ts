@@ -6,6 +6,8 @@ export type UploadSummary = {
   /** Files that can go: everything but the rejected. */
   sendable: number;
   uploaded: number;
+  /** Already on the roll from this person: done, but not a new frame. */
+  inEvent: number;
   /** Waiting or sending. */
   inFlight: number;
   /** Failed for a reason retrying can fix. */
@@ -21,6 +23,7 @@ export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
   const summary: UploadSummary = {
     sendable: 0,
     uploaded: 0,
+    inEvent: 0,
     inFlight: 0,
     retryable: 0,
     offline: 0,
@@ -40,6 +43,7 @@ export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
     }
     summary.sendable += 1;
     if (status.kind === "uploaded") summary.uploaded += 1;
+    else if (status.kind === "inEvent") summary.inEvent += 1;
     else if (status.kind === "waiting" || status.kind === "sending") summary.inFlight += 1;
     else if (status.reason === "noRoom") summary.noRoom += 1;
     else if (status.reason === "closed") summary.closed += 1;
@@ -83,7 +87,8 @@ const sheetOrder = (a: UploadItem, b: UploadItem): number => {
 /**
  * The queue's photos at the top of the sheet, in the order the roll will list
  * them once they land, until the roll's own photos include them. Rejected
- * files never reach the sheet.
+ * files never reach the sheet, and neither does a copy of a frame the roll
+ * already has: that frame stays where it is.
  */
 export const uploadingPhotos = (
   items: UploadItem[],
@@ -92,7 +97,12 @@ export const uploadingPhotos = (
 ): UploadingPhoto[] => {
   const onRoll = new Set(photos.map((photo) => photo.id));
   const pending = items
-    .filter(({ status }) => status.kind !== "rejected" && !(status.kind === "uploaded" && onRoll.has(status.photoId)))
+    .filter(
+      ({ status }) =>
+        status.kind !== "rejected" &&
+        status.kind !== "inEvent" &&
+        !(status.kind === "uploaded" && onRoll.has(status.photoId)),
+    )
     .sort(sheetOrder);
   return pending.map((item, index) => ({
     item,
