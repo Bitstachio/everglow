@@ -114,7 +114,7 @@ describe("Upload screening (integration)", () => {
     );
     expect(rekognition.detectModerationLabels).toHaveBeenCalledWith(displayCopyBytes, 80, expect.any(AbortSignal));
     expect(prisma.photo.updateMany).toHaveBeenCalledWith({
-      where: { id: TEST_PHOTO_ID },
+      where: { id: TEST_PHOTO_ID, status: "PENDING" },
       data: { status: "READY", sha256: "5e".repeat(32), screening: "FLAGGED", screeningHeldUntil: null },
     });
     expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
@@ -143,7 +143,7 @@ describe("Upload screening (integration)", () => {
 
     expect((response.body as ConfirmResultBody).data).toEqual([{ photoId: TEST_PHOTO_ID, status: "READY" }]);
     expect(prisma.photo.updateMany).toHaveBeenCalledWith({
-      where: { id: TEST_PHOTO_ID },
+      where: { id: TEST_PHOTO_ID, status: "PENDING" },
       data: expect.objectContaining({
         status: "READY",
         screening: "PENDING",
