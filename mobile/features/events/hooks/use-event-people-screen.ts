@@ -41,10 +41,17 @@ export const useEventPeopleScreen = () => {
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
   const [sheet, setSheet] = useState<PeopleSheet | null>(null);
-  const [person, setPerson] = useState<EventParticipantResponseDto | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [draftAccess, setDraftAccess] = useState<AccessLevel | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const afterSheetCloses = useRef<(() => void) | null>(null);
+
+  // Live row from the roll call — stays current after role/block refetches; gone if they left.
+  const person =
+    selectedUserId === null
+      ? null
+      : (participants.find((participant) => participant.userId === selectedUserId) ?? null);
+  const openSheet = person ? sheet : null;
 
   const closeSheet = () => setSheet(null);
 
@@ -53,18 +60,6 @@ export const useEventPeopleScreen = () => {
     Alert.alert(t("event:people.loadFailed"), getErrorMessage(eventQuery.error));
     router.back();
   }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, router, t]);
-
-  // Keep the open person in sync when the roll call refetches (role change, block).
-  useEffect(() => {
-    if (!person) return;
-    const next = participants.find((participant) => participant.userId === person.userId);
-    if (!next) {
-      setPerson(null);
-      setSheet(null);
-      return;
-    }
-    setPerson(next);
-  }, [participants, person?.userId]);
 
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || updateAccessMutation.isPending) return;
@@ -90,7 +85,7 @@ export const useEventPeopleScreen = () => {
     memberCount,
     memberLimit,
     showInvite: isOrganizer,
-    sheet,
+    sheet: openSheet,
     person,
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
@@ -98,7 +93,7 @@ export const useEventPeopleScreen = () => {
     isRemoving: removeParticipantMutation.isPending,
     isChangingRole: updateAccessMutation.isPending,
     blocking:
-      sheet === "block" && person
+      openSheet === "block" && person
         ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
         : null,
     onBack: () => router.back(),
@@ -106,7 +101,7 @@ export const useEventPeopleScreen = () => {
       if (eventId) router.push(`/events/${eventId}/invite`);
     },
     onOpenPerson: (participant: EventParticipantResponseDto) => {
-      setPerson(participant);
+      setSelectedUserId(participant.userId);
       setDraftAccess(participant.accessLevel);
       setSheet("person");
     },
