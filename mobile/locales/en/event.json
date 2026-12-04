@@ -259,7 +259,12 @@
     "body": "An event is deleted only after it closes, so nobody loses photos mid-party, and only when nothing is waiting on a decision."
   },
   "people": {
-    "edge": "In this event · {{count}}",
+    "title": "People",
+    "count": "<value>{{count}}</value> / <value>{{limit}}</value>",
+    "countUnlimited": "<value>{{count}}</value>",
+    "invite": "Send the envelope",
+    "loadFailed": "Couldn’t open People",
+    "edge": "{{count}} people",
     "organizer": "Organizer",
     "participant": "Participant",
     "viewer": "Viewer",

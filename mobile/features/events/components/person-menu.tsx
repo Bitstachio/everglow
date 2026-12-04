@@ -19,7 +19,7 @@ type PersonMenuProps = {
   onRemove?: () => void;
 };
 
-/** 11.2 / 11.8 A person on the roll call: report them, block or unblock them, and for organizers remove them. */
+/** Actions for someone on the people list: report, block or unblock, and for organizers remove. */
 export const PersonMenu = ({ person, roleLabel, onReport, onBlock, onUnblock, onRemove }: PersonMenuProps) => {
   const { t } = useTranslation(["report", "event"]);
   const name = person.name || t("event:people.unknown");

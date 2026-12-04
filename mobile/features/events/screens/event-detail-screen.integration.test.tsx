@@ -884,16 +884,13 @@ describe("closed (07.9)", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  test("an organizer who takes someone off says so", async () => {
+  test("an organizer opens People from the menu on a closed roll", async () => {
     await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "People" }));
-    await user.press(await screen.findByRole("button", { name: "Grace Hopper, Participant" }));
-    await user.press(await screen.findByRole("button", { name: "Remove from the event" }));
-    await user.press(await screen.findByRole("button", { name: "Remove Grace" }));
 
-    expect(await screen.findByText("Grace Hopper is off the event.")).toBeOnTheScreen();
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
   });
 });
 
@@ -1952,7 +1949,7 @@ describe("people and the menu", () => {
     expect(mockLeave).not.toHaveBeenCalled();
 
     await user.press(screen.getByRole("button", { name: "People" }));
-    expect(await screen.findByTestId("event-people")).toBeOnTheScreen();
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
     expect(mockLeave).not.toHaveBeenCalled();
   });
 
@@ -1967,16 +1964,14 @@ describe("people and the menu", () => {
     expect(mockLeave).not.toHaveBeenCalled();
   });
 
-  test("People from the menu swaps the same sheet to the roll call", async () => {
+  test("People from the menu opens the people screen", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "People" }));
 
-    expect(await screen.findByTestId("event-people")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Grace Hopper (you), Participant" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
   });
 
   test("an organizer opens roll settings from the menu", async () => {
@@ -1987,7 +1982,7 @@ describe("people and the menu", () => {
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/settings");
   });
 
-  test("the organizer menu lists envelope, roll call, settings and cut; Leave only with others", async () => {
+  test("the organizer menu lists envelope, People, settings and cut; Leave only with others", async () => {
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
@@ -2059,82 +2054,15 @@ describe("people and the menu", () => {
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
-  test("an organizer removes someone from the people sheet", async () => {
+  test("the people band opens the people screen", async () => {
     await renderScreen({
       event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
       participants: [organizer, participant],
       photos: oneFrame,
     });
-    const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "2 people in the event" }));
-    await user.press(screen.getByRole("button", { name: "Grace Hopper, Participant" }));
-    await user.press(await screen.findByRole("button", { name: "Remove from the event" }));
-    expect(await screen.findByRole("header", { name: "Remove Grace?" })).toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Remove Grace" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "2 people in the event" }));
 
-    await waitFor(() =>
-      expect(mockRemoveParticipant).toHaveBeenCalledWith({
-        path: { eventId: "event-1", targetUserId: "user-2" },
-        throwOnError: true,
-      }),
-    );
-    expect(await screen.findByText("Grace Hopper is off the event.")).toBeOnTheScreen();
-  });
-
-  test("an organizer removing someone with frames chooses what happens to them (11.4)", async () => {
-    await renderScreen({
-      event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
-      participants: [organizer, { ...participant, photoCount: 31 }],
-      photos: oneFrame,
-    });
-    const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "2 people in the event" }));
-    await user.press(screen.getByRole("button", { name: /Grace Hopper/ }));
-    await user.press(await screen.findByRole("button", { name: "Remove from the event" }));
-    expect(await screen.findByRole("header", { name: "What about their 31 photos?" })).toBeOnTheScreen();
-    await user.press(screen.getByRole("radio", { name: /Delete them too/ }));
-    await user.press(screen.getByRole("button", { name: "Remove Grace" }));
-
-    await waitFor(() =>
-      expect(mockRemoveParticipant).toHaveBeenCalledWith({
-        path: { eventId: "event-1", targetUserId: "user-2" },
-        query: { photos: "DELETE" },
-        throwOnError: true,
-      }),
-    );
-  });
-
-  test("someone on the roll call can be reported or blocked (11.8, 10.11)", async () => {
-    await renderScreen({
-      event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
-      participants: [organizer, participant],
-      photos: oneFrame,
-    });
-    const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "2 people in the event" }));
-    await user.press(screen.getByRole("button", { name: "Grace Hopper, Participant" }));
-    await user.press(await screen.findByRole("button", { name: "Block Grace" }));
-    expect(await screen.findByText("You won’t see each other.")).toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Block Grace" }));
-
-    await waitFor(() => expect(mockBlock).toHaveBeenCalledWith({ path: { userId: "user-2" }, throwOnError: true }));
-    expect(await screen.findByText("Grace Hopper is blocked")).toBeOnTheScreen();
-  });
-
-  test("someone already blocked can be unblocked from the roll call", async () => {
-    await renderScreen({
-      event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
-      participants: [organizer, { ...participant, isBlockedByCaller: true }],
-      photos: oneFrame,
-    });
-    const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "2 people in the event" }));
-    await user.press(screen.getByRole("button", { name: "Grace Hopper, Participant" }));
-    expect(screen.queryByRole("button", { name: "Block Grace" })).not.toBeOnTheScreen();
-    await user.press(await screen.findByRole("button", { name: "Unblock Grace" }));
-
-    await waitFor(() => expect(mockUnblock).toHaveBeenCalledWith({ path: { userId: "user-2" }, throwOnError: true }));
-    expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
   });
 
   test.each([

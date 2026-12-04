@@ -3,8 +3,8 @@ import { Pressable, Text, View, type PressableProps } from "react-native";
 import { EdgePrint } from "./edge-print";
 
 type PersonRowProps = Omit<PressableProps, "children"> & {
-  /** Position on the roll call, 1-based. */
-  number: number;
+  /** Optional list index, 1-based. Omit when the order isn't meaningful. */
+  number?: number;
   /** The person's photo, usually an `Avatar`. */
   avatar: ReactNode;
   name: string;
@@ -14,7 +14,7 @@ type PersonRowProps = Omit<PressableProps, "children"> & {
   gone?: boolean;
 };
 
-/** One person on the roll call: number, photo, name, role. */
+/** One person in the people list: photo, name, role. */
 export const PersonRow = ({
   number,
   avatar,
@@ -30,7 +30,7 @@ export const PersonRow = ({
     className={`min-h-14 flex-row items-center gap-3 border-b border-line py-2.5 active:bg-sheet ${className}`.trim()}
     {...props}
   >
-    <EdgePrint className="w-6">{String(number).padStart(2, "0")}</EdgePrint>
+    {number !== undefined ? <EdgePrint className="w-6">{String(number).padStart(2, "0")}</EdgePrint> : null}
     <View className={gone ? "opacity-35" : ""}>{avatar}</View>
     <Text className={`flex-1 font-sans-medium text-name ${gone ? "text-edge" : "text-text"}`} numberOfLines={1}>
       {name}

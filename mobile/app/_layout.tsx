@@ -81,6 +81,8 @@ const RootNavigator = () => {
         <Stack.Screen name="events/[id]/report-check" options={{ headerShown: false }} />
         {/* Roll settings draws its own top bar. */}
         <Stack.Screen name="events/[id]/settings" options={{ headerShown: false }} />
+        {/* People draws its own top bar. */}
+        <Stack.Screen name="events/[id]/people" options={{ headerShown: false }} />
         <Stack.Screen name="events/[id]/edit-title" options={{ headerShown: false }} />
         <Stack.Screen name="events/[id]/edit-description" options={{ headerShown: false }} />
         {/* Cut the roll rises over the roll and closes with its X. */}

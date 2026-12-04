@@ -33,7 +33,7 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { EventOpened } from "../components/event-opened";
-import { ROLE_KEY, EventPeopleList } from "../components/event-people-list";
+import { ROLE_KEY } from "../components/event-people-list";
 import { PersonMenu } from "../components/person-menu";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
@@ -648,14 +648,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
 
         {screen.sheet === "deleteEvent" ? (
           <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
-        ) : null}
-
-        {screen.sheet === "people" ? (
-          <EventPeopleList
-            participants={screen.participants}
-            currentUserId={screen.currentUserId}
-            onPerson={screen.onOpenPerson}
-          />
         ) : null}
 
         {screen.sheet === "person" && screen.person ? (
