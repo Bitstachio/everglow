@@ -77,7 +77,7 @@ test("says what goes now and what stays", async () => {
   expect(screen.getByLabelText("Now, Nobody can add photos or join")).toBeOnTheScreen();
   expect(screen.getByLabelText("At once, All 148 photos are removed")).toBeOnTheScreen();
   expect(screen.getByLabelText("Stays, The event and its 24 people")).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone · save the event first ↓")).toBeOnTheScreen();
+  expect(screen.getByText("Can’t be undone · save the event first")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End it and remove 148 photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Keep it open" })).toBeOnTheScreen();
   // The strip shows the roll's latest photos.

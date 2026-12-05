@@ -115,7 +115,7 @@ test("a photo the roll refused for good says only that it can't be added, and ca
   expect(title()).toHaveTextContent("1 can’t be added.");
   expect(screen.getByLabelText("IMG_2240, Can’t be added")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Retry IMG_2240" })).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Retry ↻" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Remove IMG_2240 from the tray" }));
   expect(mockRemove).toHaveBeenCalledWith("IMG_2240");
 });
@@ -128,7 +128,7 @@ test("a photo the roll already has says so, as done, with nothing to retry or re
   expect(screen.getByLabelText("IMG_2231, Already in the event")).toBeOnTheScreen();
   expect(screen.queryByText("The tray is empty.")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Retry IMG_2231" })).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Retry ↻" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Remove IMG_2231 from the tray" })).not.toBeOnTheScreen();
 });
 
@@ -152,7 +152,7 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
   expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel the rest" })).not.toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Retry ↻" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Retry" }));
   expect(mockRetry).toHaveBeenCalled();
 });
 
@@ -203,7 +203,7 @@ test.each(["noRoom", "closed"] as const)(
     await renderScreen();
     expect(screen.getByRole("button", { name: "Remove IMG_2231 from the tray" })).toBeOnTheScreen();
     expect(screen.queryByText("The tray is empty.")).not.toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Retry ↻" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Remove IMG_2231 from the tray" })).toBeOnTheScreen();
   },
 );

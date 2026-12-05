@@ -490,7 +490,7 @@ test("the compact attribution retains accessible next/previous navigation", asyn
     });
     expect(input.onMove).toHaveBeenCalledWith("photo-1");
     expect(screen.queryByRole("button", { name: "Next photo" })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Save to Photos" })).toHaveTextContent("Save ↓");
+    expect(screen.getByRole("button", { name: "Save to Photos" })).toHaveTextContent("Save");
   } finally {
     await view.unmount();
   }
