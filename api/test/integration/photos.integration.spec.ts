@@ -1131,6 +1131,22 @@ describe("PhotosController (integration)", () => {
       expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
     });
 
+    it("returns 404 for a photo in a suspended event, even for an organizer", async () => {
+      prisma.photo.findUnique.mockResolvedValue({
+        ...buildPhoto({ addedById: TEST_OTHER_USER_ID }),
+        event: { ...eventWithAccess([buildOrganizerAccess()]), suspendedAt: new Date("2026-11-01T00:00:00.000Z") },
+      } as never);
+      // The photo row exists; only a filter that matches no photo at all keeps it out.
+      prisma.photo.count.mockImplementation((({ where }: { where: { AND: unknown[] } }) =>
+        Promise.resolve(where.AND.some((clause) => JSON.stringify(clause) === '{"id":{"in":[]}}') ? 0 : 1)) as never);
+
+      const response = await request(httpServer).get(photoPath()).set(authHeader()).expect(404);
+
+      expectApiError(response.body as ErrorResponse, NOT_FOUND_CODE);
+      expect(prisma.photo.count).toHaveBeenCalledWith({ where: { AND: [{ id: TEST_PHOTO_ID }, { id: { in: [] } }] } });
+      expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
+    });
+
     it("returns 404 when the photo does not exist", async () => {
       prisma.photo.findUnique.mockResolvedValue(null);
 
