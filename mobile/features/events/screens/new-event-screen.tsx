@@ -17,7 +17,7 @@ import { CoverCrop } from "../components/cover-crop";
 import { CoverPicker } from "../components/cover-picker";
 import { GuestLine } from "../components/guest-line";
 import { EventCard } from "../components/event-card";
-import { EventTitleCard } from "../components/event-title-card";
+import { EventNameField } from "../components/event-name-field";
 import { EventLimitReached } from "../components/event-limit-reached";
 import { WhenField } from "../components/when-field";
 import { DatePickerCard } from "../components/date-picker-card";
@@ -96,74 +96,80 @@ const NewEventScreen = () => {
         </View>
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>
-          <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-5" keyboardShouldPersistTaps="handled">
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="gap-4 px-5 pb-4 pt-4"
+            keyboardShouldPersistTaps="handled"
+          >
             <Controller
               control={form.control}
               name="title"
               render={({ field }) => (
-                <EventTitleCard
+                <EventNameField
                   testID="new-event-name"
-                  stock={t("label.stock")}
+                  label={t("label.name")}
                   placeholder={t("label.namePlaceholder")}
-                  nameA11y={t("label.nameA11y")}
+                  accessibilityLabel={t("label.nameA11y")}
                   value={field.value}
                   onChangeText={field.onChange}
                   onBlur={field.onBlur}
                   onSubmitEditing={onNameSubmit}
                   editable={!isLoading}
-                  cover={<CoverPicker preparingLabel={t("cover.preparing")} disabled={isLoading} {...cover} />}
                 />
               )}
             />
 
-            <View className="mt-10.5">
-              <Controller
-                control={form.control}
-                name="description"
-                render={({ field }) => (
-                  <GuestLine
-                    ref={guestLineRef}
-                    label={t("guests.label")}
-                    placeholder={t("guests.placeholder")}
-                    accessibilityLabel={t("guests.a11y")}
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                    editable={!isLoading}
+            <CoverPicker
+              testID="new-event-cover"
+              heading={t("cover.heading")}
+              emptyLabel={t("cover.empty")}
+              preparingLabel={t("cover.preparing")}
+              disabled={isLoading}
+              {...cover}
+            />
+
+            <Controller
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <GuestLine
+                  ref={guestLineRef}
+                  label={t("guests.label")}
+                  placeholder={t("guests.placeholder")}
+                  accessibilityLabel={t("guests.a11y")}
+                  value={field.value}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  editable={!isLoading}
+                />
+              )}
+            />
+
+            <WhenField
+              testID="new-event-when"
+              heading={t("when.heading")}
+              disabled={isLoading}
+              onPress={when.onOpen}
+              {...whenField}
+            />
+
+            <DurationChoice
+              heading={t("duration.heading")}
+              unit={t("duration.unit")}
+              options={film.options}
+              selected={film.selected}
+              onSelect={film.onSelect}
+              removed={
+                film.closes ? (
+                  <Trans
+                    t={t}
+                    i18nKey="duration.removed"
+                    values={{ closes: film.closes }}
+                    components={{ value: <EdgeValue>{null}</EdgeValue> }}
                   />
-                )}
-              />
-            </View>
-
-            <View className="mt-10">
-              <WhenField
-                testID="new-event-when"
-                heading={t("when.heading")}
-                disabled={isLoading}
-                onPress={when.onOpen}
-                {...whenField}
-              />
-            </View>
-
-            <View className="mt-10">
-              <DurationChoice
-                heading={t("duration.heading")}
-                unit={t("duration.unit")}
-                options={film.options}
-                selected={film.selected}
-                onSelect={film.onSelect}
-                removed={
-                  film.closes ? (
-                    <Trans
-                      t={t}
-                      i18nKey="duration.removed"
-                      values={{ closes: film.closes }}
-                      components={{ value: <EdgeValue>{null}</EdgeValue> }}
-                    />
-                  ) : undefined
-                }
-              />
-            </View>
+                ) : undefined
+              }
+            />
           </ScrollView>
 
           <View className="gap-2.5 px-5 pb-1 pt-3">
