@@ -45,9 +45,12 @@
     "take": "Take a photo",
     "choose": "Choose from Photos",
     "permissionTitle": "No access",
+    "cameraDenied": "Allow camera access in Settings to take a photo.",
+    "libraryDenied": "Allow access to Photos in Settings to choose a photo.",
     "coverCameraDenied": "Allow camera access in Settings to take a cover.",
     "coverLibraryDenied": "Allow access to Photos in Settings to choose a cover.",
     "cropTitle": "Move and scale",
-    "cropUse": "Use"
+    "cropUse": "Use",
+    "cropHint": "Pinch to zoom · drag to frame it"
   }
 }
