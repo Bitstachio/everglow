@@ -114,7 +114,7 @@ const DesignKitScreen = () => {
 
         <Section title="Leaders" only={only}>
           <Button title="Create the event" mark="▸" />
-          <Button title="Keep them" variant="outline" mark="‹" />
+          <Button title="Keep them" variant="secondary" mark="‹" />
           <Button title="Cut and remove 148" variant="danger" mark="▸" />
           <Button title="Not now" variant="ghost" />
           <Button title="Saving" isLoading />
@@ -274,7 +274,7 @@ const DesignKitScreen = () => {
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
             >
               <Button title="Delete photo 144" variant="danger" />
-              <Button title="Keep it" variant="outline" mark="‹" />
+              <Button title="Keep it" variant="secondary" mark="‹" />
             </DialogCard>
           </View>
         </Section>
