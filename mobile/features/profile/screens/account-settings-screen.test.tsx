@@ -1,3 +1,4 @@
+import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -42,6 +43,11 @@ const mockScreen = {
     hasAvatar: false,
     isUpdatingAvatar: false,
     onChangePhoto: jest.fn(),
+    avatarCrop: {
+      photo: null as { uri: string; width: number; height: number } | null,
+      onCancel: jest.fn(),
+      onUse: jest.fn(),
+    },
   },
   onBack: jest.fn(),
   onOpenPassword: jest.fn(),
@@ -74,6 +80,21 @@ beforeEach(() => {
   mockScreen.user = { id: "user-1" };
   mockScreen.isChangingPassword = false;
   mockScreen.signOutVisible = false;
+  mockScreen.edit.avatarCrop.photo = null;
+});
+
+test("a picked profile photo is framed in the round crop, with Use and Cancel", async () => {
+  await renderScreen();
+  expect(screen.queryByText("Move and scale")).not.toBeOnTheScreen();
+
+  mockScreen.edit.avatarCrop.photo = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032 };
+  await renderScreen();
+  expect(screen.getByText("Move and scale")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Use" }));
+  // The stand-in cropper reports the 300-point circle, unmoved, over the whole photo.
+  expect(mockScreen.edit.avatarCrop.onUse).toHaveBeenCalledWith(expect.objectContaining({ width: expect.any(Number) }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Cancel" }));
+  expect(mockScreen.edit.avatarCrop.onCancel).toHaveBeenCalled();
 });
 
 test("shows the lab card and the index", async () => {

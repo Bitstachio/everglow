@@ -15,7 +15,12 @@ jest.mock("@/context/auth-context", () => ({
 }));
 jest.mock("../api/mutations", () => ({ useUpdateProfileMutation: () => ({ mutateAsync: jest.fn() }) }));
 jest.mock("./use-change-avatar", () => ({
-  useChangeAvatar: () => ({ hasAvatar: false, isUpdatingAvatar: false, handleChangeAvatar: jest.fn() }),
+  useChangeAvatar: () => ({
+    hasAvatar: false,
+    isUpdatingAvatar: false,
+    handleChangeAvatar: jest.fn(),
+    avatarCrop: { photo: null, onCancel: jest.fn(), onUse: jest.fn() },
+  }),
 }));
 jest.mock("./use-username-availability", () => ({
   useUsernameAvailability: () => ({
