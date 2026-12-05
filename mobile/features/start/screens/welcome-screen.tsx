@@ -46,7 +46,7 @@ const layoutOf = (event: LayoutChangeEvent): Box => event.nativeEvent.layout;
  */
 const WelcomeScreen = () => {
   const { t } = useTranslation("start");
-  const { isLoading, onStart, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
+  const { isLoading, onCreateAccount, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
     useWelcomeScreen();
   const [sheet, setSheet] = useState<Box | null>(null);
   const [middleStrip, setMiddleStrip] = useState<Box | null>(null);
@@ -75,16 +75,8 @@ const WelcomeScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 overflow-hidden bg-ground">
-      <View className="z-10 h-11 flex-row items-center justify-between px-5">
+      <View className="z-10 h-11 flex-row items-center px-5">
         <Wordmark />
-        <Button
-          title={t("welcome.signIn")}
-          variant="ghost"
-          fullWidth={false}
-          onPress={onSignIn}
-          disabled={isLoading}
-          testID="login-submit"
-        />
       </View>
 
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="flex-1">
@@ -166,7 +158,14 @@ const WelcomeScreen = () => {
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.start")} mark="▸" onPress={onStart} isLoading={isLoading} />
+        <Button title={t("welcome.createAccount")} mark="▸" onPress={onCreateAccount} isLoading={isLoading} />
+        <Button
+          title={t("welcome.signIn")}
+          variant="secondary"
+          onPress={onSignIn}
+          disabled={isLoading}
+          testID="login-submit"
+        />
       </View>
       <FilmGrain />
 
