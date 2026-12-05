@@ -2393,7 +2393,7 @@ describe("people and the menu", () => {
   });
 });
 
-test("says so and goes back when the roll fails to load", async () => {
+test("a roll that fails to load says so in place and offers Try again and Back", async () => {
   mockFindOne.mockRejectedValue(new Error("Event missing"));
   mockGetParticipants.mockResolvedValue({ data: { data: [] } });
   const client = new QueryClient({
@@ -2406,8 +2406,39 @@ test("says so and goes back when the roll fails to load", async () => {
     </QueryClientProvider>,
   );
 
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load this event", expect.any(String)));
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(mockBack).not.toHaveBeenCalled();
+
+  mockFindOne.mockResolvedValue({ data: { data: openEvent() } });
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
+});
+
+test("Back leaves a roll that failed to load", async () => {
+  mockFindOne.mockRejectedValue(new Error("Event missing"));
+  mockGetParticipants.mockResolvedValue({ data: { data: [] } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("a refresh that fails keeps the roll on screen and says so", async () => {
+  await renderScreen();
+  await screen.findByText("Weekend meetup");
+  mockFindOne.mockRejectedValue(new Error("offline"));
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByText("Couldn’t load this event")).toBeOnTheScreen();
+  expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  expect(mockBack).not.toHaveBeenCalled();
 });
 
 test("pull-to-refresh reloads the roll", async () => {

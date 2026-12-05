@@ -8,7 +8,6 @@ import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import { useDeleteEvent } from "./use-delete-event";
@@ -279,11 +278,9 @@ export const useEventDetailScreen = () => {
     [],
   );
 
-  useEffect(() => {
-    if (!eventQuery.isError || isEventDeleted()) return;
-    Alert.alert(t("loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
+  // A failed load with nothing to show is the screen's error state; one behind a
+  // roll already on screen (a refresh) is only a notice.
+  const loadError = eventQuery.isError && !event && !isEventDeleted() ? getErrorMessage(eventQuery.error) : null;
 
   const showNotice = (message: string) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -297,7 +294,10 @@ export const useEventDetailScreen = () => {
       eventQuery.refetch(),
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
-    ]);
+    ]).then(([refreshed]) => {
+      // The roll stays on screen; say the refresh failed instead of leaving.
+      if (refreshed.isError) showNotice(t("loadFailed"));
+    });
   };
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
@@ -584,6 +584,9 @@ export const useEventDetailScreen = () => {
     now,
     lastDay: event ? isEventLastDay(event, now) : false,
     isLoading,
+    loadError,
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     refreshing,
     currentUserId: user?.id,
     uploading,

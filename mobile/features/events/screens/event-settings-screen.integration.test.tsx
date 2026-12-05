@@ -93,6 +93,29 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
 });
 
+test("settings that fail to load say so in place and retry", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockRejectedValue(new Error("offline"));
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
+  expect(mockBack).not.toHaveBeenCalled();
+
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("header", { name: "Couldn’t open the event’s settings" })).not.toBeOnTheScreen(),
+  );
+  expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
+});
+
 test("upcoming: every schedule row can still change", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
