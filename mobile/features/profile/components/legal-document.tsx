@@ -1,6 +1,6 @@
-import { H3 } from "@/components/ui/heading";
-import { ThemedText } from "@/components/ui/themed-text";
-import { ScrollView, View } from "react-native";
+import { Display } from "@/components/ui/display";
+import { EdgePrint } from "@/components/ui/edge-print";
+import { ScrollView, Text, View } from "react-native";
 
 export type LegalSection = {
   heading: string;
@@ -14,19 +14,17 @@ type LegalDocumentProps = {
 };
 
 export const LegalDocument = ({ intro, lastUpdated, sections }: LegalDocumentProps) => (
-  <ScrollView className="flex-1" contentContainerClassName="gap-6 px-4 pt-4 pb-6">
-    <View className="gap-2">
-      <ThemedText className="text-base">{intro}</ThemedText>
-      <ThemedText tone="subtle" className="text-xs">
-        Last updated {lastUpdated}
-      </ThemedText>
+  <ScrollView className="flex-1 bg-ground" contentContainerClassName="gap-7 px-5 pt-5 pb-6">
+    <View className="gap-3">
+      <Text className="font-sans text-body text-text">{intro}</Text>
+      <EdgePrint>Last updated {lastUpdated}</EdgePrint>
     </View>
     {sections.map((section) => (
       <View key={section.heading} className="gap-2">
-        <H3>{section.heading}</H3>
-        <ThemedText tone="muted" className="text-sm">
-          {section.body}
-        </ThemedText>
+        <Display variant="roll" accessibilityRole="header">
+          {section.heading}
+        </Display>
+        <Text className="font-sans text-body text-text-2">{section.body}</Text>
       </View>
     ))}
   </ScrollView>
