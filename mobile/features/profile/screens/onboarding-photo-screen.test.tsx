@@ -59,7 +59,7 @@ beforeEach(() => {
 
 test("shows the card waiting for a face, with no way back to the finished steps", async () => {
   await renderStep();
-  expect(screen.getByText("Step 3 of 3")).toBeOnTheScreen();
+  expect(screen.getByText("Step 2 of 2")).toBeOnTheScreen();
   expect(screen.getByLabelText("Your lab card: Maya Chen, @maya.chen")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Add a face\nto the name." })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();

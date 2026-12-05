@@ -1,13 +1,8 @@
 {
   "step": "Step {{step}} of {{total}}",
-  "next": "Next",
   "name": {
     "label": "Your name",
-    "placeholder": "Your name",
-    "photoNumber": "▸ 142",
-    "photoUnsigned": "Your name",
-    "photoA11y": "A sample photo, signed {{name}}",
-    "note": "how it shows\non your photos"
+    "placeholder": "Your name"
   },
   "username": {
     "label": "Username",
