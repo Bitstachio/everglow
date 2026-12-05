@@ -961,6 +961,80 @@ describe("PhotosService", () => {
       expect(results).toEqual([{ photoId, status: "READY" }]);
       expect(s3Service.headObject).toHaveBeenCalledTimes(1);
     });
+
+    it("refuses a member who has not completed onboarding with the bare 403, not VIEWER_CANNOT_UPLOAD", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
+
+      const error: unknown = await service
+        .confirmUploads(eventId, callerId, [photoId])
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error).not.toBeInstanceOf(ApiException);
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      expect(s3Service.headObject).not.toHaveBeenCalled();
+    });
+
+    it("still returns the verdicts when releasing MISSING and MISMATCHED slots fails, logging for the sweeper", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
+      prisma.photo.findMany.mockResolvedValue([buildPhoto(photoId), buildPhoto(otherPhotoId)]);
+      s3Service.headObject.mockImplementation((key: string) =>
+        Promise.resolve(
+          key.endsWith(photoId) ? { exists: false } : { exists: true, contentType: "image/jpeg", sizeBytes: 999 },
+        ),
+      );
+      prisma.photo.deleteMany.mockRejectedValue(new Error("db down"));
+
+      const results = await service.confirmUploads(eventId, callerId, [photoId, otherPhotoId]);
+
+      expect(results).toEqual([
+        { photoId, status: "MISSING" },
+        { photoId: otherPhotoId, status: "MISMATCHED" },
+      ]);
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith(releaseOf(photoId, otherPhotoId));
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "photo.upload_slots.rejected",
+          eventId,
+          callerId,
+          photoIds: [photoId, otherPhotoId],
+        }),
+        expect.stringContaining("sweeper"),
+      );
+    });
+
+    it("leaves MISSING and MISMATCHED slots for the sweeper when a removed image refuses the batch with 422", async () => {
+      const missingPhotoId = otherPhotoId;
+      const mismatchedPhotoId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+      const refusedKey = buildPhotoS3Key(eventId, photoId);
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
+      prisma.photo.findMany.mockResolvedValue([
+        buildPhoto(photoId),
+        buildPhoto(missingPhotoId),
+        buildPhoto(mismatchedPhotoId),
+      ]);
+      s3Service.headObject.mockImplementation((key: string) => {
+        if (key.endsWith(missingPhotoId)) return Promise.resolve({ exists: false });
+        if (key.endsWith(mismatchedPhotoId))
+          return Promise.resolve({ exists: true, contentType: "image/jpeg", sizeBytes: 999 });
+        return Promise.resolve({ exists: true, contentType: "image/jpeg", sizeBytes: 1024 });
+      });
+      identicalCopiesService.findRemovedImages.mockResolvedValue(new Map([[hashOf(refusedKey), "report-1"]]));
+
+      await expect(
+        service.confirmUploads(eventId, callerId, [photoId, missingPhotoId, mismatchedPhotoId]),
+      ).rejects.toMatchObject({ response: { code: "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE" } });
+
+      // Only the refused upload goes; the rejected slots and the mismatched object wait for the sweeper.
+      expect(s3Service.deleteObjects).toHaveBeenCalledTimes(1);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(refusedKey));
+      expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith(releaseOf(photoId));
+      expect(prisma.photo.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   describe("listPhotos", () => {
