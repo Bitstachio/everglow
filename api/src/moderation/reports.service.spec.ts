@@ -1864,6 +1864,92 @@ describe("ReportsService", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
+
+    describe("pushes", () => {
+      const photoUploadedBy = (addedById: string | null) =>
+        prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key, addedById } as never);
+
+      it("sends PHOTO_REMOVED to the uploader after REMOVE_PHOTO, and nothing when the uploader's account is gone", async () => {
+        setup();
+        photoUploadedBy(uploaderId);
+
+        await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
+        ]);
+
+        notifications.notifyNow.mockClear();
+        setup(reportFor(AccessLevel.ORGANIZER, { reportedUserId: null }));
+        photoUploadedBy(null);
+
+        await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
+
+        expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(2);
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      it("sends MEMBER_REMOVED with the report id to the removed member, and PHOTO_REMOVED too on a photo report", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER, { targetType: ReportTargetType.MEMBER, photoId: null }));
+
+        await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
+        ]);
+
+        notifications.notifyNow.mockClear();
+        setup();
+        photoUploadedBy(uploaderId);
+
+        await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
+          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
+        ]);
+      });
+
+      it("sends no push on a dismissal, severe or not", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER), ReportStatus.DISMISSED);
+        photoUploadedBy(uploaderId);
+
+        await service.resolveReport(reportId, callerId, "DISMISS");
+
+        // A severe report is handed to the platform instead.
+        setup(reportFor(AccessLevel.ORGANIZER, { reason: ReportReason.NUDITY_OR_SEXUAL }));
+        photoUploadedBy(uploaderId);
+        prisma.$queryRaw.mockResolvedValue([
+          {
+            id: reportId,
+            eventId,
+            targetType: "PHOTO",
+            photoId,
+            reportedUserId: uploaderId,
+            reason: "NUDITY_OR_SEXUAL",
+          },
+        ]);
+        prisma.report.findUniqueOrThrow.mockResolvedValue(buildReport({ queue: "PLATFORM" }));
+
+        await expect(service.resolveReport(reportId, callerId, "DISMISS")).resolves.toMatchObject({
+          queue: "PLATFORM",
+        });
+
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-4: the removal pushes are awaited after the commit with no catch, so a failed push turns an applied verdict into a 500. Flip to it() when fixed.
+      it.failing("returns the resolved report when the removal push fails after the commit", async () => {
+        setup();
+        photoUploadedBy(uploaderId);
+        notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.resolveReport(reportId, callerId, "REMOVE_PHOTO")).resolves.toEqual(
+          resolvedAs(ReportStatus.ACTIONED),
+        );
+      });
+    });
   });
 
   describe("resolveAsPlatform", () => {
@@ -2000,6 +2086,62 @@ describe("ReportsService", () => {
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
       expect(loggedEvents("info")).not.toContain("event.review.lifted");
+    });
+
+    describe("pushes", () => {
+      beforeEach(() => {
+        prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k", addedById: uploaderId } as never);
+        // What removing a member reads and writes; nothing else is about them.
+        prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
+        prisma.report.findMany.mockResolvedValue([]);
+        prisma.report.updateMany.mockResolvedValue({ count: 0 });
+        prisma.$queryRaw.mockResolvedValue([]);
+      });
+
+      it("sends PHOTO_REMOVED to the uploader and MEMBER_REMOVED to the removed member after a platform removal", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
+        ]);
+
+        notifications.notifyNow.mockClear();
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
+        );
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
+        ]);
+      });
+
+      it("sends no PHOTO_REMOVED when REMOVE_PHOTO upholds the reports on a photo that is already gone", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(evidenceService.discardImages).toHaveBeenCalled();
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-4: discarding the evidence copies is awaited after the commit with no catch, so a failed discard turns an applied verdict into a 500. Flip to it() when fixed.
+      it.failing(
+        "returns the resolved report when discarding an intimate image's evidence fails after the commit",
+        async () => {
+          prisma.report.findUnique.mockResolvedValue(
+            loadedReport({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE }) as never,
+          );
+          evidenceService.discardImages.mockRejectedValueOnce(new Error("s3 down"));
+
+          await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toEqual(
+            buildReport({ status: ReportStatus.ACTIONED }),
+          );
+        },
+      );
     });
 
     describe("REMOVE_MEMBER", () => {
