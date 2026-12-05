@@ -1,4 +1,4 @@
-import { WaitlistForm } from "@/components/sections/cta/waitlist-form";
+import { Waitlist } from "@/components/sections/cta/waitlist";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { Container } from "@/components/ui/container";
 import { EdgeLabel } from "@/components/ui/edge-label";
@@ -12,7 +12,6 @@ const enter = "animate-hero-enter motion-reduce:animate-none";
 /** Fills the opening viewport above the sticky site nav. */
 export const Hero = async () => {
   const t = await getTranslations("common.hero");
-  const waitlist = await getTranslations("cta");
 
   return (
     <section id="home" className="flex min-h-0 flex-1 flex-col">
@@ -48,19 +47,7 @@ export const Hero = async () => {
             {t("body")}
           </p>
           <div className={cn(enter, "[animation-delay:340ms]")}>
-            <WaitlistForm
-              emailLabel={waitlist("emailLabel")}
-              emailPlaceholder={waitlist("emailPlaceholder")}
-              button={waitlist("button")}
-              submitting={waitlist("submitting")}
-              note={t("note")}
-              copy={{
-                invalidEmail: waitlist("invalidEmail"),
-                notConfigured: waitlist("notConfigured"),
-                error: waitlist("error"),
-                success: waitlist("success"),
-              }}
-            />
+            <Waitlist />
           </div>
         </div>
         <div className={cn("relative hidden min-h-0 md:block", enter, "[animation-delay:200ms]")}>
