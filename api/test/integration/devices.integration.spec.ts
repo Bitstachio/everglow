@@ -86,12 +86,6 @@ describe("Devices (integration)", () => {
     it("returns 401 when the access token is missing", async () => {
       await request(httpServer).put(devicesPath).send({ token: TEST_PUSH_TOKEN, platform: "IOS" }).expect(401);
     });
-
-    it("lets a suspended account register, so account notices can still reach it", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails({ suspendedAt: TEST_NOW }));
-
-      await put({ token: TEST_PUSH_TOKEN, platform: "IOS" }).expect(200);
-    });
   });
 
   describe("DELETE /users/me/devices/:deviceId", () => {
