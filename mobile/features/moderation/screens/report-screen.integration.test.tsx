@@ -95,6 +95,9 @@ describe("a frame (10.1–10.4)", () => {
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
 
     expect(screen.getByText(/only to Everglow’s safety team/)).toBeOnTheScreen();
+    // The app ships everywhere, so no one country's number.
+    expect(screen.getByText(/call your local emergency number\./)).toBeOnTheScreen();
+    expect(screen.queryByText(/911/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send to Everglow" })).toBeEnabled();
   });
 
