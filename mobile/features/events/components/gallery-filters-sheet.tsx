@@ -4,12 +4,12 @@ import { Button } from "@/components/ui/button";
 import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { FilterSheetRow } from "@/components/ui/filter-sheet-row";
 import { OptionRow } from "@/components/ui/option-row";
-import { ThemedText } from "@/components/ui/themed-text";
+import { EdgePrint } from "@/components/ui/edge-print";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { Calendar } from "lucide-react-native";
+import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { isEveryoneAddedBySelected, type GalleryFilters } from "../lib/gallery-filters";
 import type { EventParticipantResponseDto } from "../types";
 import { displayFilterDay, formatFilterDay, parseFilterDay } from "../utils";
@@ -198,31 +198,31 @@ export const GalleryFiltersSheet = ({
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
         <View className="flex-row gap-3">
           <View className="flex-1 gap-2">
-            <ThemedText className="text-sm font-medium">{t("gallery.filter.uploadedFrom")}</ThemedText>
+            <EdgePrint>{t("gallery.filter.uploadedFrom")}</EdgePrint>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
               onPress={() => toggleDateField("uploadedFrom")}
-              className="h-12 flex-row items-center gap-2 rounded-2xl border border-border bg-background px-4"
+              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
             >
-              <AppIcon icon={Calendar} size="xs" className="text-muted" />
-              <ThemedText className="text-base" tone={draft.uploadedFrom ? "foreground" : "subtle"}>
+              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
+              <Text className={`font-sans text-body ${draft.uploadedFrom ? "text-text" : "text-text-2"}`}>
                 {draft.uploadedFrom ? displayFilterDay(draft.uploadedFrom) : t("gallery.filter.selectDay")}
-              </ThemedText>
+              </Text>
             </Pressable>
           </View>
           <View className="flex-1 gap-2">
-            <ThemedText className="text-sm font-medium">{t("gallery.filter.uploadedTo")}</ThemedText>
+            <EdgePrint>{t("gallery.filter.uploadedTo")}</EdgePrint>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
               onPress={() => toggleDateField("uploadedTo")}
-              className="h-12 flex-row items-center gap-2 rounded-2xl border border-border bg-background px-4"
+              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
             >
-              <AppIcon icon={Calendar} size="xs" className="text-muted" />
-              <ThemedText className="text-base" tone={draft.uploadedTo ? "foreground" : "subtle"}>
+              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
+              <Text className={`font-sans text-body ${draft.uploadedTo ? "text-text" : "text-text-2"}`}>
                 {draft.uploadedTo ? displayFilterDay(draft.uploadedTo) : t("gallery.filter.selectDay")}
-              </ThemedText>
+              </Text>
             </Pressable>
           </View>
         </View>

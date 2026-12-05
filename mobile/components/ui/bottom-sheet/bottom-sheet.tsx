@@ -1,11 +1,10 @@
-import { H2 } from "@/components/ui/heading";
 import { IconButton } from "@/components/ui/icon-button";
 import { BackButton } from "@/components/ui/top-bar";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Modal, Platform, Pressable, View } from "react-native";
+import { Animated, Modal, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomSheetPresentation } from "./use-bottom-sheet";
 
@@ -90,7 +89,9 @@ export const BottomSheet = ({
               {title ? (
                 <View className="flex-row items-center gap-3">
                   {onBack ? <BackButton accessibilityLabel={backLabel} onPress={onBack} /> : null}
-                  <H2 className="min-w-0 flex-1">{title}</H2>
+                  <Text accessibilityRole="header" className="min-w-0 flex-1 font-display text-xl text-text">
+                    {title}
+                  </Text>
                   <IconButton accessibilityLabel={closeLabel} onPress={onClose}>
                     <Ionicons name="close" size={18} color={colorTokens.muted} />
                   </IconButton>
