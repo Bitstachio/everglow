@@ -57,8 +57,14 @@
     "fullParticipant": "Full · ask {{organizer}} for more space",
     "fullParticipantNoOrganizer": "Full · ask an organizer for more space",
     "fullLabel": "The event is full",
-    "moreRoom": "More space",
-    "moreRoomLabel": "Add more space to the event"
+    "freeUpSpace": "Free up space",
+    "freeUpSpaceLabel": "Free up space in the event"
+  },
+  "freeUp": {
+    "title": "This event is full.",
+    "body": "Only deleting photos frees up space. Pick the ones nobody needs; deleted photos are gone for everyone.",
+    "select": "Select photos",
+    "notNow": "Not now"
   },
   "closed": {
     "top": "Closed {{date}}",

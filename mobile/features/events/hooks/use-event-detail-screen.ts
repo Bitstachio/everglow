@@ -118,7 +118,7 @@ const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
 };
 
 /** What the sheet over the roll shows: the menu or a slip. */
-export type EventSheet = "menu" | "leave" | "needOrganizer" | "room" | "closedSending" | "deleteEvent";
+export type EventSheet = "menu" | "leave" | "needOrganizer" | "room" | "freeUpSpace" | "closedSending" | "deleteEvent";
 
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
 type BlockTarget = { userId: string; name: string };
@@ -653,6 +653,12 @@ export const useEventDetailScreen = () => {
     onPickAgain,
     onDismissClosed,
     onOpenMenu: () => setSheet("menu"),
+    /** A full roll's organizer: how to make room, from the footer. */
+    onFreeUpSpace: () => setSheet("freeUpSpace"),
+    onSelectToFreeUp: () => {
+      closeSheet();
+      gallery.onStartSelection();
+    },
     onCloseSheet,
     onSheetClosed,
     onOpenPeople: () => {
