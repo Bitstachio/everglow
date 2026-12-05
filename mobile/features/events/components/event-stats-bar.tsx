@@ -1,17 +1,13 @@
 import { EdgePrint } from "@/components/ui/edge-print";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { useState, type ReactNode } from "react";
-import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 
 type EventStatsBarProps = {
   /** Storage on the left (or Hidden when suspended). */
   stock: ReactNode;
   /** When it opens, the time left, or why it's held. */
   time: ReactNode;
-  /** People on the roll, on the right; opens them when `onPeople` is set. */
-  people: ReactNode;
-  peopleLabel: string;
-  onPeople?: () => void;
   /** Circle the time on the last day. */
   circleTime?: boolean;
   /** Circle the storage: the roll is full. */
@@ -49,16 +45,8 @@ const Circled = ({ circled, seed, children }: { circled: boolean; seed: number; 
   );
 };
 
-/** The band under the roll's name: storage, time left, and people. */
-export const EventStatsBar = ({
-  stock,
-  time,
-  people,
-  peopleLabel,
-  onPeople,
-  circleTime = false,
-  circleStock = false,
-}: EventStatsBarProps) => (
+/** The band under the roll's name: storage and time left. People has its own row under it. */
+export const EventStatsBar = ({ stock, time, circleTime = false, circleStock = false }: EventStatsBarProps) => (
   <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
     <View className="min-h-12 flex-row items-center justify-between px-5 py-3">
       <Circled circled={circleStock} seed={5}>
@@ -67,19 +55,6 @@ export const EventStatsBar = ({
       <Circled circled={circleTime} seed={7}>
         {time}
       </Circled>
-      {onPeople ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={peopleLabel}
-          onPress={onPeople}
-          hitSlop={12}
-          className="active:opacity-60"
-        >
-          <EdgePrint>{people}</EdgePrint>
-        </Pressable>
-      ) : (
-        <EdgePrint accessibilityLabel={peopleLabel}>{people}</EdgePrint>
-      )}
     </View>
   </View>
 );
