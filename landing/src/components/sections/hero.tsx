@@ -15,7 +15,7 @@ export const Hero = async () => {
 
   return (
     <section id="home" className="flex min-h-0 flex-1 flex-col">
-      <Container className="grid min-h-0 flex-1 items-center gap-8 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:items-stretch md:gap-6 md:py-5 lg:gap-8">
+      <Container className="grid min-h-0 flex-1 content-center items-center gap-8 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:content-normal md:items-stretch md:gap-6 md:py-5 lg:gap-8">
         <div className="flex min-w-0 flex-col justify-center">
           <BrandMark
             className={cn(
