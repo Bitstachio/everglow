@@ -6,6 +6,7 @@ import {
   EventAccess,
   NotificationType,
   Photo,
+  Prisma,
   PrismaClient,
   Report,
   ReportReason,
@@ -2117,6 +2118,31 @@ describe("ReportsService", () => {
       evidence: { objectS3Key: `photos/${uploaderId}/${eventId}/${photoId}` },
     });
 
+    /**
+     * Whether a report `where` selects the row: AND, OR, NOT, equality and the
+     * not/in/notIn operators on the report's own columns. Anything else throws,
+     * so a sweep it can't read never passes as "selects nothing".
+     */
+    const selects = (row: Report, where: Prisma.ReportWhereInput): boolean =>
+      Object.entries(where).every(([key, condition]) => {
+        if (condition === undefined) return true;
+        if (key === "AND") return [condition].flat().every((part) => selects(row, part as Prisma.ReportWhereInput));
+        if (key === "OR") return (condition as Prisma.ReportWhereInput[]).some((part) => selects(row, part));
+        if (key === "NOT") return ![condition].flat().some((part) => selects(row, part as Prisma.ReportWhereInput));
+        if (!(key in row)) throw new Error(`selects() can't read the filter on ${key}`);
+        const value = row[key as keyof Report];
+        if (condition === null || typeof condition !== "object" || condition instanceof Date) {
+          return value === condition;
+        }
+        return Object.entries(condition).every(([operator, operand]) => {
+          if (operator === "equals") return value === operand;
+          if (operator === "not") return value !== operand;
+          if (operator === "in") return (operand as unknown[]).includes(value);
+          if (operator === "notIn") return !(operand as unknown[]).includes(value);
+          throw new Error(`selects() can't read ${key}.${operator}`);
+        });
+      });
+
     beforeEach(() => {
       prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: ReportStatus.ACTIONED })]);
@@ -2196,6 +2222,27 @@ describe("ReportsService", () => {
 
       expect(evidenceService.discardImages).not.toHaveBeenCalled();
     });
+
+    // Known bug backlog BUG-013 (product decision pending, documented behavior today): a platform DISMISS closes every OPEN report on the photo, so a separate intimate-image takedown request closes with no decision and its removal deadline alerts stop. Flip to it() if the product call keeps such reports open.
+    it.failing(
+      "leaves an open intimate-image report on the same photo open when the platform dismisses a different reason",
+      async () => {
+        const intimateImageReport = buildReport({
+          id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          reporterId: organizerA,
+          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+          queue: "PLATFORM",
+        });
+        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+        prisma.report.updateManyAndReturn.mockResolvedValueOnce([buildReport({ status: ReportStatus.DISMISSED })]);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "DISMISS");
+
+        // Every write after the dismissed report itself is a sweep of the other OPEN reports on the photo.
+        const sweeps = prisma.report.updateManyAndReturn.mock.calls.slice(1).map(([args]) => args.where ?? {});
+        expect(sweeps.filter((where) => selects(intimateImageReport, where))).toEqual([]);
+      },
+    );
 
     it("takes DISMISS only for a report about the event itself", async () => {
       prisma.report.findUnique.mockResolvedValue(
