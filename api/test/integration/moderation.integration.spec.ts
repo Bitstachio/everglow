@@ -394,6 +394,31 @@ describe("Moderation (integration)", () => {
       const body = response.body as ErrorResponse;
       expectApiError(body, NOT_FOUND_CODE);
     });
+
+    it("returns 400 for the intimate-image reason on a member, creating nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
+
+      const response = await request(httpServer)
+        .post(memberReportsPath())
+        .set(authHeader())
+        .send({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE })
+        .expect(400);
+
+      const body = response.body as ErrorResponse;
+      expectApiError(body, BAD_REQUEST_CODE);
+      expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["eventId on the member route", memberReportsPath(TEST_TARGET_USER_ID, "not-a-uuid")],
+      ["targetUserId on the member route", memberReportsPath("not-a-uuid")],
+      ["eventId on the event route", eventReportsPath("not-a-uuid")],
+    ])("returns 400 for a non-UUID %s", async (_label, path) => {
+      await request(httpServer).post(path).set(authHeader()).send(payload).expect(400);
+
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
+    });
   });
 
   describe("GET /events/:eventId/reports", () => {
@@ -640,31 +665,6 @@ describe("Moderation (integration)", () => {
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
-  });
-
-  describe("PUT /users/me/blocks/:userId", () => {
-    beforeEach(() => {
-      prisma.eventAccess.findFirst.mockResolvedValue(buildTargetParticipantAccess({ accessLevel: AccessLevel.VIEWER }));
-      prisma.userBlock.createMany.mockResolvedValue({ count: 1 });
-      prisma.userBlock.findUniqueOrThrow.mockResolvedValue(buildBlock());
-    });
-
-    it("returns 200 with the blocked user", async () => {
-      const response = await request(httpServer).put(blockPath()).set(authHeader()).expect(200);
-
-      const body = response.body as WrappedResponse<BlockedUserBody>;
-      expect(body.data).toEqual({
-        userId: TEST_TARGET_USER_ID,
-        name: "Target User",
-        username: "target",
-        blockedAt: TEST_NOW.toISOString(),
-      });
-      expect(prisma.userBlock.createMany).toHaveBeenCalledWith({
-        data: [{ blockerId: TEST_USER_ID, blockedId: TEST_TARGET_USER_ID }],
-        skipDuplicates: true,
-      });
-    });
-
 
     // Known bug AM-1: the gone-photo check runs before the OPEN guard, so a report already actioned by REMOVE_PHOTO answers 422 REPORTED_PHOTO_GONE. Flip to it() when fixed.
     it.failing(
@@ -786,6 +786,31 @@ describe("Moderation (integration)", () => {
 
       expect(prisma.report.findUnique).not.toHaveBeenCalled();
     });
+  });
+
+  describe("PUT /users/me/blocks/:userId", () => {
+    beforeEach(() => {
+      prisma.eventAccess.findFirst.mockResolvedValue(buildTargetParticipantAccess({ accessLevel: AccessLevel.VIEWER }));
+      prisma.userBlock.createMany.mockResolvedValue({ count: 1 });
+      prisma.userBlock.findUniqueOrThrow.mockResolvedValue(buildBlock());
+    });
+
+    it("returns 200 with the blocked user", async () => {
+      const response = await request(httpServer).put(blockPath()).set(authHeader()).expect(200);
+
+      const body = response.body as WrappedResponse<BlockedUserBody>;
+      expect(body.data).toEqual({
+        userId: TEST_TARGET_USER_ID,
+        name: "Target User",
+        username: "target",
+        blockedAt: TEST_NOW.toISOString(),
+      });
+      expect(prisma.userBlock.createMany).toHaveBeenCalledWith({
+        data: [{ blockerId: TEST_USER_ID, blockedId: TEST_TARGET_USER_ID }],
+        skipDuplicates: true,
+      });
+    });
+
     it("returns 200 again, not a conflict, when the user is already blocked", async () => {
       prisma.userBlock.createMany.mockResolvedValue({ count: 0 });
 
@@ -831,6 +856,15 @@ describe("Moderation (integration)", () => {
       expect(prisma.userBlock.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { blockerId: TEST_USER_ID } }),
       );
+    });
+
+    it("returns 200 with an empty items array when the caller has blocked nobody", async () => {
+      prisma.userBlock.findMany.mockResolvedValue([]);
+
+      const response = await request(httpServer).get(blocksPath).set(authHeader()).expect(200);
+
+      const body = response.body as WrappedResponse<{ items: BlockedUserBody[] }>;
+      expect(body.data).toEqual({ items: [] });
     });
 
     it("returns 401 when the access token is missing", async () => {
