@@ -27,7 +27,7 @@ const FRAME_GUTTER = 20;
  * out like the avatar's crop (02.8).
  */
 export const CoverCrop = ({ photo, onCancel, onUse }: CoverCropProps) => {
-  const { t } = useTranslation("create");
+  const { t } = useTranslation(["create", "common"]);
   const { width: screenWidth } = useWindowDimensions();
   // A modal is its own native window, so the safe area is padded by hand, as the bottom sheet does.
   const insets = useSafeAreaInsets();
@@ -62,7 +62,7 @@ export const CoverCrop = ({ photo, onCancel, onUse }: CoverCropProps) => {
         >
           <View className="h-14 flex-row items-center justify-between px-3">
             <View>
-              <Button title={t("cover.crop.cancel")} variant="ghost" fullWidth={false} onPress={onCancel} />
+              <Button title={t("common:actions.cancel")} variant="ghost" fullWidth={false} onPress={onCancel} />
             </View>
             <EdgePrint>{t("cover.crop.title")}</EdgePrint>
             <View>

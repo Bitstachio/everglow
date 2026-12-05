@@ -27,7 +27,7 @@ const cutFrames = (photos: EventPhoto[], photoCount: number): StripFrame[] => {
  * always made; the roll then shows it closed just now.
  */
 export const useEndEarlyScreen = () => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -93,7 +93,7 @@ export const useEndEarlyScreen = () => {
     footnote: photoCount > 0 ? t("cut.undoneSave") : t("cut.undone"),
     confirmLabel,
     cancelLabel: t("cut.cancel"),
-    closeLabel: t("cut.close"),
+    closeLabel: t("common:actions.close"),
     error,
     isCutting: deactivate.isPending,
     onConfirm,

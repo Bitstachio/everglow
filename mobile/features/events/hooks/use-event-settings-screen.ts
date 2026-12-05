@@ -35,7 +35,7 @@ const ENVELOPE_COUNT_KEYS = [
 
 /** Roll settings for upcoming and open galleries. */
 export const useEventSettingsScreen = () => {
-  const { t } = useTranslation(["event", "create"]);
+  const { t } = useTranslation(["event", "create", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -305,7 +305,7 @@ export const useEventSettingsScreen = () => {
       onSelect: setFilmDraft,
       closes: filmPreview.closesAt ? formatDate(filmPreview.closesAt) : null,
       error: filmError,
-      saveLabel: t("event:settings.editDuration.save"),
+      saveLabel: t("common:actions.save"),
       onSave: () => void saveFilm(),
       isSaving: filmSaving,
       canSave: filmDraft != null,

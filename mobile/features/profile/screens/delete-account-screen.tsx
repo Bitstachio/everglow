@@ -59,7 +59,7 @@ const DeleteAccountScreen = () => {
               <View className="items-start gap-2">
                 <Text className="font-sans text-body text-text-2">{t("delete.eventsFailed")}</Text>
                 <Button
-                  title={t("delete.retry")}
+                  title={t("common:actions.retry")}
                   variant="ghost"
                   fullWidth={false}
                   className="-ml-2"

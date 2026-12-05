@@ -483,7 +483,7 @@ const EventDetailScreen = () => {
                 {/* Retrying only helps when the filtered fetch failed; an empty match stays empty. */}
                 {screen.galleryError ? (
                   <View className="flex-1">
-                    <Button title={t("viewer.retry")} variant="secondary" onPress={screen.onRefresh} />
+                    <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRefresh} />
                   </View>
                 ) : null}
               </View>
@@ -497,7 +497,7 @@ const EventDetailScreen = () => {
             <Spinner label={t("common:actions.loading")} />
           ) : screen.galleryError && !screen.filterEmpty ? (
             <View className="px-5">
-              <Button title={t("viewer.retry")} onPress={screen.onRefresh} />
+              <Button title={t("common:actions.retry")} onPress={screen.onRefresh} />
             </View>
           ) : null
         }
@@ -520,7 +520,7 @@ const EventDetailScreen = () => {
             })}
             left={
               <Button
-                title={t("gallery.cancel")}
+                title={t("common:actions.cancel")}
                 fullWidth={false}
                 variant="ghost"
                 onPress={screen.onCancelSelection}
@@ -604,7 +604,7 @@ const EventDetailScreen = () => {
 
 /** Everything that opens over the roll: the menu, people, slips, the invite, a frame. */
 const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> }) => {
-  const { t } = useTranslation(["event", "report"]);
+  const { t } = useTranslation(["event", "report", "common"]);
   const { event, role } = screen;
   if (!event) return null;
 

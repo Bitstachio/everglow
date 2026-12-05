@@ -35,7 +35,7 @@ const EditEventTitleScreen = () => {
           onSubmit={onSubmit}
           placeholder={t("event:settings.editName.placeholder")}
           accessibilityLabel={t("event:settings.editName.a11y")}
-          saveLabel={t("event:settings.editName.save")}
+          saveLabel={t("common:actions.save")}
         />
       </KeyboardAvoidingView>
       <FilmGrain />
