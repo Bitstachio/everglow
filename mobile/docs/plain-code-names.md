@@ -35,7 +35,6 @@ Event cards already dropped the film strips, so the strip is removed, along with
 | `components/ui/film-strip.tsx`: `FilmStrip`, `StripFrame`, `Sprockets`, with its test and test ID `film-strip-photo` | `cant-connect-screen.tsx`, `welcome-screen.tsx`, `events-screen.tsx` (first-event strip), `unexposed-roll.tsx`, `tray-row.tsx` (sprockets), the design kit |
 | `features/events/components/cut-strip.tsx`: `CutStrip`                                                               | `cut-roll-screen.tsx`, with `cutFrames` in `use-cut-roll-screen.ts`                                                                                        |
 | `features/events/components/unexposed-roll.tsx`: `UnexposedRoll` (the empty grid of blank film frames)               | `event-detail-screen.tsx`, before an event opens and after its photos are gone. EV-258 wants these states to work without film empty-frames                |
-| `components/roll-card.tsx`, `hooks/use-roll-preview.ts`, with their tests                                            | nothing since the full-bleed Home cards (#355)                                                                                                             |
 
 Each screen that loses its strip either shows nothing in its place or gets the plain look the redesign uses. That is a design call for the removal PR, not this doc.
 
