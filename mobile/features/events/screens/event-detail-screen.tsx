@@ -480,9 +480,12 @@ const EventDetailScreen = () => {
                 <View className="flex-1">
                   <Button title={t("gallery.filter.clear")} variant="secondary" onPress={screen.onClearFilters} />
                 </View>
-                <View className="flex-1">
-                  <Button title={t("viewer.retry")} variant="secondary" onPress={screen.onRefresh} />
-                </View>
+                {/* Retrying only helps when the filtered fetch failed; an empty match stays empty. */}
+                {screen.galleryError ? (
+                  <View className="flex-1">
+                    <Button title={t("viewer.retry")} variant="secondary" onPress={screen.onRefresh} />
+                  </View>
+                ) : null}
               </View>
             </View>
           ) : null
