@@ -1,5 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
-import { PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
@@ -79,6 +79,19 @@ describe("PlatformEnforcementService", () => {
 
       await expect(service.suspendEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
     });
+
+    // Known bug AM-5: suspendEvent closes event reports as ACTIONED but never calls discardImages, so an intimate image's evidence copy stays for the whole retention year. Flip to it() when fixed.
+    it.failing("discards the evidence copy of an intimate-image event report that suspending closes", async () => {
+      // The cover the report is about was replaced or removed, so its evidence copy exists already.
+      prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
+      prisma.report.findMany.mockResolvedValue([{ id: "r-ncii" }] as never);
+
+      await service.suspendEvent(eventId, moderatorId);
+
+      // discardImages itself keeps everything but actioned, unheld intimate-image reports.
+      expect(evidence.discardImages.mock.calls.flatMap(([ids]) => ids)).toContain("r-ncii");
+    });
   });
 
   it("restores an event: lifts the suspension and the review, and dismisses its event reports", async () => {
@@ -125,6 +138,15 @@ describe("PlatformEnforcementService", () => {
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(prisma.event.updateMany).toHaveBeenCalled();
     });
+
+    it("does nothing for an event with no cover", async () => {
+      await service.removeCover(eventId, moderatorId);
+
+      expect(evidence.preserveBeforeDelete).not.toHaveBeenCalled();
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(prisma.event.updateMany).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
+    });
   });
 
   it("deletes an event whatever its state, closing its OPEN reports first, then purges its objects", async () => {
@@ -154,6 +176,20 @@ describe("PlatformEnforcementService", () => {
     });
   });
 
+  // Known bug AM-9: findEvent runs outside the transaction, and the P2025 from tx.event.delete when the event went in between is not mapped, so the caller gets 500. Flip to it() when fixed.
+  it.failing("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {
+    prisma.report.updateManyAndReturn.mockResolvedValue([]);
+    prisma.photo.findMany.mockResolvedValue([]);
+    prisma.event.delete.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
+        code: "P2025",
+        clientVersion: "7.8.0",
+      }),
+    );
+
+    await expect(service.deleteEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   describe("suspendUser", () => {
     beforeEach(() => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null } as never);
@@ -180,6 +216,23 @@ describe("PlatformEnforcementService", () => {
         where: { id: { in: ["alone"] }, suspendedAt: null },
         data: { suspendedAt: expect.any(Date) as unknown },
       });
+    });
+
+    // Pins current behavior: suspendEvent closes an event's OPEN event reports as EVENT_SUSPENDED, but an event
+    // suspended with its sole organizer's account keeps them OPEN. The docs do not say which is meant; confirm
+    // with the product owner before changing either path.
+    it("leaves the OPEN event reports of an event suspended with its sole organizer's account", async () => {
+      await service.suspendUser(userId, moderatorId);
+
+      expect(prisma.event.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ["alone"] }, suspendedAt: null } }),
+      );
+      // The only reports closed are the member reports about the account.
+      expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN" } }),
+      );
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
     });
 
     it("is idempotent for an account already suspended", async () => {
