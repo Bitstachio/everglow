@@ -113,7 +113,7 @@ test("upcoming: every schedule row can still change", async () => {
   expect(screen.getByRole("button", { name: `When, ${formatDate(event.date)}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Duration, 7 days" })).toBeOnTheScreen();
   expect(screen.getByLabelText("Storage, 0 of 3 GB")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Envelopes, Two · reset" })).toBeOnTheScreen();
+  expect(screen.getByLabelText("Envelopes, Two active")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Delete the event, After it closes" })).toBeOnTheScreen();
   expect(screen.queryByText(/locked once the event opens/)).toBeNull();
 });
@@ -263,9 +263,9 @@ test("when waits for the account's latest date before it opens", async () => {
 });
 
 describe("the envelopes value comes from the roll's invites", () => {
-  test("two while both envelopes can be reset", async () => {
+  test("two while both envelopes work", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN" }));
-    expect(await screen.findByRole("button", { name: "Envelopes, Two · reset" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Envelopes, Two active")).toBeOnTheScreen();
   });
 
   test("one when the API lists only one", async () => {
@@ -275,29 +275,31 @@ describe("the envelopes value comes from the roll's invites", () => {
         invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" }],
       }),
     );
-    expect(await screen.findByRole("button", { name: "Envelopes, One · reset" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Envelopes, One active")).toBeOnTheScreen();
   });
 
   test("none, with nothing to reset", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", invites: [] }));
-    expect(await screen.findByRole("button", { name: "Envelopes, None" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Envelopes, None")).toBeOnTheScreen();
   });
 
   test("on hold while Everglow reviews the roll", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", status: "UNDER_REVIEW" }));
-    expect(await screen.findByRole("button", { name: "Envelopes, Two · on hold" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Envelopes, Two · on hold")).toBeOnTheScreen();
   });
 
   test("closed once the roll has closed, when the API lists none", async () => {
     await renderScreen(buildEvent({ galleryState: "CLOSED", invites: [] }));
-    expect(await screen.findByRole("button", { name: "Envelopes, Closed" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Envelopes, Closed")).toBeOnTheScreen();
   });
 });
 
-test("envelopes opens the roll's envelopes", async () => {
+test("envelopes is status only: inviting happens from the footer and People", async () => {
   await renderScreen(buildEvent({ galleryState: "OPEN" }));
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Envelopes, Two · reset" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
+  const envelopes = await screen.findByLabelText("Envelopes, Two active");
+  expect(envelopes).not.toHaveProp("accessibilityRole", "button");
+  await userEvent.setup().press(envelopes);
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 describe("a closed roll", () => {

@@ -74,7 +74,7 @@ const EventSettingsScreen = () => {
             onPress={screen.onOpenFilm}
           />
           <IndexRow label={t("event:settings.storage")} value={screen.storageValue} />
-          <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} onPress={screen.onOpenInvites} />
+          <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
           <IndexRow muted label={t("event:settings.delete")} value={screen.deleteValue} onPress={screen.onOpenDelete} />
         </View>
 

@@ -140,7 +140,7 @@
       "1": "One",
       "2": "Two"
     },
-    "invitesReset": "{{count}} · reset",
+    "invitesActive": "{{count}} active",
     "invitesOnHold": "{{count}} · on hold",
     "invitesClosed": "Closed",
     "invitesSuspended": "Suspended",

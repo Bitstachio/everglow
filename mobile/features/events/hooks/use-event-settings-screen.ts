@@ -94,8 +94,9 @@ export const useEventSettingsScreen = () => {
 
   const note = event?.description?.trim() ?? "";
 
-  // The invites as the API lists them: how many, and whether they can be
-  // reset now. A closed roll lists none, since nobody can join it.
+  // The invites as the API lists them: how many, and whether they work right
+  // now. Status only: inviting happens from the footer and People. A closed
+  // roll lists none, since nobody can join it.
   const invitesValue = (() => {
     if (!event) return "";
     const state = inviteState(event);
@@ -103,11 +104,10 @@ export const useEventSettingsScreen = () => {
     if (state === "suspended") return t("event:settings.invitesSuspended");
     const held = inviteCount(event);
     const count = t(ENVELOPE_COUNT_KEYS[Math.min(held, ENVELOPE_COUNT_KEYS.length - 1)]);
-    // No invite, nothing to reset.
     if (held === 0) return count;
     return state === "onHold"
       ? t("event:settings.invitesOnHold", { count })
-      : t("event:settings.invitesReset", { count });
+      : t("event:settings.invitesActive", { count });
   })();
 
   const now = new Date();
@@ -248,9 +248,6 @@ export const useEventSettingsScreen = () => {
     },
     onOpenWhen: canOpenWhen ? openWhen : undefined,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
-    onOpenInvites: () => {
-      if (eventId) router.push(`/events/${eventId}/invite`);
-    },
     // Closed, the delete slip; before then, why it can't go yet (EVENT_STILL_ACTIVE).
     onOpenDelete: () => {
       if (!isClosed) {
