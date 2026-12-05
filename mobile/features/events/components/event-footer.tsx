@@ -4,13 +4,14 @@ import { GreasePencil } from "@/components/ui/grease-pencil";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
 import { useState, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { Text, View, type LayoutChangeEvent } from "react-native";
 
 /**
  * What sits at the foot of the event:
  * - leader: one leader button (kept for one-action stages)
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
- * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
+ * - locked: the add control locked, before the gallery opens; the band says when
+ * - blocked: adding is stopped (full, on hold): one line why, and the one thing to do about it, if any
  * - viewer: Save all only (People is on the band like every other role)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
@@ -33,11 +34,17 @@ export type EventFooterProps =
     }
   | {
       kind: "locked";
-      /** Reason under the row; omit when the screen already says why (upcoming). */
-      label?: string;
       accessibilityLabel: string;
       save?: FooterAction;
       right?: FooterAction;
+    }
+  | {
+      kind: "blocked";
+      /** Why nothing can be added, in a sentence. */
+      reason: string;
+      /** The one way out, full width, such as Free up space; left out when the person can't fix it. */
+      action?: FooterAction;
+      save?: FooterAction;
     }
   | { kind: "viewer"; save: FooterAction }
   | { kind: "text"; action: FooterAction }
@@ -174,8 +181,25 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
             left={props.save ? <TextAction action={props.save} /> : null}
             middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
             right={props.right ? <TextAction action={props.right} /> : null}
-            caption={props.label}
           />
+        ) : null}
+
+        {props.kind === "blocked" ? (
+          <View testID="event-footer-blocked" className="gap-3">
+            <View className="gap-3 px-5">
+              <Text className="font-sans text-body text-text-2">{props.reason}</Text>
+              {props.action ? (
+                <Button
+                  title={props.action.title}
+                  mark="▸"
+                  accessibilityLabel={props.action.accessibilityLabel}
+                  onPress={props.action.onPress}
+                  disabled={props.action.disabled}
+                />
+              ) : null}
+            </View>
+            {props.save ? <Row left={<TextAction action={props.save} />} /> : null}
+          </View>
         ) : null}
 
         {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} />} /> : null}
