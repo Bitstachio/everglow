@@ -78,8 +78,7 @@
     "edgeCut_other": "{{range}} · ended early · {{count}} people",
     "removed": "photos removed {{date}}",
     "removedLabel": "The photos were removed on {{date}}.",
-    "whoWasThere": "Who was there · {{count}}",
-    "organizer": "Organizer"
+    "whoWasThere": "Who was there · {{count}}"
   },
   "notice": {
     "reviewEdge": "Under review",

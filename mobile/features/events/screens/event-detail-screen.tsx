@@ -184,7 +184,7 @@ const EventDetailScreen = () => {
               <Text className="font-sans-medium text-name text-text" numberOfLines={1}>
                 {item.name}
               </Text>
-              {item.accessLevel === "ORGANIZER" ? <EdgePrint>{t("closed.organizer")}</EdgePrint> : null}
+              {item.accessLevel === "ORGANIZER" ? <EdgePrint>{t("common:roles.organizer")}</EdgePrint> : null}
             </View>
           )}
           contentContainerStyle={{ paddingBottom: 32 }}
