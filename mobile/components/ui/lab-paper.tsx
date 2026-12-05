@@ -58,6 +58,7 @@ export const PaperButton = ({
   mark,
   onPress,
   disabled = false,
+  quiet = false,
   accessibilityLabel,
 }: {
   title: string;
@@ -65,6 +66,8 @@ export const PaperButton = ({
   mark?: string;
   onPress: () => void;
   disabled?: boolean;
+  /** A secondary action under the main one, such as Reset under Share: in the paper's second ink. */
+  quiet?: boolean;
   accessibilityLabel?: string;
 }) => (
   <Pressable
@@ -75,12 +78,14 @@ export const PaperButton = ({
     onPress={onPress}
     className={`min-h-11 flex-row items-center gap-1.5 active:opacity-60 ${disabled ? "opacity-50" : ""}`.trim()}
   >
-    <Text className="font-mono-semibold text-edge-print uppercase text-paper-ink">{title}</Text>
+    <Text className={`font-mono-semibold text-edge-print uppercase ${quiet ? "text-paper-ink-2" : "text-paper-ink"}`}>
+      {title}
+    </Text>
     {mark ? (
       <Text
         importantForAccessibility="no"
         accessibilityElementsHidden
-        className="font-mono-semibold text-edge-print text-paper-ink"
+        className={`font-mono-semibold text-edge-print ${quiet ? "text-paper-ink-2" : "text-paper-ink"}`}
       >
         {mark}
       </Text>
