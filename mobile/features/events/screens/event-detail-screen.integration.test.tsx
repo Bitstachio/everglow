@@ -909,7 +909,9 @@ describe("held by Everglow (07.10, 07.11)", () => {
     expect(await screen.findByText("Under review")).toBeOnTheScreen();
     expect(screen.getByText("On hold")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "On hold while Everglow reviews" })).toBeDisabled();
+    // One line says why; there is no locked shutter and nothing to fix from here.
+    expect(screen.getByText("Adding photos is on hold while Everglow reviews this event.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
   });
 
@@ -1343,14 +1345,15 @@ describe("adding photos (08)", () => {
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   });
 
-  test("locks the shutter when the roll is full; Free up space says how and leads to selecting photos", async () => {
+  test("a full roll says so in one line, and Free up space leads to selecting photos", async () => {
     await renderScreen({
       photos: oneFrame,
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · organizers can make room")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "The event is full" })).toBeDisabled();
+    expect(await screen.findByText("This event is full. Delete photos to make room for new ones.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Free up space in the event" }));
 
@@ -1384,7 +1387,8 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 2, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · ask Ada for room")).toBeOnTheScreen();
+    expect(await screen.findByText("This event is full. Ask Ada to make room.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Free up space in the event" })).not.toBeOnTheScreen();
   });
 
