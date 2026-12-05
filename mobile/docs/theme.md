@@ -15,7 +15,7 @@ Type size, spacing, radius, and tap targets are a separate scale: [UI scale](./u
 
 Use a token, not a raw palette class (`bg-white`, `text-gray-500`).
 
-Spell class names out in full. Tailwind’s scanner cannot see interpolated strings, so `` `text-${color}` `` will not generate a utility. `components/ui/themed-text.tsx` uses a literal lookup table for that reason.
+Spell class names out in full. Tailwind’s scanner cannot see interpolated strings, so `` `text-${color}` `` will not generate a utility. `components/ui/edge-print.tsx` uses a literal lookup table for that reason.
 
 ## Conditional `className`
 
