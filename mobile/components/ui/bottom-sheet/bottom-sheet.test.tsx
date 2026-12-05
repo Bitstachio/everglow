@@ -1,8 +1,8 @@
-import { ThemedText } from "@/components/ui/themed-text";
 import { render, screen, userEvent } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheet } from "./bottom-sheet";
+import { Text } from "react-native";
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -15,7 +15,7 @@ const renderSheet = (ui: ReactElement) =>
 test("renders title and children when visible", async () => {
   await renderSheet(
     <BottomSheet visible onClose={jest.fn()} title="Sheet title">
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   expect(screen.getByRole("header", { name: "Sheet title" })).toBeOnTheScreen();
@@ -25,7 +25,7 @@ test("renders title and children when visible", async () => {
 test("hides content when not visible", async () => {
   await renderSheet(
     <BottomSheet visible={false} onClose={jest.fn()} title="Sheet title">
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   expect(screen.queryByText("Sheet title")).not.toBeOnTheScreen();
@@ -42,7 +42,7 @@ test("calls onClose from scrim and close button", async () => {
       dismissAccessibilityLabel="Dismiss sheet"
       closeAccessibilityLabel="Close sheet"
     >
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   const user = userEvent.setup();
@@ -55,7 +55,7 @@ test("calls onClose from scrim and close button", async () => {
 test("defaults dismiss and close labels from i18n", async () => {
   await renderSheet(
     <BottomSheet visible onClose={jest.fn()} title="Sheet title">
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   expect(screen.getByRole("button", { name: "Dismiss" })).toBeOnTheScreen();
@@ -74,7 +74,7 @@ test("onBack puts a caret left of the title and keeps close", async () => {
       backAccessibilityLabel="Back to filters"
       closeAccessibilityLabel="Close sheet"
     >
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   const user = userEvent.setup();
