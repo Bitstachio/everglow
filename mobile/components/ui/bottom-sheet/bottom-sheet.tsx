@@ -93,7 +93,7 @@ export const BottomSheet = ({
                     {title}
                   </Text>
                   <IconButton accessibilityLabel={closeLabel} onPress={onClose}>
-                    <Ionicons name="close" size={18} color={colorTokens.muted} />
+                    <Ionicons name="close" size={18} color={colorTokens.text2} />
                   </IconButton>
                 </View>
               ) : null}

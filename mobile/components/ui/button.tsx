@@ -27,7 +27,7 @@ type ButtonProps = Omit<PressableProps, "children"> & {
 };
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-accent-active",
+  primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
   secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
   outline: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
   danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",

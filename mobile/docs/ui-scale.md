@@ -107,7 +107,7 @@ On **full screens**, do not put `gap-6` before the button in the scroll view. Pi
 
 On **sheets**, keep the action row in the sheet body with `gap-6` after the last field. A sheet is already a bottom surface; a second pinned footer inside it is redundant.
 
-Placeholder copy uses `text-subtle` (already wired via `placeholderTextColor` on `Input`). Do not restyle placeholders per screen.
+Placeholder copy uses `text-edge` (already wired via `placeholderTextColor` on `Input`). Do not restyle placeholders per screen.
 
 ### Lists and rows
 
@@ -135,7 +135,7 @@ Prefer a 1px `border-border` divider _or_ a gap, not both.
 | Corner         | 16    | `rounded-2xl`          |
 | Stroke         | 1     | `border border-border` |
 
-Do not add a drop shadow by default. Instagram and WhatsApp separate surfaces with stroke and background (`bg-background` vs `bg-surface`), not elevation. If a floating control truly needs a shadow, add a shared token later; do not inline `shadow-*` ad hoc.
+Do not add a drop shadow by default. Instagram and WhatsApp separate surfaces with stroke and background (`bg-ground` vs `bg-sheet`), not elevation. If a floating control truly needs a shadow, add a shared token later; do not inline `shadow-*` ad hoc.
 
 ### Sheets and modal panels
 
@@ -209,7 +209,7 @@ Filter chips, sort buttons, inline pills:
 
 ### Empty states
 
-Center the illustration and copy in the remaining viewport **above** the footer. `gap-3` between illustration, title, and body. If the empty state has a page-level CTA, pin it; do not `gap-6` the button under the copy so it floats in the middle. Title is `H3` or `text-lg font-semibold`; body is `text-sm` / `text-muted`.
+Center the illustration and copy in the remaining viewport **above** the footer. `gap-3` between illustration, title, and body. If the empty state has a page-level CTA, pin it; do not `gap-6` the button under the copy so it floats in the middle. Title is `H3` or `text-lg font-semibold`; body is `text-sm` / `text-text-2`.
 
 ## Typeface
 
@@ -335,7 +335,7 @@ Pairing:
 | `text-base` button / row | `sm` or `md` (20/24)   | `gap-2` (8)  |
 | Empty state              | `lg` (32) or `xl` (48) | `gap-3` (12) |
 
-Tint with color tokens (`text-foreground`, `color="currentColor"`, or `colorTokens.text`). Do not hardcode hex.
+Tint with color tokens (`text-text`, `color="currentColor"`, or `colorTokens.text`). Do not hardcode hex.
 
 ## Color pairing (quick)
 
@@ -375,7 +375,7 @@ Copy from this list unless a primitive already wraps the choice.
 
 **Width helpers:** `w-full` `w-8` `w-9` `w-10` `w-12` · `flex-1` for shared rows
 
-**Default screen shell:** `flex-1 bg-background` with `px-4` on the body and on the footer separately
+**Default screen shell:** `flex-1 bg-ground` with `px-4` on the body and on the footer separately
 
 **Default form screen:** scroll `flex-1` + pinned footer sibling (see [Pinned bottom actions](#pinned-bottom-actions))
 
@@ -405,7 +405,7 @@ Copy from this list unless a primitive already wraps the choice.
 Screen with a native header, a filter row, and a list:
 
 ```tsx
-<View className="flex-1 bg-background">
+<View className="flex-1 bg-ground">
   <View className="px-4 pt-4 gap-6">
     <View className="flex-row flex-wrap items-center gap-2">{/* chips */}</View>
     <View className="gap-3">{/* cards */}</View>
@@ -416,7 +416,7 @@ Screen with a native header, a filter row, and a list:
 Form screen with pinned Save (keyboard-avoiding column):
 
 ```tsx
-<KeyboardAvoidingView className="flex-1 bg-background" behavior={Platform.OS === "ios" ? "padding" : "height"}>
+<KeyboardAvoidingView className="flex-1 bg-ground" behavior={Platform.OS === "ios" ? "padding" : "height"}>
   <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
     <View className="px-4 pt-4 pb-6">
       <View className="gap-2">
@@ -449,7 +449,7 @@ Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed cla
 Card:
 
 ```tsx
-<View className="gap-3 rounded-2xl border border-border bg-background p-4">
+<View className="gap-3 rounded-2xl border border-border bg-ground p-4">
   <Display variant="roll">Event name</Display>
   <EdgePrint>Saturday, 7:00 PM</EdgePrint>
 </View>
