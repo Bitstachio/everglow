@@ -19,7 +19,7 @@ const OnboardingPhotoScreen = () => {
   return (
     <SafeAreaView className="flex-1 bg-ground">
       <OnboardingStepBar
-        label={t("step", { step: 3, total: 3 })}
+        label={t("step", { step: 2, total: 2 })}
         backLabel={t("common:actions.back")}
         action={
           <View>

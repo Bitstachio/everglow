@@ -3,13 +3,14 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { OnboardingField } from "../components/onboarding-field";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { TermsCheck } from "../components/terms-check";
 import { UsernameSuggestions } from "../components/username-suggestions";
-import { useOnboardingUsernameScreen } from "../hooks/use-onboarding-username-screen";
+import { useOnboardingDetailsScreen } from "../hooks/use-onboarding-details-screen";
 
 const STATUS = {
   checking: { key: "username.checking", tone: "edge" },
@@ -18,13 +19,16 @@ const STATUS = {
 } as const;
 
 /**
- * 02.3–02.6 Username, and the terms. A pencil tick when the name is free; a
- * ring around the closest free one when it's taken; the rule only when the
- * name breaks it.
+ * Your name, a username and the terms, on one step. A pencil tick when the
+ * username is free; free ones to pick when it's taken; the rule only when the
+ * username breaks it.
  */
-const OnboardingUsernameScreen = () => {
+const OnboardingDetailsScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
+  const usernameField = useRef<TextInput>(null);
   const {
+    name,
+    setName,
     username,
     normalized,
     view,
@@ -36,29 +40,44 @@ const OnboardingUsernameScreen = () => {
     toggleTerms,
     openTerms,
     openPrivacyPolicy,
-    onBack,
     onContinue,
-  } = useOnboardingUsernameScreen();
+  } = useOnboardingDetailsScreen();
   const status = view.kind in STATUS ? STATUS[view.kind as keyof typeof STATUS] : null;
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
-      <OnboardingStepBar
-        label={t("step", { step: 2, total: 3 })}
-        onBack={onBack}
-        backLabel={t("common:actions.back")}
-      />
+      <OnboardingStepBar label={t("step", { step: 1, total: 2 })} backLabel={t("common:actions.back")} />
 
       <View className="px-5 pt-6">
+        <View className="mb-8">
+          <OnboardingField
+            label={t("name.label")}
+            size="name"
+            placeholder={t("name.placeholder")}
+            accessibilityLabel={t("name.placeholder")}
+            value={name}
+            onChangeText={setName}
+            autoFocus
+            autoCapitalize="words"
+            // No iOS AutoFill: the name comes from the sign-in, and AutoFill's
+            // bubble over an emptied field takes the keyboard's input.
+            autoComplete="off"
+            textContentType="none"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => usernameField.current?.focus()}
+            maxLength={255}
+          />
+        </View>
         <View>
           <OnboardingField
+            ref={usernameField}
             label={t("username.label")}
             size="handle"
             prefix="@"
             accessibilityLabel={t("username.fieldA11y")}
             value={username}
             onChangeText={setUsername}
-            autoFocus
             autoCapitalize="none"
             autoCorrect={false}
             // A new handle: no password-manager bar over the keyboard.
@@ -153,4 +172,4 @@ const OnboardingUsernameScreen = () => {
   );
 };
 
-export default OnboardingUsernameScreen;
+export default OnboardingDetailsScreen;
