@@ -64,9 +64,9 @@ export const CoverCrop = ({ photo, onCancel, onUse }: CoverCropProps) => {
             <View>
               <Button title={t("common:actions.cancel")} variant="ghost" fullWidth={false} onPress={onCancel} />
             </View>
-            <EdgePrint>{t("cover.crop.title")}</EdgePrint>
+            <EdgePrint>{t("common:picker.cropTitle")}</EdgePrint>
             <View>
-              <Button title={t("cover.crop.use")} variant="ghost" fullWidth={false} onPress={onUseFrame} />
+              <Button title={t("common:picker.cropUse")} variant="ghost" fullWidth={false} onPress={onUseFrame} />
             </View>
           </View>
           <View pointerEvents="none" className="mt-auto px-5 pb-6">

@@ -98,8 +98,8 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     try {
       const asset = await pickPhoto(
         source,
-        t(source === "camera" ? "settings.editCover.cameraDenied" : "settings.editCover.libraryDenied"),
-        t("settings.editCover.permissionTitle"),
+        t(source === "camera" ? "common:picker.coverCameraDenied" : "common:picker.coverLibraryDenied"),
+        t("common:picker.permissionTitle"),
       );
       if (asset) setPicked({ uri: asset.uri, width: asset.width, height: asset.height });
     } catch (error) {
@@ -122,8 +122,8 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   const handleChangeCover = () => {
     if (isUpdatingCover) return;
     Alert.alert(t("settings.editCover.menuTitle"), undefined, [
-      { text: t("settings.editCover.take"), onPress: () => void pickFrom("camera") },
-      { text: t("settings.editCover.choose"), onPress: () => void pickFrom("library") },
+      { text: t("common:picker.take"), onPress: () => void pickFrom("camera") },
+      { text: t("common:picker.choose"), onPress: () => void pickFrom("library") },
       ...(hasCover
         ? [{ text: t("settings.editCover.remove"), style: "destructive" as const, onPress: removeCover }]
         : []),

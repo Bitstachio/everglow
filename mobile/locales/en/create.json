@@ -43,18 +43,11 @@
     "changeA11y": "Change the cover",
     "preparing": "Getting the cover ready",
     "menuTitle": "First photo",
-    "take": "Take a photo",
-    "choose": "Choose from Photos",
     "remove": "Remove it",
-    "permissionTitle": "No access",
-    "cameraDenied": "Allow camera access in Settings to take a cover.",
-    "libraryDenied": "Allow access to Photos in Settings to choose a cover.",
     "failed": "Couldn’t use that photo. Try another.",
     "didntTakeTitle": "The cover didn’t take",
     "didntTake": "The event is ready. Add the cover from its settings.",
     "crop": {
-      "title": "Move and scale",
-      "use": "Use",
       "hint": "Pinch to zoom · drag to frame it"
     }
   },

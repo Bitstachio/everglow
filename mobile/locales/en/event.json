@@ -109,12 +109,7 @@
     "coverAdd": "Add",
     "editCover": {
       "menuTitle": "Cover",
-      "take": "Take a photo",
-      "choose": "Choose from Photos",
       "remove": "Remove the cover",
-      "permissionTitle": "No access",
-      "cameraDenied": "Allow camera access in Settings to take a cover.",
-      "libraryDenied": "Allow access to Photos in Settings to choose a cover.",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
       "tryAgain": "Try again.",
