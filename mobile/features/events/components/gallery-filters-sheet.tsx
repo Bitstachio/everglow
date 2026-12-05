@@ -69,7 +69,7 @@ export const GalleryFiltersSheet = ({
   const [addedByBaseline, setAddedByBaseline] = useState<string[]>([]);
   const [activeDateField, setActiveDateField] = useState<DateField | null>(null);
 
-  // Reset nested pane / picker when the sheet closes (same pattern as events-list filters).
+  // Reset nested pane / picker when the sheet closes.
   if (!visible && panel !== "root") setPanel("root");
   if (!visible && activeDateField !== null) setActiveDateField(null);
 
