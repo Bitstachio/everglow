@@ -171,12 +171,12 @@ const EventsScreen = () => {
       <View className="gap-3 px-5 pb-1">
         {showFirstRun ? (
           <>
-            <Button testID="home-new-event" title={t("firstRun.startEvent")} mark="+" onPress={onNewEvent} />
-            <Button title={t("firstRun.joinInvite")} variant="secondary" mark="▸" onPress={onScan} />
+            <Button testID="home-new-event" title={t("firstRun.startEvent")} onPress={onNewEvent} />
+            <Button title={t("firstRun.joinInvite")} variant="secondary" forward onPress={onScan} />
           </>
         ) : (
           <>
-            <Button testID="home-new-event" title={t("newEvent")} mark="+" onPress={onNewEvent} disabled={isOffline} />
+            <Button testID="home-new-event" title={t("newEvent")} onPress={onNewEvent} disabled={isOffline} />
             {isOffline ? <EdgePrint className="self-center">{t("offline.waiting")}</EdgePrint> : null}
           </>
         )}

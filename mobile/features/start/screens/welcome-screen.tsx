@@ -158,7 +158,7 @@ const WelcomeScreen = () => {
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.createAccount")} mark="▸" onPress={onCreateAccount} isLoading={isLoading} />
+        <Button title={t("welcome.createAccount")} forward onPress={onCreateAccount} isLoading={isLoading} />
         <Button
           title={t("welcome.signIn")}
           variant="secondary"
@@ -176,7 +176,7 @@ const WelcomeScreen = () => {
         accessibilityLabel={t("signedOut.title")}
       >
         <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
-          <Button title={t("signedOut.signIn")} mark="▸" onPress={onSignInAgain} />
+          <Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />
         </DialogCard>
       </BottomSheet>
 

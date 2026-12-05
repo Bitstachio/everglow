@@ -145,7 +145,6 @@ const EventSettingsScreen = () => {
         <View className="mt-4">
           <Button
             title={film.saveLabel}
-            mark="✓"
             onPress={film.onSave}
             isLoading={film.isSaving}
             disabled={film.isSaving || !film.canSave}

@@ -47,7 +47,7 @@ export const CantConnectScreen = ({ onRetry, isRetrying }: CantConnectScreenProp
         </View>
       </View>
       <View className="px-5 pb-2">
-        <Button title={t("common:actions.retry")} mark="↻" onPress={onRetry} isLoading={isRetrying} />
+        <Button title={t("common:actions.retry")} onPress={onRetry} isLoading={isRetrying} />
       </View>
       <FilmGrain />
     </SafeAreaView>

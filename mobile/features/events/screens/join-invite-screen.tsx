@@ -138,7 +138,7 @@ const JoinInviteScreen = () => {
           </View>
         </View>
         <View className="px-5 pb-1">
-          <Button title={t("sealed.signIn")} mark="▸" onPress={onSignIn} isLoading={isSigningIn} />
+          <Button title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
         </View>
       </SafeAreaView>
     );
@@ -181,26 +181,26 @@ const JoinInviteScreen = () => {
 
       <View className="gap-2.5 px-5 pb-1">
         {status === "failed" ? (
-          <Button title={t("common:actions.retry")} variant="secondary" mark="▸" onPress={onRetry} />
+          <Button title={t("common:actions.retry")} variant="secondary" forward onPress={onRetry} />
         ) : refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button
               title={t("refused.blocked.unblock", { organizer: organizerName })}
-              mark="▸"
+              forward
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
             />
             <Button title={t("common:actions.notNow")} variant="ghost" onPress={onBackToEvents} disabled={isJoining} />
           </>
         ) : refusal === "NOT_VALID" ? (
-          <Button title={t("refused.scanAnother")} variant="secondary" mark="▸" onPress={onScanAnother} />
+          <Button title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
         ) : refusal ? (
-          <Button title={t("open.backToEvents")} variant="secondary" mark="‹" onPress={onBackToEvents} />
+          <Button title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
         ) : (
           <>
             <Button
               title={isViewerInvite ? t("open.joinViewer") : t("open.joinParticipant")}
-              mark="▸"
+              forward
               onPress={onJoin}
               isLoading={isJoining || status === "loading"}
             />

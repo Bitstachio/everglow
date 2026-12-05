@@ -35,7 +35,7 @@ const PasswordScreen = () => {
         <Text className="mt-3 font-sans text-body text-text-2">{t(BODY[provider])}</Text>
       </View>
       <View className="mt-auto px-5 pb-1">
-        <Button title={t("password.ok")} variant="secondary" mark="✓" onPress={onClose} />
+        <Button title={t("password.ok")} variant="secondary" onPress={onClose} />
       </View>
       <FilmGrain />
     </SafeAreaView>

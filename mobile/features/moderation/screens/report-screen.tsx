@@ -98,7 +98,7 @@ const ReportScreen = () => {
           ) : null}
           <Button
             title={screen.serious ? t("sendEverglow") : t("send")}
-            mark="▸"
+            forward
             disabled={!screen.canSend}
             isLoading={screen.isSending}
             onPress={screen.onSend}

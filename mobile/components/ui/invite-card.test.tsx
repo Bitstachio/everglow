@@ -52,7 +52,7 @@ test("a printed action at the foot of the paper is a button", async () => {
   await render(
     <InviteCard
       fields={[{ label: "Name", value: "Test" }]}
-      action={<PaperButton title="Share link" mark="↗" onPress={onPress} />}
+      action={<PaperButton title="Share link" onPress={onPress} />}
       accessibilityLabel="Invite"
     />,
   );
