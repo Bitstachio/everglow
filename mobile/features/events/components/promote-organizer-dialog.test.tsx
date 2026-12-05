@@ -9,7 +9,8 @@ test("asks before making someone an organizer", async () => {
     <PromoteOrganizerDialog name="Leila Haddad" username="leila.h" onConfirm={onConfirm} onCancel={onCancel} />,
   );
 
-  expect(screen.getByLabelText("Leila Haddad, @leila.h")).toBeOnTheScreen();
+  expect(screen.getByText("Leila Haddad · @leila.h")).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Make them an organizer?" })).toBeOnTheScreen();
   expect(
     screen.getByText("Organizers can invite and remove people, change roles and delete the event."),
   ).toBeOnTheScreen();

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
 
 type PromoteOrganizerDialogProps = {
   name: string;
@@ -10,10 +10,7 @@ type PromoteOrganizerDialogProps = {
   onCancel: () => void;
 };
 
-/**
- * Confirm before giving someone organizer powers. The sheet chrome carries the
- * ask and close control; name + @username use the people-list type, not edge print.
- */
+/** Confirm before giving someone organizer powers, on the same slip as every other confirmation. */
 export const PromoteOrganizerDialog = ({
   name,
   username,
@@ -24,16 +21,9 @@ export const PromoteOrganizerDialog = ({
   const { t } = useTranslation("event");
 
   return (
-    <View className="gap-2">
-      <Text accessibilityLabel={`${name}, @${username}`} className="font-sans-medium text-name text-text">
-        {name}
-        <Text className="font-sans text-body text-text-2">{` · @${username}`}</Text>
-      </Text>
-      <Text className="font-sans text-body text-text-2">{t("role.promoteBody")}</Text>
-      <View className="gap-2.5 pt-2.5">
-        <Button title={t("role.promoteConfirm")} isLoading={busy} onPress={onConfirm} />
-        <Button title={t("role.promoteCancel")} variant="secondary" disabled={busy} onPress={onCancel} />
-      </View>
-    </View>
+    <DialogCard edge={t("role.edge", { name, username })} title={t("role.promoteTitle")} body={t("role.promoteBody")}>
+      <Button title={t("role.promoteConfirm")} isLoading={busy} onPress={onConfirm} />
+      <Button title={t("role.promoteCancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+    </DialogCard>
   );
 };

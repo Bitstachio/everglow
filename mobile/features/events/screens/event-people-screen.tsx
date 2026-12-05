@@ -25,12 +25,6 @@ import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useEventPeopleScreen();
-  const sheetTitle =
-    screen.sheet === "role"
-      ? t("event:role.change")
-      : screen.sheet === "promote"
-        ? t("event:role.promoteTitle")
-        : undefined;
 
   if (screen.isLoading) {
     return (
@@ -99,7 +93,6 @@ const EventPeopleScreen = () => {
       <BottomSheet
         testID="people-person-sheet"
         visible={screen.sheet !== null}
-        title={sheetTitle}
         onClose={screen.onCloseSheet}
         onClosed={screen.onSheetClosed}
       >
@@ -117,6 +110,8 @@ const EventPeopleScreen = () => {
 
         {screen.sheet === "role" && screen.person ? (
           <ChangeRoleDialog
+            name={screen.person.name || t("event:people.unknown")}
+            username={screen.person.username}
             current={screen.person.accessLevel}
             selected={screen.draftAccess}
             busy={screen.isChangingRole}
