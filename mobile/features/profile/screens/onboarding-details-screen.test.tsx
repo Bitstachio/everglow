@@ -9,12 +9,10 @@ import OnboardingDetailsScreen from "./onboarding-details-screen";
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
-const mockBack = jest.fn();
 jest.mock("expo-router", () => ({
   router: {
     push: (href: unknown) => mockPush(href),
     replace: (href: unknown) => mockReplace(href),
-    back: () => mockBack(),
   },
 }));
 
@@ -23,9 +21,10 @@ jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
 const mockCompleteOnboarding = jest.fn();
 const mockRefreshProfile = jest.fn();
+let mockIdentity: { name?: string } | null = null;
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
-    identity: null,
+    identity: mockIdentity,
     completeOnboarding: mockCompleteOnboarding,
     refreshProfile: mockRefreshProfile,
     isLoading: false,
@@ -57,19 +56,50 @@ const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
-const renderStep = (username = "") =>
+/** Leave the name out of `draft` to take it from the sign-in. */
+const renderStep = (username = "", draft: { name?: string } = { name: "Maya Chen" }) =>
   renderWithI18n(<OnboardingDetailsScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider initialMetrics={initialMetrics}>
-        <OnboardingDraftProvider initial={{ name: "Maya Chen", username }}>{children}</OnboardingDraftProvider>
+        <OnboardingDraftProvider initial={{ ...draft, username }}>{children}</OnboardingDraftProvider>
       </SafeAreaProvider>
     ),
   });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockIdentity = null;
   mockCompleteOnboarding.mockResolvedValue(undefined);
   mockAvailability.mockReturnValue(state({}));
+});
+
+test("asks for the name and the username on the first of two steps, with no way back", async () => {
+  await renderStep();
+  expect(screen.getByText("Step 1 of 2")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Your name")).toHaveDisplayValue("Maya Chen");
+  expect(screen.getByLabelText("Username")).toHaveDisplayValue("");
+  expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+});
+
+test("prefills the name from the sign-in", async () => {
+  mockIdentity = { name: "Ada Lovelace" };
+  await renderStep("", {});
+  expect(screen.getByLabelText("Your name")).toHaveDisplayValue("Ada Lovelace");
+});
+
+test("does not take an email address as the name", async () => {
+  mockIdentity = { name: "ada@example.com" };
+  await renderStep("", {});
+  expect(screen.getByLabelText("Your name")).toHaveDisplayValue("");
+});
+
+test("a typed name is what the free usernames are built from", async () => {
+  const user = userEvent.setup();
+  await renderStep("", {});
+  await user.type(screen.getByLabelText("Your name"), "Ada");
+  await user.type(screen.getByLabelText("Username"), "a");
+  expect(mockAvailability).toHaveBeenLastCalledWith("a", { name: "Ada" });
 });
 
 test("lowercases as you type and checks availability with the name", async () => {
@@ -147,6 +177,18 @@ test("Continue waits for an available name and the terms, completes onboarding, 
   expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo");
 });
 
+test("Continue also waits for a name of two characters", async () => {
+  const user = userEvent.setup();
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
+  await renderStep("maya.chen", { name: " M " });
+
+  await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+  await user.type(screen.getByLabelText("Your name"), "aya");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+});
+
 test("opens the terms and the privacy policy from the sentence", async () => {
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
@@ -211,11 +253,4 @@ test("any other failure is said in an alert", async () => {
   await user.press(screen.getByRole("button", { name: "Continue" }));
 
   await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t save your profile", expect.any(String)));
-});
-
-test("back returns to the name", async () => {
-  const user = userEvent.setup();
-  await renderStep();
-  await user.press(screen.getByRole("button", { name: "Back" }));
-  expect(mockBack).toHaveBeenCalled();
 });
