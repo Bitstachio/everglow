@@ -163,7 +163,7 @@ Mobile docs that name any of these files (`photo-gallery.md`, `photo-uploads.md`
 ## Not renamed
 
 - `lib/api/envelope.ts` (`ApiEnvelope`, `unwrapEnvelope`): here "envelope" is the API's `{ data, meta }` response wrapper, a common software term.
-- `bottom-sheet/`, `gallery-filters-sheet`, `home-events-filters-sheet`, `events-list-filters-sheet`, `gallery-delete-sheet`: "sheet" is the UI term for a bottom sheet.
+- `bottom-sheet/`, `gallery-filters-sheet`, `home-events-filters-sheet`, `gallery-delete-sheet`: "sheet" is the UI term for a bottom sheet.
 - The API and `mobile/lib/api/generated`: they already say event and photo.
 
 ## Decisions
