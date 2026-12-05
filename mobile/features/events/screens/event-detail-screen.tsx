@@ -204,11 +204,14 @@ const EventDetailScreen = () => {
   }
 
   const time = bandTime(event, now);
-  const stock = bandStock(stage);
+  const stock = bandStock(stage, role, {
+    usedBytes: Number(event.usage.storageBytes),
+    limitBytes: event.limits.storageBytes === null ? null : Number(event.limits.storageBytes),
+  });
   const used = formatStorageBytes(Number(event.usage.storageBytes));
 
   const stockText =
-    stock.kind === "hidden" ? (
+    stock.kind === "none" ? null : stock.kind === "hidden" ? (
       t("band.hidden")
     ) : event.limits.storageBytes === null ? (
       <Trans t={t} i18nKey="band.storageNoLimit" values={{ used }} components={{ value }} />

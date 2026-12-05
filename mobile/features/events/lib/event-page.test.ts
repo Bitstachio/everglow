@@ -93,11 +93,33 @@ describe("bandTime and isRollLastDay", () => {
 });
 
 describe("bandStock", () => {
-  it("shows storage on open and upcoming for every role; only suspended hides it", () => {
+  const GB = 1024 ** 3;
+  const roomy = { usedBytes: 1 * GB, limitBytes: 3 * GB };
+  const nearlyFull = { usedBytes: 2.8 * GB, limitBytes: 3 * GB };
+
+  it("shows organizers storage on every stage but suspended, which hides it", () => {
     for (const stage of ["upcoming", "empty", "open", "closed", "underReview"] as const) {
-      expect(bandStock(stage)).toEqual({ kind: "storage" });
+      expect(bandStock(stage, "organizer", roomy)).toEqual({ kind: "storage" });
     }
-    expect(bandStock("suspended")).toEqual({ kind: "hidden" });
+    expect(bandStock("suspended", "organizer", roomy)).toEqual({ kind: "hidden" });
+  });
+
+  it("shows participants storage only once the event is nearly full", () => {
+    expect(bandStock("open", "participant", roomy)).toEqual({ kind: "none" });
+    expect(bandStock("open", "participant", nearlyFull)).toEqual({ kind: "storage" });
+    expect(bandStock("open", "participant", { usedBytes: 2.7 * GB, limitBytes: 3 * GB })).toEqual({
+      kind: "storage",
+    });
+    expect(bandStock("open", "participant", { usedBytes: 2.6 * GB, limitBytes: 3 * GB })).toEqual({ kind: "none" });
+  });
+
+  it("never shows participants storage without a limit, or on a suspended event", () => {
+    expect(bandStock("open", "participant", { usedBytes: 9 * GB, limitBytes: null })).toEqual({ kind: "none" });
+    expect(bandStock("suspended", "participant", nearlyFull)).toEqual({ kind: "none" });
+  });
+
+  it("never shows viewers storage, even when full", () => {
+    expect(bandStock("open", "viewer", { usedBytes: 3 * GB, limitBytes: 3 * GB })).toEqual({ kind: "none" });
   });
 });
 
