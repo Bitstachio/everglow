@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 
 /** In-flow feedback inside the footer, never a strip floating over the photos. */
 export const GalleryProgress = ({ label, onStop }: { label: string; onStop?: () => void }) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   return (
     <View className="min-h-12 flex-row items-center justify-center gap-3 px-5 py-3">
       <Spinner label={label} />
@@ -42,7 +42,7 @@ export const GalleryUnsaved = ({
   onRetry: () => void;
   onDismiss: () => void;
 }) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   return (
     <View className="min-h-12 flex-row items-center justify-center gap-3 px-5">
       <Button title={t("gallery.retrySave", { count })} variant="ghost" fullWidth={false} onPress={onRetry} />
@@ -68,7 +68,7 @@ export const GallerySelectionBar = ({
   onShare: () => void;
   onDelete: () => void;
 }) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   return (
     <View className="flex-row items-center justify-around border-t border-line bg-ground px-3 py-3">
       <Button
@@ -115,7 +115,7 @@ export const SaveEventSheet = ({
   onClosed: () => void;
   onSave: () => void;
 }) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   return (
     <BottomSheet testID="save-event-dialog" visible={visible} onClose={onClose} onClosed={onClosed}>
       <DialogCard edge={t("gallery.saveEvent")} title={t("gallery.saveTitle", { count })} body={t("gallery.saveBody")}>
@@ -134,7 +134,7 @@ export const SaveEventSheet = ({
           </Pressable>
         ) : null}
         <Button title={t("gallery.saveCount", { count })} disabled={!count} onPress={onSave} />
-        <Button title={t("gallery.cancel")} variant="secondary" onPress={onClose} />
+        <Button title={t("common:actions.cancel")} variant="secondary" onPress={onClose} />
       </DialogCard>
     </BottomSheet>
   );

@@ -32,7 +32,7 @@ const ReportsScreen = () => {
           <View className="items-start gap-2">
             <Text className="font-sans text-body text-text-2">{screen.loadError}</Text>
             <Button
-              title={t("check.retry")}
+              title={t("common:actions.retry")}
               variant="ghost"
               fullWidth={false}
               className="-ml-2"

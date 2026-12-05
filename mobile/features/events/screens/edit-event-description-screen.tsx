@@ -37,7 +37,7 @@ const EditEventDescriptionScreen = () => {
           placeholder={t("event:settings.editNote.placeholder")}
           accessibilityLabel={t("event:settings.editNote.a11y")}
           hint={t("event:settings.editNote.hint")}
-          saveLabel={t("event:settings.editNote.save")}
+          saveLabel={t("common:actions.save")}
         />
       </KeyboardAvoidingView>
       <FilmGrain />

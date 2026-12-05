@@ -52,7 +52,6 @@
     "failedTitle": "Couldn’t open your photos"
   },
   "crop": {
-    "cancel": "Cancel",
     "title": "Move and scale",
     "use": "Use",
     "hint": "Pinch to zoom",

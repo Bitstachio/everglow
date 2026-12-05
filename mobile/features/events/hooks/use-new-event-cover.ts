@@ -16,7 +16,7 @@ const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"],
  * loaded.
  */
 export const useNewEventCover = () => {
-  const { t } = useTranslation("create");
+  const { t } = useTranslation(["create", "common"]);
   const [cover, setCover] = useState<CoverImage | null>(null);
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
@@ -71,7 +71,7 @@ export const useNewEventCover = () => {
         { text: t("cover.take"), onPress: () => void pick("camera") },
         { text: t("cover.choose"), onPress: () => void pick("library") },
         ...(cover ? [{ text: t("cover.remove"), style: "destructive" as const, onPress: () => setCover(null) }] : []),
-        { text: t("cover.cancel"), style: "cancel" as const },
+        { text: t("common:actions.cancel"), style: "cancel" as const },
       ]);
     },
   };

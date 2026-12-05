@@ -22,7 +22,7 @@ const BLANKS = [1, 2, 3, 4].map((number) => ({ key: String(number), number }));
  * again repeats the last step. A strip of unexposed frames is crossed out.
  */
 export const CantConnectScreen = ({ onRetry, isRetrying }: CantConnectScreenProps) => {
-  const { t } = useTranslation("start");
+  const { t } = useTranslation(["start", "common"]);
   const [strip, setStrip] = useState({ width: 0, height: 0 });
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -47,7 +47,7 @@ export const CantConnectScreen = ({ onRetry, isRetrying }: CantConnectScreenProp
         </View>
       </View>
       <View className="px-5 pb-2">
-        <Button title={t("connection.retry")} mark="↻" onPress={onRetry} isLoading={isRetrying} />
+        <Button title={t("common:actions.retry")} mark="↻" onPress={onRetry} isLoading={isRetrying} />
       </View>
       <FilmGrain />
     </SafeAreaView>

@@ -40,7 +40,7 @@ const pickPhoto = async (
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
 export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
   const [isPreparing, setIsPreparing] = useState(false);
@@ -127,7 +127,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
       ...(hasCover
         ? [{ text: t("settings.editCover.remove"), style: "destructive" as const, onPress: removeCover }]
         : []),
-      { text: t("settings.editCover.cancel"), style: "cancel" as const },
+      { text: t("common:actions.cancel"), style: "cancel" as const },
     ]);
   };
 

@@ -21,7 +21,7 @@ export const PromoteOrganizerDialog = ({
   onConfirm,
   onCancel,
 }: PromoteOrganizerDialogProps) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
 
   return (
     <View className="gap-2">
@@ -32,7 +32,7 @@ export const PromoteOrganizerDialog = ({
       <Text className="font-sans text-body text-text-2">{t("role.promoteBody")}</Text>
       <View className="gap-2.5 pt-2.5">
         <Button title={t("role.promoteConfirm")} isLoading={busy} onPress={onConfirm} />
-        <Button title={t("role.promoteCancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+        <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
       </View>
     </View>
   );

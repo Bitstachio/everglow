@@ -68,7 +68,7 @@ const AccountSettingsScreen = () => {
         title={title}
         left={
           edit.editing === "name" ? (
-            <Button title={t("editCard.cancel")} variant="ghost" fullWidth={false} onPress={edit.cancel} />
+            <Button title={t("common:actions.cancel")} variant="ghost" fullWidth={false} onPress={edit.cancel} />
           ) : edit.editing === "username" ? (
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={edit.cancel} />
           ) : (
@@ -78,7 +78,7 @@ const AccountSettingsScreen = () => {
         right={
           edit.editing === "name" ? (
             <Button
-              title={t("editCard.save")}
+              title={t("common:actions.save")}
               variant="ghost"
               fullWidth={false}
               onPress={edit.onSaveName}
@@ -141,7 +141,7 @@ const AccountSettingsScreen = () => {
       <BottomSheet visible={signOutVisible} onClose={onCloseSignOut}>
         <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
           <Button title={t("signOut.confirm")} mark="⇥" onPress={onConfirmSignOut} />
-          <Button title={t("signOut.cancel")} variant="secondary" mark="‹" onPress={onCloseSignOut} />
+          <Button title={t("common:actions.cancel")} variant="secondary" mark="‹" onPress={onCloseSignOut} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

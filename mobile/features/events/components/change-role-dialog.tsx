@@ -32,7 +32,7 @@ type ChangeRoleDialogProps = {
  * and close control; saving an organizer promotion asks once more first.
  */
 export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, onSave }: ChangeRoleDialogProps) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
 
   return (
     <View>
@@ -49,7 +49,7 @@ export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, on
         ))}
       </View>
       <Button
-        title={t("role.save")}
+        title={t("common:actions.save")}
         mark="✓"
         isLoading={busy}
         disabled={busy || selected === current}

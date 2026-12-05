@@ -20,7 +20,7 @@ import { useJoinScanScreen } from "../hooks/use-join-scan-screen";
  * the feed black and white; native cameras can't, so it is only dimmed.
  */
 const JoinScanScreen = () => {
-  const { t } = useTranslation("join");
+  const { t } = useTranslation(["join", "common"]);
   const {
     camera,
     torch,
@@ -58,7 +58,7 @@ const JoinScanScreen = () => {
         <TopBar
           title={t("scan.edge")}
           left={
-            <IconButton accessibilityLabel={t("scan.close")} onPress={onClose}>
+            <IconButton accessibilityLabel={t("common:actions.close")} onPress={onClose}>
               <X size={18} weight="bold" color={colorTokens.text} />
             </IconButton>
           }
