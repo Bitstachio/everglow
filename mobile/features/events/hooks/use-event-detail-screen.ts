@@ -9,7 +9,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { useLeaveEventMutation, useRefreshEventAfterUpload, useRemoveEventParticipantMutation } from "../api/mutations";
+import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
@@ -55,7 +55,6 @@ import { useArrivalNote } from "./use-arrival-note";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
 import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
-import { useUnblockMutation } from "@/features/profile/api/mutations";
 
 /** What the roll's page shows, read from its three queries. */
 type EventOnScreen = {
@@ -115,21 +114,11 @@ const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
   return asset.fileSize ?? 0;
 };
 
-/** What the sheet over the roll shows: the menu, people, or a slip. */
-export type EventSheet =
-  | "menu"
-  | "people"
-  | "person"
-  | "block"
-  | "leave"
-  | "needOrganizer"
-  | "remove"
-  | "room"
-  | "closedSending"
-  | "deleteEvent";
+/** What the sheet over the roll shows: the menu or a slip. */
+export type EventSheet = "menu" | "leave" | "needOrganizer" | "room" | "closedSending" | "deleteEvent";
 
-/** Who is about to be blocked (10.11), and whether the slip is over the roll or the viewer. */
-type BlockTarget = { userId: string; name: string; over: "roll" | "viewer" };
+/** Whose frame owner is about to be blocked from the viewer (10.11). */
+type BlockTarget = { userId: string; name: string };
 
 /** How a report hands back to the roll: `reported` once sent (10.4), `resume` to reopen the frame it left. */
 const REPORTED = ["frame", "person", "roll"] as const;
@@ -172,7 +161,6 @@ export const useEventDetailScreen = () => {
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
 
   const leaveEventMutation = useLeaveEventMutation();
-  const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
   const refreshEvent = useRefreshEventAfterUpload();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
@@ -198,12 +186,9 @@ export const useEventDetailScreen = () => {
   const [sheet, setSheet] = useState<EventSheet | null>(null);
   const [leavePhotos, setLeavePhotos] = useState<MemberPhotos>("KEEP");
   const [leaveError, setLeaveError] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<EventParticipantResponseDto | null>(null);
-  const [person, setPerson] = useState<EventParticipantResponseDto | null>(null);
   const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const blockMutation = useBlockMutation();
-  const unblockMutation = useUnblockMutation();
   // What waits for the sheet to be fully gone: the library picker can't open over it.
   const afterSheetCloses = useRef<(() => void) | null>(null);
   const closeSheet = () => setSheet(null);
@@ -425,24 +410,6 @@ export const useEventDetailScreen = () => {
     afterSheetCloses.current = openCut;
   };
 
-  const onConfirmRemove = (photos: MemberPhotos) => {
-    if (!removing) return;
-    const name = removing.name;
-    removeParticipantMutation.mutate(
-      { targetUserId: removing.userId, photos },
-      {
-        onSuccess: () => {
-          closeSheet();
-          showNotice(t("result.removed", { name }));
-        },
-        onError: (error) => {
-          closeSheet();
-          showNotice(getErrorMessage(error));
-        },
-      },
-    );
-  };
-
   // 08.8 takes the sheet once nothing else is on it: one sheet, so iOS never drops it.
   const closedWhileSending = queue.closed && !queue.running ? queue.closed : null;
   const shownSheet: EventSheet | null = sheet ?? (closedWhileSending ? "closedSending" : null);
@@ -543,14 +510,13 @@ export const useEventDetailScreen = () => {
 
   const onConfirmBlock = () => {
     if (!blockTarget || blockMutation.isPending) return;
-    const { userId, name, over } = blockTarget;
+    const { userId, name } = blockTarget;
     setBlockError(null);
     blockMutation.mutate(userId, {
       onSuccess: () => {
         setBlockTarget(null);
         // Their frames are gone for you now, the one on screen included.
-        if (over === "viewer") gallery.onCloseFrame();
-        else closeSheet();
+        gallery.onCloseFrame();
         showNotice(t("report:block.done", { name }));
       },
       onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
@@ -559,7 +525,6 @@ export const useEventDetailScreen = () => {
 
   const onCancelBlock = () => {
     if (blockMutation.isPending) return;
-    if (blockTarget?.over === "roll") closeSheet();
     setBlockTarget(null);
     setBlockError(null);
   };
@@ -629,18 +594,8 @@ export const useEventDetailScreen = () => {
     leaveFrameCount,
     leaveClosed,
     leaveError,
-    removing,
-    isRemoving: removeParticipantMutation.isPending,
-    person,
     blockTarget,
-    viewerBlocking:
-      blockTarget?.over === "viewer"
-        ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError }
-        : null,
-    rollBlocking:
-      blockTarget?.over === "roll"
-        ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError }
-        : null,
+    viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
     draftFilters,
     filterActive: filtersActive,
     filtersOpen,
@@ -728,41 +683,6 @@ export const useEventDetailScreen = () => {
       setSheet("deleteEvent");
     },
     deleteEventDialog: deleteEvent.slip,
-    // Someone else on the people list.
-    onOpenPerson: (participant: EventParticipantResponseDto) => {
-      setPerson(participant);
-      setSheet("person");
-    },
-    canRemovePerson:
-      role === "organizer" && event?.status === "ACTIVE" && !!person && person.accessLevel !== "ORGANIZER",
-    onRemovePerson: () => {
-      if (!person) return;
-      setRemoving(person);
-      setSheet("remove");
-    },
-    onReportPerson: () => {
-      if (person) reportAfterSheet({ userId: person.userId });
-    },
-    onBlockPerson: () => {
-      if (!person) return;
-      setBlockError(null);
-      setBlockTarget({ userId: person.userId, name: person.name || t("people.unknown"), over: "roll" });
-      setSheet("block");
-    },
-    onUnblockPerson: () => {
-      if (!person || unblockMutation.isPending) return;
-      const name = person.name || t("people.unknown");
-      unblockMutation.mutate(person.userId, {
-        onSuccess: () => {
-          closeSheet();
-          showNotice(t("report:menu.unblocked", { name }));
-        },
-        onError: (error) => {
-          closeSheet();
-          showNotice(getErrorMessage(error));
-        },
-      });
-    },
     canReviewReports,
     reportsToCheck,
     onOpenReports: () => {
@@ -784,17 +704,11 @@ export const useEventDetailScreen = () => {
           setBlockTarget({
             userId: blockableFrameOwner.userId,
             name: blockableFrameOwner.name || t("people.unknown"),
-            over: "viewer",
           });
         }
       : undefined,
     onCancelBlock,
     onConfirmBlock,
-    onBackToPeople: () => {
-      closeSheet();
-      if (eventId) router.push(`/events/${eventId}/people`);
-    },
-    onConfirmRemove,
     onOpenRules: () => router.push("/terms-of-use"),
   };
 };

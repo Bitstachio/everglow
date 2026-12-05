@@ -33,10 +33,6 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { EventOpened } from "../components/event-opened";
-import { ROLE_KEY } from "../components/event-people-list";
-import { PersonMenu } from "../components/person-menu";
-import { RemovePersonDialog } from "../components/remove-person-dialog";
-import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
@@ -654,27 +650,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
         ) : null}
 
-        {screen.sheet === "person" && screen.person ? (
-          <PersonMenu
-            person={screen.person}
-            roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
-            onReport={screen.onReportPerson}
-            onBlock={screen.onBlockPerson}
-            onUnblock={screen.onUnblockPerson}
-            onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
-          />
-        ) : null}
-
-        {screen.sheet === "block" && screen.rollBlocking ? (
-          <BlockDialog
-            name={screen.rollBlocking.name}
-            busy={screen.rollBlocking.busy}
-            error={screen.rollBlocking.error}
-            onConfirm={screen.onConfirmBlock}
-            onCancel={screen.onCancelBlock}
-          />
-        ) : null}
-
         {screen.sheet === "leave" ? (
           <LeaveEventDialog
             rollTitle={event.title}
@@ -714,16 +689,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
               onPress={screen.onPickAgain}
             />
           </DialogCard>
-        ) : null}
-
-        {screen.sheet === "remove" && screen.removing ? (
-          <RemovePersonDialog
-            name={screen.removing.name || t("people.unknown")}
-            frameCount={screen.removing.photoCount}
-            busy={screen.isRemoving}
-            onConfirm={screen.onConfirmRemove}
-            onCancel={screen.onBackToPeople}
-          />
         ) : null}
       </BottomSheet>
 
