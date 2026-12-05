@@ -29,6 +29,7 @@
     }
   },
   "failedTitle": "Couldn’t load your events",
+  "loadFailed": "Couldn’t load your events.",
   "firstRun": {
     "edge": "Event 00 · no photos yet",
     "title": "No events yet.",
