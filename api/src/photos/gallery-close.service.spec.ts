@@ -233,4 +233,96 @@ describe("GalleryCloseService", () => {
       expect.any(String),
     );
   });
+
+  describe("a gallery whose close fails after the claim", () => {
+    /**
+     * The claim commits on its own, so a run that throws after it leaves the
+     * gallery closed. This answers the due query and the sweep query from
+     * that state, the way the database would between two runs. The sweep
+     * query only matches while removable photos are left; a fix that widens
+     * it (to escalate open reports, say) must widen this answer too.
+     */
+    const answerFromClaimState = (removableLeft: () => boolean) => {
+      let claimed = false;
+      prisma.event.updateMany.mockImplementation((() => {
+        claimed = true;
+        return Promise.resolve({ count: 1 });
+      }) as never);
+      prisma.event.findMany.mockImplementation(((args: { where: { galleryClosedAt: unknown } }) => {
+        if (args.where.galleryClosedAt === null) return Promise.resolve(claimed ? [] : [due("event-1")]);
+        return Promise.resolve(claimed && removableLeft() ? [{ id: "event-1" }] : []);
+      }) as never);
+    };
+
+    // Known bug AP-4 / backlog BUG-009: the claim commits before the escalation and only open galleries are due again, so a failed escalation is never retried. Flip to it() when fixed.
+    it.failing(
+      "escalates a closed gallery's open organizer reports on a later run when the escalation failed after the claim",
+      async () => {
+        // The gallery holds only the reported photo, which no removal touches.
+        answerFromClaimState(() => false);
+        prisma.report.findMany.mockResolvedValue([{ id: "r-1" }] as never);
+        prisma.$queryRaw.mockRejectedValueOnce(new Error("connection reset")).mockResolvedValue([
+          {
+            id: "r-1",
+            eventId: "event-1",
+            targetType: "PHOTO",
+            photoId: "p-1",
+            reportedUserId: null,
+            reason: "SPAM",
+          },
+        ]);
+
+        await expect(service.closeDueGalleries(now)).resolves.toMatchObject({ closed: 0, failed: 1 });
+        expect(logger.warn).not.toHaveBeenCalled();
+
+        await service.closeDueGalleries(new Date(now.getTime() + 60 * 60 * 1000));
+
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: "report.escalated",
+            reportId: "r-1",
+            escalationReasons: ["gallery_closed"],
+          }),
+          expect.any(String),
+        );
+      },
+    );
+
+    it("counts a gallery failed when purging throws after the claim, and the next sweep empties it", async () => {
+      const fullChunk = Array.from({ length: GALLERY_CLOSE_PHOTO_CHUNK_SIZE }, (_, index) => photo(`p${index}`));
+      let photosLeft = true;
+      answerFromClaimState(() => photosLeft);
+      // The close deletes the first chunk's rows, then purging its objects
+      // throws. The sweep pass after it finds the chunk the close never reached.
+      prisma.photo.findMany.mockResolvedValueOnce(fullChunk as never).mockImplementationOnce((() => {
+        photosLeft = false;
+        return Promise.resolve([photo("last", 2500)]);
+      }) as never);
+      purge.purgeObjects.mockRejectedValueOnce(new Error("evidence copy failed"));
+
+      await expect(service.closeDueGalleries(now)).resolves.toMatchObject({
+        closed: 0,
+        swept: 1,
+        failed: 1,
+        photosKept: 0,
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.gallery_close.failed", eventId: "event-1" }),
+        expect.any(String),
+      );
+      expect(prisma.photo.deleteMany).toHaveBeenLastCalledWith({ where: { id: { in: ["last"] } } });
+      expect(purge.purgeObjects).toHaveBeenLastCalledWith(["photos/u/e/last"], {
+        event: "event.gallery.photos_purged",
+        eventId: "event-1",
+      });
+
+      // Nothing is left to remove, so a later run finds no work.
+      await expect(service.closeDueGalleries(new Date(now.getTime() + 60 * 60 * 1000))).resolves.toMatchObject({
+        closed: 0,
+        swept: 0,
+        failed: 0,
+      });
+      expect(prisma.event.updateMany).toHaveBeenCalledTimes(1);
+    });
+  });
 });
