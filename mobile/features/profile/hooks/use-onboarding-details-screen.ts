@@ -26,7 +26,7 @@ export type UsernameView =
  * name, username and accepted terms together, which completes onboarding,
  * then goes on to the photo. If onboarding was already done, it goes on too.
  */
-export const useOnboardingUsernameScreen = () => {
+export const useOnboardingDetailsScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
   const { completeOnboarding, refreshProfile, isLoading } = useAuth();
   const { name, username, setUsername, acceptedTerms, setAcceptedTerms } = useOnboardingDraft();

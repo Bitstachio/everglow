@@ -1,1 +1,1 @@
-export { default } from "@/features/profile/screens/onboarding-username-screen";
+export { default } from "@/features/profile/screens/onboarding-details-screen";
