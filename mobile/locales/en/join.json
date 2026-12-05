@@ -3,10 +3,7 @@
     "edge": "Join an event",
     "torchOn": "Turn on the light",
     "torchOff": "Turn off the light",
-    "lookingFor": "Looking for",
-    "target": "an Everglow invite",
-    "title": "Point at someone’s invite.",
-    "hint": "Any QR or link from an Everglow invite works.",
+    "title": "Scan the invite QR code.",
     "pasteInstead": "Paste a link instead",
     "cameraOff": "The camera is off",
     "allowCamera": "Allow the camera"

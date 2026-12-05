@@ -55,14 +55,14 @@ const openPastedEnvelope = async () => {
 };
 
 describe("06.1 Scan", () => {
-  test("says what it's looking for under the viewfinder", async () => {
+  test("says what to scan in one line under the viewfinder, then offers paste", async () => {
     await renderWithI18n(<JoinScanScreen />);
 
     expect(screen.getByRole("header", { name: "Join an event" })).toBeOnTheScreen();
-    expect(screen.getByText("Looking for")).toBeOnTheScreen();
-    expect(screen.getByText("an Everglow invite")).toBeOnTheScreen();
-    expect(screen.getByRole("header", { name: "Point at someone’s invite." })).toBeOnTheScreen();
-    expect(screen.getByText("Any QR or link from an Everglow invite works.")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Scan the invite QR code." })).toBeOnTheScreen();
+    expect(screen.queryByText("Looking for")).not.toBeOnTheScreen();
+    expect(screen.queryByText(/Any QR or link/)).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Paste a link instead" })).toBeOnTheScreen();
     expect(screen.getByTestId("camera")).toHaveProp("barcodeScannerSettings", { barcodeTypes: ["qr"] });
   });
 

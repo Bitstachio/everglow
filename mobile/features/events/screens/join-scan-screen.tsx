@@ -1,7 +1,7 @@
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { TopBar } from "@/components/ui/top-bar";
@@ -15,9 +15,9 @@ import { Viewfinder } from "../components/viewfinder";
 import { useJoinScanScreen } from "../hooks/use-join-scan-screen";
 
 /**
- * 06.1 Scan: the camera, dimmed, behind a viewfinder, with what it's looking
- * for underneath and a way to paste a link instead (06.2). The drawing turns
- * the feed black and white; native cameras can't, so it is only dimmed.
+ * Scan: the camera, dimmed, behind a viewfinder, with one line underneath
+ * and a way to paste a link instead. The drawing turns the feed black and
+ * white; native cameras can't, so it is only dimmed.
  */
 const JoinScanScreen = () => {
   const { t } = useTranslation(["join", "common"]);
@@ -91,16 +91,7 @@ const JoinScanScreen = () => {
         </View>
 
         <View className="bg-viewer px-5 pb-1 pt-5.5">
-          <View className="flex-row justify-between border-b border-t border-line py-2.5">
-            <EdgePrint>{t("scan.lookingFor")}</EdgePrint>
-            <EdgePrint>
-              <EdgeValue>{t("scan.target")}</EdgeValue>
-            </EdgePrint>
-          </View>
-          <Display variant="slip" className="mb-1.5 mt-5">
-            {t("scan.title")}
-          </Display>
-          <EdgePrint>{t("scan.hint")}</EdgePrint>
+          <Display variant="slip">{t("scan.title")}</Display>
           <Button
             title={t("scan.pasteInstead")}
             variant="secondary"
