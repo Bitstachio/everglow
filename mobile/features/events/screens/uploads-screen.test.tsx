@@ -70,14 +70,14 @@ test("08.3: shows each file's progress, and can cancel the rest or go back", asy
   ];
   await renderScreen();
 
-  expect(screen.getByRole("header", { name: /In the tray/ })).toHaveTextContent("In the tray\n1 of 3 developed");
-  expect(screen.getByLabelText("IMG_2231, Developed")).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: /In the tray/ })).toHaveTextContent("In the tray\n1 of 3 uploaded");
+  expect(screen.getByLabelText("IMG_2231, Uploaded")).toBeOnTheScreen();
   expect(screen.queryByText("IMG_2231")).not.toBeOnTheScreen();
-  expect(screen.queryByText(/Developed ·/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/Uploaded ·/)).not.toBeOnTheScreen();
   expect(screen.getAllByTestId("upload-row-photo", { includeHiddenElements: true })[0]!.props.source).toEqual([
     { uri: "file://IMG_2231.jpg" },
   ]);
-  expect(screen.getByRole("progressbar", { name: "IMG_2234, Developing" })).toHaveAccessibilityValue({
+  expect(screen.getByRole("progressbar", { name: "IMG_2234, Uploading" })).toHaveAccessibilityValue({
     min: 0,
     max: 100,
     now: 50,
@@ -101,7 +101,7 @@ test("08.5: says which can't be added and why, and removes them", async () => {
   ];
   await renderScreen();
 
-  expect(title()).toHaveTextContent("1 developing,\n2 can’t be added.");
+  expect(title()).toHaveTextContent("1 uploading,\n2 can’t be added.");
   expect(screen.getByLabelText("PANO_2251, Too large · over 25 MB")).toBeOnTheScreen();
 
   await userEvent.setup().press(screen.getByRole("button", { name: "Remove IMG_2260.MOV from the tray" }));
@@ -140,7 +140,7 @@ test("a photo the roll already has doesn't count as developed next to new ones",
   ];
   await renderScreen();
 
-  expect(title()).toHaveTextContent("In the tray\n1 of 2 developed");
+  expect(title()).toHaveTextContent("In the tray\n1 of 2 uploaded");
   expect(screen.getByLabelText("IMG_2232, Already in the event")).toBeOnTheScreen();
 });
 
@@ -156,7 +156,7 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
   expect(mockRetry).toHaveBeenCalled();
 });
 
-test("an empty tray does not claim cancelled photos developed", async () => {
+test("an empty tray does not claim cancelled photos uploaded", async () => {
   mockEntries = [];
   await renderScreen();
   expect(title()).toHaveTextContent("The tray is empty.\nNothing waiting here.");
@@ -185,10 +185,10 @@ test("each recoverable failure can be retried or removed independently", async (
 test("completed rows use a film thumbnail and Developed without a filename or frame number", async () => {
   mockEntries = [entry("IMG_2231", { kind: "uploaded", photoId: "p1" })];
   await renderScreen();
-  expect(title()).toHaveTextContent("In the tray\n1 of 1 developed");
-  expect(screen.getByLabelText("IMG_2231, Developed")).toBeOnTheScreen();
+  expect(title()).toHaveTextContent("In the tray\n1 of 1 uploaded");
+  expect(screen.getByLabelText("IMG_2231, Uploaded")).toBeOnTheScreen();
   expect(screen.queryByText("IMG_2231")).not.toBeOnTheScreen();
-  expect(screen.queryByText(/Developed ·/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/Uploaded ·/)).not.toBeOnTheScreen();
   expect(screen.getAllByTestId("upload-row-photo", { includeHiddenElements: true })[0]!.props.source).toEqual([
     { uri: "file://IMG_2231.jpg" },
   ]);

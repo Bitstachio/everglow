@@ -1,7 +1,7 @@
 {
   "header": {
-    "scanner": "Scan an envelope",
-    "labCard": "Your lab card"
+    "scanner": "Scan an invite",
+    "labCard": "Your profile"
   },
   "filters": {
     "label": "Filter",
@@ -35,7 +35,7 @@
     "body": "Start one for your next night out, or join one someone sends you.",
     "note": "yours goes here",
     "startEvent": "Start an event",
-    "joinInvite": "Join with an envelope"
+    "joinInvite": "Join with an invite"
   },
   "newEvent": "New event",
   "event": {
