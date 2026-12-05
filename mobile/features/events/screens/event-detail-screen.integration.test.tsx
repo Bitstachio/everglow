@@ -305,10 +305,9 @@ describe("upcoming (07.1, 07.2)", () => {
     const shutter = screen.getByRole("button", { name: /Adding photos opens/ });
     expect(shutter).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Send the invite" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Invite people" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Invite" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
@@ -331,7 +330,7 @@ describe("upcoming (07.1, 07.2)", () => {
     const shutter = await screen.findByRole("button", { name: /Adding photos opens/ });
     expect(shutter).toBeDisabled();
     expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
   });
 
@@ -350,7 +349,6 @@ describe("upcoming (07.1, 07.2)", () => {
     expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /Adding photos opens/ })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
     expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
@@ -511,7 +509,7 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByText(/23 days.*left/)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Add photos" })).toBeEnabled();
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Invite people" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Invite" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
@@ -644,7 +642,7 @@ describe("open (07.4–07.8)", () => {
       photos: oneFrame,
     });
     expect(await screen.findByRole("button", { name: "Add photos" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
   });
@@ -805,7 +803,7 @@ describe("closed (07.9)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
     expect(screen.getByRole("button", { name: "Delete the event" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End now" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
   });
@@ -921,7 +919,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
     expect(mockListPhotos).not.toHaveBeenCalled();
 
     // No sheet is open, so the cut screen opens straight away.
-    await userEvent.setup().press(screen.getByRole("button", { name: "End the event early" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "End the event now" }));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
@@ -934,14 +932,14 @@ describe("held by Everglow (07.10, 07.11)", () => {
 
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
     expect(screen.getByText("Event ended early")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event early" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
   });
 
   test("suspended: a participant can only read why", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent({ status: "SUSPENDED" }), participants: [organizer, participant] });
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event early" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "What this means ▸" }));
     expect(mockPush).toHaveBeenCalledWith("/terms-of-use");
   });
@@ -2020,7 +2018,7 @@ describe("people and the menu", () => {
     await renderScreen({ participants: [organizer], photos: oneFrame });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
   });
@@ -2069,15 +2067,16 @@ describe("people and the menu", () => {
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/settings");
   });
 
-  test("the organizer menu lists envelope, People, settings and cut; Leave only with others", async () => {
+  test("the organizer menu lists invite, People, settings and end; Leave only with others", async () => {
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "Send the invite" })).toBeOnTheScreen();
+    // The footer's Invite and the menu's are the same action with the same name.
+    expect(within(screen.getByTestId("event-menu")).getByRole("button", { name: "Invite" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "People" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
     // Delete stays in Event settings until the roll closes.
     expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
@@ -2090,7 +2089,7 @@ describe("people and the menu", () => {
     });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
   });
@@ -2102,7 +2101,7 @@ describe("people and the menu", () => {
     });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
   });
@@ -2124,7 +2123,7 @@ describe("people and the menu", () => {
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     // iOS drops a modal presented over one that is still closing.
     const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
-    await user.press(screen.getByRole("button", { name: "End the event now" }));
+    await user.press(screen.getByRole("button", { name: "End now" }));
 
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockPush).not.toHaveBeenCalled();
@@ -2133,11 +2132,11 @@ describe("people and the menu", () => {
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
 
-  test("an organizer sends the envelope from the menu", async () => {
+  test("an organizer invites from the menu", async () => {
     await renderScreen({ photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
-    await user.press(screen.getByRole("button", { name: "Send the invite" }));
+    await user.press(within(screen.getByTestId("event-menu")).getByRole("button", { name: "Invite" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
