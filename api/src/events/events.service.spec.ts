@@ -13,6 +13,7 @@ import { ImageUploadService } from "src/images/image-upload.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { recordNotFound, uniqueViolation } from "src/prisma/testing/prisma-errors";
 import { UserWithDetails, userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
@@ -1241,6 +1242,22 @@ describe("EventsService", () => {
       );
     });
 
+    // Known bug AE-3 / backlog BUG-031: the member check runs outside the transaction and the P2002 from the insert is never mapped. Flip to it() when fixed.
+    it.failing(
+      "answers 409 ALREADY_A_MEMBER, not 500, when a concurrent join by the same caller wins the insert",
+      async () => {
+        setupSuccessfulJoin();
+        // The membership read found nothing, but a double-tapped join inserted the row before this one.
+        prisma.eventAccess.create.mockRejectedValue(uniqueViolation());
+
+        const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
+
+        expect(failure).toBeInstanceOf(ApiException);
+        expect((failure as ApiException).getStatus()).toBe(409);
+        expect((failure as ApiException).getResponse()).toMatchObject({ code: "ALREADY_A_MEMBER" });
+      },
+    );
+
     it("allows the caller to read the event via findOne after joining", async () => {
       setupSuccessfulJoin();
 
@@ -2368,6 +2385,34 @@ describe("EventsService", () => {
       await expect(service.delete(eventId, callerId)).rejects.toThrow(prismaError);
       expect(logger.info).not.toHaveBeenCalled();
     });
+
+    // Known bug AE-5: lockPendingModeration returns null for a row that is gone, so the delete throws an unmapped P2025. Flip to it() when fixed.
+    it.failing("answers 404, not 500, when another organizer deleted the event first", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(deactivatedEvent, [organizerAccess]));
+      // The other delete committed while this one waited for the row lock: the lock finds no row, the delete none.
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.event.delete.mockRejectedValue(recordNotFound());
+
+      const failure = await service.delete(eventId, callerId).catch((e: unknown) => e);
+
+      expect(failure).toBeInstanceOf(NotFoundException);
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    });
+
+    // Known bug AE-8 (rule to be confirmed by the product owner): delete never reads suspendedAt, unlike every other organizer change. Flip to it() when fixed.
+    it.failing("refuses to delete a suspended event with 403 EVENT_SUSPENDED", async () => {
+      // Deactivating a suspended event is allowed, so it can be closed while the platform still holds it.
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...deactivatedEvent, suspendedAt: new Date() }, [organizerAccess]),
+      );
+      prisma.event.delete.mockResolvedValue({ ...deactivatedEvent, suspendedAt: new Date() });
+
+      const failure = await service.delete(eventId, callerId).catch((e: unknown) => e);
+
+      expect(failure).toBeInstanceOf(ApiException);
+      expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SUSPENDED" });
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe("regenerateInvitationUrl", () => {
@@ -2926,6 +2971,28 @@ describe("EventsService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
+    it("lets a member leave a suspended event", async () => {
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...eventCreatedByUser, suspendedAt: new Date() }, [participantAccess]),
+      );
+      prisma.eventAccess.delete.mockResolvedValue(participantAccess);
+
+      await expect(service.leaveEvent(eventId, callerId)).resolves.toBeUndefined();
+
+      expect(prisma.eventAccess.delete).toHaveBeenCalledWith({
+        where: { userId_eventId: { userId: callerId, eventId } },
+      });
+    });
+
+    // Known bug AE-6: leaveEvent deletes the membership with eventAccess.delete, whose P2025 is never mapped. Flip to it() when fixed.
+    it.failing("answers NOT_A_MEMBER, not 500, when the membership is gone before the delete", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [participantAccess]));
+      // An organizer removed the caller between the read and the delete.
+      prisma.eventAccess.delete.mockRejectedValue(recordNotFound());
+
+      await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({ response: { code: "NOT_A_MEMBER" } });
+    });
+
     it("denies findOne after the caller leaves the event", async () => {
       prisma.event.findUnique.mockResolvedValueOnce(
         eventWithCallerAccess(eventCreatedByUser, [targetParticipantAccess]),
@@ -3327,6 +3394,17 @@ describe("EventsService", () => {
         expect.objectContaining({ event: "event.access_level.updated" }),
         expect.any(String),
       );
+    });
+
+    // Known bug AE-6: updateUserAccessLevel writes with eventAccess.update, whose P2025 is never mapped. Flip to it() when fixed.
+    it.failing("answers TARGET_NOT_A_MEMBER, not 500, when the target leaves before the update", async () => {
+      setupOrganizerUpdate();
+      // The target left between the read and the update.
+      prisma.eventAccess.update.mockRejectedValue(recordNotFound());
+
+      await expect(
+        service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.VIEWER),
+      ).rejects.toMatchObject({ response: { code: "TARGET_NOT_A_MEMBER" } });
     });
 
     it("allows findOne but denies update after demoting the target to viewer", async () => {
