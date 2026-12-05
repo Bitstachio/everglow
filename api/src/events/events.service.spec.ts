@@ -3588,6 +3588,29 @@ describe("EventsService", () => {
       );
     });
 
+    // Known bug BUG-002: removeUserFromEvent never reads underReviewAt, so DELETE erases photos the platform may need. Flip to it() when fixed.
+    it.failing(
+      "refuses to remove a member with their photos with 403 EVENT_UNDER_REVIEW while the platform reviews the event",
+      async () => {
+        prisma.event.findUnique.mockResolvedValue(
+          eventWithCallerAccess({ ...eventCreatedByUser, underReviewAt: new Date("2026-06-09T12:00:00.000Z") }, [
+            organizerAccess,
+          ]),
+        );
+        prisma.eventAccess.findUnique.mockResolvedValue(targetParticipantAccess);
+        prisma.photo.findMany.mockResolvedValue([
+          { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
+        ] as never);
+        prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+
+        await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
+          response: { code: "EVENT_UNDER_REVIEW" },
+        });
+
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      },
+    );
+
     it("removes a viewer when the caller is an organizer", async () => {
       setupOrganizerRemove({ ...targetParticipantAccess, accessLevel: AccessLevel.VIEWER });
 
