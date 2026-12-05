@@ -25,11 +25,12 @@ import { closedOn } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
-  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
+  galleryUploadDays,
   hasActiveGalleryFilters,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
+  withGalleryUploadedDay,
   type GalleryFilters,
 } from "../lib/gallery-filters";
 import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos, shouldShowOpened } from "../lib/event-page";
@@ -666,10 +667,8 @@ export const useEventDetailScreen = () => {
         ...current,
         addedByIds: selectEveryoneAddedBy(),
       })),
-    onChangeUploadedFrom: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
-    onChangeUploadedTo: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
+    filterUploadDays: event ? galleryUploadDays(event.galleryOpensAt, event.galleryClosesAt, now) : null,
+    onChangeUploadedDay: (day: string | null) => setDraftFilters((current) => withGalleryUploadedDay(current, day)),
     onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
     onApplyFilters: () => {
       setAppliedFilters(draftFilters);
