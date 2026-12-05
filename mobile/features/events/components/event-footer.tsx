@@ -8,14 +8,12 @@ import { View, type LayoutChangeEvent } from "react-native";
 
 /**
  * What sits at the foot of the event:
- * - leader: one leader button (kept for one-action stages)
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
  * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
  * - viewer: Save all only (People is on the band like every other role)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
-  | { kind: "leader"; title: string; mark: string; onPress: () => void }
   | {
       kind: "shutter";
       addPhotosLabel: string;
@@ -137,12 +135,6 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
       <BottomFade />
       <View style={{ paddingBottom: bottomInset + 8 }}>
         {status}
-        {props.kind === "leader" ? (
-          <View className="px-5 pb-4">
-            <Button title={props.title} mark={props.mark} onPress={props.onPress} />
-          </View>
-        ) : null}
-
         {props.kind === "shutter" ? (
           <>
             {props.note ? (
