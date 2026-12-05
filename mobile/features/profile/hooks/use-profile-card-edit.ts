@@ -60,6 +60,7 @@ export const useProfileCardEdit = () => {
     hasAvatar: avatar.hasAvatar,
     isUpdatingAvatar: avatar.isUpdatingAvatar,
     onChangePhoto: avatar.handleChangeAvatar,
+    avatarCrop: avatar.avatarCrop,
     startName,
     startUsername,
     cancel,
