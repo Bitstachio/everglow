@@ -4,6 +4,7 @@ import {
   AccessLevel,
   Event,
   EventAccess,
+  NotificationType,
   Photo,
   PrismaClient,
   Report,
@@ -17,6 +18,7 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
 import { PrismaService } from "src/prisma/prisma.service";
+import { notificationDefinitionOf } from "src/notifications/notification-catalogue";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -186,6 +188,34 @@ describe("ReportsService", () => {
 
   const loggedEvents = (level: "info" | "warn") =>
     logger[level].mock.calls.map(([fields]: [{ event: string }]) => fields.event);
+
+  const organizerA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const organizerB = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+  /** The event's organizers, as the push recipients are looked up. */
+  const organizersAre = (...userIds: string[]) =>
+    prisma.eventAccess.findMany.mockResolvedValue(userIds.map((userId) => ({ userId })) as never);
+
+  /**
+   * `notifyNow` as the database answers it: one row per recipient under the
+   * catalogue's dedupe key, and a key already queued is skipped
+   * (`skipDuplicates`). Returns the rows actually queued, in order.
+   */
+  const queueByDedupeKey = () => {
+    const keys = new Set<string>();
+    const queued: Array<{ type: NotificationType; userId: string }> = [];
+    notifications.notifyNow.mockImplementation((type: NotificationType, userIds: string[], data: unknown) => {
+      const before = queued.length;
+      for (const userId of new Set(userIds)) {
+        const key = notificationDefinitionOf(type).dedupeKey(userId, data);
+        if (keys.has(key)) continue;
+        keys.add(key);
+        queued.push({ type, userId });
+      }
+      return Promise.resolve(queued.length - before);
+    });
+    return queued;
+  };
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
@@ -616,6 +646,196 @@ describe("ReportsService", () => {
         );
       });
     });
+
+    describe("pushes", () => {
+      beforeEach(() => {
+        prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
+        prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
+      });
+
+      it("queues REPORT_TO_CHECK for the event's organizers, leaving out the reporter and the uploader, keyed by the photo", async () => {
+        // Both are organizers here (the uploader as if promoted since the report was routed); neither is told.
+        organizersAre(organizerA, callerId, organizerB, uploaderId);
+
+        await service.reportPhoto(photoId, callerId, dto);
+
+        expect(prisma.eventAccess.findMany).toHaveBeenCalledWith({
+          where: { eventId, accessLevel: "ORGANIZER" },
+          select: { userId: true },
+        });
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.REPORT_TO_CHECK, [organizerA, organizerB], { eventId, targetKey: `photo:${photoId}` }],
+        ]);
+      });
+
+      it("queues no REPORT_TO_CHECK for a report filed straight into the platform queue", async () => {
+        organizersAre(organizerA, uploaderId);
+        // A report of an organizer's photo starts with the platform.
+        prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
+        prisma.eventAccess.count.mockResolvedValue(2);
+        prisma.report.createManyAndReturn.mockResolvedValue([
+          buildReport({ queue: "PLATFORM", escalationReasons: ["TARGET_IS_ORGANIZER"] }),
+        ]);
+
+        await service.reportPhoto(photoId, callerId, dto);
+
+        expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({ data: [expect.objectContaining({ queue: "PLATFORM" })] }),
+        );
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      it("queues PHOTO_HIDDEN for the organizers when the report takes the photo to the hide threshold", async () => {
+        organizersAre(organizerA, organizerB);
+        prisma.report.count.mockResolvedValue(3);
+
+        await service.reportPhoto(photoId, callerId, dto);
+
+        expect(notifications.notifyNow).toHaveBeenCalledTimes(2);
+        expect(notifications.notifyNow).toHaveBeenCalledWith(NotificationType.PHOTO_HIDDEN, [organizerA, organizerB], {
+          eventId,
+          photoId,
+        });
+      });
+
+      it("queues nothing when the event's only organizer is the reporter", async () => {
+        prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.ORGANIZER) as never);
+        organizersAre(callerId);
+        // The report also takes the photo to the hide threshold.
+        prisma.report.count.mockResolvedValue(3);
+
+        await service.reportPhoto(photoId, callerId, dto);
+
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ escalationReasons: ["hide_threshold_reached"] }),
+          expect.any(String),
+        );
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      it("queues nothing for a repeat that returns the caller's open report", async () => {
+        organizersAre(organizerA);
+        prisma.report.findFirst.mockResolvedValue(buildReport());
+
+        // Their own open report hides the photo from them...
+        photoVisibilityService.isVisibleTo.mockResolvedValueOnce(false);
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
+        // ...and a submission that raced it is skipped by the insert.
+        prisma.report.createManyAndReturn.mockResolvedValue([]);
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
+
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-4: the organizer push is awaited after the commit with no catch, so a failed push turns a filed report into a 500. Flip to it() when fixed.
+      it.failing("returns the created report when the organizer push fails after the commit", async () => {
+        organizersAre(organizerA);
+        notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
+      });
+
+      describe("across reports", () => {
+        const laterReporterId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+        const laterReportId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+        const thirdReportId = "12121212-1212-4121-8121-121212121212";
+
+        /** The photo, in an event both reporters are members of. */
+        const photoReportableByBoth = () => {
+          const photo = photoFor(AccessLevel.PARTICIPANT);
+          return {
+            ...photo,
+            event: {
+              ...photo.event,
+              eventAccesses: [
+                access(callerId, AccessLevel.PARTICIPANT),
+                access(laterReporterId, AccessLevel.PARTICIPANT),
+              ],
+            },
+          };
+        };
+
+        // Known bug backlog BUG-011: REPORT_TO_CHECK's dedupe key is only the event and the photo, so a report after an earlier one was settled is skipped as a repeat. Flip to it() when fixed.
+        it.failing(
+          "notifies the organizers about a new report on the same photo after the earlier one was settled",
+          async () => {
+            const queued = queueByDedupeKey();
+            organizersAre(organizerA);
+            prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+
+            await service.reportPhoto(photoId, callerId, dto);
+            // An organizer dismisses that report. Later, another member reports the same photo.
+            prisma.report.createManyAndReturn.mockResolvedValue([
+              buildReport({
+                id: laterReportId,
+                reporterId: laterReporterId,
+                createdAt: new Date("2026-06-17T12:00:00.000Z"),
+              }),
+            ]);
+            await service.reportPhoto(photoId, laterReporterId, dto);
+
+            expect(queued).toEqual([
+              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+            ]);
+          },
+        );
+
+        // Known bug backlog BUG-025: PHOTO_HIDDEN goes out whatever the reasons of the reports that hid the photo, though organizers see none of the platform-only ones. Flip to it() when fixed.
+        it.failing(
+          "does not push photo hidden to organizers when the hiding reports are all platform-only reasons",
+          async () => {
+            organizersAre(organizerA);
+            const childSafety = (id: string) =>
+              buildReport({
+                id,
+                reason: ReportReason.CHILD_SAFETY,
+                queue: "PLATFORM",
+                escalationReasons: ["SEVERE_REASON", "CHILD_SAFETY"],
+              });
+            prisma.report.createManyAndReturn.mockResolvedValue([childSafety(reportId)]);
+            // This one takes the photo to the hide threshold, and every OPEN report on it is a child-safety one.
+            prisma.report.count.mockResolvedValue(3);
+            // Any lookup of the open reports on the photo finds only child-safety ones.
+            prisma.report.findMany.mockResolvedValue([
+              childSafety(reportId),
+              childSafety(laterReportId),
+              childSafety(thirdReportId),
+            ]);
+            prisma.report.findFirst.mockResolvedValue(childSafety(laterReportId));
+
+            await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
+
+            expect(notifications.notifyNow).not.toHaveBeenCalledWith(
+              NotificationType.PHOTO_HIDDEN,
+              expect.anything(),
+              expect.anything(),
+            );
+          },
+        );
+
+        // Known bug backlog BUG-026: the hide threshold is matched with ===, so when two reports commit before either counts, neither sees the threshold and no alert goes out. Flip to it() when fixed.
+        it.failing("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+          prisma.report.createManyAndReturn
+            .mockResolvedValueOnce([buildReport()])
+            .mockResolvedValueOnce([buildReport({ id: laterReportId, reporterId: laterReporterId })]);
+          // The third and fourth reports both commit before either counts: each sees four OPEN reports.
+          prisma.report.count.mockResolvedValue(4);
+
+          await Promise.all([
+            service.reportPhoto(photoId, callerId, dto),
+            service.reportPhoto(photoId, laterReporterId, dto),
+          ]);
+
+          expect(queued.filter(({ type }) => type === NotificationType.PHOTO_HIDDEN)).toEqual([
+            { type: NotificationType.PHOTO_HIDDEN, userId: organizerA },
+          ]);
+        });
+      });
+    });
   });
 
   describe("reportEvent", () => {
@@ -969,6 +1189,18 @@ describe("ReportsService", () => {
       });
       // No photo involved, so no threshold to count towards.
       expect(prisma.report.count).not.toHaveBeenCalled();
+    });
+
+    it("queues REPORT_TO_CHECK keyed by the member for an organizer-queue member report", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      prisma.report.createManyAndReturn.mockResolvedValue([memberReport({ reason: dto.reason })]);
+      organizersAre(organizerA);
+
+      await service.reportMember(eventId, targetUserId, callerId, dto);
+
+      expect(notifications.notifyNow.mock.calls).toEqual([
+        [NotificationType.REPORT_TO_CHECK, [organizerA], { eventId, targetKey: `member:${targetUserId}` }],
+      ]);
     });
 
     it("throws NotFoundException when the event does not exist", async () => {
@@ -1755,6 +1987,92 @@ describe("ReportsService", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
+
+    describe("pushes", () => {
+      const photoUploadedBy = (addedById: string | null) =>
+        prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key, addedById } as never);
+
+      it("sends PHOTO_REMOVED to the uploader after REMOVE_PHOTO, and nothing when the uploader's account is gone", async () => {
+        setup();
+        photoUploadedBy(uploaderId);
+
+        await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
+        ]);
+
+        notifications.notifyNow.mockClear();
+        setup(reportFor(AccessLevel.ORGANIZER, { reportedUserId: null }));
+        photoUploadedBy(null);
+
+        await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
+
+        expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(2);
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      it("sends MEMBER_REMOVED with the report id to the removed member, and PHOTO_REMOVED too on a photo report", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER, { targetType: ReportTargetType.MEMBER, photoId: null }));
+
+        await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
+        ]);
+
+        notifications.notifyNow.mockClear();
+        setup();
+        photoUploadedBy(uploaderId);
+
+        await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
+          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
+        ]);
+      });
+
+      it("sends no push on a dismissal, severe or not", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER), ReportStatus.DISMISSED);
+        photoUploadedBy(uploaderId);
+
+        await service.resolveReport(reportId, callerId, "DISMISS");
+
+        // A severe report is handed to the platform instead.
+        setup(reportFor(AccessLevel.ORGANIZER, { reason: ReportReason.NUDITY_OR_SEXUAL }));
+        photoUploadedBy(uploaderId);
+        prisma.$queryRaw.mockResolvedValue([
+          {
+            id: reportId,
+            eventId,
+            targetType: "PHOTO",
+            photoId,
+            reportedUserId: uploaderId,
+            reason: "NUDITY_OR_SEXUAL",
+          },
+        ]);
+        prisma.report.findUniqueOrThrow.mockResolvedValue(buildReport({ queue: "PLATFORM" }));
+
+        await expect(service.resolveReport(reportId, callerId, "DISMISS")).resolves.toMatchObject({
+          queue: "PLATFORM",
+        });
+
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-4: the removal pushes are awaited after the commit with no catch, so a failed push turns an applied verdict into a 500. Flip to it() when fixed.
+      it.failing("returns the resolved report when the removal push fails after the commit", async () => {
+        setup();
+        photoUploadedBy(uploaderId);
+        notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.resolveReport(reportId, callerId, "REMOVE_PHOTO")).resolves.toEqual(
+          resolvedAs(ReportStatus.ACTIONED),
+        );
+      });
+    });
   });
 
   describe("resolveAsPlatform", () => {
@@ -1891,6 +2209,62 @@ describe("ReportsService", () => {
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
       expect(loggedEvents("info")).not.toContain("event.review.lifted");
+    });
+
+    describe("pushes", () => {
+      beforeEach(() => {
+        prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k", addedById: uploaderId } as never);
+        // What removing a member reads and writes; nothing else is about them.
+        prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
+        prisma.report.findMany.mockResolvedValue([]);
+        prisma.report.updateMany.mockResolvedValue({ count: 0 });
+        prisma.$queryRaw.mockResolvedValue([]);
+      });
+
+      it("sends PHOTO_REMOVED to the uploader and MEMBER_REMOVED to the removed member after a platform removal", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
+        ]);
+
+        notifications.notifyNow.mockClear();
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
+        );
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
+
+        expect(notifications.notifyNow.mock.calls).toEqual([
+          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
+        ]);
+      });
+
+      it("sends no PHOTO_REMOVED when REMOVE_PHOTO upholds the reports on a photo that is already gone", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(evidenceService.discardImages).toHaveBeenCalled();
+        expect(notifications.notifyNow).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-4: discarding the evidence copies is awaited after the commit with no catch, so a failed discard turns an applied verdict into a 500. Flip to it() when fixed.
+      it.failing(
+        "returns the resolved report when discarding an intimate image's evidence fails after the commit",
+        async () => {
+          prisma.report.findUnique.mockResolvedValue(
+            loadedReport({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE }) as never,
+          );
+          evidenceService.discardImages.mockRejectedValueOnce(new Error("s3 down"));
+
+          await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toEqual(
+            buildReport({ status: ReportStatus.ACTIONED }),
+          );
+        },
+      );
     });
 
     describe("REMOVE_MEMBER", () => {
