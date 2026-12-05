@@ -9,6 +9,7 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
@@ -83,13 +84,21 @@ const EventDetailScreen = () => {
   const screen = useEventDetailScreen();
   const { event, participants, frames, role, stage, now, lastDay } = screen;
 
-  if (screen.isLoading || !event) {
+  if (screen.loadError) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner size="large" label={t("common:actions.loading")} />
-      </View>
+      <ScreenState
+        state="error"
+        title={t("loadFailed")}
+        message={screen.loadError}
+        retryLabel={t("common:actions.retry")}
+        onRetry={screen.onRetryLoad}
+        retrying={screen.retryingLoad}
+        onBack={screen.onBack}
+      />
     );
   }
+
+  if (screen.isLoading || !event) return <ScreenState state="loading" />;
 
   const organizer = organizerName(event, participants);
   const count = eventPhotoCount(frames.length, event.photoCount);
