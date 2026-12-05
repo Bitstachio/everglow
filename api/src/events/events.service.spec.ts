@@ -2971,6 +2971,28 @@ describe("EventsService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
+    it("lets a member leave a suspended event", async () => {
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...eventCreatedByUser, suspendedAt: new Date() }, [participantAccess]),
+      );
+      prisma.eventAccess.delete.mockResolvedValue(participantAccess);
+
+      await expect(service.leaveEvent(eventId, callerId)).resolves.toBeUndefined();
+
+      expect(prisma.eventAccess.delete).toHaveBeenCalledWith({
+        where: { userId_eventId: { userId: callerId, eventId } },
+      });
+    });
+
+    // Known bug AE-6: leaveEvent deletes the membership with eventAccess.delete, whose P2025 is never mapped. Flip to it() when fixed.
+    it.failing("answers NOT_A_MEMBER, not 500, when the membership is gone before the delete", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [participantAccess]));
+      // An organizer removed the caller between the read and the delete.
+      prisma.eventAccess.delete.mockRejectedValue(recordNotFound());
+
+      await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({ response: { code: "NOT_A_MEMBER" } });
+    });
+
     it("denies findOne after the caller leaves the event", async () => {
       prisma.event.findUnique.mockResolvedValueOnce(
         eventWithCallerAccess(eventCreatedByUser, [targetParticipantAccess]),
@@ -3372,6 +3394,17 @@ describe("EventsService", () => {
         expect.objectContaining({ event: "event.access_level.updated" }),
         expect.any(String),
       );
+    });
+
+    // Known bug AE-6: updateUserAccessLevel writes with eventAccess.update, whose P2025 is never mapped. Flip to it() when fixed.
+    it.failing("answers TARGET_NOT_A_MEMBER, not 500, when the target leaves before the update", async () => {
+      setupOrganizerUpdate();
+      // The target left between the read and the update.
+      prisma.eventAccess.update.mockRejectedValue(recordNotFound());
+
+      await expect(
+        service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.VIEWER),
+      ).rejects.toMatchObject({ response: { code: "TARGET_NOT_A_MEMBER" } });
     });
 
     it("allows findOne but denies update after demoting the target to viewer", async () => {
