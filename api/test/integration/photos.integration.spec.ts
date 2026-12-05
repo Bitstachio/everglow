@@ -133,6 +133,40 @@ describe("PhotosController (integration)", () => {
     prisma.reportEvidence.findMany.mockResolvedValue([]);
   });
 
+  describe("every photos route", () => {
+    const notAUuid = "not-a-uuid";
+
+    it.each([
+      [
+        "POST upload-urls",
+        () =>
+          request(httpServer)
+            .post(uploadUrlsPath(notAUuid))
+            .send({ files: [{ contentType: "image/jpeg", sizeBytes: 1024 }] }),
+      ],
+      [
+        "POST confirm",
+        () =>
+          request(httpServer)
+            .post(confirmPath(notAUuid))
+            .send({ photoIds: [TEST_PHOTO_ID] }),
+      ],
+      ["GET list", () => request(httpServer).get(photosListPath(notAUuid))],
+      ["GET one", () => request(httpServer).get(photoPath(notAUuid))],
+      ["DELETE", () => request(httpServer).delete(photoPath(notAUuid))],
+    ])("returns 400 for a non-UUID path id on %s, loading nothing", async (_route, send) => {
+      const response = await send().set(authHeader()).expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
+      expect(s3Service.headObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+  });
+
   describe("POST /events/:eventId/photos/upload-urls", () => {
     const payload = { files: [{ contentType: "image/jpeg", sizeBytes: 1024 }] };
 
