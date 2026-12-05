@@ -110,6 +110,8 @@ const EventPeopleScreen = () => {
         <BottomSheet key="people-person-sheet" {...shared} kind="task" title={t("event:role.change")}>
           {screen.person ? (
             <ChangeRoleDialog
+              name={personName}
+              username={screen.person.username}
               current={screen.person.accessLevel}
               selected={screen.draftAccess}
               busy={screen.isChangingRole}

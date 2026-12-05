@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { OptionRow } from "@/components/ui/option-row";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -14,6 +15,9 @@ const ROLE_BODY = {
 } as const satisfies Record<AccessLevel, string>;
 
 type ChangeRoleDialogProps = {
+  /** Whose role this is, for the edge print. */
+  name: string;
+  username: string;
   /** Their role right now on this event. */
   current: AccessLevel;
   selected: AccessLevel;
@@ -23,14 +27,24 @@ type ChangeRoleDialogProps = {
 };
 
 /**
- * Pick Organizer, Participant or Viewer. Put it in a `BottomSheet` with
- * `kind="task"`. Saving an organizer promotion asks once more first.
+ * Pick Organizer, Participant or Viewer for the person named in edge print.
+ * Put it in a `BottomSheet` with `kind="task"`, which carries the title.
+ * Saving an organizer promotion asks once more first.
  */
-export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, onSave }: ChangeRoleDialogProps) => {
+export const ChangeRoleDialog = ({
+  name,
+  username,
+  current,
+  selected,
+  busy = false,
+  onSelect,
+  onSave,
+}: ChangeRoleDialogProps) => {
   const { t } = useTranslation(["event", "common"]);
 
   return (
-    <View>
+    <View className="gap-2">
+      <EdgePrint>{t("role.edge", { name, username })}</EdgePrint>
       <View accessibilityRole="radiogroup" className="mb-2.5">
         {ROLES.map((accessLevel) => (
           <OptionRow
