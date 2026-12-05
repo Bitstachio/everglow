@@ -353,3 +353,19 @@ void test(
     await assertUndecodable(input, "pixel_limit");
   },
 );
+
+// Current behavior, not a bug: Sharp reports AVIF as heif, so an AVIF that
+// reaches the bucket renders. The upload API's content types are the format gate.
+void test("renders an AVIF, which Sharp reports as heif", async () => {
+  const input = await sharp({ create: { width: 40, height: 20, channels: 3, background: "red" } })
+    .avif()
+    .toBuffer();
+  const metadata = await sharp(input).metadata();
+  assert.deepEqual(
+    { format: metadata.format, compression: metadata.compression },
+    { format: "heif", compression: "av1" },
+  );
+  const output = await createDerivatives(input);
+  assert.deepEqual({ width: output.width, height: output.height }, { width: 40, height: 20 });
+  assertColour(await pixelAt(output.largeJpeg, 10, 10), [255, 0, 0], "large");
+});
