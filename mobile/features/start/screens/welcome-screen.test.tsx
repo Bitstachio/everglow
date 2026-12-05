@@ -35,10 +35,10 @@ beforeEach(() => {
   mockSignup.mockReset().mockResolvedValue(undefined);
 });
 
-test("pitches the app and starts a roll through sign-up", async () => {
+test("pitches the app and creates an account through sign-up", async () => {
   await renderWelcome();
   expect(screen.getByRole("header", { name: "Everyone’s photos.\nOne event for the night." })).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole("button", { name: "Start an event" }));
+  fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
   await waitFor(() => expect(mockSignup).toHaveBeenCalledTimes(1));
   expect(mockLogin).not.toHaveBeenCalled();
 });

@@ -46,7 +46,7 @@ const layoutOf = (event: LayoutChangeEvent): Box => event.nativeEvent.layout;
  */
 const WelcomeScreen = () => {
   const { t } = useTranslation("start");
-  const { isLoading, onStart, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
+  const { isLoading, onCreateAccount, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
     useWelcomeScreen();
   const [sheet, setSheet] = useState<Box | null>(null);
   const [middleStrip, setMiddleStrip] = useState<Box | null>(null);
@@ -166,7 +166,7 @@ const WelcomeScreen = () => {
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.start")} mark="▸" onPress={onStart} isLoading={isLoading} />
+        <Button title={t("welcome.createAccount")} mark="▸" onPress={onCreateAccount} isLoading={isLoading} />
       </View>
       <FilmGrain />
 
