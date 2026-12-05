@@ -14,7 +14,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 import { UserPlus } from "phosphor-react-native";
 import { ChangeRoleDialog } from "../components/change-role-dialog";
-import { ROLE_KEY } from "../components/event-people-list";
+import { ROLE_KEY } from "../lib/role-labels";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
 import { PersonMenu } from "../components/person-menu";
 import { PromoteOrganizerDialog } from "../components/promote-organizer-dialog";
