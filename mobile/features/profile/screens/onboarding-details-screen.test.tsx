@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { UsernameAvailabilityState } from "../lib/username";
 import { OnboardingDraftProvider } from "../onboarding-draft";
-import OnboardingUsernameScreen from "./onboarding-username-screen";
+import OnboardingDetailsScreen from "./onboarding-details-screen";
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -58,7 +58,7 @@ const initialMetrics = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 const renderStep = (username = "") =>
-  renderWithI18n(<OnboardingUsernameScreen />, {
+  renderWithI18n(<OnboardingDetailsScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider initialMetrics={initialMetrics}>
         <OnboardingDraftProvider initial={{ name: "Maya Chen", username }}>{children}</OnboardingDraftProvider>

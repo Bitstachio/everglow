@@ -9,7 +9,7 @@ import { OnboardingField } from "../components/onboarding-field";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { TermsCheck } from "../components/terms-check";
 import { UsernameSuggestions } from "../components/username-suggestions";
-import { useOnboardingUsernameScreen } from "../hooks/use-onboarding-username-screen";
+import { useOnboardingDetailsScreen } from "../hooks/use-onboarding-details-screen";
 
 const STATUS = {
   checking: { key: "username.checking", tone: "edge" },
@@ -22,7 +22,7 @@ const STATUS = {
  * ring around the closest free one when it's taken; the rule only when the
  * name breaks it.
  */
-const OnboardingUsernameScreen = () => {
+const OnboardingDetailsScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
   const {
     username,
@@ -38,7 +38,7 @@ const OnboardingUsernameScreen = () => {
     openPrivacyPolicy,
     onBack,
     onContinue,
-  } = useOnboardingUsernameScreen();
+  } = useOnboardingDetailsScreen();
   const status = view.kind in STATUS ? STATUS[view.kind as keyof typeof STATUS] : null;
 
   return (
@@ -153,4 +153,4 @@ const OnboardingUsernameScreen = () => {
   );
 };
 
-export default OnboardingUsernameScreen;
+export default OnboardingDetailsScreen;

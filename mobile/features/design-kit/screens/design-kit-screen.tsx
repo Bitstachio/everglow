@@ -25,7 +25,7 @@ import { Stamp } from "@/components/ui/stamp";
 import { colorTokens } from "@/theme/tokens";
 import { OnboardingDraftProvider } from "@/features/profile/onboarding-draft";
 import OnboardingNameScreen from "@/features/profile/screens/onboarding-name-screen";
-import OnboardingUsernameScreen from "@/features/profile/screens/onboarding-username-screen";
+import OnboardingDetailsScreen from "@/features/profile/screens/onboarding-details-screen";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { CaretLeft, DotsThree, QrCode } from "phosphor-react-native";
 import { type ReactNode } from "react";
@@ -76,7 +76,7 @@ const DesignKitScreen = () => {
         key={`${screen}:${name}:${username}:${terms}`}
         initial={{ name, username, acceptedTerms: terms === "1" }}
       >
-        {screen === "onboarding-name" ? <OnboardingNameScreen /> : <OnboardingUsernameScreen />}
+        {screen === "onboarding-name" ? <OnboardingNameScreen /> : <OnboardingDetailsScreen />}
       </OnboardingDraftProvider>
     );
   }
