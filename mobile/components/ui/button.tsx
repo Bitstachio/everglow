@@ -8,12 +8,12 @@ import { Pressable, Text, View, type PressableProps } from "react-native";
 
 /**
  * - primary: the white leader, one per screen.
- * - secondary / outline: an outlined leader.
+ * - secondary: an outlined leader.
  * - danger: outlined in white with a warning icon. Name the consequence in
  *   the title ("Cut and remove 148"). Never strawberry.
  * - ghost: a text button in edge print.
  */
-type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost";
+type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 type ButtonProps = Omit<PressableProps, "children"> & {
   title: string;
@@ -29,7 +29,6 @@ type ButtonProps = Omit<PressableProps, "children"> & {
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
   secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-  outline: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
   danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
   ghost: "h-11 bg-transparent px-2 active:opacity-60",
 };
@@ -37,7 +36,6 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 const LABEL_CLASSES: Record<ButtonVariant, string> = {
   primary: "text-leader-label text-on-leader",
   secondary: "text-leader-label text-text",
-  outline: "text-leader-label text-text",
   danger: "text-leader-label text-text",
   ghost: "text-text-button text-text",
 };
@@ -45,7 +43,6 @@ const LABEL_CLASSES: Record<ButtonVariant, string> = {
 const ICON_TOKEN: Record<ButtonVariant, ColorTokenName> = {
   primary: "onLeader",
   secondary: "text",
-  outline: "text",
   danger: "text",
   ghost: "text",
 };
