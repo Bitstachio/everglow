@@ -18,6 +18,7 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
 import { PrismaService } from "src/prisma/prisma.service";
+import { notificationDefinitionOf } from "src/notifications/notification-catalogue";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -194,6 +195,27 @@ describe("ReportsService", () => {
   /** The event's organizers, as the push recipients are looked up. */
   const organizersAre = (...userIds: string[]) =>
     prisma.eventAccess.findMany.mockResolvedValue(userIds.map((userId) => ({ userId })) as never);
+
+  /**
+   * `notifyNow` as the database answers it: one row per recipient under the
+   * catalogue's dedupe key, and a key already queued is skipped
+   * (`skipDuplicates`). Returns the rows actually queued, in order.
+   */
+  const queueByDedupeKey = () => {
+    const keys = new Set<string>();
+    const queued: Array<{ type: NotificationType; userId: string }> = [];
+    notifications.notifyNow.mockImplementation((type: NotificationType, userIds: string[], data: unknown) => {
+      const before = queued.length;
+      for (const userId of new Set(userIds)) {
+        const key = notificationDefinitionOf(type).dedupeKey(userId, data);
+        if (keys.has(key)) continue;
+        keys.add(key);
+        queued.push({ type, userId });
+      }
+      return Promise.resolve(queued.length - before);
+    });
+    return queued;
+  };
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
@@ -711,6 +733,107 @@ describe("ReportsService", () => {
         notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
 
         await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
+      });
+
+      describe("across reports", () => {
+        const laterReporterId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+        const laterReportId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+        const thirdReportId = "12121212-1212-4121-8121-121212121212";
+
+        /** The photo, in an event both reporters are members of. */
+        const photoReportableByBoth = () => {
+          const photo = photoFor(AccessLevel.PARTICIPANT);
+          return {
+            ...photo,
+            event: {
+              ...photo.event,
+              eventAccesses: [
+                access(callerId, AccessLevel.PARTICIPANT),
+                access(laterReporterId, AccessLevel.PARTICIPANT),
+              ],
+            },
+          };
+        };
+
+        // Known bug backlog BUG-011: REPORT_TO_CHECK's dedupe key is only the event and the photo, so a report after an earlier one was settled is skipped as a repeat. Flip to it() when fixed.
+        it.failing(
+          "notifies the organizers about a new report on the same photo after the earlier one was settled",
+          async () => {
+            const queued = queueByDedupeKey();
+            organizersAre(organizerA);
+            prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+
+            await service.reportPhoto(photoId, callerId, dto);
+            // An organizer dismisses that report. Later, another member reports the same photo.
+            prisma.report.createManyAndReturn.mockResolvedValue([
+              buildReport({
+                id: laterReportId,
+                reporterId: laterReporterId,
+                createdAt: new Date("2026-06-17T12:00:00.000Z"),
+              }),
+            ]);
+            await service.reportPhoto(photoId, laterReporterId, dto);
+
+            expect(queued).toEqual([
+              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+            ]);
+          },
+        );
+
+        // Known bug backlog BUG-025: PHOTO_HIDDEN goes out whatever the reasons of the reports that hid the photo, though organizers see none of the platform-only ones. Flip to it() when fixed.
+        it.failing(
+          "does not push photo hidden to organizers when the hiding reports are all platform-only reasons",
+          async () => {
+            organizersAre(organizerA);
+            const childSafety = (id: string) =>
+              buildReport({
+                id,
+                reason: ReportReason.CHILD_SAFETY,
+                queue: "PLATFORM",
+                escalationReasons: ["SEVERE_REASON", "CHILD_SAFETY"],
+              });
+            prisma.report.createManyAndReturn.mockResolvedValue([childSafety(reportId)]);
+            // This one takes the photo to the hide threshold, and every OPEN report on it is a child-safety one.
+            prisma.report.count.mockResolvedValue(3);
+            // Any lookup of the open reports on the photo finds only child-safety ones.
+            prisma.report.findMany.mockResolvedValue([
+              childSafety(reportId),
+              childSafety(laterReportId),
+              childSafety(thirdReportId),
+            ]);
+            prisma.report.findFirst.mockResolvedValue(childSafety(laterReportId));
+
+            await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
+
+            expect(notifications.notifyNow).not.toHaveBeenCalledWith(
+              NotificationType.PHOTO_HIDDEN,
+              expect.anything(),
+              expect.anything(),
+            );
+          },
+        );
+
+        // Known bug backlog BUG-026: the hide threshold is matched with ===, so when two reports commit before either counts, neither sees the threshold and no alert goes out. Flip to it() when fixed.
+        it.failing("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+          prisma.report.createManyAndReturn
+            .mockResolvedValueOnce([buildReport()])
+            .mockResolvedValueOnce([buildReport({ id: laterReportId, reporterId: laterReporterId })]);
+          // The third and fourth reports both commit before either counts: each sees four OPEN reports.
+          prisma.report.count.mockResolvedValue(4);
+
+          await Promise.all([
+            service.reportPhoto(photoId, callerId, dto),
+            service.reportPhoto(photoId, laterReporterId, dto),
+          ]);
+
+          expect(queued.filter(({ type }) => type === NotificationType.PHOTO_HIDDEN)).toEqual([
+            { type: NotificationType.PHOTO_HIDDEN, userId: organizerA },
+          ]);
+        });
       });
     });
   });
