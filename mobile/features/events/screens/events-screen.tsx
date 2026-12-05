@@ -9,6 +9,7 @@ import { FilterButton } from "@/components/ui/filter-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { colorTokens } from "@/theme/tokens";
 import { QrCode } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
@@ -43,7 +44,7 @@ const ListRow = ({ moving, children }: { moving: boolean; children: ReactNode })
 const CardSkeleton = () => <View className="mx-5 h-36 rounded-paper bg-sheet" />;
 
 const EventsScreen = () => {
-  const { t } = useTranslation("home");
+  const { t } = useTranslation(["home", "common"]);
   const {
     groups,
     leavingEventPreview,
@@ -51,6 +52,7 @@ const EventsScreen = () => {
     filtersEmpty,
     filters,
     isLoading,
+    loadFailed,
     isRefreshing,
     isOffline,
     savedAtLabel,
@@ -63,7 +65,7 @@ const EventsScreen = () => {
     onOpenCard,
   } = useEventsScreen();
 
-  const showFirstRun = !isLoading && !hasEvents && !isOffline;
+  const showFirstRun = !isLoading && !hasEvents && !isOffline && !loadFailed;
   // Archive rule only when closed sits under live/upcoming — not for a closed-only list.
   const showClosedHeading = groups.closed.length > 0 && (groups.live.length > 0 || groups.upcoming.length > 0);
   const moving = leavingEventPreview !== null;
@@ -120,6 +122,17 @@ const EventsScreen = () => {
             <CardSkeleton />
             <CardSkeleton />
             <CardSkeleton />
+          </View>
+        ) : loadFailed ? (
+          <View className="px-5">
+            <ScreenState
+              inline
+              state="error"
+              message={t("loadFailed")}
+              retryLabel={t("common:actions.retry")}
+              onRetry={onRefresh}
+              retrying={isRefreshing}
+            />
           </View>
         ) : showFirstRun ? (
           <View className="mt-9.5">

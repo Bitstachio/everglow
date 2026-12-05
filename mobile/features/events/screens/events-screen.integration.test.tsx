@@ -213,6 +213,20 @@ test("shows the offline banner and blocks a new event when the lab can't be reac
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
+test("a server error with no saved list says so with Try again, not No events yet", async () => {
+  mockFindAll.mockRejectedValue(createApiError("server", { status: 500 }));
+  await renderScreen();
+  expect(await screen.findByText("Couldn’t load your events.")).toBeOnTheScreen();
+  expect(screen.queryByText(/^No events yet\./)).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /Start an event/i })).not.toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
+
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.queryByText("Couldn’t load your events.")).not.toBeOnTheScreen();
+});
+
 test("keeps the saved rolls on screen when the connection drops", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await renderScreen();
@@ -366,10 +380,10 @@ test("pull-to-refresh retains current rolls until the refreshed list arrives", a
   await waitFor(() => expect(screen.getByTestId("home-refresh")).toHaveProp("refreshing", false));
 });
 
-test("surfaces an unexpected fetch error and recovers on refresh", async () => {
+test("surfaces an unexpected fetch error and recovers on pull-to-refresh", async () => {
   mockFindAll.mockRejectedValue(new Error("boom"));
   await renderScreen();
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", "Try again."));
+  expect(await screen.findByText("Couldn’t load your events.")).toBeOnTheScreen();
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await fireEvent(screen.getByTestId("home-refresh"), "refresh");
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
