@@ -44,12 +44,5 @@
     "titleDim": "to the name.",
     "body": "So people know whose photos they’re looking at.",
     "failedTitle": "Couldn’t add your photo"
-  },
-  "ready": {
-    "stamp": "Ready",
-    "stampSub": "Onboarded",
-    "title": "You’re set,",
-    "body": "Start an event for your next night out, or join one with an invite someone sends you.",
-    "go": "Go to your events"
   }
 }

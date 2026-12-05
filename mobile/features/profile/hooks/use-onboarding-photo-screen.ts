@@ -1,6 +1,7 @@
 import { useBlockHardwareBack } from "@/hooks/use-block-hardware-back";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorMessage } from "@/lib/api/errors";
+import { takeLandingRoute } from "@/lib/pending-invite";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -13,7 +14,8 @@ import { useProfileCard } from "./use-profile-card";
 /**
  * Your photo, the last onboarding step. Onboarding is already complete; the
  * photo is optional. The picked photo is framed in the round crop, and Use
- * uploads it and goes on to the finished card; Skip goes there without one.
+ * uploads it; then, or on Skip, the person lands on Home, or on the invite
+ * that brought them.
  * There is no going back to name and username, Android's system back included.
  */
 export const useOnboardingPhotoScreen = () => {
@@ -43,7 +45,7 @@ export const useOnboardingPhotoScreen = () => {
       const image = await prepareAvatarImage(picked, crop);
       await setAvatar.mutateAsync(image);
       setPicked(null);
-      router.replace("/onboarding/ready");
+      router.replace(takeLandingRoute());
     } catch (err) {
       // The crop stays open so they can try again or cancel.
       Alert.alert(t("photo.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
@@ -56,7 +58,7 @@ export const useOnboardingPhotoScreen = () => {
     card,
     takePhoto: () => void pick("camera"),
     chooseFromLibrary: () => void pick("library"),
-    skip: () => router.replace("/onboarding/ready"),
+    skip: () => router.replace(takeLandingRoute()),
     crop: {
       photo: picked,
       isSaving,

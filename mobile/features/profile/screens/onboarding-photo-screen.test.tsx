@@ -1,3 +1,4 @@
+import { savePendingInvite } from "@/lib/pending-invite";
 import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -127,9 +128,17 @@ test("says how to allow the camera when it was refused", async () => {
   );
 });
 
-test("Skip goes to the finished card", async () => {
+test("Skip goes straight to Home", async () => {
   const user = userEvent.setup();
   await renderStep();
   await user.press(screen.getByRole("button", { name: "Skip" }));
-  expect(mockReplace).toHaveBeenCalledWith("/onboarding/ready");
+  expect(mockReplace).toHaveBeenCalledWith("/events");
+});
+
+test("Skip goes to the invite that brought them, when there is one", async () => {
+  const user = userEvent.setup();
+  savePendingInvite("k8Qm2");
+  await renderStep();
+  await user.press(screen.getByRole("button", { name: "Skip" }));
+  expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2");
 });
