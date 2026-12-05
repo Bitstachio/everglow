@@ -4,7 +4,7 @@ import { OptionRow } from "@/components/ui/option-row";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { AccessLevel } from "../types";
-import { ROLE_KEY } from "./event-people-list";
+import { ROLE_KEY } from "../lib/role-labels";
 
 const ROLES = ["ORGANIZER", "PARTICIPANT", "VIEWER"] as const satisfies readonly AccessLevel[];
 
