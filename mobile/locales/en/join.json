@@ -53,55 +53,37 @@
   },
   "refused": {
     "edgeNotValid": "Invite",
-    "returned": "Returned",
     "scanAnother": "Scan another",
     "full": {
       "stamp": "Event full",
-      "title": "All {{limit}} spots",
-      "dim": "are taken.",
-      "titleNoLimit": "This event",
-      "dimNoLimit": "is full.",
-      "body": "{{organizer}}’s event holds {{limit}} people. Ask {{organizer}} to make room.",
-      "bodyNoOrganizer": "This event holds {{limit}} people. Ask an organizer to make room.",
-      "bodyNoLimit": "Ask an organizer to make room."
+      "body": "All {{limit}} spots are taken. Ask {{organizer}} to make room.",
+      "bodyNoOrganizer": "All {{limit}} spots are taken. Ask an organizer to make room.",
+      "bodyNoLimit": "This event is full. Ask an organizer to make room."
     },
     "notValid": {
       "stamp": "Not valid",
-      "title": "This invite",
-      "dim": "doesn’t open.",
-      "body": "It may have been reset or mistyped. Ask whoever sent it for a new one."
+      "body": "This invite doesn’t open. Ask whoever sent it for a new one."
     },
     "removed": {
       "stamp": "Removed",
-      "title": "You were removed",
-      "dim": "from this event.",
-      "body": "An organizer removed you, so this invite doesn’t let you in. Only an organizer can let you back in."
+      "body": "An organizer removed you from this event. Only an organizer can let you back in."
     },
     "closed": {
       "stamp": "Closed",
-      "title": "This event",
-      "dim": "has closed.",
-      "body": "The event closed on {{date}} and its photos were removed.",
-      "bodyNoDate": "The event has closed and its photos were removed."
+      "body": "This event closed on {{date}} and its photos were removed.",
+      "bodyNoDate": "This event has closed and its photos were removed."
     },
     "onHold": {
       "stamp": "On hold",
-      "stampSub": "Review",
-      "title": "Joining is",
-      "dim": "on hold.",
       "body": "Everglow is reviewing this event. Try the invite again later."
     },
     "suspended": {
       "stamp": "Suspended",
-      "title": "This event",
-      "dim": "was suspended.",
-      "body": "Everglow suspended it for breaking our terms, so no one can join it."
+      "body": "Everglow suspended this event for breaking our terms, so no one can join it."
     },
     "blocked": {
       "stamp": "Blocked",
-      "title": "You blocked {{organizer}}.",
-      "dim": "{{organizer}} organizes this event.",
-      "body": "To join, unblock {{organizer}} first. They won’t be told either way.",
+      "body": "You blocked {{organizer}}, who organizes this event. Unblock them to join; they won’t be told.",
       "unblock": "Unblock {{organizer}} and join",
       "unblockFailed": "Couldn’t unblock"
     }
