@@ -1863,6 +1863,36 @@ describe("ReportsService", () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it("refuses REMOVE_PHOTO on a member report with 400", async () => {
+      prisma.report.findUnique.mockResolvedValue(
+        loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
+      );
+
+      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toThrow(
+        new BadRequestException('action "REMOVE_PHOTO" must be used on photo reports only'),
+      );
+      expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["photo", {}],
+      ["member", { targetType: ReportTargetType.MEMBER, photoId: null }],
+    ])("never lifts an event's review when dismissing a %s report", async (_label, overrides) => {
+      prisma.report.findUnique.mockResolvedValue(loadedReport({ ...overrides, status: ReportStatus.OPEN }) as never);
+      prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ ...overrides, status: "DISMISSED" })]);
+      // The event is under review with no OPEN event report left: a lift would go through if it were tried.
+      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: now }]);
+      prisma.report.count.mockResolvedValue(0);
+
+      await service.resolveAsPlatform(reportId, moderatorId, "DISMISS");
+
+      // The event row is neither locked nor read for a review, nor updated.
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.event.update).not.toHaveBeenCalled();
+      expect(loggedEvents("info")).not.toContain("event.review.lifted");
+    });
+
     describe("REMOVE_MEMBER", () => {
       beforeEach(() => {
         prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
@@ -1950,6 +1980,45 @@ describe("ReportsService", () => {
 
         expect(prisma.eventAccess.deleteMany).toHaveBeenCalledWith({ where: { eventId, userId: uploaderId } });
       });
+
+      it("answers 422 REPORTED_MEMBER_GONE for REMOVE_MEMBER when the reported account is gone", async () => {
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null, reportedUserId: null }) as never,
+        );
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")).rejects.toMatchObject({
+          response: { code: "REPORTED_MEMBER_GONE" },
+        });
+        expect(prisma.eventAccess.findUnique).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-2: on a photo that is gone, the evidence-key match replaces the member rule, so the member reports about them stay OPEN. Flip to it() when fixed.
+      it.failing(
+        "closes the OPEN member reports about the member when REMOVE_MEMBER is given on a report whose photo is already gone",
+        async () => {
+          prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
+
+          await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
+
+          expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+              where: {
+                AND: [
+                  { id: { not: reportId } },
+                  { status: "OPEN" },
+                  expect.objectContaining({
+                    eventId,
+                    reportedUserId: uploaderId,
+                    OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
+                  }),
+                ],
+              },
+            }),
+          );
+        },
+      );
     });
   });
 
