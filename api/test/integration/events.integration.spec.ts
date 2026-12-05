@@ -555,6 +555,20 @@ describe("EventsController (integration)", () => {
       expectApiError(body, "ALREADY_A_MEMBER", { eventId: TEST_EVENT_ID });
     });
 
+    // Known bug BUG-006: join never checks termsAcceptedAt; the error code is a product decision in EV-204. Flip to it() when fixed.
+    it.failing("refuses a join from an account with no termsAcceptedAt", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails({ termsAcceptedAt: null }));
+      setupJoinableInvite(buildEvent(), "invite-token");
+
+      await request(httpServer)
+        .post(path)
+        .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
+        .send({ invitationUrl: "invite-token" })
+        .expect(403);
+
+      expect(prisma.eventAccess.create).not.toHaveBeenCalled();
+    });
+
     it("returns 422 when onboarding is incomplete", async () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
 
