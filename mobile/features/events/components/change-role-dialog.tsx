@@ -33,7 +33,8 @@ type ChangeRoleDialogProps = {
 
 /**
  * Pick Organizer, Participant or Viewer, on the same slip as every other
- * confirmation. Saving an organizer promotion asks once more first.
+ * confirmation. Promoting someone carries its warning on the Organizer option,
+ * so Save is the confirmation.
  */
 export const ChangeRoleDialog = ({
   name,
@@ -53,7 +54,12 @@ export const ChangeRoleDialog = ({
           <OptionRow
             key={accessLevel}
             title={t(ROLE_TITLE[accessLevel])}
-            description={t(ROLE_BODY[accessLevel])}
+            description={
+              // Making someone an organizer hands over the event, so that option says so before Save.
+              accessLevel === "ORGANIZER" && current !== "ORGANIZER"
+                ? t("role.organizerWarning")
+                : t(ROLE_BODY[accessLevel])
+            }
             selected={selected === accessLevel}
             disabled={busy}
             onPress={() => onSelect(accessLevel)}

@@ -17,7 +17,6 @@ import { ChangeRoleDialog } from "../components/change-role-dialog";
 import { ROLE_KEY } from "../components/event-people-list";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
 import { PersonMenu } from "../components/person-menu";
-import { PromoteOrganizerDialog } from "../components/promote-organizer-dialog";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
 import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 
@@ -117,16 +116,6 @@ const EventPeopleScreen = () => {
             busy={screen.isChangingRole}
             onSelect={screen.onSelectRole}
             onSave={screen.onSaveRole}
-          />
-        ) : null}
-
-        {screen.sheet === "promote" && screen.person ? (
-          <PromoteOrganizerDialog
-            name={screen.person.name || t("event:people.unknown")}
-            username={screen.person.username}
-            busy={screen.isChangingRole}
-            onConfirm={screen.onConfirmPromote}
-            onCancel={screen.onCancelPromote}
           />
         ) : null}
 

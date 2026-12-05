@@ -282,10 +282,7 @@
     "participantBody": "Adds, saves and deletes their own photos",
     "viewer": "Viewer",
     "viewerBody": "Looks and saves",
-    "promoteTitle": "Make them an organizer?",
-    "promoteBody": "Organizers can invite and remove people, change roles and delete the event.",
-    "promoteConfirm": "Confirm",
-    "promoteCancel": "Cancel"
+    "organizerWarning": "Invites, changes roles, removes people, and can delete the whole event"
   },
   "remove": {
     "edge": "Remove {{name}}",
