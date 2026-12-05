@@ -56,7 +56,7 @@ export const PasteInviteDialog = ({
         />
       </View>
       {note ? <EdgePrint className="mb-2">{note}</EdgePrint> : null}
-      <Button title={openLabel} mark="▸" onPress={onOpen} disabled={!canOpen} />
+      <Button title={openLabel} forward onPress={onOpen} disabled={!canOpen} />
     </DialogCard>
   </KeyboardAvoidingView>
 );

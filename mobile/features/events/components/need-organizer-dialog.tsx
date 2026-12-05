@@ -13,8 +13,8 @@ export const NeedOrganizerDialog = ({ onOpenPeople, onStay }: NeedOrganizerDialo
 
   return (
     <DialogCard title={t("leave.needOrganizer.title")} body={t("leave.needOrganizer.body")}>
-      <Button title={t("leave.needOrganizer.openPeople")} mark="▸" onPress={onOpenPeople} />
-      <Button title={t("leave.needOrganizer.stay")} variant="secondary" mark="‹" onPress={onStay} />
+      <Button title={t("leave.needOrganizer.openPeople")} forward onPress={onOpenPeople} />
+      <Button title={t("leave.needOrganizer.stay")} variant="secondary" onPress={onStay} />
     </DialogCard>
   );
 };

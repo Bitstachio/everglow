@@ -38,8 +38,8 @@ const OnboardingPhotoScreen = () => {
       </View>
 
       <View className="mt-auto gap-3 px-5 pb-1">
-        <Button title={t("photo.take")} mark="+" onPress={takePhoto} />
-        <Button title={t("photo.choose")} mark="▸" variant="outline" onPress={chooseFromLibrary} />
+        <Button title={t("photo.take")} onPress={takePhoto} />
+        <Button title={t("photo.choose")} forward variant="outline" onPress={chooseFromLibrary} />
       </View>
       <FilmGrain />
     </SafeAreaView>

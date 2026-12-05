@@ -88,7 +88,6 @@ const DeleteAccountScreen = () => {
         <Button
           title={t("delete.confirm")}
           variant="danger"
-          mark="✕"
           onPress={onDelete}
           disabled={!photos}
           isLoading={isDeleting}

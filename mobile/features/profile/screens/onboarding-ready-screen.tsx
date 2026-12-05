@@ -26,7 +26,7 @@ const OnboardingReadyScreen = () => {
       </View>
 
       <View className="mt-auto px-5 pb-1">
-        <Button title={t("ready.go")} mark="▸" onPress={onGo} />
+        <Button title={t("ready.go")} forward onPress={onGo} />
       </View>
       <FilmGrain />
     </SafeAreaView>

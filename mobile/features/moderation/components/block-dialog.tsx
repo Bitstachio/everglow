@@ -28,14 +28,8 @@ export const BlockDialog = ({ name, busy, error, onConfirm, onCancel }: BlockDia
           {error}
         </Text>
       ) : null}
-      <Button
-        title={t("block.confirm", { name: first })}
-        variant="danger"
-        mark="⦸"
-        isLoading={busy}
-        onPress={onConfirm}
-      />
-      <Button title={t("block.cancel")} variant="secondary" mark="‹" disabled={busy} onPress={onCancel} />
+      <Button title={t("block.confirm", { name: first })} variant="danger" isLoading={busy} onPress={onConfirm} />
+      <Button title={t("block.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
     </DialogCard>
   );
 };

@@ -48,13 +48,7 @@ export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, on
           />
         ))}
       </View>
-      <Button
-        title={t("role.save")}
-        mark="✓"
-        isLoading={busy}
-        disabled={busy || selected === current}
-        onPress={onSave}
-      />
+      <Button title={t("role.save")} isLoading={busy} disabled={busy || selected === current} onPress={onSave} />
     </View>
   );
 };
