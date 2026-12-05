@@ -407,18 +407,20 @@ describe("cover subtitle", () => {
     galleryWindowDays: 14,
   } as const;
 
-  test("shows the gallery range and duration for organizers and participants", async () => {
+  test("an open roll shows only the start date: the band already counts down the time left", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+    expect(await screen.findByText("Sat, 14 Nov")).toBeOnTheScreen();
+    expect(screen.queryByText(/27 Nov/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/· 14 days/)).not.toBeOnTheScreen();
     expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+    expect(await screen.findByText("Sat, 14 Nov")).toBeOnTheScreen();
   });
 
-  test("shows the same schedule on an upcoming roll", async () => {
+  test("an upcoming roll keeps the range and duration, since the band only says when it opens", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
