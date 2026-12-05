@@ -24,11 +24,23 @@ const OnboardingCropScreen = () => {
       <SafeAreaView pointerEvents="box-none" className="flex-1">
         <View className="h-14 flex-row items-center justify-between px-3">
           <View>
-            <Button title={t("common:actions.cancel")} variant="ghost" fullWidth={false} onPress={onCancel} disabled={isSaving} />
+            <Button
+              title={t("common:actions.cancel")}
+              variant="ghost"
+              fullWidth={false}
+              onPress={onCancel}
+              disabled={isSaving}
+            />
           </View>
-          <EdgePrint>{t("crop.title")}</EdgePrint>
+          <EdgePrint>{t("common:picker.cropTitle")}</EdgePrint>
           <View>
-            <Button title={t("crop.use")} variant="ghost" fullWidth={false} onPress={onUse} isLoading={isSaving} />
+            <Button
+              title={t("common:picker.cropUse")}
+              variant="ghost"
+              fullWidth={false}
+              onPress={onUse}
+              isLoading={isSaving}
+            />
           </View>
         </View>
         <View pointerEvents="none" className="mt-auto px-5 pb-6">

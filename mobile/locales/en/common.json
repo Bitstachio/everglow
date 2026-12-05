@@ -40,5 +40,14 @@
     "organizer": "Organizer",
     "participant": "Participant",
     "viewer": "Viewer"
+  },
+  "picker": {
+    "take": "Take a photo",
+    "choose": "Choose from Photos",
+    "permissionTitle": "No access",
+    "coverCameraDenied": "Allow camera access in Settings to take a cover.",
+    "coverLibraryDenied": "Allow access to Photos in Settings to choose a cover.",
+    "cropTitle": "Move and scale",
+    "cropUse": "Use"
   }
 }

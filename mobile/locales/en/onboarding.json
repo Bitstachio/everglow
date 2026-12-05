@@ -44,7 +44,6 @@
     "title": "Add a face",
     "titleDim": "to the name.",
     "body": "So people know whose photos they’re looking at.",
-    "take": "Take a photo",
     "choose": "Choose from library",
     "permissionTitle": "Everglow can’t reach your photos",
     "cameraDenied": "Allow camera access in Settings to take your photo.",
@@ -52,8 +51,6 @@
     "failedTitle": "Couldn’t open your photos"
   },
   "crop": {
-    "title": "Move and scale",
-    "use": "Use",
     "hint": "Pinch to zoom",
     "failedTitle": "Couldn’t add your photo"
   },

@@ -29,7 +29,10 @@ export const useNewEventCover = () => {
           ? await ImagePicker.requestCameraPermissionsAsync()
           : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(t("cover.permissionTitle"), t(source === "camera" ? "cover.cameraDenied" : "cover.libraryDenied"));
+        Alert.alert(
+          t("common:picker.permissionTitle"),
+          t(source === "camera" ? "common:picker.coverCameraDenied" : "common:picker.coverLibraryDenied"),
+        );
         return;
       }
       const result =
@@ -68,8 +71,8 @@ export const useNewEventCover = () => {
     onPickCover: () => {
       if (isPreparing) return;
       Alert.alert(t("cover.menuTitle"), undefined, [
-        { text: t("cover.take"), onPress: () => void pick("camera") },
-        { text: t("cover.choose"), onPress: () => void pick("library") },
+        { text: t("common:picker.take"), onPress: () => void pick("camera") },
+        { text: t("common:picker.choose"), onPress: () => void pick("library") },
         ...(cover ? [{ text: t("cover.remove"), style: "destructive" as const, onPress: () => setCover(null) }] : []),
         { text: t("common:actions.cancel"), style: "cancel" as const },
       ]);
