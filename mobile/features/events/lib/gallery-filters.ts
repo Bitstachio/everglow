@@ -1,4 +1,5 @@
-import { parseFilterDay } from "../utils";
+import { formatFilterDay, parseFilterDay } from "../utils";
+import { startOfDay } from "./new-event";
 
 /** Draft / applied filters for the event gallery Filter sheet. */
 export type GalleryFilters = {
@@ -51,16 +52,50 @@ export const galleryUploadedBeforeIso = (day: string | null): string | undefined
   return date.toISOString();
 };
 
-/** Clamp a picked day so From stays ≤ To when both are set. */
-export const clampGalleryUploadedRange = (
-  filters: GalleryFilters,
-  field: "uploadedFrom" | "uploadedTo",
-  value: string | null,
-): GalleryFilters => {
-  const next = { ...filters, [field]: value };
-  if (next.uploadedFrom && next.uploadedTo && next.uploadedFrom > next.uploadedTo) {
-    if (field === "uploadedFrom") next.uploadedTo = next.uploadedFrom;
-    else next.uploadedFrom = next.uploadedTo;
-  }
-  return next;
+/** The days photos can have been added on, as local midnights. */
+export type GalleryUploadDays = { first: Date; last: Date };
+
+/**
+ * From the gallery's opening day through today, or through its closing day
+ * once it has closed. Null before it opens.
+ */
+export const galleryUploadDays = (
+  opensAt: string,
+  closesAt: string | null,
+  now: Date = new Date(),
+): GalleryUploadDays | null => {
+  const closed = closesAt !== null && new Date(closesAt) < now;
+  const first = startOfDay(new Date(opensAt));
+  const last = startOfDay(closed ? new Date(closesAt) : now);
+  return last < first ? null : { first, last };
+};
+
+export const isGalleryUploadDay = (day: Date, days: GalleryUploadDays | null) => {
+  if (!days) return false;
+  const time = startOfDay(day).getTime();
+  return time >= days.first.getTime() && time <= days.last.getTime();
+};
+
+/** The one upload day the filter is set to, or null for any time. */
+export const galleryUploadedDay = (filters: GalleryFilters): string | null =>
+  filters.uploadedFrom !== null && filters.uploadedFrom === filters.uploadedTo ? filters.uploadedFrom : null;
+
+/** Narrow the filter to one upload day, or clear it with null. */
+export const withGalleryUploadedDay = (filters: GalleryFilters, day: string | null): GalleryFilters => ({
+  ...filters,
+  uploadedFrom: day,
+  uploadedTo: day,
+});
+
+export type GalleryDayChoice = "any" | "today" | "yesterday" | "day";
+
+/** Which chip a draft lights up: a preset when the day is today or yesterday. */
+export const galleryDayChoice = (filters: GalleryFilters, now: Date = new Date()): GalleryDayChoice => {
+  if (filters.uploadedFrom === null && filters.uploadedTo === null) return "any";
+  const day = galleryUploadedDay(filters);
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === formatFilterDay(now)) return "today";
+  if (day === formatFilterDay(yesterday)) return "yesterday";
+  return "day";
 };
