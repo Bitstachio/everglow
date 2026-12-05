@@ -34,7 +34,7 @@ import {
   expectedPhotoResponse,
   withPhotoDerivatives,
 } from "./helpers/photos.fixtures";
-import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
+import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const uploadUrlsPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/upload-urls`;
 const confirmPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/confirm`;
@@ -674,6 +674,91 @@ describe("PhotosController (integration)", () => {
       await request(httpServer).get(photosListPath()).query({ limit: 0 }).set(authHeader()).expect(400);
     });
 
+    it("returns 400 for limit 101 or a non-numeric limit", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+
+      for (const limit of ["101", "ten"]) {
+        const response = await request(httpServer).get(photosListPath()).query({ limit }).set(authHeader()).expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with up to 100 photos for limit 100, fetching 101", async () => {
+      // Newest first, one minute apart, as the keyset order returns them.
+      const photos = Array.from({ length: 101 }, (_, index) =>
+        buildPhoto({
+          id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+          createdAt: new Date(TEST_NOW.getTime() - index * 60_000),
+        }),
+      );
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+      prisma.photo.findMany.mockResolvedValue(photos);
+
+      const response = await request(httpServer)
+        .get(photosListPath())
+        .query({ limit: 100 })
+        .set(authHeader())
+        .expect(200);
+
+      const body = response.body as WrappedResponse<PhotoListBody>;
+      expect(body.data.items.map((item) => item.id)).toEqual(photos.slice(0, 100).map((photo) => photo.id));
+      expect(body.data.nextCursor).toBe(encodeKeysetCursor(photos[99]));
+      expect(prisma.photo.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 101 }));
+    });
+
+    it("returns 400 for an unknown query parameter such as status", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .get(photosListPath())
+        .query({ status: "PENDING" })
+        .set(authHeader())
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with an empty page when createdAfter is later than createdBefore", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+      prisma.photo.findMany.mockResolvedValue([]);
+      const createdAfter = "2026-11-02T00:00:00.000Z";
+      const createdBefore = "2026-11-01T00:00:00.000Z";
+
+      const response = await request(httpServer)
+        .get(photosListPath())
+        .query({ createdAfter, createdBefore })
+        .set(authHeader())
+        .expect(200);
+
+      expect((response.body as WrappedResponse<PhotoListBody>).data).toEqual({ items: [], nextCursor: null });
+      // The inverted range goes to the database as it came, and matches no row there.
+      const [args] = prisma.photo.findMany.mock.calls[0];
+      expect(args?.where?.AND).toContainEqual({
+        eventId: TEST_EVENT_ID,
+        status: "READY",
+        createdAt: { gte: new Date(createdAfter), lte: new Date(createdBefore) },
+      });
+    });
+
+    it("returns 200 with no photos in a suspended event, even for an organizer", async () => {
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithAccess([buildOrganizerAccess()]),
+        suspendedAt: new Date("2026-11-01T00:00:00.000Z"),
+      } as never);
+      prisma.photo.findMany.mockResolvedValue([]);
+
+      const response = await request(httpServer).get(photosListPath()).set(authHeader()).expect(200);
+
+      expect((response.body as WrappedResponse<PhotoListBody>).data).toEqual({ items: [], nextCursor: null });
+      const [args] = prisma.photo.findMany.mock.calls[0];
+      // The visibility filter matches no photo at all, in place of the organizer's usual view.
+      expect(args?.where?.AND).toContainEqual({ id: { in: [] } });
+      expect(JSON.stringify(args?.where)).not.toContain('"reports"');
+    });
+
     describe("filtered list query params", () => {
       it("returns 200 with a former member's kept photos when addedById is set", async () => {
         // The uploader is not among the event's members any more; their photos stayed.
@@ -863,6 +948,77 @@ describe("PhotosController (integration)", () => {
             },
           }),
         );
+      });
+
+      it("returns 400 for a repeated addedById value", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ addedById: [TEST_TARGET_USER_ID, TEST_TARGET_USER_ID] })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("returns 400 for more than 100 addedById values", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        const uploaders = Array.from(
+          { length: 101 },
+          (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+        );
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ addedById: uploaders })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("treats an empty addedById as no uploader filter", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        await request(httpServer).get(photosListPath()).query({ addedById: "" }).set(authHeader()).expect(200);
+
+        const [args] = prisma.photo.findMany.mock.calls[0];
+        expect(args?.where?.AND).toContainEqual({ eventId: TEST_EVENT_ID, status: "READY" });
+        expect(JSON.stringify(args?.where)).not.toContain('"addedById"');
+      });
+
+      // Known bug AP-1: @IsDateString() is not strict, so it accepts a week date that new Date() cannot parse. Flip to it() when fixed.
+      it.failing("returns 400 for an ISO week date in createdAfter such as 2026-W10", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ createdAfter: "2026-W10" })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      // Known bug AP-1: @IsDateString() is not strict, so 2026-02-30 passes and rolls over to 2 March. Flip to it() when fixed.
+      it.failing("returns 400 for an impossible calendar day in createdBefore such as 2026-02-30", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ createdBefore: "2026-02-30" })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
       });
     });
 
