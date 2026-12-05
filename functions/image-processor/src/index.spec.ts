@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { before, test } from "node:test";
+import { before, test, type TestContext } from "node:test";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -397,4 +397,123 @@ void test("logs the undecodable reason and key but never the decoder's raw bytes
   assert.ok(!raw.includes(marker));
   assert.ok(!raw.includes(truncated.subarray(0, 64).toString("base64")));
   assert.match(logs[0]!.errorMessage as string, /^[\x20-\x7e]+$/);
+});
+
+void test("removes both derivatives when the original is already gone on GetObject", async (t) => {
+  const calls: string[] = [];
+  t.mock.method(s3, "send", async (command: GetObjectCommand | DeleteObjectCommand) => {
+    calls.push(`${command.constructor.name} ${command.input.Key}`);
+    if (command instanceof GetObjectCommand) throw missing;
+    return {};
+  });
+  const { result, logs } = await runLogged(event());
+  assert.deepEqual(result, { batchItemFailures: [] });
+  // No HEAD and no writes: the GetObject 404 alone means the original is gone.
+  assert.deepEqual(calls, [
+    `GetObjectCommand ${key}`,
+    ...derived.map((derivedKey) => `DeleteObjectCommand ${derivedKey}`),
+  ]);
+  assert.deepEqual(
+    logs.map((line) => [line.event, line.key]),
+    [["photo.derivatives.removed", key]],
+  );
+});
+
+void test("retries when a removal of derivatives for a purged original fails", async (t) => {
+  const deleted: string[] = [];
+  t.mock.method(s3, "send", async (command: GetObjectCommand | DeleteObjectCommand) => {
+    if (command instanceof GetObjectCommand) throw missing;
+    if (command.input.Key === derived[1]) throw denied;
+    deleted.push(command.input.Key!);
+    return {};
+  });
+  const { result, logs } = await runLogged(event());
+  assert.deepEqual(result, { batchItemFailures: [{ itemIdentifier: "message" }] });
+  assert.deepEqual(deleted, [derived[0]]);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0]!.event, "photo.derivatives.failed");
+  assert.equal(logs[0]!.httpStatusCode, 403);
+});
+
+void test("retries when a non-empty object decodes to zero bytes", async (t) => {
+  const calls: string[] = [];
+  t.mock.method(s3, "send", async (command: GetObjectCommand) => {
+    calls.push(command.constructor.name);
+    return { ContentLength: 10, Body: { transformToByteArray: async () => new Uint8Array(0) } };
+  });
+  const { result, logs } = await runLogged(event());
+  assert.deepEqual(result, { batchItemFailures: [{ itemIdentifier: "message" }] });
+  assert.deepEqual(calls, ["GetObjectCommand"]);
+  assert.equal(logs[0]!.errorType, "PhotoProcessingError");
+  assert.equal(logs[0]!.errorMessage, "S3 GetObject decoded to 0 bytes");
+});
+
+void test("accepts an S3 body delivered as a Uint8Array", async (t) => {
+  const body = new Uint8Array(input);
+  assert.ok(!Buffer.isBuffer(body));
+  const written: string[] = [];
+  t.mock.method(s3, "send", async (command: GetObjectCommand | PutObjectCommand | HeadObjectCommand) => {
+    if (command instanceof GetObjectCommand) return { ContentLength: body.byteLength, Body: body };
+    if (command instanceof PutObjectCommand) written.push(command.input.Key!);
+    return {};
+  });
+  assert.deepEqual(await run(event()), { batchItemFailures: [] });
+  assert.deepEqual(written.sort(), [...derived].sort());
+});
+
+void test("retries with an unsupported body type error when the S3 body is a number", async (t) => {
+  t.mock.method(s3, "send", async () => ({ ContentLength: 10, Body: 42 }));
+  const { result, logs } = await runLogged(event());
+  assert.deepEqual(result, { batchItemFailures: [{ itemIdentifier: "message" }] });
+  assert.equal(logs[0]!.errorType, "PhotoProcessingError");
+  assert.equal(logs[0]!.errorMessage, "Unsupported S3 body type");
+});
+
+/** Answer GetObject with the test photo and HEAD with "still there"; collect each PUT. */
+const mockSuccessfulRender = (t: TestContext) => {
+  const puts: PutObjectCommand["input"][] = [];
+  t.mock.method(s3, "send", async (command: GetObjectCommand | PutObjectCommand | HeadObjectCommand) => {
+    if (command instanceof GetObjectCommand) return { ContentLength: input.byteLength, Body: input };
+    if (command instanceof PutObjectCommand) puts.push(command.input);
+    return {};
+  });
+  return puts;
+};
+
+void test("writes the thumb as image/webp and the large rendition as image/jpeg", async (t) => {
+  const puts = mockSuccessfulRender(t);
+  const { thumb, large } = derivedKeysForOriginal(key);
+  assert.deepEqual(await run(event()), { batchItemFailures: [] });
+  const byKey = new Map(puts.map((put) => [put.Key, put]));
+  assert.equal(byKey.size, 2);
+  assert.equal(byKey.get(thumb)!.ContentType, "image/webp");
+  assert.equal((await sharp(byKey.get(thumb)!.Body as Buffer).metadata()).format, "webp");
+  assert.equal(byKey.get(large)!.ContentType, "image/jpeg");
+  assert.equal((await sharp(byKey.get(large)!.Body as Buffer).metadata()).format, "jpeg");
+});
+
+void test("processing the same notification twice writes the same two keys with identical bytes", async (t) => {
+  const puts = mockSuccessfulRender(t);
+  assert.deepEqual(await run(event()), { batchItemFailures: [] });
+  assert.deepEqual(await run(event()), { batchItemFailures: [] });
+  assert.equal(puts.length, 4);
+  const written = (attempt: PutObjectCommand["input"][]) =>
+    Object.fromEntries(attempt.map((put) => [put.Key!, put.Body as Buffer]));
+  const first = written(puts.slice(0, 2));
+  assert.deepEqual(Object.keys(first).sort(), [...derived].sort());
+  assert.deepEqual(written(puts.slice(2)), first);
+});
+
+void test("acknowledges a zero-byte folder marker at photos/ without writes", async (t) => {
+  const calls: string[] = [];
+  t.mock.method(s3, "send", async (command: GetObjectCommand) => {
+    calls.push(`${command.constructor.name} ${command.input.Key}`);
+    return { ContentLength: 0, Body: Buffer.alloc(0) };
+  });
+  const { result, logs } = await runLogged(event("ObjectCreated:Put", "photos/"));
+  assert.deepEqual(result, { batchItemFailures: [] });
+  assert.deepEqual(calls, ["GetObjectCommand photos/"]);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0]!.event, "photo.derivatives.undecodable");
+  assert.equal(logs[0]!.reason, "empty");
 });
