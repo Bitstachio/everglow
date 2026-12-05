@@ -23,6 +23,10 @@ How Everglow talks. The app is drawn as a contact sheet, but the copy uses plain
 | profile                      | profile                           | "Finish setting up your profile"                    |
 | under review                 | on hold                           | "This event is on hold while Everglow reviews it."  |
 
+### The product in one line
+
+The app says event and photos; it never says album. The website's one-line pitch may say "a shared album for your event" (the hero's eyebrow and the page description), because that is the idea people already know. Everywhere else, on the site too, it is an event and its photos: "the event stays open", not "the album stays open".
+
 Avoid the old film words in new copy: roll, frame, film, envelope, developing, room (for storage) and lab card.
 "Make room" for people, as in "Ask an organizer to make room", is plain English and stays.
 
