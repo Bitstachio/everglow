@@ -252,14 +252,14 @@ const EventDetailScreen = () => {
     accessibilityLabel: t("footer.inviteLabel"),
     onPress: screen.onOpenInvite,
   };
-  const moreRoom: FooterAction = {
-    title: t("footer.moreRoom"),
-    accessibilityLabel: t("footer.moreRoomLabel"),
-    onPress: screen.onOpenSettings,
+  const freeUpSpace: FooterAction = {
+    title: t("footer.freeUpSpace"),
+    accessibilityLabel: t("footer.freeUpSpaceLabel"),
+    onPress: screen.onFreeUpSpace,
   };
 
   const footer: EventFooterProps = (() => {
-    // People lives on the band for every role. Organizers get Invite (or More room when full) on the right.
+    // People lives on the band for every role. Organizers get Invite (or Free up space when full) on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
@@ -295,7 +295,7 @@ const EventDetailScreen = () => {
             label,
             accessibilityLabel: t("footer.fullLabel"),
             save,
-            right: role === "organizer" ? moreRoom : undefined,
+            right: role === "organizer" ? freeUpSpace : undefined,
           };
         }
         return {
@@ -691,6 +691,14 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
 
         {screen.sheet === "needOrganizer" ? (
           <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
+        ) : null}
+
+        {screen.sheet === "freeUpSpace" ? (
+          // Only deleting photos makes room, so the slip says so and leads straight to picking them.
+          <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
+            <Button title={t("freeUp.select")} mark="▸" onPress={screen.onSelectToFreeUp} />
+            <Button title={t("freeUp.notNow")} variant="secondary" onPress={screen.onCloseSheet} />
+          </DialogCard>
         ) : null}
 
         {screen.sheet === "room" && room ? (
