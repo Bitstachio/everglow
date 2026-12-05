@@ -57,18 +57,6 @@
     "moreRoom": "More room ▸",
     "moreRoomLabel": "Make more room in the event"
   },
-  "opened": {
-    "counter": "Photos",
-    "counterLabel_one": "{{count}} photo in the event",
-    "counterLabel_other": "{{count}} photos in the event",
-    "isOpen": "is open.",
-    "edge_one": "{{opens}} → {{closes}} · {{count}} person in",
-    "edge_other": "{{opens}} → {{closes}} · {{count}} people in",
-    "edgeOpenEnded_one": "{{opens}} · {{count}} person in",
-    "edgeOpenEnded_other": "{{opens}} · {{count}} people in",
-    "addFirst": "Add the first photos",
-    "look": "Look at the event"
-  },
   "closed": {
     "top": "Closed {{date}}",
     "justNow": "Closed just now",

@@ -32,7 +32,6 @@ import { LeaveEventDialog } from "../components/leave-event-dialog";
 import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
-import { EventOpened } from "../components/event-opened";
 import { ROLE_KEY } from "../components/event-people-list";
 import { PersonMenu } from "../components/person-menu";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
@@ -93,35 +92,6 @@ const EventDetailScreen = () => {
 
   const organizer = organizerName(event, participants);
   const count = eventPhotoCount(frames.length, event.photoCount);
-
-  if (screen.openedVisible) {
-    const opens = formatDate(event.galleryOpensAt);
-    return (
-      <EventOpened
-        title={event.title}
-        isOpenLine={t("opened.isOpen")}
-        edge={
-          event.galleryClosesAt
-            ? t("opened.edge", {
-                opens,
-                closes: formatDate(event.galleryClosesAt),
-                count: event.usage.members,
-              })
-            : t("opened.edgeOpenEnded", { opens, count: event.usage.members })
-        }
-        count={count}
-        counterLabel={t("opened.counter")}
-        counterAccessibilityLabel={t("opened.counterLabel", { count })}
-        backLabel={t("common:actions.back")}
-        action={
-          role === "viewer"
-            ? { title: t("opened.look"), mark: "▸", onPress: screen.onDismissOpened }
-            : { title: t("opened.addFirst"), mark: "+", onPress: screen.onAddFirstPhotos }
-        }
-        onBack={screen.onDismissOpened}
-      />
-    );
-  }
 
   const describe = (duration: Duration) =>
     duration.kind === "days"
