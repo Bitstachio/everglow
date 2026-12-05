@@ -125,6 +125,7 @@ export type EventSheet =
   | "needOrganizer"
   | "remove"
   | "room"
+  | "freeUpSpace"
   | "closedSending"
   | "deleteEvent";
 
@@ -693,6 +694,12 @@ export const useEventDetailScreen = () => {
     onPickAgain,
     onDismissClosed,
     onOpenMenu: () => setSheet("menu"),
+    /** A full roll's organizer: how to make room, from the footer. */
+    onFreeUpSpace: () => setSheet("freeUpSpace"),
+    onSelectToFreeUp: () => {
+      closeSheet();
+      gallery.onStartSelection();
+    },
     onCloseSheet,
     onSheetClosed,
     onOpenPeople: () => {
