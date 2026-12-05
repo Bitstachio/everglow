@@ -49,7 +49,7 @@ export const EventInvite = ({
   dimmed,
   accessibilityLabel,
 }: EventInviteProps) => {
-  const { t } = useTranslation("invite");
+  const { t } = useTranslation(["invite", "common"]);
 
   if (sealed) return <InviteCardBack stamp={stamp} accessibilityLabel={accessibilityLabel} />;
 
@@ -63,12 +63,12 @@ export const EventInvite = ({
       ]}
       options={[
         {
-          label: t("paper.participant"),
+          label: t("common:roles.participant"),
           checked: admits === "participant",
           onPress: onSelect ? () => onSelect("participant") : undefined,
         },
         {
-          label: t("paper.viewer"),
+          label: t("common:roles.viewer"),
           checked: admits === "viewer",
           onPress: onSelect ? () => onSelect("viewer") : undefined,
         },

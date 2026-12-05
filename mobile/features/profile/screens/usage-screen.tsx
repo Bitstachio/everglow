@@ -29,7 +29,7 @@ const UsageScreen = () => {
           <View className="items-start gap-2 pt-6">
             <Text className="font-sans text-body text-text-2">{t("usageScreen.loadFailed")}</Text>
             <Button
-              title={t("usageScreen.retry")}
+              title={t("common:actions.retry")}
               variant="ghost"
               fullWidth={false}
               className="-ml-2"

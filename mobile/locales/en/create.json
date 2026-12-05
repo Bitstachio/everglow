@@ -1,6 +1,5 @@
 {
   "title": "New event",
-  "close": "Close",
   "label": {
     "name": "Name",
     "namePlaceholder": "Sam & Jo’s wedding",
@@ -44,20 +43,11 @@
     "changeA11y": "Change the cover",
     "preparing": "Getting the cover ready",
     "menuTitle": "First photo",
-    "take": "Take a photo",
-    "choose": "Choose from Photos",
     "remove": "Remove it",
-    "cancel": "Cancel",
-    "permissionTitle": "No access",
-    "cameraDenied": "Allow camera access in Settings to take a cover.",
-    "libraryDenied": "Allow access to Photos in Settings to choose a cover.",
     "failed": "Couldn’t use that photo. Try another.",
     "didntTakeTitle": "The cover didn’t take",
     "didntTake": "The event is ready. Add the cover from its settings.",
     "crop": {
-      "cancel": "Cancel",
-      "title": "Move and scale",
-      "use": "Use",
       "hint": "Pinch to zoom · drag to frame it"
     }
   },
@@ -70,8 +60,7 @@
   "failed": "The event didn’t open. Try again.",
   "notReady": {
     "edge": "Not ready yet",
-    "body": "Couldn’t load the options. Check your connection and try again.",
-    "retry": "Try again"
+    "body": "Couldn’t load the options. Check your connection and try again."
   },
   "leave": {
     "edge": "Not loaded yet",

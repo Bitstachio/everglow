@@ -15,8 +15,7 @@
     "edge": "No connection",
     "title": "The lab is out",
     "titleDim": "of reach.",
-    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment.",
-    "retry": "Try again"
+    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment."
   },
   "signedOut": {
     "edge": "Signed out",
@@ -27,7 +26,6 @@
   "deleting": {
     "edge": "Account",
     "title": "Your account\nis being deleted.",
-    "body": "Everglow is finishing it. You can't sign in to this account in the meantime.",
-    "close": "Close"
+    "body": "Everglow is finishing it. You can't sign in to this account in the meantime."
   }
 }

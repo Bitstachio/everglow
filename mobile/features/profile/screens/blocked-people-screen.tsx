@@ -41,7 +41,7 @@ const BlockedPeopleScreen = () => {
             <View className="items-start gap-2">
               <Text className="font-sans text-body text-text-2">{t("blocked.loadFailed")}</Text>
               <Button
-                title={t("blocked.retry")}
+                title={t("common:actions.retry")}
                 variant="ghost"
                 fullWidth={false}
                 className="-ml-2"

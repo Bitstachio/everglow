@@ -80,7 +80,13 @@ const ReportCheckScreen = () => {
   ) : screen.loadError ? (
     <View className="items-start gap-2">
       <Text className="font-sans text-body text-text-2">{screen.loadError}</Text>
-      <Button title={t("check.retry")} variant="ghost" fullWidth={false} className="-ml-2" onPress={screen.onRetry} />
+      <Button
+        title={t("common:actions.retry")}
+        variant="ghost"
+        fullWidth={false}
+        className="-ml-2"
+        onPress={screen.onRetry}
+      />
     </View>
   ) : screen.isGone ? (
     <Text className="font-sans text-body text-text-2">{t("decide.gone")}</Text>

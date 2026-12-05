@@ -13,14 +13,14 @@ type EventPeopleListProps = {
 };
 
 export const ROLE_KEY = {
-  ORGANIZER: "people.organizer",
-  PARTICIPANT: "people.participant",
-  VIEWER: "people.viewer",
+  ORGANIZER: "common:roles.organizer",
+  PARTICIPANT: "common:roles.participant",
+  VIEWER: "common:roles.viewer",
 } as const satisfies Record<AccessLevel, string>;
 
 /** People list for a sheet: organizers first, then everyone else as they appear. */
 export const EventPeopleList = ({ participants, currentUserId, onPerson }: EventPeopleListProps) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const ordered = [
     ...participants.filter((participant) => participant.accessLevel === "ORGANIZER"),
     ...participants.filter((participant) => participant.accessLevel !== "ORGANIZER"),

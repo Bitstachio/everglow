@@ -92,7 +92,7 @@ const refusalCopy = (
  * it doesn't admit them. Signed out, it's sealed (06.3).
  */
 const JoinInviteScreen = () => {
-  const { t } = useTranslation("join");
+  const { t } = useTranslation(["join", "common"]);
   const {
     status,
     refusal,
@@ -181,7 +181,7 @@ const JoinInviteScreen = () => {
 
       <View className="gap-2.5 px-5 pb-1">
         {status === "failed" ? (
-          <Button title={t("open.tryAgain")} variant="secondary" mark="▸" onPress={onRetry} />
+          <Button title={t("common:actions.retry")} variant="secondary" mark="▸" onPress={onRetry} />
         ) : refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button

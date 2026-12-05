@@ -48,7 +48,7 @@ const STATUS_CLASSES: Record<GalleryState, { box: string; text: string }> = {
 };
 
 const StatusTag = ({ state }: { state: GalleryState }) => {
-  const { t } = useTranslation("home");
+  const { t } = useTranslation(["home", "common"]);
   const classes = STATUS_CLASSES[state];
   return (
     <View className={`self-start rounded-frame px-2 py-1 ${classes.box}`}>
@@ -94,7 +94,7 @@ const CardBackground = ({ coverUrl, event }: { coverUrl: string; event: EventRes
  * the card's background. Role is event.accessLevel from the API.
  */
 export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, showUntil = false }: EventCardProps) => {
-  const { t } = useTranslation(["home", "event"]);
+  const { t } = useTranslation(["home", "common"]);
   const closed = event.galleryState === "CLOSED";
 
   const timeText = describeTime(t, eventTime(event, now));
@@ -126,7 +126,7 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
           </Display>
           <StatusTag state={event.galleryState} />
         </View>
-        <EdgePrint>{t(`event:${ROLE_KEY[event.accessLevel]}`)}</EdgePrint>
+        <EdgePrint>{t(ROLE_KEY[event.accessLevel])}</EdgePrint>
         <View className="gap-1">
           <EdgePrint tone={untilLine ? "pencil" : "text"}>{timingLine}</EdgePrint>
           <EdgePrint>{counts}</EdgePrint>

@@ -7,9 +7,7 @@
     "name": "Event",
     "from": "From",
     "date": "Start",
-    "pickUp": "End",
-    "participant": "Participant",
-    "viewer": "Viewer"
+    "pickUp": "End"
   },
   "pickUp": {
     "never": "It stays open"
@@ -29,11 +27,9 @@
     "title": "Reset which envelope?",
     "choice": {
       "participant": {
-        "title": "Participant",
         "description": "For people who add photos"
       },
       "viewer": {
-        "title": "Viewer",
         "description": "For people who only look"
       }
     },
@@ -58,6 +54,5 @@
     "stampLine": "No new guests",
     "body": "This event was suspended for breaking our terms, so no one new can join."
   },
-  "loadFailed": "Couldn’t load the envelope.",
-  "retry": "Try again"
+  "loadFailed": "Couldn’t load the envelope."
 }
