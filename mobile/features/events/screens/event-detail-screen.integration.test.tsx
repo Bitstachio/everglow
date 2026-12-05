@@ -929,7 +929,7 @@ describe("closed (07.9)", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  test("an organizer opens People from the menu on a closed roll", async () => {
+  test("an organizer opens People from the menu on a closed roll, which has no band", async () => {
     await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
@@ -2106,13 +2106,14 @@ describe("people and the menu", () => {
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/settings");
   });
 
-  test("the organizer menu lists envelope, People, settings and cut; Leave only with others", async () => {
+  test("the organizer menu lists settings and cut, not envelope or People; Leave only with others", async () => {
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "Send the envelope" })).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "People" })).toBeOnTheScreen();
+    // The footer sends the envelope and the band opens People, so the menu doesn't repeat them.
+    expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "People" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
@@ -2168,14 +2169,6 @@ describe("people and the menu", () => {
     await act(async () => nativeDismiss());
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockDeactivate).not.toHaveBeenCalled();
-  });
-
-  test("an organizer sends the envelope from the menu", async () => {
-    await renderScreen({ photos: oneFrame });
-    const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Event menu" }));
-    await user.press(screen.getByRole("button", { name: "Send the envelope" }));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/invite");
   });
 
   test("the people band opens the people screen", async () => {

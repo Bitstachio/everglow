@@ -1,7 +1,8 @@
 import { MenuAction } from "@/components/ui/menu-action";
+import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Flag, QrCode, Scissors, SignOut, SlidersHorizontal, Trash, Users } from "phosphor-react-native";
+import { Flag, Scissors, SignOut, SlidersHorizontal, Trash, Users } from "phosphor-react-native";
 import type { MemberRole } from "../lib/event-page";
 
 type EventMenuProps = {
@@ -16,7 +17,8 @@ type EventMenuProps = {
   canLeave?: boolean;
   /** Reports to check, for an organizer who can review them; left out hides the row. */
   reports?: { toCheck: number; onOpen: () => void };
-  onSendInvite: () => void;
+  /** The band under the title opens People, so an organizer's menu leaves it out. A closed roll has no band. */
+  peopleOnScreen?: boolean;
   onOpenPeopleList: () => void;
   onOpenSettings: () => void;
   onCut: () => void;
@@ -33,7 +35,7 @@ export const EventMenu = ({
   canDelete = false,
   canLeave = true,
   reports,
-  onSendInvite,
+  peopleOnScreen = true,
   onOpenPeopleList,
   onOpenSettings,
   onCut,
@@ -44,29 +46,32 @@ export const EventMenu = ({
   const { t } = useTranslation(["event", "report"]);
 
   if (role === "organizer") {
+    // The footer invites and the band opens People, so the menu holds only what isn't on screen.
+    const rows: (ComponentProps<typeof MenuAction> | false)[] = [
+      !peopleOnScreen && { label: t("menuSheet.people"), icon: Users, onPress: onOpenPeopleList },
+      reports != null && {
+        label: reports.toCheck ? t("report:menu.reportsToCheck", { count: reports.toCheck }) : t("report:menu.reports"),
+        icon: Flag,
+        onPress: reports.onOpen,
+      },
+      canOpenSettings && { label: t("menuSheet.settings"), icon: SlidersHorizontal, onPress: onOpenSettings },
+      canCut && { testID: "event-menu-end-early", label: t("menuSheet.cut"), icon: Scissors, onPress: onCut },
+      canDelete &&
+        onDelete != null && {
+          testID: "event-menu-delete",
+          label: t("menuSheet.delete"),
+          icon: Trash,
+          onPress: onDelete,
+        },
+      canLeave && { muted: true, label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
+    ];
     return (
       <View testID="event-menu">
-        <MenuAction first label={t("menuSheet.sendInvite")} icon={QrCode} onPress={onSendInvite} />
-        {reports ? (
-          <MenuAction
-            label={
-              reports.toCheck ? t("report:menu.reportsToCheck", { count: reports.toCheck }) : t("report:menu.reports")
-            }
-            icon={Flag}
-            onPress={reports.onOpen}
-          />
-        ) : null}
-        <MenuAction label={t("menuSheet.people")} icon={Users} onPress={onOpenPeopleList} />
-        {canOpenSettings ? (
-          <MenuAction label={t("menuSheet.settings")} icon={SlidersHorizontal} onPress={onOpenSettings} />
-        ) : null}
-        {canCut ? (
-          <MenuAction testID="event-menu-end-early" label={t("menuSheet.cut")} icon={Scissors} onPress={onCut} />
-        ) : null}
-        {canDelete && onDelete ? (
-          <MenuAction testID="event-menu-delete" label={t("menuSheet.delete")} icon={Trash} onPress={onDelete} />
-        ) : null}
-        {canLeave ? <MenuAction muted label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} /> : null}
+        {rows
+          .filter((row) => row !== false)
+          .map((row, index) => (
+            <MenuAction key={row.label} {...row} first={index === 0} />
+          ))}
       </View>
     );
   }

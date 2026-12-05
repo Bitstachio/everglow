@@ -4,7 +4,6 @@ import { screen, userEvent } from "@testing-library/react-native";
 import { EventMenu } from "./event-menu";
 
 const handlers = () => ({
-  onSendInvite: jest.fn(),
   onOpenPeopleList: jest.fn(),
   onOpenSettings: jest.fn(),
   onCut: jest.fn(),
@@ -16,8 +15,6 @@ test("an organizer runs the roll from the menu", async () => {
   const on = handlers();
   await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut {...on} />);
 
-  expect(screen.getByRole("button", { name: "Send the envelope" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "People" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
@@ -25,10 +22,31 @@ test("an organizer runs the roll from the menu", async () => {
   expect(screen.queryByRole("button", { name: "Report this event" })).not.toBeOnTheScreen();
 
   const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Send the envelope" }));
+  await user.press(screen.getByRole("button", { name: "Event settings" }));
   await user.press(screen.getByRole("button", { name: "End the event now" }));
-  expect(on.onSendInvite).toHaveBeenCalledTimes(1);
+  expect(on.onOpenSettings).toHaveBeenCalledTimes(1);
   expect(on.onCut).toHaveBeenCalledTimes(1);
+});
+
+test("an organizer's menu leaves out invite and People, which the footer and band already open", async () => {
+  await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut {...handlers()} />);
+
+  expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "People" })).not.toBeOnTheScreen();
+  expect(screen.getAllByRole("button").map((row) => row.props.accessibilityLabel)).toEqual([
+    "Event settings",
+    "End the event now",
+    "Leave the event",
+  ]);
+});
+
+test("a closed roll has no band, so its organizer finds People in the menu", async () => {
+  const on = handlers();
+  await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut={false} peopleOnScreen={false} {...on} />);
+
+  await userEvent.setup().press(screen.getByRole("button", { name: "People" }));
+  expect(on.onOpenPeopleList).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
 });
 
 test("an organizer who can review reports sees how many wait", async () => {
