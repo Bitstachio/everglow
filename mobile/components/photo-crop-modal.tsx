@@ -8,48 +8,60 @@ import { useTranslation } from "react-i18next";
 import { Modal, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COVER_ASPECT } from "../lib/cover-image";
 
-type CoverCropProps = {
+/** The round window's radius in points, as drawn for the profile photo. */
+export const ROUND_CROP_RADIUS = 150;
+
+// A shaped window spans the screen less this gutter on each side, in points.
+const FRAME_GUTTER = 20;
+
+type PhotoCropModalProps = {
   /** The photo to frame; the crop shows while there is one. */
   photo: PickedImage | null;
+  /** The window: a circle for a profile photo, or a rectangle of this aspect ratio. */
+  shape: "round" | { aspect: [number, number] };
+  /** While the framed photo is being saved: Use spins and Cancel is off. */
+  isSaving?: boolean;
   onCancel: () => void;
-  /** The framed 16:9 rectangle, in photo pixels. */
+  /** The framed rectangle, in photo pixels. */
   onUse: (crop: CropRect) => void;
 };
 
-// The frame spans the screen less this gutter on each side, in points.
-const FRAME_GUTTER = 20;
-
-/**
- * 04.5 Move and scale the first frame: the photo under a 16:9 window, the
- * shape the cover has on Home, the invite and the top of the roll. Laid
- * out like the avatar's crop (02.8).
- */
-export const CoverCrop = ({ photo, onCancel, onUse }: CoverCropProps) => {
-  const { t } = useTranslation(["create", "common"]);
+/** Move and scale a picked photo under a window, then Use. One crop for the profile photo and the cover. */
+export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse }: PhotoCropModalProps) => {
+  const { t } = useTranslation("common");
   const { width: screenWidth } = useWindowDimensions();
   // A modal is its own native window, so the safe area is padded by hand, as the bottom sheet does.
   const insets = useSafeAreaInsets();
+  const round = shape === "round";
   const frameWidth = screenWidth - 2 * FRAME_GUTTER;
-  const frame: Size = { width: frameWidth, height: (frameWidth * COVER_ASPECT[1]) / COVER_ASPECT[0] };
+  const frame: Size = round
+    ? { width: 2 * ROUND_CROP_RADIUS, height: 2 * ROUND_CROP_RADIUS }
+    : { width: frameWidth, height: (frameWidth * shape.aspect[1]) / shape.aspect[0] };
   const placement = useRef<{ area: Size; transform: CropTransform } | null>(null);
 
   const onUseFrame = () => {
-    if (!photo || !placement.current) return;
+    if (!photo || !placement.current || isSaving) return;
     const { area, transform } = placement.current;
     onUse(cropRect(photo, area, frame, transform));
   };
 
   return (
-    <Modal visible={photo !== null} animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
+    <Modal
+      visible={photo !== null}
+      animationType="fade"
+      onRequestClose={isSaving ? () => undefined : onCancel}
+      statusBarTranslucent
+    >
       <GestureHandlerRootView className="flex-1 bg-viewer">
         {photo ? (
           <PhotoCropper
             uri={photo.uri}
             photo={photo}
             window={frame}
-            fill="window"
+            round={round}
+            // A wide photo can be framed whole in a wide window; a circle is filled from the whole screen.
+            fill={round ? "screen" : "window"}
             onChange={(area, transform) => {
               placement.current = { area, transform };
             }}
@@ -62,15 +74,27 @@ export const CoverCrop = ({ photo, onCancel, onUse }: CoverCropProps) => {
         >
           <View className="h-14 flex-row items-center justify-between px-3">
             <View>
-              <Button title={t("common:actions.cancel")} variant="ghost" fullWidth={false} onPress={onCancel} />
+              <Button
+                title={t("actions.cancel")}
+                variant="ghost"
+                fullWidth={false}
+                onPress={onCancel}
+                disabled={isSaving}
+              />
             </View>
-            <EdgePrint>{t("common:picker.cropTitle")}</EdgePrint>
+            <EdgePrint>{t("picker.cropTitle")}</EdgePrint>
             <View>
-              <Button title={t("common:picker.cropUse")} variant="ghost" fullWidth={false} onPress={onUseFrame} />
+              <Button
+                title={t("picker.cropUse")}
+                variant="ghost"
+                fullWidth={false}
+                onPress={onUseFrame}
+                isLoading={isSaving}
+              />
             </View>
           </View>
           <View pointerEvents="none" className="mt-auto px-5 pb-6">
-            <EdgePrint className="text-center">{t("cover.crop.hint")}</EdgePrint>
+            <EdgePrint className="text-center">{t("picker.cropHint")}</EdgePrint>
           </View>
         </View>
       </GestureHandlerRootView>

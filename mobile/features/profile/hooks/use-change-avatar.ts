@@ -1,55 +1,27 @@
 import { useAuth } from "@/context/auth-context";
+import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
-import * as ImagePicker from "expo-image-picker";
+import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useRemoveAvatarMutation, useSetAvatarMutation } from "../api/mutations";
 import { prepareAvatarImage } from "../lib/avatar-image";
 
-type PhotoSource = "camera" | "library";
-
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
-  mediaTypes: ["images"],
-  allowsEditing: true,
-  aspect: [1, 1],
-  quality: 1,
-};
-
-const PERMISSION_MESSAGES: Record<PhotoSource, string> = {
-  camera: "Allow camera access in Settings to take a profile photo.",
-  library: "Allow photo library access in Settings to choose a profile photo.",
-};
-
 const formatWait = (seconds: number) => (seconds < 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`);
 
-const pickPhoto = async (source: PhotoSource): Promise<ImagePicker.ImagePickerAsset | null> => {
-  const permission =
-    source === "camera"
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    Alert.alert("Permission Required", PERMISSION_MESSAGES[source]);
-    return null;
-  }
-
-  const result =
-    source === "camera"
-      ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
-      : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-  if (result.canceled) return null;
-  return result.assets[0] ?? null;
-};
-
 /**
- * Set, change or remove the profile photo from account settings. The photo is
- * cropped square and re-encoded as JPEG on device before upload, which also
- * converts HEIC from the camera roll.
+ * Set, change or remove the profile photo from account settings. The person
+ * frames the photo in the round crop; it is cropped square and re-encoded as
+ * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
 export const useChangeAvatar = () => {
   const { user } = useAuth();
   const setAvatarMutation = useSetAvatarMutation();
   const removeAvatarMutation = useRemoveAvatarMutation();
   const [isPreparing, setIsPreparing] = useState(false);
+  // The photo being framed in the crop.
+  const [picked, setPicked] = useState<PickedImage | null>(null);
+  const picker = usePickPhoto();
   const inFlight = useRef(false);
   // A 429 says how long to wait; asking again before then only extends the wait.
   const rateLimitedUntil = useRef(0);
@@ -86,12 +58,24 @@ export const useChangeAvatar = () => {
     }
   };
 
-  const uploadFrom = (source: PhotoSource) =>
+  const pickFrom = async (source: PhotoSource) => {
+    // Don't ask for a photo that couldn't be uploaded yet.
+    if (Date.now() < rateLimitedUntil.current) {
+      showRateLimited();
+      return;
+    }
+    try {
+      const photo = await picker.pick(source);
+      if (photo) setPicked(photo);
+    } catch (error) {
+      Alert.alert("Could not update photo", getErrorMessage(error, "Please try again."));
+    }
+  };
+
+  const upload = (photo: PickedImage, crop: CropRect) =>
     run("Could not update photo", async () => {
-      const asset = await pickPhoto(source);
-      if (!asset) return;
       setIsPreparing(true);
-      const image = await prepareAvatarImage(asset);
+      const image = await prepareAvatarImage(photo, crop);
       await setAvatarMutation.mutateAsync(image);
     });
 
@@ -102,17 +86,25 @@ export const useChangeAvatar = () => {
 
   const handleChangeAvatar = () => {
     if (isUpdatingAvatar) return;
-    Alert.alert("Profile Photo", undefined, [
-      { text: "Take Photo", onPress: () => uploadFrom("camera") },
-      { text: "Choose from Library", onPress: () => uploadFrom("library") },
-      ...(hasAvatar ? [{ text: "Remove Photo", style: "destructive" as const, onPress: removeAvatar }] : []),
-      { text: "Cancel", style: "cancel" as const },
-    ]);
+    picker.openMenu({
+      title: "Profile Photo",
+      onPick: (source) => void pickFrom(source),
+      remove: hasAvatar ? { label: "Remove Photo", onPress: removeAvatar } : undefined,
+    });
   };
 
   return {
     hasAvatar,
     isUpdatingAvatar,
     handleChangeAvatar,
+    avatarCrop: {
+      photo: picked,
+      onCancel: () => setPicked(null),
+      onUse: (crop: CropRect) => {
+        if (!picked) return;
+        setPicked(null);
+        void upload(picked, crop);
+      },
+    },
   };
 };

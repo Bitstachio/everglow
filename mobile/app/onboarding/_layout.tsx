@@ -8,7 +8,6 @@ const OnboardingLayout = () => (
   <OnboardingDraftProvider>
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="photo" options={{ gestureEnabled: false }} />
-      <Stack.Screen name="crop" options={{ animation: "fade" }} />
       <Stack.Screen name="ready" options={{ gestureEnabled: false, animation: "fade" }} />
     </Stack>
   </OnboardingDraftProvider>
