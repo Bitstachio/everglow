@@ -36,5 +36,10 @@
       "event_opens": "An event opens",
       "event_closing": "The day before it closes"
     }
+  },
+  "roles": {
+    "organizer": "Organizer",
+    "participant": "Participant",
+    "viewer": "Viewer"
   }
 }

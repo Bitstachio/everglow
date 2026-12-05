@@ -3,14 +3,9 @@ import { OptionRow } from "@/components/ui/option-row";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { AccessLevel } from "../types";
+import { ROLE_KEY } from "./event-people-list";
 
 const ROLES = ["ORGANIZER", "PARTICIPANT", "VIEWER"] as const satisfies readonly AccessLevel[];
-
-const ROLE_TITLE = {
-  ORGANIZER: "role.organizer",
-  PARTICIPANT: "role.participant",
-  VIEWER: "role.viewer",
-} as const satisfies Record<AccessLevel, string>;
 
 const ROLE_BODY = {
   ORGANIZER: "role.organizerBody",
@@ -40,7 +35,7 @@ export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, on
         {ROLES.map((accessLevel) => (
           <OptionRow
             key={accessLevel}
-            title={t(ROLE_TITLE[accessLevel])}
+            title={t(ROLE_KEY[accessLevel])}
             description={t(ROLE_BODY[accessLevel])}
             selected={selected === accessLevel}
             disabled={busy}

@@ -12,11 +12,6 @@
     "status": "Status",
     "statusA11y": "Filter by {{status}}",
     "role": "My role",
-    "roles": {
-      "ORGANIZER": "Organizer",
-      "PARTICIPANT": "Participant",
-      "VIEWER": "Viewer"
-    },
     "roleA11y": "Filter by {{role}}",
     "sort": "Sort",
     "sortEarliest": "Earliest",
