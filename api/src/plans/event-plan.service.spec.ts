@@ -126,8 +126,12 @@ describe("EventPlanService", () => {
       expect(service.galleryWindowOptions({ ...freeV1, galleryWindowDays: null })).toEqual([]);
     });
 
-    it("gives the plan's longest when no length is asked for", () => {
-      expect(service.resolveGalleryWindow(freeV2)).toBe(30);
+    it("gives two weeks when no length is asked for and the plan offers it", () => {
+      expect(service.resolveGalleryWindow(freeV2)).toBe(14);
+    });
+
+    it("falls back to the plan's longest when two weeks is not offered", () => {
+      expect(service.resolveGalleryWindow(freeV1)).toBe(30);
     });
 
     it.each([3, 7, 14, 30])("takes %p days, one of the plan's options", (days) => {
@@ -169,7 +173,7 @@ describe("EventPlanService", () => {
       await expect(service.newEventTermsFor(userId, new Date("2026-10-01T12:00:00.000Z"))).resolves.toEqual({
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
-        defaultGalleryWindowDays: 30,
+        defaultGalleryWindowDays: 14,
         latestDate: "2027-10-01",
       });
     });

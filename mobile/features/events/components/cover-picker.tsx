@@ -1,10 +1,16 @@
+import { AppIcon } from "@/components/ui/app-icon";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { Spinner } from "@/components/ui/spinner";
 import { colorTokens } from "@/theme/tokens";
 import { Image } from "phosphor-react-native";
-import { Pressable } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 type CoverPickerProps = {
+  /** Edge print above the row, for example "Cover · optional". */
+  heading: string;
+  /** Shown when empty, for example "Add a cover". */
+  emptyLabel: string;
   /** "Add a cover" or "Change the cover". */
   accessibilityLabel: string;
   /** The picked cover, already cropped on the device. */
@@ -13,39 +19,68 @@ type CoverPickerProps = {
   preparingLabel: string;
   disabled?: boolean;
   onPress: () => void;
+  testID?: string;
 };
 
-// The cover's 16:9 in points, small enough to sit beside the roll's name.
-const PHOTO = { width: 80, height: 45 };
+/** Cover row height: taller than When (56) so a picked photo can read as a strip. */
+const COVER_HEIGHT = 88;
 
 /**
- * 04.5 The roll's cover, on the label beside its name. Empty, it is a blank
- * frame to tap; picked, it shows the cover cropped at 16:9.
+ * Cover for a new event as a compact strip. Empty: a quiet "Add a cover" line.
+ * Picked: the photo fills the row. Crop is still 16:9 for the real cover.
  */
 export const CoverPicker = ({
+  heading,
+  emptyLabel,
   accessibilityLabel,
   uri,
   isPreparing,
   preparingLabel,
   disabled = false,
   onPress,
-}: CoverPickerProps) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={accessibilityLabel}
-    accessibilityState={{ disabled, busy: isPreparing }}
-    disabled={disabled || isPreparing}
-    hitSlop={8}
-    onPress={onPress}
-    className="items-center justify-center overflow-hidden rounded-frame bg-frame-empty active:opacity-80"
-    style={{ width: PHOTO.width, height: PHOTO.height }}
-  >
-    {isPreparing ? (
-      <Spinner label={preparingLabel} />
-    ) : uri ? (
-      <Photo source={{ uri }} contentFit="cover" className="h-full w-full" />
-    ) : (
-      <Image size={18} color={colorTokens.edge} />
-    )}
-  </Pressable>
-);
+  testID,
+}: CoverPickerProps) => {
+  const filled = Boolean(uri) && !isPreparing;
+
+  return (
+    <View>
+      <EdgePrint className="mb-2.5">{heading}</EdgePrint>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled, busy: isPreparing }}
+        disabled={disabled || isPreparing}
+        onPress={onPress}
+        className={[
+          "overflow-hidden rounded-paper border border-sprocket active:opacity-80",
+          filled ? "bg-frame-empty" : "flex-row items-center justify-between gap-3 bg-frame-empty px-4",
+        ].join(" ")}
+        style={{ height: COVER_HEIGHT }}
+      >
+        {isPreparing ? (
+          <View className="flex-1 items-center justify-center">
+            <Spinner label={preparingLabel} />
+          </View>
+        ) : uri ? (
+          <>
+            <Photo source={{ uri }} contentFit="cover" className="absolute inset-0 h-full w-full" />
+            <View className="absolute inset-y-0 right-0 justify-center bg-scrim px-4">
+              <Text className="font-mono-semibold text-text-button text-text">›</Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+              <AppIcon icon={Image} size="sm" color={colorTokens.edge} />
+              <Text className="font-display text-input-line text-text-2" numberOfLines={1}>
+                {emptyLabel}
+              </Text>
+            </View>
+            <Text className="font-mono-semibold text-text-button text-text">›</Text>
+          </>
+        )}
+      </Pressable>
+    </View>
+  );
+};

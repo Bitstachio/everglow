@@ -49,7 +49,7 @@ const limits = () => ({
       newEvent: {
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
-        defaultGalleryWindowDays: 30,
+        defaultGalleryWindowDays: 14,
         latestDate: "2027-11-01",
       },
     },

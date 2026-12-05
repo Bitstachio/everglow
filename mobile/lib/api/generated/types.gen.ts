@@ -111,7 +111,7 @@ export type NewEventResponseDto = {
    */
   galleryWindowOptions: Array<number>;
   /**
-   * The length a new event gets when none is picked: the longest. Null on a plan that never closes.
+   * The length a new event gets when none is picked: two weeks when offered, otherwise the plan's longest. Null on a plan that never closes.
    */
   defaultGalleryWindowDays: number | null;
   /**
@@ -571,7 +571,7 @@ export type CreateEventDto = {
    */
   timezone: string;
   /**
-   * How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to the longest.
+   * How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest.
    */
   galleryWindowDays?: number;
 };

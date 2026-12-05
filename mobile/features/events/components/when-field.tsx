@@ -26,7 +26,7 @@ export const WhenField = ({ heading, when, accessibilityLabel, disabled = false,
       // In points, so it lines up with the film boxes below as they render (EV-165).
       style={{ height: 56 }}
     >
-      <Text className="font-display text-title-slip text-text">{when}</Text>
+      <Text className="font-display text-input-line text-text">{when}</Text>
       <Text className="font-mono-semibold text-text-button text-text">›</Text>
     </Pressable>
   </View>

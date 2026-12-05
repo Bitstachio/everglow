@@ -10,7 +10,7 @@ type GuestLineProps = Pick<
   label: string;
 };
 
-/** 04.2 An optional line for guests, on a ruled line that stays dim until something is written. */
+/** Optional description on a ruled line that stays dim until something is written. */
 export const GuestLine = forwardRef<TextInput, GuestLineProps>(({ label, value, ...props }, ref) => (
   <View className="gap-1.5">
     <EdgePrint>{label}</EdgePrint>

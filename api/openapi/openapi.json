@@ -3550,7 +3550,7 @@
           "defaultGalleryWindowDays": {
             "type": "number",
             "nullable": true,
-            "description": "The length a new event gets when none is picked: the longest. Null on a plan that never closes."
+            "description": "The length a new event gets when none is picked: two weeks when offered, otherwise the plan's longest. Null on a plan that never closes."
           },
           "latestDate": {
             "type": "string",
@@ -4624,7 +4624,7 @@
           "galleryWindowDays": {
             "type": "number",
             "minimum": 1,
-            "description": "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to the longest."
+            "description": "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest."
           }
         },
         "required": [

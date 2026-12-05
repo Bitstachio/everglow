@@ -80,7 +80,7 @@ const limits = (newEvent: Record<string, unknown> = {}, account: Record<string, 
       newEvent: {
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
-        defaultGalleryWindowDays: 30,
+        defaultGalleryWindowDays: 14,
         latestDate: "2027-11-01",
         ...newEvent,
       },
@@ -144,7 +144,8 @@ afterEach(() => {
 test("labels a new roll for today with the plan's default film", async () => {
   await renderScreen();
 
-  expect(screen.getByText("Everglow 400")).toBeOnTheScreen();
+  expect(screen.getByText("Name")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Add a cover" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
   expect(screen.getAllByRole("radio").map((box) => box.props.accessibilityLabel)).toEqual([
     "Weekend, 3 days",
@@ -152,8 +153,8 @@ test("labels a new roll for today with the plan's default film", async () => {
     "Two weeks, 14 days",
     "A month, 30 days",
   ]);
-  expect(screen.getByRole("radio", { name: "A month, 30 days" })).toBeChecked();
-  expect(screen.getByText(/Photos kept until Mon, 30 Nov/)).toBeOnTheScreen();
+  expect(screen.getByRole("radio", { name: "Two weeks, 14 days" })).toBeChecked();
+  expect(screen.getByText(/Photos kept until Sat, 14 Nov/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create the event" })).toBeDisabled();
 });
 
@@ -263,16 +264,16 @@ test("loads the roll even when its first frame didn't take", async () => {
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
 });
 
-test("sends the line for guests", async () => {
+test("sends the description", async () => {
   await renderScreen();
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
-  await user.paste(screen.getByLabelText("A line for guests, optional"), "Bring a jacket, we’re on the roof");
+  await user.paste(screen.getByLabelText("Description, optional"), "Weekend in Lisbon");
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
   await waitFor(() =>
     expect(mockCreate).toHaveBeenCalledWith({
-      body: expect.objectContaining({ description: "Bring a jacket, we’re on the roof" }),
+      body: expect.objectContaining({ description: "Weekend in Lisbon" }),
       throwOnError: true,
     }),
   );
