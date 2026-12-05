@@ -1,3 +1,4 @@
+import { prismaQuery } from "@casl/prisma";
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
@@ -934,6 +935,47 @@ describe("PhotosService", () => {
         expect(prisma.$executeRaw).not.toHaveBeenCalled();
         expect(prisma.photo.findMany).toHaveBeenCalledTimes(1);
       });
+
+      // Known bug BUG-033: the kept-copy lookup ignores visibility, so the answer points at a photo the uploader gets 404 for. Decision: EV-387. Flip to it() or delete once decided.
+      it.failing(
+        "does not answer DUPLICATE with a kept copy the uploader cannot open because a severe report hides it",
+        async () => {
+          const severeReport = {
+            status: "OPEN",
+            reason: "NUDITY_OR_SEXUAL",
+            reporterId: "22222222-2222-2222-2222-222222222222",
+          };
+          // The caller's first copy, hidden from them by another member's open severe report, and the new upload.
+          const table = [
+            {
+              ...buildPhoto(existingPhotoId, { status: "READY", sha256: sameBytes }),
+              reports: [severeReport],
+              addedBy: { id: callerId, blocksReceived: [], blocksInitiated: [] },
+            },
+            { ...buildPhoto(photoId), reports: [], addedBy: { id: callerId, blocksReceived: [], blocksInitiated: [] } },
+          ];
+          // Every photo read is served from the table, applying its where as Postgres would.
+          const rowsMatching = (where: object | undefined) =>
+            table.filter((row) => !where || prismaQuery(where as never)(row as never));
+          prisma.photo.findMany.mockImplementation(((args: { where?: object }) =>
+            Promise.resolve(rowsMatching(args.where))) as never);
+          prisma.photo.count.mockImplementation(((args: { where?: object }) =>
+            Promise.resolve(rowsMatching(args.where).length)) as never);
+          // The visibility rules, as they stand for a participant: the severe report hides the first copy.
+          photoVisibilityService.whereVisibleTo.mockResolvedValue({
+            reports: { none: { status: "OPEN", reason: { in: ["NUDITY_OR_SEXUAL", "VIOLENCE"] } } },
+          });
+          photoVisibilityService.isVisibleTo.mockImplementation((id: string) =>
+            Promise.resolve(id !== existingPhotoId),
+          );
+
+          const results = await service.confirmUploads(eventId, callerId, [photoId]);
+
+          // Either answer the decision allows (READY, or DUPLICATE without the hidden copy) passes.
+          expect(results).toHaveLength(1);
+          expect(results[0]).not.toHaveProperty("existingPhotoId", existingPhotoId);
+        },
+      );
     });
 
     it("touches no rows beyond the READY flip when every photo verifies", async () => {
