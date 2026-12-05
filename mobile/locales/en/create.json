@@ -46,10 +46,7 @@
     "remove": "Remove it",
     "failed": "Couldn’t use that photo. Try another.",
     "didntTakeTitle": "The cover didn’t take",
-    "didntTake": "The event is ready. Add the cover from its settings.",
-    "crop": {
-      "hint": "Pinch to zoom · drag to frame it"
-    }
+    "didntTake": "The event is ready. Add the cover from its settings."
   },
   "load": "Create the event",
   "validation": {

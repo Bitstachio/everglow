@@ -1,38 +1,11 @@
+import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
-import * as ImagePicker from "expo-image-picker";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
 import { prepareCoverImage } from "../lib/cover-image";
-
-type PhotoSource = "camera" | "library";
-
-// Not cropped here: iOS's editor only crops square, so the cover crop frames it at 16:9.
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
-
-const pickPhoto = async (
-  source: PhotoSource,
-  denied: string,
-  permissionTitle: string,
-): Promise<ImagePicker.ImagePickerAsset | null> => {
-  const permission =
-    source === "camera"
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    Alert.alert(permissionTitle, denied);
-    return null;
-  }
-
-  const result =
-    source === "camera"
-      ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
-      : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-  if (result.canceled) return null;
-  return result.assets[0] ?? null;
-};
 
 /**
  * Set, change or remove an event's cover from event settings. The person
@@ -40,12 +13,13 @@ const pickPhoto = async (
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
 export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
-  const { t } = useTranslation(["event", "common"]);
+  const { t } = useTranslation("event");
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
   const [isPreparing, setIsPreparing] = useState(false);
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
+  const picker = usePickPhoto();
   const inFlight = useRef(false);
   // A 429 says how long to wait; asking again before then only extends the wait.
   const rateLimitedUntil = useRef(0);
@@ -96,12 +70,8 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
       return;
     }
     try {
-      const asset = await pickPhoto(
-        source,
-        t(source === "camera" ? "common:picker.coverCameraDenied" : "common:picker.coverLibraryDenied"),
-        t("common:picker.permissionTitle"),
-      );
-      if (asset) setPicked({ uri: asset.uri, width: asset.width, height: asset.height });
+      const photo = await picker.pick(source);
+      if (photo) setPicked(photo);
     } catch (error) {
       Alert.alert(t("settings.editCover.updateFailed"), getErrorMessage(error, t("settings.editCover.tryAgain")));
     }
@@ -121,14 +91,11 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
 
   const handleChangeCover = () => {
     if (isUpdatingCover) return;
-    Alert.alert(t("settings.editCover.menuTitle"), undefined, [
-      { text: t("common:picker.take"), onPress: () => void pickFrom("camera") },
-      { text: t("common:picker.choose"), onPress: () => void pickFrom("library") },
-      ...(hasCover
-        ? [{ text: t("settings.editCover.remove"), style: "destructive" as const, onPress: removeCover }]
-        : []),
-      { text: t("common:actions.cancel"), style: "cancel" as const },
-    ]);
+    picker.openMenu({
+      title: t("settings.editCover.menuTitle"),
+      onPick: (source) => void pickFrom(source),
+      remove: hasCover ? { label: t("settings.editCover.remove"), onPress: removeCover } : undefined,
+    });
   };
 
   return {
