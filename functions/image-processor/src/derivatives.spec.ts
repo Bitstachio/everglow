@@ -324,3 +324,32 @@ void test("classifies a PNG with a bad CRC as corrupt", async () => {
   png[crcAt] = png[crcAt]! ^ 0xff;
   await assertUndecodable(png, "corrupt");
 });
+
+/** A valid 16-bit RGBA PNG whose header claims width × height (8 bytes per decoded pixel). */
+const png16Claiming = async (width: number, height: number): Promise<Buffer> => {
+  const png = await sharp({ create: { width: 1, height: 1, channels: 4, background: "red" } })
+    .toColourspace("rgb16")
+    .png()
+    .toBuffer();
+  png.writeUInt32BE(width, 16);
+  png.writeUInt32BE(height, 20);
+  png.writeUInt32BE(crc32(png.subarray(12, 29)), 29);
+  return png;
+};
+
+// Known bug BUG-046: the 128 MP cap assumes 4 bytes per pixel, so 16-bit RGBA can exceed the memory budget. Drop the todo option when fixed.
+void test(
+  "refuses a 16-bit image whose decoded size is over the memory budget as too large, before decoding it",
+  { todo: "BUG-046: the pixel cap assumes 4 bytes per pixel, so a 16-bit RGBA header under the cap is decoded" },
+  async () => {
+    // 96 MP is under the 128 MP cap, but at 8 bytes per pixel it decodes to 768 MB,
+    // above the 512 MB the cap budgets for 8-bit RGBA.
+    const input = await png16Claiming(16_000, 6_000);
+    const metadata = await sharp(input).metadata();
+    assert.equal(metadata.depth, "ushort");
+    assert.equal(metadata.channels, 4);
+    assert.ok(16_000 * 6_000 < MAX_INPUT_PIXELS);
+    // The 1-pixel body fails as corrupt if it is decoded; too large means it was refused first.
+    await assertUndecodable(input, "pixel_limit");
+  },
+);
