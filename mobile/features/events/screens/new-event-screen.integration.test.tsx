@@ -80,7 +80,7 @@ const limits = (newEvent: Record<string, unknown> = {}, account: Record<string, 
       newEvent: {
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
-        defaultGalleryWindowDays: 30,
+        defaultGalleryWindowDays: 14,
         latestDate: "2027-11-01",
         ...newEvent,
       },
@@ -153,8 +153,8 @@ test("labels a new roll for today with the plan's default film", async () => {
     "Two weeks, 14 days",
     "A month, 30 days",
   ]);
-  expect(screen.getByRole("radio", { name: "A month, 30 days" })).toBeChecked();
-  expect(screen.getByText(/Photos kept until Mon, 30 Nov/)).toBeOnTheScreen();
+  expect(screen.getByRole("radio", { name: "Two weeks, 14 days" })).toBeChecked();
+  expect(screen.getByText(/Photos kept until Sat, 14 Nov/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create the event" })).toBeDisabled();
 });
 

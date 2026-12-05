@@ -42,7 +42,7 @@ export class CreateEventDto {
     minimum: 1,
     description:
       "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on " +
-      "GET /users/me/limits. Day 1 is the open day. Defaults to the longest.",
+      "GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest.",
   })
   @IsOptional()
   @IsInt()

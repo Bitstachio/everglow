@@ -453,7 +453,7 @@ describe("EventsService", () => {
       expect(prisma.event.create).not.toHaveBeenCalled();
     });
 
-    it("creates the event on the free plan's newest version, with that version's longest gallery by default", async () => {
+    it("creates the event on the free plan's newest version, with that version's default gallery", async () => {
       const freeV3 = {
         ...freePlan,
         id: "f0000000-0000-4000-8000-000000000003",
@@ -497,9 +497,9 @@ describe("EventsService", () => {
       expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
         date: new Date("2026-08-15T00:00:00.000Z"),
         timezone: "UTC",
-        galleryWindowDays: 30,
+        galleryWindowDays: 14,
         galleryOpensAt: today,
-        galleryClosesAt: new Date("2026-10-30T23:59:59.999Z"),
+        galleryClosesAt: new Date("2026-10-14T23:59:59.999Z"),
       });
     });
 
@@ -575,7 +575,7 @@ describe("EventsService", () => {
           event: "event.created",
           eventId: createdEvent.id,
           creatorId,
-          galleryWindowDays: 30,
+          galleryWindowDays: 14,
           galleryOpensAt: createdEvent.galleryOpensAt,
         },
         "Event created",

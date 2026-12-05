@@ -14,6 +14,9 @@ import {
   galleryStateOf,
 } from "./plans.constants";
 
+/** Preferred create default when the plan offers it; otherwise the plan's longest. */
+const PREFERRED_DEFAULT_GALLERY_WINDOW_DAYS = 14;
+
 /** What an event holds now, measured the way its limits are. */
 export interface EventUsage {
   members: number;
@@ -53,7 +56,10 @@ export interface NewEventTerms {
   plan: EventPlan;
   /** The gallery lengths, in days, the host can pick, shortest first. */
   galleryWindowOptions: number[];
-  /** The length when none is picked: the plan's longest. Null on a plan that never closes. */
+  /**
+   * The length when none is picked: two weeks when the plan offers it, otherwise
+   * the plan's longest. Null on a plan that never closes.
+   */
   defaultGalleryWindowDays: number | null;
   /** The latest calendar day the event can have (`YYYY-MM-DD`); any past date is allowed. */
   latestDate: string;
@@ -144,7 +150,7 @@ export class EventPlanService {
     return {
       plan: plan.code,
       galleryWindowOptions: this.galleryWindowOptions(plan),
-      defaultGalleryWindowDays: plan.galleryWindowDays,
+      defaultGalleryWindowDays: this.resolveGalleryWindow(plan),
       latestDate: latestEventDate(now),
     };
   }
@@ -161,20 +167,24 @@ export class EventPlanService {
 
   /**
    * The gallery length for an event on `plan`: the one asked for, which must
-   * be one of the plan's options, or else the plan's longest. Null on a plan
-   * that never closes.
+   * be one of the plan's options, or else two weeks when offered, otherwise
+   * the plan's longest. Null on a plan that never closes.
    */
   resolveGalleryWindow(plan: Plan, requested?: number): number | null {
-    if (requested === undefined) return plan.galleryWindowDays;
     const options = this.galleryWindowOptions(plan);
-    if (options.includes(requested)) return requested;
-    throw new BadRequestException(
-      RESPONSE_TEMPLATES.INVALID_VALUE(
-        "galleryWindowDays",
-        requested,
-        options.length === 0 ? "left out on a plan that never closes" : `one of ${options.join(", ")}`,
-      ),
-    );
+    if (requested !== undefined) {
+      if (options.includes(requested)) return requested;
+      throw new BadRequestException(
+        RESPONSE_TEMPLATES.INVALID_VALUE(
+          "galleryWindowDays",
+          requested,
+          options.length === 0 ? "left out on a plan that never closes" : `one of ${options.join(", ")}`,
+        ),
+      );
+    }
+    if (options.length === 0) return null;
+    if (options.includes(PREFERRED_DEFAULT_GALLERY_WINDOW_DAYS)) return PREFERRED_DEFAULT_GALLERY_WINDOW_DAYS;
+    return plan.galleryWindowDays;
   }
 
   /** An event's limits: its plan version's terms, with its bonus storage added. */

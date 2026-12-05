@@ -18,7 +18,7 @@ jest.mock("expo-localization", () => ({
 const NEW_EVENT: NewEventResponseDto = {
   plan: "FREE",
   galleryWindowOptions: [3, 7, 14, 30],
-  defaultGalleryWindowDays: 30,
+  defaultGalleryWindowDays: 14,
   latestDate: "2027-10-19",
 };
 
@@ -60,7 +60,7 @@ test("creates the roll with the trimmed name, the calendar day and the plan's de
     title: "Nadia turns 30",
     date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     timezone: "America/Toronto",
-    galleryWindowDays: 30,
+    galleryWindowDays: 14,
   });
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "roll-1" }));
 });

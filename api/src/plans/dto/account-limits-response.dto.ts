@@ -34,7 +34,8 @@ export class NewEventResponseDto {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: "The length a new event gets when none is picked: the longest. Null on a plan that never closes.",
+    description:
+      "The length a new event gets when none is picked: two weeks when offered, otherwise the plan's longest. Null on a plan that never closes.",
   })
   defaultGalleryWindowDays: number | null;
 

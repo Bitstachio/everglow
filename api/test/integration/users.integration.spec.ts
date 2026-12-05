@@ -820,7 +820,7 @@ describe("UsersController (integration)", () => {
       expect(newEvent).toEqual({
         plan: "FREE",
         galleryWindowOptions: [3, 7, 14, 30],
-        defaultGalleryWindowDays: 30,
+        defaultGalleryWindowDays: 14,
         latestDate: expect.any(String) as unknown,
       });
       // 12 months from the request: a year, whatever the month.
