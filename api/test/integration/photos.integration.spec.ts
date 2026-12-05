@@ -1325,6 +1325,101 @@ describe("PhotosController (integration)", () => {
     it("returns 401 when the access token is missing", async () => {
       await request(httpServer).delete(photoPath()).expect(401);
     });
+
+    it("returns 204 when an organizer deletes a photo whose uploader deleted their account", async () => {
+      const photo = photoWithAccess([buildOrganizerAccess()], { addedById: null });
+      prisma.photo.findUnique.mockResolvedValue(photo as never);
+      prisma.photo.delete.mockResolvedValue(buildPhoto({ addedById: null }) as never);
+      prisma.report.findMany.mockResolvedValue([
+        {
+          id: TEST_REPORT_ID,
+          photoId: photo.id,
+          queue: "ORGANIZERS",
+          reason: "SPAM",
+          reporterId: TEST_TARGET_USER_ID,
+          reportedUserId: null,
+        },
+      ] as never);
+
+      await request(httpServer).delete(photoPath()).set(authHeader()).expect(204);
+
+      // Nobody is the uploader any more, so the organizer's delete is a verdict on the reports.
+      expect(prisma.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: [TEST_REPORT_ID] }, status: "OPEN" },
+          data: expect.objectContaining({
+            status: "ACTIONED",
+            closedReason: "PHOTO_REMOVED",
+            closedByRole: "ORGANIZER",
+          }) as unknown,
+        }),
+      );
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives(photo.s3Key));
+      expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
+    });
+
+    it("returns 204 when a viewer deletes a photo they added as a participant before being demoted", async () => {
+      const photo = photoWithAccess([buildViewerAccess()]);
+      prisma.photo.findUnique.mockResolvedValue(photo as never);
+      prisma.photo.delete.mockResolvedValue(buildPhoto() as never);
+      prisma.report.findMany.mockResolvedValue([
+        {
+          id: TEST_REPORT_ID,
+          photoId: photo.id,
+          queue: "ORGANIZERS",
+          reason: "SPAM",
+          reporterId: TEST_TARGET_USER_ID,
+          reportedUserId: TEST_USER_ID,
+        },
+      ] as never);
+
+      await request(httpServer).delete(photoPath()).set(authHeader()).expect(204);
+
+      // The uploader takes their own photo back: not a verdict, so the report closes as TARGET_GONE.
+      expect(prisma.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: "TARGET_GONE", closedByRole: "SUBJECT" }) as unknown,
+        }),
+      );
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives(photo.s3Key));
+      expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
+    });
+
+    // Known bug AP-2: the losing delete gets P2025 from tx.photo.delete, which nothing maps, so it answers 500. Flip to it() when fixed.
+    it.failing("returns 404 NOT_FOUND for the second of two concurrent deletes of one photo", async () => {
+      prisma.photo.findUnique.mockResolvedValue(
+        photoWithAccess([buildOrganizerAccess()], { addedById: TEST_OTHER_USER_ID }) as never,
+      );
+      // Both requests read the row before either deletes it; the database lets only one delete go through.
+      let rowExists = true;
+      let arrived = 0;
+      let bothArrived!: () => void;
+      const lookupsDone = new Promise<void>((resolve) => (bothArrived = resolve));
+      prisma.$transaction.mockImplementation(async (fn) => {
+        arrived += 1;
+        if (arrived === 2) bothArrived();
+        await lookupsDone;
+        return (fn as (tx: unknown) => Promise<unknown>)(prisma);
+      });
+      prisma.photo.delete.mockImplementation((() => {
+        if (!rowExists) {
+          return Promise.reject(
+            new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
+              code: "P2025",
+              clientVersion: "7.8.0",
+            }),
+          );
+        }
+        rowExists = false;
+        return Promise.resolve(buildPhoto());
+      }) as never);
+
+      const responses = await Promise.all([1, 2].map(() => request(httpServer).delete(photoPath()).set(authHeader())));
+
+      expect(responses.map((response) => response.status).sort()).toEqual([204, 404]);
+      const loser = responses.find((response) => response.status !== 204);
+      expectApiError(loser?.body as ErrorResponse, NOT_FOUND_CODE);
+    });
   });
 
   describe("the photo hash backfill job", () => {
