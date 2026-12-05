@@ -439,42 +439,17 @@ describe("cover subtitle", () => {
   });
 });
 
-describe("it opens (07.3)", () => {
-  test("shows once to someone who looked before it opened", async () => {
+describe("first visit after it opens", () => {
+  test("someone who looked before it opened lands straight on the roll, shutter circled", async () => {
     mockVisits.set("event-visit.user-1.event-1", fromNow(-3 * DAY));
     await renderScreen();
 
-    expect(await screen.findByTestId("event-opened")).toBeOnTheScreen();
-    expect(screen.getByText(/is open\./)).toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Add the first photos" }));
-
-    await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
+    expect(await screen.findByText("first shot’s yours ↓")).toBeOnTheScreen();
     expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
-    expect(new Date(mockVisits.get("event-visit.user-1.event-1")!).getTime()).toBeGreaterThan(Date.now() - 60_000);
-  });
-
-  test("doesn't show for another account's visit on this device", async () => {
-    mockUser = { id: "user-2" };
-    await renderScreen({
-      event: buildEvent({ galleryState: "UPCOMING", galleryOpensAt: fromNow(DAY), galleryClosesAt: null }),
-      participants: [organizer, participant],
-    });
-    await screen.findByText("Weekend meetup");
-    await screen.unmount();
-    // That visit was before the roll opened.
-    for (const key of mockVisits.keys()) mockVisits.set(key, fromNow(-3 * DAY));
-
-    mockUser = { id: "user-1" };
-    await renderScreen({ participants: [organizer, participant] });
-    expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
-    expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
-  });
-
-  test("doesn't show to someone who already looked since", async () => {
-    mockVisits.set("event-visit.user-1.event-1", fromNow(-DAY));
-    await renderScreen();
-    expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
-    expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
+    expect(screen.queryByText(/is open\./)).not.toBeOnTheScreen();
+    await waitFor(() =>
+      expect(new Date(mockVisits.get("event-visit.user-1.event-1")!).getTime()).toBeGreaterThan(Date.now() - 60_000),
+    );
   });
 });
 
