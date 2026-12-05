@@ -51,6 +51,19 @@
     "nameTooLong": "255 characters at most",
     "failed": "Couldn’t save your card. Try again."
   },
+  "photo": {
+    "menuTitle": "Profile photo",
+    "remove": "Remove the photo",
+    "updateFailed": "Couldn’t change your photo",
+    "removeFailed": "Couldn’t remove your photo",
+    "tryAgain": "Try again.",
+    "rateLimitedTitle": "Too many photo changes",
+    "rateLimited": "Try again in {{wait}}.",
+    "waitSeconds_one": "{{count}} second",
+    "waitSeconds_other": "{{count}} seconds",
+    "waitMinutes_one": "{{count}} minute",
+    "waitMinutes_other": "{{count}} minutes"
+  },
   "username": {
     "title": "Username",
     "fieldA11y": "Username",

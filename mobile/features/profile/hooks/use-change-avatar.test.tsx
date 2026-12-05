@@ -128,11 +128,11 @@ test("does nothing when the picker is cancelled", async () => {
 test("offers removal only when an avatar is set", async () => {
   const { result, rerender } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await act(async () => result.current.handleChangeAvatar());
-  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).not.toContain("Remove Photo");
+  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).not.toContain("Remove the photo");
 
   mockAvatarUrl = "https://bucket.example.com/avatars/user-1/a?sig=a";
   await rerender({});
-  await choose(result, "Remove Photo");
+  await choose(result, "Remove the photo");
   expect(mockRemoveAvatar).toHaveBeenCalledTimes(1);
 });
 
@@ -146,7 +146,7 @@ test("explains a conflict with another device", async () => {
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await choose(result, "Choose from Photos");
   await use(result);
-  expect(alert).toHaveBeenCalledWith("Could not update photo", expect.stringContaining("another device"));
+  expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", expect.stringContaining("another device"));
 });
 
 test("waits out Retry-After before asking the API again", async () => {
@@ -156,11 +156,34 @@ test("waits out Retry-After before asking the API again", async () => {
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await choose(result, "Choose from Photos");
   await use(result);
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Please try again in 30 seconds.");
+  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Try again in 30 seconds.");
 
   // While limited, the picker doesn't even open.
   await choose(result, "Choose from Photos");
   expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
   expect(mockSetAvatar).toHaveBeenCalledTimes(1);
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", expect.stringMatching(/try again in \d+ seconds/));
+  expect(alert).toHaveBeenCalledWith("Too many photo changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
+});
+
+test("a long wait is given in minutes, in the app's words", async () => {
+  mockSetAvatar.mockRejectedValue(
+    createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 90 }),
+  );
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Try again in 2 minutes.");
+});
+
+test("the menu reads in sentence case", async () => {
+  mockAvatarUrl = "https://bucket.example.com/avatars/user-1/a?sig=a";
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await act(async () => result.current.handleChangeAvatar());
+  expect(alert.mock.calls[0][0]).toBe("Profile photo");
+  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).toEqual([
+    "Take a photo",
+    "Choose from Photos",
+    "Remove the photo",
+    "Cancel",
+  ]);
 });

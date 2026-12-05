@@ -3,11 +3,10 @@ import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveAvatarMutation, useSetAvatarMutation } from "../api/mutations";
 import { prepareAvatarImage } from "../lib/avatar-image";
-
-const formatWait = (seconds: number) => (seconds < 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`);
 
 /**
  * Set, change or remove the profile photo from account settings. The person
@@ -15,6 +14,7 @@ const formatWait = (seconds: number) => (seconds < 60 ? `${seconds} seconds` : `
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
 export const useChangeAvatar = () => {
+  const { t } = useTranslation("you");
   const { user } = useAuth();
   const setAvatarMutation = useSetAvatarMutation();
   const removeAvatarMutation = useRemoveAvatarMutation();
@@ -31,7 +31,15 @@ export const useChangeAvatar = () => {
 
   const showRateLimited = () => {
     const seconds = Math.max(1, Math.ceil((rateLimitedUntil.current - Date.now()) / 1000));
-    Alert.alert("Too many photo changes", `Please try again in ${formatWait(seconds)}.`);
+    Alert.alert(
+      t("photo.rateLimitedTitle"),
+      t("photo.rateLimited", {
+        wait:
+          seconds < 60
+            ? t("photo.waitSeconds", { count: seconds })
+            : t("photo.waitMinutes", { count: Math.ceil(seconds / 60) }),
+      }),
+    );
   };
 
   const run = async (title: string, action: () => Promise<void>) => {
@@ -51,7 +59,7 @@ export const useChangeAvatar = () => {
         showRateLimited();
         return;
       }
-      Alert.alert(title, getErrorMessage(error, "Please try again."));
+      Alert.alert(title, getErrorMessage(error, t("photo.tryAgain")));
     } finally {
       setIsPreparing(false);
       inFlight.current = false;
@@ -68,28 +76,28 @@ export const useChangeAvatar = () => {
       const photo = await picker.pick(source);
       if (photo) setPicked(photo);
     } catch (error) {
-      Alert.alert("Could not update photo", getErrorMessage(error, "Please try again."));
+      Alert.alert(t("photo.updateFailed"), getErrorMessage(error, t("photo.tryAgain")));
     }
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run("Could not update photo", async () => {
+    run(t("photo.updateFailed"), async () => {
       setIsPreparing(true);
       const image = await prepareAvatarImage(photo, crop);
       await setAvatarMutation.mutateAsync(image);
     });
 
   const removeAvatar = () =>
-    run("Could not remove photo", async () => {
+    run(t("photo.removeFailed"), async () => {
       await removeAvatarMutation.mutateAsync();
     });
 
   const handleChangeAvatar = () => {
     if (isUpdatingAvatar) return;
     picker.openMenu({
-      title: "Profile Photo",
+      title: t("photo.menuTitle"),
       onPick: (source) => void pickFrom(source),
-      remove: hasAvatar ? { label: "Remove Photo", onPress: removeAvatar } : undefined,
+      remove: hasAvatar ? { label: t("photo.remove"), onPress: removeAvatar } : undefined,
     });
   };
 
