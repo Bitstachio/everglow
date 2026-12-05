@@ -1,3 +1,4 @@
+import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
@@ -9,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { CoverCrop } from "../components/cover-crop";
+import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerCard } from "../components/date-picker-card";
@@ -85,7 +86,7 @@ const EventSettingsScreen = () => {
 
       <FilmGrain />
 
-      <CoverCrop {...screen.coverCrop} />
+      <PhotoCropModal {...screen.coverCrop} shape={{ aspect: COVER_ASPECT }} />
 
       <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={when.edge}>
         <DatePickerCard
