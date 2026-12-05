@@ -14,7 +14,7 @@ type LegalDocumentProps = {
 };
 
 export const LegalDocument = ({ intro, lastUpdated, sections }: LegalDocumentProps) => (
-  <ScrollView className="flex-1 bg-ground" contentContainerClassName="gap-7 px-5 pt-5 pb-6">
+  <ScrollView className="flex-1 bg-ground" contentContainerClassName="gap-6 px-5 pt-5 pb-6">
     <View className="gap-3">
       <Text className="font-sans text-body text-text">{intro}</Text>
       <EdgePrint>Last updated {lastUpdated}</EdgePrint>
