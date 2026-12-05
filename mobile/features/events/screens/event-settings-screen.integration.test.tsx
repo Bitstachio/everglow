@@ -280,17 +280,17 @@ describe("the envelopes value comes from the roll's invites", () => {
 
   test("none, with nothing to reset", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", invites: [] }));
-    expect(await screen.findByLabelText("Envelopes, None")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Invites, None")).toBeOnTheScreen();
   });
 
   test("on hold while Everglow reviews the roll", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", status: "UNDER_REVIEW" }));
-    expect(await screen.findByLabelText("Envelopes, Two · on hold")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Invites, Two · on hold")).toBeOnTheScreen();
   });
 
   test("closed once the roll has closed, when the API lists none", async () => {
     await renderScreen(buildEvent({ galleryState: "CLOSED", invites: [] }));
-    expect(await screen.findByLabelText("Envelopes, Closed")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Invites, Closed")).toBeOnTheScreen();
   });
 });
 

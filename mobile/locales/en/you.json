@@ -85,7 +85,7 @@
     "title": "Blocked",
     "body": "You don’t see each other’s photos, except in events one of you organizes.",
     "empty": "You haven’t blocked anyone.",
-    "noProfile": "No lab card",
+    "noProfile": "No profile",
     "unblock": "Unblock",
     "unblockA11y": "Unblock {{name}}",
     "loadFailed": "Couldn’t load the people you blocked.",

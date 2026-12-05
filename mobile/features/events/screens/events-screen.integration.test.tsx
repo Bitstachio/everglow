@@ -54,7 +54,7 @@ const renderScreen = async (client = testClient()) => {
   return { rerender: () => result.rerender(tree()) };
 };
 
-const openJoin = async () => userEvent.setup().press(screen.getByRole("button", { name: "Scan an envelope" }));
+const openJoin = async () => userEvent.setup().press(screen.getByRole("button", { name: "Scan an invite" }));
 
 beforeEach(() => {
   takeLeftEvent();
@@ -77,7 +77,7 @@ test("shows the card placeholders while loading, then the first-run empty state"
   pending.resolve({ data: { data: [] } });
   expect(await screen.findByText(/^No events yet\./)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Start an event" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Join with an envelope" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Join with an invite" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
 });
 
@@ -338,7 +338,7 @@ test("Home reached any other way has no roll going", async () => {
 test("opens the lab card from the header avatar", async () => {
   await renderScreen();
   expect(screen.getByRole("header", { name: "Everglow" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Your lab card" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Your profile" }));
   expect(mockPush).toHaveBeenCalledWith("/account-settings");
 });
 
@@ -348,7 +348,7 @@ test("opens the scanner from the header and from the first-run leader (06.1)", a
   await openJoin();
   expect(mockPush).toHaveBeenLastCalledWith("/join");
   mockPush.mockReset();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Join with an envelope" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Join with an invite" }));
   expect(mockPush).toHaveBeenLastCalledWith("/join");
 });
 

@@ -1,7 +1,7 @@
 {
-  "edge": "Envelope · {{title}}",
-  "open": "Send the envelope",
-  "close": "Close the envelope",
+  "edge": "Invite · {{title}}",
+  "open": "Send the invite",
+  "close": "Close the invite",
   "ready": "Ready",
   "paper": {
     "name": "Event",
@@ -13,8 +13,8 @@
     "never": "It stays open"
   },
   "label": {
-    "participant": "Participant envelope for {{title}}",
-    "viewer": "Viewer envelope for {{title}}"
+    "participant": "Participant invite for {{title}}",
+    "viewer": "Viewer invite for {{title}}"
   },
   "share": {
     "cta": "Share link",
@@ -23,8 +23,8 @@
   },
   "reset": {
     "cta": "Reset",
-    "a11y": "Reset an envelope",
-    "title": "Reset which envelope?",
+    "a11y": "Reset an invite",
+    "title": "Reset which invite?",
     "choice": {
       "participant": {
         "description": "For people who add photos"
@@ -33,11 +33,11 @@
         "description": "For people who only look"
       }
     },
-    "body_one": "Its QR and link stop working at once and you get new ones. The other envelope keeps working, and the person already in stays.",
-    "body_other": "Its QR and link stop working at once and you get new ones. The other envelope keeps working, and the {{count}} people already in stay.",
+    "body_one": "Its QR and link stop working at once and you get new ones. The other invite keeps working, and the person already in stays.",
+    "body_other": "Its QR and link stop working at once and you get new ones. The other invite keeps working, and the {{count}} people already in stay.",
     "confirm": "Reset it",
     "cancel": "Keep it",
-    "failedTitle": "Couldn’t reset the envelope"
+    "failedTitle": "Couldn’t reset the invite"
   },
   "closed": {
     "stamp": "Closed",
@@ -47,12 +47,12 @@
   "onHold": {
     "stamp": "On hold",
     "stampLine": "Under review",
-    "body": "Everglow is reviewing this event after reports. Until then the envelope doesn’t admit anyone new. People already in can still look."
+    "body": "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look."
   },
   "suspended": {
     "stamp": "Suspended",
     "stampLine": "No new guests",
     "body": "This event was suspended for breaking our terms, so no one new can join."
   },
-  "loadFailed": "Couldn’t load the envelope."
+  "loadFailed": "Couldn’t load the invite."
 }

@@ -18,7 +18,7 @@ let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
 jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
-    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your lab card: Ada, @ada" },
+    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
   }),
 }));
 
@@ -143,7 +143,7 @@ describe("14.13 Suspended account", () => {
     await renderScreen(<AccountSuspendedScreen />);
     expect(screen.getByText("Account suspended")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Your account is\non hold." })).toBeOnTheScreen();
-    expect(screen.getByLabelText("Your lab card: Ada, @ada")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Your profile: Ada, @ada")).toBeOnTheScreen();
   });
 
   test("can still delete the account, or sign out", async () => {

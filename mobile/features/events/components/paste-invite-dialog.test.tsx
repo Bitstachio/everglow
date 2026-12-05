@@ -6,7 +6,7 @@ const props = {
   title: "From a message?",
   label: "Invite link",
   placeholder: "everglow.social/join/…",
-  openLabel: "Open the envelope",
+  openLabel: "Open the invite",
   onChangeText: jest.fn(),
 };
 
@@ -26,5 +26,5 @@ test("doesn't open from the keyboard without one", async () => {
   await fireEvent(screen.getByLabelText("Invite link"), "submitEditing");
 
   expect(onOpen).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Open the envelope" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Open the invite" })).toBeDisabled();
 });
