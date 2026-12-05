@@ -5,7 +5,7 @@ import { Ghost } from "phosphor-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
-type AvatarSize = "caption" | "md" | "header" | "lg" | "fill";
+type AvatarSize = "caption" | "pile" | "md" | "header" | "lg" | "fill";
 
 type AvatarProps = {
   userId: string;
@@ -18,6 +18,8 @@ type AvatarProps = {
 // Caption portraits and the header are round; larger portraits are paper prints.
 const SIZE_CLASSES: Record<AvatarSize, { container: string; text: string }> = {
   caption: { container: "size-4 rounded-full border border-edge", text: "text-frame-label" },
+  /** A face in an overlapping pile: the dark ring cuts it from the face beneath. */
+  pile: { container: "size-8 rounded-full border-2 border-rebate", text: "text-sm" },
   md: { container: "h-10 w-10 rounded-paper", text: "text-base" },
   header: { container: "size-10 rounded-full", text: "text-lg" },
   lg: { container: "h-20 w-20 rounded-paper", text: "text-3xl" },
@@ -28,7 +30,7 @@ const SIZE_CLASSES: Record<AvatarSize, { container: string; text: string }> = {
 const FILL = { width: "100%", height: "100%" } as const;
 
 // The ghost fills a little over half the portrait at every size.
-const GHOST_PX: Record<AvatarSize, number> = { caption: 10, md: 22, header: 22, lg: 44, fill: 64 };
+const GHOST_PX: Record<AvatarSize, number> = { caption: 10, pile: 16, md: 22, header: 22, lg: 44, fill: 64 };
 
 export const getInitial = (name: string | null | undefined): string => name?.trim().charAt(0).toUpperCase() || "E";
 
@@ -82,5 +84,21 @@ export const DeletedAvatar = ({ size = "md" }: { size?: AvatarSize }) => (
     className={`${SIZE_CLASSES[size].container} items-center justify-center overflow-hidden bg-frame-empty`}
   >
     <AppIcon icon={Ghost} size={GHOST_PX[size]} color={colorTokens.muted} />
+  </View>
+);
+
+type PileFace = { userId: string; name: string | null | undefined; avatarUrl: string | null | undefined };
+
+// How far each face slides under the one before it.
+const PILE_OVERLAP = 10;
+
+/** Up to a handful of round faces, each tucked under the one before it, like a guest list. */
+export const AvatarPile = ({ faces, max = 5 }: { faces: PileFace[]; max?: number }) => (
+  <View testID="avatar-pile" className="flex-row">
+    {faces.slice(0, max).map((face, index) => (
+      <View key={face.userId} style={{ marginLeft: index === 0 ? 0 : -PILE_OVERLAP, zIndex: max - index }}>
+        <Avatar userId={face.userId} name={face.name} uri={face.avatarUrl} size="pile" />
+      </View>
+    ))}
   </View>
 );
