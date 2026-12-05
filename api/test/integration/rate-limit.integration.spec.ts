@@ -7,6 +7,7 @@ import request from "supertest";
 import { TEST_OTHER_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
+import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import { buildUserWithDetails } from "./helpers/users.fixtures";
 
 const ROOT_PATH = `/${API_GLOBAL_PREFIX}`;
@@ -115,6 +116,28 @@ describe("Rate limiting (integration)", () => {
     const response = await look().expect(429);
 
     expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
+  });
+
+  it("returns 429 RATE_LIMIT_EXCEEDED on a photo report once the sensitive tier is spent, counted per user", async () => {
+    const context = await createTestApp((builder) =>
+      builder.overrideProvider(rateLimitConfig.KEY).useValue(buildConfig()),
+    );
+    app = context.app;
+    httpServer = app.getHttpServer() as Server;
+    context.prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+    // Every counted request reaches the handler and finds no photo.
+    context.prisma.photo.findUnique.mockResolvedValue(null);
+    const report = (token?: string) =>
+      request(httpServer)
+        .post(`/${API_GLOBAL_PREFIX}/photos/${TEST_PHOTO_ID}/reports`)
+        .set(authHeader(token))
+        .send({ reason: "SPAM" });
+    await exhaust(() => report().expect(404), SENSITIVE_LIMIT);
+
+    const response = await report().expect(429);
+
+    expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
+    await report(TEST_OTHER_ACCESS_TOKEN).expect(404);
   });
 
   it("applies the default tier per IP across routes and users, before authentication", async () => {
