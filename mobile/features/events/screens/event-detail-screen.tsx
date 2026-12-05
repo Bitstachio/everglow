@@ -259,7 +259,7 @@ const EventDetailScreen = () => {
   };
 
   const footer: EventFooterProps = (() => {
-    // People lives on the band for every role. Organizers get Invite (or Free up space when full) on the right.
+    // People lives on the band for every role. Organizers get Invite on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
@@ -272,7 +272,7 @@ const EventDetailScreen = () => {
           right: organizerRight,
         };
       case "underReview":
-        return { kind: "locked", label: t("footer.onHold"), accessibilityLabel: t("footer.onHold"), save };
+        return { kind: "blocked", reason: t("footer.onHold"), save };
       case "suspended":
         return role === "organizer" && event.galleryState !== "CLOSED"
           ? {
@@ -282,21 +282,15 @@ const EventDetailScreen = () => {
           : { kind: "none" };
       default:
         if (role === "viewer") return { kind: "viewer", save };
-        // 08.7: at the limit the shutter locks for everyone. Organizers can make room; others are told who to ask.
+        // At the limit nobody can add photos. Organizers get the way to make room; others are told who to ask.
         if (screen.isFull) {
-          const label =
+          const reason =
             role === "organizer"
               ? t("footer.full")
               : organizer
                 ? t("footer.fullParticipant", { organizer })
                 : t("footer.fullParticipantNoOrganizer");
-          return {
-            kind: "locked",
-            label,
-            accessibilityLabel: t("footer.fullLabel"),
-            save,
-            right: role === "organizer" ? freeUpSpace : undefined,
-          };
+          return { kind: "blocked", reason, save, action: role === "organizer" ? freeUpSpace : undefined };
         }
         return {
           kind: "shutter",
