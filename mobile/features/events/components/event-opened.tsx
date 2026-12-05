@@ -18,7 +18,7 @@ type EventOpenedProps = {
   counterAccessibilityLabel: string;
   backLabel: string;
   /** "Add the first photos", or "Look at the roll" for viewers. */
-  action: { title: string; mark: string; onPress: () => void };
+  action: { title: string; forward: boolean; onPress: () => void };
   onBack: () => void;
 };
 
@@ -65,7 +65,7 @@ export const EventOpened = ({
         </View>
       </View>
       <View className="px-5 pb-4">
-        <Button testID="event-opened-action" title={action.title} mark={action.mark} onPress={action.onPress} />
+        <Button testID="event-opened-action" title={action.title} forward={action.forward} onPress={action.onPress} />
       </View>
       <FilmGrain />
     </SafeAreaView>

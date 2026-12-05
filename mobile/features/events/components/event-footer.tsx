@@ -15,7 +15,7 @@ import { View, type LayoutChangeEvent } from "react-native";
  * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
-  | { kind: "leader"; title: string; mark: string; onPress: () => void }
+  | { kind: "leader"; title: string; forward: boolean; onPress: () => void }
   | {
       kind: "shutter";
       addPhotosLabel: string;
@@ -45,7 +45,14 @@ export type EventFooterProps =
 
 type EventFooterOwnProps = { bottomInset: number; status?: ReactNode };
 
-export type FooterAction = { title: string; accessibilityLabel: string; onPress: () => void; disabled?: boolean };
+export type FooterAction = {
+  title: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Opens another screen: the button draws the forward mark. */
+  forward?: boolean;
+};
 
 const FADE_HEIGHT = 64;
 
@@ -70,6 +77,7 @@ const TextAction = ({ action }: { action: FooterAction }) => (
     accessibilityLabel={action.accessibilityLabel}
     onPress={action.onPress}
     disabled={action.disabled}
+    forward={action.forward}
   />
 );
 
@@ -139,7 +147,7 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
         {status}
         {props.kind === "leader" ? (
           <View className="px-5 pb-4">
-            <Button title={props.title} mark={props.mark} onPress={props.onPress} />
+            <Button title={props.title} forward={props.forward} onPress={props.onPress} />
           </View>
         ) : null}
 

@@ -166,13 +166,13 @@ const WelcomeScreen = () => {
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.start")} mark="▸" onPress={onStart} isLoading={isLoading} />
+        <Button title={t("welcome.start")} forward onPress={onStart} isLoading={isLoading} />
       </View>
       <FilmGrain />
 
       <BottomSheet visible={showSignedOut} onClose={onDismissSignedOut}>
         <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
-          <Button title={t("signedOut.signIn")} mark="▸" onPress={onSignInAgain} />
+          <Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />
         </DialogCard>
       </BottomSheet>
 

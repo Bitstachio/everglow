@@ -115,8 +115,8 @@ const EventDetailScreen = () => {
         backLabel={t("common:actions.back")}
         action={
           role === "viewer"
-            ? { title: t("opened.look"), mark: "▸", onPress: screen.onDismissOpened }
-            : { title: t("opened.addFirst"), mark: "+", onPress: screen.onAddFirstPhotos }
+            ? { title: t("opened.look"), forward: true, onPress: screen.onDismissOpened }
+            : { title: t("opened.addFirst"), forward: false, onPress: screen.onAddFirstPhotos }
         }
         onBack={screen.onDismissOpened}
       />
@@ -251,11 +251,13 @@ const EventDetailScreen = () => {
     title: t("footer.invite"),
     accessibilityLabel: t("footer.inviteLabel"),
     onPress: screen.onOpenInvite,
+    forward: true,
   };
   const moreRoom: FooterAction = {
     title: t("footer.moreRoom"),
     accessibilityLabel: t("footer.moreRoomLabel"),
     onPress: screen.onOpenSettings,
+    forward: true,
   };
 
   const footer: EventFooterProps = (() => {
@@ -626,7 +628,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             title={t("closedSending.title", { count: screen.queue.closed })}
             body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
           >
-            <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />
+            <Button title={t("closedSending.ok")} onPress={screen.onDismissClosed} />
           </DialogCard>
         ) : null}
 
@@ -705,12 +707,11 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
           >
             {room.fits.length > 0 ? (
-              <Button title={t("room.send", { count: room.fits.length })} mark="▸" onPress={screen.onSendWhatFits} />
+              <Button title={t("room.send", { count: room.fits.length })} forward onPress={screen.onSendWhatFits} />
             ) : null}
             <Button
               title={t("room.pickAgain")}
               variant={room.fits.length > 0 ? "secondary" : "primary"}
-              mark="‹"
               onPress={screen.onPickAgain}
             />
           </DialogCard>

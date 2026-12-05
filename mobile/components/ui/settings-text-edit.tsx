@@ -93,13 +93,7 @@ export const SettingsTextEdit = ({
       </ScrollView>
 
       <View className="px-5 pb-1 pt-3">
-        <Button
-          title={saveLabel}
-          mark="✓"
-          onPress={onSave}
-          isLoading={isSubmitting}
-          disabled={isSubmitting || !isDirty}
-        />
+        <Button title={saveLabel} onPress={onSave} isLoading={isSubmitting} disabled={isSubmitting || !isDirty} />
       </View>
     </View>
   );

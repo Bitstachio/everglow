@@ -142,7 +142,7 @@ const OnboardingUsernameScreen = () => {
       <View className="mt-auto px-5 pb-1">
         <Button
           title={t("username.continue")}
-          mark="▸"
+          forward
           onPress={() => void onContinue()}
           disabled={!canContinue}
           isLoading={isLoading}

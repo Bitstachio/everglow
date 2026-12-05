@@ -19,7 +19,7 @@ export const EventNotice = ({ edge, body, pencil = false, more }: EventNoticePro
     <Text className="font-sans text-body text-text-2">{body}</Text>
     {more ? (
       <View className="-ml-2 self-start">
-        <Button variant="ghost" fullWidth={false} title={more.title} onPress={more.onPress} />
+        <Button variant="ghost" fullWidth={false} title={more.title} onPress={more.onPress} forward />
       </View>
     ) : null}
   </View>

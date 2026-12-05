@@ -115,7 +115,7 @@ const ReportCheckScreen = () => {
   // Decided elsewhere and 10.10 both leave nothing to do but acknowledge it.
   const actions =
     screen.isGone || screen.withEverglow ? (
-      <Button title={t("everglow.ok")} variant="secondary" mark="✓" onPress={screen.onBack} />
+      <Button title={t("everglow.ok")} variant="secondary" onPress={screen.onBack} />
     ) : screen.isLoading || screen.loadError ? null : (
       <>
         {screen.error ? (
@@ -127,7 +127,6 @@ const ReportCheckScreen = () => {
           <Button
             title={t("decide.removePhoto")}
             variant="danger"
-            mark="✕"
             isLoading={screen.pending === "REMOVE_PHOTO"}
             disabled={!!screen.pending}
             onPress={screen.onRemoveFrame}
@@ -137,7 +136,7 @@ const ReportCheckScreen = () => {
           <Button
             title={screen.removePersonLabel}
             variant={screen.kind === "frame" ? "secondary" : "danger"}
-            mark="▸"
+            forward
             isLoading={screen.pending === "REMOVE_MEMBER"}
             disabled={!!screen.pending}
             onPress={screen.onRemovePerson}

@@ -63,17 +63,10 @@ const EndEarlyScreen = () => {
           testID="end-early-confirm"
           title={screen.confirmLabel}
           variant="danger"
-          mark="✂"
           onPress={screen.onConfirm}
           isLoading={screen.isCutting}
         />
-        <Button
-          title={screen.cancelLabel}
-          variant="secondary"
-          mark="‹"
-          onPress={screen.onClose}
-          disabled={screen.isCutting}
-        />
+        <Button title={screen.cancelLabel} variant="secondary" onPress={screen.onClose} disabled={screen.isCutting} />
       </View>
       <FilmGrain />
     </View>

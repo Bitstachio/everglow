@@ -78,11 +78,7 @@ const InviteScreen = () => {
             {...invite}
             onSelect={onSelectKind}
             stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
-            action={
-              invitationUrl ? (
-                <PaperButton title={t("share.cta")} mark="↗" onPress={() => void onShare()} />
-              ) : undefined
-            }
+            action={invitationUrl ? <PaperButton title={t("share.cta")} onPress={() => void onShare()} /> : undefined}
             code={
               invitationUrl ? (
                 <QRCode
@@ -111,14 +107,8 @@ const InviteScreen = () => {
               />
             ))}
           </View>
-          <Button title={t("reset.confirm")} mark="↻" isLoading={reset.isResetting} onPress={onConfirmReset} />
-          <Button
-            title={t("reset.cancel")}
-            variant="secondary"
-            mark="‹"
-            disabled={reset.isResetting}
-            onPress={onCloseReset}
-          />
+          <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
+          <Button title={t("reset.cancel")} variant="secondary" disabled={reset.isResetting} onPress={onCloseReset} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

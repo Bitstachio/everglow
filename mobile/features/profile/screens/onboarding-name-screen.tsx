@@ -52,7 +52,7 @@ const OnboardingNameScreen = () => {
       </View>
 
       <View className="mt-auto px-5 pb-1">
-        <Button title={t("next")} mark="▸" onPress={onNext} disabled={!canContinue} />
+        <Button title={t("next")} forward onPress={onNext} disabled={!canContinue} />
       </View>
       <FilmGrain />
     </SafeAreaView>

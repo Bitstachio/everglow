@@ -104,7 +104,7 @@ const JoinScanScreen = () => {
           <Button
             title={t("scan.pasteInstead")}
             variant="secondary"
-            mark="▸"
+            forward
             className="mt-5"
             onPress={() => void onPasteInstead()}
           />

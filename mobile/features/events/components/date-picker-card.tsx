@@ -257,14 +257,7 @@ export const DatePickerCard = ({
       {note ? <View className="mt-3.5">{note}</View> : null}
 
       <View className="mt-4">
-        <Button
-          testID="date-picker-set"
-          title={setLabel}
-          mark="✓"
-          onPress={onSet}
-          isLoading={isSetting}
-          disabled={isSetting}
-        />
+        <Button testID="date-picker-set" title={setLabel} onPress={onSet} isLoading={isSetting} disabled={isSetting} />
       </View>
     </View>
   );

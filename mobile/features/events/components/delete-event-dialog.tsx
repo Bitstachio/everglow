@@ -37,11 +37,10 @@ export const DeleteEventDialog = ({
         testID="delete-event-confirm"
         title={confirmLabel}
         variant="danger"
-        mark="✕"
         onPress={onConfirm}
         isLoading={isDeleting}
       />
-      <Button title={t("settings.deleteEvent.cancel")} variant="secondary" mark="‹" onPress={onKeep} />
+      <Button title={t("settings.deleteEvent.cancel")} variant="secondary" onPress={onKeep} />
     </DialogCard>
   );
 };

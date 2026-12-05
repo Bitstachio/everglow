@@ -83,7 +83,7 @@ const NewEventScreen = () => {
             ))}
           </EventLimitReached>
           <View className="px-5 pb-1 pt-3">
-            <Button testID="new-event-full-back" title={t("full.back")} mark="‹" onPress={onBackToEvents} />
+            <Button testID="new-event-full-back" title={t("full.back")} onPress={onBackToEvents} />
           </View>
         </>
       ) : status === "notReady" ? (
@@ -92,7 +92,7 @@ const NewEventScreen = () => {
             <EdgePrint>{t("notReady.edge")}</EdgePrint>
             <Text className="font-sans text-body text-text-2">{t("notReady.body")}</Text>
           </View>
-          <Button title={t("notReady.retry")} mark="↻" onPress={onRetry} />
+          <Button title={t("notReady.retry")} onPress={onRetry} />
         </View>
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -181,7 +181,7 @@ const NewEventScreen = () => {
             <Button
               testID="new-event-load"
               title={t("load")}
-              mark="▸"
+              forward
               onPress={onLoad}
               isLoading={isLoading}
               disabled={!canLoad}
@@ -200,8 +200,8 @@ const NewEventScreen = () => {
 
       <BottomSheet visible={leave.visible} onClose={leave.onKeepEditing}>
         <DialogCard edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
-          <Button title={t("leave.keep")} mark="‹" onPress={leave.onKeepEditing} />
-          <Button title={t("leave.throwAway")} variant="secondary" mark="✕" onPress={leave.onThrowAway} />
+          <Button title={t("leave.keep")} onPress={leave.onKeepEditing} />
+          <Button title={t("leave.throwAway")} variant="secondary" onPress={leave.onThrowAway} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>
