@@ -61,14 +61,14 @@ beforeEach(() => {
 test("fills the participant envelope in first", async () => {
   const { result } = await render();
 
-  expect(result.current.edge).toBe("Envelope · Nadia turns 30");
+  expect(result.current.edge).toBe("Invite · Nadia turns 30");
   expect(result.current.invite).toEqual({
     title: "Nadia turns 30",
     from: "Ada Lovelace",
     startsAt: "Sat, 7 Nov",
     pickUpBy: "Sat, 14 Nov",
     admits: "participant",
-    accessibilityLabel: "Participant envelope for Nadia turns 30",
+    accessibilityLabel: "Participant invite for Nadia turns 30",
   });
   expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend");
 });
@@ -80,7 +80,7 @@ test("switches to the viewer envelope and its own link", async () => {
   expect(result.current.kind).toBe("viewer");
   expect(result.current.invite).toMatchObject({
     admits: "viewer",
-    accessibilityLabel: "Viewer envelope for Nadia turns 30",
+    accessibilityLabel: "Viewer invite for Nadia turns 30",
   });
   expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend-viewer");
 });
@@ -157,7 +157,7 @@ test("05.5 the reset slip asks which envelope, starting on the one on the table,
       { key: "participant", title: "Participant", description: "For people who add photos" },
       { key: "viewer", title: "Viewer", description: "For people who only look" },
     ],
-    body: "Its QR and link stop working at once and you get new ones. The other envelope keeps working, and the 18 people already in stay.",
+    body: "Its QR and link stop working at once and you get new ones. The other invite keeps working, and the 18 people already in stay.",
     isResetting: false,
   });
 });
@@ -190,7 +190,7 @@ test("a failed reset closes the slip and says why", async () => {
   await act(() => result.current.onConfirmReset());
 
   expect(result.current.reset.visible).toBe(false);
-  expect(alert).toHaveBeenCalledWith("Couldn’t reset the envelope", expect.any(String));
+  expect(alert).toHaveBeenCalledWith("Couldn’t reset the invite", expect.any(String));
 });
 
 test("the slip stays while a reset is on its way", async () => {

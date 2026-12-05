@@ -16,7 +16,7 @@ test("an organizer runs the roll from the menu", async () => {
   const on = handlers();
   await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut {...on} />);
 
-  expect(screen.getByRole("button", { name: "Send the envelope" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Send the invite" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "People" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
@@ -25,7 +25,7 @@ test("an organizer runs the roll from the menu", async () => {
   expect(screen.queryByRole("button", { name: "Report this event" })).not.toBeOnTheScreen();
 
   const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Send the envelope" }));
+  await user.press(screen.getByRole("button", { name: "Send the invite" }));
   await user.press(screen.getByRole("button", { name: "End the event now" }));
   expect(on.onSendInvite).toHaveBeenCalledTimes(1);
   expect(on.onCut).toHaveBeenCalledTimes(1);
@@ -96,7 +96,7 @@ test("a participant gets People, a report and leave", async () => {
 
   expect(screen.getByRole("button", { name: "People" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Send the invite" })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Event settings" })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
 

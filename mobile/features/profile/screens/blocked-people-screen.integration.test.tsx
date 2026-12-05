@@ -56,7 +56,7 @@ test("lists the people you blocked, with a stand-in for one with no profile", as
 
   expect(await screen.findByText("Leila Haddad")).toBeOnTheScreen();
   expect(screen.getByText("@leila.h")).toBeOnTheScreen();
-  expect(screen.getByText("No lab card")).toBeOnTheScreen();
+  expect(screen.getByText("No profile")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Blocked · 2" })).toBeOnTheScreen();
 });
 
@@ -94,11 +94,11 @@ test("a failed unblock puts back only that row when another went through", async
   const user = userEvent.setup();
 
   await user.press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
-  await user.press(screen.getByRole("button", { name: "Unblock No lab card" }));
+  await user.press(screen.getByRole("button", { name: "Unblock No profile" }));
   rejectLeila.reject(new Error("Offline"));
 
   expect(await screen.findByText("Leila Haddad")).toBeOnTheScreen();
-  expect(screen.queryByText("No lab card")).not.toBeOnTheScreen();
+  expect(screen.queryByText("No profile")).not.toBeOnTheScreen();
   // One refetch, after both have settled.
   await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
 });

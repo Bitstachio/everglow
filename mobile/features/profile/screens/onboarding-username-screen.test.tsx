@@ -191,7 +191,7 @@ test("any other failure is said in an alert", async () => {
   await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
   await user.press(screen.getByRole("button", { name: "Continue" }));
 
-  await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t save your lab card", expect.any(String)));
+  await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t save your profile", expect.any(String)));
 });
 
 test("back returns to the name", async () => {

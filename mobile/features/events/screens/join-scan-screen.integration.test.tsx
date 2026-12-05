@@ -47,7 +47,7 @@ const openPastedEnvelope = async () => {
   const nativeDismiss = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true }).props.onDismiss as
     | (() => void)
     | undefined;
-  await press("Open the envelope");
+  await press("Open the invite");
   await act(async () => {
     nativeDismiss?.();
   });
@@ -60,9 +60,9 @@ describe("06.1 Scan", () => {
 
     expect(screen.getByRole("header", { name: "Join an event" })).toBeOnTheScreen();
     expect(screen.getByText("Looking for")).toBeOnTheScreen();
-    expect(screen.getByText("an Everglow envelope")).toBeOnTheScreen();
+    expect(screen.getByText("an Everglow invite")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Point at someone’s invite." })).toBeOnTheScreen();
-    expect(screen.getByText("Any QR from an Everglow envelope or link works.")).toBeOnTheScreen();
+    expect(screen.getByText("Any QR or link from an Everglow invite works.")).toBeOnTheScreen();
     expect(screen.getByTestId("camera")).toHaveProp("barcodeScannerSettings", { barcodeTypes: ["qr"] });
   });
 
@@ -166,7 +166,7 @@ describe("06.2 Paste a link", () => {
       | (() => void)
       | undefined;
 
-    await press("Open the envelope");
+    await press("Open the invite");
     expect(mockRouter.replace).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -184,7 +184,7 @@ describe("06.2 Paste a link", () => {
     await waitFor(() => expect(getClipboard).toHaveBeenCalled());
     expect(screen.getByLabelText("Invite link")).toHaveDisplayValue("");
     expect(screen.queryByText("Found on your clipboard")).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Open the envelope" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open the invite" })).toBeDisabled();
   });
 
   test("opens a link typed in, without claiming it came from the clipboard", async () => {

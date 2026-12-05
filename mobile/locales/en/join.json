@@ -5,9 +5,9 @@
     "torchOn": "Turn on the light",
     "torchOff": "Turn off the light",
     "lookingFor": "Looking for",
-    "target": "an Everglow envelope",
+    "target": "an Everglow invite",
     "title": "Point at someone’s invite.",
-    "hint": "Any QR from an Everglow envelope or link works.",
+    "hint": "Any QR or link from an Everglow invite works.",
     "pasteInstead": "Paste a link instead",
     "cameraOff": "The camera is off",
     "allowCamera": "Allow the camera",
@@ -19,11 +19,11 @@
     "label": "Invite link",
     "placeholder": "everglow.social/join/…",
     "fromClipboard": "Found on your clipboard",
-    "open": "Open the envelope"
+    "open": "Open the invite"
   },
   "invite": {
-    "label": "Envelope for {{title}}",
-    "labelLoading": "Opening the envelope",
+    "label": "Invite for {{title}}",
+    "labelLoading": "Opening the invite",
     "pickUpNever": "It stays open"
   },
   "open": {
@@ -35,7 +35,7 @@
     "theOrganizer": "the organizer",
     "joinFailed": "Couldn’t join",
     "failedTitle": "Couldn’t open",
-    "failedDim": "the envelope.",
+    "failedDim": "the invite.",
     "tryAgain": "Try again",
     "backToEvents": "Back to your events",
     "notNow": "Not now"
@@ -57,7 +57,7 @@
     "notNow": "Not now"
   },
   "refused": {
-    "edgeNotValid": "Envelope",
+    "edgeNotValid": "Invite",
     "returned": "Returned",
     "scanAnother": "Scan another",
     "full": {
@@ -72,7 +72,7 @@
     },
     "notValid": {
       "stamp": "Not valid",
-      "title": "This envelope",
+      "title": "This invite",
       "dim": "doesn’t open.",
       "body": "It may have been reset or mistyped. Ask whoever sent it for a new one."
     },
@@ -80,7 +80,7 @@
       "stamp": "Removed",
       "title": "You were removed",
       "dim": "from this event.",
-      "body": "An organizer removed you, so this envelope doesn’t admit you. Only an organizer can let you back in."
+      "body": "An organizer removed you, so this invite doesn’t let you in. Only an organizer can let you back in."
     },
     "closed": {
       "stamp": "Closed",
@@ -94,7 +94,7 @@
       "stampSub": "Review",
       "title": "Joining is",
       "dim": "on hold.",
-      "body": "Everglow is reviewing this event. Try the envelope again later."
+      "body": "Everglow is reviewing this event. Try the invite again later."
     },
     "suspended": {
       "stamp": "Suspended",
@@ -114,11 +114,11 @@
   "sealed": {
     "title": "You’ve been invited",
     "dim": "to an event.",
-    "body": "Sign in to open the envelope and see whose it is.",
+    "body": "Sign in to open the invite and see whose it is.",
     "signIn": "Sign in to open it",
     "stamp": "Sealed",
     "stampSub": "For you",
-    "label": "A sealed envelope",
+    "label": "A sealed invite",
     "signInFailed": "Couldn’t sign in"
   }
 }

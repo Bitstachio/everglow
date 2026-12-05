@@ -19,7 +19,7 @@ jest.mock("../hooks/use-profile-card", () => ({
     card: {
       title: "Profile · joined Oct 2026",
       fields: [{ label: "Name", value: "Maya Chen" }],
-      accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
+      accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     },
   }),
 }));
@@ -60,7 +60,7 @@ beforeEach(() => {
 test("shows the card waiting for a face, with no way back to the finished steps", async () => {
   await renderStep();
   expect(screen.getByText("Step 3 of 3")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Your lab card: Maya Chen, @maya.chen")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Your profile: Maya Chen, @maya.chen")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Add a face\nto the name." })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
   // Nor through Android's system back.

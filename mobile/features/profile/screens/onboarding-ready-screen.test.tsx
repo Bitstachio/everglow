@@ -17,7 +17,7 @@ jest.mock("../hooks/use-profile-card", () => ({
     card: {
       title: "Profile · joined Oct 2026",
       fields: [{ label: "Name", value: "Maya Chen" }],
-      accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
+      accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     },
   }),
 }));
@@ -43,7 +43,7 @@ test("shows the finished card and goes to Home", async () => {
   const user = userEvent.setup();
   await renderReady();
 
-  expect(screen.getByLabelText("Your lab card: Maya Chen, @maya.chen")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Your profile: Maya Chen, @maya.chen")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "You’re set,\nMaya." })).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Go to your events" }));
   expect(mockReplace).toHaveBeenCalledWith("/events");
