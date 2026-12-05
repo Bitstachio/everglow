@@ -3,7 +3,7 @@ import { getErrorMessage } from "@/lib/api/errors";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
@@ -55,11 +55,7 @@ export const useEventPeopleScreen = () => {
 
   const closeSheet = () => setSheet(null);
 
-  useEffect(() => {
-    if (!eventQuery.isError) return;
-    Alert.alert(t("event:people.loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, router, t]);
+  const loadError = eventQuery.isError && !event ? getErrorMessage(eventQuery.error) : null;
 
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || updateAccessMutation.isPending) return;
@@ -80,6 +76,9 @@ export const useEventPeopleScreen = () => {
 
   return {
     isLoading,
+    loadError,
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     participants: orderParticipants(participants),
     currentUserId: user?.id,
     memberCount,

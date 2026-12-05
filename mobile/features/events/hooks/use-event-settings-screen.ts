@@ -5,7 +5,6 @@ import { formatDate, formatMonth } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import {
@@ -58,11 +57,7 @@ export const useEventSettingsScreen = () => {
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
-  useEffect(() => {
-    if (!eventQuery.isError || isEventDeleted()) return;
-    Alert.alert(t("event:settings.loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
+  const loadError = eventQuery.isError && !event && !isEventDeleted() ? getErrorMessage(eventQuery.error) : null;
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -225,6 +220,9 @@ export const useEventSettingsScreen = () => {
   return {
     event,
     isLoading: isLoading || !event || !isOrganizer,
+    loadError,
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     scheduleLocked,
     title: event?.title ?? "",
     subtitle,

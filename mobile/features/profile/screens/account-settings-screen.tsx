@@ -5,7 +5,7 @@ import { IndexRow } from "@/components/ui/index-row";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { DialogCard } from "@/components/ui/dialog-card";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,13 +49,7 @@ const AccountSettingsScreen = () => {
     return () => subscription.remove();
   }, [editing, cancel]);
 
-  if (isLoading || !user) {
-    return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("common:actions.loading")} />
-      </View>
-    );
-  }
+  if (isLoading || !user) return <ScreenState state="loading" />;
 
   const title =
     edit.editing === "name" ? t("editCard.title") : edit.editing === "username" ? t("username.title") : t("title");
