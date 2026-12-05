@@ -3740,4 +3740,89 @@ describe("EventsService", () => {
       });
     });
   });
+
+  describe("an organizer whose account deletion has started", () => {
+    const deletionStartedAt = new Date("2026-06-10T11:00:00.000Z");
+    const targetOrganizerAccess: EventAccess = { ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER };
+
+    type OrganizerRow = { userId: string; deletionStartedAt: Date | null };
+    type OrganizerCountArgs = {
+      where?: {
+        accessLevel?: AccessLevel;
+        userId?: string | { not?: string };
+        user?: { deletionStartedAt?: Date | null; is?: { deletionStartedAt?: Date | null } };
+      };
+    };
+
+    /** Counts the event's ORGANIZER rows the way the database would for the filters the service sends. */
+    const countOrganizersAmong = (rows: OrganizerRow[]) =>
+      prisma.eventAccess.count.mockImplementation((({ where = {} }: OrganizerCountArgs) => {
+        if (where.accessLevel !== undefined && where.accessLevel !== AccessLevel.ORGANIZER) return Promise.resolve(0);
+        const staying = where.user?.deletionStartedAt === null || where.user?.is?.deletionStartedAt === null;
+        return Promise.resolve(
+          rows.filter((row) => {
+            if (staying && row.deletionStartedAt) return false;
+            if (typeof where.userId === "string") return row.userId === where.userId;
+            if (where.userId?.not) return row.userId !== where.userId.not;
+            return true;
+          }).length,
+        );
+      }) as never);
+
+    beforeEach(() => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventAccess.delete.mockResolvedValue(organizerAccess);
+      prisma.eventAccess.findUnique.mockResolvedValue(
+        eventAccessWithUser(targetOrganizerAccess, targetUserWithDetails),
+      );
+      prisma.eventAccess.update.mockResolvedValue(
+        eventAccessWithUser({ ...targetOrganizerAccess, accessLevel: AccessLevel.PARTICIPANT }, targetUserWithDetails),
+      );
+      prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.report.updateMany.mockResolvedValue({ count: 0 });
+      prisma.$queryRaw.mockResolvedValue([]);
+    });
+
+    // Leave: the other organizer is the one being deleted. Demote and remove: the caller always stays an
+    // organizer, so the case is a caller whose own deletion started after their request passed the auth guard.
+    // Known bug BUG-003: countOrganizers counts every ORGANIZER row, including accounts being deleted. Flip to it() when fixed.
+    it.failing.each([
+      {
+        action: "leave",
+        organizers: [
+          { userId: callerId, deletionStartedAt: null },
+          { userId: targetUserId, deletionStartedAt },
+        ],
+        act: () => service.leaveEvent(eventId, callerId),
+        write: () => prisma.eventAccess.delete,
+      },
+      {
+        action: "demote",
+        organizers: [
+          { userId: callerId, deletionStartedAt },
+          { userId: targetUserId, deletionStartedAt: null },
+        ],
+        act: () => service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.PARTICIPANT),
+        write: () => prisma.eventAccess.update,
+      },
+      {
+        action: "remove",
+        organizers: [
+          { userId: callerId, deletionStartedAt },
+          { userId: targetUserId, deletionStartedAt: null },
+        ],
+        act: () => service.removeUserFromEvent(eventId, callerId, targetUserId),
+        write: () => prisma.eventAccess.deleteMany,
+      },
+    ])(
+      "does not count an organizer whose account deletion has started when $action would leave no other organizer",
+      async ({ organizers, act, write }) => {
+        countOrganizersAmong(organizers);
+
+        await expect(act()).rejects.toMatchObject({ response: { code: "LAST_ORGANIZER" } });
+
+        expect(write()).not.toHaveBeenCalled();
+      },
+    );
+  });
 });
