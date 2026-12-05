@@ -1,4 +1,5 @@
 import { createApiError } from "@/lib/api/errors";
+import { savePendingInvite } from "@/lib/pending-invite";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { useOnboardingPhotoScreen } from "./use-onboarding-photo-screen";
@@ -53,7 +54,7 @@ test("a picked photo waits in the crop", async () => {
   expect(mockUpload).not.toHaveBeenCalled();
 });
 
-test("Use crops the framed square, uploads it, then shows the finished card", async () => {
+test("Use crops the framed square, uploads it, then goes to Home", async () => {
   const { result } = await renderPicked();
 
   await act(async () => {
@@ -62,8 +63,19 @@ test("Use crops the framed square, uploads it, then shows the finished card", as
 
   expect(mockPrepare).toHaveBeenCalledWith({ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }, square);
   expect(mockUpload).toHaveBeenCalledWith(image);
-  expect(mockReplace).toHaveBeenCalledWith("/onboarding/ready");
+  expect(mockReplace).toHaveBeenCalledWith("/events");
   expect(result.current.crop.photo).toBeNull();
+});
+
+test("after the upload, a waiting invite opens instead of Home", async () => {
+  savePendingInvite("k8Qm2");
+  const { result } = await renderPicked();
+
+  await act(async () => {
+    result.current.crop.onUse(square);
+  });
+
+  expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2");
 });
 
 test("a failed upload says so and keeps the crop open", async () => {

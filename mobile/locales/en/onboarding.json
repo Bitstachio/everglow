@@ -48,12 +48,5 @@
   },
   "crop": {
     "failedTitle": "Couldn’t add your photo"
-  },
-  "ready": {
-    "stamp": "Ready",
-    "stampSub": "Onboarded",
-    "title": "You’re set,",
-    "body": "Start an event for your next night out, or join one with an envelope someone sends you.",
-    "go": "Go to your events"
   }
 }
