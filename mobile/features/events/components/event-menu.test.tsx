@@ -16,14 +16,14 @@ test("an organizer runs the roll from the menu", async () => {
   await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut {...on} />);
 
   expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Reports/ })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Report this event" })).not.toBeOnTheScreen();
 
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "Event settings" }));
-  await user.press(screen.getByRole("button", { name: "End the event now" }));
+  await user.press(screen.getByRole("button", { name: "End now" }));
   expect(on.onOpenSettings).toHaveBeenCalledTimes(1);
   expect(on.onCut).toHaveBeenCalledTimes(1);
 });
@@ -69,7 +69,7 @@ test("with nothing to check the row just says Reports", async () => {
 test("settings and cut leave the menu when they don't apply", async () => {
   await renderWithI18n(<EventMenu role="organizer" canOpenSettings={false} canCut={false} {...handlers()} />);
   expect(screen.queryByRole("button", { name: "Event settings" })).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "End now" })).not.toBeOnTheScreen();
 });
 
 test("a closed roll's organizer deletes it in Cut's place", async () => {
@@ -78,7 +78,7 @@ test("a closed roll's organizer deletes it in Cut's place", async () => {
     <EventMenu role="organizer" canOpenSettings canCut={false} canDelete onDelete={onDelete} {...handlers()} />,
   );
 
-  expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "End now" })).not.toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Delete the event" }));
   expect(onDelete).toHaveBeenCalledTimes(1);
@@ -103,7 +103,7 @@ test("Leave goes when it can't apply", async () => {
 test("an open roll alone still offers Cut without Leave", async () => {
   await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut canLeave={false} {...handlers()} />);
 
-  expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
 });
@@ -116,7 +116,7 @@ test("a participant gets People, a report and leave", async () => {
   expect(screen.getByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Send the invite" })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Event settings" })).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "End now" })).not.toBeOnTheScreen();
 
   await userEvent.setup().press(screen.getByRole("button", { name: "Report this event" }));
   expect(on.onReportEvent).toHaveBeenCalledTimes(1);
