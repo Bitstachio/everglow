@@ -30,7 +30,7 @@ export const EventCover = ({ eventId, uri, className = "" }: EventCoverProps) =>
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className={`aspect-video w-full overflow-hidden bg-surface ${className}`}
+      className={`aspect-video w-full overflow-hidden bg-sheet ${className}`}
     >
       <Image
         testID="event-cover-image"
