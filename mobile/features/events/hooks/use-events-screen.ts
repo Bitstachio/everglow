@@ -34,15 +34,18 @@ export const useEventsScreen = () => {
 
   // No network, or a connection error, keeps the last-loaded events on screen,
   // from memory or from the phone after an offline launch. Offline the query
-  // pauses rather than fails, so the network state counts on its own. Any
-  // other failure is unexpected, so surface it.
+  // pauses rather than fails, so the network state counts on its own.
   const isOnline = useIsOnline();
   const isOffline = !isOnline || (isError && isConnectionError(error));
+  // Any other failure is unexpected. With no list to show it is Home's error
+  // state, never "No events yet"; behind a saved list it is an alert.
+  const failed = isError && !isConnectionError(error);
+  const hasSavedList = events.length > 0;
   useEffect(() => {
-    if (isError && !isConnectionError(error)) {
+    if (failed && hasSavedList) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
-  }, [isError, error, errorUpdatedAt, t]);
+  }, [failed, hasSavedList, error, errorUpdatedAt, t]);
 
   // The roll you just left keeps its card in place ("holding"), then the card
   // goes and the list closes up ("going"). That is the confirmation. Reduce
@@ -113,6 +116,8 @@ export const useEventsScreen = () => {
     filtersEmpty,
     filters,
     isLoading,
+    /** The list failed to load and there is none saved to show instead. */
+    loadFailed: failed && !hasSavedList,
     isRefreshing: isRefetching,
     isOffline,
     savedAtLabel,
