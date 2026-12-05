@@ -268,7 +268,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Event title, screen title   | `Display` (`variant="event"` / `"screen"`; `dim` for the grey second line) |
 | A roll's name on Home       | `Display variant="roll"`                                                   |
 | "Everglow" in a header      | `Wordmark`                                                                 |
-| Running text                | `ThemedText` with `text-body` (Funnel Sans by default)                     |
+| Running text                | `Text` with `font-sans text-body text-text` (`text-text-2` for secondary)  |
 | Counts, dates, labels       | `EdgePrint`, with the key value in `EdgeValue`                             |
 | A label under a frame       | `EdgePrint size="frame-label"`                                             |
 | A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)               |
@@ -419,9 +419,7 @@ Form screen with pinned Save (keyboard-avoiding column):
     <View className="px-4 pt-4 pb-6">
       <View className="gap-2">
         <FormField control={control} name="username" label="Username" />
-        <ThemedText tone="muted" className="text-sm">
-          You can edit your username up to 5 times in 30 minutes.
-        </ThemedText>
+        <Text className="font-sans text-body text-text-2">You can edit your username up to 5 times in 30 minutes.</Text>
       </View>
     </View>
   </ScrollView>
@@ -450,10 +448,8 @@ Card:
 
 ```tsx
 <View className="gap-3 rounded-2xl border border-border bg-background p-4">
-  <H3>Event name</H3>
-  <ThemedText tone="muted" className="text-sm">
-    Saturday, 7:00 PM
-  </ThemedText>
+  <Display variant="roll">Event name</Display>
+  <EdgePrint>Saturday, 7:00 PM</EdgePrint>
 </View>
 ```
 
