@@ -81,6 +81,6 @@ export const DeletedAvatar = ({ size = "md" }: { size?: AvatarSize }) => (
     importantForAccessibility="no-hide-descendants"
     className={`${SIZE_CLASSES[size].container} items-center justify-center overflow-hidden bg-frame-empty`}
   >
-    <AppIcon icon={Ghost} size={GHOST_PX[size]} color={colorTokens.muted} />
+    <AppIcon icon={Ghost} size={GHOST_PX[size]} color={colorTokens.text2} />
   </View>
 );
