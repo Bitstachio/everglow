@@ -14,6 +14,9 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { takeLeftEvent } from "../lib/left-event";
+import { galleryUploadedAfterIso, galleryUploadedBeforeIso } from "../lib/gallery-filters";
+import { formatFilterDay } from "../utils";
+import { formatDate } from "@/lib/format-date";
 import { createApiError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
@@ -600,6 +603,69 @@ describe("open (07.4–07.8)", () => {
       expect(screen.getByLabelText("Photo 2, by You")).toBeOnTheScreen();
       expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
     });
+  });
+
+  test("Upload date chips narrow the gallery to yesterday, then to a day picked on the calendar", async () => {
+    await renderScreen({
+      event: openEvent({ photoCount: 1 }),
+      participants: [{ ...organizer, photoCount: 1 }],
+      photos: [buildPhoto({ addedById: "user-1" })],
+    });
+    expect(await screen.findByTestId("gallery-filter")).toBeOnTheScreen();
+    const dayBefore = (days: number) => {
+      const day = new Date();
+      day.setDate(day.getDate() - days);
+      return day;
+    };
+    const askedFor = (day: Date) =>
+      expect.objectContaining({
+        query: expect.objectContaining({
+          createdAfter: galleryUploadedAfterIso(formatFilterDay(day)),
+          createdBefore: galleryUploadedBeforeIso(formatFilterDay(day)),
+        }),
+      });
+
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    expect(await screen.findByRole("button", { name: "Any time" })).toHaveProp("accessibilityState", {
+      selected: true,
+      disabled: false,
+    });
+    expect(screen.getByRole("button", { name: "Today" })).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Yesterday" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledWith(askedFor(dayBefore(1))));
+
+    // The gallery opened two days ago: that day is the first one the calendar offers.
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("button", { name: "Pick a day" }));
+    expect(await screen.findByTestId("gallery-filters-day-sheet")).toBeOnTheScreen();
+    const opening = formatDate(dayBefore(2));
+    await user.press(screen.getByRole("button", { name: opening }));
+    await user.press(screen.getByRole("button", { name: `Show ${opening}` }));
+    expect(await screen.findByRole("button", { name: `Photos added on ${opening}. Pick another day` })).toHaveProp(
+      "accessibilityState",
+      { selected: true, disabled: false },
+    );
+    await user.press(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledWith(askedFor(dayBefore(2))));
+  });
+
+  test("Upload date hides Yesterday on the day the gallery opened", async () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    await renderScreen({
+      event: openEvent({ galleryOpensAt: startOfToday.toISOString(), photoCount: 1 }),
+      participants: [{ ...organizer, photoCount: 1 }],
+      photos: [buildPhoto({ addedById: "user-1" })],
+    });
+    expect(await screen.findByTestId("gallery-filter")).toBeOnTheScreen();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    expect(await screen.findByRole("button", { name: "Today" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Pick a day" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Yesterday" })).not.toBeOnTheScreen();
   });
 
   test("an empty person filter shows a clear empty state", async () => {
