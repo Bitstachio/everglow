@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { OptionRow } from "@/components/ui/option-row";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -19,6 +20,9 @@ const ROLE_BODY = {
 } as const satisfies Record<AccessLevel, string>;
 
 type ChangeRoleDialogProps = {
+  /** Whose role this is, for the edge print. */
+  name: string;
+  username: string;
   /** Their role right now on this event. */
   current: AccessLevel;
   selected: AccessLevel;
@@ -28,15 +32,23 @@ type ChangeRoleDialogProps = {
 };
 
 /**
- * Pick Organizer, Participant or Viewer. The sheet chrome carries the title
- * and close control; saving an organizer promotion asks once more first.
+ * Pick Organizer, Participant or Viewer, on the same slip as every other
+ * confirmation. Saving an organizer promotion asks once more first.
  */
-export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, onSave }: ChangeRoleDialogProps) => {
+export const ChangeRoleDialog = ({
+  name,
+  username,
+  current,
+  selected,
+  busy = false,
+  onSelect,
+  onSave,
+}: ChangeRoleDialogProps) => {
   const { t } = useTranslation("event");
 
   return (
-    <View>
-      <View accessibilityRole="radiogroup" className="mb-2.5">
+    <DialogCard edge={t("role.edge", { name, username })} title={t("role.change")}>
+      <View accessibilityRole="radiogroup">
         {ROLES.map((accessLevel) => (
           <OptionRow
             key={accessLevel}
@@ -55,6 +67,6 @@ export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, on
         disabled={busy || selected === current}
         onPress={onSave}
       />
-    </View>
+    </DialogCard>
   );
 };

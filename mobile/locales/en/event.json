@@ -273,6 +273,7 @@
     "unknown": "Someone"
   },
   "role": {
+    "edge": "{{name}} · @{{username}}",
     "change": "Change role",
     "save": "Save",
     "organizer": "Organizer",
