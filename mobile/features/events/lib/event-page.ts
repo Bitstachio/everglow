@@ -84,12 +84,27 @@ export const hasOpened = (event: Pick<EventResponseDto, "galleryState" | "galler
   event.galleryState === "UPCOMING" && new Date(event.galleryOpensAt) <= now;
 
 /**
- * The left of the band. Same for every role on open and upcoming: storage, so
- * the limit is visible even when nothing has been added yet. Suspended hides it.
+ * The left of the band: storage, for those who can act on it. Organizers see
+ * it always, so the limit shows before anything is added; participants only
+ * once the event is nearly full; viewers, who add nothing, never. Suspended
+ * hides it from organizers too.
  */
-export type BandStock = { kind: "storage" } | { kind: "hidden" };
+export type BandStock = { kind: "storage" } | { kind: "hidden" } | { kind: "none" };
 
-export const bandStock = (stage: EventStage): BandStock => {
+/** Share of the storage limit at which participants start seeing it. */
+export const NEARLY_FULL = 0.9;
+
+export const bandStock = (
+  stage: EventStage,
+  role: MemberRole,
+  storage: { usedBytes: number; limitBytes: number | null },
+): BandStock => {
+  if (role === "viewer") return { kind: "none" };
+  if (role === "participant") {
+    const nearlyFull =
+      storage.limitBytes !== null && storage.limitBytes > 0 && storage.usedBytes >= storage.limitBytes * NEARLY_FULL;
+    return stage !== "suspended" && nearlyFull ? { kind: "storage" } : { kind: "none" };
+  }
   if (stage === "suspended") return { kind: "hidden" };
   return { kind: "storage" };
 };

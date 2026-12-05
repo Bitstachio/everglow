@@ -330,7 +330,7 @@ describe("upcoming (07.1, 07.2)", () => {
 
     const shutter = await screen.findByRole("button", { name: /Adding photos opens/ });
     expect(shutter).toBeDisabled();
-    expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
+    expect(screen.queryByText(/\/ 3 GB/)).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
   });
@@ -351,7 +351,7 @@ describe("upcoming (07.1, 07.2)", () => {
     expect(screen.queryByRole("button", { name: /Adding photos opens/ })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite people" })).not.toBeOnTheScreen();
-    expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
+    expect(screen.queryByText(/\/ 3 GB/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
@@ -360,11 +360,22 @@ describe("upcoming (07.1, 07.2)", () => {
 describe("info bar roles (open and upcoming)", () => {
   const members = { members: 2, storageBytes: String(1.2 * 1024 ** 3) } as const;
 
+  test("a participant sees storage once the event is nearly full", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      event: openEvent({ usage: { members: 2, storageBytes: String(2.8 * 1024 ** 3) } }),
+      participants: [organizer, participant],
+      photos: oneFrame,
+    });
+
+    expect(await screen.findByText(/2\.8.*\/ 3 GB/)).toBeOnTheScreen();
+  });
+
   test.each([
-    ["organizer", "user-1", organizer] as const,
-    ["participant", "user-2", participant] as const,
-    ["viewer", "user-3", viewer] as const,
-  ])("%s sees storage and people on an open event", async (_role, userId, member) => {
+    ["organizer", "user-1", organizer, true] as const,
+    ["participant", "user-2", participant, false] as const,
+    ["viewer", "user-3", viewer, false] as const,
+  ])("%s on an open event: people, and storage only for organizers", async (_role, userId, member, seesStorage) => {
     mockUser = { id: userId };
     await renderScreen({
       event: openEvent({ usage: members }),
@@ -372,16 +383,17 @@ describe("info bar roles (open and upcoming)", () => {
       photos: oneFrame,
     });
 
-    expect(await screen.findByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    if (seesStorage) expect(screen.getByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
+    else expect(screen.queryByText(/\/ 3 GB/)).not.toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
 
   test.each([
-    ["organizer", "user-1", organizer] as const,
-    ["participant", "user-2", participant] as const,
-    ["viewer", "user-3", viewer] as const,
-  ])("%s sees storage and people on an upcoming event", async (_role, userId, member) => {
+    ["organizer", "user-1", organizer, true] as const,
+    ["participant", "user-2", participant, false] as const,
+    ["viewer", "user-3", viewer, false] as const,
+  ])("%s on an upcoming event: people, and storage only for organizers", async (_role, userId, member, seesStorage) => {
     mockUser = { id: userId };
     await renderScreen({
       event: buildEvent({
@@ -393,8 +405,9 @@ describe("info bar roles (open and upcoming)", () => {
       participants: [organizer, member.userId === organizer.userId ? participant : member],
     });
 
-    expect(await screen.findByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
+    if (seesStorage) expect(screen.getByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
+    else expect(screen.queryByText(/\/ 3 GB/)).not.toBeOnTheScreen();
     expect(screen.getByText(/Opens in/)).toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
@@ -662,7 +675,7 @@ describe("open (07.4–07.8)", () => {
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
-    expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
+    expect(screen.queryByText(/\/ 3 GB/)).not.toBeOnTheScreen();
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
   });
 

@@ -4,8 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 
 type EventStatsBarProps = {
-  /** Storage on the left (or Hidden when suspended). */
-  stock: ReactNode;
+  /** Storage on the left (or Hidden when suspended); left out for those who can't act on it. */
+  stock?: ReactNode;
   /** When it opens, the time left, or why it's held. */
   time: ReactNode;
   /** People on the roll, on the right; opens them when `onPeople` is set. */
@@ -61,9 +61,11 @@ export const EventStatsBar = ({
 }: EventStatsBarProps) => (
   <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
     <View className="min-h-12 flex-row items-center justify-between px-5 py-3">
-      <Circled circled={circleStock} seed={5}>
-        {stock}
-      </Circled>
+      {stock ? (
+        <Circled circled={circleStock} seed={5}>
+          {stock}
+        </Circled>
+      ) : null}
       <Circled circled={circleTime} seed={7}>
         {time}
       </Circled>
