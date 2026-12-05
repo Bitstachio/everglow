@@ -1211,6 +1211,18 @@ describe("PhotosService", () => {
       await expect(service.findOne(photoId, callerId)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it("refuses a member who has not completed onboarding with the bare 403", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("VIEWER")]) as never);
+
+      const error: unknown = await service.findOne(photoId, callerId).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error).not.toBeInstanceOf(ApiException);
+      expect(photoVisibilityService.isVisibleTo).not.toHaveBeenCalled();
+      expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
+    });
+
     it("returns the photo with a presigned download URL for a viewer", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("VIEWER")]) as never);
