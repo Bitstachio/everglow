@@ -24,6 +24,7 @@ import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
+import { EventPeopleRow } from "../components/event-people-row";
 import { EventStatsBar } from "../components/event-stats-bar";
 import { EventHeader } from "../components/event-header";
 import { EventFooter, type FooterAction, type EventFooterProps } from "../components/event-footer";
@@ -41,6 +42,7 @@ import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { closedOn } from "../lib/invite-status";
+import { peopleRow } from "../lib/people-row";
 import {
   bandStock,
   bandTime,
@@ -314,6 +316,15 @@ const EventDetailScreen = () => {
 
   const showsSheet = stage === "open" || stage === "underReview";
 
+  const crowd = peopleRow(participants, screen.currentUserId);
+  const [first, second] = crowd.named;
+  const crowdNames =
+    crowd.named.length === 0
+      ? undefined
+      : crowd.rest > 0
+        ? t("band.namesMore", { first, second, count: crowd.rest })
+        : t(second ? "band.namesTwo" : "band.namesOne", { first, second });
+
   const header = (
     <View>
       <EventHeader
@@ -323,14 +334,15 @@ const EventDetailScreen = () => {
         sub={sub}
         dim={stage === "upcoming"}
       />
-      <EventStatsBar
-        stock={stockText}
-        time={timeText}
-        people={<Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />}
-        peopleLabel={t("band.peopleLabel", { count: event.usage.members })}
-        onPeople={screen.selecting ? undefined : screen.onOpenPeople}
-        circleTime={lastDay}
-        circleStock={screen.isFull}
+      <EventStatsBar stock={stockText} time={timeText} circleTime={lastDay} circleStock={screen.isFull} />
+      <EventPeopleRow
+        faces={crowd.faces}
+        count={<Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />}
+        names={crowdNames}
+        accessibilityLabel={[t("band.peopleLabel", { count: event.usage.members }), crowdNames]
+          .filter(Boolean)
+          .join(", ")}
+        onPress={screen.selecting ? undefined : screen.onOpenPeople}
       />
       {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
       {stage === "suspended" ? (
