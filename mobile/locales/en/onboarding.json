@@ -2,7 +2,7 @@
   "step": "Step {{step}} of {{total}}",
   "next": "Next",
   "name": {
-    "label": "Sign your photos · your name",
+    "label": "Your name",
     "placeholder": "Your name",
     "photoNumber": "▸ 142",
     "photoUnsigned": "Your name",
@@ -10,7 +10,7 @@
     "note": "how it shows\non your photos"
   },
   "username": {
-    "label": "Your handle · people find you by it",
+    "label": "Username",
     "fieldA11y": "Username",
     "checking": "Checking…",
     "available": "Available",
