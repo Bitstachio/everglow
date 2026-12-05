@@ -38,12 +38,12 @@
     "new": "{{label}}, new"
   },
   "footer": {
-    "saveAll": "Save all ↓",
+    "saveAll": "Save all",
     "saveAllLabel": "Save all photos to Photos",
     "saving": "Saving {{done}} of {{total}}",
-    "invite": "Invite ▸",
+    "invite": "Invite",
     "inviteLabel": "Invite",
-    "people": "People ▸",
+    "people": "People",
     "peopleLabel": "People in this event",
     "addPhotos": "Add photos",
     "preparing": "Uploading…",
@@ -57,7 +57,7 @@
     "fullParticipant": "Full · ask {{organizer}} for more space",
     "fullParticipantNoOrganizer": "Full · ask an organizer for more space",
     "fullLabel": "The event is full",
-    "moreRoom": "More space ▸",
+    "moreRoom": "More space",
     "moreRoomLabel": "Add more space to the event"
   },
   "closed": {
@@ -76,7 +76,7 @@
     "reviewBody": "After reports, Everglow is checking this event. Photos and people stay; nothing new until it’s done.",
     "suspendedEdge": "Suspended by Everglow",
     "suspendedBody": "This event broke the rules, so its photos are hidden for everyone.",
-    "whatThisMeans": "What this means ▸"
+    "whatThisMeans": "What this means"
   },
   "menuSheet": {
     "a11y": "Event actions",
@@ -210,7 +210,7 @@
     "staysValue_one": "The event and its {{count}} person",
     "staysValue_other": "The event and its {{count}} people",
     "undone": "Can’t be undone",
-    "undoneSave": "Can’t be undone · save the event first ↓",
+    "undoneSave": "Can’t be undone · save the event first",
     "confirm_one": "End it and remove 1 photo",
     "confirm_other": "End it and remove {{count}} photos",
     "confirmHidden": "End it and remove the photos",
@@ -271,8 +271,8 @@
   "viewer": {
     "close": "Close photo",
     "menuA11y": "Photo actions",
-    "saveAction": "Save ↓",
-    "shareAction": "Share ↗",
+    "saveAction": "Save",
+    "shareAction": "Share",
     "moreAction": "More ⋯",
     "ownPhoto": "Your photo",
     "somePhoto": "{{name}}’s photo",
@@ -355,7 +355,7 @@
       "finishing": "Finishing"
     },
     "cancelRest": "Cancel the rest",
-    "retry": "Retry ↻",
+    "retry": "Retry",
     "photoUploading": "Photo {{number}}, uploading",
     "photoFailed": "Photo {{number}}, didn’t take",
     "fallbackName": "Photo {{number}}"

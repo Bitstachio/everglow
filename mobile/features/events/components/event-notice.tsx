@@ -8,7 +8,7 @@ type EventNoticeProps = {
   body: string;
   /** Suspension is a safety matter, so its edge is in pencil (07.11). */
   pencil?: boolean;
-  /** "What this means ▸" */
+  /** "What this means", drawn with the forward mark. */
   more?: { title: string; onPress: () => void };
 };
 
