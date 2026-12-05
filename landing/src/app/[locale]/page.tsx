@@ -24,8 +24,8 @@ const HomePage = async ({ params }: HomePageProps) => {
 
   return (
     <>
-      {/* Hero fills the fold; site nav sits on the bottom edge */}
-      <div className="flex h-[calc(100svh-var(--site-nav-h))] flex-col">
+      {/* Hero fills the fold, with the site nav on its bottom edge; on phones it is taller, to fit the screenshot */}
+      <div className="flex min-h-[calc(100svh-var(--site-nav-h))] flex-col md:h-[calc(100svh-var(--site-nav-h))]">
         <Hero />
       </div>
       {/* Sibling so sticky works for the rest of the page */}

@@ -9,7 +9,7 @@ import Image from "next/image";
 
 const enter = "animate-hero-enter motion-reduce:animate-none";
 
-/** Fills the opening viewport above the sticky site nav. */
+/** Fills the opening viewport above the sticky site nav; on phones it runs past it. */
 export const Hero = async () => {
   const t = await getTranslations("common.hero");
 
@@ -50,15 +50,16 @@ export const Hero = async () => {
             <Waitlist />
           </div>
         </div>
-        <div className={cn("relative hidden min-h-0 md:block", enter, "[animation-delay:200ms]")}>
+        {/* On phones a smaller screenshot sits under the form; from md it fills the right column. */}
+        <div className={cn("relative min-h-0", enter, "[animation-delay:200ms]")}>
           <Image
             src="/design/hero-phone.jpg"
             alt={t("imageAlt")}
             width={780}
             height={1688}
             priority
-            className="border-border absolute top-0 left-1/2 h-full w-auto max-w-full -translate-x-1/2 rounded-[36px] object-contain shadow-[0_0_0_1px_var(--border-default)] lg:rounded-[40px]"
-            sizes="(min-width: 1024px) 45vw, 42vw"
+            className="border-border mx-auto block h-auto w-[180px] rounded-[24px] object-contain shadow-[0_0_0_1px_var(--border-default)] md:absolute md:top-0 md:left-1/2 md:h-full md:w-auto md:max-w-full md:-translate-x-1/2 md:rounded-[36px] lg:rounded-[40px]"
+            sizes="(min-width: 1024px) 45vw, (min-width: 768px) 42vw, 180px"
           />
         </div>
       </Container>
