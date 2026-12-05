@@ -328,6 +328,34 @@ describe("PhotosService", () => {
         );
       },
     );
+
+    it("answers EVENT_SUSPENDED, not EVENT_UNDER_REVIEW, when the event is both suspended and under review", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithAccess([callerAccess("ORGANIZER")]),
+        suspendedAt: new Date(),
+        underReviewAt: new Date(),
+      } as never);
+
+      await expect(service.createUploadSlots(eventId, callerId, files)).rejects.toMatchObject({
+        response: { code: "EVENT_SUSPENDED" },
+      });
+      expect(photoStorageService.reserveUploadBytes).not.toHaveBeenCalled();
+    });
+
+    it("checks membership before suspension, so a non-member of a suspended event gets the bare 403", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue({ ...eventWithAccess([]), suspendedAt: new Date() } as never);
+
+      const error: unknown = await service
+        .createUploadSlots(eventId, callerId, files)
+        .catch((caught: unknown) => caught);
+
+      // A caller with no access learns nothing about the event, its suspension included.
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error).not.toBeInstanceOf(ApiException);
+      expect(photoStorageService.reserveUploadBytes).not.toHaveBeenCalled();
+    });
   });
 
   describe("createUploadSlots when presigning fails", () => {
@@ -367,6 +395,26 @@ describe("PhotosService", () => {
         expect.objectContaining({ event: "photo.upload_slots.presign_failed", photoIds: reservedIds() }),
         expect.any(String),
       );
+    });
+
+    it("releases every reserved row when only one of several presigns fails", async () => {
+      const batch: UploadFileDto[] = [...files, { contentType: "image/heic", sizeBytes: 4096 }];
+      // Only the second file's URL fails; the other two were minted but never reach the client.
+      s3Service.getPresignedUploadUrl
+        .mockReset()
+        .mockResolvedValueOnce("https://signed-put")
+        .mockRejectedValueOnce(presignError)
+        .mockResolvedValueOnce("https://signed-put");
+      prisma.photo.deleteMany.mockResolvedValue({ count: batch.length });
+
+      await expect(service.createUploadSlots(eventId, callerId, batch)).rejects.toBe(presignError);
+
+      expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledTimes(batch.length);
+      expect(reservedIds()).toHaveLength(batch.length);
+      expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: reservedIds() }, status: "PENDING" },
+      });
     });
   });
 
