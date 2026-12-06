@@ -821,7 +821,10 @@ describe("closed (07.9)", () => {
     expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
     expect(screen.getByLabelText("The photos were removed on Mon, 21 Sep.")).toBeOnTheScreen();
     expect(screen.getByText("Who was there · 2")).toBeOnTheScreen();
-    expect(screen.getByText("Grace Hopper")).toBeOnTheScreen();
+    // The same person rows as People: the organizer marked, nobody a button.
+    expect(screen.getByLabelText(`${organizer.name}, Organizer`)).toBeOnTheScreen();
+    expect(screen.getByLabelText("Grace Hopper")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Grace Hopper/ })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
   });

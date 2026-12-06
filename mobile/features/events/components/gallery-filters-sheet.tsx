@@ -1,8 +1,8 @@
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { IndexRow } from "@/components/ui/index-row";
 import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
-import { FilterSheetRow } from "@/components/ui/filter-sheet-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { formatDate } from "@/lib/format-date";
 import { useState } from "react";
@@ -207,7 +207,7 @@ export const GalleryFiltersSheet = ({
       dismissAccessibilityLabel={t("gallery.filter.dismiss")}
       closeAccessibilityLabel={t("gallery.filter.close")}
     >
-      <FilterSheetRow label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
+      <IndexRow first label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
       <View className="gap-3">
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
