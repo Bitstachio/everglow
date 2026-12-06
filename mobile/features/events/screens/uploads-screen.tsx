@@ -16,25 +16,17 @@ const UploadsScreen = () => {
   const screen = useUploadsScreen();
   const { summary, entries } = screen;
 
+  // While anything is sending or needs a look, the header always says the same two things,
+  // so it never reads "can't be added" while other photos are still on their way.
+  const attention = summary.retryable + summary.rejected + summary.noRoom + summary.closed;
   const [title, dim] =
-    summary.rejected > 0 && summary.inFlight > 0
-      ? [t("queue.uploadingRejected", { count: summary.inFlight }), t("queue.rejected", { count: summary.rejected })]
-      : summary.inFlight > 0 || summary.uploaded > 0
-        ? [
-            t("queue.title"),
-            t("queue.progress", { uploaded: summary.uploaded, total: summary.uploaded + summary.inFlight }),
-          ]
-        : summary.retryable > 0
-          ? [t("queue.didntTake", { count: summary.retryable }), t("queue.didntTakeDim")]
-          : summary.rejected > 0
-            ? [t("queue.rejected", { count: summary.rejected }), undefined]
-            : summary.noRoom > 0
-              ? [t("room.noneTitle"), undefined]
-              : summary.closed > 0
-                ? [t("closedSending.title", { count: summary.closed }), t("closedSending.bodyNone")]
-                : summary.inEvent > 0
-                  ? [t("queue.title"), t("queue.inEvent", { count: summary.inEvent })]
-                  : [t("queue.emptyTitle"), t("queue.emptyDim")];
+    summary.inFlight + attention > 0
+      ? [t("queue.headInFlight", { count: summary.inFlight }), t("queue.headAttention", { count: attention })]
+      : summary.uploaded > 0
+        ? [t("queue.title"), t("queue.progress", { uploaded: summary.uploaded, total: summary.uploaded })]
+        : summary.inEvent > 0
+          ? [t("queue.title"), t("queue.inEvent", { count: summary.inEvent })]
+          : [t("queue.emptyTitle"), t("queue.emptyDim")];
 
   const status = (item: UploadItem): string => {
     const { status: s } = item;
@@ -130,13 +122,7 @@ const UploadsScreen = () => {
       {summary.inFlight > 0 || summary.retryable > 0 ? (
         <View className="flex-row items-center px-3 pb-2">
           {summary.inFlight > 0 ? (
-            <Button
-              variant="ghost"
-              fullWidth={false}
-              title={t("queue.cancelRest")}
-              className="opacity-70"
-              onPress={screen.onCancelRest}
-            />
+            <Button variant="ghost" fullWidth={false} title={t("queue.cancelRest")} onPress={screen.onCancelRest} />
           ) : (
             <Button variant="ghost" fullWidth={false} title={t("queue.retry")} onPress={screen.onRetry} />
           )}
