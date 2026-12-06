@@ -363,10 +363,9 @@
       "body_other": "You can’t add photos to this event anymore, so {{count}} photos weren’t added. They’re still in your Photos."
     },
     "progress": "{{uploaded}} of {{total}} developed",
-    "uploadingRejected": "{{count}} developing,",
-    "rejected": "{{count}} can’t be added.",
-    "didntTake": "{{count}} didn’t take.",
-    "didntTakeDim": "Retry sends them again.",
+    "headInFlight": "{{count}} developing,",
+    "headAttention_one": "{{count}} needs attention.",
+    "headAttention_other": "{{count}} need attention.",
     "inEvent": "{{count}} already in the event.",
     "emptyTitle": "The tray is empty.",
     "emptyDim": "Nothing waiting here.",
