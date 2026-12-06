@@ -19,8 +19,8 @@ type PasteInviteDialogProps = {
 };
 
 /**
- * 06.2 Paste a link: a slip with one link on a ruled line, in Funnel Display
- * with a pencil caret. Put it in a `BottomSheet` without a title. It rides
+ * Paste a link: a slip with one link on a ruled line, in Funnel Display
+ * with a pencil caret. Put it in a `BottomSheet` with `kind="confirm"`. It rides
  * above the keyboard while the link is typed.
  */
 export const PasteInviteDialog = ({

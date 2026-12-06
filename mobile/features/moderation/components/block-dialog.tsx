@@ -15,8 +15,8 @@ type BlockDialogProps = {
 };
 
 /**
- * 10.11 Block someone. Silent and both ways; organizers still see you in their own
- * rolls. Put it in a `BottomSheet`.
+ * Block someone. Silent and both ways; organizers still see you in their own
+ * events. Put it in a `BottomSheet` with `kind="confirm"`.
  */
 export const BlockDialog = ({ name, busy, error, onConfirm, onCancel }: BlockDialogProps) => {
   const { t } = useTranslation("report");

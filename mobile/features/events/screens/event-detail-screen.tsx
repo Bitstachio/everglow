@@ -1,5 +1,5 @@
-import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventSheet } from "../components/gallery-controls";
-import { GalleryDeleteSheet } from "../components/gallery-delete-sheet";
+import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventDialog } from "../components/gallery-controls";
+import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -608,124 +608,158 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
   const organizer = organizerName(event, screen.participants);
   const closed = screen.closedWhileSending;
   const room = screen.roomCheck;
+  const sheet = screen.sheet;
+  const isAction = sheet === "menu" || sheet === "person";
+  const dismissible = !(
+    (sheet === "block" && screen.rollBlocking?.busy) ||
+    (sheet === "leave" && screen.isLeaving) ||
+    (sheet === "remove" && screen.isRemoving) ||
+    (sheet === "deleteEvent" && screen.deleteEventDialog.isDeleting)
+  );
+  const accessibilityLabel =
+    sheet === "person"
+      ? screen.person?.name || t("people.unknown")
+      : sheet === "closedSending"
+        ? t("closedSending.title", { count: screen.queue.closed })
+        : sheet === "deleteEvent"
+          ? t("settings.deleteEvent.title")
+          : sheet === "block"
+            ? t("report:block.title")
+            : sheet === "leave"
+              ? t("leave.title", { title: event.title })
+              : sheet === "needOrganizer"
+                ? t("leave.needOrganizer.title")
+                : sheet === "room" && room
+                  ? room.fits.length > 0
+                    ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                    : t("room.noneTitle")
+                  : sheet === "remove" && screen.removing
+                    ? t("remove.title", { name: (screen.removing.name || t("people.unknown")).split(" ")[0] })
+                    : t("menuSheet.a11y");
+
+  const sheetProps = {
+    testID: "event-dialog",
+    visible: sheet !== null,
+    onClose: screen.onCloseSheet,
+    onClosed: screen.onSheetClosed,
+    dismissible,
+    accessibilityLabel,
+  };
 
   return (
     <>
-      <BottomSheet
-        testID="event-dialog"
-        visible={screen.sheet !== null}
-        onClose={screen.onCloseSheet}
-        onClosed={screen.onSheetClosed}
-      >
-        {screen.sheet === "closedSending" && closed ? (
-          // 08.8: the gallery closed while photos were sending. There's no Retry.
-          <DialogCard
-            edge={t("closedSending.edge", {
-              when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
-            })}
-            title={t("closedSending.title", { count: screen.queue.closed })}
-            body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
-          >
-            <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />
-          </DialogCard>
-        ) : null}
-
-        {screen.sheet === "menu" ? (
-          <EventMenu
-            role={role}
-            canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
-            canCut={role === "organizer" && event.galleryState !== "CLOSED"}
-            canDelete={screen.canDeleteEvent}
-            canLeave={screen.canLeave}
-            reports={
-              screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
-            }
-            onSendInvite={screen.onOpenInvite}
-            onOpenPeopleList={screen.onOpenPeople}
-            onOpenSettings={screen.onOpenSettings}
-            onCut={screen.onCut}
-            onDelete={screen.onDeleteEvent}
-            onReportEvent={screen.onReportEvent}
-            onLeave={screen.onLeave}
-          />
-        ) : null}
-
-        {screen.sheet === "deleteEvent" ? (
-          <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
-        ) : null}
-
-        {screen.sheet === "person" && screen.person ? (
-          <PersonMenu
-            person={screen.person}
-            roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
-            onReport={screen.onReportPerson}
-            onBlock={screen.onBlockPerson}
-            onUnblock={screen.onUnblockPerson}
-            onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
-          />
-        ) : null}
-
-        {screen.sheet === "block" && screen.rollBlocking ? (
-          <BlockDialog
-            name={screen.rollBlocking.name}
-            busy={screen.rollBlocking.busy}
-            error={screen.rollBlocking.error}
-            onConfirm={screen.onConfirmBlock}
-            onCancel={screen.onCancelBlock}
-          />
-        ) : null}
-
-        {screen.sheet === "leave" ? (
-          <LeaveEventDialog
-            rollTitle={event.title}
-            frameCount={screen.leaveFrameCount}
-            closed={screen.leaveClosed}
-            photos={screen.leavePhotos}
-            error={screen.leaveError}
-            isLeaving={screen.isLeaving}
-            onChoose={screen.onChooseLeavePhotos}
-            onConfirm={screen.onConfirmLeave}
-            onStay={screen.onCloseSheet}
-          />
-        ) : null}
-
-        {screen.sheet === "needOrganizer" ? (
-          <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
-        ) : null}
-
-        {screen.sheet === "room" && room ? (
-          // 08.6: not enough room for everything picked.
-          <DialogCard
-            edge={formatEventStorage(event)}
-            title={
-              room.fits.length > 0
-                ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                : t("room.noneTitle")
-            }
-            body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
-          >
-            {room.fits.length > 0 ? (
-              <Button title={t("room.send", { count: room.fits.length })} mark="▸" onPress={screen.onSendWhatFits} />
-            ) : null}
-            <Button
-              title={t("room.pickAgain")}
-              variant={room.fits.length > 0 ? "secondary" : "primary"}
-              mark="‹"
-              onPress={screen.onPickAgain}
+      {isAction ? (
+        <BottomSheet key="event-dialog" {...sheetProps} kind="action">
+          {sheet === "menu" ? (
+            <EventMenu
+              role={role}
+              canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
+              canCut={role === "organizer" && event.galleryState !== "CLOSED"}
+              canDelete={screen.canDeleteEvent}
+              canLeave={screen.canLeave}
+              reports={
+                screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
+              }
+              onSendInvite={screen.onOpenInvite}
+              onOpenPeopleList={screen.onOpenPeople}
+              onOpenSettings={screen.onOpenSettings}
+              onCut={screen.onCut}
+              onDelete={screen.onDeleteEvent}
+              onReportEvent={screen.onReportEvent}
+              onLeave={screen.onLeave}
             />
-          </DialogCard>
-        ) : null}
+          ) : null}
 
-        {screen.sheet === "remove" && screen.removing ? (
-          <RemovePersonDialog
-            name={screen.removing.name || t("people.unknown")}
-            frameCount={screen.removing.photoCount}
-            busy={screen.isRemoving}
-            onConfirm={screen.onConfirmRemove}
-            onCancel={screen.onBackToPeople}
-          />
-        ) : null}
-      </BottomSheet>
+          {sheet === "person" && screen.person ? (
+            <PersonMenu
+              person={screen.person}
+              roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+              onReport={screen.onReportPerson}
+              onBlock={screen.onBlockPerson}
+              onUnblock={screen.onUnblockPerson}
+              onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
+            />
+          ) : null}
+        </BottomSheet>
+      ) : (
+        <BottomSheet key="event-dialog" {...sheetProps} kind="confirm">
+          {sheet === "closedSending" && closed ? (
+            <DialogCard
+              edge={t("closedSending.edge", {
+                when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
+              })}
+              title={t("closedSending.title", { count: screen.queue.closed })}
+              body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
+            >
+              <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "deleteEvent" ? (
+            <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
+          ) : null}
+
+          {sheet === "block" && screen.rollBlocking ? (
+            <BlockDialog
+              name={screen.rollBlocking.name}
+              busy={screen.rollBlocking.busy}
+              error={screen.rollBlocking.error}
+              onConfirm={screen.onConfirmBlock}
+              onCancel={screen.onCancelBlock}
+            />
+          ) : null}
+
+          {sheet === "leave" ? (
+            <LeaveEventDialog
+              rollTitle={event.title}
+              frameCount={screen.leaveFrameCount}
+              closed={screen.leaveClosed}
+              photos={screen.leavePhotos}
+              error={screen.leaveError}
+              isLeaving={screen.isLeaving}
+              onChoose={screen.onChooseLeavePhotos}
+              onConfirm={screen.onConfirmLeave}
+              onStay={screen.onCloseSheet}
+            />
+          ) : null}
+
+          {sheet === "needOrganizer" ? (
+            <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
+          ) : null}
+
+          {sheet === "room" && room ? (
+            <DialogCard
+              edge={formatEventStorage(event)}
+              title={
+                room.fits.length > 0
+                  ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                  : t("room.noneTitle")
+              }
+              body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
+            >
+              {room.fits.length > 0 ? (
+                <Button title={t("room.send", { count: room.fits.length })} mark="▸" onPress={screen.onSendWhatFits} />
+              ) : null}
+              <Button
+                title={t("room.pickAgain")}
+                variant={room.fits.length > 0 ? "secondary" : "primary"}
+                mark="‹"
+                onPress={screen.onPickAgain}
+              />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "remove" && screen.removing ? (
+            <RemovePersonDialog
+              name={screen.removing.name || t("people.unknown")}
+              frameCount={screen.removing.photoCount}
+              busy={screen.isRemoving}
+              onConfirm={screen.onConfirmRemove}
+              onCancel={screen.onBackToPeople}
+            />
+          ) : null}
+        </BottomSheet>
+      )}
 
       <GalleryFiltersSheet
         visible={screen.filtersOpen}
@@ -742,23 +776,40 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onApply={screen.onApplyFilters}
       />
 
-      <SaveEventSheet
+      <BottomSheet
+        testID="save-event-dialog"
         visible={screen.saveAllPhotos !== null}
-        count={screen.saveCount}
-        ownCount={screen.ownPhotoCount}
-        includeMine={screen.includeMine}
-        onToggle={screen.onToggleIncludeMine}
         onClose={screen.onCloseSaveAll}
         onClosed={screen.onSaveSheetClosed}
-        onSave={screen.onConfirmSaveAll}
-      />
-      {!screen.openFrame ? (
-        <GalleryDeleteSheet
-          targets={screen.deleteTargets}
-          busy={screen.busy === "delete"}
-          onClose={screen.onCancelDelete}
-          onConfirm={screen.onConfirmDelete}
+        kind="confirm"
+        accessibilityLabel={t("gallery.saveTitle", { count: screen.saveCount })}
+      >
+        <SaveEventDialog
+          count={screen.saveCount}
+          ownCount={screen.ownPhotoCount}
+          includeMine={screen.includeMine}
+          onToggle={screen.onToggleIncludeMine}
+          onCancel={screen.onCloseSaveAll}
+          onSave={screen.onConfirmSaveAll}
         />
+      </BottomSheet>
+      {!screen.openFrame ? (
+        <BottomSheet
+          visible={!!screen.deleteTargets?.length}
+          onClose={screen.onCancelDelete}
+          kind="confirm"
+          accessibilityLabel={t("gallery.deleteTitle", { count: screen.deleteTargets?.length ?? 0 })}
+          dismissible={screen.busy !== "delete"}
+        >
+          {screen.deleteTargets?.length ? (
+            <GalleryDeleteDialog
+              count={screen.deleteTargets.length}
+              busy={screen.busy === "delete"}
+              onCancel={screen.onCancelDelete}
+              onConfirm={screen.onConfirmDelete}
+            />
+          ) : null}
+        </BottomSheet>
       ) : null}
       <PhotoViewer
         frame={screen.openFrame}

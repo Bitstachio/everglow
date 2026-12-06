@@ -11,8 +11,8 @@ type PromoteOrganizerDialogProps = {
 };
 
 /**
- * Confirm before giving someone organizer powers. The sheet chrome carries the
- * ask and close control; name + @username use the people-list type, not edge print.
+ * Confirm before giving someone organizer powers. Put it in a `BottomSheet`
+ * with `kind="confirm"`. Name + @username use the people-list type, not edge print.
  */
 export const PromoteOrganizerDialog = ({
   name,

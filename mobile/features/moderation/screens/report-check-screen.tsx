@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { GalleryDeleteSheet } from "@/features/events/components/gallery-delete-sheet";
+import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
@@ -31,7 +31,7 @@ const Fact = ({ label, value, words = false }: { label: string; value: string; w
 
 /** 10.9 Decide, and 10.10 Went to Everglow. */
 const ReportCheckScreen = () => {
-  const { t } = useTranslation(["report", "common"]);
+  const { t } = useTranslation(["report", "common", "event"]);
   const screen = useReportCheckScreen();
 
   const print =
@@ -166,13 +166,29 @@ const ReportCheckScreen = () => {
       {actions ? <View className="gap-2.5 px-5 pb-2 pt-3">{actions}</View> : null}
       <FilmGrain />
       {/* 10.9 departs from its drawing here: a removal confirms first, with the same slips as the roll. */}
-      <GalleryDeleteSheet
-        targets={screen.confirming === "frame" && screen.photo ? [screen.photo] : null}
-        busy={false}
+      <BottomSheet
+        visible={screen.confirming === "frame" && !!screen.photo}
         onClose={screen.onCancelConfirm}
-        onConfirm={screen.onConfirmRemoveFrame}
-      />
-      <BottomSheet visible={screen.confirming === "person"} onClose={screen.onCancelConfirm}>
+        kind="confirm"
+        accessibilityLabel={t("event:gallery.deleteTitle", { count: 1 })}
+      >
+        {screen.photo ? (
+          <GalleryDeleteDialog
+            count={1}
+            busy={false}
+            onCancel={screen.onCancelConfirm}
+            onConfirm={screen.onConfirmRemoveFrame}
+          />
+        ) : null}
+      </BottomSheet>
+      <BottomSheet
+        visible={screen.confirming === "person"}
+        onClose={screen.onCancelConfirm}
+        kind="confirm"
+        accessibilityLabel={t("event:remove.title", {
+          name: (screen.subject?.name || t("check.left")).split(" ")[0],
+        })}
+      >
         {screen.subject ? (
           <RemovePersonDialog
             name={screen.subject.name || t("check.left")}

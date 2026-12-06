@@ -150,7 +150,7 @@ describe("06.2 Paste a link", () => {
     expect(await screen.findByText("Found on your clipboard")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "From a message?" })).toBeOnTheScreen();
     expect(screen.getByLabelText("Invite link")).toHaveDisplayValue("https://everglow.social/join/k8Qm2");
-    expect(screen.getByTestId("camera").props.onBarcodeScanned).toBeUndefined();
+    expect(screen.getByTestId("camera", { includeHiddenElements: true }).props.onBarcodeScanned).toBeUndefined();
 
     await openPastedEnvelope();
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });

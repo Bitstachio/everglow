@@ -12,6 +12,7 @@ Shared process docs live in [`.context/`](.context/). Read the matching file in 
 | Look up product or architecture that spans packages                                | [`docs/`](docs/)                                                                           |
 | Build or compare a screen against the contact-sheet drawings                       | `design/` (local copy, gitignored): `design/flow-NN.html` is chapter NN; open `design/index.html` for the canvas. If it is missing, ask for the "Everglow Design" folder. Use drawings to build and review UI; do **not** put chapter or frame numbers (`12.2`, `07.1`, …) in source comments, JSDoc, or test names — they drift when the design set changes. Describe behavior in plain language instead (see [mobile/docs/code-conventions.md](mobile/docs/code-conventions.md)). |
 | Add or restyle a mobile control                                                   | Search [`mobile/components/ui/`](mobile/components/ui/) and reuse the existing control. A new look for the same job belongs there, not in a per-screen wrapper. Full rule: [Shared UI](mobile/docs/code-conventions.md#components-shared-ui). |
+| Add or change a mobile bottom sheet                                               | [`mobile/docs/bottom-sheets.md`](mobile/docs/bottom-sheets.md) — three kinds (`task`, `confirm`, `action`); sizes in [`mobile/docs/ui-scale.md`](mobile/docs/ui-scale.md) |
 
 ## Non-negotiables
 

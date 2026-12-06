@@ -111,7 +111,14 @@ const JoinScanScreen = () => {
         </View>
       </SafeAreaView>
 
-      <BottomSheet testID="paste-invite-sheet" visible={pasteVisible} onClose={onClosePaste} onClosed={onPasteClosed}>
+      <BottomSheet
+        testID="paste-invite-sheet"
+        visible={pasteVisible}
+        onClose={onClosePaste}
+        onClosed={onPasteClosed}
+        kind="confirm"
+        accessibilityLabel={t("paste.title")}
+      >
         <PasteInviteDialog
           edge={t("paste.edge")}
           title={t("paste.title")}

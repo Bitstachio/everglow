@@ -39,9 +39,9 @@ export const EventsListFiltersSheet = ({
       testID="events-list-filters-sheet"
       visible={visible}
       onClose={onClose}
+      kind="task"
       title="Filter My Events"
       dismissAccessibilityLabel="Dismiss filters"
-      closeAccessibilityLabel="Close filters"
     >
       {activeDateField ? (
         <Pressable

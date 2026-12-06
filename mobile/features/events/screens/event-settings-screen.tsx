@@ -87,7 +87,7 @@ const EventSettingsScreen = () => {
 
       <CoverCrop {...screen.coverCrop} />
 
-      <BottomSheet visible={when.visible} onClose={when.onClose}>
+      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={when.edge}>
         <DatePickerCard
           edge={when.edge}
           months={when.months}
@@ -112,7 +112,13 @@ const EventSettingsScreen = () => {
         />
       </BottomSheet>
 
-      <BottomSheet visible={film.visible} onClose={film.onClose}>
+      <BottomSheet
+        visible={film.visible}
+        onClose={film.onClose}
+        kind="confirm"
+        accessibilityLabel={film.heading}
+        dismissible={!film.isSaving}
+      >
         <DurationChoice
           heading={film.heading}
           unit={film.unit}
@@ -151,6 +157,9 @@ const EventSettingsScreen = () => {
         visible={deleteEvent.visible}
         onClose={deleteEvent.onClose}
         onClosed={deleteEvent.onClosed}
+        kind="confirm"
+        accessibilityLabel={t("settings.deleteEvent.title")}
+        dismissible={!deleteEvent.isDeleting}
       >
         <DeleteEventDialog
           edge={deleteEvent.edge}

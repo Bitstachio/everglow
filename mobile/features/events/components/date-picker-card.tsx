@@ -117,7 +117,7 @@ const MonthGrid = ({ days, width }: { days: DatePickerDay[]; width: number }) =>
 /**
  * When it happens: a month of days and the days the gallery stays open after
  * the chosen one shaded. Optional times when a screen still needs a clock.
- * Put it in a `BottomSheet`.
+ * Put it in a `BottomSheet` with `kind="confirm"` until this slip has its own kind.
  */
 export const DatePickerCard = ({
   edge,

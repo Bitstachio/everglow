@@ -128,9 +128,9 @@ export const GalleryFiltersSheet = ({
         onClose={onClose}
         onBack={discardAddedBy}
         backAccessibilityLabel={t("gallery.filter.addedByBack")}
+        kind="task"
         title={t("gallery.filter.addedBy")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
-        closeAccessibilityLabel={t("gallery.filter.close")}
       >
         <ScrollView testID="gallery-filters-uploaders" style={{ maxHeight: 420 }} bounces={uploaders.length > 8}>
           {uploaders.map((participant, index) => {
@@ -179,9 +179,9 @@ export const GalleryFiltersSheet = ({
       testID="gallery-filters-sheet"
       visible={visible}
       onClose={onClose}
+      kind="task"
       title={t("gallery.filter.sheetTitle")}
       dismissAccessibilityLabel={t("gallery.filter.dismiss")}
-      closeAccessibilityLabel={t("gallery.filter.close")}
     >
       {activeDateField ? (
         <Pressable

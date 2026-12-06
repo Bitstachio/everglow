@@ -138,7 +138,12 @@ const AccountSettingsScreen = () => {
 
       <FilmGrain />
 
-      <BottomSheet visible={signOutVisible} onClose={onCloseSignOut}>
+      <BottomSheet
+        visible={signOutVisible}
+        onClose={onCloseSignOut}
+        kind="confirm"
+        accessibilityLabel={t("signOut.title")}
+      >
         <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
           <Button title={t("signOut.confirm")} mark="⇥" onPress={onConfirmSignOut} />
           <Button title={t("signOut.cancel")} variant="secondary" mark="‹" onPress={onCloseSignOut} />

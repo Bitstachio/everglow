@@ -194,11 +194,16 @@ const NewEventScreen = () => {
 
       <CoverCrop {...coverCrop} />
 
-      <BottomSheet visible={when.visible} onClose={when.onClose}>
+      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={t("when.edge")}>
         <DatePickerCard edge={t("when.edge")} {...when.slip} />
       </BottomSheet>
 
-      <BottomSheet visible={leave.visible} onClose={leave.onKeepEditing}>
+      <BottomSheet
+        visible={leave.visible}
+        onClose={leave.onKeepEditing}
+        kind="confirm"
+        accessibilityLabel={t("leave.title")}
+      >
         <DialogCard edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
           <Button title={t("leave.keep")} mark="‹" onPress={leave.onKeepEditing} />
           <Button title={t("leave.throwAway")} variant="secondary" mark="✕" onPress={leave.onThrowAway} />
