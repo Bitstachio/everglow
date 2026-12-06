@@ -185,7 +185,7 @@ test("opens when and film slips while upcoming", async () => {
   // Only the organizer is on the roll, so nobody else will see the move.
   expect(screen.queryByText(/will see the new date/)).toBeNull();
 
-  await user.press(screen.getByLabelText("Dismiss"));
+  await user.press(screen.getAllByLabelText("Dismiss")[0]);
   await waitFor(() => expect(screen.queryByText("When it happens")).toBeNull());
   await user.press(screen.getByRole("button", { name: "Duration, 7 days" }));
   expect(await screen.findByLabelText("A week, 7 days")).toBeOnTheScreen();

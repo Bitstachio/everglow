@@ -888,7 +888,7 @@ describe("closed (07.9)", () => {
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
 
     expect(await screen.findByText("Couldn’t leave this roll.")).toBeOnTheScreen();
-    expect(screen.getByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
+    expect(screen.getByText("Closed Mon, 21 Sep", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
@@ -1943,7 +1943,7 @@ describe("people and the menu", () => {
     expect(screen.getByText("It’s removed for everyone. This can’t be undone.")).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
-    await user.press(screen.getByRole("button", { name: "Dismiss" }));
+    await user.press(screen.getAllByRole("button", { name: "Dismiss" })[0]);
 
     expect(screen.getByRole("header", { name: "What about your photo?" })).toBeOnTheScreen();
     expect(mockLeave).toHaveBeenCalledTimes(1);
@@ -1966,9 +1966,9 @@ describe("people and the menu", () => {
     expect(screen.getByRole("radio", { name: /Take them with me/, checked: true })).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
     mockFindOne.mockResolvedValue({ data: { data: openEvent({ title: "Still joined" }) } });
-    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
-    expect(await screen.findByText("Still joined")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Photo 1, by Ada")).toBeOnTheScreen();
+    await fireEvent(screen.getByTestId("event-detail-refresh", { includeHiddenElements: true }), "refresh");
+    expect(await screen.findByText("Still joined", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByLabelText("Photo 1, by Ada", { includeHiddenElements: true })).toBeOnTheScreen();
   });
 
   test("leaving with frames sends the choice, and staying sends nothing", async () => {

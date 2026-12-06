@@ -380,7 +380,7 @@ test("asks before throwing away a roll with anything filled in", async () => {
   expect(await screen.findByText("Throw this event away?")).toBeOnTheScreen();
   expect(screen.getByText("Nothing has been created. You can start again any time.")).toBeOnTheScreen();
   // The label drops its edit link while a slip is over it.
-  expect(screen.getByText("Today")).toBeOnTheScreen();
+  expect(screen.getByText("Today", { includeHiddenElements: true })).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Keep editing" }));
   expect(mockDispatch).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");

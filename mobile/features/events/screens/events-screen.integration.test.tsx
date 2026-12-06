@@ -112,6 +112,7 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   expect(screen.getByRole("button", { name: "Apply" })).toBeOnTheScreen();
   const [dismiss] = screen.getAllByRole("button", { name: "Dismiss filters" });
   await userEvent.setup().press(dismiss);
+  await waitFor(() => expect(screen.queryByTestId("home-events-filters-sheet")).not.toBeOnTheScreen());
 
   await userEvent.setup().press(screen.getByRole("button", { name: /Sam & Jo’s wedding/ }));
   expect(mockPush).toHaveBeenCalledWith("/events/live-1");
