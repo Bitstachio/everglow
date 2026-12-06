@@ -62,13 +62,15 @@ const FOOT_SPACE = 190;
 type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "uploading"; frame: UploadingPhoto };
 
 const value = <EdgeValue>{null}</EdgeValue>;
+// The number in the band's time, in full white within its body text.
+const timeValue = <Text className="text-text">{null}</Text>;
 
 /** The result of an action, for a few seconds over the foot of the roll. */
 const Notice = ({ message, className = "", style }: { message: string; className?: string; style?: ViewStyle }) => (
   <View pointerEvents="none" className={`absolute left-5 right-5 items-center ${className}`.trim()} style={style}>
-    <EdgePrint accessibilityLiveRegion="polite" tone="text" className="bg-sheet px-3 py-2 text-center">
+    <Text accessibilityLiveRegion="polite" className="bg-sheet px-3 py-2 text-center font-sans text-body text-text">
       {message}
-    </EdgePrint>
+    </Text>
   </View>
 );
 
@@ -223,9 +225,14 @@ const EventDetailScreen = () => {
 
   const timeText =
     time.kind === "opensIn" ? (
-      <Trans t={t} i18nKey="band.opensIn" values={{ time: describe(time.duration) }} components={{ value }} />
+      <Trans
+        t={t}
+        i18nKey="band.opensIn"
+        values={{ time: describe(time.duration) }}
+        components={{ value: timeValue }}
+      />
     ) : time.kind === "left" ? (
-      <Trans t={t} i18nKey="band.left" values={{ time: describe(time.duration) }} components={{ value }} />
+      <Trans t={t} i18nKey="band.left" values={{ time: describe(time.duration) }} components={{ value: timeValue }} />
     ) : (
       t(`band.${time.kind}`)
     );

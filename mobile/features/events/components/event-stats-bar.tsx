@@ -1,12 +1,12 @@
 import { EdgePrint } from "@/components/ui/edge-print";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { useState, type ReactNode } from "react";
-import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 
 type EventStatsBarProps = {
   /** Storage on the left (or Hidden when suspended). */
   stock: ReactNode;
-  /** When it opens, the time left, or why it's held. */
+  /** When it opens, the time left, or why it's held. Body text, since it is what to read. */
   time: ReactNode;
   /** People on the roll, on the right; opens them when `onPeople` is set. */
   people: ReactNode;
@@ -22,7 +22,7 @@ type EventStatsBarProps = {
 const RING_X = 18;
 const RING_Y = 12;
 
-/** Edge print, circled in pencil when it's what to look at. */
+/** A band value, circled in pencil when it's what to look at. */
 const Circled = ({ circled, seed, children }: { circled: boolean; seed: number; children: ReactNode }) => {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const onLayout = (event: LayoutChangeEvent) => {
@@ -32,7 +32,7 @@ const Circled = ({ circled, seed, children }: { circled: boolean; seed: number; 
 
   return (
     <View onLayout={circled ? onLayout : undefined}>
-      <EdgePrint>{children}</EdgePrint>
+      {children}
       {circled && size.width > 0 ? (
         <View className="absolute" style={{ left: -RING_X, top: -RING_Y }}>
           <GreasePencil
@@ -62,10 +62,10 @@ export const EventStatsBar = ({
   <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
     <View className="min-h-12 flex-row items-center justify-between px-5 py-3">
       <Circled circled={circleStock} seed={5}>
-        {stock}
+        <EdgePrint>{stock}</EdgePrint>
       </Circled>
       <Circled circled={circleTime} seed={7}>
-        {time}
+        <Text className="font-sans text-body text-text-2">{time}</Text>
       </Circled>
       {onPeople ? (
         <Pressable

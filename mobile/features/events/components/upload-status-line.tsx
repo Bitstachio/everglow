@@ -2,7 +2,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { AppIcon } from "@/components/ui/app-icon";
 import { colorTokens } from "@/theme/tokens";
 import { WarningCircle } from "phosphor-react-native";
-import { Pressable, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import type { FooterAction } from "./event-footer";
 
 type UploadStatusLineProps = {
@@ -14,8 +14,8 @@ type UploadStatusLineProps = {
 };
 
 /**
- * One line of edge print over the shutter while photos are in the queue
- * (08.2, 08.4): how they're doing, and the one thing to do about it.
+ * One line over the shutter while photos are in the queue: how they're doing,
+ * in body text so it reads at a glance, and the one thing to do about it.
  */
 export const UploadStatusLine = ({ text, action, needsAttention = false }: UploadStatusLineProps) => (
   <Pressable
@@ -27,9 +27,9 @@ export const UploadStatusLine = ({ text, action, needsAttention = false }: Uploa
     hitSlop={8}
     className="mx-5 min-h-11 flex-row items-center justify-between rounded-frame border border-outline-soft bg-sheet px-3.5 active:opacity-60"
   >
-    <EdgePrint tone="text" numberOfLines={1} className="flex-1">
+    <Text numberOfLines={1} className="flex-1 font-sans text-body text-text">
       {text}
-    </EdgePrint>
+    </Text>
     <View pointerEvents="none" className="min-h-11 flex-row items-center justify-center gap-1.5 pl-3.5">
       {needsAttention ? (
         <AppIcon
