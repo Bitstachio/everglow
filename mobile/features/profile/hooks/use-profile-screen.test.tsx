@@ -77,17 +77,27 @@ test.each([
 
 test("an email and password account opens Auth0's page for Password", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  result.current.onOpenPassword();
+  result.current.onOpenPassword?.();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
   expect(mockPush).not.toHaveBeenCalled();
 });
 
-test("an Apple account opens the explanation for Password", async () => {
+test("an Apple or Google account's Password names the provider and opens nothing", async () => {
   mockSub = "apple|001.abc";
+  const { result, rerender } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.passwordProvider).toBe("Apple");
+  expect(result.current.onOpenPassword).toBeUndefined();
+
+  mockSub = "google-oauth2|1234";
+  await rerender({});
+  expect(result.current.passwordProvider).toBe("Google");
+  expect(result.current.onOpenPassword).toBeUndefined();
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+test("an email and password account's Password row has no provider value", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  result.current.onOpenPassword();
-  expect(mockPush).toHaveBeenCalledWith("/password");
-  expect(mockChangePassword).not.toHaveBeenCalled();
+  expect(result.current.passwordProvider).toBeUndefined();
 });
 
 test("Sign out asks on a slip first, then signs out", async () => {

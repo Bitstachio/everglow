@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { socialProvider } from "@/lib/auth0-identity";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -40,9 +41,10 @@ export const useProfileScreen = () => {
     isChangingPassword,
     signOutVisible,
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/events")),
-    // Email and password accounts go straight to Auth0's page (14.6); Apple
-    // and Google accounts have no Everglow password (14.7).
-    onOpenPassword: canChangePassword ? handleChangePassword : () => router.push("/password"),
+    // Email and password accounts go straight to Auth0's page. Apple and Google
+    // accounts have no Everglow password: the row names the provider and opens nothing.
+    passwordProvider: canChangePassword ? undefined : t(`providers.${socialProvider(identity?.sub) ?? "other"}`),
+    onOpenPassword: canChangePassword ? handleChangePassword : undefined,
     onOpenUsage: () => router.push("/usage"),
     onOpenBlocked: () => router.push("/blocked-people"),
     onOpenTerms: () => router.push("/terms-of-use"),
