@@ -248,20 +248,6 @@
     "close": "Close",
     "failed": "Couldn’t end the event. Try again."
   },
-  "cantDelete": {
-    "title": "Can’t delete",
-    "titleDim": "this event yet.",
-    "stillOpen": "Still open",
-    "notOpenYet": "Not open yet",
-    "waitUntil": "End it or wait until {{date}}",
-    "cutFirst": "End it first",
-    "reports_one": "{{count}} report",
-    "reports_other": "{{count}} reports",
-    "checkReports": "Check them first",
-    "underReview": "Under review",
-    "waitForEverglow": "Wait for Everglow",
-    "body": "An event is deleted only after it closes, so nobody loses photos mid-party, and only when nothing is waiting on a decision."
-  },
   "people": {
     "title": "People",
     "count": "<value>{{count}}</value> / <value>{{limit}}</value>",
