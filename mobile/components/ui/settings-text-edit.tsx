@@ -16,6 +16,7 @@ type SettingsTextEditProps = Pick<
   | "accessibilityLabel"
   | "maxLength"
   | "autoCapitalize"
+  | "autoComplete"
 > & {
   /** Optional edge label above the ruled line. */
   label?: string;

@@ -1,4 +1,4 @@
-import { render, screen, userEvent, act } from "@testing-library/react-native";
+import { render, screen, userEvent, act, waitFor } from "@testing-library/react-native";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { ThemedText } from "@/components/ui/themed-text";
@@ -110,10 +110,12 @@ test("updates a pristine form from profile data without replacing a draft", asyn
   expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Grace");
 });
 
-test("does not send a request for whitespace-only changes", async () => {
-  await render(<Probe />);
+test("whitespace-only changes close without a request", async () => {
+  const success = jest.fn();
+  await render(<Probe onSuccess={success} />);
   const user = await fillName(" Ada ");
   await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
   expect(mockSave).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
