@@ -15,6 +15,8 @@ import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
 
 const MINUTE_MS = 60 * 1000;
+// Home shows Filter once the list has more events than this.
+const FILTER_MIN_EVENTS = 8;
 
 export const useEventsScreen = () => {
   const { t } = useTranslation(["home", "common"]);
@@ -88,6 +90,9 @@ export const useEventsScreen = () => {
   }, [shown, filters.appliedFilters]);
   const visibleCount = groups.live.length + groups.upcoming.length + groups.closed.length;
   const filtersEmpty = hasEvents && visibleCount === 0;
+  // Short lists are already grouped by status, so Filter waits until the list is long.
+  // It stays while a filter is on, so the person can always turn it off.
+  const showFilter = shown.length > FILTER_MIN_EVENTS || (hasEvents && filters.filtersActive);
 
   // A roll on its last day counts down by the minute (03.3). One that closes
   // while Home is open is fetched again, so it moves below with the closed ones.
@@ -110,10 +115,12 @@ export const useEventsScreen = () => {
     groups,
     /** The roll going from the list, while it goes: its id and the strip it had. */
     leavingEventPreview: leaving && !reduceMotion ? { id: leaving.roll.event.id, photos: leaving.roll.photos } : null,
-    /** Unfiltered membership — drives first-run vs filter controls. */
+    /** Unfiltered membership — drives first-run. */
     hasEvents,
     /** Filtered list is empty while the caller still has events. */
     filtersEmpty,
+    /** Home shows Filter: the list is long, or a filter is on. */
+    showFilter,
     filters,
     isLoading,
     /** The list failed to load and there is none saved to show instead. */

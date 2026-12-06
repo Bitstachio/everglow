@@ -50,6 +50,7 @@ const EventsScreen = () => {
     leavingEventPreview,
     hasEvents,
     filtersEmpty,
+    showFilter,
     filters,
     isLoading,
     loadFailed,
@@ -100,7 +101,7 @@ const EventsScreen = () => {
         </View>
       ) : null}
 
-      {hasEvents ? (
+      {showFilter ? (
         <View className="flex-row items-center justify-end px-5 pb-2 pt-1">
           <FilterButton
             testID="home-events-filter"
