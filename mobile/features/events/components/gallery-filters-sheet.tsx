@@ -128,9 +128,9 @@ export const GalleryFiltersSheet = ({
         onClose={onClose}
         onBack={() => setPanel("root")}
         backAccessibilityLabel={t("gallery.filter.dayBack")}
+        kind="task"
         title={t("gallery.filter.pickDay")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
-        closeAccessibilityLabel={t("gallery.filter.close")}
       >
         <GalleryDayPicker
           days={uploadDays}
