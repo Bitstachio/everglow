@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { formatStorageBytes } from "@/features/events/utils";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -6,6 +7,7 @@ import { useBlocksQuery, useMyLimitsQuery } from "../api/queries";
 import { useChangePassword } from "./use-change-password";
 import { useProfileCard } from "./use-profile-card";
 import { useProfileCardEdit } from "./use-profile-card-edit";
+import { FREE_EVENT_PLAN } from "../lib/free-plan";
 
 /** 14.1 You: the lab card, and the index of everything else on the account. */
 export const useProfileScreen = () => {
@@ -33,8 +35,16 @@ export const useProfileScreen = () => {
     card,
     edit,
     email: identity?.email,
-    usageLabel: t("index.usage"),
-    usageValue,
+    // The plan's limits sit on the index itself: what's running, and what each event gets.
+    planRows: [
+      { id: "plan", label: t("index.plan"), value: usageValue },
+      {
+        id: "members",
+        label: t("index.planMembers"),
+        value: t("index.planMembersValue", { count: FREE_EVENT_PLAN.members }),
+      },
+      { id: "storage", label: t("index.planStorage"), value: formatStorageBytes(FREE_EVENT_PLAN.storageLimitBytes) },
+    ],
     blockedCount: blocks?.length,
     isLoading,
     isChangingPassword,
@@ -43,7 +53,6 @@ export const useProfileScreen = () => {
     // Email and password accounts go straight to Auth0's page (14.6); Apple
     // and Google accounts have no Everglow password (14.7).
     onOpenPassword: canChangePassword ? handleChangePassword : () => router.push("/password"),
-    onOpenUsage: () => router.push("/usage"),
     onOpenBlocked: () => router.push("/blocked-people"),
     onOpenTerms: () => router.push("/terms-of-use"),
     onOpenPrivacy: () => router.push("/privacy-policy"),

@@ -31,8 +31,11 @@ const mockScreen = {
     accessibilityLabel: "Your profile: Ada Lovelace, @ada",
   },
   email: "ada@example.com" as string | undefined,
-  usageLabel: "Usage",
-  usageValue: "1 / 2 events" as string | undefined,
+  planRows: [
+    { id: "plan", label: "Free plan", value: "1 / 2 events" as string | undefined },
+    { id: "members", label: "People per event", value: "30" as string | undefined },
+    { id: "storage", label: "Storage per event", value: "3 GB" as string | undefined },
+  ],
   blockedCount: 2 as number | undefined,
   isLoading: false,
   isChangingPassword: false,
@@ -55,7 +58,6 @@ const mockScreen = {
   },
   onBack: jest.fn(),
   onOpenPassword: jest.fn(),
-  onOpenUsage: jest.fn(),
   onOpenBlocked: jest.fn(),
   onOpenTerms: jest.fn(),
   onOpenPrivacy: jest.fn(),
@@ -118,7 +120,6 @@ test.each([
   ["Edit name", "onEditName"],
   ["Edit username", "onEditUsername"],
   ["Password", "onOpenPassword"],
-  ["Usage, 1 / 2 events", "onOpenUsage"],
   ["Blocked people, 2", "onOpenBlocked"],
   ["Terms of use", "onOpenTerms"],
   ["Privacy", "onOpenPrivacy"],
@@ -130,7 +131,6 @@ test.each([
     onEditName: mockEditName,
     onEditUsername: mockEditUsername,
     onOpenPassword: mockScreen.onOpenPassword,
-    onOpenUsage: mockScreen.onOpenUsage,
     onOpenBlocked: mockScreen.onOpenBlocked,
     onOpenTerms: mockScreen.onOpenTerms,
     onOpenPrivacy: mockScreen.onOpenPrivacy,
@@ -141,6 +141,14 @@ test.each([
   await renderScreen();
   await userEvent.setup().press(screen.getByRole("button", { name }));
   expect(handlers[handler]).toHaveBeenCalledTimes(1);
+});
+
+test("the plan's limits are rows on the index that open nothing", async () => {
+  await renderScreen();
+  for (const label of ["Free plan, 1 / 2 events", "People per event, 30", "Storage per event, 3 GB"]) {
+    expect(screen.getByLabelText(label)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: label })).not.toBeOnTheScreen();
+  }
 });
 
 test("Password waits while Auth0's page opens", async () => {
