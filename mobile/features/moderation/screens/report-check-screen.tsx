@@ -31,7 +31,7 @@ const Fact = ({ label, value, words = false }: { label: string; value: string; w
 
 /** 10.9 Decide, and 10.10 Went to Everglow. */
 const ReportCheckScreen = () => {
-  const { t } = useTranslation(["report", "common"]);
+  const { t } = useTranslation(["report", "common", "event"]);
   const screen = useReportCheckScreen();
 
   const print =
@@ -172,7 +172,14 @@ const ReportCheckScreen = () => {
         onClose={screen.onCancelConfirm}
         onConfirm={screen.onConfirmRemoveFrame}
       />
-      <BottomSheet visible={screen.confirming === "person"} onClose={screen.onCancelConfirm}>
+      <BottomSheet
+        visible={screen.confirming === "person"}
+        onClose={screen.onCancelConfirm}
+        kind="confirm"
+        accessibilityLabel={t("event:remove.title", {
+          name: (screen.subject?.name || t("check.left")).split(" ")[0],
+        })}
+      >
         {screen.subject ? (
           <RemovePersonDialog
             name={screen.subject.name || t("check.left")}

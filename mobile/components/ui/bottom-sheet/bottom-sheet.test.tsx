@@ -12,33 +12,56 @@ const initialMetrics = {
 const renderSheet = (ui: ReactElement) =>
   render(<SafeAreaProvider initialMetrics={initialMetrics}>{ui}</SafeAreaProvider>);
 
-test("renders title and children when visible", async () => {
+test("task sheet shows the title, close, and grabber", async () => {
   await renderSheet(
-    <BottomSheet visible onClose={jest.fn()} title="Sheet title">
+    <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
       <ThemedText>Sheet body</ThemedText>
     </BottomSheet>,
   );
-  expect(screen.getByRole("header", { name: "Sheet title" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Filter" })).toBeOnTheScreen();
   expect(screen.getByText("Sheet body")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+  expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(2);
+});
+
+test("confirm sheet has no close button", async () => {
+  await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} kind="confirm" accessibilityLabel="Delete 3 photos?">
+      <ThemedText>This cannot be undone.</ThemedText>
+    </BottomSheet>,
+  );
+  expect(screen.queryByRole("button", { name: "Close" })).not.toBeOnTheScreen();
+  expect(screen.getByText("This cannot be undone.")).toBeOnTheScreen();
+});
+
+test("action sheet has no close button", async () => {
+  await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} kind="action" accessibilityLabel="Event actions">
+      <ThemedText>Leave the event</ThemedText>
+    </BottomSheet>,
+  );
+  expect(screen.queryByRole("button", { name: "Close" })).not.toBeOnTheScreen();
+  expect(screen.getByText("Leave the event")).toBeOnTheScreen();
 });
 
 test("hides content when not visible", async () => {
   await renderSheet(
-    <BottomSheet visible={false} onClose={jest.fn()} title="Sheet title">
+    <BottomSheet visible={false} onClose={jest.fn()} kind="task" title="Filter">
       <ThemedText>Sheet body</ThemedText>
     </BottomSheet>,
   );
-  expect(screen.queryByText("Sheet title")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Filter")).not.toBeOnTheScreen();
   expect(screen.queryByText("Sheet body")).not.toBeOnTheScreen();
 });
 
-test("calls onClose from scrim and close button", async () => {
+test("scrim, grabber, and close all dismiss a task sheet", async () => {
   const onClose = jest.fn();
   await renderSheet(
     <BottomSheet
       visible
       onClose={onClose}
-      title="Sheet title"
+      kind="task"
+      title="Filter"
       dismissAccessibilityLabel="Dismiss sheet"
       closeAccessibilityLabel="Close sheet"
     >
@@ -46,23 +69,26 @@ test("calls onClose from scrim and close button", async () => {
     </BottomSheet>,
   );
   const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Dismiss sheet" }));
-  expect(onClose).toHaveBeenCalledTimes(1);
+  const [scrim, grabber] = screen.getAllByRole("button", { name: "Dismiss sheet" });
+  await user.press(scrim);
+  await user.press(grabber);
   await user.press(screen.getByRole("button", { name: "Close sheet" }));
-  expect(onClose).toHaveBeenCalledTimes(2);
+  expect(onClose).toHaveBeenCalledTimes(3);
 });
 
-test("defaults dismiss and close labels from i18n", async () => {
+test("blocks every dismiss path while an action is running", async () => {
+  const onClose = jest.fn();
   await renderSheet(
-    <BottomSheet visible onClose={jest.fn()} title="Sheet title">
+    <BottomSheet visible onClose={onClose} kind="task" title="Filter" dismissible={false}>
       <ThemedText>Sheet body</ThemedText>
     </BottomSheet>,
   );
-  expect(screen.getByRole("button", { name: "Dismiss" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+  const user = userEvent.setup();
+  for (const button of screen.getAllByRole("button")) await user.press(button);
+  expect(onClose).not.toHaveBeenCalled();
 });
 
-test("onBack puts a caret left of the title and keeps close", async () => {
+test("onBack sits left of the title and does not close", async () => {
   const onBack = jest.fn();
   const onClose = jest.fn();
   await renderSheet(
@@ -70,6 +96,7 @@ test("onBack puts a caret left of the title and keeps close", async () => {
       visible
       onClose={onClose}
       onBack={onBack}
+      kind="task"
       title="Added by"
       backAccessibilityLabel="Back to filters"
       closeAccessibilityLabel="Close sheet"

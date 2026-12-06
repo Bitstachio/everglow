@@ -97,7 +97,13 @@ const InviteScreen = () => {
         </View>
       )}
 
-      <BottomSheet visible={reset.visible} onClose={onCloseReset}>
+      <BottomSheet
+        visible={reset.visible}
+        onClose={onCloseReset}
+        kind="confirm"
+        accessibilityLabel={t("reset.title")}
+        dismissible={!reset.isResetting}
+      >
         <DialogCard title={t("reset.title")} body={reset.body}>
           <View accessibilityRole="radiogroup">
             {reset.choices.map((choice) => (

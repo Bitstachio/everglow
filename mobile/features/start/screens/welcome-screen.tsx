@@ -170,13 +170,23 @@ const WelcomeScreen = () => {
       </View>
       <FilmGrain />
 
-      <BottomSheet visible={showSignedOut} onClose={onDismissSignedOut}>
+      <BottomSheet
+        visible={showSignedOut}
+        onClose={onDismissSignedOut}
+        kind="confirm"
+        accessibilityLabel={t("signedOut.title")}
+      >
         <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
           <Button title={t("signedOut.signIn")} mark="▸" onPress={onSignInAgain} />
         </DialogCard>
       </BottomSheet>
 
-      <BottomSheet visible={showDeleting} onClose={onDismissSignedOut}>
+      <BottomSheet
+        visible={showDeleting}
+        onClose={onDismissSignedOut}
+        kind="confirm"
+        accessibilityLabel={t("deleting.title")}
+      >
         <DialogCard edge={t("deleting.edge")} title={t("deleting.title")} body={t("deleting.body")}>
           <Button title={t("deleting.close")} variant="secondary" onPress={onDismissSignedOut} />
         </DialogCard>

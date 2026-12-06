@@ -17,7 +17,13 @@ export const GalleryDeleteSheet = ({
 }) => {
   const { t } = useTranslation("event");
   return (
-    <BottomSheet visible={!!targets?.length} onClose={onClose}>
+    <BottomSheet
+      visible={!!targets?.length}
+      onClose={onClose}
+      kind="confirm"
+      accessibilityLabel={t("gallery.deleteTitle", { count: targets?.length ?? 0 })}
+      dismissible={!busy}
+    >
       <DialogCard
         title={t("gallery.deleteTitle", { count: targets?.length ?? 0 })}
         body={t("gallery.deleteBody", { count: targets?.length ?? 0 })}

@@ -67,7 +67,7 @@ type Props = {
  */
 export const PhotoViewer = (props: Props) => {
   const { frame, frames, busy, onReport, onBlock } = props;
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "report"]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const stripStep = Math.floor(width / 5);
@@ -295,7 +295,14 @@ export const PhotoViewer = (props: Props) => {
         onClose={props.onCancelDelete}
         onConfirm={props.onConfirmDelete}
       />
-      <BottomSheet testID="viewer-block-dialog" visible={props.blocking !== null} onClose={props.onCancelBlock}>
+      <BottomSheet
+        testID="viewer-block-dialog"
+        visible={props.blocking !== null}
+        onClose={props.onCancelBlock}
+        kind="confirm"
+        accessibilityLabel={t("report:block.title")}
+        dismissible={!props.blocking?.busy}
+      >
         {props.blocking ? (
           <BlockDialog
             name={props.blocking.name}

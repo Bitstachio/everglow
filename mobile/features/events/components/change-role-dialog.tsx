@@ -28,8 +28,8 @@ type ChangeRoleDialogProps = {
 };
 
 /**
- * Pick Organizer, Participant or Viewer. The sheet chrome carries the title
- * and close control; saving an organizer promotion asks once more first.
+ * Pick Organizer, Participant or Viewer. Put it in a `BottomSheet` with
+ * `kind="task"`. Saving an organizer promotion asks once more first.
  */
 export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, onSave }: ChangeRoleDialogProps) => {
   const { t } = useTranslation("event");

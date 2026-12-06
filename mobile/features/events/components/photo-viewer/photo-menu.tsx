@@ -47,7 +47,14 @@ export const PhotoMenu = ({
 }) => {
   const { t } = useTranslation(["event", "report"]);
   return (
-    <BottomSheet testID="photo-menu-dialog" visible={visible} onClose={onClose} onClosed={onClosed}>
+    <BottomSheet
+      testID="photo-menu-dialog"
+      visible={visible}
+      onClose={onClose}
+      onClosed={onClosed}
+      kind="action"
+      accessibilityLabel={t("viewer.menuA11y")}
+    >
       <View>
         {canDelete ? (
           <MenuAction

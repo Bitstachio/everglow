@@ -2,7 +2,7 @@
 
 How bottom sheets are structured and behave in the Everglow mobile app: which kinds exist, what each one contains, and how each one closes.
 
-This document describes the UI and UX only. It does not name components, props, or files. How the structure is built in code is added in [Implementation](#implementation) once the structure is agreed. Sizes, spacing, and type come from [UI scale](./ui-scale.md); wording comes from [Voice](../../docs/voice.md).
+The sections above the implementation are the UI and UX. They do not name components. How to build a sheet is in [Implementation](#implementation). Sizes, spacing, and type come from [UI scale](./ui-scale.md); wording comes from [Voice](../../docs/voice.md).
 
 ## Principles
 
@@ -222,7 +222,7 @@ A task sheet may open one step for a choice that needs its own list, such as pic
 
 ## Not covered yet
 
-Sheets that hold a single picker or a single input (choosing a date, choosing a duration, pasting a link) are not one of the three kinds and are not standardized yet. Leave them as they are. Do not restructure them to fit a kind above, and do not use them as a model for new sheets.
+Sheets that hold a single picker or a single input (choosing a date, choosing a duration, pasting a link) are not designed as one of the three kinds yet. They open as `kind="confirm"` so they get no sheet chrome, and their content still owns the header. Do not copy them when building a new sheet.
 
 ## Review checklist
 
@@ -239,4 +239,41 @@ Sheets that hold a single picker or a single input (choosing a date, choosing a 
 
 ## Implementation
 
-Not written yet. This section will map the structure above onto the app's shared components and say how to use them.
+One shell draws every sheet. The kind decides the header, and nothing else.
+
+`BottomSheet` in `mobile/components/ui/bottom-sheet/bottom-sheet.tsx`. Pass `kind`.
+
+| `kind`      | Required besides `visible`, `onClose`, and `children` | Header the shell draws                                                          |
+| ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `"task"`    | `title`                                               | Title, close button, and `onBack` when this sheet has a nested step             |
+| `"confirm"` | `accessibilityLabel`                                  | None. The question, the consequence, and the buttons are `children`             |
+| `"action"`  | `accessibilityLabel`                                  | None. Rows, and a context header when the target is not obvious, are `children` |
+
+`accessibilityLabel` is the sheet's name for assistive tech. On a task sheet the visible title is that name. On a confirm or action sheet it is not shown.
+
+Shared on every kind:
+
+- Grabber at the top. Tap or drag it down to dismiss. The dimmed area and Android back dismiss too. Dragging a short way springs the sheet back.
+- `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
+- `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, the close button, and system back then do nothing. Disable the buttons in the body yourself.
+- On a task sheet, `onBack` is system back and the caret. The scrim, grabber, swipe, and close button still call `onClose`.
+- Spacing and the grabber follow [UI scale](./ui-scale.md#sheets-and-modal-panels). With reduced motion the sheet fades instead of sliding.
+- Do not mount a second `BottomSheet` over an open one. Swap `children` (a menu becoming a confirm, a task opening its one nested step).
+
+```tsx
+<BottomSheet visible={open} onClose={close} kind="task" title="Filter">
+  {/* controls, then Apply and an optional Reset */}
+</BottomSheet>
+
+<BottomSheet visible={open} onClose={cancel} kind="confirm" accessibilityLabel="Delete 3 photos?">
+  {/* question, consequence, action button, then the way out */}
+</BottomSheet>
+
+<BottomSheet visible={open} onClose={close} kind="action" accessibilityLabel="Event actions">
+  {/* rows */}
+</BottomSheet>
+```
+
+The shell does not check the rules that live in the content: draft versus apply, where a destructive row sits, or the order of a confirm's buttons. Those stay with the screen.
+
+When one screen swaps an action sheet for a confirm (a menu row that needs asking), keep one `BottomSheet` in the tree and change `kind` and `children`. Do not mount a second sheet over the first.

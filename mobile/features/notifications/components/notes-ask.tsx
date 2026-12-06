@@ -72,7 +72,14 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
   };
 
   return (
-    <BottomSheet testID="notes-ask" visible={visible} onClose={notNow}>
+    <BottomSheet
+      testID="notes-ask"
+      visible={visible}
+      onClose={notNow}
+      kind="confirm"
+      accessibilityLabel={t("notes.title")}
+      dismissible={!isAsking}
+    >
       <DialogCard edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
         <Button title={t("notes.turnOn")} mark="✓" onPress={() => void turnOn()} isLoading={isAsking} />
         <Button title={t("notes.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />

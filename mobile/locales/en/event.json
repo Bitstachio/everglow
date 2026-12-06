@@ -89,6 +89,7 @@
     "whatThisMeans": "What this means ▸"
   },
   "menuSheet": {
+    "a11y": "Event actions",
     "sendInvite": "Send the envelope",
     "people": "People",
     "settings": "Event settings",
@@ -306,6 +307,7 @@
   },
   "viewer": {
     "close": "Close photo",
+    "menuA11y": "Photo actions",
     "saveAction": "Save ↓",
     "shareAction": "Share ↗",
     "moreAction": "More ⋯",
