@@ -2,7 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { SettingsTextEdit } from "@/components/ui/settings-text-edit";
 import { Controller, type Control } from "react-hook-form";
 import type { TextInputProps } from "react-native";
-import type { EditEventTextValues } from "../hooks/use-edit-event-text-form";
+import type { EditEventTextValues } from "../types";
 
 export type EventTextSheetProps = {
   testID: string;
