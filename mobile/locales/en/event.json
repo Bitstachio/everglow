@@ -61,8 +61,8 @@
     "freeUpSpaceLabel": "Free up space in the event"
   },
   "freeUp": {
-    "title": "This event is full.",
-    "body": "Only deleting photos frees up space. Pick the ones nobody needs; deleted photos are gone for everyone.",
+    "title": "Delete photos to free up space?",
+    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone.",
     "select": "Select photos",
     "notNow": "Not now"
   },
