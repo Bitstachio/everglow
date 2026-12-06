@@ -18,6 +18,7 @@ const mockReplace = jest.fn();
 const mockLimits = jest.fn();
 const mockBack = jest.fn();
 const mockPush = jest.fn();
+const mockListReports = jest.fn();
 
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockEventId: string | string[] = "event-1";
@@ -29,6 +30,7 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerUpdate: (...args: unknown[]) => mockUpdate(...args),
   eventsControllerRemove: (...args: unknown[]) => mockRemove(...args),
   usersControllerGetMyLimits: (...args: unknown[]) => mockLimits(...args),
+  reportsControllerListReports: (...args: unknown[]) => mockListReports(...args),
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
@@ -56,7 +58,25 @@ const limits = () => ({
   },
 });
 
-const renderScreen = async (event = buildEvent(), participants = [buildParticipant()]) => {
+const memberReport = (id: string, reportedUserId: string) => ({
+  id,
+  eventId: "event-1",
+  targetType: "MEMBER",
+  photoId: null,
+  reportedUserId,
+  reason: "HARASSMENT",
+  note: null,
+  status: "OPEN",
+  queue: "ORGANIZERS",
+  createdAt: "2026-11-01T12:00:00.000Z",
+  updatedAt: "2026-11-01T12:00:00.000Z",
+});
+
+const renderScreen = async (
+  event = buildEvent(),
+  participants = [buildParticipant()],
+  reports: ReturnType<typeof memberReport>[] = [],
+) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
   });
@@ -64,6 +84,7 @@ const renderScreen = async (event = buildEvent(), participants = [buildParticipa
   mockFindOne.mockResolvedValue({ data: { data: event } });
   mockGetParticipants.mockResolvedValue({ data: { data: participants } });
   mockLimits.mockResolvedValue(limits());
+  mockListReports.mockResolvedValue({ data: { data: { items: reports, nextCursor: null } } });
   mockUpdate.mockResolvedValue({ data: { data: event } });
   await render(
     <QueryClientProvider client={client}>
@@ -85,6 +106,7 @@ beforeEach(() => {
   mockLimits.mockReset();
   mockBack.mockReset();
   mockPush.mockReset();
+  mockListReports.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
@@ -114,7 +136,8 @@ test("upcoming: every schedule row can still change", async () => {
   expect(screen.getByRole("button", { name: "Duration, 7 days" })).toBeOnTheScreen();
   expect(screen.getByLabelText("Storage, 0 of 3 GB")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Envelopes, Two · reset" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Delete the event, After it closes" })).toBeOnTheScreen();
+  expect(screen.getByLabelText("Delete the event, After it closes")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
   expect(screen.queryByText(/locked once the event opens/)).toBeNull();
 });
 
@@ -316,6 +339,28 @@ describe("a closed roll", () => {
     expect(screen.queryByText(/locked once the event opens/)).toBeNull();
   });
 
+  test("has no End row, since it has ended", async () => {
+    await renderScreen(closed());
+    expect(await screen.findByRole("button", { name: "Delete the event" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End the event now" })).toBeNull();
+  });
+
+  test("with open reports, Delete says so and opens them", async () => {
+    await renderScreen(closed(), [buildParticipant()], [memberReport("r-1", "user-2"), memberReport("r-2", "user-3")]);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event, 2 reports to check" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+    expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
+  });
+
+  test("under review, Delete is off and says why", async () => {
+    await renderScreen({ ...closed(), status: "UNDER_REVIEW" });
+    const row = await screen.findByLabelText("Delete the event, Under review");
+    expect(row).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
+  });
+
   test("deletes the roll from its slip and goes Home", async () => {
     mockRemove.mockResolvedValue({ data: undefined });
     await renderScreen(closed());
@@ -354,13 +399,17 @@ describe("a closed roll", () => {
 });
 
 test.each(["UPCOMING", "OPEN"] as const)(
-  "an %s roll says why it can't be deleted yet, without asking the API",
+  "an %s roll can be ended here, and Delete is off until it closes",
   async (galleryState) => {
     await renderScreen(buildEvent({ galleryState }));
-    await userEvent.setup().press(await screen.findByRole("button", { name: "Delete the event, After it closes" }));
+    const user = userEvent.setup();
 
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/cant-delete");
-    expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
+    const row = await screen.findByLabelText("Delete the event, After it closes");
+    expect(row).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
+
+    await user.press(screen.getByRole("button", { name: "End the event now" }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockRemove).not.toHaveBeenCalled();
   },
 );

@@ -144,8 +144,12 @@
     "invitesOnHold": "{{count}} · on hold",
     "invitesClosed": "Closed",
     "invitesSuspended": "Suspended",
+    "end": "End the event now",
     "delete": "Delete the event",
     "deleteAfter": "After it closes",
+    "deleteReports_one": "{{count}} report to check",
+    "deleteReports_other": "{{count}} reports to check",
+    "deleteUnderReview": "Under review",
     "deleteEvent": {
       "edge_one": "Closed {{date}} · {{count}} person",
       "edge_other": "Closed {{date}} · {{count}} people",
@@ -243,20 +247,6 @@
     "cancel": "Keep it open",
     "close": "Close",
     "failed": "Couldn’t end the event. Try again."
-  },
-  "cantDelete": {
-    "title": "Can’t delete",
-    "titleDim": "this event yet.",
-    "stillOpen": "Still open",
-    "notOpenYet": "Not open yet",
-    "waitUntil": "End it or wait until {{date}}",
-    "cutFirst": "End it first",
-    "reports_one": "{{count}} report",
-    "reports_other": "{{count}} reports",
-    "checkReports": "Check them first",
-    "underReview": "Under review",
-    "waitForEverglow": "Wait for Everglow",
-    "body": "An event is deleted only after it closes, so nobody loses photos mid-party, and only when nothing is waiting on a decision."
   },
   "people": {
     "title": "People",
