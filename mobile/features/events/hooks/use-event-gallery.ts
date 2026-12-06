@@ -346,6 +346,10 @@ export const useEventGallery = ({
     onMoveFrame: (id: string) => setOpenId(id),
     onRetryFrame,
     onSelectFrame: toggle,
+    /** Start marking photos without a long press; the first tap on a photo marks it. */
+    onStartSelection: () => {
+      if (enabled && !busy) setSelecting(true);
+    },
     onCancelSelection: () => {
       if (!busy) {
         setSelecting(false);

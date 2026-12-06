@@ -348,6 +348,7 @@ const EventDetailScreen = () => {
           filterActive={screen.filterActive}
           showFilter={count > 0}
           onFilterPress={screen.onOpenFilters}
+          onSelectPress={count > 0 && !screen.selecting ? screen.onStartSelection : undefined}
         />
       ) : null}
     </View>

@@ -2305,6 +2305,22 @@ describe("chapter 09 gallery", () => {
     expect(await screen.findByText("1 marked · 0 yours")).toBeOnTheScreen();
   });
 
+  test("Select in the gallery header starts marking without a long press, and goes while marking", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ photos: mixed, participants: [organizer, participant] });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Select" }));
+    expect(screen.getByText("0 marked · 0 yours")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Select" })).not.toBeOnTheScreen();
+
+    await user.press(screen.getByLabelText("Photo 2, by You"));
+    expect(screen.getByText("1 marked · 1 yours")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Photo 2, by You")).toBeSelected();
+
+    await user.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Select" })).toBeOnTheScreen();
+  });
+
   test("organizer partial deletion keeps failed frames marked for retry", async () => {
     await renderScreen({ photos: mixed, participants: [organizer, participant] });
     const user = userEvent.setup();

@@ -481,6 +481,7 @@
     "stop": "Stop",
     "stopLabel": "Stop saving or sharing",
     "dismissUnsaved": "Dismiss unsaved photos",
+    "select": "Select",
     "mark": "Mark",
     "unmark": "Unmark",
     "markHint": "Use actions to mark it.",

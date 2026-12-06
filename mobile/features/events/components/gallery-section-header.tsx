@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { FilterButton } from "@/components/ui/filter-button";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -8,17 +9,21 @@ type GallerySectionHeaderProps = {
   filterActive?: boolean;
   /** Hide Filter when the gallery has nothing to narrow. */
   showFilter?: boolean;
+  /** Starts marking photos; hidden when there is nothing to mark. */
+  onSelectPress?: () => void;
 };
 
 /**
  * Section row above the event photo grid: Gallery title with a photo count,
- * and a Filter control on the right.
+ * and Select and Filter on the right. Select is the visible way into marking,
+ * next to the long press.
  */
 export const GallerySectionHeader = ({
   count,
   onFilterPress,
   filterActive = false,
   showFilter = true,
+  onSelectPress,
 }: GallerySectionHeaderProps) => {
   const { t } = useTranslation("event");
 
@@ -33,6 +38,9 @@ export const GallerySectionHeader = ({
         <Text className="font-display text-title-sheet text-text">{t("gallery.sectionTitle")}</Text>
         <Text className="font-sans text-body text-text-2">{t("gallery.sectionCount", { count })}</Text>
       </View>
+      {onSelectPress ? (
+        <Button title={t("gallery.select")} variant="ghost" fullWidth={false} onPress={onSelectPress} />
+      ) : null}
       {showFilter ? (
         <FilterButton
           testID="gallery-filter"
