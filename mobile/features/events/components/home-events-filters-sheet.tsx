@@ -50,7 +50,6 @@ export const HomeEventsFiltersSheet = ({
       kind="task"
       title={t("filters.sheetTitle")}
       dismissAccessibilityLabel={t("filters.dismiss")}
-      closeAccessibilityLabel={t("filters.close")}
     >
       <View className="gap-3">
         <FilterSheetLabel>{t("filters.status")}</FilterSheetLabel>

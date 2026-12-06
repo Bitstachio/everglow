@@ -1,9 +1,8 @@
-import { AppIcon } from "@/components/ui/app-icon";
 import { H2 } from "@/components/ui/heading";
 import { IconButton } from "@/components/ui/icon-button";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
-import { CaretLeft, X } from "phosphor-react-native";
+import { CaretLeft } from "phosphor-react-native";
 import { type ReactNode } from "react";
 import { View } from "react-native";
 import { BottomSheetShell } from "./bottom-sheet-shell";
@@ -17,8 +16,8 @@ type SharedSheetProps = {
   testID?: string;
   dismissAccessibilityLabel?: string;
   /**
-   * While an action from this sheet is running, scrim, grabber, swipe, the
-   * close button, and system back do nothing.
+   * While an action from this sheet is running, scrim, grabber, swipe, and
+   * system back do nothing.
    */
   dismissible?: boolean;
 };
@@ -26,10 +25,9 @@ type SharedSheetProps = {
 type TaskSheetProps = SharedSheetProps & {
   kind: "task";
   title: string;
-  closeAccessibilityLabel?: string;
   /**
    * One level up inside this sheet. System back uses this when set; the scrim,
-   * grabber, swipe, and close button still call `onClose`.
+   * grabber, and swipe still call `onClose`.
    */
   onBack?: () => void;
   backAccessibilityLabel?: string;
@@ -51,38 +49,25 @@ export type BottomSheetProps = TaskSheetProps | ConfirmSheetProps | ActionSheetP
 
 type TaskHeaderProps = {
   title: string;
-  onClose: () => void;
   onBack?: () => void;
-  closeAccessibilityLabel?: string;
   backAccessibilityLabel?: string;
   dismissible: boolean;
 };
 
-const TaskHeader = ({
-  title,
-  onClose,
-  onBack,
-  closeAccessibilityLabel,
-  backAccessibilityLabel,
-  dismissible,
-}: TaskHeaderProps) => {
-  const closeLabel = closeAccessibilityLabel ?? i18n.t("actions.close", { ns: "common" });
-  const backLabel = backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" });
-
-  return (
-    <View className="flex-row items-center gap-3">
-      {onBack ? (
-        <IconButton accessibilityLabel={backLabel} disabled={!dismissible} onPress={onBack}>
-          <CaretLeft size={18} weight="bold" color={colorTokens.text} />
-        </IconButton>
-      ) : null}
-      <H2 className="min-w-0 flex-1">{title}</H2>
-      <IconButton accessibilityLabel={closeLabel} disabled={!dismissible} onPress={onClose}>
-        <AppIcon icon={X} size="sm" color={colorTokens.text} />
+const TaskHeader = ({ title, onBack, backAccessibilityLabel, dismissible }: TaskHeaderProps) => (
+  <View className="flex-row items-center gap-3">
+    {onBack ? (
+      <IconButton
+        accessibilityLabel={backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" })}
+        disabled={!dismissible}
+        onPress={onBack}
+      >
+        <CaretLeft size={18} weight="bold" color={colorTokens.text} />
       </IconButton>
-    </View>
-  );
-};
+    ) : null}
+    <H2 className="min-w-0 flex-1">{title}</H2>
+  </View>
+);
 
 export const BottomSheet = (props: BottomSheetProps) => {
   const { visible, onClose, onClosed, children, testID, dismissAccessibilityLabel, kind } = props;
@@ -93,9 +78,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
     kind === "task" ? (
       <TaskHeader
         title={props.title}
-        onClose={onClose}
         onBack={onBack}
-        closeAccessibilityLabel={props.closeAccessibilityLabel}
         backAccessibilityLabel={props.backAccessibilityLabel}
         dismissible={dismissible}
       />

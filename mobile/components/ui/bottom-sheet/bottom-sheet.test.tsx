@@ -12,7 +12,7 @@ const initialMetrics = {
 const renderSheet = (ui: ReactElement) =>
   render(<SafeAreaProvider initialMetrics={initialMetrics}>{ui}</SafeAreaProvider>);
 
-test("task sheet shows the title, close, and grabber", async () => {
+test("task sheet shows the title and grabber, and no close button", async () => {
   await renderSheet(
     <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
       <ThemedText>Sheet body</ThemedText>
@@ -20,7 +20,7 @@ test("task sheet shows the title, close, and grabber", async () => {
   );
   expect(screen.getByRole("header", { name: "Filter" })).toBeOnTheScreen();
   expect(screen.getByText("Sheet body")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Close" })).not.toBeOnTheScreen();
   expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(2);
 });
 
@@ -54,17 +54,10 @@ test("hides content when not visible", async () => {
   expect(screen.queryByText("Sheet body")).not.toBeOnTheScreen();
 });
 
-test("scrim, grabber, and close all dismiss a task sheet", async () => {
+test("scrim and grabber dismiss a task sheet", async () => {
   const onClose = jest.fn();
   await renderSheet(
-    <BottomSheet
-      visible
-      onClose={onClose}
-      kind="task"
-      title="Filter"
-      dismissAccessibilityLabel="Dismiss sheet"
-      closeAccessibilityLabel="Close sheet"
-    >
+    <BottomSheet visible onClose={onClose} kind="task" title="Filter" dismissAccessibilityLabel="Dismiss sheet">
       <ThemedText>Sheet body</ThemedText>
     </BottomSheet>,
   );
@@ -72,8 +65,7 @@ test("scrim, grabber, and close all dismiss a task sheet", async () => {
   const [scrim, grabber] = screen.getAllByRole("button", { name: "Dismiss sheet" });
   await user.press(scrim);
   await user.press(grabber);
-  await user.press(screen.getByRole("button", { name: "Close sheet" }));
-  expect(onClose).toHaveBeenCalledTimes(3);
+  expect(onClose).toHaveBeenCalledTimes(2);
 });
 
 test("blocks every dismiss path while an action is running", async () => {
@@ -99,7 +91,7 @@ test("onBack sits left of the title and does not close", async () => {
       kind="task"
       title="Added by"
       backAccessibilityLabel="Back to filters"
-      closeAccessibilityLabel="Close sheet"
+      dismissAccessibilityLabel="Dismiss sheet"
     >
       <ThemedText>Sheet body</ThemedText>
     </BottomSheet>,
@@ -108,6 +100,7 @@ test("onBack sits left of the title and does not close", async () => {
   await user.press(screen.getByRole("button", { name: "Back to filters" }));
   expect(onBack).toHaveBeenCalledTimes(1);
   expect(onClose).not.toHaveBeenCalled();
-  await user.press(screen.getByRole("button", { name: "Close sheet" }));
+  const [scrim] = screen.getAllByRole("button", { name: "Dismiss sheet" });
+  await user.press(scrim);
   expect(onClose).toHaveBeenCalledTimes(1);
 });

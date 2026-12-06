@@ -74,7 +74,8 @@ test("resets and closes from the sheet actions", async () => {
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "Reset filters" }));
   expect(onReset).toHaveBeenCalled();
-  await user.press(screen.getByRole("button", { name: "Close filters" }));
+  const [dismiss] = screen.getAllByRole("button", { name: "Dismiss filters" });
+  await user.press(dismiss);
   expect(onClose).toHaveBeenCalled();
 });
 

@@ -7,7 +7,7 @@ The sections above the implementation are the UI and UX. They do not name compon
 ## Principles
 
 1. **The kind follows the job.** A sheet is one of three kinds, chosen by what the person is doing, not by how the content looks.
-2. **Every sheet closes the same way.** The same gestures work on all sheets. Each kind adds at most one labelled exit on top of them.
+2. **Every sheet closes the same way.** Tapping the dimmed area, swiping down, tapping the grabber, and Android back dismiss every sheet. No sheet adds a close button.
 3. **Dismissing is always safe.** Closing a sheet by any route never performs its action.
 4. **One sheet at a time.** A sheet never opens on top of another sheet.
 5. **A header says only what the screen does not.** No header exists just to fill space or to hold a close button.
@@ -30,10 +30,10 @@ Do not use a bottom sheet for passive feedback (something saved, something sent)
 |                  | Action sheet                    | Confirm sheet                          | Task sheet                          |
 | ---------------- | ------------------------------- | -------------------------------------- | ----------------------------------- |
 | The person is    | Picking one action to run       | Agreeing to one action, or backing out | Changing values, then applying them |
-| Header           | None, or a context header       | Title that asks the question           | Title and close button              |
+| Header           | None, or a context header       | Title that asks the question           | Title                               |
 | Body             | Action rows                     | What will happen                       | Controls                            |
 | Actions          | None (the rows are the actions) | The action, then the way out           | Apply, optionally Reset             |
-| Labelled exit    | None                            | The way-out button                     | Close button (X)                    |
+| Labelled exit    | None                            | The way-out button                     | None                                |
 | Dismissing means | Nothing happens                 | Same as the way-out button             | The draft is thrown away            |
 
 To choose a kind:
@@ -55,6 +55,8 @@ Every sheet can be dismissed by all of these, and they all have the same result:
 - the Android system back button or gesture (except inside a nested step, where it goes back one step)
 
 A grabber sits at the top center of every sheet. It shows that the sheet can be swiped away and is itself a button that closes the sheet, so nobody has to swipe.
+
+No sheet has a close button. Closing is the same on every kind, so a person who learns it once can use it everywhere.
 
 A sheet must never be closable only by a gesture. The dimmed area and the grabber are always available as taps.
 
@@ -107,8 +109,6 @@ Add a **context header** only when the screen behind the sheet does not make it 
 - A context header is not a generic title. Never use "Options", "More actions", or a repeat of the label on the button that opened the menu.
 - A menu opened from a screen that shows a single item (an event page, a photo viewer) needs no header.
 
-An action sheet never has a close button.
-
 ### Rows
 
 - Each row is one action: a label and an icon. The same action uses the same icon everywhere in the app.
@@ -126,7 +126,7 @@ A row that is destructive, irreversible, or affects other people never acts on t
 
 ### Closing
 
-Dismissal only. There is no close button and no Cancel row, because there is nothing to decide and nothing to lose.
+Dismissal only. There is no Cancel row, because there is nothing to decide and nothing to lose.
 
 ## Confirm sheet
 
@@ -138,7 +138,7 @@ Use a confirm sheet when an action is destructive, irreversible, affects other p
 
 - A title that asks the question and names the action and its object: "Delete 3 photos?", "Leave this event?". Never "Are you sure?".
 - Optionally one short line above the title saying what the question is about.
-- No close button and no back button.
+- No back button.
 
 ### Body
 
@@ -170,9 +170,8 @@ A small workspace for changing values and applying them: filters, sorting, a sho
 
 ### Header
 
-- A title naming the task, on the left.
-- A close button (X) on the right.
-- Inside a nested step, a back button to the left of the title. The close button stays.
+- A title naming the task.
+- Inside a nested step, a back button to the left of the title. It returns to the first view and does not close the sheet.
 
 The same task has the same title wherever it appears. Titles use sentence case.
 
@@ -192,7 +191,7 @@ When both are shown they sit side by side, Reset on the left and the primary act
 ### Draft and closing
 
 - Changes inside a task sheet are a draft. Nothing takes effect until the primary action is pressed.
-- The close button and every form of dismissal throw the draft away and close the sheet.
+- Every form of dismissal throws the draft away and closes the sheet.
 - Reopening the sheet shows what is currently applied, never an abandoned draft.
 
 ### Nested steps
@@ -203,22 +202,21 @@ A task sheet may open one step for a choice that needs its own list, such as pic
 - Choices made in a step join the draft as they are made. The step has nothing of its own to apply.
 - Back returns to the first view and keeps the choices. A "Done" button in a step, if shown, does the same as back.
 - The Android system back button goes back one step. From the first view it dismisses the sheet.
-- The close button and every other form of dismissal throw away the whole draft, including choices made in the step.
+- Every form of dismissal throws away the whole draft, including choices made in the step. The back button does not.
 
 ## Do not
 
-| Do not                                                    | Why                                                                          |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Put a close button on an action sheet or a confirm sheet  | There is no draft to discard, and next to Cancel it is ambiguous             |
-| Show a close button and a Cancel button on the same sheet | They do the same thing and make people wonder whether they differ            |
-| Give an action sheet a generic title                      | It repeats the button that opened it and pushes the rows away from the thumb |
-| Dim an action that is available                           | Dimmed means disabled                                                        |
-| Run a destructive action straight from a menu row         | It needs a confirm sheet                                                     |
-| Label a confirm button "OK", "Yes", or "Confirm"          | The label must say what will happen                                          |
-| Open a sheet on top of another sheet                      | Replace the content instead                                                  |
-| Let dismissal work differently from one sheet to the next | A gesture that works on one sheet and not another reads as broken            |
-| Make a sheet closable only by swiping                     | Not everyone can swipe, and not everyone knows to                            |
-| Apply a task sheet's changes on dismissal                 | Dismissing is always the safe outcome                                        |
+| Do not                                                    | Why                                                                                           |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Put a close button on a sheet                             | The grabber, the dimmed area, a swipe, and system back already close every sheet the same way |
+| Give an action sheet a generic title                      | It repeats the button that opened it and pushes the rows away from the thumb                  |
+| Dim an action that is available                           | Dimmed means disabled                                                                         |
+| Run a destructive action straight from a menu row         | It needs a confirm sheet                                                                      |
+| Label a confirm button "OK", "Yes", or "Confirm"          | The label must say what will happen                                                           |
+| Open a sheet on top of another sheet                      | Replace the content instead                                                                   |
+| Let dismissal work differently from one sheet to the next | A gesture that works on one sheet and not another reads as broken                             |
+| Make a sheet closable only by swiping                     | Not everyone can swipe, and not everyone knows to                                             |
+| Apply a task sheet's changes on dismissal                 | Dismissing is always the safe outcome                                                         |
 
 ## Not covered yet
 
@@ -228,12 +226,12 @@ Sheets that hold a single picker or a single input (choosing a date, choosing a 
 
 - [ ] The sheet is one of the three kinds, and the kind matches what the person is doing
 - [ ] It has a grabber, and it closes by outside tap, swipe, grabber tap, and Android back
-- [ ] Its only labelled exit is the one its kind allows: none, the way-out button, or the close button
+- [ ] No sheet has a close button
 - [ ] Dismissing never performs the action or applies a draft
 - [ ] Dismissal is blocked while the sheet's action is running, and an error keeps the sheet open
 - [ ] Action sheet: a context header only when the target is not evident; destructive rows last, in the danger color, leading to a confirm sheet; no dimmed available rows
 - [ ] Confirm sheet: the title names the action and object; the action button comes first and is labelled with its verb; the way out comes second
-- [ ] Task sheet: title and close button; changes are a draft until applied; back in a nested step keeps the choices
+- [ ] Task sheet: a title; changes are a draft until applied; back in a nested step keeps the choices
 - [ ] No sheet opens over another sheet
 - [ ] The sheet has an accessible name, and focus returns to the control that opened it
 
@@ -245,7 +243,7 @@ One shell draws every sheet. The kind decides the header, and nothing else.
 
 | `kind`      | Required besides `visible`, `onClose`, and `children` | Header the shell draws                                                          |
 | ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `"task"`    | `title`                                               | Title, close button, and `onBack` when this sheet has a nested step             |
+| `"task"`    | `title`                                               | Title, and a back button when this sheet has a nested step                      |
 | `"confirm"` | `accessibilityLabel`                                  | None. The question, the consequence, and the buttons are `children`             |
 | `"action"`  | `accessibilityLabel`                                  | None. Rows, and a context header when the target is not obvious, are `children` |
 
@@ -255,8 +253,8 @@ Shared on every kind:
 
 - Grabber at the top. Tap or drag it down to dismiss. The dimmed area and Android back dismiss too. Dragging a short way springs the sheet back.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
-- `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, the close button, and system back then do nothing. Disable the buttons in the body yourself.
-- On a task sheet, `onBack` is system back and the caret. The scrim, grabber, swipe, and close button still call `onClose`.
+- `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
+- On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.
 - Spacing and the grabber follow [UI scale](./ui-scale.md#sheets-and-modal-panels). With reduced motion the sheet fades instead of sliding.
 - Do not mount a second `BottomSheet` over an open one. Swap `children` (a menu becoming a confirm, a task opening its one nested step).
 
