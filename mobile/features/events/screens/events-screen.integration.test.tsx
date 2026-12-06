@@ -405,6 +405,15 @@ test("opens the scanner from the header and from the first-run leader (06.1)", a
   expect(mockPush).toHaveBeenLastCalledWith("/join");
 });
 
+test("opens the scanner from Join next to New event once there are events", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  expect(screen.getByRole("button", { name: "New event" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Join" }));
+  expect(mockPush).toHaveBeenLastCalledWith("/join");
+});
+
 test("pull-to-refresh retains current rolls until the refreshed list arrives", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await renderScreen();

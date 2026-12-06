@@ -32,6 +32,7 @@
     "joinInvite": "Join with an invite"
   },
   "newEvent": "New event",
+  "join": "Join",
   "event": {
     "people": "<value>{{count}}</value> ppl",
     "peopleIn": "Not open yet · <value>{{count}}</value> ppl in",
