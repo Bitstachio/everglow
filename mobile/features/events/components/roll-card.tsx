@@ -1,6 +1,7 @@
 import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmStrip, type StripFrame } from "@/components/ui/film-strip";
+import { Circled } from "@/components/ui/circled";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { useState } from "react";
@@ -23,6 +24,9 @@ type RollCardProps = {
 };
 
 type Size = { width: number; height: number };
+
+// How far the ring reaches past the last-day note.
+const NOTE_RING_MARGIN = { x: 24, y: 16 };
 
 const sizeOf = (event: LayoutChangeEvent): Size => ({
   width: Math.round(event.nativeEvent.layout.width),
@@ -50,7 +54,6 @@ export const buildFrames = (event: EventResponseDto, photos: EventPhoto[]): Stri
 /** One roll on Home (03.3–03.4): the name, a film strip, and a line of edge print. */
 export const RollCard = ({ event, onPress, photos = [], now = new Date(), savedAt = null }: RollCardProps) => {
   const { t } = useTranslation("home");
-  const [noteSize, setNoteSize] = useState<Size>({ width: 0, height: 0 });
   const [stripSize, setStripSize] = useState<Size>({ width: 0, height: 0 });
 
   const descriptor = eventTime(event, now);
@@ -79,22 +82,9 @@ export const RollCard = ({ event, onPress, photos = [], now = new Date(), savedA
           {event.title}
         </Display>
         {lastDay ? (
-          <View className="relative ml-6 mr-1.5">
-            <View onLayout={(event) => setNoteSize(sizeOf(event))}>
-              <PencilNote>{timeText}</PencilNote>
-            </View>
-            {noteSize.width > 0 ? (
-              <View className="absolute -left-6 -top-5.5">
-                <GreasePencil
-                  mark="ring"
-                  width={noteSize.width + 48}
-                  height={noteSize.height + 32}
-                  seed={seed}
-                  drawOn
-                />
-              </View>
-            ) : null}
-          </View>
+          <Circled margin={NOTE_RING_MARGIN} lift={6} seed={seed} className="ml-6 mr-1.5">
+            <PencilNote>{timeText}</PencilNote>
+          </Circled>
         ) : null}
       </View>
 
