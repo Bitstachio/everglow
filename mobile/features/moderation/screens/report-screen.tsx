@@ -1,6 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { Button } from "@/components/ui/button";
-import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChecklistCard } from "@/components/ui/checklist-card";
@@ -8,7 +7,7 @@ import { TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { X } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReportNote } from "../components/report-note";
 import { ReportSubject } from "../components/report-subject";
@@ -92,9 +91,13 @@ const ReportScreen = () => {
         </ScrollView>
         <View className="gap-2 px-5 pb-2 pt-3">
           {screen.error ? (
-            <EdgePrint accessibilityLiveRegion="polite" accessibilityRole="alert" tone="text" className="text-center">
+            <Text
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+              className="text-center font-sans text-body text-pencil"
+            >
               {screen.error}
-            </EdgePrint>
+            </Text>
           ) : null}
           <Button
             title={screen.serious ? t("sendEverglow") : t("send")}
