@@ -28,6 +28,7 @@ const AccountSettingsScreen = () => {
     isChangingPassword,
     signOutVisible,
     onBack,
+    passwordProvider,
     onOpenPassword,
     onOpenUsage,
     onOpenBlocked,
@@ -118,7 +119,7 @@ const AccountSettingsScreen = () => {
             <IndexRow label={t("index.email")} value={email} preserveCase />
             <IndexRow
               label={t("index.password")}
-              value={isChangingPassword ? t("index.passwordOpening") : undefined}
+              value={isChangingPassword ? t("index.passwordOpening") : passwordProvider}
               onPress={onOpenPassword}
               disabled={isChangingPassword}
             />

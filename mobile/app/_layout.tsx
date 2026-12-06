@@ -62,7 +62,6 @@ const RootNavigator = () => {
         {/* Chapter 14, You: each screen draws its own top bar. */}
         <Stack.Screen name="account-settings" options={{ headerShown: false }} />
         <Stack.Screen name="usage" options={{ headerShown: false }} />
-        <Stack.Screen name="password" options={{ headerShown: false }} />
         <Stack.Screen name="blocked-people" options={{ headerShown: false }} />
         <Stack.Screen name="events/list" options={{ title: t("screens.myEvents"), headerBackTitle: backTitle }} />
         {/* Chapter 04, load a roll: it draws its own top bar. */}
