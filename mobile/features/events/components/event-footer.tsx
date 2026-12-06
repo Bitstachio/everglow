@@ -130,7 +130,18 @@ const CircledAddPhotos = ({ circled, children }: { circled: boolean; children: R
 };
 
 export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps & EventFooterOwnProps) => {
-  if (props.kind === "none") return null;
+  // No controls (a viewer): the status line still sits at the foot.
+  if (props.kind === "none") {
+    return status ? (
+      <View
+        pointerEvents="box-none"
+        className="absolute bottom-0 left-0 right-0"
+        style={{ paddingBottom: bottomInset + 8 }}
+      >
+        {status}
+      </View>
+    ) : null;
+  }
 
   return (
     <View pointerEvents="box-none" className="absolute bottom-0 left-0 right-0 bg-ground pt-3">

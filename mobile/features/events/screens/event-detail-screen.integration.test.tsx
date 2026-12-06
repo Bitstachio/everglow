@@ -728,6 +728,17 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
     await renderScreen({ photos: oneFrame });
     expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
   });
+
+  test("gives the one status line to an upload that didn't take, ahead of the arrival note", async () => {
+    mockParams = { id: "event-1", arrival: "already" };
+    mockUploadAsync.mockRejectedValueOnce(new TypeError("Network request failed"));
+    await renderScreen({ photos: oneFrame });
+    expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+    expect(await screen.findByText("1 didn’t take · offline")).toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
 });
 
 describe("closed (07.9)", () => {
