@@ -4,10 +4,10 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { TopBar } from "@/components/ui/top-bar";
+import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { CameraView } from "expo-camera";
-import { Lightning, X } from "phosphor-react-native";
+import { Lightning } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { PasteInviteDialog } from "../components/paste-invite-dialog";
@@ -57,11 +57,7 @@ const JoinScanScreen = () => {
       <SafeAreaView className="flex-1">
         <TopBar
           title={t("scan.edge")}
-          left={
-            <IconButton accessibilityLabel={t("scan.close")} onPress={onClose}>
-              <X size={18} weight="bold" color={colorTokens.text} />
-            </IconButton>
-          }
+          left={<CloseButton accessibilityLabel={t("scan.close")} onPress={onClose} />}
           right={
             camera === "on" ? (
               <IconButton

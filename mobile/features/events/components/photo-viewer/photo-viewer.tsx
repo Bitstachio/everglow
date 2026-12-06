@@ -4,14 +4,11 @@ import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { AppIcon } from "@/components/ui/app-icon";
 import { Avatar, DeletedAvatar } from "@/components/ui/avatar";
-import { IconButton } from "@/components/ui/icon-button";
+import { CloseButton } from "@/components/ui/top-bar";
 import { Button } from "@/components/ui/button";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { X } from "phosphor-react-native";
-import { colorTokens } from "@/theme/tokens";
 import { photoPreview } from "../../lib/photo-preview";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { GalleryDeleteSheet } from "../gallery-delete-sheet";
@@ -160,9 +157,7 @@ export const PhotoViewer = (props: Props) => {
                   {time}
                 </EdgePrint>
               </View>
-              <IconButton accessibilityLabel={t("viewer.close")} onPress={requestClose}>
-                <AppIcon icon={X} size="sm" color={colorTokens.text} />
-              </IconButton>
+              <CloseButton accessibilityLabel={t("viewer.close")} onPress={requestClose} />
             </View>
           </Animated.View>
           <View className="flex-1">
