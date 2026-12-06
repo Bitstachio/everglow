@@ -1,8 +1,7 @@
 import { render, screen, userEvent, act } from "@testing-library/react-native";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { ThemedText } from "@/components/ui/themed-text";
-import { View } from "react-native";
+import { View, Text } from "react-native";
 import { useEditDisplayNameForm } from "./use-edit-display-name-form";
 
 const mockSave = jest.fn();
@@ -20,7 +19,7 @@ const Probe = ({ initialName = "Ada", onSuccess = jest.fn() }: { initialName?: s
         editable={!form.formState.isSubmitting}
       />
       {form.formState.errors.root?.server?.message ? (
-        <ThemedText accessibilityRole="alert">{form.formState.errors.root.server.message}</ThemedText>
+        <Text accessibilityRole="alert">{form.formState.errors.root.server.message}</Text>
       ) : null}
       <Button
         title="Save"

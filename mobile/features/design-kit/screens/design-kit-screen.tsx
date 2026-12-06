@@ -22,7 +22,6 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
-import { ThemedText } from "@/components/ui/themed-text";
 import { colorTokens } from "@/theme/tokens";
 import { OnboardingDraftProvider } from "@/features/profile/onboarding-draft";
 import OnboardingNameScreen from "@/features/profile/screens/onboarding-name-screen";
@@ -30,7 +29,7 @@ import OnboardingUsernameScreen from "@/features/profile/screens/onboarding-user
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { CaretLeft, DotsThree, QrCode } from "phosphor-react-native";
 import { type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 /*
  * Development-only gallery of the contact-sheet components, for checking them
@@ -104,10 +103,8 @@ const DesignKitScreen = () => {
         </Section>
 
         <Section title="Text and edge print" only={only}>
-          <ThemedText className="text-body">Everyone’s photos land in the same place.</ThemedText>
-          <ThemedText tone="muted" className="text-body">
-            A free account runs two events at a time.
-          </ThemedText>
+          <Text className="font-sans text-body text-text">Everyone’s photos land in the same place.</Text>
+          <Text className="font-sans text-body text-text-2">A free account runs two events at a time.</Text>
           <EdgePrint>
             <EdgeValue>1.2</EdgeValue> / 3 GB · <EdgeValue>5h 42m</EdgeValue> left · <EdgeValue>24</EdgeValue> people
           </EdgePrint>

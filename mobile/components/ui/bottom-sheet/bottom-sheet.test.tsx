@@ -1,6 +1,6 @@
-import { ThemedText } from "@/components/ui/themed-text";
 import { render, screen, userEvent } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheet } from "./bottom-sheet";
 
@@ -15,7 +15,7 @@ const renderSheet = (ui: ReactElement) =>
 test("task sheet shows the title and grabber, and no close button", async () => {
   await renderSheet(
     <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   expect(screen.getByRole("header", { name: "Filter" })).toBeOnTheScreen();
@@ -27,7 +27,7 @@ test("task sheet shows the title and grabber, and no close button", async () => 
 test("confirm sheet has no close button", async () => {
   await renderSheet(
     <BottomSheet visible onClose={jest.fn()} kind="confirm" accessibilityLabel="Delete 3 photos?">
-      <ThemedText>This cannot be undone.</ThemedText>
+      <Text>This cannot be undone.</Text>
     </BottomSheet>,
   );
   expect(screen.queryByRole("button", { name: "Close" })).not.toBeOnTheScreen();
@@ -37,7 +37,7 @@ test("confirm sheet has no close button", async () => {
 test("action sheet has no close button", async () => {
   await renderSheet(
     <BottomSheet visible onClose={jest.fn()} kind="action" accessibilityLabel="Event actions">
-      <ThemedText>Leave the event</ThemedText>
+      <Text>Leave the event</Text>
     </BottomSheet>,
   );
   expect(screen.queryByRole("button", { name: "Close" })).not.toBeOnTheScreen();
@@ -47,7 +47,7 @@ test("action sheet has no close button", async () => {
 test("hides content when not visible", async () => {
   await renderSheet(
     <BottomSheet visible={false} onClose={jest.fn()} kind="task" title="Filter">
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   expect(screen.queryByText("Filter")).not.toBeOnTheScreen();
@@ -58,7 +58,7 @@ test("scrim and grabber dismiss a task sheet", async () => {
   const onClose = jest.fn();
   await renderSheet(
     <BottomSheet visible onClose={onClose} kind="task" title="Filter" dismissAccessibilityLabel="Dismiss sheet">
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   const user = userEvent.setup();
@@ -72,7 +72,7 @@ test("blocks every dismiss path while an action is running", async () => {
   const onClose = jest.fn();
   await renderSheet(
     <BottomSheet visible onClose={onClose} kind="task" title="Filter" dismissible={false}>
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   const user = userEvent.setup();
@@ -93,7 +93,7 @@ test("onBack sits left of the title and does not close", async () => {
       backAccessibilityLabel="Back to filters"
       dismissAccessibilityLabel="Dismiss sheet"
     >
-      <ThemedText>Sheet body</ThemedText>
+      <Text>Sheet body</Text>
     </BottomSheet>,
   );
   const user = userEvent.setup();

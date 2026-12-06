@@ -1,10 +1,9 @@
-import { H2 } from "@/components/ui/heading";
 import { IconButton } from "@/components/ui/icon-button";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft } from "phosphor-react-native";
 import { type ReactNode } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { BottomSheetShell } from "./bottom-sheet-shell";
 
 type SharedSheetProps = {
@@ -65,7 +64,9 @@ const TaskHeader = ({ title, onBack, backAccessibilityLabel, dismissible }: Task
         <CaretLeft size={18} weight="bold" color={colorTokens.text} />
       </IconButton>
     ) : null}
-    <H2 className="min-w-0 flex-1">{title}</H2>
+    <Text accessibilityRole="header" className="min-w-0 flex-1 font-display text-xl text-text">
+      {title}
+    </Text>
   </View>
 );
 
