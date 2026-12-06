@@ -11,7 +11,6 @@ import { describeTime } from "../lib/describe-time";
 import { eventTime } from "../lib/events";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
-import { ROLE_KEY } from "./event-people-list";
 
 type EventCardProps = {
   event: EventResponseDto;
@@ -110,7 +109,7 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
           </Display>
           {event.galleryState === "OPEN" ? <OpenTag /> : null}
         </View>
-        <EdgePrint>{t(`event:${ROLE_KEY[event.accessLevel]}`)}</EdgePrint>
+        {event.accessLevel === "ORGANIZER" ? <EdgePrint>{t("event:people.organizer")}</EdgePrint> : null}
         <View className="gap-1">
           <EdgePrint tone={untilLine ? "pencil" : "text"}>{timingLine}</EdgePrint>
           <EdgePrint>{counts}</EdgePrint>

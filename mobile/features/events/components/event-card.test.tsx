@@ -28,12 +28,9 @@ test("shows an open event's status, organizer role, timing, counts, and opens on
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
-test("shows Participant for a participant and Viewer for a viewer", async () => {
-  await renderWithI18n(<EventCard event={buildEvent({ title: "Friday", accessLevel: "PARTICIPANT" })} now={NOW} />);
-  expect(screen.getByText("Participant")).toBeOnTheScreen();
-
-  await renderWithI18n(<EventCard event={buildEvent({ title: "Saturday", accessLevel: "VIEWER" })} now={NOW} />);
-  expect(screen.getByText("Viewer")).toBeOnTheScreen();
+test.each(["PARTICIPANT", "VIEWER"] as const)("prints no role for a %s", async (accessLevel) => {
+  await renderWithI18n(<EventCard event={buildEvent({ title: "Friday", accessLevel })} now={NOW} />);
+  expect(screen.queryByText(/^(Organizer|Participant|Viewer)$/)).not.toBeOnTheScreen();
 });
 
 test("marks an upcoming event only by when it opens and leaves out photos", async () => {
