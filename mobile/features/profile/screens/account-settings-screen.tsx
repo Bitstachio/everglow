@@ -10,6 +10,7 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, ScrollView, View } from "react-native";
+import { DisplayNameSheet } from "../components/display-name-sheet";
 import { ProfileCardPanel } from "../components/profile-card-panel";
 import { useProfileScreen } from "../hooks/use-profile-screen";
 
@@ -57,35 +58,18 @@ const AccountSettingsScreen = () => {
     );
   }
 
-  const title =
-    edit.editing === "name" ? t("editCard.title") : edit.editing === "username" ? t("username.title") : t("title");
-  const savingName = edit.editing === "name" && edit.nameForm.formState.isSubmitting;
-  const nameDirty = edit.editing === "name" && edit.nameForm.formState.isDirty;
+  const title = edit.editing === "username" ? t("username.title") : t("title");
 
   return (
     <SafeAreaView testID="account-settings" className="flex-1 bg-ground">
       <TopBar
         title={title}
         left={
-          edit.editing === "name" ? (
-            <Button title={t("editCard.cancel")} variant="ghost" fullWidth={false} onPress={edit.cancel} />
-          ) : edit.editing === "username" ? (
+          edit.editing === "username" ? (
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={edit.cancel} />
           ) : (
             <BackButton testID="account-settings-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />
           )
-        }
-        right={
-          edit.editing === "name" ? (
-            <Button
-              title={t("editCard.save")}
-              variant="ghost"
-              fullWidth={false}
-              onPress={edit.onSaveName}
-              isLoading={savingName}
-              disabled={!nameDirty || savingName}
-            />
-          ) : undefined
         }
       />
 
@@ -97,8 +81,6 @@ const AccountSettingsScreen = () => {
               editing={edit.editing}
               opensOn={edit.opensOn}
               displayName={edit.displayName}
-              nameForm={edit.nameForm}
-              onSaveName={edit.onSaveName}
               usernameForm={edit.usernameForm}
               onSaveUsername={edit.onSaveUsername}
               availability={edit.availability}
@@ -137,6 +119,13 @@ const AccountSettingsScreen = () => {
       </ScrollView>
 
       <FilmGrain />
+
+      <DisplayNameSheet
+        visible={edit.nameVisible}
+        onClose={edit.cancelName}
+        form={edit.nameForm}
+        onSave={edit.onSaveName}
+      />
 
       <BottomSheet visible={signOutVisible} onClose={onCloseSignOut}>
         <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>

@@ -13,6 +13,7 @@ import { CoverCrop } from "../components/cover-crop";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerCard } from "../components/date-picker-card";
+import { EventTextSheet } from "../components/event-text-sheet";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -86,6 +87,9 @@ const EventSettingsScreen = () => {
       <FilmGrain />
 
       <CoverCrop {...screen.coverCrop} />
+
+      <EventTextSheet {...screen.name} />
+      <EventTextSheet {...screen.note} />
 
       <BottomSheet visible={when.visible} onClose={when.onClose}>
         <DatePickerCard

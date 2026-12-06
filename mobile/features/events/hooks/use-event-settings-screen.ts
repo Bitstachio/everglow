@@ -25,6 +25,7 @@ import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
+import { EVENT_TEXT_FIELDS, useEditEventTextForm, type EventTextField } from "./use-edit-event-text-form";
 
 // A roll has at most two invites: participant and viewer.
 const ENVELOPE_COUNT_KEYS = [
@@ -222,6 +223,47 @@ export const useEventSettingsScreen = () => {
     }
   };
 
+  // Name and note for guests: each a short text in a sheet over the index.
+  const [textSheet, setTextSheet] = useState<EventTextField | null>(null);
+  const closeTextSheet = () => setTextSheet(null);
+  const nameForm = useEditEventTextForm({
+    eventId: eventId ?? "",
+    field: "title",
+    initialText: event?.title ?? "",
+    onSuccess: closeTextSheet,
+  });
+  const noteForm = useEditEventTextForm({
+    eventId: eventId ?? "",
+    field: "description",
+    initialText: event?.description ?? "",
+    onSuccess: closeTextSheet,
+  });
+
+  const textSheetProps = (field: EventTextField, { form, onSubmit }: typeof nameForm) => {
+    const { isSubmitting, isDirty, errors } = form.formState;
+    return {
+      visible: textSheet === field,
+      onClose: () => {
+        if (isSubmitting) return;
+        closeTextSheet();
+      },
+      maxLength: EVENT_TEXT_FIELDS[field].maxLength,
+      control: form.control,
+      isDirty,
+      isSubmitting,
+      error: errors.root?.server?.message,
+      onSave: onSubmit,
+    };
+  };
+
+  const openTextSheet = (field: EventTextField, { form }: typeof nameForm) => {
+    if (!event) return;
+    form.reset({ text: (field === "title" ? event.title : event.description) ?? "" });
+    setTextSheet(field);
+    // Start from what's saved now: another organizer may have changed it since the roll was loaded.
+    void eventQuery.refetch();
+  };
+
   return {
     event,
     isLoading: isLoading || !event || !isOrganizer,
@@ -237,15 +279,11 @@ export const useEventSettingsScreen = () => {
     invitesValue,
     deleteValue: isClosed ? undefined : t("event:settings.deleteAfter"),
     onBack: () => router.back(),
-    onOpenName: () => {
-      if (eventId) router.push(`/events/${eventId}/edit-title`);
-    },
+    onOpenName: () => openTextSheet("title", nameForm),
     onOpenCover: cover.handleChangeCover,
     isUpdatingCover: cover.isUpdatingCover,
     coverCrop: cover.coverCrop,
-    onOpenNote: () => {
-      if (eventId) router.push(`/events/${eventId}/edit-description`);
-    },
+    onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
     onOpenInvites: () => {
@@ -269,6 +307,25 @@ export const useEventSettingsScreen = () => {
         if (deleteEvent.isDeleting) return;
         setDeleteVisible(false);
       },
+    },
+    name: {
+      ...textSheetProps("title", nameForm),
+      testID: "edit-name-sheet",
+      title: t("event:settings.editName.title"),
+      placeholder: t("event:settings.editName.placeholder"),
+      accessibilityLabel: t("event:settings.editName.a11y"),
+      saveLabel: t("event:settings.editName.save"),
+      autoCapitalize: "sentences" as const,
+    },
+    note: {
+      ...textSheetProps("description", noteForm),
+      testID: "edit-note-sheet",
+      title: t("event:settings.editNote.title"),
+      label: t("event:settings.editNote.label"),
+      hint: t("event:settings.editNote.hint"),
+      placeholder: t("event:settings.editNote.placeholder"),
+      accessibilityLabel: t("event:settings.editNote.a11y"),
+      saveLabel: t("event:settings.editNote.save"),
     },
     when: {
       visible: whenVisible,

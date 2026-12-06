@@ -39,6 +39,10 @@ const mockScreen = {
   edit: {
     editing: null,
     cancel: jest.fn(),
+    nameVisible: false,
+    nameForm: { control: {}, formState: { isDirty: false, isSubmitting: false, errors: {} } },
+    onSaveName: jest.fn(),
+    cancelName: jest.fn(),
     hasAvatar: false,
     isUpdatingAvatar: false,
     onChangePhoto: jest.fn(),
