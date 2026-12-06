@@ -87,7 +87,7 @@ Feature-specific UI pieces used by one or more screens in the same feature. A co
 
 Do **not** add sophisticated logic to the component body (presentation lifecycle, multi-step local state + effects, platform-specific orchestration). Extract it into a hook:
 
-- **Component-private** → same-named folder next to the component (`events-list-filters-sheet/use-events-list-filters-sheet.ts`). Import relatively (`./use-…`). Do not put these in `features/<name>/hooks/` (that folder is for screen/form hooks; ESLint also blocks components from importing it).
+- **Component-private** → same-named folder next to the component (`photo-viewer/use-photo-pager.ts`). Import relatively (`./use-…`). Do not put these in `features/<name>/hooks/` (that folder is for screen/form hooks; ESLint also blocks components from importing it).
 - **Reusable across features** → app-wide `hooks/` (for example, `useReduceMotion`).
 - **Screen/form orchestration** → `features/<name>/hooks/` and pass results down as props.
 
@@ -95,7 +95,7 @@ Keep the component file flat when it is only JSX plus trivial derived UI. See [C
 
 Place a component in `components/` when the arrangement is this feature's (a section header, a card, a sheet of this list's options). Place the control itself in `@/components/ui/` when another screen would want the same look for the same job. Reuse that control on the first screen; do not wait for a second copy.
 
-**Example:** `EditProfileModal` receives its data and handlers from the screen hook via props. `EventsListFiltersSheet` keeps date-picker state in a colocated `useEventsListFiltersSheet` hook.
+**Example:** `EditProfileModal` receives its data and handlers from the screen hook via props. `PhotoViewer` keeps its paging and gesture state in colocated hooks (`usePhotoViewer`, `usePhotoPager`).
 
 ### `api/`
 
