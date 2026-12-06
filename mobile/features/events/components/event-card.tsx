@@ -11,7 +11,6 @@ import { describeTime } from "../lib/describe-time";
 import { eventTime } from "../lib/events";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
-import { ROLE_KEY } from "./event-people-list";
 
 type EventCardProps = {
   event: EventResponseDto;
@@ -27,34 +26,18 @@ type EventCardProps = {
   showUntil?: boolean;
 };
 
-type GalleryState = EventResponseDto["galleryState"];
-
 // The ground colour, fading in over the photo so the text stays readable.
 const SCRIM = ["#0E0E0E59", "#0E0E0EE6"] as const;
 
 const Gradient = styled(LinearGradient, { className: "style" });
 
-const STATUS_KEYS: Record<GalleryState, "upcoming" | "open" | "closed"> = {
-  UPCOMING: "upcoming",
-  OPEN: "open",
-  CLOSED: "closed",
-};
-
-// Open is the one tag filled in: it's the state people act on.
-const STATUS_CLASSES: Record<GalleryState, { box: string; text: string }> = {
-  UPCOMING: { box: "border border-outline-soft", text: "text-text" },
-  OPEN: { box: "bg-leader", text: "text-on-leader" },
-  CLOSED: { box: "border border-outline-soft", text: "text-text-2" },
-};
-
-const StatusTag = ({ state }: { state: GalleryState }) => {
+// Only Open gets a tag: it's the state people act on. The timing line and the
+// Closed section already say upcoming and closed.
+const OpenTag = () => {
   const { t } = useTranslation("home");
-  const classes = STATUS_CLASSES[state];
   return (
-    <View className={`self-start rounded-frame px-2 py-1 ${classes.box}`}>
-      <Text className={`font-mono-semibold text-edge-print uppercase ${classes.text}`}>
-        {t(`event.status.${STATUS_KEYS[state]}`)}
-      </Text>
+    <View className="self-start rounded-frame bg-leader px-2 py-1">
+      <Text className="font-mono-semibold text-edge-print uppercase text-on-leader">{t("event.status.open")}</Text>
     </View>
   );
 };
@@ -124,9 +107,9 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
           <Display variant="roll" numberOfLines={1} className={`min-w-0 flex-1 ${closed ? "text-text-2" : ""}`}>
             {event.title}
           </Display>
-          <StatusTag state={event.galleryState} />
+          {event.galleryState === "OPEN" ? <OpenTag /> : null}
         </View>
-        <EdgePrint>{t(`event:${ROLE_KEY[event.accessLevel]}`)}</EdgePrint>
+        {event.accessLevel === "ORGANIZER" ? <EdgePrint>{t("event:people.organizer")}</EdgePrint> : null}
         <View className="gap-1">
           <EdgePrint tone={untilLine ? "pencil" : "text"}>{timingLine}</EdgePrint>
           <EdgePrint>{counts}</EdgePrint>

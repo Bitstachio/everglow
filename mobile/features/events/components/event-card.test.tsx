@@ -28,15 +28,12 @@ test("shows an open event's status, organizer role, timing, counts, and opens on
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
-test("shows Participant for a participant and Viewer for a viewer", async () => {
-  await renderWithI18n(<EventCard event={buildEvent({ title: "Friday", accessLevel: "PARTICIPANT" })} now={NOW} />);
-  expect(screen.getByText("Participant")).toBeOnTheScreen();
-
-  await renderWithI18n(<EventCard event={buildEvent({ title: "Saturday", accessLevel: "VIEWER" })} now={NOW} />);
-  expect(screen.getByText("Viewer")).toBeOnTheScreen();
+test.each(["PARTICIPANT", "VIEWER"] as const)("prints no role for a %s", async (accessLevel) => {
+  await renderWithI18n(<EventCard event={buildEvent({ title: "Friday", accessLevel })} now={NOW} />);
+  expect(screen.queryByText(/^(Organizer|Participant|Viewer)$/)).not.toBeOnTheScreen();
 });
 
-test("marks an upcoming event with when it opens and leaves out photos", async () => {
+test("marks an upcoming event only by when it opens and leaves out photos", async () => {
   const event = buildEvent({
     title: "Friday at Sully’s",
     galleryState: "UPCOMING",
@@ -47,13 +44,13 @@ test("marks an upcoming event with when it opens and leaves out photos", async (
 
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
-  expect(screen.getByText("Upcoming")).toBeOnTheScreen();
+  expect(screen.queryByText("Upcoming")).not.toBeOnTheScreen();
   expect(screen.getByText(/^Opens /)).toBeOnTheScreen();
   expect(screen.getByText("11 people")).toBeOnTheScreen();
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
 
-test("marks a closed event and leaves out photos", async () => {
+test("marks a closed event only by when it closed and leaves out photos", async () => {
   const event = buildEvent({
     title: "Lake weekend",
     galleryState: "CLOSED",
@@ -65,7 +62,7 @@ test("marks a closed event and leaves out photos", async () => {
 
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
-  expect(screen.getByText("Closed")).toBeOnTheScreen();
+  expect(screen.queryByText("Closed")).not.toBeOnTheScreen();
   expect(screen.getByText(/^Closed /)).toBeOnTheScreen();
   expect(screen.getByText("11 people")).toBeOnTheScreen();
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
