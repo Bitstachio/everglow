@@ -85,7 +85,18 @@ const EventSettingsScreen = () => {
           />
           <IndexRow label={t("event:settings.storage")} value={screen.storageValue} />
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
-          <IndexRow muted label={t("event:settings.delete")} value={screen.deleteValue} onPress={screen.onOpenDelete} />
+        </View>
+
+        <View className="mt-10">
+          {screen.onEnd ? <IndexRow first label={t("event:settings.end")} onPress={screen.onEnd} /> : null}
+          <IndexRow
+            first={!screen.onEnd}
+            muted
+            label={t("event:settings.delete")}
+            value={screen.deleteRow.value}
+            disabled={screen.deleteRow.disabled}
+            onPress={screen.deleteRow.onPress}
+          />
         </View>
 
         {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
