@@ -190,7 +190,26 @@ const EventsScreen = () => {
           </>
         ) : (
           <>
-            <Button testID="home-new-event" title={t("newEvent")} mark="+" onPress={onNewEvent} disabled={isOffline} />
+            {/* Joining another event is as easy to find as starting one; the scanner also takes a pasted link. */}
+            <View className="flex-row gap-3">
+              <Button
+                title={t("join")}
+                variant="secondary"
+                mark="▸"
+                onPress={onScan}
+                fullWidth={false}
+                className="flex-1"
+              />
+              <Button
+                testID="home-new-event"
+                title={t("newEvent")}
+                mark="+"
+                onPress={onNewEvent}
+                disabled={isOffline}
+                fullWidth={false}
+                className="flex-1"
+              />
+            </View>
             {isOffline ? <EdgePrint className="self-center">{t("offline.waiting")}</EdgePrint> : null}
           </>
         )}
