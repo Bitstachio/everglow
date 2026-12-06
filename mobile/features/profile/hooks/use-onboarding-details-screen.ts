@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -114,8 +115,8 @@ export const useOnboardingDetailsScreen = () => {
     setUsername: (typed: string) => setUsername(typed.toLowerCase()),
     pickSuggestion: (suggestion: string) => setUsername(suggestion),
     toggleTerms: () => setAcceptedTerms(!acceptedTerms),
-    openTerms: () => router.push("/terms-of-use"),
-    openPrivacyPolicy: () => router.push("/privacy-policy"),
+    openTerms: () => void openLegalPage("terms"),
+    openPrivacyPolicy: () => void openLegalPage("privacy"),
     onContinue,
   };
 };

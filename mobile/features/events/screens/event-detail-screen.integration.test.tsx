@@ -53,6 +53,9 @@ let mockUser: { id: string } | null = { id: "user-1" };
 let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
 let mockUploadsFocused = true;
 
+const mockOpenBrowser = jest.fn();
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
+
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 const mockBlock = jest.fn().mockResolvedValue({});
 const mockUnblock = jest.fn().mockResolvedValue({});
@@ -1135,7 +1138,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "What this means" }));
-    expect(mockPush).toHaveBeenCalledWith("/terms-of-use");
+    expect(mockOpenBrowser).toHaveBeenCalledWith("https://everglow.social/en/terms");
   });
 });
 

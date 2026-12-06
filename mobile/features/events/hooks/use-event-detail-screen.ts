@@ -4,6 +4,7 @@ import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { openLegalPage } from "@/lib/website";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -748,6 +749,6 @@ export const useEventDetailScreen = () => {
       : undefined,
     onCancelBlock,
     onConfirmBlock,
-    onOpenRules: () => router.push("/terms-of-use"),
+    onOpenRules: () => void openLegalPage("terms"),
   };
 };

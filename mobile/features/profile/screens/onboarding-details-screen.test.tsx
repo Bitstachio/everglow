@@ -17,6 +17,8 @@ jest.mock("expo-router", () => ({
 }));
 
 // Pencil marks render already drawn, so no animation runs outside act().
+const mockOpenBrowser = jest.fn();
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
 const mockCompleteOnboarding = jest.fn();
@@ -196,8 +198,9 @@ test("opens the terms and the privacy policy from the sentence", async () => {
 
   await user.press(screen.getByRole("link", { name: "terms" }));
   await user.press(screen.getByRole("link", { name: "privacy policy" }));
-  expect(mockPush).toHaveBeenNthCalledWith(1, "/terms-of-use");
-  expect(mockPush).toHaveBeenNthCalledWith(2, "/privacy-policy");
+  expect(mockOpenBrowser).toHaveBeenNthCalledWith(1, "https://everglow.social/en/terms");
+  expect(mockOpenBrowser).toHaveBeenNthCalledWith(2, "https://everglow.social/en/privacy");
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("a name taken just before Continue says so", async () => {
