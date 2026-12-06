@@ -90,7 +90,6 @@
   },
   "menuSheet": {
     "a11y": "Event actions",
-    "sendInvite": "Send the envelope",
     "people": "People",
     "settings": "Event settings",
     "cut": "End the event now",
