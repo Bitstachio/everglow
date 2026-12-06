@@ -40,12 +40,7 @@ const InviteScreen = () => {
       <TopBar
         tone="paper"
         title={edge ?? undefined}
-        left={
-          invite && invitationUrl ? (
-            <PaperButton title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
-          ) : undefined
-        }
-        right={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
+        left={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
       {isError ? (
         <View className="items-start gap-2 px-5 pt-4">
@@ -80,7 +75,11 @@ const InviteScreen = () => {
             stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
             action={
               invitationUrl ? (
-                <PaperButton title={t("share.cta")} mark="↗" onPress={() => void onShare()} />
+                // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
+                <View className="items-start">
+                  <PaperButton title={t("share.cta")} mark="↗" onPress={() => void onShare()} />
+                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
+                </View>
               ) : undefined
             }
             code={

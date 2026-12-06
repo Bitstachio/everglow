@@ -24,7 +24,7 @@
     "failedTitle": "Couldn’t share the link"
   },
   "reset": {
-    "cta": "Reset",
+    "cta": "Reset a link",
     "a11y": "Reset an envelope",
     "title": "Reset which envelope?",
     "choice": {

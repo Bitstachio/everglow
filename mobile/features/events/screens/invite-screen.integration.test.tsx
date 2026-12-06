@@ -86,6 +86,17 @@ test("05.2 switches to the viewer envelope", async () => {
   expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend-viewer")).toBeOnTheScreen();
 });
 
+test("Close is on the top bar's left, and Reset sits quietly right under Share", async () => {
+  await renderScreen();
+  await screen.findByRole("button", { name: "Reset an envelope" });
+
+  const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
+  expect(labels[0]).toBe("Close the envelope");
+  const share = labels.indexOf("Share link");
+  expect(share).toBeGreaterThan(0);
+  expect(labels[share + 1]).toBe("Reset an envelope");
+});
+
 test("shows a blank envelope while the roll loads", async () => {
   mockFindOne.mockReturnValue(new Promise(() => {}));
   mockGetParticipants.mockReturnValue(new Promise(() => {}));
