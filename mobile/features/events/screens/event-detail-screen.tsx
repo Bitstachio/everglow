@@ -4,6 +4,8 @@ import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { PhotoTile } from "@/components/ui/photo-tile";
+import { PersonRow } from "@/components/ui/person-row";
+import { Avatar } from "@/components/ui/avatar";
 import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -180,12 +182,13 @@ const EventDetailScreen = () => {
             </View>
           }
           renderItem={({ item }) => (
-            <View className="mx-5 min-h-12 flex-row items-center justify-between border-b border-line py-3">
-              <Text className="font-sans-medium text-name text-text" numberOfLines={1}>
-                {item.name}
-              </Text>
-              {item.accessLevel === "ORGANIZER" ? <EdgePrint>{t("closed.organizer")}</EdgePrint> : null}
-            </View>
+            <PersonRow
+              className="mx-5"
+              disabled
+              avatar={<Avatar userId={item.userId} name={item.name} uri={item.avatarUrl} />}
+              name={item.name}
+              roleLabel={item.accessLevel === "ORGANIZER" ? t("closed.organizer") : undefined}
+            />
           )}
           contentContainerStyle={{ paddingBottom: 32 }}
         />
