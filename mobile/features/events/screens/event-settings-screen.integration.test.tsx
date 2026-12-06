@@ -136,13 +136,70 @@ test("open: date and film are locked and explain why", async () => {
   expect(screen.getByText(/locked once the event opens/)).toBeOnTheScreen();
 });
 
-test("opens name and note editors from the index", async () => {
+test("name opens in a sheet over settings and saves there", async () => {
+  const event = buildEvent({ galleryState: "UPCOMING" });
+  await renderScreen(event);
+  mockUpdate.mockResolvedValue({ data: { data: { ...event, title: "Weekend picnic" } } });
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
+  const field = await screen.findByLabelText("Event name");
+  expect(field).toHaveDisplayValue("Weekend meetup");
+  expect(screen.getByText("Event settings")).toBeOnTheScreen();
+  expect(mockPush).not.toHaveBeenCalled();
+
+  await user.clear(field);
+  await user.type(field, "Weekend picnic");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: { eventId: "event-1" }, body: { title: "Weekend picnic" } }),
+    ),
+  );
+  await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
+});
+
+test("a blank name stays in the sheet and says why", async () => {
   await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
   const user = userEvent.setup();
-  await user.press(await screen.findByRole("button", { name: `Name, Weekend meetup` }));
-  expect(mockPush).toHaveBeenCalledWith("/events/event-1/edit-title");
-  await user.press(screen.getByRole("button", { name: "Note for guests, An afternoon with friends" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/event-1/edit-description");
+
+  await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
+  await user.clear(await screen.findByLabelText("Event name"));
+  await user.press(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("Give the event a name")).toBeOnTheScreen();
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+test("closing the sheet drops the draft", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
+  await user.type(await screen.findByLabelText("Event name"), " draft");
+  await user.press(screen.getByLabelText("Close"));
+  await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
+
+  await user.press(screen.getByRole("button", { name: "Name, Weekend meetup" }));
+  expect(await screen.findByLabelText("Event name")).toHaveDisplayValue("Weekend meetup");
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+test("a note saved blank is removed", async () => {
+  const event = buildEvent({ galleryState: "UPCOMING" });
+  await renderScreen(event);
+  mockUpdate.mockResolvedValue({ data: { data: { ...event, description: null } } });
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Note for guests, An afternoon with friends" }));
+  expect(await screen.findByText("Leave it blank to remove it.")).toBeOnTheScreen();
+  await user.clear(screen.getByLabelText("Note for guests, optional"));
+  await user.press(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ body: { description: null } })),
+  );
 });
 
 test("opens the cover menu to add a photo", async () => {
