@@ -638,7 +638,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
                     : t("menuSheet.a11y");
 
   const sheetProps = {
-    key: "event-dialog" as const,
     testID: "event-dialog",
     visible: sheet !== null,
     onClose: screen.onCloseSheet,
@@ -650,7 +649,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
   return (
     <>
       {isAction ? (
-        <BottomSheet {...sheetProps} kind="action">
+        <BottomSheet key="event-dialog" {...sheetProps} kind="action">
           {sheet === "menu" ? (
             <EventMenu
               role={role}
@@ -683,7 +682,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           ) : null}
         </BottomSheet>
       ) : (
-        <BottomSheet {...sheetProps} kind="confirm">
+        <BottomSheet key="event-dialog" {...sheetProps} kind="confirm">
           {sheet === "closedSending" && closed ? (
             <DialogCard
               edge={t("closedSending.edge", {

@@ -43,7 +43,6 @@ const EventPeopleScreen = () => {
   }
 
   const shared = {
-    key: "people-person-sheet" as const,
     testID: "people-person-sheet",
     visible: sheet !== null,
     onClose: screen.onCloseSheet,
@@ -108,7 +107,7 @@ const EventPeopleScreen = () => {
       </ScrollView>
 
       {sheet === "role" ? (
-        <BottomSheet {...shared} kind="task" title={t("event:role.change")}>
+        <BottomSheet key="people-person-sheet" {...shared} kind="task" title={t("event:role.change")}>
           {screen.person ? (
             <ChangeRoleDialog
               current={screen.person.accessLevel}
@@ -120,7 +119,7 @@ const EventPeopleScreen = () => {
           ) : null}
         </BottomSheet>
       ) : sheet === "person" ? (
-        <BottomSheet {...shared} kind="action" accessibilityLabel={personName}>
+        <BottomSheet key="people-person-sheet" {...shared} kind="action" accessibilityLabel={personName}>
           {screen.person ? (
             <PersonMenu
               person={screen.person}
@@ -135,6 +134,7 @@ const EventPeopleScreen = () => {
         </BottomSheet>
       ) : (
         <BottomSheet
+          key="people-person-sheet"
           {...shared}
           kind="confirm"
           accessibilityLabel={
