@@ -3,6 +3,7 @@
   "open": "Send the envelope",
   "close": "Close the envelope",
   "ready": "Ready",
+  "goToEvent": "Go to the event",
   "paper": {
     "name": "Event",
     "from": "From",
