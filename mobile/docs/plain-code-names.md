@@ -69,7 +69,7 @@ The same rule applies to anything else in the lists below: if a piece is on its 
 | `RollRole`, `rollRole`                                                  | `MemberRole`, `memberRole`                                               |
 | `asksAboutFrames`                                                       | `asksAboutPhotos`                                                        |
 | `hooks/use-roll-gallery.ts`: `useRollGallery`                           | `use-event-gallery.ts`: `useEventGallery`                                |
-| `RollSheet`, `SaveRollSheet`                                            | `EventSheet`, `SaveEventSheet`                                           |
+| `RollSheet`, `SaveRollSheet`                                            | `EventSheet`, `SaveEventDialog`                                          |
 
 ## 3. Uploads (the tray)
 
@@ -163,7 +163,7 @@ Mobile docs that name any of these files (`photo-gallery.md`, `photo-uploads.md`
 ## Not renamed
 
 - `lib/api/envelope.ts` (`ApiEnvelope`, `unwrapEnvelope`): here "envelope" is the API's `{ data, meta }` response wrapper, a common software term.
-- `bottom-sheet/`, `gallery-filters-sheet`, `home-events-filters-sheet`, `events-list-filters-sheet`, `gallery-delete-sheet`: "sheet" is the UI term for a bottom sheet.
+- `bottom-sheet/`, `gallery-filters-sheet`, `home-events-filters-sheet`, `events-list-filters-sheet`: "sheet" is the UI term for a bottom sheet. Confirm bodies such as `gallery-delete-dialog` and `SaveEventDialog` stay body-only; the screen mounts `BottomSheet`.
 - The API and `mobile/lib/api/generated`: they already say event and photo.
 
 ## Decisions

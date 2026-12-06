@@ -14,7 +14,7 @@ import { X } from "phosphor-react-native";
 import { colorTokens } from "@/theme/tokens";
 import { photoPreview } from "../../lib/photo-preview";
 import type { GalleryPhoto } from "../../lib/event-page";
-import { GalleryDeleteSheet } from "../gallery-delete-sheet";
+import { GalleryDeleteDialog } from "../gallery-delete-dialog";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
 import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
@@ -276,25 +276,41 @@ export const PhotoViewer = (props: Props) => {
         </View>
       </GestureHandlerRootView>
       {showMore ? (
-        <PhotoMenu
-          frame={frame}
-          name={name}
-          isOwn={props.isOwn}
-          canDelete={props.canDelete}
+        <BottomSheet
+          testID="photo-menu-dialog"
           visible={menuVisible && !!frame}
           onClose={closeMenu}
           onClosed={onMenuClosed}
-          onDelete={() => fromMenu(props.onDelete)}
-          onReport={onReport ? () => fromMenu(() => closeThen(onReport)) : undefined}
-          onBlock={onBlock ? () => fromMenu(onBlock) : undefined}
-        />
+          kind="action"
+          accessibilityLabel={t("viewer.menuA11y")}
+        >
+          <PhotoMenu
+            frame={frame}
+            name={name}
+            isOwn={props.isOwn}
+            canDelete={props.canDelete}
+            onDelete={() => fromMenu(props.onDelete)}
+            onReport={onReport ? () => fromMenu(() => closeThen(onReport)) : undefined}
+            onBlock={onBlock ? () => fromMenu(onBlock) : undefined}
+          />
+        </BottomSheet>
       ) : null}
-      <GalleryDeleteSheet
-        targets={props.deleteTargets}
-        busy={props.isDeleting}
+      <BottomSheet
+        visible={!!props.deleteTargets?.length}
         onClose={props.onCancelDelete}
-        onConfirm={props.onConfirmDelete}
-      />
+        kind="confirm"
+        accessibilityLabel={t("gallery.deleteTitle", { count: props.deleteTargets?.length ?? 0 })}
+        dismissible={!props.isDeleting}
+      >
+        {props.deleteTargets?.length ? (
+          <GalleryDeleteDialog
+            count={props.deleteTargets.length}
+            busy={props.isDeleting}
+            onCancel={props.onCancelDelete}
+            onConfirm={props.onConfirmDelete}
+          />
+        ) : null}
+      </BottomSheet>
       <BottomSheet
         testID="viewer-block-dialog"
         visible={props.blocking !== null}

@@ -1,5 +1,5 @@
-import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventSheet } from "../components/gallery-controls";
-import { GalleryDeleteSheet } from "../components/gallery-delete-sheet";
+import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventDialog } from "../components/gallery-controls";
+import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -776,23 +776,40 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onApply={screen.onApplyFilters}
       />
 
-      <SaveEventSheet
+      <BottomSheet
+        testID="save-event-dialog"
         visible={screen.saveAllPhotos !== null}
-        count={screen.saveCount}
-        ownCount={screen.ownPhotoCount}
-        includeMine={screen.includeMine}
-        onToggle={screen.onToggleIncludeMine}
         onClose={screen.onCloseSaveAll}
         onClosed={screen.onSaveSheetClosed}
-        onSave={screen.onConfirmSaveAll}
-      />
-      {!screen.openFrame ? (
-        <GalleryDeleteSheet
-          targets={screen.deleteTargets}
-          busy={screen.busy === "delete"}
-          onClose={screen.onCancelDelete}
-          onConfirm={screen.onConfirmDelete}
+        kind="confirm"
+        accessibilityLabel={t("gallery.saveTitle", { count: screen.saveCount })}
+      >
+        <SaveEventDialog
+          count={screen.saveCount}
+          ownCount={screen.ownPhotoCount}
+          includeMine={screen.includeMine}
+          onToggle={screen.onToggleIncludeMine}
+          onCancel={screen.onCloseSaveAll}
+          onSave={screen.onConfirmSaveAll}
         />
+      </BottomSheet>
+      {!screen.openFrame ? (
+        <BottomSheet
+          visible={!!screen.deleteTargets?.length}
+          onClose={screen.onCancelDelete}
+          kind="confirm"
+          accessibilityLabel={t("gallery.deleteTitle", { count: screen.deleteTargets?.length ?? 0 })}
+          dismissible={screen.busy !== "delete"}
+        >
+          {screen.deleteTargets?.length ? (
+            <GalleryDeleteDialog
+              count={screen.deleteTargets.length}
+              busy={screen.busy === "delete"}
+              onCancel={screen.onCancelDelete}
+              onConfirm={screen.onConfirmDelete}
+            />
+          ) : null}
+        </BottomSheet>
       ) : null}
       <PhotoViewer
         frame={screen.openFrame}
