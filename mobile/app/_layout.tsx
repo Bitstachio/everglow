@@ -43,8 +43,6 @@ const RootNavigator = () => {
       {/* The first screen after launch fades in; a redirect would otherwise slide it in like a push. */}
       <Stack.Screen name="login" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
-      <Stack.Screen name="privacy-policy" options={{ title: t("screens.privacyPolicy"), headerBackTitle: backTitle }} />
-      <Stack.Screen name="terms-of-use" options={{ title: t("screens.termsOfUse"), headerBackTitle: backTitle }} />
       <Stack.Screen name="design-kit" options={{ headerShown: false }} />
       {/* 14.12: shown once the account is gone and its session cleared. */}
       <Stack.Screen name="account-deleted" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
