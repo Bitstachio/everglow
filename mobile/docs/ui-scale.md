@@ -16,7 +16,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 - Same tokens on iOS and Android. Native chrome (stack headers, tab bars, date pickers, keyboards) stays platform-native.
 - Tight grouping, open sectioning: related items sit 8-12px apart; separate sections sit 24px apart.
 - 16px page gutters. Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
-- Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens. Sheets keep actions in-flow at the bottom of the sheet.
+- Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens.
 
 ## Non-negotiables
 
@@ -105,7 +105,7 @@ Between siblings:
 
 On **full screens**, do not put `gap-6` before the button in the scroll view. Pin the actions ([Pinned bottom actions](#pinned-bottom-actions)). Helper copy stays with its field (`gap-2` under the input). Empty space between the field block and the footer is flex leftover, not a magic spacer.
 
-On **sheets**, keep the action row in the sheet body with `gap-6` after the last field. A sheet is already a bottom surface; a second pinned footer inside it is redundant.
+On **sheets**, the actions follow the last field with `gap-6`.
 
 Placeholder copy uses `text-subtle` (already wired via `placeholderTextColor` on `Input`). Do not restyle placeholders per screen.
 
@@ -151,7 +151,7 @@ Do not add a drop shadow by default. Instagram and WhatsApp separate surfaces wi
 | Top corners          | 24             | `rounded-t-3xl`         |
 | Grab-handle contrast | border token   | `bg-border`             |
 
-Center dialogs (edit profile, confirms) use `p-6` (24) inside a `rounded-2xl` panel, with 16px of overlay margin (`p-4` on the overlay). Keep the panel full width minus that overlay margin; do not cap at a tablet `max-w`. Dialogs are short; keep their actions in-flow at the bottom of the panel, not as a screen-level pinned footer.
+Center dialogs (edit profile) use `p-6` (24) inside a `rounded-2xl` panel, with 16px of overlay margin (`p-4` on the overlay). Keep the panel full width minus that overlay margin; do not cap at a tablet `max-w`. Dialogs are short; keep their actions in-flow at the bottom of the panel, not as a screen-level pinned footer.
 
 ### Pinned bottom actions
 
@@ -284,8 +284,6 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
-| A confirmation              | `DialogCard` inside a `BottomSheet` with no sheet title                    |
-| A row in a ⋯ sheet menu     | `MenuAction` (`first` when no header sits above it)                        |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
 | A person on the roll call   | `PersonRow`                                                                |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
@@ -359,7 +357,7 @@ Do not introduce a new gray. If contrast fails, change the role (muted vs foregr
 - No two-column page layouts, no landscape breakpoints, no `landscape:` classes.
 - Safe areas differ (notch, Dynamic Island, Android gesture bar, three-button nav). Insets come from the system, never from a platform `if` that hardcodes 44 or 24.
 - Hairlines are `border` (1px). Do not bring back `StyleSheet.hairlineWidth`.
-- Keyboards, pickers, action sheets, and alerts stay native.
+- Keyboards and pickers stay native.
 
 ## Allowed classes (agents)
 
@@ -433,7 +431,7 @@ Form screen with pinned Save (keyboard-avoiding column):
 </KeyboardAvoidingView>
 ```
 
-Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed class). Form in a sheet stays in-flow:
+Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed class). Form in a sheet, with `gap-6` before the actions:
 
 ```tsx
 <View className="gap-6">
