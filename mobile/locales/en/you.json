@@ -65,8 +65,7 @@
     "body": "Your unique handle on Everglow. You can change it twice every 14 days.",
     "change": "Change to @{{username}}",
     "failed": "Couldn’t change your username. Try again.",
-    "laterTitle": "You can change it",
-    "laterTitleDim": "again on {{date}}.",
+    "laterTitle": "You can change it <dim>again on {{date}}.</dim>",
     "laterBody": "Usernames change at most twice every 14 days, so people can find each other."
   },
   "password": {
@@ -98,8 +97,7 @@
   },
   "delete": {
     "edge": "Delete account",
-    "title": "Delete your",
-    "titleDim": "account?",
+    "title": "Delete your <dim>account?</dim>",
     "photosEdge": "Your photos on other events",
     "keep": "Leave them",
     "keepBody": "They stay until each event closes, unsigned",
@@ -123,16 +121,14 @@
   "deleted": {
     "stamp": "Closed",
     "stampSub": "Account",
-    "title": "Your account",
-    "titleDim": "is deleted.",
+    "title": "Your account <dim>is deleted.</dim>",
     "body": "Thanks for the photos. You can start again any time.",
     "start": "Back to the start",
     "apple": "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there."
   },
   "suspended": {
     "edge": "Account suspended",
-    "title": "Your account is",
-    "titleDim": "on hold.",
+    "title": "Your account is <dim>on hold.</dim>",
     "body": "You can’t join, add or change anything while Everglow reviews it. You can still delete your account.",
     "signOut": "Sign out",
     "delete": "Delete my account"

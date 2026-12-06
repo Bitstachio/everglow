@@ -1,6 +1,6 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { Button } from "@/components/ui/button";
-import { Display } from "@/components/ui/display";
+import { Display, DISPLAY_TAGS } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { X } from "phosphor-react-native";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CutStrip } from "../components/cut-strip";
@@ -17,7 +17,7 @@ import { useEndEarlyScreen } from "../hooks/use-end-early-screen";
 
 /** Cut the roll: what goes and what stays, before an organizer closes the roll for everyone. */
 const EndEarlyScreen = () => {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["event", "common"]);
   const screen = useEndEarlyScreen();
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.
   const insets = useSafeAreaInsets();
@@ -25,7 +25,7 @@ const EndEarlyScreen = () => {
   if (screen.isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("actions.loading")} />
+        <Spinner label={t("common:actions.loading")} />
       </View>
     );
   }
@@ -41,8 +41,8 @@ const EndEarlyScreen = () => {
         }
       />
       <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-3.5">
-        <Display className="px-5" dim={screen.titleDim}>
-          {screen.title}
+        <Display className="px-5">
+          <Trans t={t} i18nKey="cut.title" components={DISPLAY_TAGS} />
         </Display>
         <CutStrip frames={screen.frames} />
         <View className="px-5">

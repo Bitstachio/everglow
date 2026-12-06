@@ -112,8 +112,7 @@
     }
   },
   "sealed": {
-    "title": "You’ve been invited",
-    "dim": "to an event.",
+    "title": "You’ve been invited <dim>to an event.</dim>",
     "body": "Sign in to open the envelope and see whose it is.",
     "signIn": "Sign in to open it",
     "stamp": "Sealed",

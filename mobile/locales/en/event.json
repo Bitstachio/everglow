@@ -223,8 +223,7 @@
   },
   "cut": {
     "edge": "Organizers only",
-    "title": "End the event",
-    "titleDim": "now?",
+    "title": "End the event <dim>now?</dim>",
     "now": "Now",
     "nowValue": "Nobody can add photos or join",
     "atOnce": "At once",

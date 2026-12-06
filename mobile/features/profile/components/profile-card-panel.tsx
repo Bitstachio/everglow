@@ -1,8 +1,8 @@
-import { Display } from "@/components/ui/display";
+import { Display, DISPLAY_TAGS } from "@/components/ui/display";
 import { ProfileCard, type ProfileCardField } from "@/components/ui/profile-card";
 import { colorTokens } from "@/theme/tokens";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import type { EditUsernameValues, UsernameAvailabilityState } from "../lib/username";
 import { EditUsernameForm } from "./edit-username-form";
@@ -96,8 +96,8 @@ export const ProfileCardPanel = ({
 
       {editing === "username" && usernameLocked ? (
         <View className="mt-8 px-2">
-          <Display variant="slip" dim={t("username.laterTitleDim", { date: opensOn ?? "" })}>
-            {t("username.laterTitle")}
+          <Display variant="slip">
+            <Trans t={t} i18nKey="username.laterTitle" values={{ date: opensOn ?? "" }} components={DISPLAY_TAGS} />
           </Display>
           <Text className="mt-3 font-sans text-body text-text-2">{t("username.laterBody")}</Text>
         </View>

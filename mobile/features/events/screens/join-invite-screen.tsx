@@ -1,10 +1,10 @@
 import { Button } from "@/components/ui/button";
-import { Display, Wordmark } from "@/components/ui/display";
+import { Display, Wordmark, DISPLAY_TAGS } from "@/components/ui/display";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import type { TFunction } from "i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { EventInvite } from "../components/event-invite";
 import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
@@ -131,8 +131,8 @@ const JoinInviteScreen = () => {
             accessibilityLabel={t("sealed.label")}
           />
           <View className="px-5 pb-4">
-            <Display variant="slip" dim={t("sealed.dim")} className="text-paper-ink">
-              {t("sealed.title")}
+            <Display variant="slip" className="text-paper-ink">
+              <Trans t={t} i18nKey="sealed.title" components={DISPLAY_TAGS} />
             </Display>
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>

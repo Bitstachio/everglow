@@ -13,8 +13,7 @@
   },
   "connection": {
     "edge": "No connection",
-    "title": "The lab is out",
-    "titleDim": "of reach.",
+    "title": "The lab is out <dim>of reach.</dim>",
     "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment.",
     "retry": "Try again"
   },

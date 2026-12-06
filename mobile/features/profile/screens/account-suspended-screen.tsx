@@ -1,11 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { Display, Wordmark } from "@/components/ui/display";
+import { Display, Wordmark, DISPLAY_TAGS } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { TopBar } from "@/components/ui/top-bar";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { useAccountSuspendedScreen } from "../hooks/use-account-suspended-screen";
 
@@ -27,8 +27,8 @@ const AccountSuspendedScreen = () => {
         </View>
         <View className="mt-11.5 border-t-2 border-pencil pt-3">
           <EdgePrint tone="pencil">{t("suspended.edge")}</EdgePrint>
-          <Display variant="slip" className="mt-2.5" dim={t("suspended.titleDim")}>
-            {t("suspended.title")}
+          <Display variant="slip" className="mt-2.5">
+            <Trans t={t} i18nKey="suspended.title" components={DISPLAY_TAGS} />
           </Display>
           <Text className="mt-3 font-sans text-body text-text-2">{t("suspended.body")}</Text>
         </View>

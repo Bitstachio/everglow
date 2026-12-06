@@ -81,8 +81,6 @@ export const useEndEarlyScreen = () => {
   return {
     isLoading: isLoading || !event || !isOrganizer,
     edge: t("cut.edge"),
-    title: t("cut.title"),
-    titleDim: t("cut.titleDim"),
     frames: cutFrames(photos, photoCount),
     rows: [
       { key: "now", label: t("cut.now"), value: t("cut.nowValue") },

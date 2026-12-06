@@ -1,11 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { Display } from "@/components/ui/display";
+import { Display, DISPLAY_TAGS } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { ReportRow } from "../components/report-row";
 import { useReportsScreen } from "../hooks/use-reports-screen";
@@ -41,8 +41,13 @@ const ReportsScreen = () => {
           </View>
         ) : (
           <>
-            <Display dim={t("check.titleDim")}>
-              {screen.toCheck ? t("check.title", { count: screen.toCheck }) : t("check.empty")}
+            <Display>
+              <Trans
+                t={t}
+                i18nKey={screen.toCheck ? "check.title" : "check.empty"}
+                count={screen.toCheck}
+                components={DISPLAY_TAGS}
+              />
             </Display>
             <View className="mt-14">
               {screen.rows.map((row) => (

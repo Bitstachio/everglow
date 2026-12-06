@@ -1,7 +1,7 @@
 import { Avatar } from "@/components/ui/avatar";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { Display } from "@/components/ui/display";
+import { Display, DISPLAY_TAGS } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { Monochrome } from "@/components/ui/monochrome";
@@ -9,7 +9,7 @@ import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
@@ -89,8 +89,8 @@ const ReportCheckScreen = () => {
       <View className="px-5">{print}</View>
       {screen.withEverglow ? (
         <View className="mt-6 gap-3">
-          <Display variant="slip" dim={t("everglow.titleDim")}>
-            {t("everglow.title")}
+          <Display variant="slip">
+            <Trans t={t} i18nKey="everglow.title" components={DISPLAY_TAGS} />
           </Display>
           <Text className="font-sans text-body text-text-2">
             {screen.kind === "frame" ? t("everglow.bodyPhoto") : t("everglow.bodyPerson")}

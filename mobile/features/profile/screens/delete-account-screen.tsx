@@ -1,12 +1,12 @@
 import { Button } from "@/components/ui/button";
-import { Display } from "@/components/ui/display";
+import { Display, DISPLAY_TAGS } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { useDeleteAccountScreen, type EventOutcome } from "../hooks/use-delete-account-screen";
 
@@ -29,7 +29,9 @@ const DeleteAccountScreen = () => {
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
       />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
-        <Display dim={t("delete.titleDim")}>{t("delete.title")}</Display>
+        <Display>
+          <Trans t={t} i18nKey="delete.title" components={DISPLAY_TAGS} />
+        </Display>
 
         <View className="mt-9.5">
           <EdgePrint>{t("delete.photosEdge")}</EdgePrint>

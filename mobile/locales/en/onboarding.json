@@ -41,8 +41,7 @@
   },
   "photo": {
     "skip": "Skip",
-    "title": "Add a face",
-    "titleDim": "to the name.",
+    "title": "Add a face <dim>to the name.</dim>",
     "body": "So people know whose photos they’re looking at.",
     "take": "Take a photo",
     "choose": "Choose from library",
