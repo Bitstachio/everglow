@@ -45,7 +45,7 @@ const layoutOf = (event: LayoutChangeEvent): Box => event.nativeEvent.layout;
  * drawing puts the ring between two frames; here it sits on a photo.)
  */
 const WelcomeScreen = () => {
-  const { t } = useTranslation("start");
+  const { t } = useTranslation(["start", "common"]);
   const { isLoading, onCreateAccount, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
     useWelcomeScreen();
   const [sheet, setSheet] = useState<Box | null>(null);
@@ -187,7 +187,7 @@ const WelcomeScreen = () => {
         accessibilityLabel={t("deleting.title")}
       >
         <DialogCard edge={t("deleting.edge")} title={t("deleting.title")} body={t("deleting.body")}>
-          <Button title={t("deleting.close")} variant="secondary" onPress={onDismissSignedOut} />
+          <Button title={t("common:actions.close")} variant="secondary" onPress={onDismissSignedOut} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

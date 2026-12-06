@@ -15,7 +15,7 @@ import { useInviteScreen } from "../hooks/use-invite-screen";
 
 /** 05.1–05.7 The invite: what an organizer sends so people can join the roll. */
 const InviteScreen = () => {
-  const { t } = useTranslation("invite");
+  const { t } = useTranslation(["invite", "common"]);
   const {
     edge,
     invite,
@@ -50,7 +50,7 @@ const InviteScreen = () => {
       {isError ? (
         <View className="items-start gap-2 px-5 pt-4">
           <Text className="font-sans text-body text-paper-ink-2">{t("loadFailed")}</Text>
-          <PaperButton title={t("retry")} onPress={onRetry} />
+          <PaperButton title={t("common:actions.retry")} onPress={onRetry} />
         </View>
       ) : isLoading || !invite ? (
         <View testID="invite-loading" className="flex-1 bg-paper" />

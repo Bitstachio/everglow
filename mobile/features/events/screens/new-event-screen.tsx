@@ -29,7 +29,7 @@ import { useNewEventScreen } from "../hooks/use-new-event-screen";
  * is running. Opened from New event on Home.
  */
 const NewEventScreen = () => {
-  const { t } = useTranslation("create");
+  const { t } = useTranslation(["create", "common"]);
   const {
     status,
     onRetry,
@@ -57,7 +57,7 @@ const NewEventScreen = () => {
       <TopBar
         title={t("title")}
         left={
-          <IconButton accessibilityLabel={t("close")} onPress={onClose}>
+          <IconButton accessibilityLabel={t("common:actions.close")} onPress={onClose}>
             <X size={18} weight="bold" color={colorTokens.text} />
           </IconButton>
         }
@@ -92,7 +92,7 @@ const NewEventScreen = () => {
             <EdgePrint>{t("notReady.edge")}</EdgePrint>
             <Text className="font-sans text-body text-text-2">{t("notReady.body")}</Text>
           </View>
-          <Button title={t("notReady.retry")} mark="↻" onPress={onRetry} />
+          <Button title={t("common:actions.retry")} mark="↻" onPress={onRetry} />
         </View>
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>

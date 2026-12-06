@@ -22,7 +22,7 @@ import {
  * roll is open; a closed or on-hold roll shows why no one new can come in.
  */
 export const useInviteScreen = () => {
-  const { t } = useTranslation("invite");
+  const { t } = useTranslation(["invite", "common"]);
   const router = useRouter();
   const { id, ready } = useLocalSearchParams<{ id: string; ready?: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -121,7 +121,7 @@ export const useInviteScreen = () => {
       choice: resetKind,
       choices: ENVELOPE_KINDS.map((key) => ({
         key,
-        title: t(`reset.choice.${key}.title`),
+        title: t(`common:roles.${key}`),
         description: t(`reset.choice.${key}.description`),
       })),
       body: t("reset.body", { count: event?.usage.members ?? 0 }),

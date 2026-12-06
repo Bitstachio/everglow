@@ -10,7 +10,9 @@
     "close": "Close",
     "dismiss": "Dismiss",
     "loading": "Loading",
-    "tryAgain": "Please try again"
+    "tryAgain": "Please try again",
+    "save": "Save",
+    "retry": "Try again"
   },
   "a11y": {
     "showPassword": "Show password",
@@ -33,5 +35,19 @@
       "event_opens": "An event opens",
       "event_closing": "The day before it closes"
     }
+  },
+  "roles": {
+    "organizer": "Organizer",
+    "participant": "Participant",
+    "viewer": "Viewer"
+  },
+  "picker": {
+    "take": "Take a photo",
+    "choose": "Choose from Photos",
+    "permissionTitle": "No access",
+    "coverCameraDenied": "Allow camera access in Settings to take a cover.",
+    "coverLibraryDenied": "Allow access to Photos in Settings to choose a cover.",
+    "cropTitle": "Move and scale",
+    "cropUse": "Use"
   }
 }

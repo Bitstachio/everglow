@@ -1,5 +1,4 @@
 {
-  "close": "Close",
   "top": {
     "photo": "Report photo {{number}}",
     "photoNoNumber": "Report this photo",
@@ -72,7 +71,6 @@
     "title": "You won’t see each other.",
     "body": "{{name}}’s photos disappear for you on every event, and yours for them. They aren’t told. Inside events {{name}} organizes, you’ll still see each other.",
     "confirm": "Block {{name}}",
-    "cancel": "Cancel",
     "done": "{{name}} is blocked",
     "failed": "Didn’t block. Try again."
   },
@@ -102,7 +100,6 @@
     "title_other": "{{count}} to check",
     "titleDim": "in your event.",
     "empty": "Nothing to check",
-    "retry": "Try again",
     "photoRow": "Photo {{number}} · by {{name}}",
     "photoRowNoNumber": "A photo by {{name}}",
     "left": "Someone who left",

@@ -33,7 +33,7 @@ export const ViewerPhoto = ({
   fadeMs: number;
   onRetry: RenewPhoto;
 }) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, originalUri, thumbnailUri } =
     useViewerPhoto({ photo: frame.photo, active, onRetry });
 
@@ -70,7 +70,12 @@ export const ViewerPhoto = ({
       {active && status === "failed" ? (
         <View className="absolute inset-0 items-center justify-center gap-4 bg-viewer px-5">
           <EdgePrint tone="text">{t("viewer.loadFailed")}</EdgePrint>
-          <Button title={t("viewer.retry")} variant="ghost" isLoading={refreshing} onPress={() => void retry()} />
+          <Button
+            title={t("common:actions.retry")}
+            variant="ghost"
+            isLoading={refreshing}
+            onPress={() => void retry()}
+          />
         </View>
       ) : null}
     </View>

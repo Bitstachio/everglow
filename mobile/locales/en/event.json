@@ -78,8 +78,7 @@
     "edgeCut_other": "{{range}} · ended early · {{count}} people",
     "removed": "photos removed {{date}}",
     "removedLabel": "The photos were removed on {{date}}.",
-    "whoWasThere": "Who was there · {{count}}",
-    "organizer": "Organizer"
+    "whoWasThere": "Who was there · {{count}}"
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -109,13 +108,7 @@
     "coverAdd": "Add",
     "editCover": {
       "menuTitle": "Cover",
-      "take": "Take a photo",
-      "choose": "Choose from Photos",
       "remove": "Remove the cover",
-      "cancel": "Cancel",
-      "permissionTitle": "No access",
-      "cameraDenied": "Allow camera access in Settings to take a cover.",
-      "libraryDenied": "Allow access to Photos in Settings to choose a cover.",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
       "tryAgain": "Try again.",
@@ -161,7 +154,6 @@
       "title": "Name",
       "placeholder": "Name your event",
       "a11y": "Event name",
-      "save": "Save",
       "required": "Give the event a name",
       "tooLong": "100 characters at most",
       "failed": "Couldn’t update the name. Try again."
@@ -172,7 +164,6 @@
       "placeholder": "Bring a jacket, we’re on the roof",
       "a11y": "Note for guests, optional",
       "hint": "Leave it blank to remove it.",
-      "save": "Save",
       "tooLong": "255 characters at most",
       "failed": "Couldn’t update the note. Try again."
     },
@@ -189,7 +180,6 @@
     "editDuration": {
       "heading": "Duration",
       "unit": "days",
-      "save": "Save",
       "failed": "Couldn’t change the duration. Try again.",
       "removed": "Photos kept until <value>{{closes}}</value>"
     }
@@ -241,7 +231,6 @@
     "confirmHidden": "End it and remove the photos",
     "confirmNone": "End it now",
     "cancel": "Keep it open",
-    "close": "Close",
     "failed": "Couldn’t end the event. Try again."
   },
   "cantDelete": {
@@ -265,26 +254,18 @@
     "invite": "Send the envelope",
     "loadFailed": "Couldn’t open People",
     "edge": "{{count}} people",
-    "organizer": "Organizer",
-    "participant": "Participant",
-    "viewer": "Viewer",
     "you": "{{name}} (you)",
     "youMark": "you",
     "unknown": "Someone"
   },
   "role": {
     "change": "Change role",
-    "save": "Save",
-    "organizer": "Organizer",
     "organizerBody": "Invites, changes roles, removes people, deletes any photo",
-    "participant": "Participant",
     "participantBody": "Adds, saves and deletes their own photos",
-    "viewer": "Viewer",
     "viewerBody": "Looks and saves",
     "promoteTitle": "Make them an organizer?",
     "promoteBody": "Organizers can invite and remove people, change roles and delete the event.",
-    "promoteConfirm": "Confirm",
-    "promoteCancel": "Cancel"
+    "promoteConfirm": "Confirm"
   },
   "remove": {
     "edge": "Remove {{name}}",
@@ -301,8 +282,7 @@
     "delete": "Delete them too",
     "deleteBody_one": "It’s removed for everyone",
     "deleteBody_other": "All {{count}} are removed for everyone",
-    "confirm": "Remove {{name}}",
-    "cancel": "Cancel"
+    "confirm": "Remove {{name}}"
   },
   "viewer": {
     "close": "Close photo",
@@ -319,7 +299,6 @@
     "deleteDeleted": "Delete this photo",
     "loading": "Loading photo",
     "loadFailed": "Couldn’t load this photo.",
-    "retry": "Try again",
     "save": "Save to Photos",
     "delete": "Delete photo",
     "deleteTitle": "Delete photo {{number}}?",
@@ -458,7 +437,6 @@
     "unknownUploader": "Unknown photographer",
     "shareFailed": "Couldn’t share. Try again.",
     "loadFailed": "Couldn’t load the photos. Try again.",
-    "cancel": "Cancel",
     "all": "All",
     "marked": "{{count}} marked · {{mine}} yours",
     "markedOrganizer": "{{count}} marked · organizer",

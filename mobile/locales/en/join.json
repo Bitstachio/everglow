@@ -1,7 +1,6 @@
 {
   "scan": {
     "edge": "Join an event",
-    "close": "Close",
     "torchOn": "Turn on the light",
     "torchOff": "Turn off the light",
     "lookingFor": "Looking for",
@@ -36,7 +35,6 @@
     "joinFailed": "Couldn’t join",
     "failedTitle": "Couldn’t open",
     "failedDim": "the envelope.",
-    "tryAgain": "Try again",
     "backToEvents": "Back to your events",
     "notNow": "Not now"
   },
