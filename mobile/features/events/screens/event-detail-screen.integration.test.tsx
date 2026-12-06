@@ -631,9 +631,46 @@ describe("open (07.4–07.8)", () => {
     await user.press(screen.getByRole("button", { name: "Apply" }));
 
     expect(await screen.findByText("No matching photos.")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    // The same filter would return the same nothing, so there is no retry here.
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Clear filters" }));
     expect(await screen.findByLabelText(/by You/)).toBeOnTheScreen();
+  });
+
+  test("a filtered fetch that fails offers Try again next to Clear filters", async () => {
+    await renderScreen({
+      event: openEvent({ photoCount: 2 }),
+      participants: [
+        { ...organizer, photoCount: 1 },
+        { ...participant, photoCount: 1 },
+      ],
+      photos: [buildPhoto({ addedById: "user-1" })],
+    });
+
+    expect(await screen.findByTestId("gallery-filter")).toBeOnTheScreen();
+
+    const grace = buildPhoto({ id: "photo-2", addedById: "user-2" });
+    let failFiltered = true;
+    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string | string[] } }) => {
+      if (query?.addedById && failFiltered) throw createApiError("Server error", { code: "INTERNAL", status: 500 });
+      return {
+        data: { data: { items: query?.addedById ? [grace] : [buildPhoto({ addedById: "user-1" })], nextCursor: null } },
+      };
+    });
+
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("button", { name: /Added by/ }));
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper, 1 photo/ }));
+    await user.press(screen.getByRole("button", { name: "Done" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("No matching photos.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeOnTheScreen();
+    failFiltered = false;
+    await user.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText(/by Grace/)).toBeOnTheScreen();
+    expect(screen.queryByText("No matching photos.")).not.toBeOnTheScreen();
   });
 
   test("a participant has no footer Invite or People; People lives on the band", async () => {
