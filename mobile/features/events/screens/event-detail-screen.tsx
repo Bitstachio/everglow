@@ -17,7 +17,7 @@ import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { FlatList, RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
@@ -64,8 +64,8 @@ type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "uploading"; f
 const value = <EdgeValue>{null}</EdgeValue>;
 
 /** The result of an action, for a few seconds over the foot of the roll. */
-const Notice = ({ message, className = "", style }: { message: string; className?: string; style?: ViewStyle }) => (
-  <View pointerEvents="none" className={`absolute left-5 right-5 items-center ${className}`.trim()} style={style}>
+const Notice = ({ message, className = "" }: { message: string; className?: string }) => (
+  <View pointerEvents="none" className={`items-center px-5 ${className}`.trim()}>
     <EdgePrint accessibilityLiveRegion="polite" tone="text" className="bg-sheet px-3 py-2 text-center">
       {message}
     </EdgePrint>
@@ -189,13 +189,14 @@ const EventDetailScreen = () => {
           )}
           contentContainerStyle={{ paddingBottom: 32 }}
         />
-        {screen.arrivalNote ? (
+        {/* One line at the foot: a failed Leave, or someone an organizer took off the roll, before the arrival note. */}
+        {screen.notice ? (
+          <Notice message={screen.notice} className="absolute bottom-8 left-0 right-0" />
+        ) : screen.arrivalNote ? (
           <View pointerEvents="none" className="absolute bottom-8 left-5 right-5">
             <ArrivalNote label={screen.arrivalNote} />
           </View>
         ) : null}
-        {/* A failed Leave, or someone an organizer took off the roll. */}
-        {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
         <Sheets screen={screen} />
         <NotesAsk {...screen.notesAsk} />
         <FilmGrain />
@@ -451,15 +452,48 @@ const EventDetailScreen = () => {
     return null;
   })();
 
-  // Over the footer: a save or share under way, or what the last save didn't save.
-  const galleryStatus = screen.openFrame ? null : screen.busy ? (
-    <GalleryProgress
-      label={progressLabel(t, screen.progress)}
-      onStop={screen.progress ? screen.onStopExport : undefined}
-    />
-  ) : screen.unsavedCount > 0 ? (
-    <GalleryUnsaved count={screen.unsavedCount} onRetry={screen.onRetrySave} onDismiss={screen.onDismissUnsaved} />
-  ) : null;
+  // One status line over the footer, picked in order: the result of an action (it
+  // lasts a few seconds, so it goes first and the rest wait), what needs action,
+  // progress, then the arrival note. The photo viewer shows its own save progress
+  // and notices, so those wait while it is open.
+  const uploadLine =
+    uploadStatusLine && !screen.selecting ? (
+      <UploadStatusLine
+        text={uploadStatusLine.text}
+        action={uploadStatusLine.action}
+        needsAttention={uploadsNeedAttention}
+      />
+    ) : null;
+  const viewerOpen = !!screen.openFrame;
+  const unsaved =
+    !viewerOpen && !screen.busy && screen.unsavedCount > 0 ? (
+      <GalleryUnsaved count={screen.unsavedCount} onRetry={screen.onRetrySave} onDismiss={screen.onDismissUnsaved} />
+    ) : null;
+  const footerStatus =
+    !viewerOpen && screen.notice ? (
+      // A save that left some photos behind says so, with its Retry right under it.
+      <>
+        <Notice message={screen.notice} />
+        {unsaved}
+      </>
+    ) : uploadLine && uploadsNeedAttention ? (
+      uploadLine
+    ) : unsaved ? (
+      unsaved
+    ) : !viewerOpen && screen.busy ? (
+      <GalleryProgress
+        label={progressLabel(t, screen.progress)}
+        onStop={screen.progress ? screen.onStopExport : undefined}
+      />
+    ) : uploadLine ? (
+      uploadLine
+    ) : screen.arrivalNote ? (
+      // At the foot of the roll, over the controls, as drawn.
+      <View pointerEvents="none" className="px-5">
+        <ArrivalNote label={screen.arrivalNote} />
+      </View>
+    ) : null;
+  const status = footerStatus ? <View className="pb-3">{footerStatus}</View> : null;
 
   return (
     <View className="flex-1 bg-ground">
@@ -550,7 +584,7 @@ const EventDetailScreen = () => {
 
       {screen.selecting ? (
         <View className="absolute bottom-0 left-0 right-0 bg-ground" style={{ paddingBottom: insets.bottom }}>
-          {galleryStatus}
+          {status}
           <GallerySelectionBar
             count={screen.selectedCount}
             deleteCount={screen.selectedDeletableCount}
@@ -561,36 +595,8 @@ const EventDetailScreen = () => {
           />
         </View>
       ) : (
-        <EventFooter {...footer} bottomInset={insets.bottom} status={galleryStatus} />
+        <EventFooter {...footer} bottomInset={insets.bottom} status={status} />
       )}
-
-      {!screen.selecting && uploadStatusLine && (!screen.notice || uploadsNeedAttention) ? (
-        <View className="absolute left-0 right-0" style={{ bottom: insets.bottom + FOOT_SPACE - 52 }}>
-          <UploadStatusLine
-            text={uploadStatusLine.text}
-            action={uploadStatusLine.action}
-            needsAttention={uploadsNeedAttention}
-          />
-        </View>
-      ) : null}
-
-      {screen.notice && !screen.openFrame ? (
-        <Notice
-          message={screen.notice}
-          style={{ bottom: insets.bottom + FOOT_SPACE + (uploadStatusLine && uploadsNeedAttention ? 4 : -40) }}
-        />
-      ) : null}
-
-      {screen.arrivalNote ? (
-        // At the foot of the roll, over the controls, as drawn (06.7).
-        <View
-          pointerEvents="none"
-          className="absolute left-5 right-5"
-          style={{ bottom: insets.bottom + FOOT_SPACE - 40 }}
-        >
-          <ArrivalNote label={screen.arrivalNote} />
-        </View>
-      ) : null}
 
       <FilmGrain />
       <Sheets screen={screen} />
