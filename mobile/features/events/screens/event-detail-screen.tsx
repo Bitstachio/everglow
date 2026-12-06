@@ -663,7 +663,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
               reports={
                 screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
               }
-              onSendInvite={screen.onOpenInvite}
+              peopleOnScreen={screen.stage !== "closed"}
               onOpenPeopleList={screen.onOpenPeople}
               onOpenSettings={screen.onOpenSettings}
               onCut={screen.onCut}
