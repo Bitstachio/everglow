@@ -20,8 +20,10 @@ import { logEscalations } from "src/moderation/report-escalation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
+import { ListPhotoDaysQueryDto } from "./dto/list-photo-days-query.dto";
 import { ListPhotosQueryDto } from "./dto/list-photos-query.dto";
 import { PhotoWithUrl } from "./mappers/photo.mapper";
+import { countByCalendarDay, PhotoDay } from "./photo-days";
 import { settleCopiesInTheEvent } from "./photo-copies";
 import { hashPhotoOriginals } from "./photo-hashing";
 import { deleteObjectWithDerivatives } from "./photo-object-deletion";
@@ -51,6 +53,16 @@ export interface ConfirmResult {
 }
 
 export type PhotoPage = KeysetPage<PhotoWithUrl>;
+
+export interface PhotoDays {
+  /** The IANA zone the days are calendar days in. */
+  timeZone: string;
+  /** Newest first; only days with at least one photo. */
+  days: PhotoDay[];
+}
+
+/** The photo list's filters; the days list passes only the uploaders. */
+type PhotoListFilters = Pick<ListPhotosQueryDto, "addedById" | "createdAfter" | "createdBefore">;
 
 @Injectable()
 export class PhotosService {
@@ -404,12 +416,7 @@ export class PhotosService {
   }
 
   async listPhotos(eventId: string, callerId: string, query: ListPhotosQueryDto): Promise<PhotoPage> {
-    const event = await this.findEventForCaller(eventId, callerId);
-
-    const ability = await this.abilityFactory.createForCaller(callerId);
-    // Listing is reading photos of the event; authorize against a prospective row.
-    const prospectivePhoto = subject(PHOTO_SUBJECT, { eventId, event } as unknown as Photo);
-    authorize(ability, PHOTO_ACTIONS.READ, prospectivePhoto);
+    const { where } = await this.listablePhotos(eventId, callerId, query);
 
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     // Decode before querying so a malformed cursor is a 400, not an empty page.
@@ -419,15 +426,7 @@ export class PhotosService {
     // WHERE clause: the page stays correct while photos arrive, and also when
     // the photo the cursor points at has since been deleted.
     const photos = await this.prisma.photo.findMany({
-      where: {
-        AND: [
-          this.listPhotosScope(eventId, query),
-          accessibleBy(ability, PHOTO_ACTIONS.READ).ofType(PHOTO_SUBJECT) as Prisma.PhotoWhereInput,
-          // Reported and blocked photos drop out here (docs/moderation.md).
-          await this.photoVisibilityService.whereVisibleTo(callerId, event),
-          ...afterCursor,
-        ],
-      },
+      where: { AND: [...where, ...afterCursor] },
       orderBy: KEYSET_ORDER_BY,
       take: limit + 1,
     });
@@ -440,11 +439,50 @@ export class PhotosService {
   }
 
   /**
+   * The calendar days, in `timeZone` (the event's own by default), on which
+   * the caller's list has photos, newest first, with how many. It filters with
+   * the list's own conditions, so a day's count is what `listPhotos` returns
+   * between that day's first and last millisecond in the same zone.
+   */
+  async listPhotoDays(eventId: string, callerId: string, query: ListPhotoDaysQueryDto): Promise<PhotoDays> {
+    const { event, where } = await this.listablePhotos(eventId, callerId, query);
+    const timeZone = query.timeZone ?? event.timezone;
+
+    // Only the upload times: Photo(eventId, status, createdAt) serves this.
+    const photos = await this.prisma.photo.findMany({ where: { AND: where }, select: { createdAt: true } });
+
+    return { timeZone, days: countByCalendarDay(photos, timeZone) };
+  }
+
+  /**
+   * The conditions every photo of the caller's list meets, AND-ed: the
+   * event's READY photos with the uploader and upload-time filters, the
+   * caller's CASL read rule, and what reports and blocks hide (docs/moderation.md).
+   * 404 when the event doesn't exist, 403 when the caller may not read it.
+   */
+  private async listablePhotos(eventId: string, callerId: string, filters: PhotoListFilters) {
+    const event = await this.findEventForCaller(eventId, callerId);
+
+    const ability = await this.abilityFactory.createForCaller(callerId);
+    // Listing is reading photos of the event; authorize against a prospective row.
+    const prospectivePhoto = subject(PHOTO_SUBJECT, { eventId, event } as unknown as Photo);
+    authorize(ability, PHOTO_ACTIONS.READ, prospectivePhoto);
+
+    const where: Prisma.PhotoWhereInput[] = [
+      this.listPhotosScope(eventId, filters),
+      accessibleBy(ability, PHOTO_ACTIONS.READ).ofType(PHOTO_SUBJECT) as Prisma.PhotoWhereInput,
+      // Reported and blocked photos drop out here (docs/moderation.md).
+      await this.photoVisibilityService.whereVisibleTo(callerId, event),
+    ];
+    return { event, where };
+  }
+
+  /**
    * READY photos in the event, optionally narrowed by uploader and upload-time
    * range. Visibility / CASL still apply on top, so a blocked uploader yields
    * an empty page rather than an error.
    */
-  private listPhotosScope(eventId: string, query: ListPhotosQueryDto): Prisma.PhotoWhereInput {
+  private listPhotosScope(eventId: string, query: PhotoListFilters): Prisma.PhotoWhereInput {
     const addedByIds = query.addedById;
     const createdAt: Prisma.DateTimeFilter | undefined =
       query.createdAfter || query.createdBefore

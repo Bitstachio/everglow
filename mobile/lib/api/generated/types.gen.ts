@@ -261,6 +261,28 @@ export type PhotoListResponseDto = {
   nextCursor: string | null;
 };
 
+export type PhotoDayResponseDto = {
+  /**
+   * Calendar day (YYYY-MM-DD) in `timeZone`.
+   */
+  date: string;
+  /**
+   * Photos the caller's list has that day: what GET /events/:eventId/photos returns with the same addedById and createdAfter / createdBefore at the start and end of the day in `timeZone`.
+   */
+  count: number;
+};
+
+export type PhotoDaysResponseDto = {
+  /**
+   * IANA time zone the days are calendar days in.
+   */
+  timeZone: string;
+  /**
+   * Days with at least one photo, newest first. Empty when the caller's list is empty.
+   */
+  days: Array<PhotoDayResponseDto>;
+};
+
 export type ReportTargetType = "PHOTO" | "MEMBER" | "EVENT";
 
 export type ReportReason =
@@ -1538,6 +1560,51 @@ export type PhotosControllerListPhotosResponses = {
 
 export type PhotosControllerListPhotosResponse =
   PhotosControllerListPhotosResponses[keyof PhotosControllerListPhotosResponses];
+
+export type PhotosControllerListPhotoDaysData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: {
+    /**
+     * Only the days of photos these people added (OR), with the same rules as addedById on the photo list. Blocked uploaders, or ids with no photos the caller can see, give no days. Omit for everyone.
+     */
+    addedById?: Array<string>;
+    /**
+     * IANA time zone whose calendar days the photos are counted in. Defaults to the event's `timezone`. Send the zone the client builds createdAfter / createdBefore in, so a day here is the same day there.
+     */
+    timeZone?: string;
+  };
+  url: "/api/v2/events/{eventId}/photos/days";
+};
+
+export type PhotosControllerListPhotoDaysErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PhotosControllerListPhotoDaysError =
+  PhotosControllerListPhotoDaysErrors[keyof PhotosControllerListPhotoDaysErrors];
+
+export type PhotosControllerListPhotoDaysResponses = {
+  /**
+   * Days with photos, newest first
+   */
+  200: {
+    data: PhotoDaysResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type PhotosControllerListPhotoDaysResponse =
+  PhotosControllerListPhotoDaysResponses[keyof PhotosControllerListPhotoDaysResponses];
 
 export type PhotosControllerRemoveData = {
   body?: never;
