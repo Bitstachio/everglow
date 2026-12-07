@@ -1,6 +1,8 @@
 import {
   DEFAULT_GALLERY_FILTERS,
   galleryDayChoice,
+  galleryRelativeDay,
+  galleryUploadDayList,
   galleryUploadDays,
   galleryUploadedAfterIso,
   galleryUploadedBeforeIso,
@@ -112,4 +114,22 @@ test("yesterday crosses a month boundary", () => {
   expect(galleryDayChoice(withGalleryUploadedDay(DEFAULT_GALLERY_FILTERS, "2026-11-30"), at(2026, 12, 1, 9))).toBe(
     "yesterday",
   );
+});
+
+test("the day list runs from the most recent upload day back to the opening day", () => {
+  expect(galleryUploadDayList({ first: at(2026, 11, 29, 0), last: at(2026, 12, 2, 0) })).toEqual([
+    "2026-12-02",
+    "2026-12-01",
+    "2026-11-30",
+    "2026-11-29",
+  ]);
+  expect(galleryUploadDayList({ first: at(2026, 12, 5, 0), last: at(2026, 12, 5, 0) })).toEqual(["2026-12-05"]);
+});
+
+test("a day is named today or yesterday only when it is one", () => {
+  const now = at(2026, 12, 1, 9);
+  expect(galleryRelativeDay("2026-12-01", now)).toBe("today");
+  expect(galleryRelativeDay("2026-11-30", now)).toBe("yesterday");
+  expect(galleryRelativeDay("2026-11-29", now)).toBeNull();
+  expect(galleryRelativeDay("2026-12-02", now)).toBeNull();
 });

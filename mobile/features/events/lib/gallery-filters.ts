@@ -99,3 +99,21 @@ export const galleryDayChoice = (filters: GalleryFilters, now: Date = new Date()
   if (day === formatFilterDay(yesterday)) return "yesterday";
   return "day";
 };
+
+/** Every upload day as YYYY-MM-DD, the most recent first. */
+export const galleryUploadDayList = (days: GalleryUploadDays): string[] => {
+  const list: string[] = [];
+  for (const day = new Date(days.last); day >= days.first; day.setDate(day.getDate() - 1)) {
+    list.push(formatFilterDay(day));
+  }
+  return list;
+};
+
+/** "today" or "yesterday" when a YYYY-MM-DD day is one of those, else null. */
+export const galleryRelativeDay = (day: string, now: Date = new Date()): "today" | "yesterday" | null => {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === formatFilterDay(now)) return "today";
+  if (day === formatFilterDay(yesterday)) return "yesterday";
+  return null;
+};
