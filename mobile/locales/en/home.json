@@ -61,7 +61,6 @@
     "edge": "No connection",
     "note": "Showing what’s saved",
     "asOf": "as of {{time}}",
-    "waiting": "Back online to start an event",
-    "nothingSaved": "Nothing saved yet"
+    "waiting": "Back online to start an event"
   }
 }
