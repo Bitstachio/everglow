@@ -33,6 +33,19 @@ export const eventsKeys = {
         uploadedTo: filters?.uploadedTo ?? null,
       },
     ] as const,
+  /**
+   * The days the gallery has photos on, for the Upload date filter. Nested
+   * under `photos`, so whatever refreshes the photos refreshes the days.
+   */
+  photoDays: (eventId: string, filters: { addedByIds: string[]; timeZone: string }) =>
+    [
+      ...eventsKeys.photos(eventId),
+      "days",
+      {
+        addedByIds: filters.addedByIds.length > 0 ? [...filters.addedByIds].sort() : null,
+        timeZone: filters.timeZone,
+      },
+    ] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
   /** A roll's first frames on Home. Nested under `photos`, so invalidating those refreshes it. */

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { createApiError } from "@/lib/api/errors";
-import { useEventsQuery, useInvitePreviewQuery } from "./queries";
+import { useEventsQuery, useInvitePreviewQuery, usePhotoDaysQuery } from "./queries";
 import { useJoinEventMutation } from "./mutations";
 import { eventsKeys } from "./keys";
 import { buildEvent, buildInvitePreview, deferred } from "../testing/fixtures";
@@ -10,11 +10,13 @@ import { buildEvent, buildInvitePreview, deferred } from "../testing/fixtures";
 const mockFindAll = jest.fn();
 const mockJoin = jest.fn();
 const mockPreview = jest.fn();
+const mockPhotoDays = jest.fn();
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindAll: (...args: unknown[]) => mockFindAll(...args),
   eventsControllerJoin: (...args: unknown[]) => mockJoin(...args),
   eventsControllerPreviewInvite: (...args: unknown[]) => mockPreview(...args),
+  photosControllerListPhotoDays: (...args: unknown[]) => mockPhotoDays(...args),
 }));
 
 const clients: QueryClient[] = [];
@@ -37,6 +39,7 @@ beforeEach(() => {
   mockFindAll.mockReset();
   mockJoin.mockReset();
   mockPreview.mockReset();
+  mockPhotoDays.mockReset();
 });
 
 afterEach(() => {
@@ -177,4 +180,65 @@ test("joining drops the envelope's preview, which no longer holds", async () => 
   const { result } = await renderHook(() => useJoinEventMutation(), { wrapper });
   await result.current.mutateAsync({ invitationUrl: "https://everglow.social/join/k8Qm2" });
   expect(client.getQueryData(eventsKeys.invitePreview("k8Qm2"))).toBeUndefined();
+});
+
+describe("usePhotoDaysQuery", () => {
+  const days = [
+    { date: "2026-12-05", count: 3 },
+    { date: "2026-12-03", count: 1 },
+  ];
+
+  test("asks for the days in the given zone and returns them unwrapped", async () => {
+    mockPhotoDays.mockResolvedValue({ data: { data: { timeZone: "America/Toronto", days } } });
+    const { result } = await renderHook(
+      () => usePhotoDaysQuery("event-1", { addedByIds: [], timeZone: "America/Toronto" }),
+      { wrapper: setupClient().wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual(days);
+    expect(mockPhotoDays).toHaveBeenCalledWith({
+      path: { eventId: "event-1" },
+      query: { timeZone: "America/Toronto" },
+      signal: expect.any(AbortSignal),
+      throwOnError: true,
+    });
+  });
+
+  test("passes the people filter, and keys the cache by it in any order", async () => {
+    mockPhotoDays.mockResolvedValue({ data: { data: { timeZone: "UTC", days } } });
+    const { client, wrapper } = setupClient();
+    const { result } = await renderHook(
+      () => usePhotoDaysQuery("event-1", { addedByIds: ["user-2", "user-1"], timeZone: "UTC" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockPhotoDays).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { timeZone: "UTC", addedById: ["user-2", "user-1"] } }),
+    );
+    expect(
+      client.getQueryData(eventsKeys.photoDays("event-1", { addedByIds: ["user-1", "user-2"], timeZone: "UTC" })),
+    ).toEqual(days);
+  });
+
+  test("refreshes with the event's photos", async () => {
+    mockPhotoDays.mockResolvedValue({ data: { data: { timeZone: "UTC", days } } });
+    const { client, wrapper } = setupClient();
+    const { result } = await renderHook(() => usePhotoDaysQuery("event-1", { addedByIds: [], timeZone: "UTC" }), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    await client.invalidateQueries({ queryKey: eventsKeys.photos("event-1") });
+
+    await waitFor(() => expect(mockPhotoDays).toHaveBeenCalledTimes(2));
+  });
+
+  test("waits until it is enabled", async () => {
+    const { result } = await renderHook(
+      () => usePhotoDaysQuery("event-1", { addedByIds: [], timeZone: "UTC" }, false),
+      { wrapper: setupClient().wrapper },
+    );
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(mockPhotoDays).not.toHaveBeenCalled();
+  });
 });
