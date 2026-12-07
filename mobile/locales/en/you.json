@@ -51,6 +51,13 @@
     "nameTooLong": "255 characters at most",
     "failed": "Couldn’t save your card. Try again."
   },
+  "photo": {
+    "menuTitle": "Profile photo",
+    "remove": "Remove the photo",
+    "updateFailed": "Couldn’t change your photo",
+    "removeFailed": "Couldn’t remove your photo",
+    "rateLimitedTitle": "Too many photo changes"
+  },
   "username": {
     "title": "Username",
     "fieldA11y": "Username",

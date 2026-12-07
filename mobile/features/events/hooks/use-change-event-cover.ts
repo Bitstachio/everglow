@@ -30,12 +30,9 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     const seconds = Math.max(1, Math.ceil((rateLimitedUntil.current - Date.now()) / 1000));
     Alert.alert(
       t("settings.editCover.rateLimitedTitle"),
-      t("settings.editCover.rateLimited", {
-        wait:
-          seconds < 60
-            ? t("settings.editCover.waitSeconds", { count: seconds })
-            : t("settings.editCover.waitMinutes", { count: Math.ceil(seconds / 60) }),
-      }),
+      seconds < 60
+        ? t("common:tryAgainIn.seconds", { count: seconds })
+        : t("common:tryAgainIn.minutes", { count: Math.ceil(seconds / 60) }),
     );
   };
 

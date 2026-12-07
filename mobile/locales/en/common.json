@@ -43,6 +43,12 @@
     "participant": "Participant",
     "viewer": "Viewer"
   },
+  "tryAgainIn": {
+    "seconds_one": "Try again in {{count}} second.",
+    "seconds_other": "Try again in {{count}} seconds.",
+    "minutes_one": "Try again in {{count}} minute.",
+    "minutes_other": "Try again in {{count}} minutes."
+  },
   "picker": {
     "take": "Take a photo",
     "choose": "Choose from Photos",
