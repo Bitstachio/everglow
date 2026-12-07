@@ -6,7 +6,7 @@ import { render, screen, userEvent, waitFor } from "@testing-library/react-nativ
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
 const mockFindOne = jest.fn();
@@ -91,6 +91,67 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   clients.splice(0).forEach((client) => client.clear());
+});
+
+test("settings that fail to load say so in place and retry", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockRejectedValue(new Error("offline"));
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
+  expect(mockBack).not.toHaveBeenCalled();
+
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("header", { name: "Couldn’t open the event’s settings" })).not.toBeOnTheScreen(),
+  );
+  expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
+});
+
+test("settings that can't reach Everglow say you're offline, and Back leaves", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("a member list that fails to load is a failed load too, not an endless spinner", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
+  mockGetParticipants.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
 });
 
 test("upcoming: every schedule row can still change", async () => {

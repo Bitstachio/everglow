@@ -1,7 +1,7 @@
 import { mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Dimensions } from "react-native";
@@ -17,7 +17,7 @@ import { takeLeftEvent } from "../lib/left-event";
 import { galleryTimeZone, galleryUploadedAfterIso, galleryUploadedBeforeIso } from "../lib/gallery-filters";
 import { formatFilterDay } from "../utils";
 import { formatDate } from "@/lib/format-date";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
@@ -163,6 +163,8 @@ type DetailSeed = {
   participants?: ReturnType<typeof buildParticipant>[];
   /** What the roll reads as when it's fetched again. */
   refetched?: ReturnType<typeof buildEvent>;
+  /** The first page of photos fails with this. */
+  photosError?: unknown;
 };
 
 const openEvent = (overrides: Parameters<typeof buildEvent>[0] = {}) =>
@@ -173,12 +175,18 @@ const participant = buildParticipant({ userId: "user-2", name: "Grace Hopper", a
 const viewer = buildParticipant({ userId: "user-3", name: "Kim Lee", accessLevel: "VIEWER" });
 const coOrganizer = buildParticipant({ userId: "user-4", name: "Sam Rivera", accessLevel: "ORGANIZER" });
 
-const mockDetailResponses = ({ event = openEvent(), photos = [], participants = [organizer] }: DetailSeed = {}) => {
+const mockDetailResponses = ({
+  event = openEvent(),
+  photos = [],
+  participants = [organizer],
+  photosError,
+}: DetailSeed = {}) => {
   mockFindPhoto.mockImplementation(async ({ path }: { path: { photoId: string } }) => ({
     data: { data: photos.find((photo) => photo.id === path.photoId) ?? buildPhoto({ id: path.photoId }) },
   }));
   mockFindOne.mockResolvedValue({ data: { data: event } });
-  mockListPhotos.mockResolvedValue({ data: { data: { items: photos, nextCursor: null } } });
+  if (photosError) mockListPhotos.mockRejectedValue(photosError);
+  else mockListPhotos.mockResolvedValue({ data: { data: { items: photos, nextCursor: null } } });
   mockGetParticipants.mockResolvedValue({ data: { data: participants } });
 };
 
@@ -1768,6 +1776,25 @@ describe("saving and deleting photos", () => {
     }
   });
 
+  test("a photo that fails offline says there's no connection, over the crossed-out strip", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await renderScreen({ photos: [buildPhoto()] });
+      const user = userEvent.setup();
+      await user.press(await screen.findByLabelText("Photo 1, by You"));
+      mockFindPhoto.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
+      await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "network" } });
+      await act(async () => onlineManager.setOnline(false));
+
+      expect(await screen.findByText("No connection")).toBeOnTheScreen();
+      expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+      expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+      warn.mockRestore();
+    }
+  });
+
   test("a failed URL refresh stays recoverable, and a retry finishing after Close never reopens the viewer", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -2178,7 +2205,7 @@ describe("people and the menu", () => {
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await user.press(screen.getByRole("radio", { name: /Take them with me/ }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(screen.getByRole("radio", { name: /Take them with me/, checked: true })).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
     mockFindOne.mockResolvedValue({ data: { data: openEvent({ title: "Still joined" }) } });
@@ -2393,7 +2420,7 @@ describe("people and the menu", () => {
   });
 });
 
-test("says so and goes back when the roll fails to load", async () => {
+test("a roll that fails to load says so in place and offers Try again and Back", async () => {
   mockFindOne.mockRejectedValue(new Error("Event missing"));
   mockGetParticipants.mockResolvedValue({ data: { data: [] } });
   const client = new QueryClient({
@@ -2406,8 +2433,94 @@ test("says so and goes back when the roll fails to load", async () => {
     </QueryClientProvider>,
   );
 
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load this event", expect.any(String)));
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(mockBack).not.toHaveBeenCalled();
+
+  mockFindOne.mockResolvedValue({ data: { data: openEvent() } });
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
+});
+
+test("Back leaves a roll that failed to load", async () => {
+  mockFindOne.mockRejectedValue(new Error("Event missing"));
+  mockGetParticipants.mockResolvedValue({ data: { data: [] } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("a roll that can't reach Everglow says you're offline, with Try again and Back", async () => {
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  mockGetParticipants.mockResolvedValue({ data: { data: [] } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+  mockFindOne.mockResolvedValue({ data: { data: openEvent() } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
+});
+
+test("photos that fail to load say so in the gallery's place and try again", async () => {
+  await renderScreen({
+    event: openEvent({ photoCount: 1 }),
+    photosError: createApiError("Server error", { status: 500 }),
+  });
+
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+
+  mockListPhotos.mockResolvedValue({ data: { data: { items: oneFrame, nextCursor: null } } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByLabelText(/Photo 1, by You/)).toBeOnTheScreen();
+  expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
+});
+
+test("photos that can't reach Everglow say you're offline in the gallery's place", async () => {
+  await renderScreen({
+    event: openEvent({ photoCount: 1 }),
+    photosError: createConnectionError(new Error("Network request failed")),
+  });
+
+  expect(await screen.findByText("No connection")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test("a refresh that fails keeps the roll on screen and says so", async () => {
+  await renderScreen();
+  await screen.findByText("Weekend meetup");
+  mockFindOne.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByText("Couldn’t refresh. Pull to try again.")).toBeOnTheScreen();
+  expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
+  expect(mockBack).not.toHaveBeenCalled();
+});
+
+test("a refresh offline keeps the roll on screen and says you're offline", async () => {
+  await renderScreen();
+  await screen.findByText("Weekend meetup");
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
+  expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
 });
 
 test("pull-to-refresh reloads the roll", async () => {

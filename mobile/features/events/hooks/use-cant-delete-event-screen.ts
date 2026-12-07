@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
 import { groupOpenReports } from "@/features/moderation/lib/report-groups";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -43,8 +44,12 @@ export const useCantDeleteEventScreen = () => {
   // Only organizers delete a roll, and a closed one is deleted from settings instead.
   const leave = event !== null && !isLoading && (!isOrganizer || event.galleryState === "CLOSED");
   useEffect(() => {
-    if (leave || eventQuery.isError) router.back();
-  }, [leave, eventQuery.isError, router]);
+    if (leave) router.back();
+  }, [leave, router]);
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    event !== null && participantsQuery.data !== undefined,
+  );
 
   const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0).reduce(
     (count, group) => count + group.reports.length,
@@ -85,6 +90,10 @@ export const useCantDeleteEventScreen = () => {
 
   return {
     isLoading: isLoading || !event || !isOrganizer,
+    loadFailure,
+    loadFailedTitle: t("loadFailed"),
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     edge: t("settings.title"),
     title: t("cantDelete.title"),
     titleDim: t("cantDelete.titleDim"),

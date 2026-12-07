@@ -1,9 +1,10 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
@@ -55,11 +56,11 @@ export const useEventPeopleScreen = () => {
 
   const closeSheet = () => setSheet(null);
 
-  useEffect(() => {
-    if (!eventQuery.isError) return;
-    Alert.alert(t("event:people.loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, router, t]);
+  // The member list is what this screen shows, so a failed list is a failed load too.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    event !== null && participantsQuery.data !== undefined,
+  );
 
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || updateAccessMutation.isPending) return;
@@ -80,6 +81,9 @@ export const useEventPeopleScreen = () => {
 
   return {
     isLoading,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     participants: orderParticipants(participants),
     currentUserId: user?.id,
     memberCount,

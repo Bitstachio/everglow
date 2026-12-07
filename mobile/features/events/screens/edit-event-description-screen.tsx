@@ -1,24 +1,33 @@
 import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Platform, View } from "react-native";
+import { KeyboardAvoidingView, Platform } from "react-native";
 import { EditEventDescriptionForm } from "../components/edit-event-description-form";
 import { useEditEventDescriptionScreen } from "../hooks/use-edit-event-description-screen";
 
 /** Edit the optional note for guests from settings. */
 const EditEventDescriptionScreen = () => {
   const { t } = useTranslation(["event", "common"]);
-  const { isLoading, form, onSubmit, onBack } = useEditEventDescriptionScreen();
+  const { isLoading, loadFailure, loadFailedTitle, retryingLoad, onRetryLoad, form, onSubmit, onBack } =
+    useEditEventDescriptionScreen();
 
-  if (isLoading) {
+  if (loadFailure) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("common:actions.loading")} />
-      </View>
+      <ScreenState
+        state="error"
+        title={loadFailedTitle}
+        message={loadFailure.message}
+        offline={loadFailure.offline}
+        onRetry={onRetryLoad}
+        retrying={retryingLoad}
+        onBack={onBack}
+      />
     );
   }
+
+  if (isLoading) return <ScreenState state="loading" />;
 
   return (
     <SafeAreaView className="flex-1 bg-ground">

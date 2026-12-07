@@ -1,9 +1,12 @@
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { useEventQuery } from "../api/queries";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEditEventDescriptionForm } from "./use-edit-event-description-form";
 
 export const useEditEventDescriptionScreen = () => {
+  const { t } = useTranslation("event");
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -26,9 +29,15 @@ export const useEditEventDescriptionScreen = () => {
     onSuccess: goBack,
   });
 
+  const loadFailure = useLoadFailure(eventQuery, event !== null);
+
   return {
     event,
     isLoading: eventQuery.isLoading || !event,
+    loadFailure,
+    loadFailedTitle: t("loadFailed"),
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void refetch(),
     form,
     onSubmit,
     onBack: goBack,

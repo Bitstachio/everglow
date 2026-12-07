@@ -2,13 +2,13 @@ import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import { useDeleteEvent } from "./use-delete-event";
@@ -279,11 +279,15 @@ export const useEventDetailScreen = () => {
     [],
   );
 
-  useEffect(() => {
-    if (!eventQuery.isError || isEventDeleted()) return;
-    Alert.alert(t("loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
+  // A failed load with nothing to show is the screen's error state; one behind a
+  // roll already on screen (a refresh) is only a notice.
+  const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
+  // The first page of photos failing, with none on screen, is a failed load in the gallery's place.
+  // A failed next page keeps the photos above it, and a filtered fetch has its own empty state.
+  const galleryFailure = useLoadFailure(
+    photosQuery,
+    !hasPhotos || photosRevoked || leavingEventPreview || filtersActive || pages.length > 0,
+  );
 
   const showNotice = (message: string) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -297,7 +301,12 @@ export const useEventDetailScreen = () => {
       eventQuery.refetch(),
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
-    ]);
+    ]).then(([refreshed]) => {
+      // The roll stays on screen; say the refresh failed instead of leaving.
+      if (refreshed.isError) {
+        showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+      }
+    });
   };
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
@@ -576,6 +585,9 @@ export const useEventDetailScreen = () => {
     hasMore: photosQuery.hasNextPage,
     loadingMore: photosQuery.isFetchingNextPage,
     galleryError: photosQuery.isError,
+    galleryFailure,
+    retryingGallery: photosQuery.isFetching,
+    onRetryGallery: () => void photosQuery.refetch(),
     event,
     participants,
     frames: gallery.visibleFrames,
@@ -584,6 +596,9 @@ export const useEventDetailScreen = () => {
     now,
     lastDay: event ? isEventLastDay(event, now) : false,
     isLoading,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     refreshing,
     currentUserId: user?.id,
     uploading,

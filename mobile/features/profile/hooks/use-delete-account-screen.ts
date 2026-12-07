@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, isApiError } from "@/lib/api/errors";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
 import { router } from "expo-router";
@@ -34,6 +35,7 @@ export const useDeleteAccountScreen = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const deleting = useRef(false);
 
+  const eventsFailure = useLoadFailure(preview, !!preview.data);
   const rolls = (preview.data?.events ?? []).map((event) => ({
     id: event.eventId,
     title: event.title,
@@ -76,8 +78,9 @@ export const useDeleteAccountScreen = () => {
     photos,
     rolls,
     /** The rolls section, unless there's nothing in it to talk about. */
-    showEvents: preview.isError || rolls.length > 0,
-    rollsFailed: preview.isError,
+    showEvents: eventsFailure !== null || rolls.length > 0,
+    eventsFailure,
+    retryingEvents: preview.isFetching,
     isDeleting,
     onChoosePhotos: setPhotos,
     onRetryEvents: () => void preview.refetch(),

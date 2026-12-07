@@ -6,7 +6,7 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -21,13 +21,21 @@ const EventSettingsScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useEventSettingsScreen();
 
-  if (screen.isLoading || !screen.event) {
+  if (screen.loadFailure) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("event:settings.loading")} />
-      </View>
+      <ScreenState
+        state="error"
+        title={t("event:settings.loadFailed")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
+        onRetry={screen.onRetryLoad}
+        retrying={screen.retryingLoad}
+        onBack={screen.onBack}
+      />
     );
   }
+
+  if (screen.isLoading || !screen.event) return <ScreenState state="loading" label={t("event:settings.loading")} />;
 
   const { when, film, deleteEvent } = screen;
 

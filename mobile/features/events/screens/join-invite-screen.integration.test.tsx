@@ -4,7 +4,7 @@ import { clearPendingInvite, takePendingInvite } from "@/lib/pending-invite";
 import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
@@ -351,11 +351,27 @@ describe("When it can't open", () => {
     mockPreview.mockImplementation(() => refused(429, "RATE_LIMIT_EXCEEDED"));
     await renderScreen();
 
-    expect(await screen.findByText(/Couldn’t open/)).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "Couldn’t open the invite" })).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many requests. Try again later.");
     mockPreview.mockImplementation(() => previewed());
     await press("Try again");
 
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+  });
+
+  test("offline, says you're offline instead of waiting, and Back leaves", async () => {
+    // With no network React Query pauses the preview rather than failing it.
+    onlineManager.setOnline(false);
+    try {
+      await renderScreen();
+
+      expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+      expect(mockPreview).not.toHaveBeenCalled();
+      await press("Back");
+      expect(mockRouter.back).toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
 

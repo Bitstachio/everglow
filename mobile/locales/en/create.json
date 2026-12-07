@@ -55,10 +55,6 @@
     "lineTooLong": "255 characters at most"
   },
   "failed": "The event didn’t open. Try again.",
-  "notReady": {
-    "edge": "Not ready yet",
-    "body": "Couldn’t load the options. Check your connection and try again."
-  },
   "leave": {
     "edge": "Not loaded yet",
     "title": "Throw this event away?",

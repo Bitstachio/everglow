@@ -21,7 +21,6 @@
     "runningDim": "{{count}} of {{limit}} events.",
     "runningDimNoLimit": "{{count}} events.",
     "loading": "Loading your usage…",
-    "loadFailed": "Couldn’t load your usage.",
     "limitsEdge": "Free plan",
     "limits": {
       "active": "Active events",
@@ -95,7 +94,6 @@
     "noProfile": "No profile",
     "unblock": "Unblock",
     "unblockA11y": "Unblock {{name}}",
-    "loadFailed": "Couldn’t load the people you blocked.",
     "failedTitle": "Couldn’t unblock"
   },
   "delete": {
@@ -112,7 +110,6 @@
     "eventStays": "Stays with the people on it",
     "eventDeleted": "Deleted · no one else on it",
     "eventKept": "Kept while Everglow reviews it",
-    "eventsFailed": "Couldn’t load your events.",
     "kept": "Reports about you or by you, and copies of reported photos, are kept for up to a year for safety and legal reasons, then removed.",
     "confirm": "Delete my account",
     "note": "Can’t be undone · sign-in is removed too",

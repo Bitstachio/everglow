@@ -53,5 +53,5 @@
     "stampLine": "No new guests",
     "body": "This event was suspended for breaking our terms, so no one new can join."
   },
-  "loadFailed": "Couldn’t load the invite."
+  "loadFailed": "Couldn’t load the invite"
 }

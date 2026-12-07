@@ -2,7 +2,7 @@ import { Display } from "@/components/ui/display";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -13,13 +13,21 @@ const CantDeleteEventScreen = () => {
   const { t } = useTranslation("common");
   const screen = useCantDeleteEventScreen();
 
-  if (screen.isLoading) {
+  if (screen.loadFailure) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("actions.loading")} />
-      </View>
+      <ScreenState
+        state="error"
+        title={screen.loadFailedTitle}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
+        onRetry={screen.onRetryLoad}
+        retrying={screen.retryingLoad}
+        onBack={screen.onBack}
+      />
     );
   }
+
+  if (screen.isLoading) return <ScreenState state="loading" />;
 
   return (
     <SafeAreaView className="flex-1 bg-ground">

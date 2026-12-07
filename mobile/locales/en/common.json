@@ -1,6 +1,6 @@
 {
   "error": {
-    "generic": "Something went wrong. Please try again.",
+    "generic": "Something went wrong. Try again.",
     "network": "Network error. Please check your connection.",
     "unexpected": "An unexpected error occurred"
   },
@@ -15,6 +15,12 @@
     "retry": "Try again",
     "notNow": "Not now",
     "openSettings": "Open Settings"
+  },
+  "loadState": {
+    "failedEdge": "Didn’t load",
+    "offlineEdge": "No connection",
+    "offlineTitle": "You’re offline",
+    "offlineBody": "Check your Wi-Fi or mobile data, then try again."
   },
   "a11y": {
     "showPassword": "Show password",

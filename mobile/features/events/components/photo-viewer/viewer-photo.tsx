@@ -2,8 +2,8 @@ import { View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Photo } from "@/components/ui/photo";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { EdgePrint } from "@/components/ui/edge-print";
-import { Button } from "@/components/ui/button";
+import { ScreenState } from "@/components/ui/screen-state";
+import { useIsOnline } from "@/hooks/use-is-online";
 import { Spinner } from "@/components/ui/spinner";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { useViewerPhoto, type RenewPhoto } from "./use-viewer-photo";
@@ -36,6 +36,7 @@ export const ViewerPhoto = ({
   const { t } = useTranslation(["event", "common"]);
   const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, originalUri, thumbnailUri } =
     useViewerPhoto({ photo: frame.photo, active, onRetry });
+  const isOnline = useIsOnline();
 
   return (
     <View className="flex-1">
@@ -68,13 +69,14 @@ export const ViewerPhoto = ({
         </View>
       ) : null}
       {active && status === "failed" ? (
-        <View className="absolute inset-0 items-center justify-center gap-4 bg-viewer px-5">
-          <EdgePrint tone="text">{t("viewer.loadFailed")}</EdgePrint>
-          <Button
-            title={t("common:actions.retry")}
-            variant="ghost"
-            isLoading={refreshing}
-            onPress={() => void retry()}
+        <View className="absolute inset-0 justify-center bg-viewer px-5">
+          <ScreenState
+            inline
+            state="error"
+            message={t("viewer.loadFailed")}
+            offline={!isOnline}
+            retrying={refreshing}
+            onRetry={() => void retry()}
           />
         </View>
       ) : null}

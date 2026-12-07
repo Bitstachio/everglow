@@ -1,11 +1,11 @@
 import { useAuth } from "@/context/auth-context";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import {
@@ -58,11 +58,11 @@ export const useEventSettingsScreen = () => {
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
-  useEffect(() => {
-    if (!eventQuery.isError || isEventDeleted()) return;
-    Alert.alert(t("event:settings.loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
+  // The role comes from the member list, so a failed list is a failed load too.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    (event !== null && participantsQuery.data !== undefined) || isEventDeleted(),
+  );
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -225,6 +225,9 @@ export const useEventSettingsScreen = () => {
   return {
     event,
     isLoading: isLoading || !event || !isOrganizer,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     scheduleLocked,
     title: event?.title ?? "",
     subtitle,

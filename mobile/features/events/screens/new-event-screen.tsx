@@ -1,10 +1,11 @@
 import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { TopBar } from "@/components/ui/top-bar";
@@ -33,6 +34,8 @@ const NewEventScreen = () => {
   const { t } = useTranslation(["create", "common"]);
   const {
     status,
+    notReady,
+    retrying,
     onRetry,
     form,
     canLoad,
@@ -88,12 +91,15 @@ const NewEventScreen = () => {
           </View>
         </>
       ) : status === "notReady" ? (
-        <View className="flex-1 justify-between px-5 pb-1 pt-5">
-          <View className="gap-3">
-            <EdgePrint>{t("notReady.edge")}</EdgePrint>
-            <Text className="font-sans text-body text-text-2">{t("notReady.body")}</Text>
-          </View>
-          <Button title={t("common:actions.retry")} onPress={onRetry} />
+        <View className="flex-1 px-5">
+          <ScreenState
+            inline
+            state="error"
+            message={notReady.message}
+            offline={notReady.offline}
+            onRetry={onRetry}
+            retrying={retrying}
+          />
         </View>
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>

@@ -6,7 +6,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { colorTokens } from "@/theme/tokens";
@@ -32,13 +32,21 @@ const EventPeopleScreen = () => {
     (sheet === "remove" && screen.isRemoving)
   );
 
-  if (screen.isLoading) {
+  if (screen.loadFailure) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("common:actions.loading")} />
-      </View>
+      <ScreenState
+        state="error"
+        title={t("event:people.loadFailed")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
+        onRetry={screen.onRetryLoad}
+        retrying={screen.retryingLoad}
+        onBack={screen.onBack}
+      />
     );
   }
+
+  if (screen.isLoading) return <ScreenState state="loading" />;
 
   const shared = {
     testID: "people-person-sheet",
