@@ -40,6 +40,7 @@ import {
   photosControllerConfirmUploads,
   photosControllerCreateUploadUrls,
   photosControllerFindOne,
+  photosControllerListPhotoDays,
   photosControllerListPhotos,
   photosControllerRemove,
   platformModerationControllerDeleteEvent,
@@ -157,6 +158,9 @@ import type {
   PhotosControllerFindOneData,
   PhotosControllerFindOneError,
   PhotosControllerFindOneResponse,
+  PhotosControllerListPhotoDaysData,
+  PhotosControllerListPhotoDaysError,
+  PhotosControllerListPhotoDaysResponse,
   PhotosControllerListPhotosData,
   PhotosControllerListPhotosError,
   PhotosControllerListPhotosResponse,
@@ -776,6 +780,33 @@ export const photosControllerListPhotosInfiniteOptions = (options: Options<Photo
   );
   return opts as Omit<typeof opts, "initialData">;
 };
+
+export const photosControllerListPhotoDaysQueryKey = (options: Options<PhotosControllerListPhotoDaysData>) =>
+  createQueryKey("photosControllerListPhotoDays", options);
+
+/**
+ * List the days an event has photos, with a count per day
+ *
+ * The calendar days in timeZone (default: the event's timezone) on which GET /events/:eventId/photos has photos for the caller, newest first. Same membership, visibility and addedById filter as that list, so a day's count is what the list returns with createdAfter / createdBefore at that day's start and end. Empty once the gallery has closed.
+ */
+export const photosControllerListPhotoDaysOptions = (options: Options<PhotosControllerListPhotoDaysData>) =>
+  queryOptions<
+    PhotosControllerListPhotoDaysResponse,
+    AxiosError<PhotosControllerListPhotoDaysError>,
+    PhotosControllerListPhotoDaysResponse,
+    ReturnType<typeof photosControllerListPhotoDaysQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await photosControllerListPhotoDays({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: photosControllerListPhotoDaysQueryKey(options),
+  });
 
 /**
  * Delete a photo
