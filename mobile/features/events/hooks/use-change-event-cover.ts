@@ -13,7 +13,7 @@ import { prepareCoverImage } from "../lib/cover-image";
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
 export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
   const [isPreparing, setIsPreparing] = useState(false);
@@ -56,7 +56,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
         showRateLimited();
         return;
       }
-      Alert.alert(title, getErrorMessage(error, t("settings.editCover.tryAgain")));
+      Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
     } finally {
       setIsPreparing(false);
       inFlight.current = false;
@@ -73,7 +73,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
       const photo = await picker.pick(source);
       if (photo) setPicked(photo);
     } catch (error) {
-      Alert.alert(t("settings.editCover.updateFailed"), getErrorMessage(error, t("settings.editCover.tryAgain")));
+      Alert.alert(t("settings.editCover.updateFailed"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
   };
 

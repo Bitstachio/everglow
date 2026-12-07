@@ -102,7 +102,6 @@
       "remove": "Remove the cover",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
-      "tryAgain": "Try again.",
       "rateLimitedTitle": "Too many cover changes",
       "rateLimited": "Try again in {{wait}}.",
       "waitSeconds_one": "{{count}} second",

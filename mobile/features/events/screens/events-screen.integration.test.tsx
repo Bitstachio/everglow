@@ -369,7 +369,7 @@ test("pull-to-refresh retains current rolls until the refreshed list arrives", a
 test("surfaces an unexpected fetch error and recovers on refresh", async () => {
   mockFindAll.mockRejectedValue(new Error("boom"));
   await renderScreen();
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", "Please try again"));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", "Try again."));
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await fireEvent(screen.getByTestId("home-refresh"), "refresh");
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
