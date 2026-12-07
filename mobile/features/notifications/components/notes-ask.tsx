@@ -81,7 +81,7 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
       dismissible={!isAsking}
     >
       <DialogCard edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
-        <Button title={t("notes.turnOn")} mark="✓" onPress={() => void turnOn()} isLoading={isAsking} />
+        <Button title={t("notes.turnOn")} onPress={() => void turnOn()} isLoading={isAsking} />
         <Button title={t("common:actions.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
       </DialogCard>
     </BottomSheet>

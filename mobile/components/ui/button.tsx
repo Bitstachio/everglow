@@ -22,8 +22,12 @@ type ButtonProps = Omit<PressableProps, "children"> & {
   fullWidth?: boolean;
   /** Optional leading icon, tinted to match the label. */
   icon?: ComponentProps<typeof AppIcon>["icon"];
-  /** A short glyph at the leader's right end: "▸", "‹", "✓", "↓". Decorative. */
-  mark?: string;
+  /**
+   * The button goes somewhere (another screen, a sheet of options): draw "▸"
+   * after the label. Buttons that act in place carry no mark. Decorative; the
+   * glyph is never part of the label.
+   */
+  forward?: boolean;
 };
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
@@ -50,6 +54,19 @@ const ICON_TOKEN: Record<ButtonVariant, ColorTokenName> = {
   ghost: "text",
 };
 
+/** The one button glyph: "▸" for a button that goes somewhere. */
+export const FORWARD_MARK = "▸";
+
+const ForwardMark = ({ variant }: { variant: ButtonVariant }) => (
+  <Text
+    importantForAccessibility="no"
+    accessibilityElementsHidden
+    className={`font-mono-semibold ${LABEL_CLASSES[variant]}`}
+  >
+    {FORWARD_MARK}
+  </Text>
+);
+
 /** The leader: a strip of film's end, 58pt tall, with a mono uppercase label. */
 export const Button = ({
   title,
@@ -57,7 +74,7 @@ export const Button = ({
   isLoading = false,
   fullWidth = true,
   icon,
-  mark,
+  forward = false,
   disabled = false,
   className = "",
   accessibilityLabel,
@@ -97,16 +114,10 @@ export const Button = ({
           <View className="flex-row items-center gap-3">
             {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
             <Text className={`font-mono-semibold uppercase ${LABEL_CLASSES[variant]}`}>{title}</Text>
+            {/* A text button keeps its mark next to the label; a leader puts it at the far end. */}
+            {forward && variant === "ghost" ? <ForwardMark variant={variant} /> : null}
           </View>
-          {mark && variant !== "ghost" ? (
-            <Text
-              importantForAccessibility="no"
-              accessibilityElementsHidden
-              className={`font-mono-semibold ${LABEL_CLASSES[variant]}`}
-            >
-              {mark}
-            </Text>
-          ) : null}
+          {forward && variant !== "ghost" ? <ForwardMark variant={variant} /> : null}
         </>
       )}
     </Pressable>

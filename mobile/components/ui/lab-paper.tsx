@@ -1,3 +1,4 @@
+import { FORWARD_MARK } from "@/components/ui/button";
 import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -50,19 +51,19 @@ export const PaperBox = ({ checked }: { checked: boolean }) => (
 
 /**
  * An action printed on the paper, in the same mono type as the labels, in
- * ink, with its mark right after it. For the one thing a paper lets you do,
- * such as the invite's Share link.
+ * ink. For the one thing a paper lets you do, such as the invite's Share link.
+ * Like `Button`, it marks only an action that goes somewhere.
  */
 export const PaperButton = ({
   title,
-  mark,
+  forward = false,
   onPress,
   disabled = false,
   accessibilityLabel,
 }: {
   title: string;
-  /** A short glyph after the title: "↗", "›". Decorative. */
-  mark?: string;
+  /** Goes somewhere: draw "▸" after the title. Decorative. */
+  forward?: boolean;
   onPress: () => void;
   disabled?: boolean;
   accessibilityLabel?: string;
@@ -76,13 +77,13 @@ export const PaperButton = ({
     className={`min-h-11 flex-row items-center gap-1.5 active:opacity-60 ${disabled ? "opacity-50" : ""}`.trim()}
   >
     <Text className="font-mono-semibold text-edge-print uppercase text-paper-ink">{title}</Text>
-    {mark ? (
+    {forward ? (
       <Text
         importantForAccessibility="no"
         accessibilityElementsHidden
         className="font-mono-semibold text-edge-print text-paper-ink"
       >
-        {mark}
+        {FORWARD_MARK}
       </Text>
     ) : null}
   </Pressable>

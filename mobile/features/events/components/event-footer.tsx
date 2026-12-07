@@ -43,7 +43,14 @@ export type EventFooterProps =
 
 type EventFooterOwnProps = { bottomInset: number; status?: ReactNode };
 
-export type FooterAction = { title: string; accessibilityLabel: string; onPress: () => void; disabled?: boolean };
+export type FooterAction = {
+  title: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Opens another screen: the button draws the forward mark. */
+  forward?: boolean;
+};
 
 const FADE_HEIGHT = 64;
 
@@ -68,6 +75,7 @@ const TextAction = ({ action }: { action: FooterAction }) => (
     accessibilityLabel={action.accessibilityLabel}
     onPress={action.onPress}
     disabled={action.disabled}
+    forward={action.forward}
   />
 );
 

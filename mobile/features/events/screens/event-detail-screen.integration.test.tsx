@@ -1117,7 +1117,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
     await renderScreen({ event: openEvent({ status: "SUSPENDED" }), participants: [organizer, participant] });
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole("button", { name: "What this means ▸" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "What this means" }));
     expect(mockPush).toHaveBeenCalledWith("/terms-of-use");
   });
 });
@@ -1283,7 +1283,7 @@ describe("adding photos (08)", () => {
     );
 
     mockConfirmUploads.mockResolvedValueOnce({ data: { data: [{ photoId: "photo-2", status: "MISSING" }] } });
-    await user.press(await screen.findByRole("button", { name: "Retry ↻" }));
+    await user.press(await screen.findByRole("button", { name: "Retry" }));
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalledTimes(2));
     expect(mockCreateUploadUrls).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.queryByText(/didn’t take/)).not.toBeOnTheScreen());
