@@ -90,11 +90,13 @@ describe("a frame (10.1–10.4)", () => {
     );
   });
 
-  test("a serious reason goes only to Everglow, and the ticket says where to get help (10.3)", async () => {
+  test("a serious reason goes only to Everglow, and the ticket gives no emergency advice", async () => {
     await renderScreen();
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
 
-    expect(screen.getByText(/only to Everglow’s safety team/)).toBeOnTheScreen();
+    expect(screen.getByText("This goes only to Everglow’s safety team, not the organizers.")).toBeOnTheScreen();
+    // The app can't name the right emergency number for every country.
+    expect(screen.queryByText(/emergency|in danger|911/i)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send to Everglow" })).toBeEnabled();
   });
 
