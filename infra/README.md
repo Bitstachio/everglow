@@ -2,9 +2,11 @@
 
 Terraform for the shared AWS account that holds dev and staging: each
 environment's photos bucket and its privacy controls, the image processors,
-and the API's log alerts. What each file holds is in its header comment; why
-is in [docs/photo-privacy.md](../docs/photo-privacy.md) and
-[api/docs/alerting.md](../api/docs/alerting.md).
+the API's log alerts, and the GitHub Actions identity that can deploy the
+API to staging. What each file holds is in its header comment; why is in
+[docs/photo-privacy.md](../docs/photo-privacy.md) and
+[api/docs/alerting.md](../api/docs/alerting.md). [github-actions.tf](github-actions.tf)
+is the Actions identity.
 
 Each environment's photo storage is one instance of
 [modules/photo-storage](modules/photo-storage): the bucket and its policy, the
@@ -34,6 +36,26 @@ apply from it, and don't copy it into this folder.
 You need an IAM user in the account with rights to the resources you change,
 plus the `everglow-terraform-state` policy (read and write the state and its
 lock). The account owner attaches it in IAM → Users → Add permissions.
+
+## GitHub Actions deploy identity
+
+[github-actions.tf](github-actions.tf) lets a job in the `api-staging` GitHub
+Environment deploy the API without an access key. After `terraform apply`,
+put these on that environment (repository variables, not secrets):
+
+| Name | Value |
+| --- | --- |
+| `AWS_ROLE_ARN` | output `github_actions_api_staging_role_arn` |
+| `AWS_REGION` | `us-east-1` |
+
+The job assumes `AWS_ROLE_ARN` with GitHub's OIDC token, then assumes output
+`staging_env_manager_role_arn` (`everglow-staging-EnvManagerRole`). Both
+assumes set `role-skip-session-tagging: true`. Copilot owns the env manager
+role and only allows `sts:AssumeRole` on it, so a tagged session is rejected.
+The GitHub role has no other AWS permissions.
+
+The GitHub Environment, its branch rule, and the deploy workflow are not in
+this Terraform. There is no `api-production` role yet.
 
 ## Plan and apply
 
