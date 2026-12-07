@@ -1,0 +1,45 @@
+import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { onlineManager } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react-native";
+import { useLoadFailure } from "./use-load-failure";
+
+const loaded = { isPending: false, isError: false, error: null, fetchStatus: "idle" as const };
+const failed = (error: unknown) => ({ ...loaded, isError: true, error });
+
+afterEach(() => onlineManager.setOnline(true));
+
+test("nothing failed while loading or loaded", async () => {
+  const { result } = await renderHook(() => useLoadFailure(loaded));
+  expect(result.current).toBeNull();
+  const pending = await renderHook(() => useLoadFailure({ ...loaded, isPending: true, fetchStatus: "fetching" }));
+  expect(pending.result.current).toBeNull();
+});
+
+test("an API error is a failure with its message", async () => {
+  const { result } = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 500 }))));
+  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Please try again." });
+});
+
+test("no connection, or a gateway saying the API is down, is offline", async () => {
+  const noNetwork = await renderHook(() => useLoadFailure(failed(createConnectionError(new Error("x")))));
+  expect(noNetwork.result.current?.offline).toBe(true);
+  const down = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 503 }))));
+  expect(down.result.current?.offline).toBe(true);
+});
+
+test("a first load paused for the network is offline instead of loading forever", async () => {
+  onlineManager.setOnline(false);
+  const { result } = await renderHook(() => useLoadFailure({ ...loaded, isPending: true, fetchStatus: "paused" }));
+  expect(result.current?.offline).toBe(true);
+});
+
+test("any error while the phone has no network is offline", async () => {
+  onlineManager.setOnline(false);
+  const { result } = await renderHook(() => useLoadFailure(failed(new Error("x"))));
+  expect(result.current?.offline).toBe(true);
+});
+
+test("a screen that still has content shows no failure", async () => {
+  const { result } = await renderHook(() => useLoadFailure(failed(new Error("x")), true));
+  expect(result.current).toBeNull();
+});
