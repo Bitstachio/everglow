@@ -319,6 +319,10 @@
     "removed": "{{name}} is off the event."
   },
   "loadFailed": "Couldn’t load this event",
+  "refresh": {
+    "failed": "Couldn’t refresh. Pull to try again.",
+    "offline": "You’re offline. Pull to refresh when you’re back."
+  },
   "queue": {
     "line": {
       "uploading": "Uploading {{current}} of {{total}}",

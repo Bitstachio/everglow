@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -55,7 +56,7 @@ export const useEventPeopleScreen = () => {
 
   const closeSheet = () => setSheet(null);
 
-  const loadError = eventQuery.isError && !event ? getErrorMessage(eventQuery.error) : null;
+  const loadFailure = useLoadFailure(eventQuery, event !== null);
 
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || updateAccessMutation.isPending) return;
@@ -76,7 +77,7 @@ export const useEventPeopleScreen = () => {
 
   return {
     isLoading,
-    loadError,
+    loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
     participants: orderParticipants(participants),

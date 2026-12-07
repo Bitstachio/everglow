@@ -17,7 +17,7 @@ import { takeLeftEvent } from "../lib/left-event";
 import { galleryTimeZone, galleryUploadedAfterIso, galleryUploadedBeforeIso } from "../lib/gallery-filters";
 import { formatFilterDay } from "../utils";
 import { formatDate } from "@/lib/format-date";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
@@ -2407,6 +2407,7 @@ test("a roll that fails to load says so in place and offers Try again and Back",
   );
 
   expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
   expect(mockBack).not.toHaveBeenCalled();
 
@@ -2431,14 +2432,42 @@ test("Back leaves a roll that failed to load", async () => {
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test("a roll that can't reach Everglow says you're offline, with Try again and Back", async () => {
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  mockGetParticipants.mockResolvedValue({ data: { data: [] } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+  mockFindOne.mockResolvedValue({ data: { data: openEvent() } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
+});
+
 test("a refresh that fails keeps the roll on screen and says so", async () => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  mockFindOne.mockRejectedValue(new Error("offline"));
+  mockFindOne.mockRejectedValue(createApiError("Server error", { status: 500 }));
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
-  expect(await screen.findByText("Couldn’t load this event")).toBeOnTheScreen();
+  expect(await screen.findByText("Couldn’t refresh. Pull to try again.")).toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
   expect(mockBack).not.toHaveBeenCalled();
+});
+
+test("a refresh offline keeps the roll on screen and says you're offline", async () => {
+  await renderScreen();
+  await screen.findByText("Weekend meetup");
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
+  expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
 });
 
 test("pull-to-refresh reloads the roll", async () => {

@@ -32,13 +32,13 @@ const EventPeopleScreen = () => {
     (sheet === "remove" && screen.isRemoving)
   );
 
-  if (screen.loadError) {
+  if (screen.loadFailure) {
     return (
       <ScreenState
         state="error"
         title={t("event:people.loadFailed")}
-        message={screen.loadError}
-        retryLabel={t("common:actions.retry")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
         onRetry={screen.onRetryLoad}
         retrying={screen.retryingLoad}
         onBack={screen.onBack}

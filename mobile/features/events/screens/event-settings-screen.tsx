@@ -21,13 +21,13 @@ const EventSettingsScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useEventSettingsScreen();
 
-  if (screen.loadError) {
+  if (screen.loadFailure) {
     return (
       <ScreenState
         state="error"
         title={t("event:settings.loadFailed")}
-        message={screen.loadError}
-        retryLabel={t("common:actions.retry")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
         onRetry={screen.onRetryLoad}
         retrying={screen.retryingLoad}
         onBack={screen.onBack}

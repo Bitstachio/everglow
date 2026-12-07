@@ -2,7 +2,8 @@ import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -280,7 +281,7 @@ export const useEventDetailScreen = () => {
 
   // A failed load with nothing to show is the screen's error state; one behind a
   // roll already on screen (a refresh) is only a notice.
-  const loadError = eventQuery.isError && !event && !isEventDeleted() ? getErrorMessage(eventQuery.error) : null;
+  const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
   const showNotice = (message: string) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -296,7 +297,9 @@ export const useEventDetailScreen = () => {
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]).then(([refreshed]) => {
       // The roll stays on screen; say the refresh failed instead of leaving.
-      if (refreshed.isError) showNotice(t("loadFailed"));
+      if (refreshed.isError) {
+        showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+      }
     });
   };
 
@@ -584,7 +587,7 @@ export const useEventDetailScreen = () => {
     now,
     lastDay: event ? isEventLastDay(event, now) : false,
     isLoading,
-    loadError,
+    loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
     refreshing,

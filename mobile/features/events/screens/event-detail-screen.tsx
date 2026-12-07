@@ -81,13 +81,13 @@ const EventDetailScreen = () => {
   const screen = useEventDetailScreen();
   const { event, participants, frames, role, stage, now, lastDay } = screen;
 
-  if (screen.loadError) {
+  if (screen.loadFailure) {
     return (
       <ScreenState
         state="error"
         title={t("loadFailed")}
-        message={screen.loadError}
-        retryLabel={t("common:actions.retry")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
         onRetry={screen.onRetryLoad}
         retrying={screen.retryingLoad}
         onBack={screen.onBack}

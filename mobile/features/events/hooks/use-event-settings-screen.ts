@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -57,7 +58,7 @@ export const useEventSettingsScreen = () => {
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
-  const loadError = eventQuery.isError && !event && !isEventDeleted() ? getErrorMessage(eventQuery.error) : null;
+  const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -220,7 +221,7 @@ export const useEventSettingsScreen = () => {
   return {
     event,
     isLoading: isLoading || !event || !isOrganizer,
-    loadError,
+    loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
     scheduleLocked,
