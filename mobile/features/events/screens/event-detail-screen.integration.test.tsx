@@ -589,7 +589,7 @@ describe("open (07.4–07.8)", () => {
     });
   });
 
-  test("Upload date chips narrow the gallery to yesterday, then to a day picked on the calendar", async () => {
+  test("Upload date narrows the gallery to one day from the days photos could be added on", async () => {
     await renderScreen({
       event: openEvent({ photoCount: 1 }),
       participants: [{ ...organizer, photoCount: 1 }],
@@ -611,31 +611,32 @@ describe("open (07.4–07.8)", () => {
 
     const user = userEvent.setup();
     await user.press(screen.getByTestId("gallery-filter"));
-    expect(await screen.findByRole("button", { name: "Any time" })).toHaveProp("accessibilityState", {
-      selected: true,
-      disabled: false,
-    });
-    expect(screen.getByRole("button", { name: "Today" })).toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Yesterday" }));
+    await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+    expect(await screen.findByTestId("gallery-filters-day-sheet")).toBeOnTheScreen();
+    // The gallery opened two days ago: Any time, then today back to that day.
+    expect(screen.getAllByRole("radio").map((row) => row.props.accessibilityLabel)).toEqual([
+      "Any time",
+      `Today ${formatDate(dayBefore(0))}`,
+      `Yesterday ${formatDate(dayBefore(1))}`,
+      formatDate(dayBefore(2)),
+    ]);
+    expect(screen.getByRole("radio", { name: "Any time" })).toBeChecked();
+    await user.press(screen.getByRole("radio", { name: `Yesterday ${formatDate(dayBefore(1))}` }));
+    expect(await screen.findByRole("button", { name: "Upload date, Yesterday" })).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(mockListPhotos).toHaveBeenCalledWith(askedFor(dayBefore(1))));
 
-    // The gallery opened two days ago: that day is the first one the calendar offers.
     await user.press(screen.getByTestId("gallery-filter"));
-    await user.press(await screen.findByRole("button", { name: "Pick a day" }));
-    expect(await screen.findByTestId("gallery-filters-day-sheet")).toBeOnTheScreen();
+    await user.press(await screen.findByRole("button", { name: "Upload date, Yesterday" }));
+    expect(await screen.findByRole("radio", { name: `Yesterday ${formatDate(dayBefore(1))}` })).toBeChecked();
     const opening = formatDate(dayBefore(2));
-    await user.press(screen.getByRole("button", { name: opening }));
-    await user.press(screen.getByRole("button", { name: `Show ${opening}` }));
-    expect(await screen.findByRole("button", { name: `Photos added on ${opening}. Pick another day` })).toHaveProp(
-      "accessibilityState",
-      { selected: true, disabled: false },
-    );
+    await user.press(screen.getByRole("radio", { name: opening }));
+    expect(await screen.findByRole("button", { name: `Upload date, ${opening}` })).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(mockListPhotos).toHaveBeenCalledWith(askedFor(dayBefore(2))));
   });
 
-  test("Upload date hides Yesterday on the day the gallery opened", async () => {
+  test("Upload date offers only today on the day the gallery opened", async () => {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
     await renderScreen({
@@ -647,9 +648,12 @@ describe("open (07.4–07.8)", () => {
 
     const user = userEvent.setup();
     await user.press(screen.getByTestId("gallery-filter"));
-    expect(await screen.findByRole("button", { name: "Today" })).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Pick a day" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Yesterday" })).not.toBeOnTheScreen();
+    await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+    expect(await screen.findByTestId("gallery-filters-day-sheet")).toBeOnTheScreen();
+    expect(screen.getAllByRole("radio").map((row) => row.props.accessibilityLabel)).toEqual([
+      "Any time",
+      `Today ${formatDate(new Date())}`,
+    ]);
   });
 
   test("an empty person filter shows a clear empty state", async () => {

@@ -1,7 +1,5 @@
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
-import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { FilterSheetRow } from "@/components/ui/filter-sheet-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { formatDate } from "@/lib/format-date";
@@ -9,16 +7,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 import {
-  galleryDayChoice,
+  galleryRelativeDay,
+  galleryUploadDayList,
   galleryUploadedDay,
   isEveryoneAddedBySelected,
-  isGalleryUploadDay,
   type GalleryFilters,
   type GalleryUploadDays,
 } from "../lib/gallery-filters";
 import type { EventParticipantResponseDto } from "../types";
-import { formatFilterDay, parseFilterDay } from "../utils";
-import { GalleryDayPicker } from "./gallery-day-picker";
+import { parseFilterDay } from "../utils";
 
 type GalleryFiltersSheetProps = {
   visible: boolean;
@@ -31,7 +28,7 @@ type GalleryFiltersSheetProps = {
   onSetAddedBy: (userIds: string[]) => void;
   /** Clears only the Added by draft (this pane’s Reset). */
   onResetAddedBy: () => void;
-  /** The days photos can have been added on; null hides the day presets. */
+  /** The days photos can have been added on; null hides Upload date. */
   uploadDays: GalleryUploadDays | null;
   now: Date;
   /** One upload day (YYYY-MM-DD), or null for any time. */
@@ -53,11 +50,11 @@ const uploaderLabel = (
 };
 
 /**
- * Gallery Filter sheet: Added by (nested checklist) and Upload date presets.
- * Root Reset / Apply match home; Added by Done keeps pane edits, Back restores
- * the snapshot from when the pane opened. "Pick a day" opens the app's
- * calendar on the days photos could be added; Today and Yesterday show only
- * when they are among those days.
+ * Gallery Filter sheet: Added by (nested checklist) and Upload date (nested
+ * single choice). Root Reset / Apply match home; Added by Done keeps pane
+ * edits, Back restores the snapshot from when the pane opened. Upload date
+ * lists Any time, then each day photos could have been added on, the most
+ * recent first; choosing one joins the draft and goes back to the filters.
  */
 export const GalleryFiltersSheet = ({
   visible,
@@ -111,16 +108,18 @@ export const GalleryFiltersSheet = ({
     setPanel("root");
   };
 
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const choice = galleryDayChoice(draft, now);
-  const pickedDay = choice === "day" ? galleryUploadedDay(draft) : null;
-  const presets = [
-    { key: "today", label: t("gallery.filter.today"), day: now },
-    { key: "yesterday", label: t("gallery.filter.yesterday"), day: yesterday },
-  ].filter((preset) => isGalleryUploadDay(preset.day, uploadDays));
+  const uploadedDay = galleryUploadedDay(draft);
+  /** "Today", "Yesterday", or the date; null is Any time. */
+  const dayTitle = (day: string | null) => {
+    if (day === null) return t("gallery.filter.anyTime");
+    const relative = galleryRelativeDay(day, now);
+    if (relative === "today") return t("gallery.filter.today");
+    if (relative === "yesterday") return t("gallery.filter.yesterday");
+    return formatDate(parseFilterDay(day), now);
+  };
 
   if (panel === "day" && uploadDays) {
+    const days = [null, ...galleryUploadDayList(uploadDays)];
     return (
       <BottomSheet
         testID="gallery-filters-day-sheet"
@@ -129,17 +128,26 @@ export const GalleryFiltersSheet = ({
         onBack={() => setPanel("root")}
         backAccessibilityLabel={t("gallery.filter.dayBack")}
         kind="task"
-        title={t("gallery.filter.pickDay")}
+        title={t("gallery.filter.uploaded")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
       >
-        <GalleryDayPicker
-          days={uploadDays}
-          selected={galleryUploadedDay(draft)}
-          onSet={(day) => {
-            onChangeUploadedDay(day);
-            setPanel("root");
-          }}
-        />
+        <ScrollView testID="gallery-filters-days" style={{ maxHeight: 420 }} bounces={days.length > 8}>
+          <View accessibilityRole="radiogroup">
+            {days.map((day, index) => (
+              <OptionRow
+                key={day ?? "any"}
+                title={dayTitle(day)}
+                meta={day && galleryRelativeDay(day, now) ? formatDate(parseFilterDay(day), now) : undefined}
+                selected={day === uploadedDay}
+                className={index === 0 ? "border-t-0" : undefined}
+                onPress={() => {
+                  onChangeUploadedDay(day);
+                  setPanel("root");
+                }}
+              />
+            ))}
+          </View>
+        </ScrollView>
       </BottomSheet>
     );
   }
@@ -209,39 +217,13 @@ export const GalleryFiltersSheet = ({
     >
       <FilterSheetRow label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
-      <View className="gap-3">
-        <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
-        <View className="flex-row flex-wrap gap-2">
-          <Chip
-            variant="soft"
-            label={t("gallery.filter.anyTime")}
-            selected={choice === "any"}
-            onPress={() => onChangeUploadedDay(null)}
-          />
-          {presets.map((preset) => (
-            <Chip
-              key={preset.key}
-              variant="soft"
-              label={preset.label}
-              selected={choice === preset.key}
-              onPress={() => onChangeUploadedDay(formatFilterDay(preset.day))}
-            />
-          ))}
-          {uploadDays ? (
-            <Chip
-              variant="soft"
-              label={pickedDay ? formatDate(parseFilterDay(pickedDay), now) : t("gallery.filter.pickDay")}
-              accessibilityLabel={
-                pickedDay
-                  ? t("gallery.filter.pickedDayA11y", { day: formatDate(parseFilterDay(pickedDay), now) })
-                  : undefined
-              }
-              selected={choice === "day"}
-              onPress={() => setPanel("day")}
-            />
-          ) : null}
-        </View>
-      </View>
+      {uploadDays ? (
+        <FilterSheetRow
+          label={t("gallery.filter.uploaded")}
+          value={dayTitle(uploadedDay)}
+          onPress={() => setPanel("day")}
+        />
+      ) : null}
 
       <View className="flex-row gap-3">
         <Button
