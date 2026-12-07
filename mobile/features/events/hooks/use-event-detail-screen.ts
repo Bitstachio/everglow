@@ -282,6 +282,12 @@ export const useEventDetailScreen = () => {
   // A failed load with nothing to show is the screen's error state; one behind a
   // roll already on screen (a refresh) is only a notice.
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
+  // The first page of photos failing, with none on screen, is a failed load in the gallery's place.
+  // A failed next page keeps the photos above it, and a filtered fetch has its own empty state.
+  const galleryFailure = useLoadFailure(
+    photosQuery,
+    !hasPhotos || photosRevoked || leavingEventPreview || filtersActive || pages.length > 0,
+  );
 
   const showNotice = (message: string) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -579,6 +585,9 @@ export const useEventDetailScreen = () => {
     hasMore: photosQuery.hasNextPage,
     loadingMore: photosQuery.isFetchingNextPage,
     galleryError: photosQuery.isError,
+    galleryFailure,
+    retryingGallery: photosQuery.isFetching,
+    onRetryGallery: () => void photosQuery.refetch(),
     event,
     participants,
     frames: gallery.visibleFrames,

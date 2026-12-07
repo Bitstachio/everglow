@@ -483,6 +483,17 @@ const EventDetailScreen = () => {
         ListFooterComponent={
           screen.loadingMore ? (
             <Spinner label={t("common:actions.loading")} />
+          ) : screen.galleryFailure ? (
+            <View className="px-5">
+              <ScreenState
+                inline
+                state="error"
+                message={screen.galleryFailure.message}
+                offline={screen.galleryFailure.offline}
+                onRetry={screen.onRetryGallery}
+                retrying={screen.retryingGallery}
+              />
+            </View>
           ) : screen.galleryError && !screen.filterEmpty ? (
             <View className="px-5">
               <Button title={t("common:actions.retry")} onPress={screen.onRefresh} />
