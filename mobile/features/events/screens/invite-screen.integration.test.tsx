@@ -8,6 +8,7 @@ import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { createConnectionError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -99,7 +100,7 @@ test("shows a blank envelope while the roll loads", async () => {
   expect(screen.getByTestId("invite-loading")).toBeOnTheScreen();
 });
 
-test("says when the envelope couldn't load, and tries again", async () => {
+test("says when the invite couldn't load, and tries again", async () => {
   mockFindOne.mockRejectedValueOnce(new Error("Offline"));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -109,10 +110,26 @@ test("says when the envelope couldn't load, and tries again", async () => {
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("Couldn’t load the invite.")).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "Couldn’t load the invite" })).toBeOnTheScreen();
+  expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
   mockFindOne.mockResolvedValue({ data: { data: nadia } });
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+});
+
+test("offline, the invite says you're offline, and Back closes it", async () => {
+  mockFindOne.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await renderWithI18n(
+    <QueryClientProvider client={client}>
+      <InviteScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test("a non-organizer is sent back to the roll", async () => {

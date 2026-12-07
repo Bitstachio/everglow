@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -40,7 +41,7 @@ export const useInviteScreen = () => {
 
   const event = eventQuery.data;
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const isError = eventQuery.isError || participantsQuery.isError;
+  const loadFailure = useLoadFailure([eventQuery, participantsQuery], !!event && !!participantsQuery.data);
 
   // Only organizers hold the invites; the API lists invites for no one else.
   const role = participantsQuery.data?.find((participant) => participant.userId === user?.id)?.accessLevel;
@@ -115,7 +116,8 @@ export const useInviteScreen = () => {
     shut,
     kind,
     isLoading,
-    isError,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
     reset: {
       visible: resetVisible,
       choice: resetKind,

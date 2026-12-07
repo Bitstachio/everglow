@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { PaperButton } from "@/components/ui/lab-paper";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
@@ -23,7 +24,8 @@ const InviteScreen = () => {
     invitationUrl,
     shut,
     isLoading,
-    isError,
+    loadFailure,
+    retryingLoad,
     reset,
     onSelectKind,
     onShare,
@@ -34,6 +36,21 @@ const InviteScreen = () => {
     onRetry,
     onClose,
   } = useInviteScreen();
+
+  // Nothing to put on the table: the app's failed load, with Back to close.
+  if (loadFailure) {
+    return (
+      <ScreenState
+        state="error"
+        title={t("loadFailed")}
+        message={loadFailure.message}
+        offline={loadFailure.offline}
+        onRetry={onRetry}
+        retrying={retryingLoad}
+        onBack={onClose}
+      />
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -47,12 +64,7 @@ const InviteScreen = () => {
         }
         right={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
-      {isError ? (
-        <View className="items-start gap-2 px-5 pt-4">
-          <Text className="font-sans text-body text-paper-ink-2">{t("loadFailed")}</Text>
-          <PaperButton title={t("common:actions.retry")} onPress={onRetry} />
-        </View>
-      ) : isLoading || !invite ? (
+      {isLoading || !invite ? (
         <View testID="invite-loading" className="flex-1 bg-paper" />
       ) : shut ? (
         <ScrollView className="flex-1" contentContainerClassName="flex-grow pb-6">
