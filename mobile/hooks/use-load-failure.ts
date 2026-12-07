@@ -17,19 +17,23 @@ type LoadQuery = {
  * The failure a screen shows in place of its content, or null while it loads
  * or has loaded. Offline, React Query pauses a first load instead of failing
  * it, so a paused first load counts as offline too; otherwise the screen
- * would spin until the network came back. Pass `hasContent` when the screen
- * still has something to show (a refresh failed behind it).
+ * would spin until the network came back. Pass every query the screen waits
+ * for (an event and its members, say): the first that failed decides. Pass
+ * `hasContent` when the screen still has something to show (a refresh failed
+ * behind it).
  */
-export const useLoadFailure = (query: LoadQuery, hasContent = false): LoadFailure | null => {
+export const useLoadFailure = (queries: LoadQuery | LoadQuery[], hasContent = false): LoadFailure | null => {
   const isOnline = useIsOnline();
   if (hasContent) return null;
-  if (query.isPending && query.fetchStatus === "paused") {
+  const list = Array.isArray(queries) ? queries : [queries];
+  if (list.some((query) => query.isPending && query.fetchStatus === "paused")) {
     return { offline: true, message: getErrorMessage(createConnectionError(null)) };
   }
-  if (!query.isError) return null;
+  const failed = list.find((query) => query.isError);
+  if (!failed) return null;
   return {
-    offline: !isOnline || isConnectionError(query.error),
+    offline: !isOnline || isConnectionError(failed.error),
     // Not from the API (a thrown bug, a bad response): the generic line, not "An unexpected error occurred".
-    message: getErrorMessage(query.error, i18n.t("error.generic", { ns: "common" })),
+    message: getErrorMessage(failed.error, i18n.t("error.generic", { ns: "common" })),
   };
 };

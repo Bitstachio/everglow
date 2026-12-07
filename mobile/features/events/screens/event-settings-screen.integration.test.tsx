@@ -134,6 +134,26 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test("a member list that fails to load is a failed load too, not an endless spinner", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
+  mockGetParticipants.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
+});
+
 test("upcoming: every schedule row can still change", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",

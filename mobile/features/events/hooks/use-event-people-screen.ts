@@ -56,7 +56,11 @@ export const useEventPeopleScreen = () => {
 
   const closeSheet = () => setSheet(null);
 
-  const loadFailure = useLoadFailure(eventQuery, event !== null);
+  // The member list is what this screen shows, so a failed list is a failed load too.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    event !== null && participantsQuery.data !== undefined,
+  );
 
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || updateAccessMutation.isPending) return;
@@ -78,8 +82,8 @@ export const useEventPeopleScreen = () => {
   return {
     isLoading,
     loadFailure,
-    retryingLoad: eventQuery.isFetching,
-    onRetryLoad: () => void eventQuery.refetch(),
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     participants: orderParticipants(participants),
     currentUserId: user?.id,
     memberCount,

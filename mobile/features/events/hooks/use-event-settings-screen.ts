@@ -58,7 +58,11 @@ export const useEventSettingsScreen = () => {
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
-  const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
+  // The role comes from the member list, so a failed list is a failed load too.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    (event !== null && participantsQuery.data !== undefined) || isEventDeleted(),
+  );
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -222,8 +226,8 @@ export const useEventSettingsScreen = () => {
     event,
     isLoading: isLoading || !event || !isOrganizer,
     loadFailure,
-    retryingLoad: eventQuery.isFetching,
-    onRetryLoad: () => void eventQuery.refetch(),
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     scheduleLocked,
     title: event?.title ?? "",
     subtitle,
