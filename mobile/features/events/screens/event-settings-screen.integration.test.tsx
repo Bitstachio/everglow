@@ -113,7 +113,7 @@ test("upcoming: every schedule row can still change", async () => {
   expect(screen.getByRole("button", { name: `When, ${formatDate(event.date)}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Duration, 7 days" })).toBeOnTheScreen();
   expect(screen.getByLabelText("Storage, 0 of 3 GB")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Envelopes, Two active")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Invites, Two active")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Delete the event, After it closes" })).toBeOnTheScreen();
   expect(screen.queryByText(/locked once the event opens/)).toBeNull();
 });
@@ -262,10 +262,10 @@ test("when waits for the account's latest date before it opens", async () => {
   expect(when).not.toHaveProp("accessibilityRole", "button");
 });
 
-describe("the envelopes value comes from the roll's invites", () => {
-  test("two while both envelopes work", async () => {
+describe("the invites value comes from the roll's invites", () => {
+  test("two while both invites work", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN" }));
-    expect(await screen.findByLabelText("Envelopes, Two active")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Invites, Two active")).toBeOnTheScreen();
   });
 
   test("one when the API lists only one", async () => {
@@ -275,7 +275,7 @@ describe("the envelopes value comes from the roll's invites", () => {
         invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" }],
       }),
     );
-    expect(await screen.findByLabelText("Envelopes, One active")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Invites, One active")).toBeOnTheScreen();
   });
 
   test("none, with nothing to reset", async () => {
@@ -294,11 +294,11 @@ describe("the envelopes value comes from the roll's invites", () => {
   });
 });
 
-test("envelopes is status only: inviting happens from the footer and People", async () => {
+test("invites is status only: inviting happens from the footer and People", async () => {
   await renderScreen(buildEvent({ galleryState: "OPEN" }));
-  const envelopes = await screen.findByLabelText("Envelopes, Two active");
-  expect(envelopes).not.toHaveProp("accessibilityRole", "button");
-  await userEvent.setup().press(envelopes);
+  const invites = await screen.findByLabelText("Invites, Two active");
+  expect(invites).not.toHaveProp("accessibilityRole", "button");
+  await userEvent.setup().press(invites);
   expect(mockPush).not.toHaveBeenCalled();
 });
 

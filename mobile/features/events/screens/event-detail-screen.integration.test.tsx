@@ -1233,7 +1233,7 @@ describe("adding photos (08)", () => {
     mockUploadAsync.mockReset().mockResolvedValue({ status: 200, body: "", headers: {} });
     mockConfirmUploads.mockResolvedValueOnce({ data: { data: [{ photoId: "photo-new-1", status: "MISSING" }] } });
     await user.press(await screen.findByRole("button", { name: "Retry Photo 1" }));
-    await waitFor(() => expect(screen.getByLabelText(/Photo 1, Developed/)).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByLabelText(/Photo 1, Uploaded/)).toBeOnTheScreen());
     expect(mockUploadAsync).toHaveBeenCalledTimes(1);
     expect(mockUploadAsync.mock.calls[0][0]).toBe("file://photo-0.jpg");
     expect(screen.getByRole("button", { name: "Retry Photo 2" })).toBeOnTheScreen();
@@ -1326,7 +1326,7 @@ describe("adding photos (08)", () => {
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
     expect(await screen.findByText("Only space for 2 of 3.")).toBeOnTheScreen();
-    expect(screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or make more room./)).toBeOnTheScreen();
+    expect(screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or add more space./)).toBeOnTheScreen();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
 
     await user.press(screen.getByRole("button", { name: "Send 2" }));
