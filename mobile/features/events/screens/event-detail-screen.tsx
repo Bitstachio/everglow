@@ -689,7 +689,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           {sheet === "freeUpSpace" ? (
             // Only deleting photos frees up space, so the slip says so and leads straight to picking them.
             <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
-              <Button title={t("freeUp.select")} mark="▸" onPress={screen.onSelectToFreeUp} />
+              <Button title={t("freeUp.select")} onPress={screen.onSelectToFreeUp} />
               <Button title={t("common:actions.notNow")} variant="secondary" onPress={screen.onCloseSheet} />
             </DialogCard>
           ) : null}
