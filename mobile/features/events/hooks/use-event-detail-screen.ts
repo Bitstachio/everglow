@@ -32,7 +32,7 @@ import {
   toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
-import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos, shouldShowOpened } from "../lib/event-page";
+import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos } from "../lib/event-page";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
@@ -183,7 +183,6 @@ export const useEventDetailScreen = () => {
 
   // When this device last looked, read once: the ticks stay for this visit.
   const [lastVisit] = useState(() => (eventId && user ? readLastVisit(user.id, eventId) : null));
-  const [openedDismissed, setOpenedDismissed] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   // From the moment the picker closes until its photos are in the queue: iOS
@@ -459,7 +458,6 @@ export const useEventDetailScreen = () => {
       closeSheet();
   };
 
-  const openedVisible = !openedDismissed && event !== null && shouldShowOpened(event, lastVisit);
   const gallery = useEventGallery({
     eventId: eventId ?? "",
     userId: user?.id,
@@ -620,7 +618,6 @@ export const useEventDetailScreen = () => {
       ? t("result.localStorage")
       : (notice ?? sentNotice ?? (suspendedCutNotice ? t("result.cut") : null)),
     closedJustNow,
-    openedVisible,
     sheet: shownSheet,
     arrivalNote: notesAskOpen ? null : arrivalNote,
     notesAsk: { justJoined: arrival === "joined", edge: arrivalNote, onVisibleChange: setNotesAskOpen },
@@ -682,11 +679,6 @@ export const useEventDetailScreen = () => {
     },
     onRefresh,
     onBack,
-    onDismissOpened: () => setOpenedDismissed(true),
-    onAddFirstPhotos: () => {
-      setOpenedDismissed(true);
-      void onAddPhotos();
-    },
     onAddPhotos: () => void onAddPhotos(),
     onOpenUploads: openUploads,
     onSendWhatFits,
