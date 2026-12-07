@@ -219,10 +219,20 @@ retry. The email action continues to use the existing profile modal.
 
 ## Profile photo
 
-`useChangeAvatar` owns the flow: pick or take a photo with the picker's square
-crop, then `prepareAvatarImage` hands it to the shared `prepareImage`
-(`lib/prepare-image.ts`), which centre-crops anything still not square,
-downscales to 1024px and re-encodes as JPEG. Re-encoding is what makes HEIC
+Every place that asks for a photo (the profile photo in onboarding and in
+account settings, the new event's cover and the cover in event settings) uses
+`usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose menu, the
+permission request (a refusal names the camera or Photos and offers Open
+Settings) and the system picker, and frames the photo in
+`PhotoCropModal` (`components/photo-crop-modal.tsx`): a round window for the
+profile photo, a 16:9 one for a cover. The system picker never crops; iOS's
+editor only crops square.
+
+`useChangeAvatar` owns the account settings flow: pick or take a photo, frame
+it in the round crop, then `prepareAvatarImage` hands it to the shared
+`prepareImage` (`lib/prepare-image.ts`), which cuts out the framed square,
+downscales to 1024px and re-encodes as JPEG. Onboarding's photo step does the
+same on its own screen (`useOnboardingPhotoScreen`). Re-encoding is what makes HEIC
 from the camera roll work, since the API only accepts JPEG, PNG and WebP up to
 5 MB. The upload goes through `uploadImage` (`lib/api/upload-image.ts`), which
 the event cover uses too; it wraps the `uploadFile` helper
@@ -243,13 +253,10 @@ rather than by the presigned URL, which changes on every fetch.
 
 Organizers set, change or remove an event's cover from the Cover Photo row in
 event settings, which non-organizers never reach (the screen sends them back).
-`useChangeEventCover` mirrors the avatar flow, with one difference: iOS's
-picker editor only crops square, so the picker leaves the photo whole and
-`CoverCrop` (`features/events/components/cover-crop.tsx`) lets the person move
-and scale it under a 16:9 frame. `CoverCrop` is the shared `PhotoCropper`
-(`components/photo-cropper.tsx`, geometry in `lib/photo-crop.ts`) that also
-frames the avatar's circle in onboarding (02.8); the new roll's first frame
-(04.5) uses it too. `prepareCoverImage` (`features/events/lib/cover-image.ts`)
+`useChangeEventCover` mirrors the avatar flow: `PhotoCropModal` with a 16:9
+window lets the person move and scale the photo. The modal wraps the shared
+`PhotoCropper` (`components/photo-cropper.tsx`, geometry in
+`lib/photo-crop.ts`); the new event's cover uses it too. `prepareCoverImage` (`features/events/lib/cover-image.ts`)
 cuts out the framed rectangle, downscales to 1920px wide and re-encodes as
 JPEG before `uploadImage`.
 

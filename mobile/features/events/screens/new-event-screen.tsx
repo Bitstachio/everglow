@@ -1,3 +1,4 @@
+import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
@@ -12,8 +13,8 @@ import { X } from "phosphor-react-native";
 import { Controller } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
-import { CoverCrop } from "../components/cover-crop";
 import { CoverPicker } from "../components/cover-picker";
 import { GuestLine } from "../components/guest-line";
 import { EventCard } from "../components/event-card";
@@ -192,7 +193,7 @@ const NewEventScreen = () => {
 
       <FilmGrain />
 
-      <CoverCrop {...coverCrop} />
+      <PhotoCropModal {...coverCrop} shape={{ aspect: COVER_ASPECT }} />
 
       <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={t("when.edge")}>
         <DatePickerCard edge={t("when.edge")} {...when.slip} />

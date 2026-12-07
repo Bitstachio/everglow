@@ -10,9 +10,11 @@
     "close": "Close",
     "dismiss": "Dismiss",
     "loading": "Loading",
-    "tryAgain": "Please try again",
+    "tryAgain": "Try again.",
     "save": "Save",
-    "retry": "Try again"
+    "retry": "Try again",
+    "notNow": "Not now",
+    "openSettings": "Open Settings"
   },
   "a11y": {
     "showPassword": "Show password",
@@ -44,10 +46,12 @@
   "picker": {
     "take": "Take a photo",
     "choose": "Choose from Photos",
-    "permissionTitle": "No access",
-    "coverCameraDenied": "Allow camera access in Settings to take a cover.",
-    "coverLibraryDenied": "Allow access to Photos in Settings to choose a cover.",
+    "cameraDeniedTitle": "No access to the camera",
+    "cameraDenied": "Allow camera access in Settings to take a photo.",
+    "libraryDeniedTitle": "No access to Photos",
+    "libraryDenied": "Allow access to Photos in Settings to choose a photo.",
     "cropTitle": "Move and scale",
-    "cropUse": "Use"
+    "cropUse": "Use",
+    "cropHint": "Pinch to zoom · drag to move"
   }
 }

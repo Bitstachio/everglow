@@ -43,14 +43,6 @@
     "title": "Add a face",
     "titleDim": "to the name.",
     "body": "So people know whose photos they’re looking at.",
-    "choose": "Choose from library",
-    "permissionTitle": "Everglow can’t reach your photos",
-    "cameraDenied": "Allow camera access in Settings to take your photo.",
-    "libraryDenied": "Allow photo access in Settings to choose your photo.",
-    "failedTitle": "Couldn’t open your photos"
-  },
-  "crop": {
-    "hint": "Pinch to zoom",
     "failedTitle": "Couldn’t add your photo"
   },
   "ready": {

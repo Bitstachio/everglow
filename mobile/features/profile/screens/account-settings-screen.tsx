@@ -1,3 +1,4 @@
+import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -149,6 +150,8 @@ const AccountSettingsScreen = () => {
           <Button title={t("common:actions.cancel")} variant="secondary" mark="‹" onPress={onCloseSignOut} />
         </DialogCard>
       </BottomSheet>
+
+      <PhotoCropModal {...edit.avatarCrop} shape="round" />
     </SafeAreaView>
   );
 };

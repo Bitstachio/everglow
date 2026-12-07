@@ -81,7 +81,7 @@ const JoinScanScreen = () => {
             <View className="absolute inset-x-12 items-center gap-3">
               <EdgePrint tone="text">{t("scan.cameraOff")}</EdgePrint>
               <Button
-                title={camera === "off" ? t("scan.allowCamera") : t("scan.openSettings")}
+                title={camera === "off" ? t("scan.allowCamera") : t("common:actions.openSettings")}
                 variant="ghost"
                 fullWidth={false}
                 onPress={camera === "off" ? onAllowCamera : onOpenSettings}

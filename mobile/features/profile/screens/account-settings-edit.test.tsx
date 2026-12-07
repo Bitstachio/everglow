@@ -1,3 +1,4 @@
+import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -43,7 +44,12 @@ jest.mock("../hooks/use-change-password", () => ({
   useChangePassword: () => ({ canChangePassword: true, isChangingPassword: false, handleChangePassword: jest.fn() }),
 }));
 jest.mock("../hooks/use-change-avatar", () => ({
-  useChangeAvatar: () => ({ hasAvatar: false, isUpdatingAvatar: false, handleChangeAvatar: mockChangePhoto }),
+  useChangeAvatar: () => ({
+    hasAvatar: false,
+    isUpdatingAvatar: false,
+    handleChangeAvatar: mockChangePhoto,
+    avatarCrop: { photo: null, onCancel: jest.fn(), onUse: jest.fn() },
+  }),
 }));
 jest.mock("../hooks/use-username-availability", () => ({
   useUsernameAvailability: (raw: string, options?: { currentUsername?: string }) => {
