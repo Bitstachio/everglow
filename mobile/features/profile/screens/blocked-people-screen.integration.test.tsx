@@ -8,6 +8,7 @@ import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BlockedPeopleScreen from "./blocked-people-screen";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockList = jest.fn();
 const mockUnblock = jest.fn();
@@ -110,11 +111,21 @@ test("nobody blocked", async () => {
   expect(await screen.findByText("You haven’t blocked anyone.")).toBeOnTheScreen();
 });
 
-test("a failed load offers to try again", async () => {
-  mockList.mockRejectedValueOnce(new Error("Offline"));
+test("a failed load says so in place and tries again", async () => {
+  mockList.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
   await renderScreen();
 
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
 
   expect(await screen.findByText("Leila Haddad")).toBeOnTheScreen();
+});
+
+test("offline, it says so", async () => {
+  mockList.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
+  await renderScreen();
+
+  expect(await screen.findByText("No connection")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
 });

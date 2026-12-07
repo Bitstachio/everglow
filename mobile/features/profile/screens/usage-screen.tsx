@@ -1,8 +1,8 @@
-import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
@@ -12,7 +12,7 @@ import { useUsageScreen } from "../hooks/use-usage-screen";
 /** Account usage and free-plan restrictions. Opened from the Usage row on You. */
 const UsageScreen = () => {
   const { t } = useTranslation(["you", "common"]);
-  const { isLoading, isError, title, usage, rows, onRetry, onBack } = useUsageScreen();
+  const { isLoading, loadFailure, retryingLoad, title, usage, rows, onRetry, onBack } = useUsageScreen();
 
   return (
     <SafeAreaView testID="usage" className="flex-1 bg-ground">
@@ -25,17 +25,15 @@ const UsageScreen = () => {
           <View className="items-start pt-6">
             <Spinner label={t("usageScreen.loading")} />
           </View>
-        ) : isError ? (
-          <View className="items-start gap-2 pt-6">
-            <Text className="font-sans text-body text-text-2">{t("usageScreen.loadFailed")}</Text>
-            <Button
-              title={t("common:actions.retry")}
-              variant="ghost"
-              fullWidth={false}
-              className="-ml-2"
-              onPress={onRetry}
-            />
-          </View>
+        ) : loadFailure ? (
+          <ScreenState
+            inline
+            state="error"
+            message={loadFailure.message}
+            offline={loadFailure.offline}
+            onRetry={onRetry}
+            retrying={retryingLoad}
+          />
         ) : (
           <>
             <Display dim={usage?.dim}>{usage ? usage.lead : title}</Display>
