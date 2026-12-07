@@ -6,9 +6,8 @@ import { Alert } from "react-native";
 import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
 
 /**
- * 04.5 The new roll's first frame. The person frames it at 16:9, then it is
- * cropped and re-encoded on the device, and uploaded once the roll has been
- * loaded.
+ * The new event's cover. The person frames it at 16:9, then it is cropped
+ * and re-encoded on the device, and uploaded once the event has been created.
  */
 export const useNewEventCover = () => {
   const { t } = useTranslation("create");

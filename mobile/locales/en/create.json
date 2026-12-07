@@ -42,8 +42,8 @@
     "addA11y": "Add a cover",
     "changeA11y": "Change the cover",
     "preparing": "Getting the cover ready",
-    "menuTitle": "First photo",
-    "remove": "Remove it",
+    "menuTitle": "Cover",
+    "remove": "Remove the cover",
     "failed": "Couldn’t use that photo. Try another.",
     "didntTakeTitle": "The cover didn’t take",
     "didntTake": "The event is ready. Add the cover from its settings."

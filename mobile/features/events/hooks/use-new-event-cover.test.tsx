@@ -60,7 +60,7 @@ test("frames a photo from the library as the first frame, then can remove it", a
   expect(mockPrepare).toHaveBeenCalledWith(asset, frame);
   expect(result.current.cover).toEqual(prepared);
 
-  await choose(result.current.onPickCover, "Remove it");
+  await choose(result.current.onPickCover, "Remove the cover");
   expect(result.current.cover).toBeNull();
 });
 
