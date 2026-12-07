@@ -20,6 +20,22 @@ const EndEarlyScreen = () => {
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.
   const insets = useSafeAreaInsets();
 
+  if (screen.loadFailure) {
+    return (
+      <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <ScreenState
+          state="error"
+          title={screen.loadFailedTitle}
+          message={screen.loadFailure.message}
+          offline={screen.loadFailure.offline}
+          onRetry={screen.onRetryLoad}
+          retrying={screen.retryingLoad}
+          onBack={screen.onClose}
+        />
+      </View>
+    );
+  }
+
   if (screen.isLoading) return <ScreenState state="loading" />;
 
   return (

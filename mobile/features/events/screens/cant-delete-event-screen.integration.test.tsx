@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import CantDeleteEventScreen from "./cant-delete-event-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
 const mockFindOne = jest.fn();
@@ -129,4 +130,38 @@ test("sends anyone but an organizer back", async () => {
   });
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
   expect(mockListReports).not.toHaveBeenCalled();
+});
+
+const renderFailing = async (error: unknown) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockRejectedValue(error);
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  mockListReports.mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <CantDeleteEventScreen />
+    </QueryClientProvider>,
+  );
+};
+
+test("an event that fails to load says so in place and retries, instead of going back", async () => {
+  await renderFailing(createApiError("Server error", { status: 500 }));
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  expect(mockBack).not.toHaveBeenCalled();
+
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN" }) } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
+  expect(mockBack).not.toHaveBeenCalled();
+});
+
+test("offline, it says you're offline, and Back leaves", async () => {
+  await renderFailing(createConnectionError(new Error("Network request failed")));
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
