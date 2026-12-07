@@ -21,8 +21,14 @@ type InviteCardProps = {
   code?: ReactNode;
   /** An action printed at the foot of the paper, under the code: a `PaperButton`. */
   action?: ReactNode;
-  /** A `Stamp` over the paper's bottom right corner. */
+  /** A `Stamp` over the paper's bottom right corner, or in the middle with `stampAt`. */
   stamp?: ReactNode;
+  /**
+   * Where the stamp lands. `corner` (default) beside the note; `middle`
+   * centres it in the paper's empty space under the boxes, as the screen's
+   * one mark (a returned invite's reason).
+   */
+  stampAt?: "corner" | "middle";
   /** Dim the paper (a returned invite); the stamp stays at full strength. */
   dimmed?: boolean;
   /** Spoken summary of the filled-in invite, since its parts are laid out visually. */
@@ -41,9 +47,11 @@ export const InviteCard = ({
   code,
   action,
   stamp,
+  stampAt = "corner",
   dimmed = false,
   accessibilityLabel,
 }: InviteCardProps) => {
+  const stampInMiddle = Boolean(stamp) && stampAt === "middle";
   // Where each box sits, so the note's arrow can point at whichever is ticked.
   // Measured once: ticking a box doesn't move any of them.
   const [boxX, setBoxX] = useState<Record<string, number>>({});
@@ -51,7 +59,15 @@ export const InviteCard = ({
 
   return (
     <View className="flex-1 bg-paper">
-      <View className={dimmed ? "flex-1 px-5 pb-8 pt-2 opacity-50" : "flex-1 px-5 pb-8 pt-2"}>
+      <View
+        className={[
+          // In the middle, the stamp takes the room the paper's printing leaves.
+          stampInMiddle ? "px-5 pb-2 pt-2" : "flex-1 px-5 pb-8 pt-2",
+          dimmed ? "opacity-50" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
         {/* One summary for what's written in; the boxes stay separate so they can be tapped. */}
         <View accessible accessibilityLabel={accessibilityLabel} className="pt-1">
           {fields.map((field) => (
@@ -91,7 +107,12 @@ export const InviteCard = ({
               <GreasePencil mark="arrow" width={20} height={34} from={[12, 32]} to={[5, 3]} bend={0.25} seed={5} />
             </View>
             {/* Ends before a stamp in the corner, the stamp's own width (size-24). */}
-            <PencilNote numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} className={stamp ? "mr-24" : ""}>
+            <PencilNote
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              className={stamp && !stampInMiddle ? "mr-24" : ""}
+            >
               {note}
             </PencilNote>
           </View>
@@ -99,8 +120,14 @@ export const InviteCard = ({
         {code ? <View className="items-center pb-2 pt-6">{code}</View> : null}
         {action ? <View className="items-center pt-5">{action}</View> : null}
       </View>
-      {/* Stamped over the bottom right, beside the note; takes no row of its own. */}
-      {stamp ? <View className="absolute bottom-6 right-5">{stamp}</View> : null}
+      {stampInMiddle ? (
+        <View testID="invite-stamp-middle" className="flex-1 items-center justify-center pb-4">
+          {stamp}
+        </View>
+      ) : stamp ? (
+        // Stamped over the bottom right, beside the note; takes no row of its own.
+        <View className="absolute bottom-6 right-5">{stamp}</View>
+      ) : null}
     </View>
   );
 };
