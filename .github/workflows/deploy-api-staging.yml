@@ -2,9 +2,13 @@
 #
 # Push to main only (plus a manual run). Not pull_request: this job can assume
 # the staging deploy role, and fork PRs must not. The role itself is
-# infra/github-actions.tf. Set AWS_ROLE_ARN, AWS_ENV_MANAGER_ROLE_ARN, and
-# AWS_REGION on the api-staging environment after that Terraform is applied.
-# Both assumes skip session tags; the Copilot role rejects them.
+# infra/github-actions.tf. Set AWS_ROLE_ARN and AWS_REGION on the api-staging
+# environment after that Terraform is applied.
+#
+# Stay on that role. Copilot calls sts:AssumeRole on
+# everglow-staging-EnvManagerRole from the current credentials. Assuming it
+# here first makes that call a role assuming itself, which IAM denies.
+# The OIDC assume skips session tags; this role's trust does not allow them.
 name: Deploy API to staging
 
 on:
@@ -37,11 +41,9 @@ jobs:
       - name: Check deploy settings
         env:
           AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-          AWS_ENV_MANAGER_ROLE_ARN: ${{ vars.AWS_ENV_MANAGER_ROLE_ARN }}
           AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN on the api-staging environment (infra README)."; exit 1; }
-          test -n "$AWS_ENV_MANAGER_ROLE_ARN" || { echo "Set AWS_ENV_MANAGER_ROLE_ARN on the api-staging environment (infra README)."; exit 1; }
           test -n "$AWS_REGION" || { echo "Set AWS_REGION on the api-staging environment (infra README)."; exit 1; }
 
       - uses: actions/checkout@v4
@@ -52,15 +54,6 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: github-actions-api-staging
-          role-skip-session-tagging: true
-
-      - name: Assume the Copilot staging role
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_ENV_MANAGER_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: copilot-staging-deploy
-          role-chaining: true
           role-skip-session-tagging: true
 
       - uses: pnpm/action-setup@v4
@@ -95,7 +88,30 @@ jobs:
         working-directory: api
         env:
           DATABASE_URL: ${{ steps.database-url.outputs.url }}
-        run: pnpm exec prisma migrate deploy
+        run: |
+          set -euo pipefail
+
+          db="$DATABASE_URL"
+
+          # Neon "-pooler" hosts can keep connections around and make advisory-lock
+          # acquisition flaky. Use the direct host for migrations when possible.
+          if [[ "$db" == *"-pooler."* ]]; then
+            db="${db//-pooler./.}"
+            echo "::add-mask::$db"
+            export DATABASE_URL="$db"
+            echo "Using direct Neon host (no pooler) for migrations."
+          fi
+
+          for i in 1 2 3 4 5; do
+            echo "Prisma migrate deploy (attempt $i/5)"
+            if pnpm exec prisma migrate deploy; then
+              exit 0
+            fi
+            if [[ "$i" == "5" ]]; then
+              exit 1
+            fi
+            sleep $((i * 5))
+          done
 
       - name: Install Copilot
         run: |
