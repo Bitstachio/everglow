@@ -104,6 +104,14 @@ We create the row _before_ the upload happens (so we have a `photoId` to sign ag
 
 Each `url` is a freshly signed original-image URL (TTL ~15 min); `thumbnailUrl` signs the 512 px WebP copy at `derived/{originalKey}/thumb.webp`. Both use the same authorized, caller-visible photo rows. No raw keys are exposed, and signing adds no database query or S3 existence lookup per photo. URLs are not stored.
 
+### Days with photos
+
+`GET /events/:eventId/photos/days?timeZone=<IANA>&addedById=<uuid>` → `{ timeZone, days: [{ date: "YYYY-MM-DD", count }] }` lists the calendar days on which the caller's list has photos, newest first, for the gallery's upload-date filter (EV-370).
+
+- **Same photos as the list.** `PhotosService.listablePhotos` builds the conditions for both endpoints: `READY`, the uploader filter, the CASL read rule and `whereVisibleTo`. A day's `count` is what the list returns with `createdAfter` / `createdBefore` at that day's first and last millisecond in `timeZone`. `api/test/db/photo-days.db.spec.ts` checks that against Postgres, across a daylight-saving change.
+- **Whose days.** `timeZone` defaults to the event's `timezone`. The app sends the device's zone, because it builds `createdAfter` / `createdBefore` from the device's calendar days.
+- **Counted in the API, not in SQL.** The query reads only `createdAt` of the matching photos, through the `(eventId, status, createdAt)` index, and `countByCalendarDay` groups them in the zone. Grouping in Postgres (`AT TIME ZONE`) would need the visibility rules written again in raw SQL, and the two filters could then drift apart. One timestamp per photo is small at gallery sizes; if a gallery ever holds hundreds of thousands, group in SQL instead.
+
 ### Derivative generation (EV-5)
 
 PR #251 added S3 → SQS → Lambda generation in `functions/image-processor`. New objects under `photos/` produce a 512 px WebP thumbnail and a 2048 px JPEG display copy at `derived/{originalKey}/thumb.webp` and `derived/{originalKey}/large.jpg`. Rotation is baked in and metadata is stripped. Generation starts on object creation, before API confirmation; the API exposes thumbnail and original URLs, while display-copy URLs remain a follow-up. HEIC decoding and backfill remain EV-5 work.
