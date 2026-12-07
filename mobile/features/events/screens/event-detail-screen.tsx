@@ -609,11 +609,13 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           ? t("leave.title", { title: event.title })
           : sheet === "needOrganizer"
             ? t("leave.needOrganizer.title")
-            : sheet === "room" && room
-              ? room.fits.length > 0
-                ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                : t("room.noneTitle")
-              : t("menuSheet.a11y");
+            : sheet === "freeUpSpace"
+              ? t("freeUp.title")
+              : sheet === "room" && room
+                ? room.fits.length > 0
+                  ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                  : t("room.noneTitle")
+                : t("menuSheet.a11y");
 
   const sheetProps = {
     testID: "event-dialog",

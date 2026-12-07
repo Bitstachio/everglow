@@ -1530,6 +1530,7 @@ describe("adding photos (08)", () => {
     await user.press(screen.getByRole("button", { name: "Free up space in the event" }));
 
     expect(await screen.findByRole("header", { name: "Delete photos to free up space?" })).toBeOnTheScreen();
+    expect(screen.getByLabelText("Delete photos to free up space?")).toBeOnTheScreen();
     expect(mockPush).not.toHaveBeenCalled();
     await user.press(screen.getByRole("button", { name: "Select photos" }));
 
