@@ -19,11 +19,11 @@ output "staging_photos_bucket_arn" {
 }
 
 output "github_actions_api_staging_role_arn" {
-  description = "Role the api-staging GitHub Environment assumes (AWS_ROLE_ARN). The deploy job then assumes staging_env_manager_role_arn."
+  description = "Role the api-staging GitHub Environment assumes (AWS_ROLE_ARN). Copilot then assumes the staging env manager role itself."
   value       = aws_iam_role.github_actions_api_staging.arn
 }
 
 output "staging_env_manager_role_arn" {
-  description = "Copilot role a GitHub Actions deploy chains into after assuming github_actions_api_staging_role_arn. Skip session tags on both assumes."
+  description = "Copilot's everglow-staging-EnvManagerRole. The deploy job does not assume this; Copilot does, from github_actions_api_staging_role_arn."
   value       = data.aws_iam_role.staging_env_manager.arn
 }
