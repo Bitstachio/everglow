@@ -10,6 +10,7 @@ import { View, type LayoutChangeEvent } from "react-native";
  * What sits at the foot of the event:
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
  * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
+ * - stopped: the open footer, with a word ("Full", "On hold") in the shutter; pressing it says why
  * - viewer: Save all only (People is on the band like every other role)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
@@ -35,6 +36,16 @@ export type EventFooterProps =
       label?: string;
       accessibilityLabel: string;
       save?: FooterAction;
+      right?: FooterAction;
+    }
+  | {
+      kind: "stopped";
+      /** Shown in the shutter in place of the plus: "Full", "On hold". */
+      word: string;
+      accessibilityLabel: string;
+      /** Opens the sheet that says why, and what to do about it. */
+      onPress: () => void;
+      save: FooterAction;
       right?: FooterAction;
     }
   | { kind: "viewer"; save: FooterAction }
@@ -175,6 +186,21 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
             middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
             right={props.right ? <TextAction action={props.right} /> : null}
             caption={props.label}
+          />
+        ) : null}
+
+        {props.kind === "stopped" ? (
+          <ActionBar
+            left={<TextAction action={props.save} />}
+            middle={
+              <AddPhotosButton
+                testID="event-footer-word"
+                accessibilityLabel={props.accessibilityLabel}
+                word={props.word}
+                onPress={props.onPress}
+              />
+            }
+            right={props.right ? <TextAction action={props.right} /> : null}
           />
         ) : null}
 
