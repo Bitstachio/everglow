@@ -1078,14 +1078,23 @@ describe("closed (07.9)", () => {
 });
 
 describe("held by Everglow (07.10, 07.11)", () => {
-  test("under review: frames stay, the shutter is on hold", async () => {
+  test("under review: frames stay, the shutter says On hold, and pressing it says why", async () => {
     await renderScreen({ event: openEvent({ status: "UNDER_REVIEW" }), photos: oneFrame });
 
     expect(await screen.findByText("Under review")).toBeOnTheScreen();
-    expect(screen.getByText("On hold")).toBeOnTheScreen();
+    // The band and the shutter both say it.
+    expect(screen.getAllByText("On hold")).toHaveLength(2);
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "On hold while Everglow reviews" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Event on hold" }));
+    expect(await screen.findByRole("header", { name: "This event is on hold" })).toBeOnTheScreen();
+    expect(screen.getByLabelText("This event is on hold")).toBeOnTheScreen();
+    expect(mockLaunchLibrary).not.toHaveBeenCalled();
+    await user.press(screen.getByRole("button", { name: "Ok" }));
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
   });
 
   test("suspended: nothing is shown or fetched, and an organizer can cut the roll", async () => {
@@ -1518,16 +1527,20 @@ describe("adding photos (08)", () => {
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   });
 
-  test("locks the shutter when the roll is full; Free up space says how and leads to selecting photos", async () => {
+  test("a full event's shutter says Full; for an organizer it leads to selecting photos to delete", async () => {
     await renderScreen({
       photos: oneFrame,
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · delete photos to add more")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "The event is full" })).toBeDisabled();
+    expect(await screen.findByText("Full")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    // The rest of the footer is the open one.
+    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Invite" })).toBeOnTheScreen();
     const user = userEvent.setup();
-    await user.press(screen.getByRole("button", { name: "Free up space in the event" }));
+    await user.press(screen.getByRole("button", { name: "Event full. Free up space" }));
+    expect(mockLaunchLibrary).not.toHaveBeenCalled();
 
     expect(await screen.findByRole("header", { name: "Delete photos to free up space?" })).toBeOnTheScreen();
     expect(screen.getByLabelText("Delete photos to free up space?")).toBeOnTheScreen();
@@ -1539,20 +1552,20 @@ describe("adding photos (08)", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  test("Not now closes the free-up slip without selecting", async () => {
+  test("Not now closes the free-up sheet without selecting", async () => {
     await renderScreen({
       photos: oneFrame,
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Free up space in the event" }));
+    await user.press(await screen.findByRole("button", { name: "Event full. Free up space" }));
     await user.press(await screen.findByRole("button", { name: "Not now" }));
 
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(screen.queryByText(/marked/)).not.toBeOnTheScreen();
   });
 
-  test("tells a participant on a full roll who to ask (08.7)", async () => {
+  test("tells a participant on a full event who to ask when they press Full", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({
       photos: oneFrame,
@@ -1560,8 +1573,14 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 2, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · ask Ada for more space")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Free up space in the event" })).not.toBeOnTheScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event full" }));
+    expect(await screen.findByRole("header", { name: "This event is full" })).toBeOnTheScreen();
+    expect(screen.getByText("Ask Ada for more space.")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Select photos" })).not.toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Ok" }));
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
+    expect(screen.queryByText(/marked/)).not.toBeOnTheScreen();
   });
 
   test("says plainly what didn't make it when the roll closes while sending, with no Retry (08.8)", async () => {

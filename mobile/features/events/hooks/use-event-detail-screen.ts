@@ -118,7 +118,16 @@ const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
 };
 
 /** What the sheet over the roll shows: the menu or a slip. */
-export type EventSheet = "menu" | "leave" | "needOrganizer" | "room" | "freeUpSpace" | "closedSending" | "deleteEvent";
+export type EventSheet =
+  | "menu"
+  | "leave"
+  | "needOrganizer"
+  | "room"
+  | "freeUpSpace"
+  | "fullNotice"
+  | "onHoldNotice"
+  | "closedSending"
+  | "deleteEvent";
 
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
 type BlockTarget = { userId: string; name: string };
@@ -655,6 +664,10 @@ export const useEventDetailScreen = () => {
     onOpenMenu: () => setSheet("menu"),
     /** A full event's organizer: how to free up space, from the footer. */
     onFreeUpSpace: () => setSheet("freeUpSpace"),
+    /** A full event's participant: who can free up space. */
+    onShowFull: () => setSheet("fullNotice"),
+    /** An event under review: why nobody can add photos. */
+    onShowOnHold: () => setSheet("onHoldNotice"),
     onSelectToFreeUp: () => {
       closeSheet();
       gallery.onStartSelection();
