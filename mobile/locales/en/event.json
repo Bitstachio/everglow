@@ -244,6 +244,7 @@
     "unknown": "Someone"
   },
   "role": {
+    "edge": "{{name}} · @{{username}}",
     "change": "Change role",
     "organizerBody": "Invites, changes roles, removes people, deletes any photo",
     "participantBody": "Adds, saves and deletes their own photos",

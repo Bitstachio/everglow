@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
 
 type PromoteOrganizerDialogProps = {
   name: string;
@@ -11,8 +11,8 @@ type PromoteOrganizerDialogProps = {
 };
 
 /**
- * Confirm before giving someone organizer powers. Put it in a `BottomSheet`
- * with `kind="confirm"`. Name + @username use the people-list type, not edge print.
+ * Confirm before giving someone organizer powers, on the same slip as every
+ * other confirmation. Put it in a `BottomSheet` with `kind="confirm"`.
  */
 export const PromoteOrganizerDialog = ({
   name,
@@ -24,16 +24,9 @@ export const PromoteOrganizerDialog = ({
   const { t } = useTranslation(["event", "common"]);
 
   return (
-    <View className="gap-2">
-      <Text accessibilityLabel={`${name}, @${username}`} className="font-sans-medium text-name text-text">
-        {name}
-        <Text className="font-sans text-body text-text-2">{` · @${username}`}</Text>
-      </Text>
-      <Text className="font-sans text-body text-text-2">{t("role.promoteBody")}</Text>
-      <View className="gap-2.5 pt-2.5">
-        <Button title={t("role.promoteConfirm")} isLoading={busy} onPress={onConfirm} />
-        <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
-      </View>
-    </View>
+    <DialogCard edge={t("role.edge", { name, username })} title={t("role.promoteTitle")} body={t("role.promoteBody")}>
+      <Button title={t("role.promoteConfirm")} isLoading={busy} onPress={onConfirm} />
+      <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+    </DialogCard>
   );
 };
