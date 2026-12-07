@@ -305,7 +305,7 @@ describe("upcoming (07.1, 07.2)", () => {
     const shutter = screen.getByRole("button", { name: /Adding photos opens/ });
     expect(shutter).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Send the invite" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
 
     await userEvent.setup().press(screen.getByRole("button", { name: "Invite people" }));
@@ -1032,7 +1032,7 @@ describe("adding photos (08)", () => {
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Developing…")).toBeOnTheScreen();
+    expect(await screen.findByText("Uploading…")).toBeOnTheScreen();
     picked.resolve({ canceled: true, assets: null });
 
     expect(await screen.findByRole("button", { name: "Add photos" })).toBeEnabled();
@@ -1049,11 +1049,11 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByLabelText("Photo 3, developing")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Photo 2, developing")).toBeOnTheScreen();
-    expect(screen.getByText("Developing 1 of 2")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Photo 3, uploading")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Photo 2, uploading")).toBeOnTheScreen();
+    expect(screen.getByText("Uploading 1 of 2")).toBeOnTheScreen();
 
-    await user.press(screen.getByText("Developing 1 of 2"));
+    await user.press(screen.getByText("Uploading 1 of 2"));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await user.press(screen.getByText("Tray ›"));
     expect(mockPush).toHaveBeenCalledTimes(2);
@@ -1073,7 +1073,7 @@ describe("adding photos (08)", () => {
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Developing 21 of 25")).toBeOnTheScreen();
+    expect(await screen.findByText("Uploading 21 of 25")).toBeOnTheScreen();
     lastConfirm.resolve(undefined);
 
     await waitFor(() => expect(screen.queryByText(/Developing/)).not.toBeOnTheScreen());
@@ -1103,7 +1103,7 @@ describe("adding photos (08)", () => {
 
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalledTimes(1));
     expect(mockCreateUploadUrls).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("Developed")).toBeOnTheScreen();
+    expect(await screen.findByText("Uploaded")).toBeOnTheScreen();
   });
 
   test("offline, picks past what the phone may hold are refused with a note, and nothing is copied", async () => {
@@ -1169,7 +1169,7 @@ describe("adding photos (08)", () => {
     await renderScreen({ photos: oneFrame });
     await screen.findByLabelText("Photo 1, by You");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
-    expect(await screen.findByLabelText("Photo 3, developing")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Photo 3, uploading")).toBeOnTheScreen();
     mockListPhotos.mockResolvedValue({
       data: { data: { items: [buildPhoto({ id: "photo-new-1" }), ...oneFrame], nextCursor: null } },
     });
@@ -1194,24 +1194,24 @@ describe("adding photos (08)", () => {
     const client = await renderScreen();
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Add photos" }));
-    await user.press(await screen.findByText("Developing 1 of 1"));
+    await user.press(await screen.findByText("Uploading 1 of 1"));
     await screen.rerender(
       <QueryClientProvider client={client}>
         <UploadsScreen />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole("progressbar", { name: "Photo 1, Developing" })).toHaveAccessibilityValue({
+    expect(await screen.findByRole("progressbar", { name: "Photo 1, Uploading" })).toHaveAccessibilityValue({
       now: 0,
     });
     await act(async () => mockUploadProgress.get("file://photo.jpg")!({ bytesSent: 50 }));
-    expect(screen.getByRole("progressbar", { name: "Photo 1, Developing" })).toHaveAccessibilityValue({ now: 50 });
+    expect(screen.getByRole("progressbar", { name: "Photo 1, Uploading" })).toHaveAccessibilityValue({ now: 50 });
     await act(async () => mockUploadProgress.get("file://photo.jpg")!({ bytesSent: 100 }));
     expect(screen.getByRole("progressbar", { name: "Photo 1, Finishing" })).toHaveAccessibilityValue({ now: 100 });
     await act(async () => uploaded.resolve({ status: 200, body: "", headers: {} }));
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalledTimes(1));
-    expect(screen.queryByLabelText("Photo 1, Developed")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Photo 1, Uploaded")).not.toBeOnTheScreen();
     await act(async () => confirmed.resolve({ data: { data: [{ photoId: "photo-2", status: "READY" }] } }));
-    expect(await screen.findByLabelText("Photo 1, Developed")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Photo 1, Uploaded")).toBeOnTheScreen();
     expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
     expect(screen.queryByText(/MB/)).not.toBeOnTheScreen();
   });
@@ -1233,7 +1233,7 @@ describe("adding photos (08)", () => {
     mockUploadAsync.mockReset().mockResolvedValue({ status: 200, body: "", headers: {} });
     mockConfirmUploads.mockResolvedValueOnce({ data: { data: [{ photoId: "photo-new-1", status: "MISSING" }] } });
     await user.press(await screen.findByRole("button", { name: "Retry Photo 1" }));
-    await waitFor(() => expect(screen.getByLabelText(/Photo 1, Developed/)).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByLabelText(/Photo 1, Uploaded/)).toBeOnTheScreen());
     expect(mockUploadAsync).toHaveBeenCalledTimes(1);
     expect(mockUploadAsync.mock.calls[0][0]).toBe("file://photo-0.jpg");
     expect(screen.getByRole("button", { name: "Retry Photo 2" })).toBeOnTheScreen();
@@ -1278,7 +1278,7 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Add photos" }));
     expect(await screen.findByRole("button", { name: "Open the tray, some photos need attention" })).toBeOnTheScreen();
-    expect(screen.getByText("Developing 1 of 1")).toBeOnTheScreen();
+    expect(screen.getByText("Uploading 1 of 1")).toBeOnTheScreen();
     expect(screen.getByTestId("uploads-need-attention", { includeHiddenElements: true })).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Open the tray, some photos need attention" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
@@ -1325,8 +1325,8 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Only room for 2 of 3.")).toBeOnTheScreen();
-    expect(screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or make more room./)).toBeOnTheScreen();
+    expect(await screen.findByText("Only space for 2 of 3.")).toBeOnTheScreen();
+    expect(screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or add more space./)).toBeOnTheScreen();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
 
     await user.press(screen.getByRole("button", { name: "Send 2" }));
@@ -1349,11 +1349,11 @@ describe("adding photos (08)", () => {
     await screen.findByText("Weekend meetup");
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
-    expect(await screen.findByText("Developing 1 of 1")).toBeOnTheScreen();
+    expect(await screen.findByText("Uploading 1 of 1")).toBeOnTheScreen();
 
     // 30 MB left on the roll, but 24 MB of it is still on its way.
     await user.press(screen.getByRole("button", { name: "Add photos" }));
-    expect(await screen.findByText("No room for these.")).toBeOnTheScreen();
+    expect(await screen.findByText("No space for these.")).toBeOnTheScreen();
     expect(screen.getByText(/The event has 6 MB left/)).toBeOnTheScreen();
     expect(mockCreateUploadUrls).toHaveBeenCalledTimes(1);
     sending.resolve({ status: 200, body: "", headers: {} });
@@ -1368,7 +1368,7 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("No room for these.")).toBeOnTheScreen();
+    expect(await screen.findByText("No space for these.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /^Send/ })).not.toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Pick again" }));
     // A finished JS animation is not proof that iOS dismissed its native modal.
@@ -1386,9 +1386,9 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · organizers can make room")).toBeOnTheScreen();
+    expect(await screen.findByText("Full · organizers can add space")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "The event is full" })).toBeDisabled();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Make more room in the event" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add more space to the event" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/settings");
   });
 
@@ -1400,8 +1400,8 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 2, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · ask Ada for room")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Make more room in the event" })).not.toBeOnTheScreen();
+    expect(await screen.findByText("Full · ask Ada for more space")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Add more space to the event" })).not.toBeOnTheScreen();
   });
 
   test("says plainly what didn't make it when the roll closes while sending, with no Retry (08.8)", async () => {
@@ -2112,7 +2112,7 @@ describe("people and the menu", () => {
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
 
     // The footer sends the envelope and the band opens People, so the menu doesn't repeat them.
-    expect(screen.queryByRole("button", { name: "Send the envelope" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Send the invite" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Event settings" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
@@ -2272,9 +2272,9 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   });
   await waitFor(() => expect(mockUploadAsync).toHaveBeenCalledTimes(1));
   await act(async () => upload.resolve({ status: 200, body: "", headers: {} }));
-  await waitFor(() => expect(screen.getByLabelText("First, Developed")).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByLabelText("First, Uploaded")).toBeOnTheScreen());
   expect(screen.queryByText("The tray is empty.")).not.toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: /In the tray/ })).toHaveTextContent("In the tray\n1 of 1 developed");
+  expect(screen.getByRole("header", { name: /In the tray/ })).toHaveTextContent("In the tray\n1 of 1 uploaded");
   expect(screen.getByTestId("upload-row-photo", { includeHiddenElements: true }).props.source).toEqual([
     { uri: completed.thumbnailUrl, cacheKey: `photo:${completed.id}:thumbnail` },
   ]);
@@ -2292,7 +2292,7 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   expect(screen.queryByLabelText(/First,/)).not.toBeOnTheScreen();
   expect(screen.getByLabelText(/Next,/)).toBeOnTheScreen();
   await act(async () => nextUpload.resolve({ status: 200, body: "", headers: {} }));
-  await waitFor(() => expect(screen.getByText("1 of 1 developed")).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByText("1 of 1 uploaded")).toBeOnTheScreen());
 });
 
 test.each([

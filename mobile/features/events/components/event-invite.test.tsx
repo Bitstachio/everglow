@@ -10,13 +10,13 @@ const roll = {
   title: "Nadia turns 30",
   startsAt: "Sat, 7 Nov",
   pickUpBy: "Sat, 14 Nov",
-  accessibilityLabel: "Participant envelope for Nadia turns 30",
+  accessibilityLabel: "Participant invite for Nadia turns 30",
 };
 
 test("fills the envelope in with the roll", async () => {
   await renderWithI18n(<EventInvite {...roll} from="Ada Lovelace" admits="participant" code={<Text>QR</Text>} />);
 
-  expect(screen.getByLabelText("Participant envelope for Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();

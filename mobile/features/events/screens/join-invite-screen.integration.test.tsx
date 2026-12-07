@@ -117,7 +117,7 @@ describe("06.4 The envelope", () => {
     mockPreview.mockReturnValue(pending.promise);
     await renderScreen();
 
-    expect(screen.getByLabelText("Opening the envelope")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Opening the invite")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Join and add photos" })).toBeDisabled();
     pending.resolve({ data: { data: buildInvitePreview() } });
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
@@ -233,12 +233,12 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
     await renderScreen();
 
-    expect(await screen.findByText(/This envelope/)).toBeOnTheScreen();
+    expect(await screen.findByText(/This invite/)).toBeOnTheScreen();
     expect(
       screen.getByText("It may have been reset or mistyped. Ask whoever sent it for a new one."),
     ).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
-    expect(screen.getByRole("header", { name: "Envelope" })).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
     expect(screen.queryByText(/so far/)).not.toBeOnTheScreen();
 
@@ -253,7 +253,7 @@ describe("Refusals", () => {
     expect(await screen.findByText(/You were removed/)).toBeOnTheScreen();
     expect(
       screen.getByText(
-        "An organizer removed you, so this envelope doesn’t admit you. Only an organizer can let you back in.",
+        "An organizer removed you, so this invite doesn’t let you in. Only an organizer can let you back in.",
       ),
     ).toBeOnTheScreen();
     expect(stampText("Removed")).toBeOnTheScreen();
@@ -280,7 +280,7 @@ describe("Refusals", () => {
     await renderScreen();
 
     expect(await screen.findByText(/Joining is/)).toBeOnTheScreen();
-    expect(screen.getByText("Everglow is reviewing this event. Try the envelope again later.")).toBeOnTheScreen();
+    expect(screen.getByText("Everglow is reviewing this event. Try the invite again later.")).toBeOnTheScreen();
     expect(stampText("On hold")).toBeOnTheScreen();
     expect(stampText("Review")).toBeOnTheScreen();
   });
@@ -378,9 +378,9 @@ describe("06.3 Not signed in yet", () => {
   test("shows a sealed envelope and nothing about the roll", async () => {
     await renderScreen();
 
-    expect(screen.getByLabelText("A sealed envelope")).toBeOnTheScreen();
+    expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "You’ve been invited\nto an event." })).toBeOnTheScreen();
-    expect(screen.getByText("Sign in to open the envelope and see whose it is.")).toBeOnTheScreen();
+    expect(screen.getByText("Sign in to open the invite and see whose it is.")).toBeOnTheScreen();
     expect(stampText("Sealed")).toBeOnTheScreen();
     expect(screen.queryByText("— — —")).not.toBeOnTheScreen();
     expect(mockPreview).not.toHaveBeenCalled();

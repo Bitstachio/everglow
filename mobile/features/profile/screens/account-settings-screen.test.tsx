@@ -27,7 +27,7 @@ const mockScreen = {
         editAccessibilityLabel: "Edit username",
       },
     ],
-    accessibilityLabel: "Your lab card: Ada Lovelace, @ada",
+    accessibilityLabel: "Your profile: Ada Lovelace, @ada",
   },
   email: "ada@example.com" as string | undefined,
   usageLabel: "Usage",

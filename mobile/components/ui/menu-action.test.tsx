@@ -4,8 +4,8 @@ import { MenuAction } from "./menu-action";
 
 test("presses through to the action", async () => {
   const onPress = jest.fn();
-  await render(<MenuAction label="Send the envelope" icon={QrCode} onPress={onPress} />);
-  await userEvent.setup().press(screen.getByRole("button", { name: "Send the envelope" }));
+  await render(<MenuAction label="Send the invite" icon={QrCode} onPress={onPress} />);
+  await userEvent.setup().press(screen.getByRole("button", { name: "Send the invite" }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
