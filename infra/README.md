@@ -46,16 +46,18 @@ put these on that environment (repository variables, not secrets):
 | Name | Value |
 | --- | --- |
 | `AWS_ROLE_ARN` | output `github_actions_api_staging_role_arn` |
+| `AWS_ENV_MANAGER_ROLE_ARN` | output `staging_env_manager_role_arn` |
 | `AWS_REGION` | `us-east-1` |
 
-The job assumes `AWS_ROLE_ARN` with GitHub's OIDC token, then assumes output
-`staging_env_manager_role_arn` (`everglow-staging-EnvManagerRole`). Both
-assumes set `role-skip-session-tagging: true`. Copilot owns the env manager
-role and only allows `sts:AssumeRole` on it, so a tagged session is rejected.
-The GitHub role has no other AWS permissions.
+The job in [`.github/workflows/deploy-api-staging.yml`](../.github/workflows/deploy-api-staging.yml)
+assumes `AWS_ROLE_ARN` with GitHub's OIDC token, then assumes
+`AWS_ENV_MANAGER_ROLE_ARN` (`everglow-staging-EnvManagerRole`). Both assumes
+set `role-skip-session-tagging: true`. Copilot owns the env manager role and
+only allows `sts:AssumeRole` on it, so a tagged session is rejected. The
+GitHub role has no other AWS permissions.
 
-The GitHub Environment, its branch rule, and the deploy workflow are not in
-this Terraform. There is no `api-production` role yet.
+The GitHub Environment and its branch rule are not in this Terraform. There
+is no `api-production` role yet.
 
 ## Plan and apply
 
