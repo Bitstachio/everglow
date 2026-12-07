@@ -209,14 +209,18 @@ test("shows the offline banner and blocks a new event when the lab can't be reac
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByText("Back online to start an event")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "New event" })).toBeDisabled();
-  expect(screen.getByText("Nothing saved yet")).toBeOnTheScreen();
+  // Nothing saved: the offline state takes the list's place, with Try again.
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+  expect(screen.queryByText(/^No events yet\./)).not.toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
 test("a server error with no saved list says so with Try again, not No events yet", async () => {
   mockFindAll.mockRejectedValue(createApiError("server", { status: 500 }));
   await renderScreen();
-  expect(await screen.findByText("Couldn’t load your events.")).toBeOnTheScreen();
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   expect(screen.queryByText(/^No events yet\./)).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Start an event/i })).not.toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
@@ -224,7 +228,7 @@ test("a server error with no saved list says so with Try again, not No events ye
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
-  expect(screen.queryByText("Couldn’t load your events.")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
 });
 
 test("keeps the saved rolls on screen when the connection drops", async () => {
@@ -383,7 +387,7 @@ test("pull-to-refresh retains current rolls until the refreshed list arrives", a
 test("surfaces an unexpected fetch error and recovers on pull-to-refresh", async () => {
   mockFindAll.mockRejectedValue(new Error("boom"));
   await renderScreen();
-  expect(await screen.findByText("Couldn’t load your events.")).toBeOnTheScreen();
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await fireEvent(screen.getByTestId("home-refresh"), "refresh");
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();

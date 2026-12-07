@@ -52,7 +52,8 @@ const EventsScreen = () => {
     filtersEmpty,
     filters,
     isLoading,
-    loadFailed,
+    loadFailure,
+    retryingLoad,
     isRefreshing,
     isOffline,
     savedAtLabel,
@@ -65,7 +66,7 @@ const EventsScreen = () => {
     onOpenCard,
   } = useEventsScreen();
 
-  const showFirstRun = !isLoading && !hasEvents && !isOffline && !loadFailed;
+  const showFirstRun = !isLoading && !hasEvents && !isOffline && !loadFailure;
   // Archive rule only when closed sits under live/upcoming — not for a closed-only list.
   const showClosedHeading = groups.closed.length > 0 && (groups.live.length > 0 || groups.upcoming.length > 0);
   const moving = leavingEventPreview !== null;
@@ -93,10 +94,11 @@ const EventsScreen = () => {
         </View>
       </View>
 
-      {isOffline ? (
+      {/* With nothing saved, the offline state below says it instead. */}
+      {isOffline && !loadFailure ? (
         <View className="mx-5 mb-3 mt-2.5 flex-row items-center justify-between border-b border-t border-outline-soft py-2">
           <EdgePrint tone="text">{t("offline.edge")}</EdgePrint>
-          <EdgePrint>{hasEvents ? t("offline.note") : t("offline.nothingSaved")}</EdgePrint>
+          <EdgePrint>{t("offline.note")}</EdgePrint>
         </View>
       ) : null}
 
@@ -123,15 +125,15 @@ const EventsScreen = () => {
             <CardSkeleton />
             <CardSkeleton />
           </View>
-        ) : loadFailed ? (
+        ) : loadFailure ? (
           <View className="px-5">
             <ScreenState
               inline
               state="error"
-              message={t("loadFailed")}
-              retryLabel={t("common:actions.retry")}
+              message={loadFailure.message}
+              offline={loadFailure.offline}
               onRetry={onRefresh}
-              retrying={isRefreshing}
+              retrying={retryingLoad}
             />
           </View>
         ) : showFirstRun ? (

@@ -24,13 +24,13 @@ jest.mock("expo-router", () => ({
 }));
 
 const Probe = () => {
-  const { groups, isLoading, isOffline, loadFailed, onNewEvent, onOpenEvent, onScan, onRefresh } = useEventsScreen();
+  const { groups, isLoading, isOffline, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } = useEventsScreen();
   const firstLive = groups.live[0];
   return (
     <View>
       <Text>{isLoading ? "Loading" : "Loaded"}</Text>
       <Text testID="offline">{isOffline ? "offline" : "online"}</Text>
-      <Text testID="load-failed">{loadFailed ? "failed" : "ok"}</Text>
+      <Text testID="load-failed">{loadFailure ? (loadFailure.offline ? "offline" : "failed") : "ok"}</Text>
       <Text testID="live">{groups.live.length}</Text>
       <Text testID="upcoming">{groups.upcoming.length}</Text>
       <Text testID="closed">{groups.closed.length}</Text>
@@ -95,6 +95,8 @@ test("a connection failure shows the offline state without alerting", async () =
   mockFindAll.mockRejectedValue(createApiError("gateway", { status: 503 }));
   await renderHome();
   await waitFor(() => expect(screen.getByTestId("offline")).toHaveTextContent("offline"));
+  // Nothing saved to show, so it is Home's offline state.
+  expect(screen.getByTestId("load-failed")).toHaveTextContent("offline");
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
@@ -103,6 +105,7 @@ test("without a network it is offline at once: the query waits instead of failin
   try {
     await renderHome();
     expect(screen.getByTestId("offline")).toHaveTextContent("offline");
+    expect(screen.getByTestId("load-failed")).toHaveTextContent("offline");
     expect(mockFindAll).not.toHaveBeenCalled();
     expect(Alert.alert).not.toHaveBeenCalled();
   } finally {

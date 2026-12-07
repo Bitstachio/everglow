@@ -23,7 +23,6 @@
     }
   },
   "failedTitle": "Couldn’t load your events",
-  "loadFailed": "Couldn’t load your events.",
   "firstRun": {
     "edge": "Event 00 · no photos yet",
     "title": "No events yet.",
@@ -62,7 +61,6 @@
     "edge": "No connection",
     "note": "Showing what’s saved",
     "asOf": "as of {{time}}",
-    "waiting": "Back online to start an event",
-    "nothingSaved": "Nothing saved yet"
+    "waiting": "Back online to start an event"
   }
 }
