@@ -958,7 +958,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
     expect(mockListPhotos).not.toHaveBeenCalled();
 
     // No sheet is open, so the cut screen opens straight away.
-    await userEvent.setup().press(screen.getByRole("button", { name: "End the event early" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "End the event now" }));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
@@ -971,14 +971,14 @@ describe("held by Everglow (07.10, 07.11)", () => {
 
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
     expect(screen.getByText("Event ended early")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event early" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
   });
 
   test("suspended: a participant can only read why", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent({ status: "SUSPENDED" }), participants: [organizer, participant] });
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event early" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "What this means ▸" }));
     expect(mockPush).toHaveBeenCalledWith("/terms-of-use");
   });

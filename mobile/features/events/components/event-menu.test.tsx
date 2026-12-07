@@ -31,11 +31,11 @@ test("an organizer runs the roll from the menu", async () => {
 test("an organizer's menu leaves out invite and People, which the footer and band already open", async () => {
   await renderWithI18n(<EventMenu role="organizer" canOpenSettings canCut {...handlers()} />);
 
-  expect(screen.queryByRole("button", { name: "Send the invite" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "People" })).not.toBeOnTheScreen();
   expect(screen.getAllByRole("button").map((row) => row.props.accessibilityLabel)).toEqual([
     "Event settings",
-    "End the event now",
+    "End now",
     "Leave the event",
   ]);
 });
