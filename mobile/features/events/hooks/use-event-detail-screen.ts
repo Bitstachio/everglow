@@ -653,7 +653,7 @@ export const useEventDetailScreen = () => {
     onPickAgain,
     onDismissClosed,
     onOpenMenu: () => setSheet("menu"),
-    /** A full roll's organizer: how to make room, from the footer. */
+    /** A full event's organizer: how to free up space, from the footer. */
     onFreeUpSpace: () => setSheet("freeUpSpace"),
     onSelectToFreeUp: () => {
       closeSheet();

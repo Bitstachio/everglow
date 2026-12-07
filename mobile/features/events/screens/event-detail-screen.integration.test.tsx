@@ -1524,7 +1524,7 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · organizers can add space")).toBeOnTheScreen();
+    expect(await screen.findByText("Full · delete photos to add more")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "The event is full" })).toBeDisabled();
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Free up space in the event" }));
