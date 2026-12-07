@@ -14,6 +14,9 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { takeLeftEvent } from "../lib/left-event";
+import { galleryTimeZone, galleryUploadedAfterIso, galleryUploadedBeforeIso } from "../lib/gallery-filters";
+import { formatFilterDay } from "../utils";
+import { formatDate } from "@/lib/format-date";
 import { createApiError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
@@ -21,6 +24,7 @@ import { runAccountCleared } from "@/lib/account-cleared";
 
 const mockFindOne = jest.fn();
 const mockListPhotos = jest.fn();
+const mockListPhotoDays = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockLeave = jest.fn();
 const mockDeactivate = jest.fn();
@@ -60,6 +64,7 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerRemove: (...args: unknown[]) => mockRemoveEvent(...args),
   eventsControllerRemoveParticipant: (...args: unknown[]) => mockRemoveParticipant(...args),
   photosControllerListPhotos: (...args: unknown[]) => mockListPhotos(...args),
+  photosControllerListPhotoDays: (...args: unknown[]) => mockListPhotoDays(...args),
   photosControllerCreateUploadUrls: (...args: unknown[]) => mockCreateUploadUrls(...args),
   photosControllerConfirmUploads: (...args: unknown[]) => mockConfirmUploads(...args),
   photosControllerRemove: (...args: unknown[]) => mockRemovePhoto(...args),
@@ -244,6 +249,7 @@ beforeEach(() => {
   mockVisits.clear();
   mockFindOne.mockReset();
   mockListPhotos.mockReset();
+  mockListPhotoDays.mockReset().mockResolvedValue({ data: { data: { timeZone: "UTC", days: [] } } });
   mockGetParticipants.mockReset();
   mockLeave.mockReset().mockResolvedValue({});
   mockDeactivate.mockReset().mockResolvedValue({ data: { data: openEvent({ galleryState: "CLOSED" }) } });
@@ -583,6 +589,154 @@ describe("open (07.4–07.8)", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Photo 2, by You")).toBeOnTheScreen();
       expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+    });
+  });
+
+  describe("Upload date", () => {
+    const dayBefore = (days: number) => {
+      const day = new Date();
+      day.setDate(day.getDate() - days);
+      return day;
+    };
+    const photoDays = (...days: { date: Date; count: number }[]) => ({
+      data: {
+        data: {
+          timeZone: galleryTimeZone(),
+          days: days.map(({ date, count }) => ({ date: formatFilterDay(date), count })),
+        },
+      },
+    });
+    const dayRows = () => screen.getAllByRole("radio").map((row) => row.props.accessibilityLabel);
+    const renderWithPhotos = () =>
+      renderScreen({
+        event: openEvent({ photoCount: 8 }),
+        participants: [
+          { ...organizer, photoCount: 5 },
+          { ...participant, photoCount: 3 },
+        ],
+        photos: [buildPhoto({ addedById: "user-1" })],
+      });
+
+    test("lists only the days with photos, each with its count, and narrows the gallery to one", async () => {
+      mockListPhotoDays.mockResolvedValue(
+        photoDays({ date: dayBefore(0), count: 2 }, { date: dayBefore(1), count: 1 }, { date: dayBefore(4), count: 5 }),
+      );
+      await renderWithPhotos();
+      expect(await screen.findByTestId("gallery-filter")).toBeOnTheScreen();
+      expect(mockListPhotoDays).not.toHaveBeenCalled();
+      const askedFor = (day: Date) =>
+        expect.objectContaining({
+          query: expect.objectContaining({
+            createdAfter: galleryUploadedAfterIso(formatFilterDay(day)),
+            createdBefore: galleryUploadedBeforeIso(formatFilterDay(day)),
+          }),
+        });
+
+      const user = userEvent.setup();
+      await user.press(screen.getByTestId("gallery-filter"));
+      await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+      expect(await screen.findByTestId("gallery-filters-day-sheet")).toBeOnTheScreen();
+      // Asked in the zone the day bounds are built in, for everyone.
+      expect(mockListPhotoDays).toHaveBeenCalledWith(
+        expect.objectContaining({ path: { eventId: "event-1" }, query: { timeZone: galleryTimeZone() } }),
+      );
+      await waitFor(() =>
+        expect(dayRows()).toEqual([
+          "Any time",
+          `Today ${formatDate(dayBefore(0))}, 2 photos`,
+          `Yesterday ${formatDate(dayBefore(1))}, 1 photo`,
+          `${formatDate(dayBefore(4))}, 5 photos`,
+        ]),
+      );
+      expect(screen.getByText(`${formatDate(dayBefore(1))} (1)`)).toBeOnTheScreen();
+      expect(screen.getByRole("radio", { name: "Any time" })).toBeChecked();
+      await user.press(screen.getByRole("radio", { name: `Yesterday ${formatDate(dayBefore(1))}, 1 photo` }));
+      expect(await screen.findByRole("button", { name: "Upload date, Yesterday" })).toBeOnTheScreen();
+      await user.press(screen.getByRole("button", { name: "Apply" }));
+      await waitFor(() => expect(mockListPhotos).toHaveBeenCalledWith(askedFor(dayBefore(1))));
+
+      await user.press(screen.getByTestId("gallery-filter"));
+      await user.press(await screen.findByRole("button", { name: "Upload date, Yesterday" }));
+      expect(
+        await screen.findByRole("radio", { name: `Yesterday ${formatDate(dayBefore(1))}, 1 photo` }),
+      ).toBeChecked();
+      const older = formatDate(dayBefore(4));
+      await user.press(screen.getByRole("radio", { name: `${older}, 5 photos` }));
+      expect(await screen.findByRole("button", { name: `Upload date, ${older}` })).toBeOnTheScreen();
+      await user.press(screen.getByRole("button", { name: "Apply" }));
+      await waitFor(() => expect(mockListPhotos).toHaveBeenCalledWith(askedFor(dayBefore(4))));
+    });
+
+    test("counts the days of the people chosen in Added by", async () => {
+      mockListPhotoDays.mockImplementation(async ({ query }: { query: { addedById?: string[] } }) =>
+        query.addedById
+          ? photoDays({ date: dayBefore(1), count: 3 })
+          : photoDays({ date: dayBefore(0), count: 5 }, { date: dayBefore(1), count: 3 }),
+      );
+      await renderWithPhotos();
+
+      const user = userEvent.setup();
+      await user.press(await screen.findByTestId("gallery-filter"));
+      await user.press(await screen.findByRole("button", { name: /Added by/ }));
+      await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper, 3 photos/ }));
+      await user.press(screen.getByRole("button", { name: "Done" }));
+      await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+
+      await waitFor(() => expect(dayRows()).toEqual(["Any time", `Yesterday ${formatDate(dayBefore(1))}, 3 photos`]));
+      expect(mockListPhotoDays).toHaveBeenLastCalledWith(
+        expect.objectContaining({ query: { timeZone: galleryTimeZone(), addedById: ["user-2"] } }),
+      );
+    });
+
+    test("keeps Any time usable while the days load", async () => {
+      const days = deferred<unknown>();
+      mockListPhotoDays.mockReturnValue(days.promise);
+      await renderWithPhotos();
+
+      const user = userEvent.setup();
+      await user.press(await screen.findByTestId("gallery-filter"));
+      await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+      expect(await screen.findByTestId("gallery-filters-days-loading")).toBeOnTheScreen();
+      expect(dayRows()).toEqual(["Any time"]);
+      await user.press(screen.getByRole("radio", { name: "Any time" }));
+      expect(await screen.findByTestId("gallery-filters-sheet")).toBeOnTheScreen();
+
+      await act(async () => days.resolve(photoDays({ date: dayBefore(0), count: 2 })));
+      await user.press(screen.getByRole("button", { name: "Upload date, Any time" }));
+      expect(
+        await screen.findByRole("radio", { name: `Today ${formatDate(dayBefore(0))}, 2 photos` }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByTestId("gallery-filters-days-loading")).not.toBeOnTheScreen();
+    });
+
+    test("says when the days didn't load, and tries again", async () => {
+      mockListPhotoDays
+        .mockRejectedValueOnce(createApiError("Server error", { code: "INTERNAL", status: 500 }))
+        .mockResolvedValue(photoDays({ date: dayBefore(1), count: 4 }));
+      await renderWithPhotos();
+
+      const user = userEvent.setup();
+      await user.press(await screen.findByTestId("gallery-filter"));
+      await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+      expect(await screen.findByText("Couldn’t load the days.")).toBeOnTheScreen();
+      expect(dayRows()).toEqual(["Any time"]);
+
+      await user.press(screen.getByRole("button", { name: "Try again" }));
+      expect(
+        await screen.findByRole("radio", { name: `Yesterday ${formatDate(dayBefore(1))}, 4 photos` }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText("Couldn’t load the days.")).not.toBeOnTheScreen();
+    });
+
+    test("offers only Any time when no day has photos", async () => {
+      await renderWithPhotos();
+
+      const user = userEvent.setup();
+      await user.press(await screen.findByTestId("gallery-filter"));
+      await user.press(await screen.findByRole("button", { name: "Upload date, Any time" }));
+      await waitFor(() => expect(mockListPhotoDays).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByTestId("gallery-filters-days-loading")).not.toBeOnTheScreen());
+      expect(dayRows()).toEqual(["Any time"]);
     });
   });
 

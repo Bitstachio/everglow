@@ -1,4 +1,6 @@
-import { parseFilterDay } from "../utils";
+import { formatFilterDay, parseFilterDay } from "../utils";
+import type { PhotoDayResponseDto } from "../types";
+import { deviceTimeZone } from "./new-event";
 
 /** Draft / applied filters for the event gallery Filter sheet. */
 export type GalleryFilters = {
@@ -51,16 +53,39 @@ export const galleryUploadedBeforeIso = (day: string | null): string | undefined
   return date.toISOString();
 };
 
-/** Clamp a picked day so From stays ≤ To when both are set. */
-export const clampGalleryUploadedRange = (
-  filters: GalleryFilters,
-  field: "uploadedFrom" | "uploadedTo",
-  value: string | null,
-): GalleryFilters => {
-  const next = { ...filters, [field]: value };
-  if (next.uploadedFrom && next.uploadedTo && next.uploadedFrom > next.uploadedTo) {
-    if (field === "uploadedFrom") next.uploadedTo = next.uploadedFrom;
-    else next.uploadedFrom = next.uploadedTo;
-  }
-  return next;
+/**
+ * The zone the day bounds above are built in: the JS engine's own, which is
+ * the device's. The days list is asked for in this zone, so each day it
+ * returns covers exactly the range the gallery then asks for.
+ */
+export const galleryTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || deviceTimeZone();
+
+/** The one upload day the filter is set to, or null for any time. */
+export const galleryUploadedDay = (filters: GalleryFilters): string | null =>
+  filters.uploadedFrom !== null && filters.uploadedFrom === filters.uploadedTo ? filters.uploadedFrom : null;
+
+/** Narrow the filter to one upload day, or clear it with null. */
+export const withGalleryUploadedDay = (filters: GalleryFilters, day: string | null): GalleryFilters => ({
+  ...filters,
+  uploadedFrom: day,
+  uploadedTo: day,
+});
+
+/**
+ * The days the Upload date step offers, newest first. A chosen day that has
+ * no photos with the other filters stays in the list with a count of 0, so
+ * the choice is still there to see and change.
+ */
+export const galleryDayOptions = (days: PhotoDayResponseDto[], chosen: string | null): PhotoDayResponseDto[] => {
+  if (chosen === null || days.some((day) => day.date === chosen)) return days;
+  return [...days, { date: chosen, count: 0 }].sort((a, b) => b.date.localeCompare(a.date));
+};
+
+/** "today" or "yesterday" when a YYYY-MM-DD day is one of those, else null. */
+export const galleryRelativeDay = (day: string, now: Date = new Date()): "today" | "yesterday" | null => {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === formatFilterDay(now)) return "today";
+  if (day === formatFilterDay(yesterday)) return "yesterday";
+  return null;
 };

@@ -12,7 +12,7 @@ import { Alert } from "react-native";
 import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import { useDeleteEvent } from "./use-delete-event";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventParticipantsQuery, useEventQuery, usePhotoDaysQuery } from "../api/queries";
 import { retainUploadFiles, releaseUploadFile } from "../lib/upload-queue-storage";
 import {
   roomShortfall,
@@ -25,11 +25,14 @@ import { closedOn } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
-  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
+  galleryDayOptions,
+  galleryTimeZone,
+  galleryUploadedDay,
   hasActiveGalleryFilters,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
+  withGalleryUploadedDay,
   type GalleryFilters,
 } from "../lib/gallery-filters";
 import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos } from "../lib/event-page";
@@ -159,6 +162,13 @@ export const useEventDetailScreen = () => {
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
   const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingEventPreview, appliedFilters);
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
+  // The days for Upload date, with the people chosen in the draft. Fetched
+  // once the Filter sheet opens.
+  const photoDaysQuery = usePhotoDaysQuery(
+    eventId,
+    { addedByIds: draftFilters.addedByIds, timeZone: galleryTimeZone() },
+    filtersOpen && hasPhotos && !leavingEventPreview,
+  );
 
   const leaveEventMutation = useLeaveEventMutation();
   const refreshEvent = useRefreshEventAfterUpload();
@@ -618,10 +628,13 @@ export const useEventDetailScreen = () => {
         ...current,
         addedByIds: selectEveryoneAddedBy(),
       })),
-    onChangeUploadedFrom: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
-    onChangeUploadedTo: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
+    filterUploadDays: {
+      days: galleryDayOptions(photoDaysQuery.data ?? [], galleryUploadedDay(draftFilters)),
+      loading: photoDaysQuery.data === undefined && !photoDaysQuery.isError,
+      failed: photoDaysQuery.data === undefined && photoDaysQuery.isError,
+      onRetry: () => void photoDaysQuery.refetch(),
+    },
+    onChangeUploadedDay: (day: string | null) => setDraftFilters((current) => withGalleryUploadedDay(current, day)),
     onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
     onApplyFilters: () => {
       setAppliedFilters(draftFilters);
