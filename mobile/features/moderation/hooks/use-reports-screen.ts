@@ -1,5 +1,5 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
-import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -65,7 +65,7 @@ export const useReportsScreen = () => {
     // Names and frame numbers come with the roll call and the frames, so wait for them too.
     isLoading: reportsQuery.isLoading || participantsQuery.isLoading || photosQuery.isLoading,
     // A list that loaded once stays on screen through a failed refresh.
-    loadError: reportsQuery.isError && !reportsQuery.data ? getErrorMessage(reportsQuery.error) : null,
+    loadFailure: useLoadFailure(reportsQuery, !!reportsQuery.data),
     refreshing: reportsQuery.isRefetching,
     onRefresh: () =>
       void Promise.all([

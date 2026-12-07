@@ -7,6 +7,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
@@ -77,17 +78,15 @@ const ReportCheckScreen = () => {
 
   const body = screen.isLoading ? (
     <Spinner label={t("common:actions.loading")} />
-  ) : screen.loadError ? (
-    <View className="items-start gap-2">
-      <Text className="font-sans text-body text-text-2">{screen.loadError}</Text>
-      <Button
-        title={t("common:actions.retry")}
-        variant="ghost"
-        fullWidth={false}
-        className="-ml-2"
-        onPress={screen.onRetry}
-      />
-    </View>
+  ) : screen.loadFailure ? (
+    <ScreenState
+      inline
+      state="error"
+      message={screen.loadFailure.message}
+      offline={screen.loadFailure.offline}
+      onRetry={screen.onRetry}
+      retrying={screen.retryingLoad}
+    />
   ) : screen.isGone ? (
     <Text className="font-sans text-body text-text-2">{t("decide.gone")}</Text>
   ) : (
@@ -122,7 +121,7 @@ const ReportCheckScreen = () => {
   const actions =
     screen.isGone || screen.withEverglow ? (
       <Button title={t("everglow.ok")} variant="secondary" onPress={screen.onBack} />
-    ) : screen.isLoading || screen.loadError ? null : (
+    ) : screen.isLoading || screen.loadFailure ? null : (
       <>
         {screen.error ? (
           <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
