@@ -33,10 +33,6 @@ import { LeaveEventDialog } from "../components/leave-event-dialog";
 import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
-import { ROLE_KEY } from "../lib/role-labels";
-import { PersonMenu } from "../components/person-menu";
-import { RemovePersonDialog } from "../components/remove-person-dialog";
-import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
@@ -597,33 +593,25 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
   const closed = screen.closedWhileSending;
   const room = screen.roomCheck;
   const sheet = screen.sheet;
-  const isAction = sheet === "menu" || sheet === "person";
+  const isAction = sheet === "menu";
   const dismissible = !(
-    (sheet === "block" && screen.rollBlocking?.busy) ||
     (sheet === "leave" && screen.isLeaving) ||
-    (sheet === "remove" && screen.isRemoving) ||
     (sheet === "deleteEvent" && screen.deleteEventDialog.isDeleting)
   );
   const accessibilityLabel =
-    sheet === "person"
-      ? screen.person?.name || t("people.unknown")
-      : sheet === "closedSending"
-        ? t("closedSending.title", { count: screen.queue.closed })
-        : sheet === "deleteEvent"
-          ? t("settings.deleteEvent.title")
-          : sheet === "block"
-            ? t("report:block.title")
-            : sheet === "leave"
-              ? t("leave.title", { title: event.title })
-              : sheet === "needOrganizer"
-                ? t("leave.needOrganizer.title")
-                : sheet === "room" && room
-                  ? room.fits.length > 0
-                    ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                    : t("room.noneTitle")
-                  : sheet === "remove" && screen.removing
-                    ? t("remove.title", { name: (screen.removing.name || t("people.unknown")).split(" ")[0] })
-                    : t("menuSheet.a11y");
+    sheet === "closedSending"
+      ? t("closedSending.title", { count: screen.queue.closed })
+      : sheet === "deleteEvent"
+        ? t("settings.deleteEvent.title")
+        : sheet === "leave"
+          ? t("leave.title", { title: event.title })
+          : sheet === "needOrganizer"
+            ? t("leave.needOrganizer.title")
+            : sheet === "room" && room
+              ? room.fits.length > 0
+                ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                : t("room.noneTitle")
+              : t("menuSheet.a11y");
 
   const sheetProps = {
     testID: "event-dialog",
@@ -657,17 +645,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
               onLeave={screen.onLeave}
             />
           ) : null}
-
-          {sheet === "person" && screen.person ? (
-            <PersonMenu
-              person={screen.person}
-              roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
-              onReport={screen.onReportPerson}
-              onBlock={screen.onBlockPerson}
-              onUnblock={screen.onUnblockPerson}
-              onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
-            />
-          ) : null}
         </BottomSheet>
       ) : (
         <BottomSheet key="event-dialog" {...sheetProps} kind="confirm">
@@ -685,16 +662,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
 
           {sheet === "deleteEvent" ? (
             <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
-          ) : null}
-
-          {sheet === "block" && screen.rollBlocking ? (
-            <BlockDialog
-              name={screen.rollBlocking.name}
-              busy={screen.rollBlocking.busy}
-              error={screen.rollBlocking.error}
-              onConfirm={screen.onConfirmBlock}
-              onCancel={screen.onCancelBlock}
-            />
           ) : null}
 
           {sheet === "leave" ? (
@@ -735,16 +702,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
                 onPress={screen.onPickAgain}
               />
             </DialogCard>
-          ) : null}
-
-          {sheet === "remove" && screen.removing ? (
-            <RemovePersonDialog
-              name={screen.removing.name || t("people.unknown")}
-              frameCount={screen.removing.photoCount}
-              busy={screen.isRemoving}
-              onConfirm={screen.onConfirmRemove}
-              onCancel={screen.onBackToPeople}
-            />
           ) : null}
         </BottomSheet>
       )}
