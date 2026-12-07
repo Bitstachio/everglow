@@ -1,6 +1,6 @@
 {
   "error": {
-    "generic": "Something went wrong. Please try again.",
+    "generic": "Something went wrong. Try again.",
     "network": "Network error. Please check your connection.",
     "unexpected": "An unexpected error occurred"
   },

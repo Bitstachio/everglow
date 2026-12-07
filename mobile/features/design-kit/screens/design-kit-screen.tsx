@@ -76,7 +76,7 @@ const DesignKitScreen = () => {
       <ScreenState
         state="error"
         title="Couldn’t load this event"
-        message="Something went wrong. Please try again."
+        message="Something went wrong. Try again."
         offline={screen === "offline"}
         onRetry={() => undefined}
         onBack={() => undefined}

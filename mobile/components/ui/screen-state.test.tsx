@@ -17,14 +17,14 @@ test("a failed load says what failed and retries in place", async () => {
     <ScreenState
       state="error"
       title="Couldn’t load this event"
-      message="Something went wrong. Please try again."
+      message="Something went wrong. Try again."
       onRetry={onRetry}
       onBack={onBack}
     />,
   );
   expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(onRetry).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole("button", { name: "Back" }));

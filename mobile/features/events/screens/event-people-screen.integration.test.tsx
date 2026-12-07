@@ -90,7 +90,7 @@ test("People that fail to load say so in place and retry", async () => {
   await renderScreen();
 
   expect(await screen.findByRole("header", { name: "Couldn’t open People" })).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   expect(Alert.alert).not.toHaveBeenCalled();
   expect(mockBack).not.toHaveBeenCalled();
 

@@ -17,7 +17,7 @@ test("nothing failed while loading or loaded", async () => {
 
 test("an API error is a failure with its message", async () => {
   const { result } = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 500 }))));
-  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Please try again." });
+  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
 });
 
 test("no connection, or a gateway saying the API is down, is offline", async () => {

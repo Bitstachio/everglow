@@ -7,6 +7,7 @@ const SHARED = [
   "Save",
   "Try again",
   "Try again.",
+  "Something went wrong. Try again.",
   "Not now",
   "Open Settings",
   "Organizer",
