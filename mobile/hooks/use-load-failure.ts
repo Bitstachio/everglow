@@ -1,4 +1,5 @@
 import { useIsOnline } from "@/hooks/use-is-online";
+import i18n from "@/i18n/instance";
 import { createConnectionError, getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import type { FetchStatus } from "@tanstack/react-query";
 
@@ -28,6 +29,7 @@ export const useLoadFailure = (query: LoadQuery, hasContent = false): LoadFailur
   if (!query.isError) return null;
   return {
     offline: !isOnline || isConnectionError(query.error),
-    message: getErrorMessage(query.error),
+    // Not from the API (a thrown bug, a bad response): the generic line, not "An unexpected error occurred".
+    message: getErrorMessage(query.error, i18n.t("error.generic", { ns: "common" })),
   };
 };

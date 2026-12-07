@@ -20,6 +20,11 @@ test("an API error is a failure with its message", async () => {
   expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
 });
 
+test("an error that isn't from the API shows the generic message", async () => {
+  const { result } = await renderHook(() => useLoadFailure(failed(new Error("x"))));
+  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
+});
+
 test("no connection, or a gateway saying the API is down, is offline", async () => {
   const noNetwork = await renderHook(() => useLoadFailure(failed(createConnectionError(new Error("x")))));
   expect(noNetwork.result.current?.offline).toBe(true);
