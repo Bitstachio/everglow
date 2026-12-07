@@ -17,9 +17,10 @@ The running app does not read its config from GitHub. **AWS holds the API's envi
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).
-2. GitHub Actions starts the staging deploy against `api-staging`.
-3. Staging applies migrations, deploys the service, and checks that the API answers.
-4. Only after staging succeeds is the same commit offered for `api-production`. That job does not start until staging has passed, and it still waits for someone with access to sign off.
-5. After approval, production deploys the same way staging did.
+2. The staging workflow watches `api/`, but it excludes the whole `api/docs/` tree (markdown and any media) and other markdown under `api/`, so a docs-only merge does not redeploy.
+3. When the change counts, GitHub Actions starts the staging deploy against `api-staging`.
+4. Staging applies migrations, deploys the service, and checks that the API answers.
+5. Only after staging succeeds is the same commit offered for `api-production`. That job does not start until staging has passed, and it still waits for someone with access to sign off.
+6. After approval, production deploys the same way staging did.
 
-The staging workflow watches `api/`, but it excludes the whole `api/docs/` tree (markdown and any media) and other markdown under `api/`, so a docs-only merge does not redeploy. Nothing is promoted by hand outside that chain. Staging is automatic. Production is deliberate, and it only opens on a commit whose staging deploy succeeded.
+Nothing is promoted by hand outside that chain. Staging is automatic. Production is deliberate, and it only opens on a commit whose staging deploy succeeded.
