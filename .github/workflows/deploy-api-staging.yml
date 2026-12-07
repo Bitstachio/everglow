@@ -1,0 +1,125 @@
+# Deploy the API to Copilot staging when main changes.
+#
+# Push to main only (plus a manual run). Not pull_request: this job can assume
+# the staging deploy role, and fork PRs must not. The role itself is
+# infra/github-actions.tf. Set AWS_ROLE_ARN, AWS_ENV_MANAGER_ROLE_ARN, and
+# AWS_REGION on the api-staging environment after that Terraform is applied.
+# Both assumes skip session tags; the Copilot role rejects them.
+name: Deploy API to staging
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api/**"
+      - ".github/workflows/deploy-api-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# One staging deploy at a time. Finish the one in flight; do not cancel it
+# for a newer push.
+concurrency:
+  group: deploy-api-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: api-staging
+      url: https://api-staging.everglow.social
+    steps:
+      - name: Check deploy settings
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          AWS_ENV_MANAGER_ROLE_ARN: ${{ vars.AWS_ENV_MANAGER_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN on the api-staging environment (infra README)."; exit 1; }
+          test -n "$AWS_ENV_MANAGER_ROLE_ARN" || { echo "Set AWS_ENV_MANAGER_ROLE_ARN on the api-staging environment (infra README)."; exit 1; }
+          test -n "$AWS_REGION" || { echo "Set AWS_REGION on the api-staging environment (infra README)."; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - name: Assume the GitHub deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-actions-api-staging
+          role-skip-session-tagging: true
+
+      - name: Assume the Copilot staging role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ENV_MANAGER_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: copilot-staging-deploy
+          role-chaining: true
+          role-skip-session-tagging: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+
+      - name: Install API dependencies
+        working-directory: api
+        run: pnpm install --frozen-lockfile
+
+      - name: Read the staging database URL
+        id: database-url
+        run: |
+          value=$(aws ssm get-parameter \
+            --name /copilot/everglow/staging/secrets/DATABASE_URL \
+            --with-decryption \
+            --query Parameter.Value \
+            --output text)
+          echo "::add-mask::$value"
+          delim="dburl_$(uuidgen | tr -d '-')"
+          echo "url<<${delim}" >> "$GITHUB_OUTPUT"
+          echo "$value" >> "$GITHUB_OUTPUT"
+          echo "$delim" >> "$GITHUB_OUTPUT"
+
+      - name: Apply database migrations
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ steps.database-url.outputs.url }}
+        run: pnpm exec prisma migrate deploy
+
+      - name: Install Copilot
+        run: |
+          sudo curl -fsSL -o /usr/local/bin/copilot \
+            https://github.com/aws/copilot-cli/releases/download/v1.34.1/copilot-linux-amd64-v1.34.1
+          sudo chmod +x /usr/local/bin/copilot
+          copilot version
+
+      - name: Deploy the API
+        working-directory: api
+        run: |
+          copilot svc deploy \
+            --app everglow \
+            --name api \
+            --env staging \
+            --tag "$GITHUB_SHA"
+
+      - name: Check staging answers
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 https://api-staging.everglow.social/api/v2; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Staging did not answer /api/v2."
+          exit 1
