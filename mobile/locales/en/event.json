@@ -49,16 +49,25 @@
     "preparing": "Uploading…",
     "opensAt": "Opens {{when}}",
     "lockedLabel": "Adding photos opens {{when}}",
-    "onHold": "On hold while Everglow reviews",
+    "onHold": "On hold",
+    "onHoldLabel": "Event on hold",
     "cut": "End now",
     "cutLabel": "End the event now",
     "firstShot": "first shot’s yours ↓",
-    "full": "Full · delete photos to add more",
-    "fullParticipant": "Full · ask {{organizer}} for more space",
-    "fullParticipantNoOrganizer": "Full · ask an organizer for more space",
-    "fullLabel": "The event is full",
-    "freeUpSpace": "Free up space",
-    "freeUpSpaceLabel": "Free up space in the event"
+    "full": "Full",
+    "fullLabel": "Event full",
+    "fullOrganizerLabel": "Event full. Free up space"
+  },
+  "fullNotice": {
+    "title": "This event is full",
+    "body": "Ask {{organizer}} for more space.",
+    "bodyNoOrganizer": "Ask an organizer for more space.",
+    "ok": "Ok"
+  },
+  "onHoldNotice": {
+    "title": "This event is on hold",
+    "body": "No one can add photos while Everglow reviews it. You can still save the photos here.",
+    "ok": "Ok"
   },
   "freeUp": {
     "title": "Delete photos to free up space?",

@@ -88,7 +88,6 @@ const EventDetailScreen = () => {
     );
   }
 
-  const organizer = organizerName(event, participants);
   const count = eventPhotoCount(frames.length, event.photoCount);
 
   const describe = (duration: Duration) =>
@@ -224,15 +223,9 @@ const EventDetailScreen = () => {
     onPress: screen.onOpenInvite,
     forward: true,
   };
-  const freeUpSpace: FooterAction = {
-    title: t("footer.freeUpSpace"),
-    accessibilityLabel: t("footer.freeUpSpaceLabel"),
-    onPress: screen.onFreeUpSpace,
-    forward: true,
-  };
 
   const footer: EventFooterProps = (() => {
-    // People lives on the band for every role. Organizers get Invite (or Free up space when full) on the right.
+    // People lives on the band for every role. Organizers get Invite on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
@@ -245,7 +238,14 @@ const EventDetailScreen = () => {
           right: organizerRight,
         };
       case "underReview":
-        return { kind: "locked", label: t("footer.onHold"), accessibilityLabel: t("footer.onHold"), save };
+        // Nobody adds photos while Everglow reviews: the shutter says "On hold", and pressing it says why.
+        return {
+          kind: "stopped",
+          word: t("footer.onHold"),
+          accessibilityLabel: t("footer.onHoldLabel"),
+          onPress: screen.onShowOnHold,
+          save,
+        };
       case "suspended":
         return role === "organizer" && event.galleryState !== "CLOSED"
           ? {
@@ -255,20 +255,16 @@ const EventDetailScreen = () => {
           : { kind: "none" };
       default:
         if (role === "viewer") return { kind: "viewer", save };
-        // At the limit the shutter locks for everyone. Organizers can free up space; others are told who to ask.
+        // At the limit the shutter says "Full". Pressing it offers organizers a way to free up space, and tells
+        // everyone else who to ask. The rest of the footer stays as on any open event.
         if (screen.isFull) {
-          const label =
-            role === "organizer"
-              ? t("footer.full")
-              : organizer
-                ? t("footer.fullParticipant", { organizer })
-                : t("footer.fullParticipantNoOrganizer");
           return {
-            kind: "locked",
-            label,
-            accessibilityLabel: t("footer.fullLabel"),
+            kind: "stopped",
+            word: t("footer.full"),
+            accessibilityLabel: role === "organizer" ? t("footer.fullOrganizerLabel") : t("footer.fullLabel"),
+            onPress: role === "organizer" ? screen.onFreeUpSpace : screen.onShowFull,
             save,
-            right: role === "organizer" ? freeUpSpace : undefined,
+            right: organizerRight,
           };
         }
         return {
@@ -611,11 +607,15 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             ? t("leave.needOrganizer.title")
             : sheet === "freeUpSpace"
               ? t("freeUp.title")
-              : sheet === "room" && room
-                ? room.fits.length > 0
-                  ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                  : t("room.noneTitle")
-                : t("menuSheet.a11y");
+              : sheet === "fullNotice"
+                ? t("fullNotice.title")
+                : sheet === "onHoldNotice"
+                  ? t("onHoldNotice.title")
+                  : sheet === "room" && room
+                    ? room.fits.length > 0
+                      ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                      : t("room.noneTitle")
+                    : t("menuSheet.a11y");
 
   const sheetProps = {
     testID: "event-dialog",
@@ -691,6 +691,23 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
             <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
               <Button title={t("freeUp.select")} onPress={screen.onSelectToFreeUp} />
               <Button title={t("common:actions.notNow")} variant="secondary" onPress={screen.onCloseSheet} />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "fullNotice" ? (
+            // Only an organizer can free up space, so a participant learns who to ask.
+            <DialogCard
+              edge={formatEventStorage(event)}
+              title={t("fullNotice.title")}
+              body={organizer ? t("fullNotice.body", { organizer }) : t("fullNotice.bodyNoOrganizer")}
+            >
+              <Button title={t("fullNotice.ok")} mark="✓" onPress={screen.onCloseSheet} />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "onHoldNotice" ? (
+            <DialogCard title={t("onHoldNotice.title")} body={t("onHoldNotice.body")}>
+              <Button title={t("onHoldNotice.ok")} mark="✓" onPress={screen.onCloseSheet} />
             </DialogCard>
           ) : null}
 
