@@ -5,7 +5,7 @@ import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { EventInvite } from "../components/event-invite";
 import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
@@ -49,12 +49,19 @@ const refusalCopy = (
 };
 
 /**
+ * A refusal's stamp is the screen's one mark: about 60% of the width, and no
+ * taller than a third of the screen so the message still fits under it.
+ */
+const refusalStampSize = (width: number, height: number) => Math.round(Math.min(width * 0.6, height * 0.3));
+
+/**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
  * when it starts and ends and what it admits, or, returned and dimmed, why
  * it doesn't admit them. Signed out, it's sealed (06.3).
  */
 const JoinInviteScreen = () => {
   const { t } = useTranslation(["join", "common"]);
+  const { width, height } = useWindowDimensions();
   const {
     status,
     refusal,
@@ -121,9 +128,10 @@ const JoinInviteScreen = () => {
           startsAt={invite?.startsAt}
           pickUpBy={invite?.pickUpBy}
           admits={invite?.admits ?? (refusal === "NOT_VALID" ? "participant" : undefined)}
+          stampAt={refused ? "middle" : "corner"}
           stamp={
             refused ? (
-              <Stamp title={refused.stamp} tone="pencil" />
+              <Stamp title={refused.stamp} tone="pencil" size={refusalStampSize(width, height)} />
             ) : status === "ready" ? (
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
             ) : undefined

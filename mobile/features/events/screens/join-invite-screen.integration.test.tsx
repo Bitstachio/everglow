@@ -5,7 +5,7 @@ import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
@@ -262,11 +262,14 @@ describe("Refusals", () => {
     expect(stampText("Closed")).toBeOnTheScreen();
   });
 
-  test("a refusal's button is printed in ink on the paper", async () => {
+  test("a refusal is stamped large in the middle of the paper, and its button is printed in ink", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED" }));
     await renderScreen();
     await screen.findByText(/This event closed on/);
 
+    expect(
+      within(screen.getByTestId("invite-stamp-middle")).getByText("Closed", { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
     expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
   });
 
