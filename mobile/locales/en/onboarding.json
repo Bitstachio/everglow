@@ -43,9 +43,6 @@
     "title": "Add a face",
     "titleDim": "to the name.",
     "body": "So people know whose photos they’re looking at.",
-    "failedTitle": "Couldn’t open your photos"
-  },
-  "crop": {
     "failedTitle": "Couldn’t add your photo"
   },
   "ready": {

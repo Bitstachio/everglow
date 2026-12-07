@@ -8,10 +8,13 @@ jest.mock("expo-router", () => ({ router: { replace: (href: unknown) => mockRepl
 jest.mock("@/hooks/use-block-hardware-back", () => ({ useBlockHardwareBack: () => undefined }));
 jest.mock("./use-profile-card", () => ({ useProfileCard: () => ({ card: null }) }));
 
+const mockLaunchCamera = jest.fn();
 jest.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: true }),
+  requestCameraPermissionsAsync: () => Promise.resolve({ granted: true }),
   launchImageLibraryAsync: () =>
     Promise.resolve({ canceled: false, assets: [{ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }] }),
+  launchCameraAsync: () => mockLaunchCamera(),
 }));
 
 const mockPrepare = jest.fn();
@@ -77,6 +80,18 @@ test("a failed upload says so and keeps the crop open", async () => {
   expect(mockAlert).toHaveBeenCalledWith("Couldn’t add your photo", expect.any(String));
   expect(mockReplace).not.toHaveBeenCalled();
   expect(result.current.crop.photo).not.toBeNull();
+});
+
+test("a picker that fails says so the same way, from the camera too", async () => {
+  mockLaunchCamera.mockRejectedValue(new Error("camera unavailable"));
+  const { result } = await renderHook(() => useOnboardingPhotoScreen(), { wrapper: I18nProvider });
+
+  await act(async () => {
+    result.current.takePhoto();
+  });
+
+  expect(mockAlert).toHaveBeenCalledWith("Couldn’t add your photo", "Try again.");
+  expect(result.current.crop.photo).toBeNull();
 });
 
 test("Cancel closes the crop and stays on the step", async () => {

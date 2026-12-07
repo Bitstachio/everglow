@@ -46,7 +46,7 @@ export const useOnboardingPhotoScreen = () => {
       router.replace("/onboarding/ready");
     } catch (err) {
       // The crop stays open so they can try again or cancel.
-      Alert.alert(t("crop.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
+      Alert.alert(t("photo.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
     } finally {
       setIsPreparing(false);
     }
