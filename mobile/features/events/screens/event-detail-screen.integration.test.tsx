@@ -427,6 +427,13 @@ describe("cover subtitle", () => {
     expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
   });
 
+  test("a roll on hold keeps the range and duration: its band says On hold, not the time left", async () => {
+    await renderScreen({
+      event: buildEvent({ status: "UNDER_REVIEW", galleryState: "OPEN", ...windowed }),
+    });
+    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+  });
+
   test("open-ended galleries show only the open date", async () => {
     await renderScreen({
       event: openEvent({

@@ -202,10 +202,11 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  // Once it opens, the band counts down the time left, so the header gives only the start date.
-  // Before then the band says when it opens, and the header says how long it will run.
+  // While it's open, the band counts down the time left, so the header gives only the start date.
+  // Otherwise (upcoming, closed, on hold) the header says when it runs and for how long.
+  const countingDown = stage === "open" || stage === "empty";
   const sub =
-    stage === "upcoming" && event.galleryClosesAt && event.galleryWindowDays
+    !countingDown && event.galleryClosesAt && event.galleryWindowDays
       ? t("sub.schedule", {
           range: formatDateRange(event.galleryOpensAt, event.galleryClosesAt),
           duration: t("duration.days", { count: event.galleryWindowDays }),
