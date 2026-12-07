@@ -5,7 +5,7 @@ import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
@@ -169,7 +169,7 @@ describe("06.6 Joining", () => {
 
     await press("Join and add photos");
 
-    expect(await screen.findByText("are taken.", { exact: false })).toBeOnTheScreen();
+    expect(await screen.findByText(/All 30 spots are taken\./)).toBeOnTheScreen();
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
@@ -205,10 +205,10 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_MEMBER_LIMIT_REACHED", memberCount: 30 }));
     await renderScreen();
 
-    expect(await screen.findByText(/All 30 spots/)).toBeOnTheScreen();
-    expect(screen.getByText("Sam’s event holds 30 people. Ask Sam to make room.")).toBeOnTheScreen();
-    expect(stampText("Returned")).toBeOnTheScreen();
+    expect(await screen.findByText("All 30 spots are taken. Ask Sam to make room.")).toBeOnTheScreen();
+    // One stamp with the reason, no "Returned" over it.
     expect(stampText("Event full")).toBeOnTheScreen();
+    expect(screen.queryByText("Returned", { includeHiddenElements: true })).not.toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Sam & Jo’s wedding" })).toBeOnTheScreen();
     expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
 
@@ -219,24 +219,20 @@ describe("Refusals", () => {
   test("06.8 without an organizer's name or a limit, the roll is still full", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_MEMBER_LIMIT_REACHED", host: null }));
     await renderScreen();
-    expect(await screen.findByText("This event holds 30 people. Ask an organizer to make room.")).toBeOnTheScreen();
+    expect(await screen.findByText("All 30 spots are taken. Ask an organizer to make room.")).toBeOnTheScreen();
   });
 
   test("06.8 on a plan without a limit", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_MEMBER_LIMIT_REACHED", memberLimit: null }));
     await renderScreen();
-    expect(await screen.findByText(/This event/)).toBeOnTheScreen();
-    expect(screen.getByText("Ask an organizer to make room.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event is full. Ask an organizer to make room.")).toBeOnTheScreen();
   });
 
   test("06.9 an envelope that doesn't open, whatever was wrong with it", async () => {
     mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
     await renderScreen();
 
-    expect(await screen.findByText(/This invite/)).toBeOnTheScreen();
-    expect(
-      screen.getByText("It may have been reset or mistyped. Ask whoever sent it for a new one."),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText("This invite doesn’t open. Ask whoever sent it for a new one.")).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
@@ -250,11 +246,8 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => previewed({ state: "REMOVED_FROM_EVENT" }));
     await renderScreen();
 
-    expect(await screen.findByText(/You were removed/)).toBeOnTheScreen();
     expect(
-      screen.getByText(
-        "An organizer removed you, so this invite doesn’t let you in. Only an organizer can let you back in.",
-      ),
+      await screen.findByText("An organizer removed you from this event. Only an organizer can let you back in."),
     ).toBeOnTheScreen();
     expect(stampText("Removed")).toBeOnTheScreen();
   });
@@ -263,26 +256,36 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED" }));
     await renderScreen();
 
-    expect(await screen.findByText("The event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
     // Past the pick-up date, the invite says it's gone.
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
     expect(stampText("Closed")).toBeOnTheScreen();
   });
 
+  test("a refusal is stamped large in the middle of the paper, and its button is printed in ink", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED" }));
+    await renderScreen();
+    await screen.findByText(/This event closed on/);
+
+    expect(
+      within(screen.getByTestId("invite-stamp-middle")).getByText("Closed", { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
+  });
+
   test("06.11 closed without a date", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryClosesAt: null }));
     await renderScreen();
-    expect(await screen.findByText("The event has closed and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event has closed and its photos were removed.")).toBeOnTheScreen();
   });
 
   test("06.12 joining is on hold while Everglow reviews the roll", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_UNDER_REVIEW" }));
     await renderScreen();
 
-    expect(await screen.findByText(/Joining is/)).toBeOnTheScreen();
-    expect(screen.getByText("Everglow is reviewing this event. Try the invite again later.")).toBeOnTheScreen();
+    expect(await screen.findByText("Everglow is reviewing this event. Try the invite again later.")).toBeOnTheScreen();
     expect(stampText("On hold")).toBeOnTheScreen();
-    expect(stampText("Review")).toBeOnTheScreen();
+    expect(screen.queryByText("Review", { includeHiddenElements: true })).not.toBeOnTheScreen();
   });
 
   test("a suspended roll says so plainly", async () => {
@@ -290,7 +293,7 @@ describe("Refusals", () => {
     await renderScreen();
 
     expect(
-      await screen.findByText("Everglow suspended it for breaking our terms, so no one can join it."),
+      await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
     ).toBeOnTheScreen();
   });
 
@@ -304,8 +307,9 @@ describe("Refusals", () => {
     test("explains, and unblocks the organizer then joins", async () => {
       await renderScreen();
 
-      expect(await screen.findByText(/You blocked Sam\./)).toBeOnTheScreen();
-      expect(screen.getByText("To join, unblock Sam first. They won’t be told either way.")).toBeOnTheScreen();
+      expect(
+        await screen.findByText("You blocked Sam, who organizes this event. Unblock them to join; they won’t be told."),
+      ).toBeOnTheScreen();
 
       await press("Unblock Sam and join");
 
@@ -322,7 +326,7 @@ describe("Refusals", () => {
     test("doesn't join when the unblock fails", async () => {
       mockUnblock.mockImplementation(() => refused(429, "RATE_LIMIT_EXCEEDED"));
       await renderScreen();
-      await screen.findByText(/You blocked Sam\./);
+      await screen.findByText(/You blocked Sam,/);
 
       await press("Unblock Sam and join");
 
@@ -332,7 +336,7 @@ describe("Refusals", () => {
 
     test("Not now goes back to the rolls", async () => {
       await renderScreen();
-      await screen.findByText(/You blocked Sam\./);
+      await screen.findByText(/You blocked Sam,/);
 
       await press("Not now");
 

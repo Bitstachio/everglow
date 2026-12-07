@@ -25,6 +25,8 @@ type EventInviteProps = {
   onSelect?: (admits: "participant" | "viewer") => void;
   /** A `Stamp` on the paper's bottom right corner. */
   stamp?: ReactNode;
+  /** `middle` for a returned invite: its stamp, large, in the paper's empty space. Default: corner. */
+  stampAt?: "corner" | "middle";
   /** A returned invite: the paper dims, its stamp doesn't. */
   dimmed?: boolean;
   accessibilityLabel: string;
@@ -46,6 +48,7 @@ export const EventInvite = ({
   action,
   onSelect,
   stamp,
+  stampAt,
   dimmed,
   accessibilityLabel,
 }: EventInviteProps) => {
@@ -77,6 +80,7 @@ export const EventInvite = ({
       note={note}
       action={action}
       stamp={stamp}
+      stampAt={stampAt}
       dimmed={dimmed}
       accessibilityLabel={accessibilityLabel}
     />

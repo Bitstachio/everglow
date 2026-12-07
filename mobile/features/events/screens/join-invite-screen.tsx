@@ -5,86 +5,54 @@ import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { EventInvite } from "../components/event-invite";
 import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
-type RefusalCopy = { stamp: string; stampSub: string; title: string; dim: string; body: string };
-
 type RefusalFacts = { organizer: string | null; memberLimit: number | null; closedOn: string | null };
 
-/** What a returned invite says (06.8–06.13), and the stamp on it. */
+/** Why a returned invite doesn't let them in: the reason on its stamp, and one message. */
 const refusalCopy = (
   t: TFunction<"join">,
   refusal: JoinRefusal,
   { organizer, memberLimit, closedOn }: RefusalFacts,
-): RefusalCopy => {
-  const returned = t("refused.returned");
+): { stamp: string; message: string } => {
   switch (refusal) {
     case "EVENT_MEMBER_LIMIT_REACHED":
       return {
-        stamp: returned,
-        stampSub: t("refused.full.stamp"),
-        title: memberLimit ? t("refused.full.title", { limit: memberLimit }) : t("refused.full.titleNoLimit"),
-        dim: memberLimit ? t("refused.full.dim") : t("refused.full.dimNoLimit"),
-        body: !memberLimit
+        stamp: t("refused.full.stamp"),
+        message: !memberLimit
           ? t("refused.full.bodyNoLimit")
           : organizer
             ? t("refused.full.body", { organizer, limit: memberLimit })
             : t("refused.full.bodyNoOrganizer", { limit: memberLimit }),
       };
     case "NOT_VALID":
-      return {
-        stamp: returned,
-        stampSub: t("refused.notValid.stamp"),
-        title: t("refused.notValid.title"),
-        dim: t("refused.notValid.dim"),
-        body: t("refused.notValid.body"),
-      };
+      return { stamp: t("refused.notValid.stamp"), message: t("refused.notValid.body") };
     case "REMOVED_FROM_EVENT":
-      return {
-        stamp: returned,
-        stampSub: t("refused.removed.stamp"),
-        title: t("refused.removed.title"),
-        dim: t("refused.removed.dim"),
-        body: t("refused.removed.body"),
-      };
+      return { stamp: t("refused.removed.stamp"), message: t("refused.removed.body") };
     case "EVENT_GALLERY_CLOSED":
       return {
-        stamp: returned,
-        stampSub: t("refused.closed.stamp"),
-        title: t("refused.closed.title"),
-        dim: t("refused.closed.dim"),
-        body: closedOn ? t("refused.closed.body", { date: closedOn }) : t("refused.closed.bodyNoDate"),
+        stamp: t("refused.closed.stamp"),
+        message: closedOn ? t("refused.closed.body", { date: closedOn }) : t("refused.closed.bodyNoDate"),
       };
     case "EVENT_UNDER_REVIEW":
-      return {
-        stamp: t("refused.onHold.stamp"),
-        stampSub: t("refused.onHold.stampSub"),
-        title: t("refused.onHold.title"),
-        dim: t("refused.onHold.dim"),
-        body: t("refused.onHold.body"),
-      };
+      return { stamp: t("refused.onHold.stamp"), message: t("refused.onHold.body") };
     case "EVENT_SUSPENDED":
+      return { stamp: t("refused.suspended.stamp"), message: t("refused.suspended.body") };
+    case "ORGANIZER_BLOCKED_BY_CALLER":
       return {
-        stamp: returned,
-        stampSub: t("refused.suspended.stamp"),
-        title: t("refused.suspended.title"),
-        dim: t("refused.suspended.dim"),
-        body: t("refused.suspended.body"),
+        stamp: t("refused.blocked.stamp"),
+        message: t("refused.blocked.body", { organizer: organizer ?? t("open.theOrganizer") }),
       };
-    case "ORGANIZER_BLOCKED_BY_CALLER": {
-      const name = organizer ?? t("open.theOrganizer");
-      return {
-        stamp: returned,
-        stampSub: t("refused.blocked.stamp"),
-        title: t("refused.blocked.title", { organizer: name }),
-        dim: t("refused.blocked.dim", { organizer: name }),
-        body: t("refused.blocked.body", { organizer: name }),
-      };
-    }
   }
 };
+
+/**
+ * A refusal's stamp is the screen's one mark: about 60% of the width, and no
+ * taller than a third of the screen so the message still fits under it.
+ */
+const refusalStampSize = (width: number, height: number) => Math.round(Math.min(width * 0.6, height * 0.3));
 
 /**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
@@ -93,6 +61,7 @@ const refusalCopy = (
  */
 const JoinInviteScreen = () => {
   const { t } = useTranslation(["join", "common"]);
+  const { width, height } = useWindowDimensions();
   const {
     status,
     refusal,
@@ -131,14 +100,14 @@ const JoinInviteScreen = () => {
             accessibilityLabel={t("sealed.label")}
           />
           <View className="px-5 pb-4">
-            <Display variant="slip" dim={t("sealed.dim")} className="text-paper-ink">
+            <Display variant="slip" tone="paper" dim={t("sealed.dim")}>
               {t("sealed.title")}
             </Display>
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>
         </View>
         <View className="px-5 pb-1">
-          <Button title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
+          <Button tone="paper" title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
         </View>
       </SafeAreaView>
     );
@@ -159,9 +128,10 @@ const JoinInviteScreen = () => {
           startsAt={invite?.startsAt}
           pickUpBy={invite?.pickUpBy}
           admits={invite?.admits ?? (refusal === "NOT_VALID" ? "participant" : undefined)}
+          stampAt={refused ? "middle" : "corner"}
           stamp={
             refused ? (
-              <Stamp title={refused.stamp} subtitle={refused.stampSub} tone="pencil" />
+              <Stamp title={refused.stamp} tone="pencil" size={refusalStampSize(width, height)} />
             ) : status === "ready" ? (
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
             ) : undefined
@@ -169,36 +139,48 @@ const JoinInviteScreen = () => {
           accessibilityLabel={invite ? t("invite.label", { title: invite.title }) : t("invite.labelLoading")}
         />
 
-        {refused || status === "failed" ? (
+        {refused ? (
           <View className="px-5 pb-4">
-            <Display variant="slip" dim={refused ? refused.dim : t("open.failedDim")} className="text-paper-ink">
-              {refused ? refused.title : t("open.failedTitle")}
+            <Text className="font-display text-title-sheet text-paper-ink">{refused.message}</Text>
+          </View>
+        ) : status === "failed" ? (
+          <View className="px-5 pb-4">
+            <Display variant="slip" tone="paper" dim={t("open.failedDim")}>
+              {t("open.failedTitle")}
             </Display>
-            <Text className="mt-2 font-sans text-body text-paper-ink-2">{refused ? refused.body : failureMessage}</Text>
+            <Text className="mt-2 font-sans text-body text-paper-ink-2">{failureMessage}</Text>
           </View>
         ) : null}
       </View>
 
       <View className="gap-2.5 px-5 pb-1">
         {status === "failed" ? (
-          <Button title={t("common:actions.retry")} variant="secondary" forward onPress={onRetry} />
+          <Button tone="paper" title={t("common:actions.retry")} variant="secondary" forward onPress={onRetry} />
         ) : refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button
+              tone="paper"
               title={t("refused.blocked.unblock", { organizer: organizerName })}
               forward
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
             />
-            <Button title={t("common:actions.notNow")} variant="ghost" onPress={onBackToEvents} disabled={isJoining} />
+            <Button
+              tone="paper"
+              title={t("common:actions.notNow")}
+              variant="ghost"
+              onPress={onBackToEvents}
+              disabled={isJoining}
+            />
           </>
         ) : refusal === "NOT_VALID" ? (
-          <Button title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
+          <Button tone="paper" title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
         ) : refusal ? (
-          <Button title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
+          <Button tone="paper" title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
         ) : (
           <>
             <Button
+              tone="paper"
               title={isViewerInvite ? t("open.joinViewer") : t("open.joinParticipant")}
               forward
               onPress={onJoin}
