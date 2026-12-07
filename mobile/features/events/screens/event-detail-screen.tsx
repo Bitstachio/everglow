@@ -224,15 +224,15 @@ const EventDetailScreen = () => {
     onPress: screen.onOpenInvite,
     forward: true,
   };
-  const moreRoom: FooterAction = {
-    title: t("footer.moreRoom"),
-    accessibilityLabel: t("footer.moreRoomLabel"),
-    onPress: screen.onOpenSettings,
+  const freeUpSpace: FooterAction = {
+    title: t("footer.freeUpSpace"),
+    accessibilityLabel: t("footer.freeUpSpaceLabel"),
+    onPress: screen.onFreeUpSpace,
     forward: true,
   };
 
   const footer: EventFooterProps = (() => {
-    // People lives on the band for every role. Organizers get Invite (or More room when full) on the right.
+    // People lives on the band for every role. Organizers get Invite (or Free up space when full) on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
@@ -255,7 +255,7 @@ const EventDetailScreen = () => {
           : { kind: "none" };
       default:
         if (role === "viewer") return { kind: "viewer", save };
-        // 08.7: at the limit the shutter locks for everyone. Organizers can make room; others are told who to ask.
+        // At the limit the shutter locks for everyone. Organizers can free up space; others are told who to ask.
         if (screen.isFull) {
           const label =
             role === "organizer"
@@ -268,7 +268,7 @@ const EventDetailScreen = () => {
             label,
             accessibilityLabel: t("footer.fullLabel"),
             save,
-            right: role === "organizer" ? moreRoom : undefined,
+            right: role === "organizer" ? freeUpSpace : undefined,
           };
         }
         return {
@@ -609,11 +609,13 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           ? t("leave.title", { title: event.title })
           : sheet === "needOrganizer"
             ? t("leave.needOrganizer.title")
-            : sheet === "room" && room
-              ? room.fits.length > 0
-                ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                : t("room.noneTitle")
-              : t("menuSheet.a11y");
+            : sheet === "freeUpSpace"
+              ? t("freeUp.title")
+              : sheet === "room" && room
+                ? room.fits.length > 0
+                  ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                  : t("room.noneTitle")
+                : t("menuSheet.a11y");
 
   const sheetProps = {
     testID: "event-dialog",
@@ -682,6 +684,14 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
 
           {sheet === "needOrganizer" ? (
             <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
+          ) : null}
+
+          {sheet === "freeUpSpace" ? (
+            // Only deleting photos frees up space, so the slip says so and leads straight to picking them.
+            <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
+              <Button title={t("freeUp.select")} onPress={screen.onSelectToFreeUp} />
+              <Button title={t("common:actions.notNow")} variant="secondary" onPress={screen.onCloseSheet} />
+            </DialogCard>
           ) : null}
 
           {sheet === "room" && room ? (

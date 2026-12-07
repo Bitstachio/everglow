@@ -1518,16 +1518,38 @@ describe("adding photos (08)", () => {
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   });
 
-  test("locks the shutter when the roll is full: organizers can make room (08.7)", async () => {
+  test("locks the shutter when the roll is full; Free up space says how and leads to selecting photos", async () => {
     await renderScreen({
       photos: oneFrame,
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("Full · organizers can add space")).toBeOnTheScreen();
+    expect(await screen.findByText("Full · delete photos to add more")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "The event is full" })).toBeDisabled();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Add more space to the event" }));
-    expect(mockPush).toHaveBeenCalledWith("/events/event-1/settings");
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Free up space in the event" }));
+
+    expect(await screen.findByRole("header", { name: "Delete photos to free up space?" })).toBeOnTheScreen();
+    expect(screen.getByLabelText("Delete photos to free up space?")).toBeOnTheScreen();
+    expect(mockPush).not.toHaveBeenCalled();
+    await user.press(screen.getByRole("button", { name: "Select photos" }));
+
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
+    expect(screen.getByText("0 marked · organizer")).toBeOnTheScreen();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test("Not now closes the free-up slip without selecting", async () => {
+    await renderScreen({
+      photos: oneFrame,
+      event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Free up space in the event" }));
+    await user.press(await screen.findByRole("button", { name: "Not now" }));
+
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
+    expect(screen.queryByText(/marked/)).not.toBeOnTheScreen();
   });
 
   test("tells a participant on a full roll who to ask (08.7)", async () => {
@@ -1539,7 +1561,7 @@ describe("adding photos (08)", () => {
     });
 
     expect(await screen.findByText("Full · ask Ada for more space")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Add more space to the event" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Free up space in the event" })).not.toBeOnTheScreen();
   });
 
   test("says plainly what didn't make it when the roll closes while sending, with no Retry (08.8)", async () => {
