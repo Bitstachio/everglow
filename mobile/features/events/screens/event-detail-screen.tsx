@@ -701,13 +701,13 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
               title={t("fullNotice.title")}
               body={organizer ? t("fullNotice.body", { organizer }) : t("fullNotice.bodyNoOrganizer")}
             >
-              <Button title={t("fullNotice.ok")} mark="✓" onPress={screen.onCloseSheet} />
+              <Button title={t("fullNotice.ok")} onPress={screen.onCloseSheet} />
             </DialogCard>
           ) : null}
 
           {sheet === "onHoldNotice" ? (
             <DialogCard title={t("onHoldNotice.title")} body={t("onHoldNotice.body")}>
-              <Button title={t("onHoldNotice.ok")} mark="✓" onPress={screen.onCloseSheet} />
+              <Button title={t("onHoldNotice.ok")} onPress={screen.onCloseSheet} />
             </DialogCard>
           ) : null}
 
