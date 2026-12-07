@@ -12,8 +12,13 @@ import { Pressable, Text, View, type PressableProps } from "react-native";
  * - danger: outlined in white with a warning icon. Name the consequence in
  *   the title ("Cut and remove 148"). Never strawberry.
  * - ghost: a text button in edge print.
+ *
+ * On the invite's paper (`tone="paper"`) the same variants are printed in
+ * ink: the primary leader is solid ink, the others an ink outline.
  */
 type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost";
+
+type ButtonTone = "ground" | "paper";
 
 type ButtonProps = Omit<PressableProps, "children"> & {
   title: string;
@@ -28,41 +33,54 @@ type ButtonProps = Omit<PressableProps, "children"> & {
    * glyph is never part of the label.
    */
   forward?: boolean;
+  /** Surface the button sits on. `paper` for the invite. Default: ground. */
+  tone?: ButtonTone;
 };
 
-const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-accent-active",
-  secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-  outline: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-  danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
-  ghost: "h-11 bg-transparent px-2 active:opacity-60",
+const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
+  ground: {
+    primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-accent-active",
+    secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
+    outline: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
+    danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
+    ghost: "h-11 bg-transparent px-2 active:opacity-60",
+  },
+  paper: {
+    primary: "h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
+    secondary: "h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
+    outline: "h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
+    danger: "h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-flap",
+    ghost: "h-11 bg-transparent px-2 active:opacity-60",
+  },
 };
 
-const LABEL_CLASSES: Record<ButtonVariant, string> = {
-  primary: "text-leader-label text-on-leader",
-  secondary: "text-leader-label text-text",
-  outline: "text-leader-label text-text",
-  danger: "text-leader-label text-text",
-  ghost: "text-text-button text-text",
+const LABEL_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
+  ground: {
+    primary: "text-leader-label text-on-leader",
+    secondary: "text-leader-label text-text",
+    outline: "text-leader-label text-text",
+    danger: "text-leader-label text-text",
+    ghost: "text-text-button text-text",
+  },
+  paper: {
+    primary: "text-leader-label text-paper",
+    secondary: "text-leader-label text-paper-ink",
+    outline: "text-leader-label text-paper-ink",
+    danger: "text-leader-label text-paper-ink",
+    ghost: "text-text-button text-paper-ink",
+  },
 };
 
-const ICON_TOKEN: Record<ButtonVariant, ColorTokenName> = {
-  primary: "onLeader",
-  secondary: "text",
-  outline: "text",
-  danger: "text",
-  ghost: "text",
+const ICON_TOKEN: Record<ButtonTone, Record<ButtonVariant, ColorTokenName>> = {
+  ground: { primary: "onLeader", secondary: "text", outline: "text", danger: "text", ghost: "text" },
+  paper: { primary: "paper", secondary: "paperInk", outline: "paperInk", danger: "paperInk", ghost: "paperInk" },
 };
 
 /** The one button glyph: "▸" for a button that goes somewhere. */
 export const FORWARD_MARK = "▸";
 
-const ForwardMark = ({ variant }: { variant: ButtonVariant }) => (
-  <Text
-    importantForAccessibility="no"
-    accessibilityElementsHidden
-    className={`font-mono-semibold ${LABEL_CLASSES[variant]}`}
-  >
+const ForwardMark = ({ labelClass }: { labelClass: string }) => (
+  <Text importantForAccessibility="no" accessibilityElementsHidden className={`font-mono-semibold ${labelClass}`}>
     {FORWARD_MARK}
   </Text>
 );
@@ -75,13 +93,17 @@ export const Button = ({
   fullWidth = true,
   icon,
   forward = false,
+  tone = "ground",
   disabled = false,
   className = "",
   accessibilityLabel,
   ...props
 }: ButtonProps) => {
   const isDisabled = disabled || isLoading;
-  const tint = colorTokens[ICON_TOKEN[variant]];
+  const tint = colorTokens[ICON_TOKEN[tone][variant]];
+  const labelClass = LABEL_CLASSES[tone][variant];
+  // The spinner is dark where the button is light: the white leader, or paper under an outline.
+  const isLight = tone === "paper" ? variant !== "primary" : variant === "primary";
   const leadingIcon = variant === "danger" ? Warning : icon;
 
   return (
@@ -94,7 +116,7 @@ export const Button = ({
         "flex-row items-center",
         variant === "ghost" ? "justify-center" : "justify-between",
         fullWidth ? "w-full" : "self-start",
-        VARIANT_CLASSES[variant],
+        VARIANT_CLASSES[tone][variant],
         isDisabled ? "opacity-50" : "",
         className,
       ]
@@ -104,20 +126,17 @@ export const Button = ({
     >
       {isLoading ? (
         <View className="flex-1 items-center">
-          <Spinner
-            tone={variant === "primary" ? "accentForeground" : "accent"}
-            label={i18n.t("actions.loading", { ns: "common" })}
-          />
+          <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
         </View>
       ) : (
         <>
           <View className="flex-row items-center gap-3">
             {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-            <Text className={`font-mono-semibold uppercase ${LABEL_CLASSES[variant]}`}>{title}</Text>
+            <Text className={`font-mono-semibold uppercase ${labelClass}`}>{title}</Text>
             {/* A text button keeps its mark next to the label; a leader puts it at the far end. */}
-            {forward && variant === "ghost" ? <ForwardMark variant={variant} /> : null}
+            {forward && variant === "ghost" ? <ForwardMark labelClass={labelClass} /> : null}
           </View>
-          {forward && variant !== "ghost" ? <ForwardMark variant={variant} /> : null}
+          {forward && variant !== "ghost" ? <ForwardMark labelClass={labelClass} /> : null}
         </>
       )}
     </Pressable>
