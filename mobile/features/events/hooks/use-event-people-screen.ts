@@ -17,7 +17,7 @@ export const orderParticipants = (participants: EventParticipantResponseDto[]) =
   ...participants.filter((participant) => participant.accessLevel !== "ORGANIZER"),
 ];
 
-type PeopleSheet = "person" | "role" | "promote" | "block" | "remove";
+type PeopleSheet = "person" | "role" | "block" | "remove";
 
 /** People on this event. Tap someone else to open their actions. */
 export const useEventPeopleScreen = () => {
@@ -112,10 +112,6 @@ export const useEventPeopleScreen = () => {
       next?.();
     },
     onSheetBack: () => {
-      if (sheet === "promote") {
-        setSheet("role");
-        return;
-      }
       if (sheet === "role" || sheet === "block" || sheet === "remove") {
         setSheet("person");
       }
@@ -126,16 +122,11 @@ export const useEventPeopleScreen = () => {
       setSheet("role");
     },
     onSelectRole: (accessLevel: AccessLevel) => setDraftAccess(accessLevel),
+    // The Organizer option carries its warning, so Save confirms a promotion too.
     onSaveRole: () => {
       if (!person || !draftAccess || draftAccess === person.accessLevel) return;
-      if (draftAccess === "ORGANIZER" && person.accessLevel !== "ORGANIZER") {
-        setSheet("promote");
-        return;
-      }
       applyAccess(draftAccess);
     },
-    onConfirmPromote: () => applyAccess("ORGANIZER"),
-    onCancelPromote: () => setSheet("role"),
     onReportPerson: () => {
       if (!person || !eventId) return;
       const userId = person.userId;

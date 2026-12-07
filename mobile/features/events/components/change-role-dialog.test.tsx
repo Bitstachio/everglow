@@ -54,3 +54,42 @@ test("save stays off while the role is unchanged", async () => {
 
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
+
+test("promoting someone puts the warning on the Organizer option, so Save confirms", async () => {
+  const onSave = jest.fn();
+  await renderWithI18n(
+    <ChangeRoleDialog
+      name="Leila Haddad"
+      username="leila.h"
+      current="PARTICIPANT"
+      selected="ORGANIZER"
+      onSelect={jest.fn()}
+      onSave={onSave}
+    />,
+  );
+
+  expect(
+    screen.getByRole("radio", {
+      name: "Organizer. Invites, changes roles, removes people, and can delete the whole event",
+    }),
+  ).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledTimes(1);
+});
+
+test("an organizer already has the role, so their Organizer option reads as usual", async () => {
+  await renderWithI18n(
+    <ChangeRoleDialog
+      name="Sam Rivera"
+      username="sam"
+      current="ORGANIZER"
+      selected="ORGANIZER"
+      onSelect={jest.fn()}
+      onSave={jest.fn()}
+    />,
+  );
+
+  expect(
+    screen.getByRole("radio", { name: "Organizer. Invites, changes roles, removes people, deletes any photo" }),
+  ).toBeOnTheScreen();
+});
