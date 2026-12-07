@@ -9,8 +9,7 @@
     "hint": "Any QR or link from an Everglow invite works.",
     "pasteInstead": "Paste a link instead",
     "cameraOff": "The camera is off",
-    "allowCamera": "Allow the camera",
-    "openSettings": "Open Settings"
+    "allowCamera": "Allow the camera"
   },
   "paste": {
     "edge": "Paste a link",
@@ -35,8 +34,7 @@
     "joinFailed": "Couldn’t join",
     "failedTitle": "Couldn’t open",
     "failedDim": "the invite.",
-    "backToEvents": "Back to your events",
-    "notNow": "Not now"
+    "backToEvents": "Back to your events"
   },
   "arrived": {
     "joined": {
@@ -51,8 +49,7 @@
   "notes": {
     "title": "Want a note when photos land?",
     "body": "A note when the event opens, and the day before photos are removed.",
-    "turnOn": "Turn on notes",
-    "notNow": "Not now"
+    "turnOn": "Turn on notes"
   },
   "refused": {
     "edgeNotValid": "Invite",

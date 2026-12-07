@@ -23,7 +23,7 @@ type NotesAskProps = {
  * app has asked, iOS has no Notifications row in Settings to turn it on with.
  */
 export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) => {
-  const { t } = useTranslation("join");
+  const { t } = useTranslation(["join", "common"]);
   const [visible, setVisible] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   // Kept from the moment it opens: the roll's arrival note goes after a few seconds, the slip stays.
@@ -82,7 +82,7 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
     >
       <DialogCard edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
         <Button title={t("notes.turnOn")} mark="✓" onPress={() => void turnOn()} isLoading={isAsking} />
-        <Button title={t("notes.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
+        <Button title={t("common:actions.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
       </DialogCard>
     </BottomSheet>
   );

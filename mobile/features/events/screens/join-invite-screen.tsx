@@ -190,7 +190,7 @@ const JoinInviteScreen = () => {
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
             />
-            <Button title={t("open.notNow")} variant="ghost" onPress={onBackToEvents} disabled={isJoining} />
+            <Button title={t("common:actions.notNow")} variant="ghost" onPress={onBackToEvents} disabled={isJoining} />
           </>
         ) : refusal === "NOT_VALID" ? (
           <Button title={t("refused.scanAnother")} variant="secondary" mark="▸" onPress={onScanAnother} />
