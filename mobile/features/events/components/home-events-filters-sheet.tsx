@@ -5,7 +5,7 @@ import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { AccessLevel } from "../types";
-import { ROLE_KEY } from "./event-people-list";
+import { ROLE_KEY } from "../lib/role-labels";
 import {
   HOME_EVENTS_ROLE_OPTIONS,
   HOME_EVENTS_STATUS_OPTIONS,

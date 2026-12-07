@@ -11,7 +11,7 @@ import { describeTime } from "../lib/describe-time";
 import { eventTime } from "../lib/events";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
-import { ROLE_KEY } from "./event-people-list";
+import { ROLE_KEY } from "../lib/role-labels";
 
 type EventCardProps = {
   event: EventResponseDto;
