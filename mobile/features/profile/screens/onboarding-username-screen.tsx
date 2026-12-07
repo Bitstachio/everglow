@@ -19,8 +19,8 @@ const STATUS = {
 
 /**
  * 02.3–02.6 Username, and the terms. A pencil tick when the name is free; a
- * ring around the closest free one when it's taken; the rule in pencil when
- * it can't be used.
+ * ring around the closest free one when it's taken; the rule only when the
+ * name breaks it.
  */
 const OnboardingUsernameScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
@@ -82,7 +82,7 @@ const OnboardingUsernameScreen = () => {
         </View>
 
         <View accessibilityLiveRegion="polite" className="mt-3 gap-1.5">
-          {view.kind === "rule" || view.kind === "checking" ? <EdgePrint>{t("username.rule")}</EdgePrint> : null}
+          {view.kind === "rule" ? <EdgePrint>{t("username.ruleSentence")}</EdgePrint> : null}
           {view.kind === "available" ? <EdgePrint>{t("username.changeLimit")}</EdgePrint> : null}
           {view.kind === "taken" ? (
             <>

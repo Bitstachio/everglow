@@ -10,6 +10,7 @@ import { useUsernameAvailability } from "./use-username-availability";
 
 /** What the username step shows under the field. */
 export type UsernameView =
+  | { kind: "idle" }
   | { kind: "rule" }
   | { kind: "checking" }
   | { kind: "available" }
@@ -19,7 +20,8 @@ export type UsernameView =
 
 /**
  * 02.3–02.6 Username, and the terms. Lowercase as you type; the rule is
- * checked on the phone first, then availability after a short pause. A taken
+ * checked on the phone first, then availability after a short pause. The
+ * rule is shown only once the name breaks it. A taken
  * or reserved name offers free ones built from your name. Continue sends
  * name, username and accepted terms together, which completes onboarding,
  * then goes on to the photo. If onboarding was already done, it goes on too.
@@ -47,7 +49,7 @@ export const useOnboardingUsernameScreen = () => {
 
   const view = ((): UsernameView => {
     const ruleBreak = usernameRuleBreak(username);
-    // Too short is just the rule while typing, not a mistake.
+    // Too short is still being typed, not a mistake: nothing shows until the name breaks the rule.
     if (ruleBreak && ruleBreak.kind !== "tooShort")
       return { kind: "notAllowed", message: notAllowedMessage(ruleBreak) };
     if (takenOnSubmit && takenOnSubmit === normalized) return { kind: "taken", suggestions: [] };
@@ -66,7 +68,7 @@ export const useOnboardingUsernameScreen = () => {
         if (availability.reason === "INVALID_FORMAT") return { kind: "rule" };
         return { kind: "notice", message: t("username.checkFailed") };
       default:
-        return { kind: "rule" };
+        return { kind: "idle" };
     }
   })();
 

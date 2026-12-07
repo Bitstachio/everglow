@@ -80,7 +80,25 @@ test("lowercases as you type and checks availability with the name", async () =>
 
   expect(screen.getByLabelText("Username")).toHaveDisplayValue("maya");
   expect(mockAvailability).toHaveBeenLastCalledWith("maya", { name: "Maya Chen" });
-  expect(screen.getByText("a–z · 0–9 · dots and underscores · 3 to 30")).toBeOnTheScreen();
+});
+
+test("labels the field Username and keeps the rule out of the way until it is broken", async () => {
+  await renderStep();
+  expect(screen.getByText("Username")).toBeOnTheScreen();
+  expect(screen.queryByText(/Your handle/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
+});
+
+test("says nothing while a short name is still being typed", async () => {
+  await renderStep("ma");
+  expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
+  expect(screen.queryByText("At least 3 characters")).not.toBeOnTheScreen();
+});
+
+test("shows the rule when the server says the format is wrong", async () => {
+  mockAvailability.mockReturnValue(state({ status: "unavailable", username: "maya", reason: "INVALID_FORMAT" }));
+  await renderStep("maya");
+  expect(screen.getByText("Use a–z, 0–9, dots and underscores, 3 to 30")).toBeOnTheScreen();
 });
 
 test("writes out the rule before asking the server", async () => {
@@ -89,10 +107,11 @@ test("writes out the rule before asking the server", async () => {
   expect(screen.getByText("Use a–z, 0–9, dots and underscores, 3 to 30")).toBeOnTheScreen();
 });
 
-test("says Checking… while the check runs", async () => {
+test("says Checking… while the check runs, without the rule", async () => {
   mockAvailability.mockReturnValue(state({ status: "checking", username: "maya" }));
   await renderStep("maya");
   expect(screen.getByText("Checking…")).toBeOnTheScreen();
+  expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
 });
 
 test("offers free names when it's taken, and tapping one fills it in", async () => {
