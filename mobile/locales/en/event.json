@@ -271,7 +271,6 @@
   "viewer": {
     "close": "Close photo",
     "menuA11y": "Photo actions",
-    "saveAction": "Save",
     "shareAction": "Share",
     "moreAction": "More ⋯",
     "ownPhoto": "Your photo",

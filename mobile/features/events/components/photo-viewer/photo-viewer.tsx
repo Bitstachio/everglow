@@ -67,7 +67,7 @@ type Props = {
  */
 export const PhotoViewer = (props: Props) => {
   const { frame, frames, busy, onReport, onBlock } = props;
-  const { t } = useTranslation(["event", "report"]);
+  const { t } = useTranslation(["event", "report", "common"]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const stripStep = Math.floor(width / 5);
@@ -246,7 +246,7 @@ export const PhotoViewer = (props: Props) => {
             </View>
             <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
               <Button
-                title={t("viewer.saveAction")}
+                title={t("common:actions.save")}
                 accessibilityLabel={t("viewer.save")}
                 variant="ghost"
                 fullWidth={false}
