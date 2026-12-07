@@ -3,7 +3,8 @@
 # Push to main only (plus a manual run). Not pull_request: this job can assume
 # the staging deploy role, and fork PRs must not. The role itself is
 # infra/github-actions.tf. Set AWS_ROLE_ARN and AWS_REGION on the api-staging
-# environment after that Terraform is applied.
+# environment after that Terraform is applied. Docs and markdown under api/
+# do not trigger a deploy; the image never includes them.
 #
 # Stay on that role. Copilot calls sts:AssumeRole on
 # everglow-staging-EnvManagerRole from the current credentials. Assuming it
@@ -16,6 +17,8 @@ on:
     branches: [main]
     paths:
       - "api/**"
+      - "!api/docs/**"
+      - "!api/**/*.md"
       - ".github/workflows/deploy-api-staging.yml"
   workflow_dispatch:
 
