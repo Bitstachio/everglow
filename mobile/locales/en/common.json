@@ -52,6 +52,6 @@
     "libraryDenied": "Allow access to Photos in Settings to choose a photo.",
     "cropTitle": "Move and scale",
     "cropUse": "Use",
-    "cropHint": "Pinch to zoom · drag to frame it"
+    "cropHint": "Pinch to zoom · drag to move"
   }
 }
