@@ -149,6 +149,14 @@ test("explains a conflict with another device", async () => {
   expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", expect.stringContaining("another device"));
 });
 
+test("a failure with no reason of its own says to try again", async () => {
+  mockSetAvatar.mockRejectedValue(new Error("socket hang up"));
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", "Try again.");
+});
+
 test("waits out Retry-After before asking the API again", async () => {
   mockSetAvatar.mockRejectedValue(
     createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 30 }),

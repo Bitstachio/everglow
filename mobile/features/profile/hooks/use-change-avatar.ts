@@ -14,7 +14,7 @@ import { prepareAvatarImage } from "../lib/avatar-image";
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
 export const useChangeAvatar = () => {
-  const { t } = useTranslation("you");
+  const { t } = useTranslation(["you", "common"]);
   const { user } = useAuth();
   const setAvatarMutation = useSetAvatarMutation();
   const removeAvatarMutation = useRemoveAvatarMutation();
@@ -59,7 +59,7 @@ export const useChangeAvatar = () => {
         showRateLimited();
         return;
       }
-      Alert.alert(title, getErrorMessage(error, t("photo.tryAgain")));
+      Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
     } finally {
       setIsPreparing(false);
       inFlight.current = false;
@@ -76,7 +76,7 @@ export const useChangeAvatar = () => {
       const photo = await picker.pick(source);
       if (photo) setPicked(photo);
     } catch (error) {
-      Alert.alert(t("photo.updateFailed"), getErrorMessage(error, t("photo.tryAgain")));
+      Alert.alert(t("photo.updateFailed"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
   };
 

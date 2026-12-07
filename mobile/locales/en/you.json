@@ -56,7 +56,6 @@
     "remove": "Remove the photo",
     "updateFailed": "Couldn’t change your photo",
     "removeFailed": "Couldn’t remove your photo",
-    "tryAgain": "Try again.",
     "rateLimitedTitle": "Too many photo changes",
     "rateLimited": "Try again in {{wait}}.",
     "waitSeconds_one": "{{count}} second",
