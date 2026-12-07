@@ -8,7 +8,10 @@ import { normalizeUsername, usernameRuleBreak, type UsernameRuleBreak } from "..
 import { useOnboardingDraft } from "../onboarding-draft";
 import { useUsernameAvailability } from "./use-username-availability";
 
-/** What the username step shows under the field. */
+/** The API takes any non-empty name; two characters keeps a stray tap from signing every photo. */
+export const ONBOARDING_NAME_MIN_LENGTH = 2;
+
+/** What the details step shows under the username. */
 export type UsernameView =
   | { kind: "idle" }
   | { kind: "rule" }
@@ -19,20 +22,23 @@ export type UsernameView =
   | { kind: "notice"; message: string };
 
 /**
- * 02.3–02.6 Username, and the terms. Lowercase as you type; the rule is
- * checked on the phone first, then availability after a short pause. The
- * rule is shown only once the name breaks it. A taken
- * or reserved name offers free ones built from your name. Continue sends
- * name, username and accepted terms together, which completes onboarding,
- * then goes on to the photo. If onboarding was already done, it goes on too.
+ * The first onboarding step: your name, a username, and the terms. The name
+ * comes prefilled from the sign-in when there is one. The username is
+ * lowercased as you type; the rule is checked on the phone first, then
+ * availability after a short pause. The rule is shown only once the username
+ * breaks it. A taken or reserved username offers free ones built from your
+ * name. Continue sends name, username and accepted terms together, which
+ * completes onboarding, then goes on to the photo. If onboarding was already
+ * done, it goes on too.
  */
-export const useOnboardingUsernameScreen = () => {
+export const useOnboardingDetailsScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
   const { completeOnboarding, refreshProfile, isLoading } = useAuth();
-  const { name, username, setUsername, acceptedTerms, setAcceptedTerms } = useOnboardingDraft();
+  const { name, setName, username, setUsername, acceptedTerms, setAcceptedTerms } = useOnboardingDraft();
   // A name can go between the check and the submit; the API then says USERNAME_TAKEN.
   const [takenOnSubmit, setTakenOnSubmit] = useState<string | null>(null);
-  const availability = useUsernameAvailability(username, { name: name.trim() });
+  const trimmedName = name.trim();
+  const availability = useUsernameAvailability(username, { name: trimmedName });
   const normalized = normalizeUsername(username);
 
   const joinOr = (items: string[]) =>
@@ -72,12 +78,13 @@ export const useOnboardingUsernameScreen = () => {
     }
   })();
 
-  const canContinue = view.kind === "available" && acceptedTerms && !isLoading;
+  const hasName = trimmedName.length >= ONBOARDING_NAME_MIN_LENGTH;
+  const canContinue = hasName && view.kind === "available" && acceptedTerms && !isLoading;
 
   const onContinue = async () => {
     if (!canContinue) return;
     try {
-      await completeOnboarding({ name: name.trim(), username: normalized, acceptedTerms: true });
+      await completeOnboarding({ name: trimmedName, username: normalized, acceptedTerms: true });
       router.replace("/onboarding/photo");
     } catch (err) {
       const code = getErrorCode(err);
@@ -96,6 +103,8 @@ export const useOnboardingUsernameScreen = () => {
   };
 
   return {
+    name,
+    setName,
     username,
     normalized,
     view,
@@ -107,7 +116,6 @@ export const useOnboardingUsernameScreen = () => {
     toggleTerms: () => setAcceptedTerms(!acceptedTerms),
     openTerms: () => router.push("/terms-of-use"),
     openPrivacyPolicy: () => router.push("/privacy-policy"),
-    onBack: () => router.back(),
     onContinue,
   };
 };

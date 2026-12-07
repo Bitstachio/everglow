@@ -24,8 +24,7 @@ import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
 import { colorTokens } from "@/theme/tokens";
 import { OnboardingDraftProvider } from "@/features/profile/onboarding-draft";
-import OnboardingNameScreen from "@/features/profile/screens/onboarding-name-screen";
-import OnboardingUsernameScreen from "@/features/profile/screens/onboarding-username-screen";
+import OnboardingDetailsScreen from "@/features/profile/screens/onboarding-details-screen";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { CaretLeft, DotsThree, QrCode } from "phosphor-react-native";
 import { type ReactNode } from "react";
@@ -36,8 +35,8 @@ import { ScrollView, Text, View } from "react-native";
  * against the design system on a device. Open everglowmobile://design-kit, or
  * everglowmobile://design-kit?only=<section title> for one section, or
  * ?screen=launch|cant-connect for an app-wide screen that is hard to reach.
- * ?screen=onboarding-name|onboarding-username with &name=, &username= and
- * &terms=1 for an onboarding step already filled in.
+ * ?screen=onboarding with &name=, &username= and &terms=1 for the onboarding
+ * details step already filled in.
  * The copy is sample data, so it is not translated. Photos come from
  * picsum.photos, so the film sections need a network connection.
  */
@@ -70,13 +69,13 @@ const DesignKitScreen = () => {
   if (!__DEV__) return <Redirect href="/" />;
   if (screen === "launch") return <LaunchScreen />;
   if (screen === "cant-connect") return <CantConnectScreen onRetry={() => undefined} isRetrying={false} />;
-  if (screen === "onboarding-name" || screen === "onboarding-username") {
+  if (screen === "onboarding") {
     return (
       <OnboardingDraftProvider
         key={`${screen}:${name}:${username}:${terms}`}
         initial={{ name, username, acceptedTerms: terms === "1" }}
       >
-        {screen === "onboarding-name" ? <OnboardingNameScreen /> : <OnboardingUsernameScreen />}
+        <OnboardingDetailsScreen />
       </OnboardingDraftProvider>
     );
   }
