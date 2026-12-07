@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import type { TFunction } from "i18next";
@@ -69,7 +70,8 @@ const JoinInviteScreen = () => {
     organizer,
     memberLimit,
     closedOn,
-    failureMessage,
+    loadFailure,
+    retryingLoad,
     isJoining,
     onJoin,
     onUnblockAndJoin,
@@ -113,6 +115,21 @@ const JoinInviteScreen = () => {
     );
   }
 
+  if (status === "failed" && loadFailure) {
+    return (
+      <ScreenState
+        state="error"
+        title={t("open.loadFailed")}
+        message={loadFailure.message}
+        offline={loadFailure.offline}
+        onRetry={onRetry}
+        retrying={retryingLoad}
+        onBack={onBack}
+        backLabel={t("open.back")}
+      />
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <TopBar
@@ -143,20 +160,11 @@ const JoinInviteScreen = () => {
           <View className="px-5 pb-4">
             <Text className="font-display text-title-sheet text-paper-ink">{refused.message}</Text>
           </View>
-        ) : status === "failed" ? (
-          <View className="px-5 pb-4">
-            <Display variant="slip" tone="paper" dim={t("open.failedDim")}>
-              {t("open.failedTitle")}
-            </Display>
-            <Text className="mt-2 font-sans text-body text-paper-ink-2">{failureMessage}</Text>
-          </View>
         ) : null}
       </View>
 
       <View className="gap-2.5 px-5 pb-1">
-        {status === "failed" ? (
-          <Button tone="paper" title={t("common:actions.retry")} variant="secondary" forward onPress={onRetry} />
-        ) : refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
+        {refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button
               tone="paper"

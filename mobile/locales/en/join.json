@@ -32,8 +32,7 @@
     "stampBy": "by {{organizer}}",
     "theOrganizer": "the organizer",
     "joinFailed": "Couldn’t join",
-    "failedTitle": "Couldn’t open",
-    "failedDim": "the invite.",
+    "loadFailed": "Couldn’t open the invite",
     "backToEvents": "Back to your events"
   },
   "arrived": {
