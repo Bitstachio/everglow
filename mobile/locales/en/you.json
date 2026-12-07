@@ -56,12 +56,7 @@
     "remove": "Remove the photo",
     "updateFailed": "Couldn’t change your photo",
     "removeFailed": "Couldn’t remove your photo",
-    "rateLimitedTitle": "Too many photo changes",
-    "rateLimited": "Try again in {{wait}}.",
-    "waitSeconds_one": "{{count}} second",
-    "waitSeconds_other": "{{count}} seconds",
-    "waitMinutes_one": "{{count}} minute",
-    "waitMinutes_other": "{{count}} minutes"
+    "rateLimitedTitle": "Too many photo changes"
   },
   "username": {
     "title": "Username",

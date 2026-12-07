@@ -33,12 +33,9 @@ export const useChangeAvatar = () => {
     const seconds = Math.max(1, Math.ceil((rateLimitedUntil.current - Date.now()) / 1000));
     Alert.alert(
       t("photo.rateLimitedTitle"),
-      t("photo.rateLimited", {
-        wait:
-          seconds < 60
-            ? t("photo.waitSeconds", { count: seconds })
-            : t("photo.waitMinutes", { count: Math.ceil(seconds / 60) }),
-      }),
+      seconds < 60
+        ? t("common:tryAgainIn.seconds", { count: seconds })
+        : t("common:tryAgainIn.minutes", { count: Math.ceil(seconds / 60) }),
     );
   };
 
