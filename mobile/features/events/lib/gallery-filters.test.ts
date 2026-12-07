@@ -1,6 +1,5 @@
 import {
   DEFAULT_GALLERY_FILTERS,
-  galleryDayChoice,
   galleryRelativeDay,
   galleryUploadDayList,
   galleryUploadDays,
@@ -8,7 +7,6 @@ import {
   galleryUploadedBeforeIso,
   galleryUploadedDay,
   hasActiveGalleryFilters,
-  isGalleryUploadDay,
   isEveryoneAddedBySelected,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
@@ -84,36 +82,12 @@ test("there are no upload days before the gallery opens", () => {
   expect(galleryUploadDays(at(2026, 12, 9, 0).toISOString(), null, at(2026, 12, 5, 15))).toBeNull();
 });
 
-test("a day counts as an upload day only inside the window", () => {
-  const days = { first: at(2026, 12, 3, 0), last: at(2026, 12, 5, 0) };
-  expect(isGalleryUploadDay(at(2026, 12, 3, 23), days)).toBe(true);
-  expect(isGalleryUploadDay(at(2026, 12, 5, 8), days)).toBe(true);
-  expect(isGalleryUploadDay(at(2026, 12, 2, 23), days)).toBe(false);
-  expect(isGalleryUploadDay(at(2026, 12, 6, 0), days)).toBe(false);
-  expect(isGalleryUploadDay(at(2026, 12, 4), null)).toBe(false);
-});
-
 test("one upload day sets both bounds, and null clears them", () => {
   const oneDay = withGalleryUploadedDay({ ...DEFAULT_GALLERY_FILTERS, addedByIds: ["user-1"] }, "2026-12-04");
   expect(oneDay).toEqual({ addedByIds: ["user-1"], uploadedFrom: "2026-12-04", uploadedTo: "2026-12-04" });
   expect(galleryUploadedDay(oneDay)).toBe("2026-12-04");
   expect(withGalleryUploadedDay(oneDay, null)).toEqual({ ...DEFAULT_GALLERY_FILTERS, addedByIds: ["user-1"] });
   expect(galleryUploadedDay(DEFAULT_GALLERY_FILTERS)).toBeNull();
-});
-
-test("the chip follows the day: any time, today, yesterday, or a picked day", () => {
-  const now = at(2026, 12, 5, 15);
-  const on = (day: string) => withGalleryUploadedDay(DEFAULT_GALLERY_FILTERS, day);
-  expect(galleryDayChoice(DEFAULT_GALLERY_FILTERS, now)).toBe("any");
-  expect(galleryDayChoice(on("2026-12-05"), now)).toBe("today");
-  expect(galleryDayChoice(on("2026-12-04"), now)).toBe("yesterday");
-  expect(galleryDayChoice(on("2026-12-03"), now)).toBe("day");
-});
-
-test("yesterday crosses a month boundary", () => {
-  expect(galleryDayChoice(withGalleryUploadedDay(DEFAULT_GALLERY_FILTERS, "2026-11-30"), at(2026, 12, 1, 9))).toBe(
-    "yesterday",
-  );
 });
 
 test("the day list runs from the most recent upload day back to the opening day", () => {

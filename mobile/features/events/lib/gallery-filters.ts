@@ -70,12 +70,6 @@ export const galleryUploadDays = (
   return last < first ? null : { first, last };
 };
 
-export const isGalleryUploadDay = (day: Date, days: GalleryUploadDays | null) => {
-  if (!days) return false;
-  const time = startOfDay(day).getTime();
-  return time >= days.first.getTime() && time <= days.last.getTime();
-};
-
 /** The one upload day the filter is set to, or null for any time. */
 export const galleryUploadedDay = (filters: GalleryFilters): string | null =>
   filters.uploadedFrom !== null && filters.uploadedFrom === filters.uploadedTo ? filters.uploadedFrom : null;
@@ -86,19 +80,6 @@ export const withGalleryUploadedDay = (filters: GalleryFilters, day: string | nu
   uploadedFrom: day,
   uploadedTo: day,
 });
-
-export type GalleryDayChoice = "any" | "today" | "yesterday" | "day";
-
-/** Which chip a draft lights up: a preset when the day is today or yesterday. */
-export const galleryDayChoice = (filters: GalleryFilters, now: Date = new Date()): GalleryDayChoice => {
-  if (filters.uploadedFrom === null && filters.uploadedTo === null) return "any";
-  const day = galleryUploadedDay(filters);
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (day === formatFilterDay(now)) return "today";
-  if (day === formatFilterDay(yesterday)) return "yesterday";
-  return "day";
-};
 
 /** Every upload day as YYYY-MM-DD, the most recent first. */
 export const galleryUploadDayList = (days: GalleryUploadDays): string[] => {
