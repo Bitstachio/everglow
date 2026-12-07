@@ -1,5 +1,6 @@
 import { formatFilterDay, parseFilterDay } from "../utils";
-import { startOfDay } from "./new-event";
+import type { PhotoDayResponseDto } from "../types";
+import { deviceTimeZone } from "./new-event";
 
 /** Draft / applied filters for the event gallery Filter sheet. */
 export type GalleryFilters = {
@@ -52,23 +53,12 @@ export const galleryUploadedBeforeIso = (day: string | null): string | undefined
   return date.toISOString();
 };
 
-/** The days photos can have been added on, as local midnights. */
-export type GalleryUploadDays = { first: Date; last: Date };
-
 /**
- * From the gallery's opening day through today, or through its closing day
- * once it has closed. Null before it opens.
+ * The zone the day bounds above are built in: the JS engine's own, which is
+ * the device's. The days list is asked for in this zone, so each day it
+ * returns covers exactly the range the gallery then asks for.
  */
-export const galleryUploadDays = (
-  opensAt: string,
-  closesAt: string | null,
-  now: Date = new Date(),
-): GalleryUploadDays | null => {
-  const closed = closesAt !== null && new Date(closesAt) < now;
-  const first = startOfDay(new Date(opensAt));
-  const last = startOfDay(closed ? new Date(closesAt) : now);
-  return last < first ? null : { first, last };
-};
+export const galleryTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || deviceTimeZone();
 
 /** The one upload day the filter is set to, or null for any time. */
 export const galleryUploadedDay = (filters: GalleryFilters): string | null =>
@@ -81,13 +71,14 @@ export const withGalleryUploadedDay = (filters: GalleryFilters, day: string | nu
   uploadedTo: day,
 });
 
-/** Every upload day as YYYY-MM-DD, the most recent first. */
-export const galleryUploadDayList = (days: GalleryUploadDays): string[] => {
-  const list: string[] = [];
-  for (const day = new Date(days.last); day >= days.first; day.setDate(day.getDate() - 1)) {
-    list.push(formatFilterDay(day));
-  }
-  return list;
+/**
+ * The days the Upload date step offers, newest first. A chosen day that has
+ * no photos with the other filters stays in the list with a count of 0, so
+ * the choice is still there to see and change.
+ */
+export const galleryDayOptions = (days: PhotoDayResponseDto[], chosen: string | null): PhotoDayResponseDto[] => {
+  if (chosen === null || days.some((day) => day.date === chosen)) return days;
+  return [...days, { date: chosen, count: 0 }].sort((a, b) => b.date.localeCompare(a.date));
 };
 
 /** "today" or "yesterday" when a YYYY-MM-DD day is one of those, else null. */

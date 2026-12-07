@@ -1,8 +1,8 @@
 import {
   DEFAULT_GALLERY_FILTERS,
+  galleryDayOptions,
   galleryRelativeDay,
-  galleryUploadDayList,
-  galleryUploadDays,
+  galleryTimeZone,
   galleryUploadedAfterIso,
   galleryUploadedBeforeIso,
   galleryUploadedDay,
@@ -60,28 +60,6 @@ test("upload-day bounds map to start and end of day in the device timezone", () 
 
 const at = (year: number, month: number, day: number, hour = 12) => new Date(year, month - 1, day, hour);
 
-test("upload days run from the opening day through today while the gallery is open", () => {
-  const days = galleryUploadDays(
-    at(2026, 12, 3, 0).toISOString(),
-    at(2026, 12, 17, 23).toISOString(),
-    at(2026, 12, 5, 15),
-  );
-  expect(days).toEqual({ first: at(2026, 12, 3, 0), last: at(2026, 12, 5, 0) });
-});
-
-test("upload days stop on the closing day once the gallery has closed", () => {
-  const days = galleryUploadDays(
-    at(2026, 11, 20, 0).toISOString(),
-    at(2026, 11, 22, 23).toISOString(),
-    at(2026, 12, 5, 15),
-  );
-  expect(days).toEqual({ first: at(2026, 11, 20, 0), last: at(2026, 11, 22, 0) });
-});
-
-test("there are no upload days before the gallery opens", () => {
-  expect(galleryUploadDays(at(2026, 12, 9, 0).toISOString(), null, at(2026, 12, 5, 15))).toBeNull();
-});
-
 test("one upload day sets both bounds, and null clears them", () => {
   const oneDay = withGalleryUploadedDay({ ...DEFAULT_GALLERY_FILTERS, addedByIds: ["user-1"] }, "2026-12-04");
   expect(oneDay).toEqual({ addedByIds: ["user-1"], uploadedFrom: "2026-12-04", uploadedTo: "2026-12-04" });
@@ -90,14 +68,31 @@ test("one upload day sets both bounds, and null clears them", () => {
   expect(galleryUploadedDay(DEFAULT_GALLERY_FILTERS)).toBeNull();
 });
 
-test("the day list runs from the most recent upload day back to the opening day", () => {
-  expect(galleryUploadDayList({ first: at(2026, 11, 29, 0), last: at(2026, 12, 2, 0) })).toEqual([
-    "2026-12-02",
-    "2026-12-01",
-    "2026-11-30",
-    "2026-11-29",
+test("the days to offer are the API's, newest first", () => {
+  const days = [
+    { date: "2026-12-05", count: 3 },
+    { date: "2026-12-02", count: 1 },
+  ];
+  expect(galleryDayOptions(days, null)).toEqual(days);
+  expect(galleryDayOptions(days, "2026-12-02")).toEqual(days);
+  expect(galleryDayOptions([], null)).toEqual([]);
+});
+
+test("a chosen day with no photos stays on offer with a count of 0", () => {
+  const days = [
+    { date: "2026-12-05", count: 3 },
+    { date: "2026-12-02", count: 1 },
+  ];
+  expect(galleryDayOptions(days, "2026-12-04")).toEqual([
+    { date: "2026-12-05", count: 3 },
+    { date: "2026-12-04", count: 0 },
+    { date: "2026-12-02", count: 1 },
   ]);
-  expect(galleryUploadDayList({ first: at(2026, 12, 5, 0), last: at(2026, 12, 5, 0) })).toEqual(["2026-12-05"]);
+  expect(galleryDayOptions([], "2026-12-04")).toEqual([{ date: "2026-12-04", count: 0 }]);
+});
+
+test("days are asked for in the zone the day bounds are built in", () => {
+  expect(galleryTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
 });
 
 test("a day is named today or yesterday only when it is one", () => {
