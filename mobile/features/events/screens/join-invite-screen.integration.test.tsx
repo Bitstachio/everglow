@@ -262,6 +262,14 @@ describe("Refusals", () => {
     expect(stampText("Closed")).toBeOnTheScreen();
   });
 
+  test("a refusal's button is printed in ink on the paper", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED" }));
+    await renderScreen();
+    await screen.findByText(/This event closed on/);
+
+    expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
+  });
+
   test("06.11 closed without a date", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryClosesAt: null }));
     await renderScreen();

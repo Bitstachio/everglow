@@ -93,14 +93,14 @@ const JoinInviteScreen = () => {
             accessibilityLabel={t("sealed.label")}
           />
           <View className="px-5 pb-4">
-            <Display variant="slip" dim={t("sealed.dim")} className="text-paper-ink">
+            <Display variant="slip" tone="paper" dim={t("sealed.dim")}>
               {t("sealed.title")}
             </Display>
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>
         </View>
         <View className="px-5 pb-1">
-          <Button title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
+          <Button tone="paper" title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
         </View>
       </SafeAreaView>
     );
@@ -137,7 +137,7 @@ const JoinInviteScreen = () => {
           </View>
         ) : status === "failed" ? (
           <View className="px-5 pb-4">
-            <Display variant="slip" dim={t("open.failedDim")} className="text-paper-ink">
+            <Display variant="slip" tone="paper" dim={t("open.failedDim")}>
               {t("open.failedTitle")}
             </Display>
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{failureMessage}</Text>
@@ -147,24 +147,32 @@ const JoinInviteScreen = () => {
 
       <View className="gap-2.5 px-5 pb-1">
         {status === "failed" ? (
-          <Button title={t("common:actions.retry")} variant="secondary" forward onPress={onRetry} />
+          <Button tone="paper" title={t("common:actions.retry")} variant="secondary" forward onPress={onRetry} />
         ) : refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button
+              tone="paper"
               title={t("refused.blocked.unblock", { organizer: organizerName })}
               forward
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
             />
-            <Button title={t("common:actions.notNow")} variant="ghost" onPress={onBackToEvents} disabled={isJoining} />
+            <Button
+              tone="paper"
+              title={t("common:actions.notNow")}
+              variant="ghost"
+              onPress={onBackToEvents}
+              disabled={isJoining}
+            />
           </>
         ) : refusal === "NOT_VALID" ? (
-          <Button title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
+          <Button tone="paper" title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
         ) : refusal ? (
-          <Button title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
+          <Button tone="paper" title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
         ) : (
           <>
             <Button
+              tone="paper"
               title={isViewerInvite ? t("open.joinViewer") : t("open.joinParticipant")}
               forward
               onPress={onJoin}
