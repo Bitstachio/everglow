@@ -119,7 +119,11 @@ test("says how to allow the camera when it was refused", async () => {
   await renderStep();
   await user.press(screen.getByRole("button", { name: "Take a photo" }));
   await waitFor(() =>
-    expect(mockAlert).toHaveBeenCalledWith("No access", "Allow camera access in Settings to take a photo."),
+    expect(mockAlert).toHaveBeenCalledWith(
+      "No access to the camera",
+      "Allow camera access in Settings to take a photo.",
+      expect.any(Array),
+    ),
   );
 });
 

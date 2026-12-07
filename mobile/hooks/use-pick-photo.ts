@@ -1,12 +1,18 @@
 import type { PickedImage } from "@/lib/prepare-image";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
+import { Alert, Linking } from "react-native";
 
 export type PhotoSource = "camera" | "library";
 
 // Never cropped by the system: iOS's editor only crops square, so the app's crop frames every shape.
 const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
+
+// The refusal names what is off and how to turn it on.
+const DENIED = {
+  camera: { title: "picker.cameraDeniedTitle", message: "picker.cameraDenied" },
+  library: { title: "picker.libraryDeniedTitle", message: "picker.libraryDenied" },
+} as const;
 
 type PhotoMenu = {
   title: string;
@@ -18,7 +24,8 @@ type PhotoMenu = {
 
 /**
  * Asking for a photo, the same way everywhere: the take / choose menu, the
- * permission request and its refusal, and the system picker. The caller frames
+ * permission request and its refusal (with a way to Settings), and the system
+ * picker. The caller frames
  * the picked photo in `PhotoCropModal`.
  */
 export const usePickPhoto = () => {
@@ -31,7 +38,10 @@ export const usePickPhoto = () => {
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(t("picker.permissionTitle"), t(source === "camera" ? "picker.cameraDenied" : "picker.libraryDenied"));
+      Alert.alert(t(DENIED[source].title), t(DENIED[source].message), [
+        { text: t("actions.notNow"), style: "cancel" },
+        { text: t("actions.openSettings"), onPress: () => void Linking.openSettings() },
+      ]);
       return null;
     }
     const result =

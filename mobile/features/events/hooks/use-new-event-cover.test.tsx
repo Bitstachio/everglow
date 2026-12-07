@@ -87,7 +87,11 @@ test("says how to allow access, and leaves the frame empty when cancelled", asyn
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
 
   await choose(result.current.onPickCover, "Choose from Photos");
-  expect(alert).toHaveBeenLastCalledWith("No access", "Allow access to Photos in Settings to choose a photo.");
+  expect(alert).toHaveBeenLastCalledWith(
+    "No access to Photos",
+    "Allow access to Photos in Settings to choose a photo.",
+    expect.any(Array),
+  );
   expect(picker.launchImageLibraryAsync).not.toHaveBeenCalled();
 
   picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);

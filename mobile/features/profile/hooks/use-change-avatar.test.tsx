@@ -108,7 +108,11 @@ test("stops when permission is denied", async () => {
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await choose(result, "Take a photo");
   expect(mockLaunchCamera).not.toHaveBeenCalled();
-  expect(alert).toHaveBeenCalledWith("No access", "Allow camera access in Settings to take a photo.");
+  expect(alert).toHaveBeenCalledWith(
+    "No access to the camera",
+    "Allow camera access in Settings to take a photo.",
+    expect.any(Array),
+  );
   expect(result.current.avatarCrop.photo).toBeNull();
 });
 
