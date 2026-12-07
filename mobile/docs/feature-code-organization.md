@@ -222,7 +222,8 @@ retry. The email action continues to use the existing profile modal.
 Every place that asks for a photo (the profile photo in onboarding and in
 account settings, the new event's cover and the cover in event settings) uses
 `usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose menu, the
-permission request and the system picker, and frames the photo in
+permission request (a refusal names the camera or Photos and offers Open
+Settings) and the system picker, and frames the photo in
 `PhotoCropModal` (`components/photo-crop-modal.tsx`): a round window for the
 profile photo, a 16:9 one for a cover. The system picker never crops; iOS's
 editor only crops square.
