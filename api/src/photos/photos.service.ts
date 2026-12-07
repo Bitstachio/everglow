@@ -20,8 +20,10 @@ import { logEscalations } from "src/moderation/report-escalation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
+import { ListPhotoDaysQueryDto } from "./dto/list-photo-days-query.dto";
 import { ListPhotosQueryDto } from "./dto/list-photos-query.dto";
 import { PhotoWithUrl } from "./mappers/photo.mapper";
+import { countByCalendarDay, PhotoDay } from "./photo-days";
 import { settleCopiesInTheEvent } from "./photo-copies";
 import { hashPhotoOriginals } from "./photo-hashing";
 import { deleteObjectWithDerivatives } from "./photo-object-deletion";
@@ -52,7 +54,14 @@ export interface ConfirmResult {
 
 export type PhotoPage = KeysetPage<PhotoWithUrl>;
 
-/** The photo list's filters. */
+export interface PhotoDays {
+  /** The IANA zone the days are calendar days in. */
+  timeZone: string;
+  /** Newest first; only days with at least one photo. */
+  days: PhotoDay[];
+}
+
+/** The photo list's filters; the days list passes only the uploaders. */
 type PhotoListFilters = Pick<ListPhotosQueryDto, "addedById" | "createdAfter" | "createdBefore">;
 
 @Injectable()
@@ -427,6 +436,22 @@ export class PhotosService {
     const items = await Promise.all(page.items.map((photo) => this.withDownloadUrls(photo)));
 
     return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * The calendar days, in `timeZone` (the event's own by default), on which
+   * the caller's list has photos, newest first, with how many. It filters with
+   * the list's own conditions, so a day's count is what `listPhotos` returns
+   * between that day's first and last millisecond in the same zone.
+   */
+  async listPhotoDays(eventId: string, callerId: string, query: ListPhotoDaysQueryDto): Promise<PhotoDays> {
+    const { event, where } = await this.listablePhotos(eventId, callerId, query);
+    const timeZone = query.timeZone ?? event.timezone;
+
+    // Only the upload times: Photo(eventId, status, createdAt) serves this.
+    const photos = await this.prisma.photo.findMany({ where: { AND: where }, select: { createdAt: true } });
+
+    return { timeZone, days: countByCalendarDay(photos, timeZone) };
   }
 
   /**
