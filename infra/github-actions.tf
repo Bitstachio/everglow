@@ -12,10 +12,12 @@
 # it, the way a laptop deploy does. EnvManagerRole is Copilot's and is
 # rewritten by `copilot env deploy`; do not copy its policy here.
 #
-# Before that assume, Copilot reads its application parameters with the
-# current credentials, and the workflow reads the staging database URL to
-# migrate. Those reads are the only other permissions. The OIDC assume skips
-# session tags: this trust allows AssumeRoleWithWebIdentity only.
+# Copilot also uses these credentials, before the assume, to read its
+# application parameters, describe the everglow-infrastructure stack set,
+# and push the image to the everglow/api repository. The service stack
+# itself is updated as the env manager role. The workflow reads the staging
+# database URL with these credentials too. The OIDC assume skips session
+# tags: this trust allows AssumeRoleWithWebIdentity only.
 
 data "aws_iam_role" "staging_env_manager" {
   name = "everglow-staging-EnvManagerRole"
@@ -95,6 +97,40 @@ resource "aws_iam_role_policy" "github_actions_api_staging" {
             "kms:EncryptionContext:PARAMETER_ARN" = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/copilot/everglow/staging/secrets/DATABASE_URL"
           }
         }
+      },
+      {
+        # Copilot lists the app stack set, then describes the regional
+        # instance, to find the ECR repository. Both calls use this role.
+        Effect = "Allow"
+        Action = [
+          "cloudformation:ListStackInstances",
+        ]
+        Resource = [
+          "arn:aws:cloudformation:${local.region}:${local.account_id}:stackset/everglow-infrastructure",
+          "arn:aws:cloudformation:${local.region}:${local.account_id}:stackset/everglow-infrastructure:*",
+        ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = "cloudformation:DescribeStacks"
+        Resource = "arn:aws:cloudformation:${local.region}:${local.account_id}:stack/StackSet-everglow-infrastructure-*/*"
+      },
+      {
+        # GetAuthorizationToken does not accept a repository resource.
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:CompleteLayerUpload",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart",
+        ]
+        Resource = "arn:aws:ecr:${local.region}:${local.account_id}:repository/everglow/api"
       },
     ]
   })
