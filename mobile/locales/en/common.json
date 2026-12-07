@@ -16,6 +16,12 @@
     "notNow": "Not now",
     "openSettings": "Open Settings"
   },
+  "loadState": {
+    "failedEdge": "Didn’t load",
+    "offlineEdge": "No connection",
+    "offlineTitle": "You’re offline",
+    "offlineBody": "Check your Wi-Fi or mobile data, then try again."
+  },
   "a11y": {
     "showPassword": "Show password",
     "hidePassword": "Hide password",

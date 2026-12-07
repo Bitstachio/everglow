@@ -19,6 +19,7 @@ import { OptionRow } from "@/components/ui/option-row";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
@@ -34,7 +35,8 @@ import { ScrollView, Text, View } from "react-native";
  * Development-only gallery of the contact-sheet components, for checking them
  * against the design system on a device. Open everglowmobile://design-kit, or
  * everglowmobile://design-kit?only=<section title> for one section, or
- * ?screen=launch|cant-connect for an app-wide screen that is hard to reach.
+ * ?screen=launch|cant-connect|load-failed|offline for an app-wide screen that
+ * is hard to reach.
  * ?screen=onboarding with &name=, &username= and &terms=1 for the onboarding
  * details step already filled in.
  * The copy is sample data, so it is not translated. Photos come from
@@ -69,6 +71,18 @@ const DesignKitScreen = () => {
   if (!__DEV__) return <Redirect href="/" />;
   if (screen === "launch") return <LaunchScreen />;
   if (screen === "cant-connect") return <CantConnectScreen onRetry={() => undefined} isRetrying={false} />;
+  if (screen === "load-failed" || screen === "offline") {
+    return (
+      <ScreenState
+        state="error"
+        title="Couldn’t load this event"
+        message="Something went wrong. Please try again."
+        offline={screen === "offline"}
+        onRetry={() => undefined}
+        onBack={() => undefined}
+      />
+    );
+  }
   if (screen === "onboarding") {
     return (
       <OnboardingDraftProvider
@@ -276,6 +290,12 @@ const DesignKitScreen = () => {
               <Button title="Keep it" variant="outline" />
             </DialogCard>
           </View>
+        </Section>
+
+        <Section title="Screen state" only={only}>
+          <ScreenState inline state="loading" />
+          <ScreenState inline state="error" message="Couldn’t load your events." onRetry={() => undefined} />
+          <ScreenState inline state="error" offline message="" onRetry={() => undefined} />
         </Section>
       </ScrollView>
       <FilmGrain />
