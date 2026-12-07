@@ -84,14 +84,14 @@ test("the menu has the same options everywhere, and Remove only when given", asy
   const onPick = jest.fn();
   const remove = jest.fn();
 
-  act(() => result.current.openMenu({ title: "Cover", onPick }));
+  await act(() => result.current.openMenu({ title: "Cover", onPick }));
   expect(alert).toHaveBeenLastCalledWith("Cover", undefined, [
     expect.objectContaining({ text: "Take a photo" }),
     expect.objectContaining({ text: "Choose from Photos" }),
     expect.objectContaining({ text: "Cancel", style: "cancel" }),
   ]);
 
-  act(() => result.current.openMenu({ title: "Cover", onPick, remove: { label: "Remove", onPress: remove } }));
+  await act(() => result.current.openMenu({ title: "Cover", onPick, remove: { label: "Remove", onPress: remove } }));
   const buttons = alert.mock.lastCall?.[2] as AlertButton[];
   expect(buttons.map((button) => button.text)).toEqual(["Take a photo", "Choose from Photos", "Remove", "Cancel"]);
 
