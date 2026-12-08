@@ -32,10 +32,6 @@
     "onboardingFailed": "Could not complete onboarding.",
     "notConfigured": "Auth0 is not configured. Set EXPO_PUBLIC_AUTH0_DOMAIN, EXPO_PUBLIC_AUTH0_CLIENT_ID and EXPO_PUBLIC_AUTH0_AUDIENCE."
   },
-  "screens": {
-    "privacyPolicy": "Privacy Policy",
-    "termsOfUse": "Terms of Use"
-  },
   "notes": {
     "channels": {
       "account": "Account",

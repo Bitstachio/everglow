@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { formatStorageBytes } from "@/features/events/utils";
+import { openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -54,8 +55,9 @@ export const useProfileScreen = () => {
     // and Google accounts have no Everglow password (14.7).
     onOpenPassword: canChangePassword ? handleChangePassword : () => router.push("/password"),
     onOpenBlocked: () => router.push("/blocked-people"),
-    onOpenTerms: () => router.push("/terms-of-use"),
-    onOpenPrivacy: () => router.push("/privacy-policy"),
+    onOpenTerms: () => void openLegalPage("terms"),
+    onOpenPrivacy: () => void openLegalPage("privacy"),
+    onOpenChildSafety: () => void openLegalPage("childSafety"),
     onSignOut: () => setSignOutVisible(true),
     onCloseSignOut: () => setSignOutVisible(false),
     onConfirmSignOut: () => {

@@ -312,9 +312,9 @@ Universal links and the invite web page are EV-140.
 
 ## Legal pages
 
-The About rows open the protected `/privacy-policy` and `/terms-of-use`
-routes. Both screens are read-only: they render the shared `LegalDocument`
-component with copy from `legal-content.ts`, so the two pages stay visually
-identical and only their text differs. There is no API call and no screen
-hook; when the policies move to a server, replace the constants with a
-feature query and keep the component as-is.
+The legal text lives only on the website. Terms, Privacy and Child safety on
+the account screen, the terms and privacy links in onboarding, and "What this
+means" on a suspended event open the website's page in the in-app browser
+(`expo-web-browser`) through `openLegalPage` in `lib/website.ts`. That file
+holds the website's base URL (`WEBSITE_URL`) and the path of each page. The
+site serves English only, so links use `/en` whatever the app's language.

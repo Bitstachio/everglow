@@ -56,6 +56,9 @@ jest.mock("./use-change-password", () => ({
   }),
 }));
 
+const mockOpenBrowser = jest.fn();
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockLogout.mockResolvedValue(undefined);
@@ -65,13 +68,22 @@ beforeEach(() => {
 
 test.each([
   ["onOpenBlocked", "/blocked-people"],
-  ["onOpenPrivacy", "/privacy-policy"],
   ["onDeleteAccount", "/delete-account"],
-  ["onOpenTerms", "/terms-of-use"],
 ] as const)("%s opens %s", async (handler, path) => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
   expect(mockPush).toHaveBeenCalledWith(path);
+});
+
+test.each([
+  ["onOpenTerms", "https://everglow.social/en/terms"],
+  ["onOpenPrivacy", "https://everglow.social/en/privacy"],
+  ["onOpenChildSafety", "https://everglow.social/en/child-safety"],
+] as const)("%s opens the website's page in the in-app browser", async (handler, url) => {
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  result.current[handler]();
+  expect(mockOpenBrowser).toHaveBeenCalledWith(url);
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("an email and password account opens Auth0's page for Password", async () => {
