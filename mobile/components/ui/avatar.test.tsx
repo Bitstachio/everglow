@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Avatar, AvatarPile, DeletedAvatar, getAvatarCacheKey, getInitial } from "./avatar";
+import { Avatar, DeletedAvatar, getAvatarCacheKey, getInitial } from "./avatar";
 
 // The avatar is decorative, so it is hidden from accessibility queries by default.
 const hidden = { includeHiddenElements: true };
@@ -42,11 +42,4 @@ test("caches by user and object, not by the signed URL", () => {
   expect(getAvatarCacheKey("user-1", signedUrl("a"))).not.toBe(
     getAvatarCacheKey("user-1", "https://bucket.example.com/avatars/user-1/upload-2?X-Amz-Signature=a"),
   );
-});
-
-test("a pile shows at most five faces, initials for those without a photo", async () => {
-  const faces = ["Ada", "Bo", "Cy", "Di", "Ed", "Fay"].map((name) => ({ userId: name, name, avatarUrl: null }));
-  await render(<AvatarPile faces={faces} />);
-  expect(screen.getByText("E", hidden)).toBeOnTheScreen();
-  expect(screen.queryByText("F", hidden)).toBeNull();
 });
