@@ -90,7 +90,7 @@ const InviteScreen = () => {
                 // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
                 <View className="items-start">
                   <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
-                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
+                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
                 </View>
               ) : undefined
             }
