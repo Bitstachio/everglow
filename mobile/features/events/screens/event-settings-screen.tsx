@@ -14,6 +14,7 @@ import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerCard } from "../components/date-picker-card";
+import { EventTextSheet } from "../components/event-text-sheet";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -95,6 +96,9 @@ const EventSettingsScreen = () => {
       <FilmGrain />
 
       <PhotoCropModal {...screen.coverCrop} shape={{ aspect: COVER_ASPECT }} />
+
+      <EventTextSheet {...screen.name} />
+      <EventTextSheet {...screen.note} />
 
       <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={when.edge}>
         <DatePickerCard
