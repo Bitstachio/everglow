@@ -260,7 +260,7 @@ export const useEventSettingsScreen = () => {
     if (!event) return;
     form.reset({ text: (field === "title" ? event.title : event.description) ?? "" });
     setTextSheet(field);
-    // Start from what's saved now: another organizer may have changed it since the roll was loaded.
+    // Start from what's saved now: another organizer may have changed it since the event was loaded.
     void eventQuery.refetch();
   };
 

@@ -13,7 +13,7 @@ export type EditEventTextValues = {
   text: string;
 };
 
-/** What differs between the roll's name and its note for guests. */
+/** What differs between the event's name and its note for guests. */
 export const EVENT_TEXT_FIELDS = {
   title: {
     maxLength: 100,
@@ -39,7 +39,7 @@ type UseEditEventTextFormParams = {
   onSuccess: () => void;
 };
 
-/** Saves the roll's name or its note for guests from settings. */
+/** Saves the event's name or its note for guests from settings. */
 export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }: UseEditEventTextFormParams) => {
   const { t } = useTranslation("event");
   const mutation = useUpdateEventMutation(eventId);
