@@ -10,7 +10,6 @@ export type {
   JoinEventDto,
   MemberPhotos,
   NewEventResponseDto,
-  PhotoDayResponseDto,
   PhotoResponseDto,
   UpdateEventDto,
   UserLimitsResponseDto,

@@ -763,9 +763,8 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onToggleAddedBy={screen.onToggleFilterAddedBy}
         onSetAddedBy={screen.onSetFilterAddedBy}
         onResetAddedBy={screen.onResetAddedByFilter}
-        uploadDays={screen.filterUploadDays}
-        now={screen.now}
-        onChangeUploadedDay={screen.onChangeUploadedDay}
+        onChangeUploadedFrom={screen.onChangeUploadedFrom}
+        onChangeUploadedTo={screen.onChangeUploadedTo}
         onReset={screen.onResetFilters}
         onApply={screen.onApplyFilters}
       />

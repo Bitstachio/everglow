@@ -5,7 +5,6 @@ import {
   eventsControllerGetParticipants,
   eventsControllerPreviewInvite,
   photosControllerFindOne,
-  photosControllerListPhotoDays,
   photosControllerListPhotos,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
@@ -16,7 +15,6 @@ import type {
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
-  PhotoDayResponseDto,
   PhotoResponseDto,
 } from "../types";
 
@@ -141,33 +139,6 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
       });
       // OpenAPI currently types `data` as a single participant; runtime returns an array.
       return unwrapEnvelope(data) as unknown as EventParticipantResponseDto[];
-    },
-  });
-
-/**
- * The days the gallery has photos on, newest first, each with how many: what
- * the photo list returns for that day with the same people. `timeZone` must
- * be the zone the gallery's day bounds are built in (`galleryTimeZone`).
- */
-export const usePhotoDaysQuery = (
-  eventId: string | undefined,
-  filters: { addedByIds: string[]; timeZone: string },
-  enabled = true,
-) =>
-  useQuery({
-    queryKey: eventsKeys.photoDays(eventId ?? "", filters),
-    enabled: Boolean(eventId) && enabled,
-    queryFn: async ({ signal }): Promise<PhotoDayResponseDto[]> => {
-      const { data } = await photosControllerListPhotoDays({
-        path: { eventId: eventId! },
-        query: {
-          timeZone: filters.timeZone,
-          ...(filters.addedByIds.length > 0 ? { addedById: filters.addedByIds } : {}),
-        },
-        signal,
-        throwOnError: true,
-      });
-      return unwrapEnvelope(data).days;
     },
   });
 
