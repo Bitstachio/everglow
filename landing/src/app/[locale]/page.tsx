@@ -1,3 +1,4 @@
+import { Closing } from "@/components/sections/closing";
 import { Faq } from "@/components/sections/faq";
 import { Gone } from "@/components/sections/gone";
 import { Hero } from "@/components/sections/hero";
@@ -36,6 +37,7 @@ const HomePage = async ({ params }: HomePageProps) => {
         <What />
         <Gone />
         <Faq />
+        <Closing />
       </main>
       <SiteFooter />
     </>
