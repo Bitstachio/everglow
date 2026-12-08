@@ -1,4 +1,6 @@
 import { useAuth } from "@/context/auth-context";
+import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
+import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
@@ -48,8 +50,6 @@ export const useEventSettingsScreen = () => {
   const updateMutation = useUpdateEventMutation(eventId ?? "");
 
   const event = eventQuery.data ?? null;
-  // A roll can be deleted once it has closed (EVENT_STILL_ACTIVE before then).
-  // Before that, Delete the roll explains why instead of calling the API.
   const [deleteVisible, setDeleteVisible] = useState(false);
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
@@ -58,6 +58,7 @@ export const useEventSettingsScreen = () => {
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
+  const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
 
   // The role comes from the member list, so a failed list is a failed load too.
   const loadFailure = useLoadFailure(
@@ -110,6 +111,30 @@ export const useEventSettingsScreen = () => {
       ? t("event:settings.invitesOnHold", { count })
       : t("event:settings.invitesActive", { count });
   })();
+
+  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
+  // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
+  // Delete says the first of those that holds instead of asking the API.
+  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0).reduce(
+    (count, group) => count + group.reports.length,
+    0,
+  );
+  const openDelete = () => {
+    deleteEvent.reset();
+    setDeleteVisible(true);
+  };
+  const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
+    ? { value: t("event:settings.deleteAfter"), disabled: true }
+    : openReports > 0
+      ? {
+          value: t("event:settings.deleteReports", { count: openReports }),
+          onPress: () => {
+            if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
+          },
+        }
+      : event?.status === "UNDER_REVIEW"
+        ? { value: t("event:settings.deleteUnderReview"), disabled: true }
+        : { onPress: openDelete };
 
   const now = new Date();
   const latest = parseEventDate(limitsQuery.data?.newEvent.latestDate ?? calendarDateString(now));
@@ -280,7 +305,6 @@ export const useEventSettingsScreen = () => {
     filmValue: scheduleLocked ? t("event:settings.locked", { value: filmValue }) : filmValue,
     storageValue: t("event:settings.storageUsed", { used: storage.used, limit: storage.limit }),
     invitesValue,
-    deleteValue: isClosed ? undefined : t("event:settings.deleteAfter"),
     onBack: () => router.back(),
     onOpenName: () => openTextSheet("title", nameForm),
     onOpenCover: cover.handleChangeCover,
@@ -289,15 +313,13 @@ export const useEventSettingsScreen = () => {
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
-    // Closed, the delete slip; before then, why it can't go yet (EVENT_STILL_ACTIVE).
-    onOpenDelete: () => {
-      if (!isClosed) {
-        if (eventId) router.push(`/events/${eventId}/cant-delete`);
-        return;
-      }
-      deleteEvent.reset();
-      setDeleteVisible(true);
-    },
+    // While the event runs, it can be ended from here, as from its menu.
+    onEnd: isClosed
+      ? undefined
+      : () => {
+          if (eventId) router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+        },
+    deleteRow,
     deleteEvent: {
       ...deleteEvent.slip,
       visible: deleteVisible,
