@@ -363,7 +363,7 @@ describe("upcoming (07.1, 07.2)", () => {
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
     expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: /^2 people in the event/ })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
 });
@@ -384,7 +384,7 @@ describe("info bar roles (open and upcoming)", () => {
     });
 
     expect(await screen.findByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: /^2 people in the event/ })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
 
@@ -405,7 +405,7 @@ describe("info bar roles (open and upcoming)", () => {
     });
 
     expect(await screen.findByText(/1\.2.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: /^2 people in the event/ })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.getByText(/Opens in/)).toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
   });
@@ -678,7 +678,7 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByRole("button", { name: "Add photos" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: /^2 people in the event/ })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
   });
 
   test("a viewer has no shutter, but can save; People lives on the band", async () => {
@@ -693,7 +693,7 @@ describe("open (07.4–07.8)", () => {
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: /^2 people in the event/ })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
   });
@@ -2226,35 +2226,15 @@ describe("people and the menu", () => {
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
 
-  test("the people row under the band opens the people screen", async () => {
+  test("the people band opens the people screen", async () => {
     await renderScreen({
       event: openEvent({ usage: { members: 2, storageBytes: "0" } }),
       participants: [organizer, participant],
       photos: oneFrame,
     });
-    await userEvent.setup().press(await screen.findByRole("button", { name: "2 people in the event, Grace" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "2 people in the event" }));
 
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
-  });
-
-  test("the people row shows faces, the count and a few names of the others, never yours", async () => {
-    await renderScreen({
-      event: openEvent({ usage: { members: 4, storageBytes: "0" } }),
-      participants: [organizer, participant, viewer, coOrganizer],
-      photos: oneFrame,
-    });
-
-    const row = await screen.findByRole("button", { name: "4 people in the event, Grace, Kim and 1 other" });
-    expect(within(row).getByText("Grace, Kim and 1 other")).toBeOnTheScreen();
-    expect(within(row).getByTestId("avatar-pile", { includeHiddenElements: true })).toBeOnTheScreen();
-    // The band itself keeps storage and time; People is no longer one of its stats.
-    expect(within(screen.getByTestId("event-stats")).queryByText(/people/)).not.toBeOnTheScreen();
-  });
-
-  test("alone on the roll, the people row has a count and no names", async () => {
-    await renderScreen({ event: openEvent({ usage: { members: 1, storageBytes: "0" } }), participants: [organizer] });
-
-    expect(await screen.findByRole("button", { name: "1 person in the event" })).toBeOnTheScreen();
   });
 
   test.each([
