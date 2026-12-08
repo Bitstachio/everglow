@@ -61,7 +61,6 @@ const RootNavigator = () => {
         <Stack.Screen name="events/index" options={{ headerShown: false, animation: "fade" }} />
         {/* Chapter 14, You: each screen draws its own top bar. */}
         <Stack.Screen name="account-settings" options={{ headerShown: false }} />
-        <Stack.Screen name="usage" options={{ headerShown: false }} />
         <Stack.Screen name="password" options={{ headerShown: false }} />
         <Stack.Screen name="blocked-people" options={{ headerShown: false }} />
         {/* Chapter 04, load a roll: it draws its own top bar. */}
