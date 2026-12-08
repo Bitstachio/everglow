@@ -11,9 +11,9 @@
     }
   },
   "guests": {
-    "label": "Note for guests · optional",
+    "label": "Description · optional",
     "placeholder": "Weekend in Lisbon",
-    "a11y": "Note for guests, optional"
+    "a11y": "Description, optional"
   },
   "duration": {
     "heading": "Duration",

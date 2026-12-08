@@ -23,7 +23,7 @@ const NoteFormProbe = ({ initialDescription = "Bring a jacket" }: { initialDescr
       name="description"
       render={({ field, fieldState }) => (
         <SettingsTextEdit
-          label="Optional"
+          label="A line for guests · optional"
           value={field.value}
           onChangeText={field.onChange}
           onBlur={field.onBlur}
