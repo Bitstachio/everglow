@@ -1,16 +1,12 @@
 import {
+  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
-  galleryDayOptions,
-  galleryRelativeDay,
-  galleryTimeZone,
   galleryUploadedAfterIso,
   galleryUploadedBeforeIso,
-  galleryUploadedDay,
   hasActiveGalleryFilters,
   isEveryoneAddedBySelected,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
-  withGalleryUploadedDay,
 } from "./gallery-filters";
 
 test("empty draft means everyone, with no boxes checked", () => {
@@ -58,47 +54,27 @@ test("upload-day bounds map to start and end of day in the device timezone", () 
   expect(beforeDate.getTime()).toBeGreaterThan(afterDate.getTime());
 });
 
-const at = (year: number, month: number, day: number, hour = 12) => new Date(year, month - 1, day, hour);
-
-test("one upload day sets both bounds, and null clears them", () => {
-  const oneDay = withGalleryUploadedDay({ ...DEFAULT_GALLERY_FILTERS, addedByIds: ["user-1"] }, "2026-12-04");
-  expect(oneDay).toEqual({ addedByIds: ["user-1"], uploadedFrom: "2026-12-04", uploadedTo: "2026-12-04" });
-  expect(galleryUploadedDay(oneDay)).toBe("2026-12-04");
-  expect(withGalleryUploadedDay(oneDay, null)).toEqual({ ...DEFAULT_GALLERY_FILTERS, addedByIds: ["user-1"] });
-  expect(galleryUploadedDay(DEFAULT_GALLERY_FILTERS)).toBeNull();
-});
-
-test("the days to offer are the API's, newest first", () => {
-  const days = [
-    { date: "2026-12-05", count: 3 },
-    { date: "2026-12-02", count: 1 },
-  ];
-  expect(galleryDayOptions(days, null)).toEqual(days);
-  expect(galleryDayOptions(days, "2026-12-02")).toEqual(days);
-  expect(galleryDayOptions([], null)).toEqual([]);
-});
-
-test("a chosen day with no photos stays on offer with a count of 0", () => {
-  const days = [
-    { date: "2026-12-05", count: 3 },
-    { date: "2026-12-02", count: 1 },
-  ];
-  expect(galleryDayOptions(days, "2026-12-04")).toEqual([
-    { date: "2026-12-05", count: 3 },
-    { date: "2026-12-04", count: 0 },
-    { date: "2026-12-02", count: 1 },
-  ]);
-  expect(galleryDayOptions([], "2026-12-04")).toEqual([{ date: "2026-12-04", count: 0 }]);
-});
-
-test("days are asked for in the zone the day bounds are built in", () => {
-  expect(galleryTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-});
-
-test("a day is named today or yesterday only when it is one", () => {
-  const now = at(2026, 12, 1, 9);
-  expect(galleryRelativeDay("2026-12-01", now)).toBe("today");
-  expect(galleryRelativeDay("2026-11-30", now)).toBe("yesterday");
-  expect(galleryRelativeDay("2026-11-29", now)).toBeNull();
-  expect(galleryRelativeDay("2026-12-02", now)).toBeNull();
+test("clamping keeps From on or before To", () => {
+  expect(
+    clampGalleryUploadedRange(
+      { ...DEFAULT_GALLERY_FILTERS, uploadedFrom: "2026-11-05", uploadedTo: "2026-11-02" },
+      "uploadedFrom",
+      "2026-11-05",
+    ),
+  ).toEqual({
+    ...DEFAULT_GALLERY_FILTERS,
+    uploadedFrom: "2026-11-05",
+    uploadedTo: "2026-11-05",
+  });
+  expect(
+    clampGalleryUploadedRange(
+      { ...DEFAULT_GALLERY_FILTERS, uploadedFrom: "2026-11-05", uploadedTo: null },
+      "uploadedTo",
+      "2026-11-01",
+    ),
+  ).toEqual({
+    ...DEFAULT_GALLERY_FILTERS,
+    uploadedFrom: "2026-11-01",
+    uploadedTo: "2026-11-01",
+  });
 });
