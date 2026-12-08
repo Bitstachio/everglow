@@ -264,18 +264,11 @@ test("loads the roll even when its first frame didn't take", async () => {
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
 });
 
-test("calls the description the note for guests, as settings does", async () => {
-  await renderScreen();
-
-  expect(screen.getByText("Note for guests · optional")).toBeOnTheScreen();
-  expect(screen.queryByText(/Description/)).not.toBeOnTheScreen();
-});
-
-test("sends the note for guests as the description", async () => {
+test("sends the description", async () => {
   await renderScreen();
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
-  await user.paste(screen.getByLabelText("Note for guests, optional"), "Weekend in Lisbon");
+  await user.paste(screen.getByLabelText("Description, optional"), "Weekend in Lisbon");
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
   await waitFor(() =>
