@@ -314,7 +314,7 @@ export const useEventSettingsScreen = () => {
       title: t("event:settings.editName.title"),
       placeholder: t("event:settings.editName.placeholder"),
       accessibilityLabel: t("event:settings.editName.a11y"),
-      saveLabel: t("event:settings.editName.save"),
+      saveLabel: t("common:actions.save"),
       autoCapitalize: "sentences" as const,
     },
     note: {
@@ -325,7 +325,7 @@ export const useEventSettingsScreen = () => {
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),
       accessibilityLabel: t("event:settings.editNote.a11y"),
-      saveLabel: t("event:settings.editNote.save"),
+      saveLabel: t("common:actions.save"),
     },
     when: {
       visible: whenVisible,

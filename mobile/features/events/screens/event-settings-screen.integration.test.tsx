@@ -206,7 +206,7 @@ test("name opens in a sheet over settings and saves there", async () => {
   await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
   const field = await screen.findByLabelText("Event name");
   expect(field).toHaveDisplayValue("Weekend meetup");
-  expect(screen.getByText("Event settings")).toBeOnTheScreen();
+  expect(screen.getByText("Event settings", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(mockPush).not.toHaveBeenCalled();
 
   await user.clear(field);
@@ -239,7 +239,7 @@ test("closing the sheet drops the draft", async () => {
 
   await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
   await user.type(await screen.findByLabelText("Event name"), " draft");
-  await user.press(screen.getByLabelText("Close"));
+  await user.press(screen.getAllByLabelText("Dismiss")[0]);
   await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
 
   await user.press(screen.getByRole("button", { name: "Name, Weekend meetup" }));

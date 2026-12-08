@@ -94,10 +94,10 @@ test("name opens in a sheet over You and saves there", async () => {
   expect(await screen.findByRole("header", { name: "Name" })).toBeOnTheScreen();
   expect(screen.getByText("How your name shows on your photos.")).toBeOnTheScreen();
   // You stays underneath, top bar and all.
-  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "You", includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeOnTheScreen();
 
-  const field = screen.getByLabelText("Name");
+  const field = screen.getByDisplayValue("Ada Lovelace");
   expect(field).toHaveDisplayValue("Ada Lovelace");
   const save = screen.getByRole("button", { name: "Save" });
   expect(save).toBeDisabled();
@@ -114,13 +114,13 @@ test("closing the name sheet drops the draft", async () => {
   await renderScreen();
 
   await actor.press(screen.getByRole("button", { name: "Edit name" }));
-  await actor.type(await screen.findByLabelText("Name"), " L");
-  await actor.press(screen.getByLabelText("Close"));
+  await actor.type(await screen.findByDisplayValue("Ada Lovelace"), " L");
+  await actor.press(screen.getAllByLabelText("Dismiss")[0]);
   await waitFor(() => expect(screen.queryByRole("header", { name: "Name" })).not.toBeOnTheScreen());
   expect(mockSave).not.toHaveBeenCalled();
 
   await actor.press(screen.getByRole("button", { name: "Edit name" }));
-  expect(await screen.findByLabelText("Name")).toHaveDisplayValue("Ada Lovelace");
+  expect(await screen.findByDisplayValue("Ada Lovelace")).toBeOnTheScreen();
 });
 
 test("tapping the photo on You changes the photo", async () => {

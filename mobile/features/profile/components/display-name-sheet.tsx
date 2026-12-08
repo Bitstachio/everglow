@@ -16,7 +16,7 @@ type DisplayNameSheetProps = {
 
 /** Your name, as it shows on your photos, edited in a sheet over You. */
 export const DisplayNameSheet = ({ visible, onClose, form, onSave }: DisplayNameSheetProps) => {
-  const { t } = useTranslation("you");
+  const { t } = useTranslation(["you", "common"]);
   const { isDirty, isSubmitting, errors } = form.formState;
   return (
     <BottomSheet
