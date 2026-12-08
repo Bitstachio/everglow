@@ -57,12 +57,7 @@ const InviteScreen = () => {
       <TopBar
         tone="paper"
         title={edge ?? undefined}
-        left={
-          invite && invitationUrl ? (
-            <PaperButton title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
-          ) : undefined
-        }
-        right={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
+        left={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
       {isLoading || !invite ? (
         <View testID="invite-loading" className="flex-1 bg-paper" />
@@ -90,7 +85,15 @@ const InviteScreen = () => {
             {...invite}
             onSelect={onSelectKind}
             stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
-            action={invitationUrl ? <PaperButton title={t("share.cta")} onPress={() => void onShare()} /> : undefined}
+            action={
+              invitationUrl ? (
+                // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
+                <View className="items-start">
+                  <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
+                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
+                </View>
+              ) : undefined
+            }
             code={
               invitationUrl ? (
                 <QRCode

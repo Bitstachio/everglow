@@ -21,8 +21,7 @@
     "failedTitle": "Couldn’t share the link"
   },
   "reset": {
-    "cta": "Reset",
-    "a11y": "Reset an invite",
+    "cta": "Reset an invite",
     "title": "Reset which invite?",
     "choice": {
       "participant": {
