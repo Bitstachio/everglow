@@ -23,13 +23,15 @@ const AccountSettingsScreen = () => {
     card,
     edit,
     email,
-    planRows,
+    usageLabel,
+    usageValue,
     blockedCount,
     isLoading,
     isChangingPassword,
     signOutVisible,
     onBack,
     onOpenPassword,
+    onOpenUsage,
     onOpenBlocked,
     onOpenTerms,
     onOpenPrivacy,
@@ -98,9 +100,7 @@ const AccountSettingsScreen = () => {
               onPress={onOpenPassword}
               disabled={isChangingPassword}
             />
-            {planRows.map((row) => (
-              <IndexRow key={row.id} label={row.label} value={row.value} />
-            ))}
+            <IndexRow label={usageLabel} value={usageValue} onPress={onOpenUsage} />
             <IndexRow
               label={t("index.blocked")}
               value={blockedCount ? String(blockedCount) : undefined}

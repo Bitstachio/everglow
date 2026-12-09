@@ -67,6 +67,7 @@ beforeEach(() => {
 });
 
 test.each([
+  ["onOpenUsage", "/usage"],
   ["onOpenBlocked", "/blocked-people"],
   ["onDeleteAccount", "/delete-account"],
 ] as const)("%s opens %s", async (handler, path) => {
@@ -127,13 +128,10 @@ test("name and username pencils edit on this screen", async () => {
   });
 });
 
-test("shows the sign-in email, the plan's limits and blocked count", async () => {
+test("shows the sign-in email, usage and blocked count", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   expect(result.current.email).toBe("ada@example.com");
-  expect(result.current.planRows).toEqual([
-    { id: "plan", label: "Free plan", value: "1 / 2 events" },
-    { id: "members", label: "People per event", value: "30" },
-    { id: "storage", label: "Storage per event", value: "3 GB" },
-  ]);
+  expect(result.current.usageLabel).toBe("Usage");
+  expect(result.current.usageValue).toBe("1 / 2 events");
   expect(result.current.blockedCount).toBe(2);
 });

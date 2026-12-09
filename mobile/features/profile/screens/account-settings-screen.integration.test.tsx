@@ -142,20 +142,15 @@ test("social identities are told there is no Everglow password", async () => {
   expect(mockCreateTicket).not.toHaveBeenCalled();
 });
 
-test("the lab card shows name and username, and the plan's limits sit on the index", async () => {
+test("the lab card shows name and username, and Usage opens from the index", async () => {
   await renderScreen();
 
   expect(await screen.findByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("@ada.lovelace")).toBeOnTheScreen();
   expect(screen.queryByText(/running/)).not.toBeOnTheScreen();
 
-  const plan = await screen.findByLabelText("Free plan, 1 / 2 events");
-  expect(plan).not.toHaveProp("accessibilityRole", "button");
-  expect(screen.getByLabelText("People per event, 30")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Storage per event, 3 GB")).toBeOnTheScreen();
-  expect(screen.queryByText(/coming soon/)).not.toBeOnTheScreen();
-  await userEvent.setup().press(plan);
-  expect(mockPush).not.toHaveBeenCalled();
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Usage, 1 / 2 events" }));
+  expect(mockPush).toHaveBeenCalledWith("/usage");
 });
 
 test("ticket failures surface an alert without opening the browser", async () => {
