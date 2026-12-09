@@ -54,12 +54,6 @@ const renderScreen = async (client = testClient()) => {
   return { rerender: () => result.rerender(tree()) };
 };
 
-// Home lists up to 8 events before it shows Filter; these push a list past that.
-const pastEvents = (count = 8) =>
-  Array.from({ length: count }, (_, i) =>
-    buildEvent({ id: `past-${i}`, title: `Past roll ${i + 1}`, galleryState: "CLOSED", accessLevel: "PARTICIPANT" }),
-  );
-
 const openJoin = async () => userEvent.setup().press(screen.getByRole("button", { name: "Scan an invite" }));
 
 beforeEach(() => {
@@ -106,49 +100,22 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   });
   await renderScreen();
   await screen.findByText("Sam & Jo’s wedding");
+  expect(screen.getByRole("button", { name: "Filter" })).toBeOnTheScreen();
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
   expect(screen.getByText("Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Photos removed")).toBeOnTheScreen();
-  // A short list is already grouped by status, so there is no Filter.
-  expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
-
-  await userEvent.setup().press(screen.getByRole("button", { name: /Sam & Jo’s wedding/ }));
-  expect(mockPush).toHaveBeenCalledWith("/events/live-1");
-});
-
-test("shows Filter once the list has more than 8 events", async () => {
-  mockFindAll.mockResolvedValue({
-    data: { data: [buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" }), ...pastEvents()] },
-  });
-  await renderScreen();
-  await screen.findByText("Sam & Jo’s wedding");
 
   await userEvent.setup().press(screen.getByRole("button", { name: "Filter" }));
   expect(await screen.findByTestId("home-events-filters-sheet")).toBeOnTheScreen();
   expect(screen.getByText("Filter / Sort")).toBeOnTheScreen();
   expect(screen.getByText("Status")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Apply" })).toBeOnTheScreen();
-});
+  const [dismiss] = screen.getAllByRole("button", { name: "Dismiss filters" });
+  await userEvent.setup().press(dismiss);
+  await waitFor(() => expect(screen.queryByTestId("home-events-filters-sheet")).not.toBeOnTheScreen());
 
-test("keeps Filter while a filter is on, even after the list gets short", async () => {
-  mockFindAll.mockResolvedValue({
-    data: { data: [buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" }), ...pastEvents()] },
-  });
-  await renderScreen();
-  await screen.findByText("Sam & Jo’s wedding");
-
-  const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Filter" }));
-  await screen.findByTestId("home-events-filters-sheet");
-  await user.press(screen.getByRole("button", { name: "Filter by Open" }));
-  await user.press(screen.getByRole("button", { name: "Apply" }));
-
-  mockFindAll.mockResolvedValue({
-    data: { data: [buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" })] },
-  });
-  await fireEvent(screen.getByTestId("home-refresh"), "refresh");
-  await waitFor(() => expect(screen.getByTestId("home-refresh")).toHaveProp("refreshing", false));
-  expect(screen.getByTestId("home-events-filter")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: /Sam & Jo’s wedding/ }));
+  expect(mockPush).toHaveBeenCalledWith("/events/live-1");
 });
 
 test("filters the list by status and shows no-matches when nothing fits", async () => {
@@ -158,7 +125,6 @@ test("filters the list by status and shows no-matches when nothing fits", async 
         buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN", accessLevel: "ORGANIZER" }),
         buildEvent({ id: "up-1", title: "Friday at Sully’s", galleryState: "UPCOMING", accessLevel: "PARTICIPANT" }),
         buildEvent({ id: "done-1", title: "Lake weekend", galleryState: "CLOSED", accessLevel: "VIEWER" }),
-        ...pastEvents(),
       ],
     },
   });
@@ -194,7 +160,6 @@ test("hides the closed separator when the filtered list is closed-only", async (
       data: [
         buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" }),
         buildEvent({ id: "done-1", title: "Lake weekend", galleryState: "CLOSED" }),
-        ...pastEvents(),
       ],
     },
   });
