@@ -1,0 +1,70 @@
+# Screen state and error pages
+
+How the mobile app displays loading and failed-load states using `ScreenState`
+and `useLoadFailure`. For how API failures are normalized and translated into
+messages, see [Exception handling](./exception-handling.md).
+
+---
+
+## Why `ScreenState` exists
+
+Source: [`components/ui/screen-state.tsx`](../components/ui/screen-state.tsx).
+
+Screens that fetch data share the same two non-content states: **loading** and
+**failed load**. `ScreenState` gives every screen the same look and recovery
+flow:
+
+- **Loading** (`state="loading"`): a labelled spinner.
+- **Error** (`state="error"`): a short label, the error message, and a **Try
+  again** button (plus a back button in full-screen mode so a failed screen is
+  never a dead end).
+
+Using `ScreenState` avoids showing a native alert that dismisses the screen or
+falling through to an empty state ("No events yet") when a request actually
+failed.
+
+---
+
+## Full-screen vs inline
+
+`ScreenState` supports two layouts:
+
+- **Full-screen** (default): takes over the whole screen with its own top bar
+  and optional `onBack`. Use this when the screen cannot render anything useful
+  until its data loads (for example, an event detail or invite screen).
+- **Inline** (`inline`): renders inside a screen that already draws its own
+  header and navigation chrome (for example, Home). It omits the top bar and
+  uses a lighter retry button.
+
+---
+
+## Pairing with `useLoadFailure`
+
+Source: [`hooks/use-load-failure.ts`](../hooks/use-load-failure.ts).
+
+`useLoadFailure(queries, hasContent)` turns one or more TanStack Query results
+into `{ offline, message }` or `null`:
+
+- Returns `null` while loading normally, when the query succeeded, or when
+  `hasContent` is `true` (so a failed background refresh does not wipe out
+  already-loaded content).
+- Treats a paused first load (when the device is offline) as an offline failure
+  instead of spinning forever.
+- Resolves API errors through `getErrorMessage` so screens never display raw
+  server messages.
+
+When `useLoadFailure` returns a value, pass its `message` and `offline` flag
+straight into `<ScreenState state="error" ... />`. When `offline` is `true`,
+`ScreenState` automatically switches to the standard offline copy.
+
+---
+
+## How different errors are displayed
+
+| Situation                                             | What to show                                                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Initial load failed, no screen chrome                 | Full-screen `ScreenState` (`state="error"`, with `onBack` when applicable)                            |
+| Initial load failed, screen has its own header/chrome | Inline `ScreenState` (`inline`, `state="error"`)                                                      |
+| Offline or refresh failed, cached data is on screen   | Keep showing the data; show an offline banner or alert for the refresh error                          |
+| App cannot reach the API on startup                   | `CantConnectScreen` (`components/cant-connect-screen.tsx`)                                            |
+| User action / form submit failed                      | Form field error or alert (see [Exception handling](./exception-handling.md) and [Forms](./forms.md)) |
