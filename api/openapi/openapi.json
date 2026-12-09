@@ -808,85 +808,6 @@
         ]
       }
     },
-    "/api/v2/events/{eventId}/photos/days": {
-      "get": {
-        "description": "The calendar days in timeZone (default: the event's timezone) on which GET /events/:eventId/photos has photos for the caller, newest first. Same membership, visibility and addedById filter as that list, so a day's count is what the list returns with createdAfter / createdBefore at that day's start and end. Empty once the gallery has closed.",
-        "operationId": "PhotosController_listPhotoDays",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "addedById",
-            "required": false,
-            "in": "query",
-            "description": "Only the days of photos these people added (OR), with the same rules as addedById on the photo list. Blocked uploaders, or ids with no photos the caller can see, give no days. Omit for everyone.",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "format": "uuid"
-              }
-            }
-          },
-          {
-            "name": "timeZone",
-            "required": false,
-            "in": "query",
-            "description": "IANA time zone whose calendar days the photos are counted in. Defaults to the event's `timezone`. Send the zone the client builds createdAfter / createdBefore in, so a day here is the same day there.",
-            "schema": {
-              "maxLength": 64,
-              "example": "America/Toronto",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Days with photos, newest first",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "meta"
-                  ],
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/PhotoDaysResponseDto"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMetaDto"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid access token"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "List the days an event has photos, with a count per day",
-        "tags": [
-          "photos"
-        ]
-      }
-    },
     "/api/v2/photos/{photoId}": {
       "get": {
         "description": "404 once the photo's gallery has closed.",
@@ -4007,48 +3928,6 @@
         "required": [
           "items",
           "nextCursor"
-        ]
-      },
-      "PhotoDayResponseDto": {
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-12-05",
-            "description": "Calendar day (YYYY-MM-DD) in `timeZone`."
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 1,
-            "example": 42,
-            "description": "Photos the caller's list has that day: what GET /events/:eventId/photos returns with the same addedById and createdAfter / createdBefore at the start and end of the day in `timeZone`."
-          }
-        },
-        "required": [
-          "date",
-          "count"
-        ]
-      },
-      "PhotoDaysResponseDto": {
-        "type": "object",
-        "properties": {
-          "timeZone": {
-            "type": "string",
-            "example": "America/Toronto",
-            "description": "IANA time zone the days are calendar days in."
-          },
-          "days": {
-            "description": "Days with at least one photo, newest first. Empty when the caller's list is empty.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PhotoDayResponseDto"
-            }
-          }
-        },
-        "required": [
-          "timeZone",
-          "days"
         ]
       },
       "ReportTargetType": {
