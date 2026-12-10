@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format-date";
 import type { AccessLevel, Event } from "./types";
 
 export const getAccessLevelLabel = (accessLevel: AccessLevel) => {
@@ -38,6 +39,9 @@ export const formatFilterDay = (date: Date) => {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 };
+
+export const displayFilterDay = (value: string | null, now: Date = new Date()) =>
+  value ? formatDate(parseFilterDay(value), now) : "Select date";
 
 export type EventsListSortDirection = "asc" | "desc";
 

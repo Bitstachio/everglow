@@ -1,5 +1,5 @@
-import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventSheet } from "../components/gallery-controls";
-import { GalleryDeleteSheet } from "../components/gallery-delete-sheet";
+import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventDialog } from "../components/gallery-controls";
+import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
@@ -34,11 +35,6 @@ import { LeaveEventDialog } from "../components/leave-event-dialog";
 import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
-import { EventOpened } from "../components/event-opened";
-import { ROLE_KEY } from "../components/event-people-list";
-import { PersonMenu } from "../components/person-menu";
-import { RemovePersonDialog } from "../components/remove-person-dialog";
-import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
@@ -85,45 +81,23 @@ const EventDetailScreen = () => {
   const screen = useEventDetailScreen();
   const { event, participants, frames, role, stage, now, lastDay } = screen;
 
-  if (screen.isLoading || !event) {
+  if (screen.loadFailure) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner size="large" label={t("common:actions.loading")} />
-      </View>
-    );
-  }
-
-  const organizer = organizerName(event, participants);
-  const count = eventPhotoCount(frames.length, event.photoCount);
-
-  if (screen.openedVisible) {
-    const opens = formatDate(event.galleryOpensAt);
-    return (
-      <EventOpened
-        title={event.title}
-        isOpenLine={t("opened.isOpen")}
-        edge={
-          event.galleryClosesAt
-            ? t("opened.edge", {
-                opens,
-                closes: formatDate(event.galleryClosesAt),
-                count: event.usage.members,
-              })
-            : t("opened.edgeOpenEnded", { opens, count: event.usage.members })
-        }
-        count={count}
-        counterLabel={t("opened.counter")}
-        counterAccessibilityLabel={t("opened.counterLabel", { count })}
-        backLabel={t("common:actions.back")}
-        action={
-          role === "viewer"
-            ? { title: t("opened.look"), mark: "▸", onPress: screen.onDismissOpened }
-            : { title: t("opened.addFirst"), mark: "+", onPress: screen.onAddFirstPhotos }
-        }
-        onBack={screen.onDismissOpened}
+      <ScreenState
+        state="error"
+        title={t("loadFailed")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
+        onRetry={screen.onRetryLoad}
+        retrying={screen.retryingLoad}
+        onBack={screen.onBack}
       />
     );
   }
+
+  if (screen.isLoading || !event) return <ScreenState state="loading" />;
+
+  const count = eventPhotoCount(frames.length, event.photoCount);
 
   const describe = (duration: Duration) =>
     duration.kind === "days"
@@ -187,7 +161,7 @@ const EventDetailScreen = () => {
               disabled
               avatar={<Avatar userId={item.userId} name={item.name} uri={item.avatarUrl} />}
               name={item.name}
-              roleLabel={item.accessLevel === "ORGANIZER" ? t("closed.organizer") : undefined}
+              roleLabel={item.accessLevel === "ORGANIZER" ? t("common:roles.organizer") : undefined}
             />
           )}
           contentContainerStyle={{ paddingBottom: 32 }}
@@ -254,15 +228,11 @@ const EventDetailScreen = () => {
     title: t("footer.invite"),
     accessibilityLabel: t("footer.inviteLabel"),
     onPress: screen.onOpenInvite,
-  };
-  const moreRoom: FooterAction = {
-    title: t("footer.moreRoom"),
-    accessibilityLabel: t("footer.moreRoomLabel"),
-    onPress: screen.onOpenSettings,
+    forward: true,
   };
 
   const footer: EventFooterProps = (() => {
-    // People lives on the band for every role. Organizers get Invite (or More room when full) on the right.
+    // People lives on the band for every role. Organizers get Invite on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
     switch (stage) {
       case "upcoming":
@@ -275,7 +245,14 @@ const EventDetailScreen = () => {
           right: organizerRight,
         };
       case "underReview":
-        return { kind: "locked", label: t("footer.onHold"), accessibilityLabel: t("footer.onHold"), save };
+        // Nobody adds photos while Everglow reviews: the shutter says "On hold", and pressing it says why.
+        return {
+          kind: "stopped",
+          word: t("footer.onHold"),
+          accessibilityLabel: t("footer.onHoldLabel"),
+          onPress: screen.onShowOnHold,
+          save,
+        };
       case "suspended":
         return role === "organizer" && event.galleryState !== "CLOSED"
           ? {
@@ -285,20 +262,16 @@ const EventDetailScreen = () => {
           : { kind: "none" };
       default:
         if (role === "viewer") return { kind: "viewer", save };
-        // 08.7: at the limit the shutter locks for everyone. Organizers can make room; others are told who to ask.
+        // At the limit the shutter says "Full". Pressing it offers organizers a way to free up space, and tells
+        // everyone else who to ask. The rest of the footer stays as on any open event.
         if (screen.isFull) {
-          const label =
-            role === "organizer"
-              ? t("footer.full")
-              : organizer
-                ? t("footer.fullParticipant", { organizer })
-                : t("footer.fullParticipantNoOrganizer");
           return {
-            kind: "locked",
-            label,
-            accessibilityLabel: t("footer.fullLabel"),
+            kind: "stopped",
+            word: t("footer.full"),
+            accessibilityLabel: role === "organizer" ? t("footer.fullOrganizerLabel") : t("footer.fullLabel"),
+            onPress: role === "organizer" ? screen.onFreeUpSpace : screen.onShowFull,
             save,
-            right: role === "organizer" ? moreRoom : undefined,
+            right: organizerRight,
           };
         }
         return {
@@ -483,9 +456,12 @@ const EventDetailScreen = () => {
                 <View className="flex-1">
                   <Button title={t("gallery.filter.clear")} variant="secondary" onPress={screen.onClearFilters} />
                 </View>
-                <View className="flex-1">
-                  <Button title={t("viewer.retry")} variant="secondary" onPress={screen.onRefresh} />
-                </View>
+                {/* Retrying only helps when the filtered fetch failed; an empty match stays empty. */}
+                {screen.galleryError ? (
+                  <View className="flex-1">
+                    <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRefresh} />
+                  </View>
+                ) : null}
               </View>
             </View>
           ) : null
@@ -495,9 +471,20 @@ const EventDetailScreen = () => {
         ListFooterComponent={
           screen.loadingMore ? (
             <Spinner label={t("common:actions.loading")} />
+          ) : screen.galleryFailure ? (
+            <View className="px-5">
+              <ScreenState
+                inline
+                state="error"
+                message={screen.galleryFailure.message}
+                offline={screen.galleryFailure.offline}
+                onRetry={screen.onRetryGallery}
+                retrying={screen.retryingGallery}
+              />
+            </View>
           ) : screen.galleryError && !screen.filterEmpty ? (
             <View className="px-5">
-              <Button title={t("viewer.retry")} onPress={screen.onRefresh} />
+              <Button title={t("common:actions.retry")} onPress={screen.onRefresh} />
             </View>
           ) : null
         }
@@ -520,7 +507,7 @@ const EventDetailScreen = () => {
             })}
             left={
               <Button
-                title={t("gallery.cancel")}
+                title={t("common:actions.cancel")}
                 fullWidth={false}
                 variant="ghost"
                 onPress={screen.onCancelSelection}
@@ -604,131 +591,156 @@ const EventDetailScreen = () => {
 
 /** Everything that opens over the roll: the menu, people, slips, the invite, a frame. */
 const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> }) => {
-  const { t } = useTranslation(["event", "report"]);
+  const { t } = useTranslation(["event", "report", "common"]);
   const { event, role } = screen;
   if (!event) return null;
 
   const organizer = organizerName(event, screen.participants);
   const closed = screen.closedWhileSending;
   const room = screen.roomCheck;
+  const sheet = screen.sheet;
+  const isAction = sheet === "menu";
+  const dismissible = !(
+    (sheet === "leave" && screen.isLeaving) ||
+    (sheet === "deleteEvent" && screen.deleteEventDialog.isDeleting)
+  );
+  const accessibilityLabel =
+    sheet === "closedSending"
+      ? t("closedSending.title", { count: screen.queue.closed })
+      : sheet === "deleteEvent"
+        ? t("settings.deleteEvent.title")
+        : sheet === "leave"
+          ? t("leave.title", { title: event.title })
+          : sheet === "needOrganizer"
+            ? t("leave.needOrganizer.title")
+            : sheet === "freeUpSpace"
+              ? t("freeUp.title")
+              : sheet === "fullNotice"
+                ? t("fullNotice.title")
+                : sheet === "onHoldNotice"
+                  ? t("onHoldNotice.title")
+                  : sheet === "room" && room
+                    ? room.fits.length > 0
+                      ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                      : t("room.noneTitle")
+                    : t("menuSheet.a11y");
+
+  const sheetProps = {
+    testID: "event-dialog",
+    visible: sheet !== null,
+    onClose: screen.onCloseSheet,
+    onClosed: screen.onSheetClosed,
+    dismissible,
+    accessibilityLabel,
+  };
 
   return (
     <>
-      <BottomSheet
-        testID="event-dialog"
-        visible={screen.sheet !== null}
-        onClose={screen.onCloseSheet}
-        onClosed={screen.onSheetClosed}
-      >
-        {screen.sheet === "closedSending" && closed ? (
-          // 08.8: the gallery closed while photos were sending. There's no Retry.
-          <DialogCard
-            edge={t("closedSending.edge", {
-              when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
-            })}
-            title={t("closedSending.title", { count: screen.queue.closed })}
-            body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
-          >
-            <Button title={t("closedSending.ok")} mark="✓" onPress={screen.onDismissClosed} />
-          </DialogCard>
-        ) : null}
-
-        {screen.sheet === "menu" ? (
-          <EventMenu
-            role={role}
-            canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
-            canCut={role === "organizer" && event.galleryState !== "CLOSED"}
-            canDelete={screen.canDeleteEvent}
-            canLeave={screen.canLeave}
-            reports={
-              screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
-            }
-            onSendInvite={screen.onOpenInvite}
-            onOpenPeopleList={screen.onOpenPeople}
-            onOpenSettings={screen.onOpenSettings}
-            onCut={screen.onCut}
-            onDelete={screen.onDeleteEvent}
-            onReportEvent={screen.onReportEvent}
-            onLeave={screen.onLeave}
-          />
-        ) : null}
-
-        {screen.sheet === "deleteEvent" ? (
-          <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
-        ) : null}
-
-        {screen.sheet === "person" && screen.person ? (
-          <PersonMenu
-            person={screen.person}
-            roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
-            onReport={screen.onReportPerson}
-            onBlock={screen.onBlockPerson}
-            onUnblock={screen.onUnblockPerson}
-            onRemove={screen.canRemovePerson ? screen.onRemovePerson : undefined}
-          />
-        ) : null}
-
-        {screen.sheet === "block" && screen.rollBlocking ? (
-          <BlockDialog
-            name={screen.rollBlocking.name}
-            busy={screen.rollBlocking.busy}
-            error={screen.rollBlocking.error}
-            onConfirm={screen.onConfirmBlock}
-            onCancel={screen.onCancelBlock}
-          />
-        ) : null}
-
-        {screen.sheet === "leave" ? (
-          <LeaveEventDialog
-            rollTitle={event.title}
-            frameCount={screen.leaveFrameCount}
-            closed={screen.leaveClosed}
-            photos={screen.leavePhotos}
-            error={screen.leaveError}
-            isLeaving={screen.isLeaving}
-            onChoose={screen.onChooseLeavePhotos}
-            onConfirm={screen.onConfirmLeave}
-            onStay={screen.onCloseSheet}
-          />
-        ) : null}
-
-        {screen.sheet === "needOrganizer" ? (
-          <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
-        ) : null}
-
-        {screen.sheet === "room" && room ? (
-          // 08.6: not enough room for everything picked.
-          <DialogCard
-            edge={formatEventStorage(event)}
-            title={
-              room.fits.length > 0
-                ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                : t("room.noneTitle")
-            }
-            body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
-          >
-            {room.fits.length > 0 ? (
-              <Button title={t("room.send", { count: room.fits.length })} mark="▸" onPress={screen.onSendWhatFits} />
-            ) : null}
-            <Button
-              title={t("room.pickAgain")}
-              variant={room.fits.length > 0 ? "secondary" : "primary"}
-              mark="‹"
-              onPress={screen.onPickAgain}
+      {isAction ? (
+        <BottomSheet key="event-dialog" {...sheetProps} kind="action">
+          {sheet === "menu" ? (
+            <EventMenu
+              role={role}
+              canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
+              canCut={role === "organizer" && event.galleryState !== "CLOSED"}
+              canDelete={screen.canDeleteEvent}
+              canLeave={screen.canLeave}
+              reports={
+                screen.canReviewReports ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports } : undefined
+              }
+              peopleOnScreen={screen.stage !== "closed"}
+              onOpenPeopleList={screen.onOpenPeople}
+              onOpenSettings={screen.onOpenSettings}
+              onCut={screen.onCut}
+              onDelete={screen.onDeleteEvent}
+              onReportEvent={screen.onReportEvent}
+              onLeave={screen.onLeave}
             />
-          </DialogCard>
-        ) : null}
+          ) : null}
+        </BottomSheet>
+      ) : (
+        <BottomSheet key="event-dialog" {...sheetProps} kind="confirm">
+          {sheet === "closedSending" && closed ? (
+            <DialogCard
+              edge={t("closedSending.edge", {
+                when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
+              })}
+              title={t("closedSending.title", { count: screen.queue.closed })}
+              body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
+            >
+              <Button title={t("closedSending.ok")} onPress={screen.onDismissClosed} />
+            </DialogCard>
+          ) : null}
 
-        {screen.sheet === "remove" && screen.removing ? (
-          <RemovePersonDialog
-            name={screen.removing.name || t("people.unknown")}
-            frameCount={screen.removing.photoCount}
-            busy={screen.isRemoving}
-            onConfirm={screen.onConfirmRemove}
-            onCancel={screen.onBackToPeople}
-          />
-        ) : null}
-      </BottomSheet>
+          {sheet === "deleteEvent" ? (
+            <DeleteEventDialog {...screen.deleteEventDialog} onKeep={screen.onCloseSheet} />
+          ) : null}
+
+          {sheet === "leave" ? (
+            <LeaveEventDialog
+              rollTitle={event.title}
+              frameCount={screen.leaveFrameCount}
+              closed={screen.leaveClosed}
+              photos={screen.leavePhotos}
+              error={screen.leaveError}
+              isLeaving={screen.isLeaving}
+              onChoose={screen.onChooseLeavePhotos}
+              onConfirm={screen.onConfirmLeave}
+              onStay={screen.onCloseSheet}
+            />
+          ) : null}
+
+          {sheet === "needOrganizer" ? (
+            <NeedOrganizerDialog onOpenPeople={screen.onOpenPeople} onStay={screen.onCloseSheet} />
+          ) : null}
+
+          {sheet === "freeUpSpace" ? (
+            // Only deleting photos frees up space, so the slip says so and leads straight to picking them.
+            <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
+              <Button title={t("freeUp.select")} onPress={screen.onSelectToFreeUp} />
+              <Button title={t("common:actions.notNow")} variant="secondary" onPress={screen.onCloseSheet} />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "fullNotice" ? (
+            // Only an organizer can free up space, so a participant learns who to ask.
+            <DialogCard
+              edge={formatEventStorage(event)}
+              title={t("fullNotice.title")}
+              body={organizer ? t("fullNotice.body", { organizer }) : t("fullNotice.bodyNoOrganizer")}
+            >
+              <Button title={t("fullNotice.ok")} onPress={screen.onCloseSheet} />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "onHoldNotice" ? (
+            <DialogCard title={t("onHoldNotice.title")} body={t("onHoldNotice.body")}>
+              <Button title={t("onHoldNotice.ok")} onPress={screen.onCloseSheet} />
+            </DialogCard>
+          ) : null}
+
+          {sheet === "room" && room ? (
+            <DialogCard
+              edge={formatEventStorage(event)}
+              title={
+                room.fits.length > 0
+                  ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
+                  : t("room.noneTitle")
+              }
+              body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
+            >
+              {room.fits.length > 0 ? (
+                <Button title={t("room.send", { count: room.fits.length })} forward onPress={screen.onSendWhatFits} />
+              ) : null}
+              <Button
+                title={t("room.pickAgain")}
+                variant={room.fits.length > 0 ? "secondary" : "primary"}
+                onPress={screen.onPickAgain}
+              />
+            </DialogCard>
+          ) : null}
+        </BottomSheet>
+      )}
 
       <GalleryFiltersSheet
         visible={screen.filtersOpen}
@@ -739,30 +751,46 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onToggleAddedBy={screen.onToggleFilterAddedBy}
         onSetAddedBy={screen.onSetFilterAddedBy}
         onResetAddedBy={screen.onResetAddedByFilter}
-        uploadDays={screen.filterUploadDays}
-        now={screen.now}
-        onChangeUploadedDay={screen.onChangeUploadedDay}
+        onChangeUploadedFrom={screen.onChangeUploadedFrom}
+        onChangeUploadedTo={screen.onChangeUploadedTo}
         onReset={screen.onResetFilters}
         onApply={screen.onApplyFilters}
       />
 
-      <SaveEventSheet
+      <BottomSheet
+        testID="save-event-dialog"
         visible={screen.saveAllPhotos !== null}
-        count={screen.saveCount}
-        ownCount={screen.ownPhotoCount}
-        includeMine={screen.includeMine}
-        onToggle={screen.onToggleIncludeMine}
         onClose={screen.onCloseSaveAll}
         onClosed={screen.onSaveSheetClosed}
-        onSave={screen.onConfirmSaveAll}
-      />
-      {!screen.openFrame ? (
-        <GalleryDeleteSheet
-          targets={screen.deleteTargets}
-          busy={screen.busy === "delete"}
-          onClose={screen.onCancelDelete}
-          onConfirm={screen.onConfirmDelete}
+        kind="confirm"
+        accessibilityLabel={t("gallery.saveTitle", { count: screen.saveCount })}
+      >
+        <SaveEventDialog
+          count={screen.saveCount}
+          ownCount={screen.ownPhotoCount}
+          includeMine={screen.includeMine}
+          onToggle={screen.onToggleIncludeMine}
+          onCancel={screen.onCloseSaveAll}
+          onSave={screen.onConfirmSaveAll}
         />
+      </BottomSheet>
+      {!screen.openFrame ? (
+        <BottomSheet
+          visible={!!screen.deleteTargets?.length}
+          onClose={screen.onCancelDelete}
+          kind="confirm"
+          accessibilityLabel={t("gallery.deleteTitle", { count: screen.deleteTargets?.length ?? 0 })}
+          dismissible={screen.busy !== "delete"}
+        >
+          {screen.deleteTargets?.length ? (
+            <GalleryDeleteDialog
+              count={screen.deleteTargets.length}
+              busy={screen.busy === "delete"}
+              onCancel={screen.onCancelDelete}
+              onConfirm={screen.onConfirmDelete}
+            />
+          ) : null}
+        </BottomSheet>
       ) : null}
       <PhotoViewer
         frame={screen.openFrame}

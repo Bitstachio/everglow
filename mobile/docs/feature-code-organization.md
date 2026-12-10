@@ -124,7 +124,7 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 
 ## Account Settings
 
-`app/account-settings.tsx` re-exports `screens/account-settings-screen.tsx`. The root stack provides the title and Back control. The screen composes profile editing, security and legal sections, and logout. Delete account opens its own screen (`/delete-account`, 14.11), which asks for the photo policy, lists what happens to each roll the person started or is alone on, and signs out onto `/account-deleted` (14.12) once the API has deleted the account. An account with `suspendedAt` lands on `/account-suspended` (14.13) at launch, after sign-in, or as soon as a request answers `ACCOUNT_SUSPENDED`; from there it can only sign out or delete itself. Tapping the profile photo opens a menu to take a photo, choose one from the library, or remove the current one (see [Profile photo](#profile-photo)). Change Password is available for Auth0 database identities (`auth0|…`): the app mints a ticket from `POST /users/me/password-change-ticket`, opens Auth0's hosted page in the system auth browser, and, if credentials die afterward, ends the session through the auth context (`endExpiredSession`) the way a 401 does, which also clears the cached account. Social identities do not see the Change Password row. Signed-out password reset is Auth0 Universal Login’s own link (opened by Log In); the app does not duplicate it on the home screen (see [Credential changes](../../docs/credential-changes.md)). Profile email edits do not change the Auth0 sign-in email.
+`app/account-settings.tsx` re-exports `screens/account-settings-screen.tsx`. The root stack provides the title and Back control. The screen composes profile editing, security and legal sections, and logout. Delete account opens its own screen (`/delete-account`, 14.11), which asks for the photo policy, lists what happens to each roll the person started or is alone on, and signs out onto `/account-deleted` (14.12) once the API has deleted the account. An account with `suspendedAt` lands on `/account-suspended` (14.13) at launch, after sign-in, or as soon as a request answers `ACCOUNT_SUSPENDED`; from there it can only sign out or delete itself. Tapping the profile photo opens a menu to take a photo, choose one from the library, or remove the current one (see [Profile photo](#profile-photo)). Change Password is available for Auth0 database identities (`auth0|…`): the app mints a ticket from `POST /users/me/password-change-ticket`, opens Auth0's hosted page in the system auth browser, and, if credentials die afterward, ends the session through the auth context (`endExpiredSession`) the way a 401 does, which also clears the cached account. For Apple and Google identities the Password row names the provider and opens nothing; there is no Everglow password to change. Signed-out password reset is Auth0 Universal Login’s own link (opened by Log In); the app does not duplicate it on the home screen (see [Credential changes](../../docs/credential-changes.md)). Profile email edits do not change the Auth0 sign-in email.
 
 ## Shared folders outside `features/`
 
@@ -219,10 +219,20 @@ retry. The email action continues to use the existing profile modal.
 
 ## Profile photo
 
-`useChangeAvatar` owns the flow: pick or take a photo with the picker's square
-crop, then `prepareAvatarImage` hands it to the shared `prepareImage`
-(`lib/prepare-image.ts`), which centre-crops anything still not square,
-downscales to 1024px and re-encodes as JPEG. Re-encoding is what makes HEIC
+Every place that asks for a photo (the profile photo in onboarding and in
+account settings, the new event's cover and the cover in event settings) uses
+`usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose menu, the
+permission request (a refusal names the camera or Photos and offers Open
+Settings) and the system picker, and frames the photo in
+`PhotoCropModal` (`components/photo-crop-modal.tsx`): a round window for the
+profile photo, a 16:9 one for a cover. The system picker never crops; iOS's
+editor only crops square.
+
+`useChangeAvatar` owns the account settings flow: pick or take a photo, frame
+it in the round crop, then `prepareAvatarImage` hands it to the shared
+`prepareImage` (`lib/prepare-image.ts`), which cuts out the framed square,
+downscales to 1024px and re-encodes as JPEG. Onboarding's photo step does the
+same on its own screen (`useOnboardingPhotoScreen`). Re-encoding is what makes HEIC
 from the camera roll work, since the API only accepts JPEG, PNG and WebP up to
 5 MB. The upload goes through `uploadImage` (`lib/api/upload-image.ts`), which
 the event cover uses too; it wraps the `uploadFile` helper
@@ -243,13 +253,10 @@ rather than by the presigned URL, which changes on every fetch.
 
 Organizers set, change or remove an event's cover from the Cover Photo row in
 event settings, which non-organizers never reach (the screen sends them back).
-`useChangeEventCover` mirrors the avatar flow, with one difference: iOS's
-picker editor only crops square, so the picker leaves the photo whole and
-`CoverCrop` (`features/events/components/cover-crop.tsx`) lets the person move
-and scale it under a 16:9 frame. `CoverCrop` is the shared `PhotoCropper`
-(`components/photo-cropper.tsx`, geometry in `lib/photo-crop.ts`) that also
-frames the avatar's circle in onboarding (02.8); the new roll's first frame
-(04.5) uses it too. `prepareCoverImage` (`features/events/lib/cover-image.ts`)
+`useChangeEventCover` mirrors the avatar flow: `PhotoCropModal` with a 16:9
+window lets the person move and scale the photo. The modal wraps the shared
+`PhotoCropper` (`components/photo-cropper.tsx`, geometry in
+`lib/photo-crop.ts`); the new event's cover uses it too. `prepareCoverImage` (`features/events/lib/cover-image.ts`)
 cuts out the framed rectangle, downscales to 1920px wide and re-encodes as
 JPEG before `uploadImage`.
 
@@ -305,9 +312,9 @@ Universal links and the invite web page are EV-140.
 
 ## Legal pages
 
-The About rows open the protected `/privacy-policy` and `/terms-of-use`
-routes. Both screens are read-only: they render the shared `LegalDocument`
-component with copy from `legal-content.ts`, so the two pages stay visually
-identical and only their text differs. There is no API call and no screen
-hook; when the policies move to a server, replace the constants with a
-feature query and keep the component as-is.
+The legal text lives only on the website. Terms, Privacy and Child safety on
+the account screen, the terms and privacy links in onboarding, and "What this
+means" on a suspended event open the website's page in the in-app browser
+(`expo-web-browser`) through `openLegalPage` in `lib/website.ts`. That file
+holds the website's base URL (`WEBSITE_URL`) and the path of each page. The
+site serves English only, so links use `/en` whatever the app's language.

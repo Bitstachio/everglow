@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { savePendingInvite } from "@/lib/pending-invite";
@@ -75,11 +76,14 @@ export const useJoinInviteScreen = () => {
     return data.state;
   })();
 
+  // A refusal or a preview is something to show; anything else that failed is a failed load.
+  const loadFailure = useLoadFailure(preview, !isAuthenticated || refusal !== null || !!data);
+
   const status = ((): "sealed" | "loading" | "ready" | "refused" | "failed" => {
     if (!isAuthenticated) return "sealed";
     if (refusal) return "refused";
     if (data && !alreadyIn) return "ready";
-    if (preview.isError) return "failed";
+    if (loadFailure) return "failed";
     return "loading";
   })();
 
@@ -123,7 +127,8 @@ export const useJoinInviteScreen = () => {
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
     closedOn: data?.galleryClosesAt ? formatDate(data.galleryClosesAt) : null,
-    failureMessage: preview.isError ? getErrorMessage(preview.error) : null,
+    loadFailure,
+    retryingLoad: preview.isFetching,
     isJoining: busy,
     onJoin: () => {
       if (!busy) joinNow();

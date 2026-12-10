@@ -1,3 +1,4 @@
+import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -27,7 +28,7 @@ const mockScreen = {
         editAccessibilityLabel: "Edit username",
       },
     ],
-    accessibilityLabel: "Your lab card: Ada Lovelace, @ada",
+    accessibilityLabel: "Your profile: Ada Lovelace, @ada",
   },
   email: "ada@example.com" as string | undefined,
   usageLabel: "Usage",
@@ -39,9 +40,18 @@ const mockScreen = {
   edit: {
     editing: null,
     cancel: jest.fn(),
+    nameVisible: false,
+    nameForm: { control: {}, formState: { isDirty: false, isSubmitting: false, errors: {} } },
+    onSaveName: jest.fn(),
+    cancelName: jest.fn(),
     hasAvatar: false,
     isUpdatingAvatar: false,
     onChangePhoto: jest.fn(),
+    avatarCrop: {
+      photo: null as { uri: string; width: number; height: number } | null,
+      onCancel: jest.fn(),
+      onUse: jest.fn(),
+    },
   },
   onBack: jest.fn(),
   onOpenPassword: jest.fn(),
@@ -49,6 +59,7 @@ const mockScreen = {
   onOpenBlocked: jest.fn(),
   onOpenTerms: jest.fn(),
   onOpenPrivacy: jest.fn(),
+  onOpenChildSafety: jest.fn(),
   onSignOut: jest.fn(),
   onCloseSignOut: jest.fn(),
   onConfirmSignOut: jest.fn(),
@@ -74,6 +85,21 @@ beforeEach(() => {
   mockScreen.user = { id: "user-1" };
   mockScreen.isChangingPassword = false;
   mockScreen.signOutVisible = false;
+  mockScreen.edit.avatarCrop.photo = null;
+});
+
+test("a picked profile photo is framed in the round crop, with Use and Cancel", async () => {
+  await renderScreen();
+  expect(screen.queryByText("Move and scale")).not.toBeOnTheScreen();
+
+  mockScreen.edit.avatarCrop.photo = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032 };
+  await renderScreen();
+  expect(screen.getByText("Move and scale")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Use" }));
+  // The stand-in cropper reports the 300-point circle, unmoved, over the whole photo.
+  expect(mockScreen.edit.avatarCrop.onUse).toHaveBeenCalledWith(expect.objectContaining({ width: expect.any(Number) }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Cancel" }));
+  expect(mockScreen.edit.avatarCrop.onCancel).toHaveBeenCalled();
 });
 
 test("shows the lab card and the index", async () => {
@@ -97,6 +123,7 @@ test.each([
   ["Blocked people, 2", "onOpenBlocked"],
   ["Terms of use", "onOpenTerms"],
   ["Privacy", "onOpenPrivacy"],
+  ["Child safety", "onOpenChildSafety"],
   ["Sign out", "onSignOut"],
   ["Delete account", "onDeleteAccount"],
   ["Back", "onBack"],
@@ -109,6 +136,7 @@ test.each([
     onOpenBlocked: mockScreen.onOpenBlocked,
     onOpenTerms: mockScreen.onOpenTerms,
     onOpenPrivacy: mockScreen.onOpenPrivacy,
+    onOpenChildSafety: mockScreen.onOpenChildSafety,
     onSignOut: mockScreen.onSignOut,
     onDeleteAccount: mockScreen.onDeleteAccount,
     onBack: mockScreen.onBack,

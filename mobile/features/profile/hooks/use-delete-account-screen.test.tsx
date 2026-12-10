@@ -79,7 +79,11 @@ test("leaves the rolls out when you organize none alone", async () => {
 test("says when the rolls couldn't load, and tries again", async () => {
   mockPreview = { isError: true };
   const { result } = await render();
-  expect(result.current).toMatchObject({ showEvents: true, rollsFailed: true, rolls: [] });
+  expect(result.current).toMatchObject({
+    showEvents: true,
+    eventsFailure: { offline: false, message: "Something went wrong. Try again." },
+    rolls: [],
+  });
   result.current.onRetryEvents();
   expect(mockRefetch).toHaveBeenCalledTimes(1);
 });

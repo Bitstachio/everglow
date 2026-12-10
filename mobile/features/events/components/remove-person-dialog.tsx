@@ -29,7 +29,7 @@ export const RemovePersonDialog = ({
   onConfirm,
   onCancel,
 }: RemovePersonDialogProps) => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const [photos, setPhotos] = useState<MemberPhotos>("KEEP");
   const firstName = name.split(" ")[0];
   const others = Math.max(frameCount - (reportedFrame ? 1 : 0), 0);
@@ -75,11 +75,10 @@ export const RemovePersonDialog = ({
       <Button
         title={t("remove.confirm", { name: firstName })}
         variant="danger"
-        mark="✕"
         isLoading={busy}
         onPress={() => onConfirm(photos)}
       />
-      <Button title={t("remove.cancel")} variant="secondary" mark="‹" disabled={busy} onPress={onCancel} />
+      <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
     </DialogCard>
   );
 };
