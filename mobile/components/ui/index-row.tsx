@@ -78,7 +78,12 @@ export const IndexRow = ({
 
   if (!onPress) {
     return (
-      <View accessible accessibilityLabel={value ? `${label}, ${value}` : label} className={className}>
+      <View
+        accessible
+        accessibilityLabel={value ? `${label}, ${value}` : label}
+        accessibilityState={disabled ? { disabled } : undefined}
+        className={className}
+      >
         {content}
       </View>
     );

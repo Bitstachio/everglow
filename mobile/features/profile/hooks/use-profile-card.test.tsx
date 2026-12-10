@@ -21,7 +21,7 @@ test("fills the card from the account", async () => {
   expect(result.current.card).toMatchObject({
     title: "Profile · joined Oct 2026",
     photoUri: "https://cdn.example/avatar.jpg",
-    accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
+    accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     fields: [
       { id: "name", label: "Name", value: "Maya Chen", showEdit: false },
       { id: "username", label: "Username", value: "@maya.chen", showEdit: false },

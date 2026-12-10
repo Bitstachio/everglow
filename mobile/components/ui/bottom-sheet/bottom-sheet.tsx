@@ -1,107 +1,103 @@
-import { H2 } from "@/components/ui/heading";
 import { IconButton } from "@/components/ui/icon-button";
-import { BackButton } from "@/components/ui/top-bar";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
-import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Modal, Platform, Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useBottomSheetPresentation } from "./use-bottom-sheet";
+import { CaretLeft } from "phosphor-react-native";
+import { type ReactNode } from "react";
+import { Text, View } from "react-native";
+import { BottomSheetShell } from "./bottom-sheet-shell";
 
-type BottomSheetProps = {
+type SharedSheetProps = {
   visible: boolean;
   onClose: () => void;
   /** After the sheet has fully gone, for something that must not open over it. */
   onClosed?: () => void;
   children: ReactNode;
-  title?: string;
   testID?: string;
   dismissAccessibilityLabel?: string;
-  closeAccessibilityLabel?: string;
   /**
-   * One level up in a nested sheet. Renders the shared back caret to the left
-   * of the title (title stays left-aligned and shifts to make room). System
-   * back uses this when set; the scrim and X still call `onClose`.
+   * While an action from this sheet is running, scrim, grabber, swipe, and
+   * system back do nothing.
+   */
+  dismissible?: boolean;
+};
+
+type TaskSheetProps = SharedSheetProps & {
+  kind: "task";
+  title: string;
+  /**
+   * One level up inside this sheet. System back uses this when set; the scrim,
+   * grabber, and swipe still call `onClose`.
    */
   onBack?: () => void;
   backAccessibilityLabel?: string;
 };
 
-export const BottomSheet = ({
-  visible,
-  onClose,
-  onClosed,
-  children,
-  title,
-  testID,
-  dismissAccessibilityLabel,
-  closeAccessibilityLabel,
-  onBack,
-  backAccessibilityLabel,
-}: BottomSheetProps) => {
-  const insets = useSafeAreaInsets();
-  // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
-  // the native modal is gone (opening a picker or another screen too early drops).
-  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(
-    visible,
-    Platform.OS === "ios" ? undefined : onClosed,
-  );
-  // iOS reports the dismissal after the sheet has gone, so read the latest
-  // `visible` rather than the one the Modal's callback was rendered with.
-  const visibleRef = useRef(visible);
-  useEffect(() => {
-    visibleRef.current = visible;
-  }, [visible]);
-  const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
-  const closeLabel = closeAccessibilityLabel ?? i18n.t("actions.close", { ns: "common" });
-  const backLabel = backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" });
+type ConfirmSheetProps = SharedSheetProps & {
+  kind: "confirm";
+  /** Accessible name. The question itself is content, not sheet chrome. */
+  accessibilityLabel: string;
+};
+
+type ActionSheetProps = SharedSheetProps & {
+  kind: "action";
+  /** Accessible name. Shown only to assistive tech, unless the content has its own context header. */
+  accessibilityLabel: string;
+};
+
+export type BottomSheetProps = TaskSheetProps | ConfirmSheetProps | ActionSheetProps;
+
+type TaskHeaderProps = {
+  title: string;
+  onBack?: () => void;
+  backAccessibilityLabel?: string;
+  dismissible: boolean;
+};
+
+const TaskHeader = ({ title, onBack, backAccessibilityLabel, dismissible }: TaskHeaderProps) => (
+  <View className="flex-row items-center gap-3">
+    {onBack ? (
+      <IconButton
+        accessibilityLabel={backAccessibilityLabel ?? i18n.t("actions.back", { ns: "common" })}
+        disabled={!dismissible}
+        onPress={onBack}
+      >
+        <CaretLeft size={18} weight="bold" color={colorTokens.text} />
+      </IconButton>
+    ) : null}
+    <Text accessibilityRole="header" className="min-w-0 flex-1 font-display text-xl text-text">
+      {title}
+    </Text>
+  </View>
+);
+
+export const BottomSheet = (props: BottomSheetProps) => {
+  const { visible, onClose, onClosed, children, testID, dismissAccessibilityLabel, kind } = props;
+  const dismissible = props.dismissible !== false;
+  const onBack = kind === "task" ? props.onBack : undefined;
+  const accessibilityLabel = kind === "task" ? props.title : props.accessibilityLabel;
+  const header =
+    kind === "task" ? (
+      <TaskHeader
+        title={props.title}
+        onBack={onBack}
+        backAccessibilityLabel={props.backAccessibilityLabel}
+        dismissible={dismissible}
+      />
+    ) : null;
 
   return (
-    <Modal
+    <BottomSheetShell
+      visible={visible}
+      onClose={onClose}
+      onClosed={onClosed}
+      onBack={onBack}
       testID={testID}
-      animationType="none"
-      visible={presented}
-      transparent
-      onRequestClose={onBack ?? onClose}
-      onDismiss={
-        Platform.OS === "ios"
-          ? () => {
-              if (!visibleRef.current) onClosed?.();
-            }
-          : undefined
-      }
+      dismissAccessibilityLabel={dismissAccessibilityLabel}
+      accessibilityLabel={accessibilityLabel}
+      dismissible={dismissible}
+      header={header}
     >
-      <View className="flex-1 justify-end" pointerEvents={pointerEvents}>
-        <View className="absolute inset-0">
-          <Animated.View style={{ flex: 1, opacity: scrimOpacity }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={dismissLabel}
-              className="flex-1 bg-scrim"
-              onPress={onClose}
-            />
-          </Animated.View>
-        </View>
-
-        <Animated.View style={{ transform: [{ translateY: sheetTranslateY }] }}>
-          <View className="border-t-2 border-text bg-sheet px-5 pt-5" style={{ paddingBottom: 24 + insets.bottom }}>
-            <View className="gap-4">
-              {title ? (
-                <View className="flex-row items-center gap-3">
-                  {onBack ? <BackButton accessibilityLabel={backLabel} onPress={onBack} /> : null}
-                  <H2 className="min-w-0 flex-1">{title}</H2>
-                  <IconButton accessibilityLabel={closeLabel} onPress={onClose}>
-                    <Ionicons name="close" size={18} color={colorTokens.muted} />
-                  </IconButton>
-                </View>
-              ) : null}
-
-              <View className="gap-6">{children}</View>
-            </View>
-          </View>
-        </Animated.View>
-      </View>
-    </Modal>
+      {children}
+    </BottomSheetShell>
   );
 };

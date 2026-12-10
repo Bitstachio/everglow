@@ -11,7 +11,7 @@ describe("toApiError", () => {
     });
 
     expect(isApiError(error)).toBe(true);
-    expect(error.message).toBe("Something went wrong. Please try again.");
+    expect(error.message).toBe("Something went wrong. Try again.");
     expect(error.status).toBe(500);
   });
 
@@ -36,7 +36,7 @@ describe("toApiError", () => {
       },
     });
 
-    expect(error.message).toBe("Something went wrong. Please try again.");
+    expect(error.message).toBe("Something went wrong. Try again.");
     expect(error.status).toBe(403);
   });
 
@@ -88,7 +88,7 @@ describe("getErrorMessage", () => {
       },
     });
 
-    expect(getErrorMessage(error)).toBe("Something went wrong. Please try again.");
+    expect(getErrorMessage(error)).toBe("Something went wrong. Try again.");
     expect(error.code).toBe("USERNAME_TAKEN");
   });
 });

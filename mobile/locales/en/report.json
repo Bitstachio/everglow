@@ -1,5 +1,4 @@
 {
-  "close": "Close",
   "top": {
     "photo": "Report photo {{number}}",
     "photoNoNumber": "Report this photo",
@@ -21,8 +20,7 @@
     "footer": {
       "photo": "The organizers see what was reported, never who reported it. You stop seeing this photo right away.",
       "person": "The organizers see what was reported, never who reported it.",
-      "event": "Reports about an event go to Everglow. The organizers are not told who reported it.",
-      "serious": "This goes only to Everglow’s safety team, not the organizers. If someone is in danger now, call 911."
+      "event": "Reports about an event go to Everglow. The organizers are not told who reported it."
     },
     "notePlaceholder": "What happened",
     "noteLabel": "A short note about what’s wrong, optional"
@@ -72,7 +70,6 @@
     "title": "You won’t see each other.",
     "body": "{{name}}’s photos disappear for you on every event, and yours for them. They aren’t told. Inside events {{name}} organizes, you’ll still see each other.",
     "confirm": "Block {{name}}",
-    "cancel": "Cancel",
     "done": "{{name}} is blocked",
     "failed": "Didn’t block. Try again."
   },
@@ -102,7 +99,6 @@
     "title_other": "{{count}} to check",
     "titleDim": "in your event.",
     "empty": "Nothing to check",
-    "retry": "Try again",
     "photoRow": "Photo {{number}} · by {{name}}",
     "photoRowNoNumber": "A photo by {{name}}",
     "left": "Someone who left",

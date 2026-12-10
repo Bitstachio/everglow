@@ -1,5 +1,6 @@
 import type { StripFrame } from "@/components/ui/film-strip";
 import { useAuth } from "@/context/auth-context";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -27,7 +28,7 @@ const cutFrames = (photos: EventPhoto[], photoCount: number): StripFrame[] => {
  * always made; the roll then shows it closed just now.
  */
 export const useEndEarlyScreen = () => {
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -58,10 +59,11 @@ export const useEndEarlyScreen = () => {
     if (!isLoading && cannotCut) router.back();
   }, [isLoading, cannotCut, router]);
 
-  useEffect(() => {
-    if (!eventQuery.isError || cutting) return;
-    router.back();
-  }, [eventQuery.isError, cutting, router]);
+  // A failed load stays here with Try again; once the cut lands the roll closes, so ignore a refetch then.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    (event !== null && participantsQuery.data !== undefined) || cutting,
+  );
 
   const removed =
     photoCount > 0 ? t("cut.removed", { count: photoCount }) : hidden ? t("cut.removedHidden") : t("cut.removedNone");
@@ -80,6 +82,10 @@ export const useEndEarlyScreen = () => {
 
   return {
     isLoading: isLoading || !event || !isOrganizer,
+    loadFailure,
+    loadFailedTitle: t("loadFailed"),
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     edge: t("cut.edge"),
     title: t("cut.title"),
     titleDim: t("cut.titleDim"),
@@ -93,7 +99,7 @@ export const useEndEarlyScreen = () => {
     footnote: photoCount > 0 ? t("cut.undoneSave") : t("cut.undone"),
     confirmLabel,
     cancelLabel: t("cut.cancel"),
-    closeLabel: t("cut.close"),
+    closeLabel: t("common:actions.close"),
     error,
     isCutting: deactivate.isPending,
     onConfirm,

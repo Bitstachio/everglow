@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { socialProvider } from "@/lib/auth0-identity";
+import { openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
@@ -47,8 +48,9 @@ export const useProfileScreen = () => {
     onOpenPassword: canChangePassword ? handleChangePassword : undefined,
     onOpenUsage: () => router.push("/usage"),
     onOpenBlocked: () => router.push("/blocked-people"),
-    onOpenTerms: () => router.push("/terms-of-use"),
-    onOpenPrivacy: () => router.push("/privacy-policy"),
+    onOpenTerms: () => void openLegalPage("terms"),
+    onOpenPrivacy: () => void openLegalPage("privacy"),
+    onOpenChildSafety: () => void openLegalPage("childSafety"),
     onSignOut: () => setSignOutVisible(true),
     onCloseSignOut: () => setSignOutVisible(false),
     onConfirmSignOut: () => {

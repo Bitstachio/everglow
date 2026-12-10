@@ -151,19 +151,6 @@ export const galleryPhotos = (
   });
 };
 
-/**
- * 07.3 shows once, on the first visit after the roll opened, to someone who
- * saw it before it opened.
- */
-export const shouldShowOpened = (
-  event: Pick<EventResponseDto, "status" | "galleryState" | "galleryOpensAt">,
-  lastVisit: string | null,
-): boolean =>
-  event.status === "ACTIVE" &&
-  event.galleryState === "OPEN" &&
-  lastVisit !== null &&
-  new Date(lastVisit).getTime() < new Date(event.galleryOpensAt).getTime();
-
 /** The organizer named on the event: the creator if still on it, else the first organizer. */
 export const organizerName = (
   event: Pick<EventResponseDto, "creatorId">,

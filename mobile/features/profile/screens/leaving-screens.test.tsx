@@ -18,7 +18,7 @@ let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
 jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
-    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your lab card: Ada, @ada" },
+    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
   }),
 }));
 
@@ -30,7 +30,8 @@ const mockDeleteScreen = {
     { id: "e3", title: "On hold", fate: "KEPT_FOR_REVIEW" as const },
   ],
   showEvents: true,
-  rollsFailed: false,
+  eventsFailure: null as { offline: boolean; message: string } | null,
+  retryingEvents: false,
   isDeleting: false,
   onChoosePhotos: jest.fn(),
   onRetryEvents: jest.fn(),
@@ -55,7 +56,7 @@ beforeEach(() => {
   mockAuthLoading = false;
   mockDeleteScreen.photos = null;
   mockDeleteScreen.showEvents = true;
-  mockDeleteScreen.rollsFailed = false;
+  mockDeleteScreen.eventsFailure = null;
   mockDeleteScreen.isDeleting = false;
 });
 
@@ -86,12 +87,20 @@ describe("14.11 Delete account", () => {
   });
 
   test("says when the rolls couldn't load, and tries again", async () => {
-    mockDeleteScreen.rollsFailed = true;
+    mockDeleteScreen.eventsFailure = { offline: false, message: "Something went wrong. Try again." };
     await renderScreen(<DeleteAccountScreen />);
-    expect(screen.getByText("Couldn’t load your events.")).toBeOnTheScreen();
+    expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(screen.queryByLabelText("Nadia turns 30, Stays with the people on it")).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
     expect(mockDeleteScreen.onRetryEvents).toHaveBeenCalledTimes(1);
+  });
+
+  test("offline, the rolls say so", async () => {
+    mockDeleteScreen.eventsFailure = { offline: true, message: "Network error. Please check your connection." };
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("No connection")).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
   });
 
   test("leaves the rolls section out when there's nothing in it", async () => {
@@ -143,7 +152,7 @@ describe("14.13 Suspended account", () => {
     await renderScreen(<AccountSuspendedScreen />);
     expect(screen.getByText("Account suspended")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Your account is\non hold." })).toBeOnTheScreen();
-    expect(screen.getByLabelText("Your lab card: Ada, @ada")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Your profile: Ada, @ada")).toBeOnTheScreen();
   });
 
   test("can still delete the account, or sign out", async () => {
