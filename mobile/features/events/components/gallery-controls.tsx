@@ -1,8 +1,5 @@
 import { Pressable, View } from "react-native";
-import { X } from "phosphor-react-native";
-import { AppIcon } from "@/components/ui/app-icon";
-import { IconButton } from "@/components/ui/icon-button";
-import { colorTokens } from "@/theme/tokens";
+import { CloseButton } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
@@ -45,9 +42,7 @@ export const GalleryUnsaved = ({
   return (
     <View className="min-h-12 flex-row items-center justify-center gap-3 px-5">
       <Button title={t("gallery.retrySave", { count })} variant="ghost" fullWidth={false} onPress={onRetry} />
-      <IconButton accessibilityLabel={t("gallery.dismissUnsaved")} onPress={onDismiss}>
-        <AppIcon icon={X} size="sm" color={colorTokens.text} />
-      </IconButton>
+      <CloseButton accessibilityLabel={t("gallery.dismissUnsaved")} onPress={onDismiss} />
     </View>
   );
 };
