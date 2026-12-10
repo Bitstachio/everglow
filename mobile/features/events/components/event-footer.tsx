@@ -18,7 +18,7 @@ export type EventFooterProps =
   | {
       kind: "shutter";
       addPhotosLabel: string;
-      /** Edge print under the row while photos develop. */
+      /** Status line under the row while photos upload. */
       progress?: string;
       busy: boolean;
       onAddPhotos: () => void;

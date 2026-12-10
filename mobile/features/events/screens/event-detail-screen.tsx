@@ -370,7 +370,7 @@ const EventDetailScreen = () => {
           testID="gallery-photo-uploading"
           uri={item.frame.item.uri}
           number={item.frame.number}
-          develop={item.frame.develop}
+          uploadProgress={item.frame.uploadProgress}
           crossed={item.frame.crossed}
           accessibilityLabel={
             item.frame.crossed

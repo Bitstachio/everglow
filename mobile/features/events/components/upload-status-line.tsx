@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import type { FooterAction } from "./event-footer";
 
 type UploadStatusLineProps = {
-  /** "Developing 1 of 5", "1 didn’t take · offline". */
+  /** "Uploading 1 of 5", "1 didn’t take · offline". */
   text: string;
   /** Opens the queue for progress or recovery controls. */
   action: FooterAction;
