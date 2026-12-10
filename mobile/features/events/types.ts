@@ -14,8 +14,7 @@ export type {
   UpdateEventDto,
   UserLimitsResponseDto,
 } from "@/lib/api/generated";
-export type { EditEventDescriptionValues } from "./hooks/use-edit-event-description-form";
-export type { EditEventTitleValues } from "./hooks/use-edit-event-title-form";
+export type { EditEventTextValues } from "./hooks/use-edit-event-text-form";
 export type { NewEventValues } from "./hooks/use-new-event-form";
 
 export type Event = EventResponseDto & {

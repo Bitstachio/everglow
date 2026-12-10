@@ -6,7 +6,8 @@ import UsageScreen from "./usage-screen";
 
 const mockScreen = {
   isLoading: false,
-  isError: false,
+  loadFailure: null as { offline: boolean; message: string } | null,
+  retryingLoad: false,
   title: "Usage",
   usage: { lead: "You’re running", dim: "1 of 2 events." },
   rows: [
@@ -35,7 +36,7 @@ const renderScreen = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockScreen.isLoading = false;
-  mockScreen.isError = false;
+  mockScreen.loadFailure = null;
 });
 
 test("shows usage, free-plan limits, and the coming-soon note", async () => {
@@ -48,11 +49,21 @@ test("shows usage, free-plan limits, and the coming-soon note", async () => {
   expect(screen.getByText("Additional plans will be coming soon to the app.")).toBeOnTheScreen();
 });
 
-test("Retry is available when the limits fail to load", async () => {
-  mockScreen.isError = true;
+test("limits that fail to load say so in place, with Try again", async () => {
+  mockScreen.loadFailure = { offline: false, message: "Something went wrong. Try again." };
   await renderScreen();
+  expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(mockScreen.onRetry).toHaveBeenCalledTimes(1);
+});
+
+test("offline, the limits say so", async () => {
+  mockScreen.loadFailure = { offline: true, message: "Network error. Please check your connection." };
+  await renderScreen();
+  expect(screen.getByText("No connection")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
 });
 
 test("Back leaves the screen", async () => {

@@ -1,12 +1,12 @@
-import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { ReportRow } from "../components/report-row";
 import { useReportsScreen } from "../hooks/use-reports-screen";
 
@@ -28,17 +28,15 @@ const ReportsScreen = () => {
       >
         {screen.isLoading ? (
           <Spinner label={t("common:actions.loading")} />
-        ) : screen.loadError ? (
-          <View className="items-start gap-2">
-            <Text className="font-sans text-body text-text-2">{screen.loadError}</Text>
-            <Button
-              title={t("check.retry")}
-              variant="ghost"
-              fullWidth={false}
-              className="-ml-2"
-              onPress={screen.onRefresh}
-            />
-          </View>
+        ) : screen.loadFailure ? (
+          <ScreenState
+            inline
+            state="error"
+            message={screen.loadFailure.message}
+            offline={screen.loadFailure.offline}
+            onRetry={screen.onRefresh}
+            retrying={screen.refreshing}
+          />
         ) : (
           <>
             <Display dim={t("check.titleDim")}>

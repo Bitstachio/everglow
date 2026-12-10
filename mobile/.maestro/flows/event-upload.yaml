@@ -87,22 +87,10 @@ onFlowComplete:
     id: "invite-close"
 - extendedWaitUntil:
     visible:
-      id: "event-opened-action|event-add-photos"
+      id: "event-add-photos"
     timeout: 30000
-- runFlow:
-    when:
-      visible:
-        id: "event-opened-action"
-    commands:
-      - tapOn:
-          id: "event-opened-action"
-- runFlow:
-    when:
-      visible:
-        id: "event-add-photos"
-    commands:
-      - tapOn:
-          id: "event-add-photos"
+- tapOn:
+    id: "event-add-photos"
 
 # The system photo picker labels each photo with its date. The fixture is the
 # only one dated 1 January 2001; the simulator's sample photos are later. On a

@@ -8,7 +8,6 @@ import {
   memberRole,
   eventStage,
   galleryPhotos,
-  shouldShowOpened,
   storagePair,
 } from "./event-page";
 
@@ -172,23 +171,6 @@ describe("galleryPhotos", () => {
   it("ticks other people's frames added since the last visit", () => {
     const frames = galleryPhotos(photos, participants, "user-1", "2026-10-09T12:00:00.000Z", "You");
     expect(frames.map((frame) => frame.isNew)).toEqual([true, false, false]);
-  });
-});
-
-describe("shouldShowOpened", () => {
-  const event = buildEvent({ galleryState: "OPEN", galleryOpensAt: "2026-10-10T10:00:00.000Z" });
-
-  it("shows to someone who last looked before it opened", () => {
-    expect(shouldShowOpened(event, "2026-10-09T10:00:00.000Z")).toBe(true);
-  });
-
-  it("doesn't show again, or to someone who never looked", () => {
-    expect(shouldShowOpened(event, "2026-10-10T11:00:00.000Z")).toBe(false);
-    expect(shouldShowOpened(event, null)).toBe(false);
-  });
-
-  it("doesn't show on a held roll", () => {
-    expect(shouldShowOpened({ ...event, status: "UNDER_REVIEW" }, "2026-10-09T10:00:00.000Z")).toBe(false);
   });
 });
 

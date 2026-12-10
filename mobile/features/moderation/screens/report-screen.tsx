@@ -13,7 +13,7 @@ import { REPORT_TARGET_COPY_KEY } from "../lib/reasons";
 
 /** 10.1–10.3, 10.5, 10.6 Report a frame, a person or the roll on a lab ticket. */
 const ReportScreen = () => {
-  const { t } = useTranslation("report");
+  const { t } = useTranslation(["report", "common"]);
   const screen = useReportScreen();
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.
   const insets = useSafeAreaInsets();
@@ -36,7 +36,10 @@ const ReportScreen = () => {
 
   return (
     <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <TopBar title={screen.title} left={<CloseButton accessibilityLabel={t("close")} onPress={screen.onBack} />} />
+      <TopBar
+        title={screen.title}
+        left={<CloseButton accessibilityLabel={t("common:actions.close")} onPress={screen.onBack} />}
+      />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView
           className="flex-1"
@@ -87,7 +90,7 @@ const ReportScreen = () => {
           ) : null}
           <Button
             title={screen.serious ? t("sendEverglow") : t("send")}
-            mark="▸"
+            forward
             disabled={!screen.canSend}
             isLoading={screen.isSending}
             onPress={screen.onSend}

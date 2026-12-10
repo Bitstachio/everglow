@@ -28,7 +28,7 @@ const AccountDeletedScreen = () => {
         ) : null}
       </View>
       <View className="px-5 pb-1">
-        <Button title={t("deleted.start")} variant="secondary" mark="‹" onPress={onStart} />
+        <Button title={t("deleted.start")} variant="secondary" onPress={onStart} />
       </View>
       <FilmGrain />
     </SafeAreaView>

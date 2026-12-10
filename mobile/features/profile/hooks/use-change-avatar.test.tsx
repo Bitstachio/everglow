@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
 import { createApiError } from "@/lib/api/errors";
+import { I18nProvider } from "@/providers/i18n-provider";
 import { useChangeAvatar } from "./use-change-avatar";
 
 const mockSetAvatar = jest.fn();
@@ -31,7 +32,9 @@ jest.mock("expo-image-picker", () => ({
 
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
-const heicAsset = { uri: "file://IMG_0001.HEIC", width: 3024, height: 3024, mimeType: "image/heic" };
+const heicAsset = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032, mimeType: "image/heic" };
+const picked = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032 };
+const square = { originX: 0, originY: 504, width: 3024, height: 3024 };
 const prepared = { uri: "file://avatar.jpg", contentType: "image/jpeg" };
 
 /** Opens the photo menu and presses one of its buttons. */
@@ -49,6 +52,13 @@ const choose = async (hook: { current: ReturnType<typeof useChangeAvatar> }, tex
   });
 };
 
+/** Frames the picked photo in the crop and presses Use. */
+const use = async (hook: { current: ReturnType<typeof useChangeAvatar> }) => {
+  await act(async () => {
+    hook.current.avatarCrop.onUse(square);
+  });
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockAvatarUrl = null;
@@ -61,47 +71,68 @@ beforeEach(() => {
   mockRemoveAvatar.mockResolvedValue(undefined);
 });
 
-test("a HEIC photo from the library is cropped square, converted, and uploaded", async () => {
-  const { result } = await renderHook(() => useChangeAvatar());
-  await choose(result, "Choose from Library");
+test("a HEIC photo from the library is framed in the round crop, then cropped, converted and uploaded", async () => {
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
 
-  expect(mockLaunchLibrary).toHaveBeenCalledWith(expect.objectContaining({ allowsEditing: true, aspect: [1, 1] }));
-  expect(mockPrepare).toHaveBeenCalledWith(heicAsset);
+  // No system editor: the app's crop frames it.
+  expect(mockLaunchLibrary).toHaveBeenCalledWith({ mediaTypes: ["images"], quality: 1 });
+  expect(result.current.avatarCrop.photo).toEqual(picked);
+  expect(mockSetAvatar).not.toHaveBeenCalled();
+
+  await use(result);
+  expect(result.current.avatarCrop.photo).toBeNull();
+  expect(mockPrepare).toHaveBeenCalledWith(picked, square);
   expect(mockSetAvatar).toHaveBeenCalledWith(prepared);
   expect(alert).not.toHaveBeenCalled();
 });
 
+test("Cancel on the crop uploads nothing", async () => {
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await act(async () => result.current.avatarCrop.onCancel());
+  expect(result.current.avatarCrop.photo).toBeNull();
+  expect(mockSetAvatar).not.toHaveBeenCalled();
+});
+
 test("a photo can be taken with the camera", async () => {
-  const { result } = await renderHook(() => useChangeAvatar());
-  await choose(result, "Take Photo");
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Take a photo");
   expect(mockLaunchCamera).toHaveBeenCalled();
+  await use(result);
   expect(mockSetAvatar).toHaveBeenCalledWith(prepared);
 });
 
 test("stops when permission is denied", async () => {
   mockRequestCamera.mockResolvedValue({ granted: false });
-  const { result } = await renderHook(() => useChangeAvatar());
-  await choose(result, "Take Photo");
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Take a photo");
   expect(mockLaunchCamera).not.toHaveBeenCalled();
-  expect(alert).toHaveBeenCalledWith("Permission Required", expect.stringContaining("camera"));
+  expect(alert).toHaveBeenCalledWith(
+    "No access to the camera",
+    "Allow camera access in Settings to take a photo.",
+    expect.any(Array),
+  );
+  expect(result.current.avatarCrop.photo).toBeNull();
 });
 
 test("does nothing when the picker is cancelled", async () => {
   mockLaunchLibrary.mockResolvedValue({ canceled: true, assets: null });
-  const { result } = await renderHook(() => useChangeAvatar());
-  await choose(result, "Choose from Library");
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  expect(result.current.avatarCrop.photo).toBeNull();
   expect(mockSetAvatar).not.toHaveBeenCalled();
   expect(alert).not.toHaveBeenCalled();
 });
 
 test("offers removal only when an avatar is set", async () => {
-  const { result, rerender } = await renderHook(() => useChangeAvatar());
+  const { result, rerender } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await act(async () => result.current.handleChangeAvatar());
-  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).not.toContain("Remove Photo");
+  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).not.toContain("Remove the photo");
 
   mockAvatarUrl = "https://bucket.example.com/avatars/user-1/a?sig=a";
   await rerender({});
-  await choose(result, "Remove Photo");
+  await choose(result, "Remove the photo");
   expect(mockRemoveAvatar).toHaveBeenCalledTimes(1);
 });
 
@@ -112,21 +143,55 @@ test("explains a conflict with another device", async () => {
       code: "AVATAR_CHANGED_CONCURRENTLY",
     }),
   );
-  const { result } = await renderHook(() => useChangeAvatar());
-  await choose(result, "Choose from Library");
-  expect(alert).toHaveBeenCalledWith("Could not update photo", expect.stringContaining("another device"));
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", expect.stringContaining("another device"));
+});
+
+test("a failure with no reason of its own says to try again", async () => {
+  mockSetAvatar.mockRejectedValue(new Error("socket hang up"));
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", "Try again.");
 });
 
 test("waits out Retry-After before asking the API again", async () => {
   mockSetAvatar.mockRejectedValue(
     createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 30 }),
   );
-  const { result } = await renderHook(() => useChangeAvatar());
-  await choose(result, "Choose from Library");
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Please try again in 30 seconds.");
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Try again in 30 seconds.");
 
-  await choose(result, "Choose from Library");
+  // While limited, the picker doesn't even open.
+  await choose(result, "Choose from Photos");
   expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
   expect(mockSetAvatar).toHaveBeenCalledTimes(1);
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", expect.stringMatching(/try again in \d+ seconds/));
+  expect(alert).toHaveBeenCalledWith("Too many photo changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
+});
+
+test("a long wait is given in minutes, in the app's words", async () => {
+  mockSetAvatar.mockRejectedValue(
+    createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 90 }),
+  );
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Try again in 2 minutes.");
+});
+
+test("the menu reads in sentence case", async () => {
+  mockAvatarUrl = "https://bucket.example.com/avatars/user-1/a?sig=a";
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await act(async () => result.current.handleChangeAvatar());
+  expect(alert.mock.calls[0][0]).toBe("Profile photo");
+  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).toEqual([
+    "Take a photo",
+    "Choose from Photos",
+    "Remove the photo",
+    "Cancel",
+  ]);
 });
