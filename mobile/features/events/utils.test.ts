@@ -1,5 +1,6 @@
 import { buildEvent } from "./testing/fixtures";
 import {
+  displayFilterDay,
   eventStorageLeftBytes,
   formatEventStorage,
   formatStorageBytes,
@@ -37,8 +38,11 @@ test("sorts events by date ascending and descending without mutating input", () 
   expect(input.map((event) => event.id)).toEqual(["late", "early", "mid"]);
 });
 
-test("formats filter days for storage", () => {
+test("formats filter days for storage and display", () => {
   expect(formatFilterDay(new Date(2026, 8, 15))).toBe("2026-09-15");
+  expect(displayFilterDay(null)).toBe("Select date");
+  expect(displayFilterDay("2026-09-15", new Date(2026, 8, 1))).toBe("Tue, 15 Sep");
+  expect(displayFilterDay("2025-09-15", new Date(2026, 8, 1))).toBe("Mon, 15 Sep 2025");
 });
 
 test.each([

@@ -1,3 +1,4 @@
+import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
@@ -5,14 +6,15 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
-import { CoverCrop } from "../components/cover-crop";
+import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerCard } from "../components/date-picker-card";
+import { EventTextSheet } from "../components/event-text-sheet";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -20,13 +22,21 @@ const EventSettingsScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useEventSettingsScreen();
 
-  if (screen.isLoading || !screen.event) {
+  if (screen.loadFailure) {
     return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("event:settings.loading")} />
-      </View>
+      <ScreenState
+        state="error"
+        title={t("event:settings.loadFailed")}
+        message={screen.loadFailure.message}
+        offline={screen.loadFailure.offline}
+        onRetry={screen.onRetryLoad}
+        retrying={screen.retryingLoad}
+        onBack={screen.onBack}
+      />
     );
   }
+
+  if (screen.isLoading || !screen.event) return <ScreenState state="loading" label={t("event:settings.loading")} />;
 
   const { when, film, deleteEvent } = screen;
 
@@ -74,8 +84,19 @@ const EventSettingsScreen = () => {
             onPress={screen.onOpenFilm}
           />
           <IndexRow label={t("event:settings.storage")} value={screen.storageValue} />
-          <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} onPress={screen.onOpenInvites} />
-          <IndexRow muted label={t("event:settings.delete")} value={screen.deleteValue} onPress={screen.onOpenDelete} />
+          <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
+        </View>
+
+        <View className="mt-10">
+          {screen.onEnd ? <IndexRow first label={t("event:settings.end")} onPress={screen.onEnd} /> : null}
+          <IndexRow
+            first={!screen.onEnd}
+            muted
+            label={t("event:settings.delete")}
+            value={screen.deleteRow.value}
+            disabled={screen.deleteRow.disabled}
+            onPress={screen.deleteRow.onPress}
+          />
         </View>
 
         {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
@@ -85,9 +106,12 @@ const EventSettingsScreen = () => {
 
       <FilmGrain />
 
-      <CoverCrop {...screen.coverCrop} />
+      <PhotoCropModal {...screen.coverCrop} shape={{ aspect: COVER_ASPECT }} />
 
-      <BottomSheet visible={when.visible} onClose={when.onClose}>
+      <EventTextSheet {...screen.name} />
+      <EventTextSheet {...screen.note} />
+
+      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={when.edge}>
         <DatePickerCard
           edge={when.edge}
           months={when.months}
@@ -112,7 +136,13 @@ const EventSettingsScreen = () => {
         />
       </BottomSheet>
 
-      <BottomSheet visible={film.visible} onClose={film.onClose}>
+      <BottomSheet
+        visible={film.visible}
+        onClose={film.onClose}
+        kind="confirm"
+        accessibilityLabel={film.heading}
+        dismissible={!film.isSaving}
+      >
         <DurationChoice
           heading={film.heading}
           unit={film.unit}
@@ -138,7 +168,6 @@ const EventSettingsScreen = () => {
         <View className="mt-4">
           <Button
             title={film.saveLabel}
-            mark="✓"
             onPress={film.onSave}
             isLoading={film.isSaving}
             disabled={film.isSaving || !film.canSave}
@@ -151,6 +180,9 @@ const EventSettingsScreen = () => {
         visible={deleteEvent.visible}
         onClose={deleteEvent.onClose}
         onClosed={deleteEvent.onClosed}
+        kind="confirm"
+        accessibilityLabel={t("settings.deleteEvent.title")}
+        dismissible={!deleteEvent.isDeleting}
       >
         <DeleteEventDialog
           edge={deleteEvent.edge}

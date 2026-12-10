@@ -1,3 +1,4 @@
+import "@/testing/photo-cropper-mock";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

@@ -40,6 +40,7 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
       if (submitting.current) return;
       if (name === initialName) {
         reset({ name });
+        onSuccess();
         return;
       }
       submitting.current = true;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, render, screen, userEvent, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { InviteCard, InviteCardBack } from "./invite-card";
 import { PaperButton } from "./lab-paper";
@@ -52,7 +52,7 @@ test("a printed action at the foot of the paper is a button", async () => {
   await render(
     <InviteCard
       fields={[{ label: "Name", value: "Test" }]}
-      action={<PaperButton title="Share link" mark="↗" onPress={onPress} />}
+      action={<PaperButton title="Share link" onPress={onPress} />}
       accessibilityLabel="Invite"
     />,
   );
@@ -65,4 +65,20 @@ test("the back of a sealed envelope is one labelled element with its seal and no
   expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
   expect(screen.getByText("Sealed", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.queryByText("Name")).not.toBeOnTheScreen();
+});
+
+test("a returned invite's stamp sits in the middle, undimmed, outside the dimmed paper", async () => {
+  await render(
+    <InviteCard
+      fields={[{ label: "Name", value: "Test" }]}
+      stamp={<Text>Closed</Text>}
+      stampAt="middle"
+      dimmed
+      accessibilityLabel="Invite"
+    />,
+  );
+  const middle = screen.getByTestId("invite-stamp-middle");
+  expect(within(middle).getByText("Closed")).toBeOnTheScreen();
+  expect(middle).not.toHaveProp("className", expect.stringContaining("opacity"));
+  expect(within(middle).queryByLabelText("Invite")).not.toBeOnTheScreen();
 });

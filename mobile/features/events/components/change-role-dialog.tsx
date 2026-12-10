@@ -1,16 +1,12 @@
 import { Button } from "@/components/ui/button";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { OptionRow } from "@/components/ui/option-row";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { AccessLevel } from "../types";
+import { ROLE_KEY } from "../lib/role-labels";
 
 const ROLES = ["ORGANIZER", "PARTICIPANT", "VIEWER"] as const satisfies readonly AccessLevel[];
-
-const ROLE_TITLE = {
-  ORGANIZER: "role.organizer",
-  PARTICIPANT: "role.participant",
-  VIEWER: "role.viewer",
-} as const satisfies Record<AccessLevel, string>;
 
 const ROLE_BODY = {
   ORGANIZER: "role.organizerBody",
@@ -19,6 +15,9 @@ const ROLE_BODY = {
 } as const satisfies Record<AccessLevel, string>;
 
 type ChangeRoleDialogProps = {
+  /** Whose role this is, for the edge print. */
+  name: string;
+  username: string;
   /** Their role right now on this event. */
   current: AccessLevel;
   selected: AccessLevel;
@@ -28,20 +27,36 @@ type ChangeRoleDialogProps = {
 };
 
 /**
- * Pick Organizer, Participant or Viewer. The sheet chrome carries the title
- * and close control; saving an organizer promotion asks once more first.
+ * Pick Organizer, Participant or Viewer for the person named in edge print.
+ * Put it in a `BottomSheet` with `kind="task"`, which carries the title.
+ * Promoting someone carries its warning on the Organizer option, so Save is
+ * the confirmation.
  */
-export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, onSave }: ChangeRoleDialogProps) => {
-  const { t } = useTranslation("event");
+export const ChangeRoleDialog = ({
+  name,
+  username,
+  current,
+  selected,
+  busy = false,
+  onSelect,
+  onSave,
+}: ChangeRoleDialogProps) => {
+  const { t } = useTranslation(["event", "common"]);
 
   return (
-    <View>
+    <View className="gap-2">
+      <EdgePrint>{t("role.edge", { name, username })}</EdgePrint>
       <View accessibilityRole="radiogroup" className="mb-2.5">
         {ROLES.map((accessLevel) => (
           <OptionRow
             key={accessLevel}
-            title={t(ROLE_TITLE[accessLevel])}
-            description={t(ROLE_BODY[accessLevel])}
+            title={t(ROLE_KEY[accessLevel])}
+            description={
+              // Making someone an organizer hands over the event, so that option says so before Save.
+              accessLevel === "ORGANIZER" && current !== "ORGANIZER"
+                ? t("role.organizerWarning")
+                : t(ROLE_BODY[accessLevel])
+            }
             selected={selected === accessLevel}
             disabled={busy}
             onPress={() => onSelect(accessLevel)}
@@ -49,8 +64,7 @@ export const ChangeRoleDialog = ({ current, selected, busy = false, onSelect, on
         ))}
       </View>
       <Button
-        title={t("role.save")}
-        mark="✓"
+        title={t("common:actions.save")}
         isLoading={busy}
         disabled={busy || selected === current}
         onPress={onSave}

@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "Everglow",
-    "description": "One shared album per event. Someone makes it, sends the link, and everyone adds their photos."
+    "description": "A shared album for your event. Someone makes the event, sends the link, and everyone adds their photos."
   },
   "nav": {
     "ariaLabel": "Sections",
@@ -13,10 +13,10 @@
   },
   "hero": {
     "brand": "Everglow",
-    "eyebrow": "Shared photo albums for events",
+    "eyebrow": "A shared album for your event",
     "headlineBefore": "Everyone took photos.",
     "headlineMark": "Nobody has them.",
-    "body": "Everglow is one shared album per event. Someone makes it, sends the link, and everyone adds their photos. That's the whole thing.",
+    "body": "Someone makes an event in Everglow, sends the link, and everyone adds their photos. That's the whole thing.",
     "note": "we'll email you when we publish",
     "imageAlt": "The open gallery in the Everglow app"
   },
