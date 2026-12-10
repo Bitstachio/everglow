@@ -8,7 +8,7 @@ import { Pressable, Text, View, type PressableProps } from "react-native";
 
 /**
  * - primary: the white leader, one per screen.
- * - secondary / outline: an outlined leader.
+ * - secondary: an outlined leader.
  * - danger: outlined in white with a warning icon. Name the consequence in
  *   the title ("Cut and remove 148"). Never strawberry.
  * - ghost: a text button in edge print.
@@ -16,7 +16,7 @@ import { Pressable, Text, View, type PressableProps } from "react-native";
  * On the invite's paper (`tone="paper"`) the same variants are printed in
  * ink: the primary leader is solid ink, the others an ink outline.
  */
-type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "ghost";
+type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 type ButtonTone = "ground" | "paper";
 
@@ -41,14 +41,12 @@ const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
   ground: {
     primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
     secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-    outline: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
     danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
     ghost: "h-11 bg-transparent px-2 active:opacity-60",
   },
   paper: {
     primary: "h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
     secondary: "h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
-    outline: "h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
     danger: "h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-flap",
     ghost: "h-11 bg-transparent px-2 active:opacity-60",
   },
@@ -58,22 +56,20 @@ const LABEL_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
   ground: {
     primary: "text-leader-label text-on-leader",
     secondary: "text-leader-label text-text",
-    outline: "text-leader-label text-text",
     danger: "text-leader-label text-text",
     ghost: "text-text-button text-text",
   },
   paper: {
     primary: "text-leader-label text-paper",
     secondary: "text-leader-label text-paper-ink",
-    outline: "text-leader-label text-paper-ink",
     danger: "text-leader-label text-paper-ink",
     ghost: "text-text-button text-paper-ink",
   },
 };
 
 const ICON_TOKEN: Record<ButtonTone, Record<ButtonVariant, ColorTokenName>> = {
-  ground: { primary: "onLeader", secondary: "text", outline: "text", danger: "text", ghost: "text" },
-  paper: { primary: "paper", secondary: "paperInk", outline: "paperInk", danger: "paperInk", ghost: "paperInk" },
+  ground: { primary: "onLeader", secondary: "text", danger: "text", ghost: "text" },
+  paper: { primary: "paper", secondary: "paperInk", danger: "paperInk", ghost: "paperInk" },
 };
 
 /** The one button glyph: "▸" for a button that goes somewhere. */

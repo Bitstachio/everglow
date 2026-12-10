@@ -440,7 +440,7 @@ Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed cla
   </View>
   <View className="gap-3">
     <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
-    <Button title="Cancel" onPress={onCancel} variant="outline" />
+    <Button title="Cancel" onPress={onCancel} variant="secondary" />
   </View>
 </View>
 ```

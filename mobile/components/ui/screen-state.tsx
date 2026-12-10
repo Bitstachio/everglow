@@ -69,7 +69,7 @@ export const ScreenState = (props: ScreenStateProps) => {
   const retry = (
     <Button
       title={props.retryLabel ?? i18n.t("actions.retry", { ns: "common" })}
-      variant={props.inline ? "outline" : "primary"}
+      variant={props.inline ? "secondary" : "primary"}
       isLoading={props.retrying}
       onPress={props.onRetry}
     />
