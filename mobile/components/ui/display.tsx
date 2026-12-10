@@ -9,8 +9,15 @@ type DisplayProps = Omit<TextProps, "children"> & {
   variant?: DisplayVariant;
   /** A second line in the secondary text colour, as in "Both rolls / are in use." */
   dim?: ReactNode;
+  /** Surface the title sits on. `paper` prints it, and its dim line, in ink. Default: ground. */
+  tone?: "ground" | "paper";
   className?: string;
 };
+
+const TONE_CLASSES = {
+  ground: { title: "text-text", dim: "text-text-2" },
+  paper: { title: "text-paper-ink", dim: "text-paper-ink-2" },
+} as const;
 
 const VARIANT_CLASSES: Record<DisplayVariant, string> = {
   event: "text-title-event",
@@ -20,15 +27,22 @@ const VARIANT_CLASSES: Record<DisplayVariant, string> = {
 };
 
 /** Names and titles in Funnel Display. Screen titles are headers for assistive tech. */
-export const Display = ({ children, variant = "screen", dim, className = "", ...props }: DisplayProps) => (
+export const Display = ({
+  children,
+  variant = "screen",
+  dim,
+  tone = "ground",
+  className = "",
+  ...props
+}: DisplayProps) => (
   <Text
     accessibilityRole={variant === "roll" ? undefined : "header"}
-    className={`font-display text-text ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+    className={`font-display ${TONE_CLASSES[tone].title} ${VARIANT_CLASSES[variant]} ${className}`.trim()}
     {...props}
   >
     {children}
     {dim ? (
-      <Text className="text-text-2">
+      <Text className={TONE_CLASSES[tone].dim}>
         {`\n`}
         {dim}
       </Text>

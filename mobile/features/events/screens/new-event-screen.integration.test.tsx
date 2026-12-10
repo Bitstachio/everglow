@@ -1,7 +1,7 @@
 import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApiError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -347,9 +347,26 @@ test("waits for the film, and offers to try again if it can't be had", async () 
   expect(screen.getByTestId("new-event-loading")).toBeOnTheScreen();
   first.reject(new Error("Network unavailable"));
 
-  expect(await screen.findByText("Couldn’t load the options. Check your connection and try again.")).toBeOnTheScreen();
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
+});
+
+test("offline, the options say so instead of spinning", async () => {
+  onlineManager.setOnline(false);
+  try {
+    await renderWithI18n(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <NewEventScreen />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 const back = { type: "GO_BACK" };
@@ -380,7 +397,7 @@ test("asks before throwing away a roll with anything filled in", async () => {
   expect(await screen.findByText("Throw this event away?")).toBeOnTheScreen();
   expect(screen.getByText("Nothing has been created. You can start again any time.")).toBeOnTheScreen();
   // The label drops its edit link while a slip is over it.
-  expect(screen.getByText("Today")).toBeOnTheScreen();
+  expect(screen.getByText("Today", { includeHiddenElements: true })).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Keep editing" }));
   expect(mockDispatch).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");

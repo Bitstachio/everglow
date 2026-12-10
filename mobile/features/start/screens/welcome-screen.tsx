@@ -45,8 +45,8 @@ const layoutOf = (event: LayoutChangeEvent): Box => event.nativeEvent.layout;
  * drawing puts the ring between two frames; here it sits on a photo.)
  */
 const WelcomeScreen = () => {
-  const { t } = useTranslation("start");
-  const { isLoading, onStart, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
+  const { t } = useTranslation(["start", "common"]);
+  const { isLoading, onCreateAccount, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
     useWelcomeScreen();
   const [sheet, setSheet] = useState<Box | null>(null);
   const [middleStrip, setMiddleStrip] = useState<Box | null>(null);
@@ -75,16 +75,8 @@ const WelcomeScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 overflow-hidden bg-ground">
-      <View className="z-10 h-11 flex-row items-center justify-between px-5">
+      <View className="z-10 h-11 flex-row items-center px-5">
         <Wordmark />
-        <Button
-          title={t("welcome.signIn")}
-          variant="ghost"
-          fullWidth={false}
-          onPress={onSignIn}
-          disabled={isLoading}
-          testID="login-submit"
-        />
       </View>
 
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="flex-1">
@@ -166,19 +158,36 @@ const WelcomeScreen = () => {
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.start")} mark="▸" onPress={onStart} isLoading={isLoading} />
+        <Button title={t("welcome.createAccount")} forward onPress={onCreateAccount} isLoading={isLoading} />
+        <Button
+          title={t("welcome.signIn")}
+          variant="secondary"
+          onPress={onSignIn}
+          disabled={isLoading}
+          testID="login-submit"
+        />
       </View>
       <FilmGrain />
 
-      <BottomSheet visible={showSignedOut} onClose={onDismissSignedOut}>
+      <BottomSheet
+        visible={showSignedOut}
+        onClose={onDismissSignedOut}
+        kind="confirm"
+        accessibilityLabel={t("signedOut.title")}
+      >
         <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
-          <Button title={t("signedOut.signIn")} mark="▸" onPress={onSignInAgain} />
+          <Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />
         </DialogCard>
       </BottomSheet>
 
-      <BottomSheet visible={showDeleting} onClose={onDismissSignedOut}>
+      <BottomSheet
+        visible={showDeleting}
+        onClose={onDismissSignedOut}
+        kind="confirm"
+        accessibilityLabel={t("deleting.title")}
+      >
         <DialogCard edge={t("deleting.edge")} title={t("deleting.title")} body={t("deleting.body")}>
-          <Button title={t("deleting.close")} variant="secondary" onPress={onDismissSignedOut} />
+          <Button title={t("common:actions.close")} variant="secondary" onPress={onDismissSignedOut} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

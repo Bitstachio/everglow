@@ -15,11 +15,11 @@ type BlockDialogProps = {
 };
 
 /**
- * 10.11 Block someone. Silent and both ways; organizers still see you in their own
- * rolls. Put it in a `BottomSheet`.
+ * Block someone. Silent and both ways; organizers still see you in their own
+ * events. Put it in a `BottomSheet` with `kind="confirm"`.
  */
 export const BlockDialog = ({ name, busy, error, onConfirm, onCancel }: BlockDialogProps) => {
-  const { t } = useTranslation("report");
+  const { t } = useTranslation(["report", "common"]);
   const first = firstName(name) || name;
   return (
     <DialogCard edge={t("block.edge", { name })} title={t("block.title")} body={t("block.body", { name: first })}>
@@ -28,14 +28,8 @@ export const BlockDialog = ({ name, busy, error, onConfirm, onCancel }: BlockDia
           {error}
         </Text>
       ) : null}
-      <Button
-        title={t("block.confirm", { name: first })}
-        variant="danger"
-        mark="⦸"
-        isLoading={busy}
-        onPress={onConfirm}
-      />
-      <Button title={t("block.cancel")} variant="secondary" mark="‹" disabled={busy} onPress={onCancel} />
+      <Button title={t("block.confirm", { name: first })} variant="danger" isLoading={busy} onPress={onConfirm} />
+      <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
     </DialogCard>
   );
 };

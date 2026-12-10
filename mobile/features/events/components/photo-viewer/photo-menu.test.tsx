@@ -26,9 +26,6 @@ test.each([
         name={deleted ? "Deleted account" : "Leila"}
         isOwn={isOwn}
         canDelete={canDelete}
-        visible
-        onClose={jest.fn()}
-        onClosed={jest.fn()}
         onDelete={onDelete}
       />,
     );
@@ -52,9 +49,6 @@ test("someone else's frame can be reported and its owner blocked", async () => {
       name="Leila"
       isOwn={false}
       canDelete={false}
-      visible
-      onClose={jest.fn()}
-      onClosed={jest.fn()}
       onDelete={jest.fn()}
       onReport={onReport}
       onBlock={onBlock}
@@ -74,9 +68,6 @@ test("your own frame offers neither report nor block", async () => {
       name="You"
       isOwn
       canDelete
-      visible
-      onClose={jest.fn()}
-      onClosed={jest.fn()}
       onDelete={jest.fn()}
     />,
   );

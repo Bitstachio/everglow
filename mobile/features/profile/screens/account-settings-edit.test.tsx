@@ -1,3 +1,4 @@
+import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -43,7 +44,12 @@ jest.mock("../hooks/use-change-password", () => ({
   useChangePassword: () => ({ canChangePassword: true, isChangingPassword: false, handleChangePassword: jest.fn() }),
 }));
 jest.mock("../hooks/use-change-avatar", () => ({
-  useChangeAvatar: () => ({ hasAvatar: false, isUpdatingAvatar: false, handleChangeAvatar: mockChangePhoto }),
+  useChangeAvatar: () => ({
+    hasAvatar: false,
+    isUpdatingAvatar: false,
+    handleChangeAvatar: mockChangePhoto,
+    avatarCrop: { photo: null, onCancel: jest.fn(), onUse: jest.fn() },
+  }),
 }));
 jest.mock("../hooks/use-username-availability", () => ({
   useUsernameAvailability: (raw: string, options?: { currentUsername?: string }) => {
@@ -80,47 +86,41 @@ beforeEach(() => {
   user.details.usernameChangeAvailableAt = null;
 });
 
-test("name edits on the card and saves back to You", async () => {
+test("name opens in a sheet over You and saves there", async () => {
   const actor = userEvent.setup();
   await renderScreen();
 
   await actor.press(screen.getByRole("button", { name: "Edit name" }));
-  expect(screen.getByRole("header", { name: "Name" })).toBeOnTheScreen();
-  expect(screen.getByText("@ada")).toBeOnTheScreen();
-  expect(screen.queryByLabelText("Email, ada@example.com")).not.toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "Name" })).toBeOnTheScreen();
+  expect(screen.getByText("How your name shows on your photos.")).toBeOnTheScreen();
+  // You stays underneath, top bar and all.
+  expect(screen.getByRole("header", { name: "You", includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeOnTheScreen();
 
+  const field = screen.getByDisplayValue("Ada Lovelace");
+  expect(field).toHaveDisplayValue("Ada Lovelace");
   const save = screen.getByRole("button", { name: "Save" });
   expect(save).toBeDisabled();
-  await actor.type(screen.getByLabelText("Name"), " L");
+  await actor.type(field, " L");
   expect(save).toBeEnabled();
   await actor.press(save);
 
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith({ name: "Ada Lovelace L" }));
-  expect(await screen.findByLabelText("Email, ada@example.com")).toBeOnTheScreen();
+  await waitFor(() => expect(screen.queryByRole("header", { name: "Name" })).not.toBeOnTheScreen());
 });
 
-test("Cancel drops the name draft and shows the index again", async () => {
+test("closing the name sheet drops the draft", async () => {
   const actor = userEvent.setup();
   await renderScreen();
 
   await actor.press(screen.getByRole("button", { name: "Edit name" }));
-  await actor.type(screen.getByLabelText("Name"), " L");
-  await actor.press(screen.getByRole("button", { name: "Cancel" }));
-
+  await actor.type(await screen.findByDisplayValue("Ada Lovelace"), " L");
+  await actor.press(screen.getAllByLabelText("Dismiss")[0]);
+  await waitFor(() => expect(screen.queryByRole("header", { name: "Name" })).not.toBeOnTheScreen());
   expect(mockSave).not.toHaveBeenCalled();
-  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
-  expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
-});
-
-test("name edit does not change the photo", async () => {
-  const actor = userEvent.setup();
-  await renderScreen();
 
   await actor.press(screen.getByRole("button", { name: "Edit name" }));
-  expect(screen.getByText("How your name shows on your photos.")).toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Add a photo" })).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Change photo" })).not.toBeOnTheScreen();
+  expect(await screen.findByDisplayValue("Ada Lovelace")).toBeOnTheScreen();
 });
 
 test("tapping the photo on You changes the photo", async () => {

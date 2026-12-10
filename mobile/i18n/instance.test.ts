@@ -8,8 +8,8 @@ describe("i18n instance", () => {
     expect(i18n.isInitialized).toBe(true);
     expect(Object.keys(resources)).toContain(defaultLocale);
     expect(resolveDeviceLocale()).toBe(defaultLocale);
-    expect(i18n.t("common:error.generic")).toBe("Something went wrong. Please try again.");
-    expect(i18n.t("start:welcome.start")).toBe("Start an event");
+    expect(i18n.t("common:error.generic")).toBe("Something went wrong. Try again.");
+    expect(i18n.t("start:welcome.createAccount")).toBe("Create an account");
     expect(i18n.t("common:actions.back")).toBe("Back");
   });
 

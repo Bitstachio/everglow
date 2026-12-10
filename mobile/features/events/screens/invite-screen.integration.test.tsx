@@ -8,6 +8,7 @@ import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { createConnectionError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -65,8 +66,8 @@ beforeEach(() => {
 test("05.1 shows the participant envelope with its code", async () => {
   await renderScreen();
 
-  expect(await screen.findByLabelText("Participant envelope for Nadia turns 30")).toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: "Envelope · Nadia turns 30" })).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Invite · Nadia turns 30" })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Participant", checked: true })).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();
@@ -76,14 +77,25 @@ test("05.1 shows the participant envelope with its code", async () => {
 
 test("05.2 switches to the viewer envelope", async () => {
   await renderScreen();
-  await screen.findByLabelText("Participant envelope for Nadia turns 30");
+  await screen.findByLabelText("Participant invite for Nadia turns 30");
 
   // The boxes on the invite are the switch.
   await userEvent.setup().press(screen.getByRole("radio", { name: "Viewer" }));
 
-  expect(screen.getByLabelText("Viewer envelope for Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Viewer invite for Nadia turns 30")).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Viewer", checked: true })).toBeOnTheScreen();
   expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend-viewer")).toBeOnTheScreen();
+});
+
+test("Close is on the top bar's left, and Reset sits quietly right under Share", async () => {
+  await renderScreen();
+  await screen.findByRole("button", { name: "Reset an invite" });
+
+  const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
+  expect(labels[0]).toBe("Close the invite");
+  const share = labels.indexOf("Share link");
+  expect(share).toBeGreaterThan(0);
+  expect(labels[share + 1]).toBe("Reset an invite");
 });
 
 test("shows a blank envelope while the roll loads", async () => {
@@ -99,7 +111,7 @@ test("shows a blank envelope while the roll loads", async () => {
   expect(screen.getByTestId("invite-loading")).toBeOnTheScreen();
 });
 
-test("says when the envelope couldn't load, and tries again", async () => {
+test("says when the invite couldn't load, and tries again", async () => {
   mockFindOne.mockRejectedValueOnce(new Error("Offline"));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -109,24 +121,40 @@ test("says when the envelope couldn't load, and tries again", async () => {
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByText("Couldn’t load the envelope.")).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "Couldn’t load the invite" })).toBeOnTheScreen();
+  expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
   mockFindOne.mockResolvedValue({ data: { data: nadia } });
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByLabelText("Participant envelope for Nadia turns 30")).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+});
+
+test("offline, the invite says you're offline, and Back closes it", async () => {
+  mockFindOne.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await renderWithI18n(
+    <QueryClientProvider client={client}>
+      <InviteScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test("a non-organizer is sent back to the roll", async () => {
   await renderScreen(buildEvent({ invites: [] }), [buildParticipant({ accessLevel: "VIEWER" })]);
 
   await screen.findByTestId("invite-loading");
-  await screen.findByRole("header", { name: "Envelope · Weekend meetup" });
+  await screen.findByRole("header", { name: "Invite · Weekend meetup" });
   expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
 });
 
 test("closing goes back", async () => {
   await renderScreen();
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Close the envelope" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Close the invite" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(screen.queryByText("Ready", { includeHiddenElements: true })).not.toBeOnTheScreen();
 });
@@ -137,7 +165,7 @@ test("straight after loading a roll, the envelope is stamped Ready and closing g
     await renderScreen();
 
     expect(await screen.findByText("Ready", { includeHiddenElements: true })).toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Close the envelope" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Close the invite" }));
     expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
     expect(mockBack).not.toHaveBeenCalled();
   } finally {
@@ -147,7 +175,7 @@ test("straight after loading a roll, the envelope is stamped Ready and closing g
 
 test("05.3 shares the link of the envelope on the table", async () => {
   await renderScreen();
-  await screen.findByLabelText("Participant envelope for Nadia turns 30");
+  await screen.findByLabelText("Participant invite for Nadia turns 30");
   const user = userEvent.setup();
 
   await user.press(screen.getByRole("radio", { name: "Viewer" }));
@@ -172,11 +200,11 @@ test("05.5 resets the envelope after the slip, and the new code replaces the old
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(await screen.findByRole("button", { name: "Reset an envelope" }));
-  expect(screen.getByRole("header", { name: "Reset which envelope?" })).toBeOnTheScreen();
+  await user.press(await screen.findByRole("button", { name: "Reset an invite" }));
+  expect(screen.getByRole("header", { name: "Reset which invite?" })).toBeOnTheScreen();
   expect(
     screen.getByText(
-      "Its QR and link stop working at once and you get new ones. The other envelope keeps working, and the 18 people already in stay.",
+      "Its QR and link stop working at once and you get new ones. The other invite keeps working, and the 18 people already in stay.",
     ),
   ).toBeOnTheScreen();
 
@@ -190,7 +218,7 @@ test("05.5 resets the envelope after the slip, and the new code replaces the old
     throwOnError: true,
   });
   expect(await screen.findByLabelText(`QR code: ${fresh}`)).toBeOnTheScreen();
-  await waitFor(() => expect(screen.queryByRole("header", { name: "Reset which envelope?" })).not.toBeOnTheScreen());
+  await waitFor(() => expect(screen.queryByRole("header", { name: "Reset which invite?" })).not.toBeOnTheScreen());
 });
 
 test("05.5 the slip can reset the other envelope, which then shows its new code", async () => {
@@ -201,7 +229,7 @@ test("05.5 the slip can reset the other envelope, which then shows its new code"
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(await screen.findByRole("button", { name: "Reset an envelope" }));
+  await user.press(await screen.findByRole("button", { name: "Reset an invite" }));
   await user.press(screen.getByRole("radio", { name: "Viewer. For people who only look" }));
   await user.press(screen.getByRole("button", { name: "Reset it" }));
 
@@ -209,7 +237,7 @@ test("05.5 the slip can reset the other envelope, which then shows its new code"
     path: { eventId: "event-1", accessLevel: "VIEWER" },
     throwOnError: true,
   });
-  expect(await screen.findByLabelText("Viewer envelope for Nadia turns 30")).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Viewer invite for Nadia turns 30")).toBeOnTheScreen();
   expect(await screen.findByLabelText(`QR code: ${fresh}`)).toBeOnTheScreen();
 });
 
@@ -217,7 +245,7 @@ test("keeping the envelope leaves the link as it was", async () => {
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(await screen.findByRole("button", { name: "Reset an envelope" }));
+  await user.press(await screen.findByRole("button", { name: "Reset an invite" }));
   await user.press(screen.getByRole("button", { name: "Keep it" }));
 
   expect(mockRegenerate).not.toHaveBeenCalled();
@@ -229,10 +257,10 @@ test("a reset that fails says so and keeps the old code", async () => {
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(await screen.findByRole("button", { name: "Reset an envelope" }));
+  await user.press(await screen.findByRole("button", { name: "Reset an invite" }));
   await user.press(screen.getByRole("button", { name: "Reset it" }));
 
-  await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t reset the envelope", expect.any(String)));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t reset the invite", expect.any(String)));
   expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
 });
 
@@ -247,7 +275,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
     }),
   );
 
-  expect(await screen.findByLabelText("Participant envelope for Lake weekend")).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Participant invite for Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Closed", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByText("No new guests", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getAllByText("Mon, 21 Sep").length).toBeGreaterThanOrEqual(1);
@@ -267,7 +295,7 @@ test("05.7 a roll under review is on hold", async () => {
   expect(screen.getByText("Under review", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(
     screen.getByText(
-      "Everglow is reviewing this event after reports. Until then the envelope doesn’t admit anyone new. People already in can still look.",
+      "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look.",
     ),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Reset/ })).not.toBeOnTheScreen();

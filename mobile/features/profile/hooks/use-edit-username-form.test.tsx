@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { ThemedText } from "@/components/ui/themed-text";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
-import { View } from "react-native";
+import { View, Text } from "react-native";
 import { createApiError } from "@/lib/api/errors";
 import { useEditUsernameForm } from "./use-edit-username-form";
 
@@ -34,7 +33,7 @@ const EditUsernameFormProbe = ({
         editable={!form.formState.isSubmitting}
       />
       {form.formState.errors.root?.server?.message ? (
-        <ThemedText accessibilityRole="alert">{form.formState.errors.root.server.message}</ThemedText>
+        <Text accessibilityRole="alert">{form.formState.errors.root.server.message}</Text>
       ) : null}
       <Button
         title="Save"

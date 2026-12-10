@@ -7,15 +7,15 @@ Type size, spacing, radius, and tap targets are a separate scale: [UI scale](./u
 ## Day-to-day usage
 
 ```tsx
-<View className="bg-background border border-border">
-  <Text className="text-foreground">Title</Text>
-  <Text className="text-muted">Subtitle</Text>
+<View className="bg-ground border border-border">
+  <Text className="text-text">Title</Text>
+  <Text className="text-text-2">Subtitle</Text>
 </View>
 ```
 
 Use a token, not a raw palette class (`bg-white`, `text-gray-500`).
 
-Spell class names out in full. Tailwind’s scanner cannot see interpolated strings, so `` `text-${color}` `` will not generate a utility. `components/ui/themed-text.tsx` uses a literal lookup table for that reason.
+Spell class names out in full. Tailwind’s scanner cannot see interpolated strings, so `` `text-${color}` `` will not generate a utility. `components/ui/edge-print.tsx` uses a literal lookup table for that reason.
 
 ## Conditional `className`
 
@@ -55,24 +55,21 @@ const styles = StyleSheet.create({ scrim: { ...StyleSheet.absoluteFillObject, ba
 
 ## File map
 
-| Piece            | Location             | Role                                                                                  |
-| ---------------- | -------------------- | ------------------------------------------------------------------------------------- |
-| CSS tokens       | `app/global.css`     | Registers utilities (`bg-background`, `text-muted`, …) and supplies light/dark values |
-| JS tokens        | `theme/tokens.ts`    | Same hex values for native chrome that does not take `className`                      |
-| `cn` helper      | `lib/cn.ts`          | Conditional `className` joins (`clsx` + `tailwind-merge`)                             |
-| Navigation theme | `theme/provider.tsx` | Feeds JS tokens into Expo Router / React Navigation                                   |
-| Root wiring      | `app/_layout.tsx`    | Imports `global.css` and wraps the app in `AppThemeProvider`                          |
+| Piece            | Location             | Role                                                             |
+| ---------------- | -------------------- | ---------------------------------------------------------------- |
+| CSS tokens       | `app/global.css`     | Registers utilities (`bg-ground`, `text-text-2`, …)              |
+| JS tokens        | `theme/tokens.ts`    | Same hex values for native chrome that does not take `className` |
+| `cn` helper      | `lib/cn.ts`          | Conditional `className` joins (`clsx` + `tailwind-merge`)        |
+| Navigation theme | `theme/provider.tsx` | Feeds JS tokens into Expo Router / React Navigation              |
+| Root wiring      | `app/_layout.tsx`    | Imports `global.css` and wraps the app in `AppThemeProvider`     |
 
 `metro.config.js` is only `withNativewind(config)`. There is no exclude list and no JS variable provider for NativeWind.
 
 ## Why `global.css` looks like this
 
-NativeWind v5 is Tailwind v4. `@theme` is how you register design tokens so `bg-background` exists. Every token is declared once: the native compiler inlines a custom property declared only once, which is exactly what a single fixed palette wants.
+NativeWind v5 is Tailwind v4. `@theme` is how you register design tokens so `bg-ground` exists. Every token is declared once: the native compiler inlines a custom property declared only once, which is exactly what a single fixed palette wants.
 
-The file holds two sets of colour names for the same palette:
-
-- **Semantic names** (`background`, `foreground`, `muted`, `accent`, …) that the screens built before the redesign use. They are mapped onto the film palette, so those screens turn dark without edits. `accent` is the white leader, `danger` is the pencil.
-- **Contact-sheet names** (`ground`, `rebate`, `edge`, `pencil`, `paper`, …) from the design system. New components and rebuilt screens use these.
+Each colour has one name, from the contact-sheet design system (`ground`, `rebate`, `edge`, `pencil`, `paper`, …). `leader` is the white button, `pencil` the one strawberry colour. `border` (field and outline borders) and `scrim` have no design name and keep their own.
 
 It also registers the fonts, the type scale and three radii (`rounded-frame`, `rounded-paper`, `rounded-leader`); see [UI scale](./ui-scale.md). Line heights in the type scale are ratios (line ÷ size), because NativeWind multiplies `--text-*--line-height` by the font size; a `px` value there makes lines many times too tall. Sizes such as the 58pt leader use the standard spacing steps (`h-14.5`); don't register `--spacing-*` names.
 
@@ -82,35 +79,36 @@ CSS cannot import TypeScript, and some **native APIs do not take `className`**. 
 
 We keep native stack headers and tab bars (swipe-back, platform back, safe areas) and theme them to match `global.css`. `theme/tokens.ts` is the hex map for that. `AppThemeProvider` only builds Expo Router’s `Theme` (`primary`, `background`, `card`, `text`, `border`).
 
-`colorTokens` is the palette itself: read a colour directly (`colorTokens.muted`). There is no colour-scheme hook and nothing branches on light or dark.
+`colorTokens` is the palette itself: read a colour directly (`colorTokens.text2`). There is no colour-scheme hook and nothing branches on light or dark.
 
 The same JS values are valid for props such as `ActivityIndicator` `color` or an icon `color` when `currentColor` is not an option. Prefer a parent `text-*` class and `color="currentColor"` first.
 
-If you change a hex in `global.css`, change the matching key in `theme/tokens.ts` (`--color-background` ↔ `background`).
+If you change a hex in `global.css`, change the matching key in `theme/tokens.ts` (`--color-text-2` ↔ `text2`).
 
 ## Tokens
 
 | Token                                                         | Value                 | Role                                             |
 | ------------------------------------------------------------- | --------------------- | ------------------------------------------------ |
-| `ground` (`background`)                                       | `#0e0e0e`             | Every screen's ground                            |
+| `ground`                                                      | `#0e0e0e`             | Every screen's ground                            |
 | `rebate`                                                      | `#050505`             | Film base: strips, the band under an event title |
-| `sheet` (`surface`)                                           | `#151515`             | Panels and sheets over the ground                |
-| `frame-empty` (`elevated`)                                    | `#1b1b1b`             | Unexposed frames                                 |
+| `sheet`                                                       | `#151515`             | Panels and sheets over the ground                |
+| `frame-empty`                                                 | `#1b1b1b`             | Unexposed frames                                 |
 | `sprocket`                                                    | `#262626`             | Sprocket holes                                   |
-| `line` (`border-muted`)                                       | `#1f1f1f`             | Hairlines between rows                           |
+| `line`                                                        | `#1f1f1f`             | Hairlines between rows                           |
 | `border`                                                      | `#2e2e2e`             | Field and outline borders                        |
-| `text` (`strong`, `foreground`)                               | `#f4f4f4`             | Names, titles, body                              |
-| `text-2` (`muted`)                                            | `#a3a3a3`             | Secondary lines                                  |
-| `edge` (`subtle`)                                             | `#8a8a8a`             | Edge print                                       |
-| `leader` / `on-leader` (`accent` / `accent-foreground`)       | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
-| `pencil` (`danger`)                                           | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
+| `text`                                                        | `#f4f4f4`             | Names, titles, body                              |
+| `text-2`                                                      | `#a3a3a3`             | Secondary lines                                  |
+| `edge`                                                        | `#8a8a8a`             | Edge print                                       |
+| `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
+| `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
+| `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
 | `stamp`                                                       | `#e11d48`             | The invite's decorative stamp                    |
 | `paper`, `paper-ink`, `paper-ink-2`, `paper-rule`, `ink-blue` | `#eee8df` …           | The envelope, ticket and lab card                |
 | `viewer`                                                      | `#000000`             | The photo viewer                                 |
 | `paper-flap`                                                  | `#e2dbd0`             | The envelope's flap                              |
 | `outline` / `outline-soft`                                    | white at 40% / 18%    | Outlined leaders / icon buttons                  |
 
-`shadow-paper` lays paper on the ground. `warning` and `success` stay registered for old call sites and are plain text colour: the design has no status colours.
+`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour.
 
 ## Third-party views and `className`
 

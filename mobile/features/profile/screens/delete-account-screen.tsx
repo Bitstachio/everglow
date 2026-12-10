@@ -5,6 +5,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -19,8 +20,18 @@ const EVENT_OUTCOME_LABELS = {
 /** 14.11 Delete account: what happens to your frames, and to each roll you started. */
 const DeleteAccountScreen = () => {
   const { t } = useTranslation(["you", "common"]);
-  const { photos, rolls, showEvents, rollsFailed, isDeleting, onChoosePhotos, onRetryEvents, onDelete, onBack } =
-    useDeleteAccountScreen();
+  const {
+    photos,
+    rolls,
+    showEvents,
+    eventsFailure,
+    retryingEvents,
+    isDeleting,
+    onChoosePhotos,
+    onRetryEvents,
+    onDelete,
+    onBack,
+  } = useDeleteAccountScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -55,17 +66,15 @@ const DeleteAccountScreen = () => {
           <View className="mt-9.5">
             <EdgePrint className="mb-1">{t("delete.eventsEdge")}</EdgePrint>
             <Text className="mb-3 font-sans text-body text-text-2">{t("delete.eventsBody")}</Text>
-            {rollsFailed ? (
-              <View className="items-start gap-2">
-                <Text className="font-sans text-body text-text-2">{t("delete.eventsFailed")}</Text>
-                <Button
-                  title={t("delete.retry")}
-                  variant="ghost"
-                  fullWidth={false}
-                  className="-ml-2"
-                  onPress={onRetryEvents}
-                />
-              </View>
+            {eventsFailure ? (
+              <ScreenState
+                inline
+                state="error"
+                message={eventsFailure.message}
+                offline={eventsFailure.offline}
+                onRetry={onRetryEvents}
+                retrying={retryingEvents}
+              />
             ) : (
               rolls.map((roll, index) => (
                 <IndexRow
@@ -88,7 +97,6 @@ const DeleteAccountScreen = () => {
         <Button
           title={t("delete.confirm")}
           variant="danger"
-          mark="✕"
           onPress={onDelete}
           disabled={!photos}
           isLoading={isDeleting}
