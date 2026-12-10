@@ -10,23 +10,26 @@ import { UploadRow } from "../components/upload-row";
 import { useUploadsScreen } from "../hooks/use-uploads-screen";
 import type { UploadItem } from "../lib/upload-queue";
 
-/** 08.3 In the queue, and 08.5 Can't be added. */
+/** Upload queue: per-file progress, attention items, retry, and cancel. */
 const UploadsScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useUploadsScreen();
   const { summary, entries } = screen;
 
-  // While anything is sending or needs a look, the header always says the same two things,
-  // so it never reads "can't be added" while other photos are still on their way.
+  // Show only non-zero counts while uploading or needing attention, and state the outcome directly once done.
   const attention = summary.retryable + summary.rejected + summary.noRoom + summary.closed;
-  const [title, dim] =
-    summary.inFlight + attention > 0
+  const [title, dim]: [string, string | undefined] =
+    summary.inFlight > 0 && attention > 0
       ? [t("queue.headInFlight", { count: summary.inFlight }), t("queue.headAttention", { count: attention })]
-      : summary.uploaded > 0
-        ? [t("queue.title"), t("queue.progress", { uploaded: summary.uploaded, total: summary.uploaded })]
-        : summary.inEvent > 0
-          ? [t("queue.title"), t("queue.inEvent", { count: summary.inEvent })]
-          : [t("queue.emptyTitle"), t("queue.emptyDim")];
+      : summary.inFlight > 0
+        ? [t("queue.headInFlightOnly", { count: summary.inFlight }), undefined]
+        : attention > 0
+          ? [t("queue.headAttention", { count: attention }), undefined]
+          : summary.uploaded > 0
+            ? [t("queue.headUploaded", { count: summary.uploaded }), undefined]
+            : summary.inEvent > 0
+              ? [t("queue.inEvent", { count: summary.inEvent }), undefined]
+              : [t("queue.emptyTitle"), t("queue.emptyDim")];
 
   const status = (item: UploadItem): string => {
     const { status: s } = item;

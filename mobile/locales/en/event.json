@@ -312,9 +312,9 @@
   "queue": {
     "line": {
       "uploading": "Uploading {{current}} of {{total}}",
-      "open": "Tray ›",
-      "openLabel": "Open the tray",
-      "openFailedLabel": "Open the tray, some photos need attention",
+      "open": "Uploads ›",
+      "openLabel": "Open uploads",
+      "openFailedLabel": "Open uploads, some photos need attention",
       "offline": "{{count}} didn’t take · offline",
       "waitingOffline": "{{count}} waiting · offline",
       "didntTake": "{{count}} didn’t take",
@@ -322,21 +322,21 @@
       "closed": "{{count}} didn’t make it · event closed",
       "cantAdd": "{{count}} can’t be added"
     },
-    "title": "In the tray",
-    "full": "The tray is full. Let what’s waiting go first.",
+    "full": "The upload queue is full. Let what’s waiting go first.",
     "dropped": {
       "title": "Photos not added",
       "body_one": "You can’t add photos to this event anymore, so {{count}} photo wasn’t added. It’s still in your Photos.",
       "body_other": "You can’t add photos to this event anymore, so {{count}} photos weren’t added. They’re still in your Photos."
     },
-    "progress": "{{uploaded}} of {{total}} uploaded",
     "headInFlight": "{{count}} uploading,",
+    "headInFlightOnly": "{{count}} uploading.",
     "headAttention_one": "{{count}} needs attention.",
     "headAttention_other": "{{count}} need attention.",
+    "headUploaded": "{{count}} uploaded.",
     "inEvent": "{{count}} already in the event.",
-    "emptyTitle": "The tray is empty.",
+    "emptyTitle": "No uploads.",
     "emptyDim": "Nothing waiting here.",
-    "rows": "Files in the tray",
+    "rows": "Files in the upload queue",
     "row": {
       "uploaded": "Uploaded",
       "inEvent": "Already in the event",
@@ -351,7 +351,7 @@
       "closed": "Didn’t take · event closed",
       "tooLarge": "Too large · over 25 MB",
       "video": "Video · can’t be added",
-      "removeLabel": "Remove {{name}} from the tray",
+      "removeLabel": "Remove {{name}} from uploads",
       "retryLabel": "Retry {{name}}",
       "uploading": "Uploading",
       "finishing": "Finishing"
