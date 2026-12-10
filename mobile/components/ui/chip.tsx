@@ -1,6 +1,5 @@
-import { ThemedText } from "@/components/ui/themed-text";
 import { type ReactNode } from "react";
-import { Pressable, View, type PressableProps } from "react-native";
+import { Pressable, Text, View, type PressableProps } from "react-native";
 
 type ChipVariant = "outline" | "soft";
 
@@ -40,8 +39,7 @@ export const Chip = ({
 }: ChipProps) => {
   const isDisabled = disabled ?? false;
   const surface = selected ? VARIANT_CLASSES[variant].selected : VARIANT_CLASSES[variant].idle;
-  const labelTone = selected ? "foreground" : variant === "soft" ? "muted" : "foreground";
-  const labelInk = selected && variant === "soft" ? "text-on-leader" : "";
+  const labelInk = variant !== "soft" ? "text-text" : selected ? "text-on-leader" : "text-text-2";
 
   return (
     <Pressable
@@ -63,9 +61,7 @@ export const Chip = ({
       {...props}
     >
       {icon ? <View className="items-center justify-center">{icon}</View> : null}
-      <ThemedText className={`font-mono-semibold text-text-button uppercase ${labelInk}`.trim()} tone={labelTone}>
-        {label}
-      </ThemedText>
+      <Text className={`font-mono-semibold text-text-button uppercase ${labelInk}`}>{label}</Text>
     </Pressable>
   );
 };

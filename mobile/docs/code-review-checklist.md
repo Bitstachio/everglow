@@ -13,6 +13,7 @@ See also:
 - [Forms](./forms.md): React Hook Form + Zod
 - [Theme](./theme.md): color tokens, NativeWind, no StyleSheet
 - [UI scale](./ui-scale.md): type, spacing, radius, tap targets
+- [Bottom sheets](./bottom-sheets.md): action, confirm, and task kinds
 - [Testing](./testing.md): Jest + React Native Testing Library
 - [E2E](./e2e.md): Maestro setup and flows under `.maestro/`
 - [Mac smoke](./mac-smoke.md): the iOS CI job that runs the smoke flows against staging

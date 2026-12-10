@@ -9,6 +9,7 @@ import { FilterButton } from "@/components/ui/filter-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { colorTokens } from "@/theme/tokens";
 import { QrCode } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
@@ -43,7 +44,7 @@ const ListRow = ({ moving, children }: { moving: boolean; children: ReactNode })
 const CardSkeleton = () => <View className="mx-5 h-36 rounded-paper bg-sheet" />;
 
 const EventsScreen = () => {
-  const { t } = useTranslation("home");
+  const { t } = useTranslation(["home", "common"]);
   const {
     groups,
     leavingEventPreview,
@@ -51,6 +52,8 @@ const EventsScreen = () => {
     filtersEmpty,
     filters,
     isLoading,
+    loadFailure,
+    retryingLoad,
     isRefreshing,
     isOffline,
     savedAtLabel,
@@ -63,7 +66,7 @@ const EventsScreen = () => {
     onOpenCard,
   } = useEventsScreen();
 
-  const showFirstRun = !isLoading && !hasEvents && !isOffline;
+  const showFirstRun = !isLoading && !hasEvents && !isOffline && !loadFailure;
   // Archive rule only when closed sits under live/upcoming — not for a closed-only list.
   const showClosedHeading = groups.closed.length > 0 && (groups.live.length > 0 || groups.upcoming.length > 0);
   const moving = leavingEventPreview !== null;
@@ -91,10 +94,11 @@ const EventsScreen = () => {
         </View>
       </View>
 
-      {isOffline ? (
+      {/* With nothing saved, the offline state below says it instead. */}
+      {isOffline && !loadFailure ? (
         <View className="mx-5 mb-3 mt-2.5 flex-row items-center justify-between border-b border-t border-outline-soft py-2">
           <EdgePrint tone="text">{t("offline.edge")}</EdgePrint>
-          <EdgePrint>{hasEvents ? t("offline.note") : t("offline.nothingSaved")}</EdgePrint>
+          <EdgePrint>{t("offline.note")}</EdgePrint>
         </View>
       ) : null}
 
@@ -120,6 +124,17 @@ const EventsScreen = () => {
             <CardSkeleton />
             <CardSkeleton />
             <CardSkeleton />
+          </View>
+        ) : loadFailure ? (
+          <View className="px-5">
+            <ScreenState
+              inline
+              state="error"
+              message={loadFailure.message}
+              offline={loadFailure.offline}
+              onRetry={onRefresh}
+              retrying={retryingLoad}
+            />
           </View>
         ) : showFirstRun ? (
           <View className="mt-9.5">
@@ -171,12 +186,30 @@ const EventsScreen = () => {
       <View className="gap-3 px-5 pb-1">
         {showFirstRun ? (
           <>
-            <Button testID="home-new-event" title={t("firstRun.startEvent")} mark="+" onPress={onNewEvent} />
-            <Button title={t("firstRun.joinInvite")} variant="secondary" mark="▸" onPress={onScan} />
+            <Button testID="home-new-event" title={t("firstRun.startEvent")} onPress={onNewEvent} />
+            <Button title={t("firstRun.joinInvite")} variant="secondary" forward onPress={onScan} />
           </>
         ) : (
           <>
-            <Button testID="home-new-event" title={t("newEvent")} mark="+" onPress={onNewEvent} disabled={isOffline} />
+            {/* Joining another event is as easy to find as starting one; the scanner also takes a pasted link. */}
+            <View className="flex-row gap-3">
+              <Button
+                title={t("join")}
+                variant="secondary"
+                forward
+                onPress={onScan}
+                fullWidth={false}
+                className="flex-1"
+              />
+              <Button
+                testID="home-new-event"
+                title={t("newEvent")}
+                onPress={onNewEvent}
+                disabled={isOffline}
+                fullWidth={false}
+                className="flex-1"
+              />
+            </View>
             {isOffline ? <EdgePrint className="self-center">{t("offline.waiting")}</EdgePrint> : null}
           </>
         )}

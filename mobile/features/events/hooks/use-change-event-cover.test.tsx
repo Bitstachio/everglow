@@ -114,7 +114,7 @@ test("asks for camera permission and stops when it is denied", async () => {
   await choose(result, "Take a photo");
 
   expect(mockLaunchCamera).not.toHaveBeenCalled();
-  expect(alert).toHaveBeenCalledWith("No access", expect.stringContaining("camera"));
+  expect(alert).toHaveBeenCalledWith("No access to the camera", expect.stringContaining("camera"), expect.any(Array));
 });
 
 test("explains a conflict with another organizer", async () => {

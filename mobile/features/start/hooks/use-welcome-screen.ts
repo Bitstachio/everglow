@@ -5,10 +5,10 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 
 /**
- * 01.2 Welcome. Start a roll and Sign in both open Auth0 Universal Login; the
+ * Welcome. Create an account and Sign in both open Auth0 Universal Login; the
  * first lands on its sign-up screen. Cancelling the browser does nothing.
  * After a 401 the route carries `signedOut=1` and the welcome opens with the
- * signed-out slip (01.8), or `deleting=1` when the account is being deleted,
+ * signed-out slip, or `deleting=1` when the account is being deleted,
  * with a slip that says so instead.
  */
 export const useWelcomeScreen = () => {
@@ -32,7 +32,7 @@ export const useWelcomeScreen = () => {
 
   return {
     isLoading,
-    onStart: run(signup),
+    onCreateAccount: run(signup),
     onSignIn,
     showSignedOut: signedOut === "1" && deleting !== "1" && !dialogDismissed,
     showDeleting: deleting === "1" && !dialogDismissed,

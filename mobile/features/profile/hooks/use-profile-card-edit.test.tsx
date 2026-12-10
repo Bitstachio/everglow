@@ -15,7 +15,12 @@ jest.mock("@/context/auth-context", () => ({
 }));
 jest.mock("../api/mutations", () => ({ useUpdateProfileMutation: () => ({ mutateAsync: jest.fn() }) }));
 jest.mock("./use-change-avatar", () => ({
-  useChangeAvatar: () => ({ hasAvatar: false, isUpdatingAvatar: false, handleChangeAvatar: jest.fn() }),
+  useChangeAvatar: () => ({
+    hasAvatar: false,
+    isUpdatingAvatar: false,
+    handleChangeAvatar: jest.fn(),
+    avatarCrop: { photo: null, onCancel: jest.fn(), onUse: jest.fn() },
+  }),
 }));
 jest.mock("./use-username-availability", () => ({
   useUsernameAvailability: () => ({
@@ -42,16 +47,26 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("opens and cancels name editing without leaving a draft mode", async () => {
+test("the name opens in a sheet and leaves the card as it is", async () => {
   const { result } = await render();
-  expect(result.current.editing).toBeNull();
+  expect(result.current.nameVisible).toBe(false);
 
   await act(() => result.current.startName());
-  expect(result.current.editing).toBe("name");
-  await act(() => result.current.nameForm.setValue("name", "Grace", { shouldDirty: true }));
-  await act(() => result.current.cancel());
-
+  expect(result.current.nameVisible).toBe(true);
   expect(result.current.editing).toBeNull();
+
+  await act(() => result.current.cancelName());
+  expect(result.current.nameVisible).toBe(false);
+});
+
+test("reopening the name sheet starts from the saved name", async () => {
+  const { result } = await render();
+
+  await act(() => result.current.startName());
+  await act(() => result.current.nameForm.setValue("name", "Grace", { shouldDirty: true }));
+  await act(() => result.current.cancelName());
+  await act(() => result.current.startName());
+
   expect(result.current.nameForm.getValues("name")).toBe("Ada Lovelace");
 });
 
