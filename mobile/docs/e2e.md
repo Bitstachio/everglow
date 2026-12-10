@@ -118,7 +118,7 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 1. Taps New event (`home-new-event`) and names the event `Smoke-<timestamp>`.
 2. Moves the event to the half hour under way now in the When slip, swiping the times strip until that time shows (the strip lists only the times on screen). A new event starts tonight by default, and photos can only be added once it has opened; a time already past opens it at once.
-3. Loads the event, closes the envelope, and taps the shutter (`event-add-photos`, or the first-visit button `event-opened-action`).
+3. Loads the event, closes the envelope, and taps the shutter (`event-add-photos`).
 4. Picks the fixture photo in the system photo picker by its date label (`Photo, January 01, 2001, …`), taps Done (Add on older iOS), and waits up to two minutes for a photo in the event (`gallery-photo`).
 
 `launchApp` grants Photos access, so no permission alert shows. The photo is `.maestro/fixtures/smoke-photo.jpg`, a 15 KB generated image. Its EXIF date, 1 January 2001, is older than every sample photo the simulator ships with, so its label in the picker is unique. CI adds it with `xcrun simctl addmedia` before Maestro runs.

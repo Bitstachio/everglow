@@ -1,3 +1,4 @@
+import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -5,11 +6,12 @@ import { IndexRow } from "@/components/ui/index-row";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { DialogCard } from "@/components/ui/dialog-card";
-import { Spinner } from "@/components/ui/spinner";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, ScrollView, View } from "react-native";
+import { DisplayNameSheet } from "../components/display-name-sheet";
 import { ProfileCardPanel } from "../components/profile-card-panel";
 import { useProfileScreen } from "../hooks/use-profile-screen";
 
@@ -33,6 +35,7 @@ const AccountSettingsScreen = () => {
     onOpenBlocked,
     onOpenTerms,
     onOpenPrivacy,
+    onOpenChildSafety,
     onSignOut,
     onCloseSignOut,
     onConfirmSignOut,
@@ -49,43 +52,20 @@ const AccountSettingsScreen = () => {
     return () => subscription.remove();
   }, [editing, cancel]);
 
-  if (isLoading || !user) {
-    return (
-      <View className="flex-1 items-center justify-center bg-ground">
-        <Spinner label={t("common:actions.loading")} />
-      </View>
-    );
-  }
+  if (isLoading || !user) return <ScreenState state="loading" />;
 
-  const title =
-    edit.editing === "name" ? t("editCard.title") : edit.editing === "username" ? t("username.title") : t("title");
-  const savingName = edit.editing === "name" && edit.nameForm.formState.isSubmitting;
-  const nameDirty = edit.editing === "name" && edit.nameForm.formState.isDirty;
+  const title = edit.editing === "username" ? t("username.title") : t("title");
 
   return (
     <SafeAreaView testID="account-settings" className="flex-1 bg-ground">
       <TopBar
         title={title}
         left={
-          edit.editing === "name" ? (
-            <Button title={t("editCard.cancel")} variant="ghost" fullWidth={false} onPress={edit.cancel} />
-          ) : edit.editing === "username" ? (
+          edit.editing === "username" ? (
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={edit.cancel} />
           ) : (
             <BackButton testID="account-settings-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />
           )
-        }
-        right={
-          edit.editing === "name" ? (
-            <Button
-              title={t("editCard.save")}
-              variant="ghost"
-              fullWidth={false}
-              onPress={edit.onSaveName}
-              isLoading={savingName}
-              disabled={!nameDirty || savingName}
-            />
-          ) : undefined
         }
       />
 
@@ -97,8 +77,6 @@ const AccountSettingsScreen = () => {
               editing={edit.editing}
               opensOn={edit.opensOn}
               displayName={edit.displayName}
-              nameForm={edit.nameForm}
-              onSaveName={edit.onSaveName}
               usernameForm={edit.usernameForm}
               onSaveUsername={edit.onSaveUsername}
               availability={edit.availability}
@@ -130,6 +108,7 @@ const AccountSettingsScreen = () => {
             />
             <IndexRow label={t("index.terms")} onPress={onOpenTerms} />
             <IndexRow label={t("index.privacy")} onPress={onOpenPrivacy} />
+            <IndexRow label={t("index.childSafety")} onPress={onOpenChildSafety} />
             <IndexRow action label={t("index.signOut")} onPress={onSignOut} />
             <IndexRow muted label={t("index.delete")} onPress={onDeleteAccount} />
           </View>
@@ -138,12 +117,26 @@ const AccountSettingsScreen = () => {
 
       <FilmGrain />
 
-      <BottomSheet visible={signOutVisible} onClose={onCloseSignOut}>
+      <DisplayNameSheet
+        visible={edit.nameVisible}
+        onClose={edit.cancelName}
+        form={edit.nameForm}
+        onSave={edit.onSaveName}
+      />
+
+      <BottomSheet
+        visible={signOutVisible}
+        onClose={onCloseSignOut}
+        kind="confirm"
+        accessibilityLabel={t("signOut.title")}
+      >
         <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
-          <Button title={t("signOut.confirm")} mark="⇥" onPress={onConfirmSignOut} />
-          <Button title={t("signOut.cancel")} variant="secondary" mark="‹" onPress={onCloseSignOut} />
+          <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
+          <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
         </DialogCard>
       </BottomSheet>
+
+      <PhotoCropModal {...edit.avatarCrop} shape="round" />
     </SafeAreaView>
   );
 };

@@ -1,9 +1,11 @@
+import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { TopBar } from "@/components/ui/top-bar";
@@ -12,8 +14,8 @@ import { X } from "phosphor-react-native";
 import { Controller } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
-import { CoverCrop } from "../components/cover-crop";
 import { CoverPicker } from "../components/cover-picker";
 import { GuestLine } from "../components/guest-line";
 import { EventCard } from "../components/event-card";
@@ -29,9 +31,11 @@ import { useNewEventScreen } from "../hooks/use-new-event-screen";
  * is running. Opened from New event on Home.
  */
 const NewEventScreen = () => {
-  const { t } = useTranslation("create");
+  const { t } = useTranslation(["create", "common"]);
   const {
     status,
+    notReady,
+    retrying,
     onRetry,
     form,
     canLoad,
@@ -57,7 +61,7 @@ const NewEventScreen = () => {
       <TopBar
         title={t("title")}
         left={
-          <IconButton accessibilityLabel={t("close")} onPress={onClose}>
+          <IconButton accessibilityLabel={t("common:actions.close")} onPress={onClose}>
             <X size={18} weight="bold" color={colorTokens.text} />
           </IconButton>
         }
@@ -83,16 +87,19 @@ const NewEventScreen = () => {
             ))}
           </EventLimitReached>
           <View className="px-5 pb-1 pt-3">
-            <Button testID="new-event-full-back" title={t("full.back")} mark="‹" onPress={onBackToEvents} />
+            <Button testID="new-event-full-back" title={t("full.back")} onPress={onBackToEvents} />
           </View>
         </>
       ) : status === "notReady" ? (
-        <View className="flex-1 justify-between px-5 pb-1 pt-5">
-          <View className="gap-3">
-            <EdgePrint>{t("notReady.edge")}</EdgePrint>
-            <Text className="font-sans text-body text-text-2">{t("notReady.body")}</Text>
-          </View>
-          <Button title={t("notReady.retry")} mark="↻" onPress={onRetry} />
+        <View className="flex-1 px-5">
+          <ScreenState
+            inline
+            state="error"
+            message={notReady.message}
+            offline={notReady.offline}
+            onRetry={onRetry}
+            retrying={retrying}
+          />
         </View>
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -181,7 +188,7 @@ const NewEventScreen = () => {
             <Button
               testID="new-event-load"
               title={t("load")}
-              mark="▸"
+              forward
               onPress={onLoad}
               isLoading={isLoading}
               disabled={!canLoad}
@@ -192,16 +199,21 @@ const NewEventScreen = () => {
 
       <FilmGrain />
 
-      <CoverCrop {...coverCrop} />
+      <PhotoCropModal {...coverCrop} shape={{ aspect: COVER_ASPECT }} />
 
-      <BottomSheet visible={when.visible} onClose={when.onClose}>
+      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={t("when.edge")}>
         <DatePickerCard edge={t("when.edge")} {...when.slip} />
       </BottomSheet>
 
-      <BottomSheet visible={leave.visible} onClose={leave.onKeepEditing}>
+      <BottomSheet
+        visible={leave.visible}
+        onClose={leave.onKeepEditing}
+        kind="confirm"
+        accessibilityLabel={t("leave.title")}
+      >
         <DialogCard edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
-          <Button title={t("leave.keep")} mark="‹" onPress={leave.onKeepEditing} />
-          <Button title={t("leave.throwAway")} variant="secondary" mark="✕" onPress={leave.onThrowAway} />
+          <Button title={t("leave.keep")} onPress={leave.onKeepEditing} />
+          <Button title={t("leave.throwAway")} variant="secondary" onPress={leave.onThrowAway} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>
