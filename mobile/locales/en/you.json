@@ -6,6 +6,7 @@
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
+    "passwordManaged": "Managed by {{provider}}",
     "usage": "Usage",
     "usageValue": "{{count}} / {{limit}} events",
     "usageValueNoLimit": "{{count}} events",

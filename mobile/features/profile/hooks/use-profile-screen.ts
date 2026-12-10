@@ -44,7 +44,9 @@ export const useProfileScreen = () => {
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/events")),
     // Email and password accounts go straight to Auth0's page. Apple and Google
     // accounts have no Everglow password: the row names the provider and opens nothing.
-    passwordProvider: canChangePassword ? undefined : t(`providers.${socialProvider(identity?.sub) ?? "other"}`),
+    passwordProvider: canChangePassword
+      ? undefined
+      : t("index.passwordManaged", { provider: t(`providers.${socialProvider(identity?.sub) ?? "other"}`) }),
     onOpenPassword: canChangePassword ? handleChangePassword : undefined,
     onOpenUsage: () => router.push("/usage"),
     onOpenBlocked: () => router.push("/blocked-people"),

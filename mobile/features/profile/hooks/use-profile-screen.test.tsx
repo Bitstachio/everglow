@@ -97,12 +97,12 @@ test("an email and password account opens Auth0's page for Password", async () =
 test("an Apple or Google account's Password names the provider and opens nothing", async () => {
   mockSub = "apple|001.abc";
   const { result, rerender } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  expect(result.current.passwordProvider).toBe("Apple");
+  expect(result.current.passwordProvider).toBe("Managed by Apple");
   expect(result.current.onOpenPassword).toBeUndefined();
 
   mockSub = "google-oauth2|1234";
   await rerender({});
-  expect(result.current.passwordProvider).toBe("Google");
+  expect(result.current.passwordProvider).toBe("Managed by Google");
   expect(result.current.onOpenPassword).toBeUndefined();
   expect(mockPush).not.toHaveBeenCalled();
 });

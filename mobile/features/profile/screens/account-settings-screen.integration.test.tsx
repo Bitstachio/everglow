@@ -136,7 +136,7 @@ test("a social account's Password row names the provider and isn't a button", as
   mockAuth0Sub = "apple|001.abc";
   await renderScreen();
 
-  const row = await screen.findByLabelText("Password, Apple");
+  const row = await screen.findByLabelText("Password, Managed by Apple");
   expect(row).not.toHaveProp("accessibilityRole", "button");
   expect(screen.queryByRole("button", { name: /^Password/ })).not.toBeOnTheScreen();
   await userEvent.setup().press(row);
