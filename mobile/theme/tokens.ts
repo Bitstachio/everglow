@@ -4,31 +4,15 @@
  * CSS custom properties in `app/global.css`; keep the two in sync.
  *
  * The app is dark only (the contact-sheet design, docs/theme.md): one palette,
- * read directly, for example `colorTokens.muted`.
+ * read directly, for example `colorTokens.text2`.
  */
 
 export const colorTokens = {
-  // Semantic names every screen already uses, mapped onto the film palette.
-  background: "#0E0E0E",
-  surface: "#151515",
-  elevated: "#1B1B1B",
-
-  strong: "#F4F4F4",
-  foreground: "#F4F4F4",
-  muted: "#A3A3A3",
-  subtle: "#8A8A8A",
-
-  accent: "#F4F4F4",
-  accentHover: "#FFFFFF",
-  accentActive: "#D4D4D4",
-  accentForeground: "#0E0E0E",
-
+  // Colours with no contact-sheet name: field and outline borders, and the
+  // leader's hover and pressed shades.
   border: "#2E2E2E",
-  borderMuted: "#1F1F1F",
-
-  danger: "#FF4F6D",
-  warning: "#F4F4F4",
-  success: "#F4F4F4",
+  leaderHover: "#FFFFFF",
+  leaderPressed: "#D4D4D4",
 
   // The contact sheet's own names (design system tokens).
   ground: "#0E0E0E",
