@@ -48,4 +48,116 @@ describe("GalleryOpenNotifyService", () => {
     expect(result).toEqual({ notified: 0, events: 0 });
     expect(notifications.kick).not.toHaveBeenCalled();
   });
+
+  it("only looks at galleries that opened in the last 24 hours and are not closed, deactivated, suspended or under review", async () => {
+    await service.notifyOpenedGalleries(now);
+
+    const [query] = prisma.event.findMany.mock.calls[0] as [{ where: unknown }];
+    expect(query.where).toEqual({
+      galleryOpensAt: { lte: now, gt: new Date("2026-11-07T12:00:00.000Z") },
+      galleryClosedAt: null,
+      deactivatedAt: null,
+      suspendedAt: null,
+      underReviewAt: null,
+    });
+  });
+
+  it("queues nothing and opens no transaction for an event with nobody on the roll before it opened", async () => {
+    prisma.eventAccess.findMany.mockResolvedValue([]);
+
+    const result = await service.notifyOpenedGalleries(now);
+
+    expect(result).toEqual({ notified: 0, events: 1 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(notifications.notify).not.toHaveBeenCalled();
+    expect(notifications.kick).not.toHaveBeenCalled();
+  });
+
+  it("adds up notices across events and kicks the sender once", async () => {
+    prisma.event.findMany.mockResolvedValue([
+      { id: "e1", galleryOpensAt: opensAt },
+      { id: "e2", galleryOpensAt: opensAt },
+    ]);
+    prisma.eventAccess.findMany
+      .mockResolvedValueOnce([{ userId: "u1" }, { userId: "u2" }])
+      .mockResolvedValueOnce([{ userId: "u3" }]);
+    notifications.notify.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+
+    const result = await service.notifyOpenedGalleries(now);
+
+    expect(result).toEqual({ notified: 3, events: 2 });
+    expect(notifications.notify).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      NotificationType.GALLERY_OPENED,
+      ["u1", "u2"],
+      { eventId: "e1" },
+    );
+    expect(notifications.notify).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      NotificationType.GALLERY_OPENED,
+      ["u3"],
+      { eventId: "e2" },
+    );
+    expect(notifications.kick).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not kick the sender when every notice was already queued by an earlier run", async () => {
+    // notify counts only new rows: the dedupe key makes a repeat a no-op.
+    notifications.notify.mockResolvedValue(0);
+
+    const result = await service.notifyOpenedGalleries(now);
+
+    expect(result).toEqual({ notified: 0, events: 1 });
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
+    expect(notifications.kick).not.toHaveBeenCalled();
+  });
+
+  it("lets a failed notify fail the pass, leaving the remaining events to the next run", async () => {
+    prisma.event.findMany.mockResolvedValue([
+      { id: "e1", galleryOpensAt: opensAt },
+      { id: "e2", galleryOpensAt: opensAt },
+      { id: "e3", galleryOpensAt: opensAt },
+    ]);
+    notifications.notify.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("db down"));
+
+    await expect(service.notifyOpenedGalleries(now)).rejects.toThrow("db down");
+
+    expect(notifications.notify).toHaveBeenCalledTimes(2);
+    const rollsRead = prisma.eventAccess.findMany.mock.calls.map(
+      ([args]) => (args as { where: { eventId: string } }).where.eventId,
+    );
+    expect(rollsRead).toEqual(["e1", "e2"]);
+    // e1's notices are committed; the sender's own tick sends them.
+    expect(notifications.kick).not.toHaveBeenCalled();
+  });
+
+  // Known bug (AE-9): the query has no close-time filter, so a gallery whose close time
+  // passed before the hourly close job set galleryClosedAt still gets "gallery opened".
+  it.failing("skips a gallery whose close time passed before the pass ran", async () => {
+    prisma.event.findMany.mockResolvedValue([
+      // A one-day gallery that opened 23 hours ago and reached its close time an hour ago.
+      {
+        id: "closed",
+        galleryOpensAt: new Date("2026-11-07T13:00:00.000Z"),
+        galleryClosesAt: new Date("2026-11-08T11:00:00.000Z"),
+        galleryClosedAt: null,
+      },
+      {
+        id: "e1",
+        galleryOpensAt: opensAt,
+        galleryClosesAt: new Date("2026-11-15T11:30:00.000Z"),
+        galleryClosedAt: null,
+      },
+    ]);
+
+    const result = await service.notifyOpenedGalleries(now);
+
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
+    expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), NotificationType.GALLERY_OPENED, ["u1"], {
+      eventId: "e1",
+    });
+    expect(result).toEqual({ notified: 1, events: 1 });
+  });
 });
