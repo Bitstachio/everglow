@@ -1,6 +1,6 @@
 import { createApiError } from "@/lib/api/errors";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Button, Text, View } from "react-native";
 import { buildEvent } from "../testing/fixtures";
 import { useEventsScreen } from "./use-events-screen";
@@ -24,17 +24,19 @@ jest.mock("expo-router", () => ({
 }));
 
 const Probe = () => {
-  const { groups, isLoading, isOffline, onNewEvent, onOpenEvent, onScan } = useEventsScreen();
+  const { groups, isLoading, isOffline, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } = useEventsScreen();
   const firstLive = groups.live[0];
   return (
     <View>
       <Text>{isLoading ? "Loading" : "Loaded"}</Text>
       <Text testID="offline">{isOffline ? "offline" : "online"}</Text>
+      <Text testID="load-failed">{loadFailure ? (loadFailure.offline ? "offline" : "failed") : "ok"}</Text>
       <Text testID="live">{groups.live.length}</Text>
       <Text testID="upcoming">{groups.upcoming.length}</Text>
       <Text testID="closed">{groups.closed.length}</Text>
       <Button title="New event" onPress={onNewEvent} />
       <Button title="Scan" onPress={onScan} />
+      <Button title="Refresh" onPress={onRefresh} />
       {firstLive ? <Button title="Open roll" onPress={() => onOpenEvent(firstLive)} /> : null}
     </View>
   );
@@ -93,6 +95,8 @@ test("a connection failure shows the offline state without alerting", async () =
   mockFindAll.mockRejectedValue(createApiError("gateway", { status: 503 }));
   await renderHome();
   await waitFor(() => expect(screen.getByTestId("offline")).toHaveTextContent("offline"));
+  // Nothing saved to show, so it is Home's offline state.
+  expect(screen.getByTestId("load-failed")).toHaveTextContent("offline");
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
@@ -101,6 +105,7 @@ test("without a network it is offline at once: the query waits instead of failin
   try {
     await renderHome();
     expect(screen.getByTestId("offline")).toHaveTextContent("offline");
+    expect(screen.getByTestId("load-failed")).toHaveTextContent("offline");
     expect(mockFindAll).not.toHaveBeenCalled();
     expect(Alert.alert).not.toHaveBeenCalled();
   } finally {
@@ -108,11 +113,24 @@ test("without a network it is offline at once: the query waits instead of failin
   }
 });
 
-test("an unexpected failure is surfaced", async () => {
+test("an unexpected failure with no list is Home's error state, not an alert", async () => {
   mockFindAll.mockRejectedValue(new Error("boom"));
   await renderHome();
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", expect.any(String)));
+  await waitFor(() => expect(screen.getByTestId("load-failed")).toHaveTextContent("failed"));
   expect(screen.getByTestId("offline")).toHaveTextContent("online");
+  expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+test("an unexpected failure behind a saved list keeps the list and raises an alert", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ id: "open", galleryState: "OPEN" })] } });
+  await renderHome();
+  await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent("1"));
+
+  mockFindAll.mockRejectedValue(new Error("boom"));
+  await fireEvent.press(screen.getByText("Refresh"));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", expect.any(String)));
+  expect(screen.getByTestId("live")).toHaveTextContent("1");
+  expect(screen.getByTestId("load-failed")).toHaveTextContent("ok");
 });
 
 test("fetches the rolls again once a roll's last day runs out", async () => {

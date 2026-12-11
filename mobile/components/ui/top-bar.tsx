@@ -38,6 +38,7 @@ type ChromeButtonProps = {
   accessibilityLabel: string;
   onPress: () => void;
   testID?: string;
+  disabled?: boolean;
   /** Matches the surface under the top bar. Default: ground. */
   tone?: ChromeTone;
 };
@@ -49,9 +50,9 @@ export const BackButton = ({ accessibilityLabel, onPress, testID, tone = "ground
   </IconButton>
 );
 
-/** The round close (X) button for a `TopBar`. */
-export const CloseButton = ({ accessibilityLabel, onPress, testID, tone = "ground" }: ChromeButtonProps) => (
-  <IconButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} tone={tone}>
+/** The round close (X) button: a `TopBar`, a full-screen modal, a dismissible notice. */
+export const CloseButton = ({ accessibilityLabel, onPress, testID, disabled, tone = "ground" }: ChromeButtonProps) => (
+  <IconButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled} tone={tone}>
     <AppIcon icon={X} size="sm" color={inkFor(tone)} />
   </IconButton>
 );

@@ -67,8 +67,8 @@ export const LeaveEventDialog = ({
           {error}
         </Text>
       ) : null}
-      <Button title={t("leave.confirm")} variant="danger" mark="⇥" onPress={onConfirm} isLoading={isLeaving} />
-      <Button title={t("leave.cancel")} variant="secondary" mark="‹" onPress={onStay} disabled={isLeaving} />
+      <Button title={t("leave.confirm")} variant="danger" onPress={onConfirm} isLoading={isLeaving} />
+      <Button title={t("leave.cancel")} variant="secondary" onPress={onStay} disabled={isLeaving} />
     </DialogCard>
   );
 };

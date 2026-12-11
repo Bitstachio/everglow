@@ -12,4 +12,6 @@ export type {
   UsernameAvailabilityResponseDto,
 } from "@/lib/api/generated";
 
+export type { EditDisplayNameValues } from "./hooks/use-edit-display-name-form";
+
 export type DeleteAccountPhotoPolicy = UsersControllerRemoveMeData["query"]["photos"];

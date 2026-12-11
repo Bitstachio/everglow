@@ -12,24 +12,24 @@ describe("buildAuth0UniversalLoginTheme", () => {
 
   it("maps the app tokens to Auth0 color fields from the credential-changes map", () => {
     expect(theme.colors).toMatchObject({
-      input_background: colorTokens.background,
-      widget_background: colorTokens.surface,
-      header: colorTokens.strong,
-      body_text: colorTokens.foreground,
-      input_filled_text: colorTokens.foreground,
-      secondary_button_label: colorTokens.foreground,
-      input_labels_placeholders: colorTokens.muted,
-      icons: colorTokens.muted,
-      primary_button: colorTokens.accent,
-      base_focus_color: colorTokens.accent,
-      links_focused_components: colorTokens.accent,
-      base_hover_color: colorTokens.accentHover,
-      primary_button_label: colorTokens.accentForeground,
+      input_background: colorTokens.ground,
+      widget_background: colorTokens.sheet,
+      header: colorTokens.text,
+      body_text: colorTokens.text,
+      input_filled_text: colorTokens.text,
+      secondary_button_label: colorTokens.text,
+      input_labels_placeholders: colorTokens.text2,
+      icons: colorTokens.text2,
+      primary_button: colorTokens.leader,
+      base_focus_color: colorTokens.leader,
+      links_focused_components: colorTokens.leader,
+      base_hover_color: colorTokens.leaderHover,
+      primary_button_label: colorTokens.onLeader,
       widget_border: colorTokens.border,
       input_border: colorTokens.border,
       secondary_button_border: colorTokens.border,
-      error: colorTokens.danger,
-      success: colorTokens.success,
+      error: colorTokens.pencil,
+      success: colorTokens.text,
     });
   });
 
@@ -63,15 +63,15 @@ describe("buildAuth0UniversalLoginTheme", () => {
   });
 
   it("uses the app's page background for the hosted page", () => {
-    expect(theme.page_background.background_color).toBe(colorTokens.background);
+    expect(theme.page_background.background_color).toBe(colorTokens.ground);
   });
 });
 
 describe("buildAuth0TenantBrandingColors", () => {
   it("sets primary and page background from the accent and background", () => {
     expect(buildAuth0TenantBrandingColors(colorTokens)).toEqual({
-      primary: colorTokens.accent,
-      page_background: colorTokens.background,
+      primary: colorTokens.leader,
+      page_background: colorTokens.ground,
     });
   });
 });

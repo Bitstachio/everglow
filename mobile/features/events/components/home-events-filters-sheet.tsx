@@ -5,6 +5,7 @@ import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { AccessLevel } from "../types";
+import { ROLE_KEY } from "../lib/role-labels";
 import {
   HOME_EVENTS_ROLE_OPTIONS,
   HOME_EVENTS_STATUS_OPTIONS,
@@ -40,16 +41,16 @@ export const HomeEventsFiltersSheet = ({
   onReset,
   onApply,
 }: HomeEventsFiltersSheetProps) => {
-  const { t } = useTranslation("home");
+  const { t } = useTranslation(["home", "common"]);
 
   return (
     <BottomSheet
       testID="home-events-filters-sheet"
       visible={visible}
       onClose={onClose}
+      kind="task"
       title={t("filters.sheetTitle")}
       dismissAccessibilityLabel={t("filters.dismiss")}
-      closeAccessibilityLabel={t("filters.close")}
     >
       <View className="gap-3">
         <FilterSheetLabel>{t("filters.status")}</FilterSheetLabel>
@@ -74,7 +75,7 @@ export const HomeEventsFiltersSheet = ({
         <FilterSheetLabel>{t("filters.role")}</FilterSheetLabel>
         <View className="flex-row flex-wrap gap-2">
           {HOME_EVENTS_ROLE_OPTIONS.map((role) => {
-            const label = t(`filters.roles.${role}`);
+            const label = t(ROLE_KEY[role]);
             return (
               <Chip
                 key={role}

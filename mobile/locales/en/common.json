@@ -1,6 +1,6 @@
 {
   "error": {
-    "generic": "Something went wrong. Please try again.",
+    "generic": "Something went wrong. Try again.",
     "network": "Network error. Please check your connection.",
     "unexpected": "An unexpected error occurred"
   },
@@ -10,7 +10,17 @@
     "close": "Close",
     "dismiss": "Dismiss",
     "loading": "Loading",
-    "tryAgain": "Please try again"
+    "tryAgain": "Try again.",
+    "save": "Save",
+    "retry": "Try again",
+    "notNow": "Not now",
+    "openSettings": "Open Settings"
+  },
+  "loadState": {
+    "failedEdge": "Didn’t load",
+    "offlineEdge": "No connection",
+    "offlineTitle": "You’re offline",
+    "offlineBody": "Check your Wi-Fi or mobile data, then try again."
   },
   "a11y": {
     "showPassword": "Show password",
@@ -22,11 +32,6 @@
     "onboardingFailed": "Could not complete onboarding.",
     "notConfigured": "Auth0 is not configured. Set EXPO_PUBLIC_AUTH0_DOMAIN, EXPO_PUBLIC_AUTH0_CLIENT_ID and EXPO_PUBLIC_AUTH0_AUDIENCE."
   },
-  "screens": {
-    "privacyPolicy": "Privacy Policy",
-    "termsOfUse": "Terms of Use",
-    "myEvents": "My Events"
-  },
   "notes": {
     "channels": {
       "account": "Account",
@@ -34,5 +39,27 @@
       "event_opens": "An event opens",
       "event_closing": "The day before it closes"
     }
+  },
+  "roles": {
+    "organizer": "Organizer",
+    "participant": "Participant",
+    "viewer": "Viewer"
+  },
+  "tryAgainIn": {
+    "seconds_one": "Try again in {{count}} second.",
+    "seconds_other": "Try again in {{count}} seconds.",
+    "minutes_one": "Try again in {{count}} minute.",
+    "minutes_other": "Try again in {{count}} minutes."
+  },
+  "picker": {
+    "take": "Take a photo",
+    "choose": "Choose from Photos",
+    "cameraDeniedTitle": "No access to the camera",
+    "cameraDenied": "Allow camera access in Settings to take a photo.",
+    "libraryDeniedTitle": "No access to Photos",
+    "libraryDenied": "Allow access to Photos in Settings to choose a photo.",
+    "cropTitle": "Move and scale",
+    "cropUse": "Use",
+    "cropHint": "Pinch to zoom · drag to move"
   }
 }

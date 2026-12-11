@@ -2,18 +2,10 @@
 # Home. Only a closed event can be deleted. Not discovered as a standalone test.
 appId: ${APP_ID}
 ---
-# The first visit after an event opens shows "it opens" before the event itself.
 - extendedWaitUntil:
     visible:
-      id: "event-opened-back|event-menu-button"
+      id: "event-menu-button"
     timeout: 30000
-- runFlow:
-    when:
-      visible:
-        id: "event-opened-back"
-    commands:
-      - tapOn:
-          id: "event-opened-back"
 - tapOn:
     id: "event-menu-button"
 - extendedWaitUntil:
