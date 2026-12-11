@@ -196,9 +196,7 @@ describe("EventsController", () => {
       ]);
     });
 
-    // Known bug (BUG-034): findAll reads the caller's membership and the invites again for
-    // each event, so the list costs two queries per hosted event.
-    it.failing("reads the invites for the whole event list in one query", async () => {
+    it("reads the invites for the whole event list in one query", async () => {
       const response = await controller.findAll(caller);
 
       expect(response.map((event) => [event.id, event.invites.map((invite) => invite.accessLevel)])).toEqual([

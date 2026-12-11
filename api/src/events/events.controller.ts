@@ -81,17 +81,16 @@ export class EventsController {
       this.photoVisibilityService.countVisibleTo(user.id, eventIds),
       this.eventsService.accessLevelsForCaller(eventIds, user.id),
     ]);
-    return Promise.all(
-      events.map(async (event) =>
-        EventMapper.toResponseDto(
-          event,
-          coverUrls.get(event.id) ?? null,
-          limits.get(event.id)!,
-          usage.get(event.id)!,
-          photoCounts.get(event.id) ?? 0,
-          accessLevels.get(event.id)!,
-          await this.eventsService.listInvitesForCaller(event.id, user.id),
-        ),
+    const invites = await this.eventsService.invitesForOrganizer(events, accessLevels);
+    return events.map((event) =>
+      EventMapper.toResponseDto(
+        event,
+        coverUrls.get(event.id) ?? null,
+        limits.get(event.id)!,
+        usage.get(event.id)!,
+        photoCounts.get(event.id) ?? 0,
+        accessLevels.get(event.id)!,
+        invites.get(event.id) ?? [],
       ),
     );
   }
