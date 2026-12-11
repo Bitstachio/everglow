@@ -191,9 +191,7 @@ describeDb("event quotas against Postgres", () => {
     expect(await a.eventAccess.count({ where: { eventId } })).toBe(memberLimit);
   });
 
-  // Known bug (AE-4): leaveEvent, updateUserAccessLevel and removeUserFromEvent count the
-  // organizers outside the write transaction, with no lock, so both requests see two.
-  it.failing.each<[string, (s: EventsService, eventId: string, self: string, other: string) => Promise<unknown>]>([
+  it.each<[string, (s: EventsService, eventId: string, self: string, other: string) => Promise<unknown>]>([
     ["both leave", (service, eventId, self) => service.leaveEvent(eventId, self)],
     [
       "demote each other",

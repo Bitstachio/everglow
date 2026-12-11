@@ -15,6 +15,7 @@ import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { ImageUploadService } from "src/images/image-upload.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import { lockForTransaction } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
 import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
@@ -577,14 +578,10 @@ export class EventsService {
     const callerAccess = loaded.eventAccesses[0];
     if (!callerAccess) throw new ApiException("NOT_A_MEMBER", { eventId });
 
-    if (callerAccess.accessLevel === AccessLevel.ORGANIZER) {
-      const organizerCount = await this.countOrganizers(eventId);
-      if (organizerCount <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
-    }
-
     const deletesPhotos = photos === MEMBER_PHOTOS.DELETE && galleryStateOf(loaded) !== GALLERY_STATES.CLOSED;
 
     const deleted = await this.prisma.$transaction(async (tx) => {
+      if (callerAccess.accessLevel === AccessLevel.ORGANIZER) await this.assertNotLastOrganizer(tx, eventId);
       await tx.eventAccess.delete({ where: { userId_eventId: { userId: callerId, eventId } } });
       return deletesPhotos
         ? deleteUploadsInTransaction(tx, {
@@ -665,10 +662,8 @@ export class EventsService {
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
 
-    if (targetAccess.accessLevel === AccessLevel.ORGANIZER && accessLevel !== AccessLevel.ORGANIZER) {
-      const organizerCount = await this.countOrganizers(eventId);
-      if (organizerCount <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
-    }
+    const demotesOrganizer =
+      targetAccess.accessLevel === AccessLevel.ORGANIZER && accessLevel !== AccessLevel.ORGANIZER;
 
     const photoCount =
       (await this.photoVisibilityService.countVisibleByUploader(callerId, eventId)).get(targetUserId) ?? 0;
@@ -679,6 +674,7 @@ export class EventsService {
     // An organizer can't judge reports about themselves, so promoting a member
     // hands their OPEN reports to the platform (docs/moderation.md §3).
     const { updated, escalated } = await this.prisma.$transaction(async (tx) => {
+      if (demotesOrganizer) await this.assertNotLastOrganizer(tx, eventId);
       const access = await tx.eventAccess.update({
         where: { userId_eventId: { userId: targetUserId, eventId } },
         data: { accessLevel },
@@ -734,20 +730,16 @@ export class EventsService {
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
 
-    if (targetAccess.accessLevel === AccessLevel.ORGANIZER) {
-      const organizerCount = await this.countOrganizers(eventId);
-      if (organizerCount <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
-    }
-
-    const removed = await this.prisma.$transaction((tx) =>
-      removeMemberInTransaction(tx, {
+    const removed = await this.prisma.$transaction(async (tx) => {
+      if (targetAccess.accessLevel === AccessLevel.ORGANIZER) await this.assertNotLastOrganizer(tx, eventId);
+      return removeMemberInTransaction(tx, {
         eventId,
         userId: targetUserId,
         removedById: callerId,
         removedByRole: ReportActorRole.ORGANIZER,
         photos,
-      }),
-    );
+      });
+    });
 
     this.logger.info(
       {
@@ -855,10 +847,16 @@ export class EventsService {
     });
   }
 
-  private async countOrganizers(eventId: string): Promise<number> {
-    return this.prisma.eventAccess.count({
-      where: { eventId, accessLevel: AccessLevel.ORGANIZER },
-    });
+  /**
+   * Refuses a change that would leave the event without an organizer. Run it
+   * in the transaction that makes the change: the per-event lock makes two
+   * such changes count one after the other, so two organizers who leave,
+   * demote or remove each other at once can't both pass it.
+   */
+  private async assertNotLastOrganizer(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
+    await lockForTransaction(tx, `event-organizers:${eventId}`);
+    const organizers = await tx.eventAccess.count({ where: { eventId, accessLevel: AccessLevel.ORGANIZER } });
+    if (organizers <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
   }
 
   private async toEventParticipant(
