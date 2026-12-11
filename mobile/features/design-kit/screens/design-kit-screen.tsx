@@ -19,26 +19,26 @@ import { OptionRow } from "@/components/ui/option-row";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
-import { ThemedText } from "@/components/ui/themed-text";
 import { colorTokens } from "@/theme/tokens";
 import { OnboardingDraftProvider } from "@/features/profile/onboarding-draft";
-import OnboardingNameScreen from "@/features/profile/screens/onboarding-name-screen";
-import OnboardingUsernameScreen from "@/features/profile/screens/onboarding-username-screen";
+import OnboardingDetailsScreen from "@/features/profile/screens/onboarding-details-screen";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { CaretLeft, DotsThree, QrCode } from "phosphor-react-native";
 import { type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 /*
  * Development-only gallery of the contact-sheet components, for checking them
  * against the design system on a device. Open everglowmobile://design-kit, or
  * everglowmobile://design-kit?only=<section title> for one section, or
- * ?screen=launch|cant-connect for an app-wide screen that is hard to reach.
- * ?screen=onboarding-name|onboarding-username with &name=, &username= and
- * &terms=1 for an onboarding step already filled in.
+ * ?screen=launch|cant-connect|load-failed|offline for an app-wide screen that
+ * is hard to reach.
+ * ?screen=onboarding with &name=, &username= and &terms=1 for the onboarding
+ * details step already filled in.
  * The copy is sample data, so it is not translated. Photos come from
  * picsum.photos, so the film sections need a network connection.
  */
@@ -71,13 +71,25 @@ const DesignKitScreen = () => {
   if (!__DEV__) return <Redirect href="/" />;
   if (screen === "launch") return <LaunchScreen />;
   if (screen === "cant-connect") return <CantConnectScreen onRetry={() => undefined} isRetrying={false} />;
-  if (screen === "onboarding-name" || screen === "onboarding-username") {
+  if (screen === "load-failed" || screen === "offline") {
+    return (
+      <ScreenState
+        state="error"
+        title="Couldn’t load this event"
+        message="Something went wrong. Try again."
+        offline={screen === "offline"}
+        onRetry={() => undefined}
+        onBack={() => undefined}
+      />
+    );
+  }
+  if (screen === "onboarding") {
     return (
       <OnboardingDraftProvider
         key={`${screen}:${name}:${username}:${terms}`}
         initial={{ name, username, acceptedTerms: terms === "1" }}
       >
-        {screen === "onboarding-name" ? <OnboardingNameScreen /> : <OnboardingUsernameScreen />}
+        <OnboardingDetailsScreen />
       </OnboardingDraftProvider>
     );
   }
@@ -104,10 +116,8 @@ const DesignKitScreen = () => {
         </Section>
 
         <Section title="Text and edge print" only={only}>
-          <ThemedText className="text-body">Everyone’s photos land in the same place.</ThemedText>
-          <ThemedText tone="muted" className="text-body">
-            A free account runs two events at a time.
-          </ThemedText>
+          <Text className="font-sans text-body text-text">Everyone’s photos land in the same place.</Text>
+          <Text className="font-sans text-body text-text-2">A free account runs two events at a time.</Text>
           <EdgePrint>
             <EdgeValue>1.2</EdgeValue> / 3 GB · <EdgeValue>5h 42m</EdgeValue> left · <EdgeValue>24</EdgeValue> people
           </EdgePrint>
@@ -116,12 +126,12 @@ const DesignKitScreen = () => {
         </Section>
 
         <Section title="Leaders" only={only}>
-          <Button title="Create the event" mark="▸" />
-          <Button title="Keep them" variant="outline" mark="‹" />
-          <Button title="Cut and remove 148" variant="danger" mark="▸" />
+          <Button title="Create the event" forward />
+          <Button title="Keep them" variant="secondary" />
+          <Button title="Cut and remove 148" variant="danger" forward />
           <Button title="Not now" variant="ghost" />
           <Button title="Saving" isLoading />
-          <Button title="Create the event" mark="▸" disabled />
+          <Button title="Create the event" forward disabled />
         </Section>
 
         <Section title="Icon buttons" only={only}>
@@ -277,9 +287,15 @@ const DesignKitScreen = () => {
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
             >
               <Button title="Delete photo 144" variant="danger" />
-              <Button title="Keep it" variant="outline" mark="‹" />
+              <Button title="Keep it" variant="secondary" />
             </DialogCard>
           </View>
+        </Section>
+
+        <Section title="Screen state" only={only}>
+          <ScreenState inline state="loading" />
+          <ScreenState inline state="error" message="Couldn’t load your events." onRetry={() => undefined} />
+          <ScreenState inline state="error" offline message="" onRetry={() => undefined} />
         </Section>
       </ScrollView>
       <FilmGrain />

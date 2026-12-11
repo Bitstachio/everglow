@@ -1,6 +1,6 @@
 import { colorTokens } from "@/theme/tokens";
 import { LockSimple, Plus } from "phosphor-react-native";
-import { Pressable, View, type PressableProps } from "react-native";
+import { Pressable, Text, View, type PressableProps } from "react-native";
 import { AppIcon } from "./app-icon";
 import { EdgePrint } from "./edge-print";
 
@@ -8,15 +8,21 @@ type AddPhotosButtonProps = Omit<PressableProps, "children"> & {
   accessibilityLabel: string;
   /** Edge print under the shutter, for example "Add photos". */
   label?: string;
-  /** Adding photos isn't open yet, or is on hold: a lock, dimmed, and no press. */
+  /** Adding photos isn't open yet: a lock, dimmed, and no press. */
   locked?: boolean;
+  /**
+   * Adding photos is stopped, such as "Full": the word sits in the shutter in place of the plus, and pressing
+   * it says why. Name what pressing does in `accessibilityLabel`.
+   */
+  word?: string;
 };
 
-/** Adding photos: a camera shutter, the one large round control. 78pt. */
+/** Adding photos: a camera shutter, the one large round control. 78pt. When adding is stopped it carries a word. */
 export const AddPhotosButton = ({
   accessibilityLabel,
   label,
   locked = false,
+  word,
   disabled = false,
   className = "",
   ...props
@@ -35,8 +41,12 @@ export const AddPhotosButton = ({
         .join(" ")}
       {...props}
     >
-      <View className="size-15 items-center justify-center rounded-full bg-leader">
-        <AppIcon icon={locked ? LockSimple : Plus} size="md" color={colorTokens.onLeader} />
+      <View className="size-15 items-center justify-center rounded-full bg-leader px-1">
+        {word ? (
+          <Text className="text-center font-mono-semibold text-edge-print uppercase text-on-leader">{word}</Text>
+        ) : (
+          <AppIcon icon={locked ? LockSimple : Plus} size="md" color={colorTokens.onLeader} />
+        )}
       </View>
     </Pressable>
     {label ? <EdgePrint tone="text">{label}</EdgePrint> : null}

@@ -75,8 +75,8 @@ const inQueue = (key: string, status: UploadItem["status"] = { kind: "waiting" }
   pickedAt: expect.any(Number) as number,
 });
 
-/** Every file develops, as photo-<key>. */
-const developAll: Upload = async (_eventId, files, { onFile }) => {
+/** Every file uploads, as photo-<key>. */
+const uploadAll: Upload = async (_eventId, files, { onFile }) => {
   files.forEach((file, index) => onFile(index, { kind: "uploaded", photoId: file.uri }));
 };
 
@@ -86,7 +86,7 @@ const flush = () => new Promise<void>((resolve) => setImmediate(() => resolve())
 
 beforeEach(() => {
   clearUploadQueues();
-  mockUpload.mockReset().mockImplementation(developAll);
+  mockUpload.mockReset().mockImplementation(uploadAll);
   settle.mockReset().mockResolvedValue(undefined);
   mockPersist.mockReset();
   mockRestore.mockReset().mockReturnValue(new Map());
@@ -450,7 +450,9 @@ test("puts the tray's photos at the top of the sheet, numbered after the roll, u
 
   const frames = uploadingPhotos(items, [{ id: "on-roll" }, { id: "older" }], 2);
 
-  expect(frames.map(({ item: frame, number, develop, crossed }) => [frame.key, number, develop, crossed])).toEqual([
+  expect(
+    frames.map(({ item: frame, number, uploadProgress, crossed }) => [frame.key, number, uploadProgress, crossed]),
+  ).toEqual([
     ["b", 4, 0.25, false],
     ["a", 3, 0, true],
   ]);

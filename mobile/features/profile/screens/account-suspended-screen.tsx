@@ -34,13 +34,7 @@ const AccountSuspendedScreen = () => {
         </View>
       </ScrollView>
       <View className="gap-2.5 px-5 pb-1">
-        <Button
-          title={t("suspended.signOut")}
-          variant="secondary"
-          mark="⇥"
-          onPress={onSignOut}
-          isLoading={isSigningOut}
-        />
+        <Button title={t("suspended.signOut")} variant="secondary" onPress={onSignOut} isLoading={isSigningOut} />
         <Button
           title={t("suspended.delete")}
           variant="ghost"

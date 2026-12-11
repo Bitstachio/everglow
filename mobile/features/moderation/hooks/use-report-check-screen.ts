@@ -1,5 +1,6 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
 import { useAuth } from "@/context/auth-context";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/format-date";
 import { router, useLocalSearchParams } from "expo-router";
@@ -58,8 +59,8 @@ export const useReportCheckScreen = () => {
     participantsQuery.isLoading ||
     (kind === "frame" && photosQuery.isLoading);
   // A list that loaded once stays on screen through a failed refresh.
-  const loadError = reportsQuery.isError && !reportsQuery.data ? getErrorMessage(reportsQuery.error) : null;
-  const isGone = !isLoading && !loadError && !group;
+  const loadFailure = useLoadFailure(reportsQuery, !!reportsQuery.data);
+  const isGone = !isLoading && !loadFailure && !group;
 
   const title =
     !group || isLoading
@@ -119,7 +120,8 @@ export const useReportCheckScreen = () => {
     kind,
     title,
     isLoading,
-    loadError,
+    loadFailure,
+    retryingLoad: reportsQuery.isFetching,
     /** Decided elsewhere, or never there: nothing left to do here. */
     isGone,
     withEverglow,

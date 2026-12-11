@@ -15,47 +15,31 @@ type CardModel = {
   accessibilityLabel: string;
 };
 
-type NameValues = { name: string };
-
 type ProfileCardPanelProps = {
   card: CardModel;
-  editing: "name" | "username" | null;
+  editing: "username" | null;
   opensOn: string | null;
   displayName: string;
-  nameForm: UseFormReturn<NameValues>;
-  onSaveName: () => void;
   usernameForm: UseFormReturn<EditUsernameValues>;
   onSaveUsername: () => void;
   availability: UsernameAvailabilityState;
 };
 
-/** The You card, plus the one field open for edit and the controls that belong under it. */
+/** The You card with the username open for edit, and the controls that belong under it. */
 export const ProfileCardPanel = ({
   card,
   editing,
   opensOn,
   displayName,
-  nameForm,
-  onSaveName,
   usernameForm,
   onSaveUsername,
   availability,
 }: ProfileCardPanelProps) => {
   const { t } = useTranslation(["you", "onboarding"]);
   const username = useWatch({ control: usernameForm.control, name: "username" }) ?? "";
-  const nameError = nameForm.formState.errors.name?.message ?? nameForm.formState.errors.root?.server?.message;
   const usernameLocked = editing === "username" && Boolean(opensOn);
-  const editingName = editing === "name";
 
   const fields = card.fields.map((field) => {
-    if (editingName && field.id === "name") {
-      return {
-        ...field,
-        showEdit: false,
-        onEdit: undefined,
-        editor: <NameEditor form={nameForm} onSave={onSaveName} />,
-      };
-    }
     if (editing === "username" && !usernameLocked && field.id === "username") {
       return {
         ...field,
@@ -63,9 +47,6 @@ export const ProfileCardPanel = ({
         onEdit: undefined,
         editor: <UsernameEditor form={usernameForm} onSave={onSaveUsername} />,
       };
-    }
-    if (editingName && field.id === "username") {
-      return { ...field, value: field.value, showEdit: false, onEdit: undefined };
     }
     if (editing === "username" && field.id === "name") {
       return { ...field, value: displayName, showEdit: false, onEdit: undefined };
@@ -82,17 +63,6 @@ export const ProfileCardPanel = ({
         fields={fields}
         accessibilityLabel={card.accessibilityLabel}
       />
-
-      {editingName ? (
-        <View className="mt-8 px-2">
-          <Text className="font-sans text-body text-text-2">{t("editCard.body")}</Text>
-          {nameError ? (
-            <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
-              {nameError}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
 
       {editing === "username" && usernameLocked ? (
         <View className="mt-8 px-2">
@@ -117,37 +87,6 @@ export const ProfileCardPanel = ({
         </View>
       ) : null}
     </View>
-  );
-};
-
-const NameEditor = ({ form, onSave }: { form: UseFormReturn<NameValues>; onSave: () => void }) => {
-  const { t } = useTranslation("you");
-  return (
-    <Controller
-      control={form.control}
-      name="name"
-      render={({ field }) => (
-        <TextInput
-          value={field.value}
-          onChangeText={field.onChange}
-          onBlur={field.onBlur}
-          onSubmitEditing={onSave}
-          editable={!form.formState.isSubmitting}
-          accessibilityLabel={t("editCard.nameA11y")}
-          placeholder={t("editCard.namePlaceholder")}
-          placeholderTextColor={colorTokens.paperInk2}
-          autoFocus
-          autoCapitalize="words"
-          autoComplete="name"
-          returnKeyType="done"
-          maxLength={255}
-          keyboardAppearance="dark"
-          selectionColor={colorTokens.pencil}
-          cursorColor={colorTokens.pencil}
-          className="h-7 flex-1 p-0 font-hand text-input-card text-ink-blue"
-        />
-      )}
-    />
   );
 };
 

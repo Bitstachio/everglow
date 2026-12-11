@@ -63,13 +63,13 @@ export const uploadedAmount = (item: UploadItem): number => {
   return 0;
 };
 
-/** A picked photo on the sheet before it's on the roll (08.2, 08.4, 08.8). */
+/** A picked photo in the gallery while it uploads. */
 export type UploadingPhoto = {
   item: UploadItem;
-  /** The number it takes on the roll, after the frames already there. */
+  /** The number it takes in the event, after the photos already there. */
   number: number;
   /** 0 (just picked) to 1 (uploaded). */
-  develop: number;
+  uploadProgress: number;
   /** It didn't make it: crossed out where it was. */
   crossed: boolean;
 };
@@ -107,7 +107,7 @@ export const uploadingPhotos = (
   return pending.map((item, index) => ({
     item,
     number: frameCount + pending.length - index,
-    develop: uploadedAmount(item),
+    uploadProgress: uploadedAmount(item),
     crossed: item.status.kind === "failed",
   }));
 };

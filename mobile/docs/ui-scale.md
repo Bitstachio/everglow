@@ -16,7 +16,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 - Same tokens on iOS and Android. Native chrome (stack headers, tab bars, date pickers, keyboards) stays platform-native.
 - Tight grouping, open sectioning: related items sit 8-12px apart; separate sections sit 24px apart.
 - 16px page gutters. Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
-- Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens. Sheets keep actions in-flow at the bottom of the sheet.
+- Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens.
 
 ## Non-negotiables
 
@@ -105,9 +105,9 @@ Between siblings:
 
 On **full screens**, do not put `gap-6` before the button in the scroll view. Pin the actions ([Pinned bottom actions](#pinned-bottom-actions)). Helper copy stays with its field (`gap-2` under the input). Empty space between the field block and the footer is flex leftover, not a magic spacer.
 
-On **sheets**, keep the action row in the sheet body with `gap-6` after the last field. A sheet is already a bottom surface; a second pinned footer inside it is redundant.
+On **sheets**, the actions follow the last field with `gap-6`.
 
-Placeholder copy uses `text-subtle` (already wired via `placeholderTextColor` on `Input`). Do not restyle placeholders per screen.
+Placeholder copy uses `text-edge` (already wired via `placeholderTextColor` on `Input`). Do not restyle placeholders per screen.
 
 ### Lists and rows
 
@@ -135,7 +135,7 @@ Prefer a 1px `border-border` divider _or_ a gap, not both.
 | Corner         | 16    | `rounded-2xl`          |
 | Stroke         | 1     | `border border-border` |
 
-Do not add a drop shadow by default. Instagram and WhatsApp separate surfaces with stroke and background (`bg-background` vs `bg-surface`), not elevation. If a floating control truly needs a shadow, add a shared token later; do not inline `shadow-*` ad hoc.
+Do not add a drop shadow by default. Instagram and WhatsApp separate surfaces with stroke and background (`bg-ground` vs `bg-sheet`), not elevation. If a floating control truly needs a shadow, add a shared token later; do not inline `shadow-*` ad hoc.
 
 ### Sheets and modal panels
 
@@ -151,7 +151,7 @@ Do not add a drop shadow by default. Instagram and WhatsApp separate surfaces wi
 | Top corners          | 24             | `rounded-t-3xl`         |
 | Grab-handle contrast | border token   | `bg-border`             |
 
-Center dialogs (edit profile, confirms) use `p-6` (24) inside a `rounded-2xl` panel, with 16px of overlay margin (`p-4` on the overlay). Keep the panel full width minus that overlay margin; do not cap at a tablet `max-w`. Dialogs are short; keep their actions in-flow at the bottom of the panel, not as a screen-level pinned footer.
+Center dialogs (edit profile) use `p-6` (24) inside a `rounded-2xl` panel, with 16px of overlay margin (`p-4` on the overlay). Keep the panel full width minus that overlay margin; do not cap at a tablet `max-w`. Dialogs are short; keep their actions in-flow at the bottom of the panel, not as a screen-level pinned footer.
 
 ### Pinned bottom actions
 
@@ -209,7 +209,7 @@ Filter chips, sort buttons, inline pills:
 
 ### Empty states
 
-Center the illustration and copy in the remaining viewport **above** the footer. `gap-3` between illustration, title, and body. If the empty state has a page-level CTA, pin it; do not `gap-6` the button under the copy so it floats in the middle. Title is `H3` or `text-lg font-semibold`; body is `text-sm` / `text-muted`.
+Center the illustration and copy in the remaining viewport **above** the footer. `gap-3` between illustration, title, and body. If the empty state has a page-level CTA, pin it; do not `gap-6` the button under the copy so it floats in the middle. Title is `H3` or `text-lg font-semibold`; body is `text-sm` / `text-text-2`.
 
 ## Typeface
 
@@ -268,12 +268,13 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Event title, screen title   | `Display` (`variant="event"` / `"screen"`; `dim` for the grey second line) |
 | A roll's name on Home       | `Display variant="roll"`                                                   |
 | "Everglow" in a header      | `Wordmark`                                                                 |
-| Running text                | `ThemedText` with `text-body` (Funnel Sans by default)                     |
+| Running text                | `Text` with `font-sans text-body text-text` (`text-text-2` for secondary)  |
 | Counts, dates, labels       | `EdgePrint`, with the key value in `EdgeValue`                             |
 | A label under a frame       | `EdgePrint size="frame-label"`                                             |
 | A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)               |
 | Circle, tick, cross, strike | `GreasePencil`                                                             |
 | Any action                  | `Button` (the leader)                                                      |
+| A title or action on paper  | `Display` or `Button` with `tone="paper"`, printed in ink                  |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
 | An event on Home            | `FilmStrip` (frames are photos, blank numbered frames, or dimmed)          |
@@ -284,8 +285,6 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
-| A confirmation              | `DialogCard` inside a `BottomSheet` with no sheet title                    |
-| A row in a ⋯ sheet menu     | `MenuAction` (`first` when no header sits above it)                        |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
 | A person on the roll call   | `PersonRow`                                                                |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
@@ -335,7 +334,7 @@ Pairing:
 | `text-base` button / row | `sm` or `md` (20/24)   | `gap-2` (8)  |
 | Empty state              | `lg` (32) or `xl` (48) | `gap-3` (12) |
 
-Tint with color tokens (`text-foreground`, `color="currentColor"`, or `colorTokens.text`). Do not hardcode hex.
+Tint with color tokens (`text-text`, `color="currentColor"`, or `colorTokens.text`). Do not hardcode hex.
 
 ## Color pairing (quick)
 
@@ -359,7 +358,7 @@ Do not introduce a new gray. If contrast fails, change the role (muted vs foregr
 - No two-column page layouts, no landscape breakpoints, no `landscape:` classes.
 - Safe areas differ (notch, Dynamic Island, Android gesture bar, three-button nav). Insets come from the system, never from a platform `if` that hardcodes 44 or 24.
 - Hairlines are `border` (1px). Do not bring back `StyleSheet.hairlineWidth`.
-- Keyboards, pickers, action sheets, and alerts stay native.
+- Keyboards and pickers stay native.
 
 ## Allowed classes (agents)
 
@@ -375,7 +374,7 @@ Copy from this list unless a primitive already wraps the choice.
 
 **Width helpers:** `w-full` `w-8` `w-9` `w-10` `w-12` · `flex-1` for shared rows
 
-**Default screen shell:** `flex-1 bg-background` with `px-4` on the body and on the footer separately
+**Default screen shell:** `flex-1 bg-ground` with `px-4` on the body and on the footer separately
 
 **Default form screen:** scroll `flex-1` + pinned footer sibling (see [Pinned bottom actions](#pinned-bottom-actions))
 
@@ -405,7 +404,7 @@ Copy from this list unless a primitive already wraps the choice.
 Screen with a native header, a filter row, and a list:
 
 ```tsx
-<View className="flex-1 bg-background">
+<View className="flex-1 bg-ground">
   <View className="px-4 pt-4 gap-6">
     <View className="flex-row flex-wrap items-center gap-2">{/* chips */}</View>
     <View className="gap-3">{/* cards */}</View>
@@ -416,14 +415,12 @@ Screen with a native header, a filter row, and a list:
 Form screen with pinned Save (keyboard-avoiding column):
 
 ```tsx
-<KeyboardAvoidingView className="flex-1 bg-background" behavior={Platform.OS === "ios" ? "padding" : "height"}>
+<KeyboardAvoidingView className="flex-1 bg-ground" behavior={Platform.OS === "ios" ? "padding" : "height"}>
   <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
     <View className="px-4 pt-4 pb-6">
       <View className="gap-2">
         <FormField control={control} name="username" label="Username" />
-        <ThemedText tone="muted" className="text-sm">
-          You can edit your username up to 5 times in 30 minutes.
-        </ThemedText>
+        <Text className="font-sans text-body text-text-2">You can edit your username up to 5 times in 30 minutes.</Text>
       </View>
     </View>
   </ScrollView>
@@ -433,7 +430,7 @@ Form screen with pinned Save (keyboard-avoiding column):
 </KeyboardAvoidingView>
 ```
 
-Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed class). Form in a sheet stays in-flow:
+Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed class). Form in a sheet, with `gap-6` before the actions:
 
 ```tsx
 <View className="gap-6">
@@ -443,7 +440,7 @@ Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed cla
   </View>
   <View className="gap-3">
     <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
-    <Button title="Cancel" onPress={onCancel} variant="outline" />
+    <Button title="Cancel" onPress={onCancel} variant="secondary" />
   </View>
 </View>
 ```
@@ -451,11 +448,9 @@ Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed cla
 Card:
 
 ```tsx
-<View className="gap-3 rounded-2xl border border-border bg-background p-4">
-  <H3>Event name</H3>
-  <ThemedText tone="muted" className="text-sm">
-    Saturday, 7:00 PM
-  </ThemedText>
+<View className="gap-3 rounded-2xl border border-border bg-ground p-4">
+  <Display variant="roll">Event name</Display>
+  <EdgePrint>Saturday, 7:00 PM</EdgePrint>
 </View>
 ```
 

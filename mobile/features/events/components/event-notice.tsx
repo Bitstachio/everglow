@@ -8,7 +8,7 @@ type EventNoticeProps = {
   body: string;
   /** Suspension is a safety matter, so its edge is in pencil (07.11). */
   pencil?: boolean;
-  /** "What this means ▸" */
+  /** "What this means", drawn with the forward mark. */
   more?: { title: string; onPress: () => void };
 };
 
@@ -19,7 +19,7 @@ export const EventNotice = ({ edge, body, pencil = false, more }: EventNoticePro
     <Text className="font-sans text-body text-text-2">{body}</Text>
     {more ? (
       <View className="-ml-2 self-start">
-        <Button variant="ghost" fullWidth={false} title={more.title} onPress={more.onPress} />
+        <Button variant="ghost" fullWidth={false} title={more.title} onPress={more.onPress} forward />
       </View>
     ) : null}
   </View>
