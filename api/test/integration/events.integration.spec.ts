@@ -1,5 +1,5 @@
 import { INestApplication } from "@nestjs/common";
-import { AccessLevel, Event, PrismaClient } from "generated/prisma/client";
+import { AccessLevel, Event, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { EVENT_COVER_S3_KEY_PREFIX } from "src/events/events.constants";
@@ -1009,6 +1009,49 @@ describe("EventsController (integration)", () => {
 
     it("returns 400 when the payload fails validation", async () => {
       await request(httpServer).patch(path()).set(authHeader()).send({ title: "" }).expect(400);
+    });
+
+    // Known bug AE-1 (EV-305): IsOptional lets null through, so the update writes title null to a required column. Flip to it() when fixed.
+    it.failing("returns 400, not 500, when title is null", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+      // What the database client does with null for a required column.
+      prisma.event.update.mockRejectedValue(
+        new Prisma.PrismaClientValidationError("Argument `title` must not be null.", {
+          clientVersion: Prisma.prismaVersion.client,
+        }),
+      );
+
+      const response = await request(httpServer).patch(path()).set(authHeader()).send({ title: null }).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.update).not.toHaveBeenCalled();
+    });
+
+    // Known bug AE-2 (EV-305): IsOptional lets null through, and the time zone check calls trim() on it. Flip to it() when fixed.
+    it.failing("returns 400, not 500, when timezone is null", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+
+      const response = await request(httpServer).patch(path()).set(authHeader()).send({ timezone: null }).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["planId", "f0000000-0000-4000-8000-000000000002"],
+      ["coverS3Key", COVER_S3_KEY],
+      ["invitationUrl", "chosen-token"],
+    ])("returns 400 when the body tries to set %s", async (field, value) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+
+      const response = await request(httpServer)
+        .patch(path())
+        .set(authHeader())
+        .send({ ...updateEventPayload(), [field]: value })
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.update).not.toHaveBeenCalled();
     });
 
     it("returns 401 when the access token is missing", async () => {
