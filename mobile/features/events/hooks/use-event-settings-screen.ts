@@ -1,11 +1,13 @@
 import { useAuth } from "@/context/auth-context";
+import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
+import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import {
@@ -25,6 +27,7 @@ import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
+import { EVENT_TEXT_FIELDS, useEditEventTextForm, type EventTextField } from "./use-edit-event-text-form";
 
 // A roll has at most two invites: participant and viewer.
 const ENVELOPE_COUNT_KEYS = [
@@ -35,7 +38,7 @@ const ENVELOPE_COUNT_KEYS = [
 
 /** Roll settings for upcoming and open galleries. */
 export const useEventSettingsScreen = () => {
-  const { t } = useTranslation(["event", "create"]);
+  const { t } = useTranslation(["event", "create", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -47,8 +50,6 @@ export const useEventSettingsScreen = () => {
   const updateMutation = useUpdateEventMutation(eventId ?? "");
 
   const event = eventQuery.data ?? null;
-  // A roll can be deleted once it has closed (EVENT_STILL_ACTIVE before then).
-  // Before that, Delete the roll explains why instead of calling the API.
   const [deleteVisible, setDeleteVisible] = useState(false);
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
@@ -57,12 +58,13 @@ export const useEventSettingsScreen = () => {
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
+  const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
 
-  useEffect(() => {
-    if (!eventQuery.isError || isEventDeleted()) return;
-    Alert.alert(t("event:settings.loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, isEventDeleted, router, t]);
+  // The role comes from the member list, so a failed list is a failed load too.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    (event !== null && participantsQuery.data !== undefined) || isEventDeleted(),
+  );
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -94,8 +96,9 @@ export const useEventSettingsScreen = () => {
 
   const note = event?.description?.trim() ?? "";
 
-  // The invites as the API lists them: how many, and whether they can be
-  // reset now. A closed roll lists none, since nobody can join it.
+  // The invites as the API lists them: how many, and whether they work right
+  // now. Status only: inviting happens from the footer and People. A closed
+  // roll lists none, since nobody can join it.
   const invitesValue = (() => {
     if (!event) return "";
     const state = inviteState(event);
@@ -103,12 +106,35 @@ export const useEventSettingsScreen = () => {
     if (state === "suspended") return t("event:settings.invitesSuspended");
     const held = inviteCount(event);
     const count = t(ENVELOPE_COUNT_KEYS[Math.min(held, ENVELOPE_COUNT_KEYS.length - 1)]);
-    // No invite, nothing to reset.
     if (held === 0) return count;
     return state === "onHold"
       ? t("event:settings.invitesOnHold", { count })
-      : t("event:settings.invitesReset", { count });
+      : t("event:settings.invitesActive", { count });
   })();
+
+  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
+  // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
+  // Delete says the first of those that holds instead of asking the API.
+  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0).reduce(
+    (count, group) => count + group.reports.length,
+    0,
+  );
+  const openDelete = () => {
+    deleteEvent.reset();
+    setDeleteVisible(true);
+  };
+  const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
+    ? { value: t("event:settings.deleteAfter"), disabled: true }
+    : openReports > 0
+      ? {
+          value: t("event:settings.deleteReports", { count: openReports }),
+          onPress: () => {
+            if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
+          },
+        }
+      : event?.status === "UNDER_REVIEW"
+        ? { value: t("event:settings.deleteUnderReview"), disabled: true }
+        : { onPress: openDelete };
 
   const now = new Date();
   const latest = parseEventDate(limitsQuery.data?.newEvent.latestDate ?? calendarDateString(now));
@@ -222,9 +248,53 @@ export const useEventSettingsScreen = () => {
     }
   };
 
+  // Name and note for guests: each a short text in a sheet over the index.
+  const [textSheet, setTextSheet] = useState<EventTextField | null>(null);
+  const closeTextSheet = () => setTextSheet(null);
+  const nameForm = useEditEventTextForm({
+    eventId: eventId ?? "",
+    field: "title",
+    initialText: event?.title ?? "",
+    onSuccess: closeTextSheet,
+  });
+  const noteForm = useEditEventTextForm({
+    eventId: eventId ?? "",
+    field: "description",
+    initialText: event?.description ?? "",
+    onSuccess: closeTextSheet,
+  });
+
+  const textSheetProps = (field: EventTextField, { form, onSubmit }: typeof nameForm) => {
+    const { isSubmitting, isDirty, errors } = form.formState;
+    return {
+      visible: textSheet === field,
+      onClose: () => {
+        if (isSubmitting) return;
+        closeTextSheet();
+      },
+      maxLength: EVENT_TEXT_FIELDS[field].maxLength,
+      control: form.control,
+      isDirty,
+      isSubmitting,
+      error: errors.root?.server?.message,
+      onSave: onSubmit,
+    };
+  };
+
+  const openTextSheet = (field: EventTextField, { form }: typeof nameForm) => {
+    if (!event) return;
+    form.reset({ text: (field === "title" ? event.title : event.description) ?? "" });
+    setTextSheet(field);
+    // Start from what's saved now: another organizer may have changed it since the event was loaded.
+    void eventQuery.refetch();
+  };
+
   return {
     event,
     isLoading: isLoading || !event || !isOrganizer,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     scheduleLocked,
     title: event?.title ?? "",
     subtitle,
@@ -235,31 +305,21 @@ export const useEventSettingsScreen = () => {
     filmValue: scheduleLocked ? t("event:settings.locked", { value: filmValue }) : filmValue,
     storageValue: t("event:settings.storageUsed", { used: storage.used, limit: storage.limit }),
     invitesValue,
-    deleteValue: isClosed ? undefined : t("event:settings.deleteAfter"),
     onBack: () => router.back(),
-    onOpenName: () => {
-      if (eventId) router.push(`/events/${eventId}/edit-title`);
-    },
+    onOpenName: () => openTextSheet("title", nameForm),
     onOpenCover: cover.handleChangeCover,
     isUpdatingCover: cover.isUpdatingCover,
     coverCrop: cover.coverCrop,
-    onOpenNote: () => {
-      if (eventId) router.push(`/events/${eventId}/edit-description`);
-    },
+    onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
-    onOpenInvites: () => {
-      if (eventId) router.push(`/events/${eventId}/invite`);
-    },
-    // Closed, the delete slip; before then, why it can't go yet (EVENT_STILL_ACTIVE).
-    onOpenDelete: () => {
-      if (!isClosed) {
-        if (eventId) router.push(`/events/${eventId}/cant-delete`);
-        return;
-      }
-      deleteEvent.reset();
-      setDeleteVisible(true);
-    },
+    // While the event runs, it can be ended from here, as from its menu.
+    onEnd: isClosed
+      ? undefined
+      : () => {
+          if (eventId) router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+        },
+    deleteRow,
     deleteEvent: {
       ...deleteEvent.slip,
       visible: deleteVisible,
@@ -269,6 +329,25 @@ export const useEventSettingsScreen = () => {
         if (deleteEvent.isDeleting) return;
         setDeleteVisible(false);
       },
+    },
+    name: {
+      ...textSheetProps("title", nameForm),
+      testID: "edit-name-sheet",
+      title: t("event:settings.editName.title"),
+      placeholder: t("event:settings.editName.placeholder"),
+      accessibilityLabel: t("event:settings.editName.a11y"),
+      saveLabel: t("common:actions.save"),
+      autoCapitalize: "sentences" as const,
+    },
+    note: {
+      ...textSheetProps("description", noteForm),
+      testID: "edit-note-sheet",
+      title: t("event:settings.editNote.title"),
+      label: t("event:settings.editNote.label"),
+      hint: t("event:settings.editNote.hint"),
+      placeholder: t("event:settings.editNote.placeholder"),
+      accessibilityLabel: t("event:settings.editNote.a11y"),
+      saveLabel: t("common:actions.save"),
     },
     when: {
       visible: whenVisible,
@@ -308,7 +387,7 @@ export const useEventSettingsScreen = () => {
       onSelect: setFilmDraft,
       closes: filmPreview.closesAt ? formatDate(filmPreview.closesAt) : null,
       error: filmError,
-      saveLabel: t("event:settings.editDuration.save"),
+      saveLabel: t("common:actions.save"),
       onSave: () => void saveFilm(),
       isSaving: filmSaving,
       canSave: filmDraft != null,

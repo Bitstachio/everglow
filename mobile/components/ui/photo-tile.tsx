@@ -34,16 +34,16 @@ type PhotoTileProps = Omit<PressableProps, "children"> & {
   /** Ticked in pencil: added since the person last looked. */
   isNew?: boolean;
   /**
-   * Still uploading, from 0 (just picked) to 1 (on the roll): a warm blur that
-   * sharpens as the upload goes. Omit for a frame that's on the roll.
+   * Still uploading, from 0 (just picked) to 1 (uploaded): a warm blur that
+   * sharpens as the upload goes. Omit for a photo that's already in the event.
    */
-  develop?: number;
+  uploadProgress?: number;
   /** Crossed out in pencil and darkened: it didn't make it. */
   crossed?: boolean;
   accessibilityLabel: string;
 };
 
-// How soft and how warm a frame starts out before it develops.
+// How soft and how warm a photo starts out while uploading.
 const MAX_BLUR = 18;
 const MAX_CAST = 0.55;
 
@@ -68,13 +68,13 @@ export const PhotoTile = ({
   ringSeed,
   selected = false,
   isNew = false,
-  develop,
+  uploadProgress,
   crossed = false,
   className = "",
   ...props
 }: PhotoTileProps) => {
   const [size, setSize] = useState(0);
-  const amount = Math.max(0, Math.min(1, develop ?? 1));
+  const amount = Math.max(0, Math.min(1, uploadProgress ?? 1));
   const uploading = !crossed && amount < 1;
   const onLayout = (event: LayoutChangeEvent) => setSize(Math.round(event.nativeEvent.layout.width));
 

@@ -4,17 +4,14 @@ import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { AppIcon } from "@/components/ui/app-icon";
 import { Avatar, DeletedAvatar } from "@/components/ui/avatar";
-import { IconButton } from "@/components/ui/icon-button";
+import { CloseButton } from "@/components/ui/top-bar";
 import { Button } from "@/components/ui/button";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { X } from "phosphor-react-native";
-import { colorTokens } from "@/theme/tokens";
 import { photoPreview } from "../../lib/photo-preview";
 import type { GalleryPhoto } from "../../lib/event-page";
-import { GalleryDeleteSheet } from "../gallery-delete-sheet";
+import { GalleryDeleteDialog } from "../gallery-delete-dialog";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
 import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
@@ -67,7 +64,7 @@ type Props = {
  */
 export const PhotoViewer = (props: Props) => {
   const { frame, frames, busy, onReport, onBlock } = props;
-  const { t } = useTranslation("event");
+  const { t } = useTranslation(["event", "report", "common"]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const stripStep = Math.floor(width / 5);
@@ -160,9 +157,7 @@ export const PhotoViewer = (props: Props) => {
                   {time}
                 </EdgePrint>
               </View>
-              <IconButton accessibilityLabel={t("viewer.close")} onPress={requestClose}>
-                <AppIcon icon={X} size="sm" color={colorTokens.text} />
-              </IconButton>
+              <CloseButton accessibilityLabel={t("viewer.close")} onPress={requestClose} />
             </View>
           </Animated.View>
           <View className="flex-1">
@@ -246,7 +241,7 @@ export const PhotoViewer = (props: Props) => {
             </View>
             <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
               <Button
-                title={t("viewer.saveAction")}
+                title={t("common:actions.save")}
                 accessibilityLabel={t("viewer.save")}
                 variant="ghost"
                 fullWidth={false}
@@ -276,26 +271,49 @@ export const PhotoViewer = (props: Props) => {
         </View>
       </GestureHandlerRootView>
       {showMore ? (
-        <PhotoMenu
-          frame={frame}
-          name={name}
-          isOwn={props.isOwn}
-          canDelete={props.canDelete}
+        <BottomSheet
+          testID="photo-menu-dialog"
           visible={menuVisible && !!frame}
           onClose={closeMenu}
           onClosed={onMenuClosed}
-          onDelete={() => fromMenu(props.onDelete)}
-          onReport={onReport ? () => fromMenu(() => closeThen(onReport)) : undefined}
-          onBlock={onBlock ? () => fromMenu(onBlock) : undefined}
-        />
+          kind="action"
+          accessibilityLabel={t("viewer.menuA11y")}
+        >
+          <PhotoMenu
+            frame={frame}
+            name={name}
+            isOwn={props.isOwn}
+            canDelete={props.canDelete}
+            onDelete={() => fromMenu(props.onDelete)}
+            onReport={onReport ? () => fromMenu(() => closeThen(onReport)) : undefined}
+            onBlock={onBlock ? () => fromMenu(onBlock) : undefined}
+          />
+        </BottomSheet>
       ) : null}
-      <GalleryDeleteSheet
-        targets={props.deleteTargets}
-        busy={props.isDeleting}
+      <BottomSheet
+        visible={!!props.deleteTargets?.length}
         onClose={props.onCancelDelete}
-        onConfirm={props.onConfirmDelete}
-      />
-      <BottomSheet testID="viewer-block-dialog" visible={props.blocking !== null} onClose={props.onCancelBlock}>
+        kind="confirm"
+        accessibilityLabel={t("gallery.deleteTitle", { count: props.deleteTargets?.length ?? 0 })}
+        dismissible={!props.isDeleting}
+      >
+        {props.deleteTargets?.length ? (
+          <GalleryDeleteDialog
+            count={props.deleteTargets.length}
+            busy={props.isDeleting}
+            onCancel={props.onCancelDelete}
+            onConfirm={props.onConfirmDelete}
+          />
+        ) : null}
+      </BottomSheet>
+      <BottomSheet
+        testID="viewer-block-dialog"
+        visible={props.blocking !== null}
+        onClose={props.onCancelBlock}
+        kind="confirm"
+        accessibilityLabel={t("report:block.title")}
+        dismissible={!props.blocking?.busy}
+      >
         {props.blocking ? (
           <BlockDialog
             name={props.blocking.name}
