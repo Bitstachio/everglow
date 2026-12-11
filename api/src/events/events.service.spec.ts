@@ -504,6 +504,37 @@ describe("EventsService", () => {
       });
     });
 
+    it("stores a padded timezone trimmed", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, { ...createEventDto, date: "2026-11-14", timezone: "  Europe/Berlin " });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        timezone: "Europe/Berlin",
+        galleryOpensAt: new Date("2026-11-13T23:00:00.000Z"), // 00:00 on 14 Nov in Berlin (CET)
+      });
+    });
+
+    it("opens the gallery at local midnight of the event day in a zone away from UTC", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, {
+        ...createEventDto,
+        date: "2026-11-14",
+        timezone: "Asia/Tokyo",
+        galleryWindowDays: 7,
+      });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        // The calendar day is stored as given; only the gallery times follow the zone.
+        date: new Date("2026-11-14T00:00:00.000Z"),
+        timezone: "Asia/Tokyo",
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date("2026-11-13T15:00:00.000Z"), // 00:00 on 14 Nov in Tokyo
+        galleryClosesAt: new Date("2026-11-20T14:59:59.999Z"), // end of 20 Nov in Tokyo
+      });
+    });
+
     it("refuses a gallery length the plan doesn't offer, creating nothing", async () => {
       await expect(service.create(callerId, { ...createEventDto, galleryWindowDays: 10 })).rejects.toThrow(
         new BadRequestException('galleryWindowDays "10" must be one of 3, 7, 14, 30'),
@@ -1824,6 +1855,28 @@ describe("EventsService", () => {
         expect(prisma.event.update).not.toHaveBeenCalled();
       });
 
+      it("refuses a timezone that is not an IANA zone with 400, writing nothing", async () => {
+        await expect(service.update(eventId, callerId, { timezone: "Mars/Olympus_Mons" })).rejects.toThrow(
+          new BadRequestException('timezone "Mars/Olympus_Mons" must be a valid IANA time zone'),
+        );
+        expect(prisma.event.update).not.toHaveBeenCalled();
+      });
+
+      it("moves an upcoming event to another time zone, reopening its gallery at local midnight there", async () => {
+        await service.update(eventId, callerId, { timezone: "America/Toronto" });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({
+          where: { id: eventId },
+          data: {
+            date: upcomingEvent.date,
+            timezone: "America/Toronto",
+            galleryWindowDays: 30,
+            galleryOpensAt: new Date("2026-11-01T04:00:00.000Z"), // 00:00 on 1 Nov in Toronto (EDT)
+            galleryClosesAt: new Date("2026-12-01T04:59:59.999Z"), // end of 30 Nov in Toronto (EST)
+          },
+        });
+      });
+
       it("checks the length against the event's own plan version, not the newest", async () => {
         prisma.plan.findUnique.mockResolvedValue({ ...freePlan, version: 1, galleryWindowOptions: [] });
 
@@ -1849,6 +1902,14 @@ describe("EventsService", () => {
         expect(failure).toBeInstanceOf(ApiException);
         expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SCHEDULE_LOCKED" });
         expect(prisma.event.update).not.toHaveBeenCalled();
+      });
+
+      it("takes a padded copy of the stored timezone as no change, even once the gallery has opened", async () => {
+        prisma.event.update.mockResolvedValue(openEvent);
+
+        await service.update(eventId, callerId, { timezone: " UTC " });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
       });
 
       it("takes the current date and length as no change, so a form that sends every field still works", async () => {
