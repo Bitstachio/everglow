@@ -502,9 +502,9 @@ export type EventResponseDto = {
    */
   accessLevel: AccessLevel;
   /**
-   * Participant invitation link. Prefer `invites` when present; kept for older clients that expect a single URL.
+   * Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL.
    */
-  invitationUrl: string;
+  invitationUrl: string | null;
   /**
    * Per-role invitation links. Populated for organizers; empty for other members so invite tokens are not leaked.
    */
@@ -1005,6 +1005,7 @@ export type ApiErrorDto = {
     | "REPORT_RECENTLY_DISMISSED"
     | "STORAGE_RESERVATION_CONFLICT"
     | "TARGET_NOT_A_MEMBER"
+    | "TERMS_NOT_ACCEPTED"
     | "TOO_MANY_REQUESTS"
     | "UNAUTHORIZED"
     | "UNPROCESSABLE_ENTITY"

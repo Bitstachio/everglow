@@ -142,6 +142,7 @@ export class EventsService {
 
     if (!caller) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", callerId));
     if (!caller.details) throw new ApiException("ONBOARDING_INCOMPLETE");
+    if (!caller.termsAcceptedAt) throw new ApiException("TERMS_NOT_ACCEPTED");
 
     const { invite, event } = await this.findInvite(invitationUrl);
 
@@ -725,7 +726,11 @@ export class EventsService {
     targetUserId: string,
     photos: MemberPhotos = MEMBER_PHOTOS.KEEP,
   ): Promise<void> {
-    await this.getUpdatable(eventId, callerId);
+    const event = await this.getUpdatable(eventId, callerId);
+
+    if (photos === MEMBER_PHOTOS.DELETE && event.underReviewAt) {
+      throw new ApiException("EVENT_UNDER_REVIEW");
+    }
 
     if (callerId === targetUserId) throw new ApiException("CANNOT_REMOVE_SELF");
 
@@ -857,7 +862,7 @@ export class EventsService {
 
   private async countOrganizers(eventId: string): Promise<number> {
     return this.prisma.eventAccess.count({
-      where: { eventId, accessLevel: AccessLevel.ORGANIZER },
+      where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
     });
   }
 

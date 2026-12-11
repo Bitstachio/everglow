@@ -46,10 +46,12 @@ export class EventResponseDto {
   accessLevel: AccessLevel;
 
   @ApiProperty({
+    nullable: true,
+    type: String,
     description:
-      "Participant invitation link. Prefer `invites` when present; kept for older clients that expect a single URL.",
+      "Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL.",
   })
-  invitationUrl: string;
+  invitationUrl: string | null;
 
   @ApiProperty({
     type: [EventInviteResponseDto],
