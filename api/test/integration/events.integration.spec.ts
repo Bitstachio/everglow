@@ -1228,6 +1228,25 @@ describe("EventsController (integration)", () => {
       const body = response.body as ErrorResponse;
       expectApiError(body, "ORGANIZER_ONLY", { action: "delete", subject: "Event" });
     });
+
+    it("returns 404 when the event does not exist", async () => {
+      prisma.event.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).delete(path()).set(authHeader()).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+    });
+
+    it("returns the bare 403 to a non-member, deleting nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(deactivatedEvent(), []));
+
+      const response = await request(httpServer).delete(path()).set(authHeader(TEST_OTHER_ACCESS_TOKEN)).expect(403);
+
+      expectApiError(response.body, FORBIDDEN_CODE);
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
   });
 
   describe("POST /events/:eventId/leave", () => {
@@ -1292,6 +1311,15 @@ describe("EventsController (integration)", () => {
 
       const body = response.body as ErrorResponse;
       expectApiError(body, "LAST_ORGANIZER", { eventId: TEST_EVENT_ID });
+    });
+
+    it("returns 404 when the event does not exist", async () => {
+      prisma.event.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).post(path()).set(authHeader()).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+      expect(prisma.eventAccess.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -1376,6 +1404,15 @@ describe("EventsController (integration)", () => {
       const body = response.body as ErrorResponse;
       expectApiError(body, FORBIDDEN_CODE);
     });
+
+    it("returns 404 when the event does not exist", async () => {
+      prisma.event.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).get(path()).set(authHeader()).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+      expect(prisma.eventAccess.findMany).not.toHaveBeenCalled();
+    });
   });
 
   describe("PUT /events/:eventId/participants/:targetUserId/access", () => {
@@ -1435,6 +1472,32 @@ describe("EventsController (integration)", () => {
 
       const body = response.body as ErrorResponse;
       expectApiError(body, "ORGANIZER_ONLY", { action: "update", subject: "Event" });
+    });
+
+    it.each([
+      ["missing", {}],
+      ["not one of the roles", { accessLevel: "OWNER" }],
+    ])("returns 400 when accessLevel is %s", async (_, body) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+
+      const response = await request(httpServer).put(path()).set(authHeader()).send(body).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.eventAccess.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 403 TARGET_NOT_A_MEMBER for someone who is not in the event", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+      prisma.eventAccess.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .put(path())
+        .set(authHeader())
+        .send({ accessLevel: AccessLevel.VIEWER })
+        .expect(403);
+
+      expectApiError(response.body, "TARGET_NOT_A_MEMBER", { userId: TEST_TARGET_USER_ID, eventId: TEST_EVENT_ID });
+      expect(prisma.eventAccess.update).not.toHaveBeenCalled();
     });
   });
 
@@ -1505,6 +1568,31 @@ describe("EventsController (integration)", () => {
 
       const body = response.body as ErrorResponse;
       expectApiError(body, "LAST_ORGANIZER", { eventId: TEST_EVENT_ID });
+    });
+
+    it("returns 403 TARGET_NOT_A_MEMBER for someone who is not in the event", async () => {
+      setupRemove();
+      prisma.eventAccess.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).delete(path()).set(authHeader()).expect(403);
+
+      expectApiError(response.body, "TARGET_NOT_A_MEMBER", { userId: TEST_TARGET_USER_ID, eventId: TEST_EVENT_ID });
+      expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.eventBan.upsert).not.toHaveBeenCalled();
+    });
+
+    it("returns 204 even when purging the removed member's photos from S3 fails", async () => {
+      setupRemove();
+      prisma.photo.findMany.mockResolvedValue([{ id: TEST_PHOTO_ID, s3Key: "photos/u/e/p", sizeBytes: 1000 }] as never);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+      s3Service.deleteObjects.mockRejectedValue(new Error("s3 down"));
+
+      await request(httpServer).delete(path()).query({ photos: "DELETE" }).set(authHeader()).expect(204);
+
+      // The rows are gone and the ban stands; the objects are left for the reconciler.
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [TEST_PHOTO_ID] } } });
+      expect(prisma.eventBan.upsert).toHaveBeenCalled();
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives("photos/u/e/p"));
     });
   });
 
