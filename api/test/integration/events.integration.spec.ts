@@ -270,6 +270,56 @@ describe("EventsController (integration)", () => {
         expectApiError(response.body, BAD_REQUEST_CODE);
         expect(prisma.event.create).not.toHaveBeenCalled();
       });
+
+      it("gives a 14-day gallery when no length is picked and the plan offers two weeks", async () => {
+        // The free plan's longest option is 30 days; two weeks wins because it is on offer.
+        prisma.event.create.mockResolvedValue(buildEvent());
+
+        await request(httpServer).post(path).set(authHeader()).send(createEventPayload()).expect(201);
+
+        expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({ galleryWindowDays: 14 });
+      });
+
+      it("returns 400 for a calendar day that does not exist, such as 2026-02-30", async () => {
+        const response = await request(httpServer)
+          .post(path)
+          .set(authHeader())
+          .send(createEventPayload({ date: "2026-02-30" }))
+          .expect(400);
+
+        expectApiError(response.body, BAD_REQUEST_CODE);
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+    });
+
+    it("returns 400 for a timezone that is not an IANA zone, creating nothing", async () => {
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createEventPayload({ timezone: "Mars/Olympus_Mons" }))
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.create).not.toHaveBeenCalled();
+    });
+
+    it("accepts a 100-character title and refuses a 101-character one", async () => {
+      prisma.event.create.mockResolvedValue(buildEvent());
+
+      await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createEventPayload({ title: "a".repeat(100) }))
+        .expect(201);
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createEventPayload({ title: "a".repeat(101) }))
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.create).toHaveBeenCalledTimes(1);
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({ title: "a".repeat(100) });
     });
 
     it("returns 400 when the payload fails validation", async () => {
@@ -350,6 +400,36 @@ describe("EventsController (integration)", () => {
 
       const body = response.body as WrappedResponse<EventResponseBody[]>;
       expect(body.data.map((event) => event.photoCount)).toEqual([148, 0]);
+    });
+
+    it("returns each event with the caller's own role, and invites only on events the caller organizes", async () => {
+      const organized = buildEvent();
+      const joined = buildOtherUserEvent();
+      const accesses = {
+        [organized.id]: buildOrganizerAccess(),
+        [joined.id]: buildParticipantAccess({ eventId: joined.id }),
+      };
+      prisma.event.findMany.mockResolvedValueOnce([organized, joined]);
+      mockMemberRoles({ [organized.id]: AccessLevel.ORGANIZER, [joined.id]: AccessLevel.PARTICIPANT });
+      // The invite lookup reads the caller's membership on each event, with the gallery dates.
+      prisma.eventAccess.findUnique.mockImplementation(((args: { where: { userId_eventId: { eventId: string } } }) => {
+        const access = accesses[args.where.userId_eventId.eventId];
+        const event = access.eventId === organized.id ? organized : joined;
+        return Promise.resolve({ ...access, event });
+      }) as never);
+      prisma.eventInvite.findMany.mockResolvedValue([buildEventInvite(), buildViewerEventInvite()]);
+
+      const response = await request(httpServer).get(path).set(authHeader()).expect(200);
+
+      const body = response.body as WrappedResponse<EventResponseBody[]>;
+      expect(body.data.map((event) => [event.id, event.accessLevel, event.invites.length])).toEqual([
+        [organized.id, AccessLevel.ORGANIZER, 2],
+        [joined.id, AccessLevel.PARTICIPANT, 0],
+      ]);
+      expect(prisma.eventInvite.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.eventInvite.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ eventId: organized.id }) as unknown }),
+      );
     });
 
     it("returns 200 and an empty list when the user is not onboarded", async () => {
@@ -537,6 +617,32 @@ describe("EventsController (integration)", () => {
 
       expectApiError(response.body, "EVENT_UNDER_REVIEW");
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
+    });
+
+    it("returns 403 EVENT_SUSPENDED while the platform has the event suspended", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
+      setupJoinableInvite(buildEvent({ suspendedAt: new Date("2026-09-20T12:00:00.000Z") }), "invite-token");
+      prisma.eventBan.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
+        .send({ invitationUrl: "invite-token" })
+        .expect(403);
+
+      expectApiError(response.body, "EVENT_SUSPENDED");
+      expect(prisma.eventAccess.create).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when invitationUrl is longer than 255 characters", async () => {
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send({ invitationUrl: "a".repeat(256) })
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.eventInvite.findUnique).not.toHaveBeenCalled();
     });
 
     it("returns 409 when the caller has already joined", async () => {
@@ -796,6 +902,31 @@ describe("EventsController (integration)", () => {
 
       const body = response.body as ErrorResponse;
       expectApiError(body, FORBIDDEN_CODE);
+    });
+
+    it("returns the bare 403 to a member who has not onboarded", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+
+      const response = await request(httpServer).get(path()).set(authHeader()).expect(403);
+
+      expectApiError(response.body, FORBIDDEN_CODE);
+    });
+
+    it("returns the caller's own role and no invites to a participant", async () => {
+      const event = buildEvent();
+      const participant = buildParticipantAccess();
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [participant]));
+      // Both lookups of the caller's membership (role, and invites) find the participant row.
+      prisma.eventAccess.findUnique.mockResolvedValue({ ...participant, event } as never);
+      prisma.eventInvite.findMany.mockResolvedValue([buildEventInvite(), buildViewerEventInvite()]);
+
+      const response = await request(httpServer).get(path()).set(authHeader()).expect(200);
+
+      const body = response.body as WrappedResponse<EventResponseBody>;
+      expect(body.data.accessLevel).toBe(AccessLevel.PARTICIPANT);
+      expect(body.data.invites).toEqual([]);
+      expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
   });
 
