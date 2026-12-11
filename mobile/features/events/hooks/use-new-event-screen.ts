@@ -4,6 +4,8 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { useLoadFailure } from "@/hooks/use-load-failure";
+import i18n from "@/i18n/instance";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
 import {
@@ -69,6 +71,7 @@ export const useNewEventScreen = () => {
   const galleryWindowDays = chosenFilm(pickedFilm);
   const { errors, isDirty, isSubmitting } = form.formState;
   const full = useEventLimit(limitsQuery.data, hitLimit);
+  const loadFailure = useLoadFailure(limitsQuery, !!newEvent || !!full);
   const leave = useLeaveUnsaved((isDirty || cover !== null) && !full);
 
   // A roll may have closed since the limits were last read.
@@ -128,8 +131,20 @@ export const useNewEventScreen = () => {
   const monthIndex = Math.min(Math.max(monthsBetween(firstMonth, month), 0), monthCount - 1);
 
   return {
-    status: (limitsQuery.isPending ? "loading" : full ? "full" : newEvent ? "ready" : "notReady") as NewEventStatus,
+    // Offline, the first read pauses instead of failing: say so rather than spin.
+    status: (loadFailure
+      ? "notReady"
+      : limitsQuery.isPending
+        ? "loading"
+        : full
+          ? "full"
+          : newEvent
+            ? "ready"
+            : "notReady") as NewEventStatus,
     full,
+    /** Why the options aren't here: the failed read, or the generic line when the API sent none. */
+    notReady: loadFailure ?? { offline: false, message: i18n.t("error.generic", { ns: "common" }) },
+    retrying: limitsQuery.isFetching,
     onRetry: () => void limitsQuery.refetch(),
     form,
     canLoad: title.trim().length > 0 && !isPreparingCover,

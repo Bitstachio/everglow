@@ -1,7 +1,7 @@
-import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -19,7 +19,7 @@ const RowSkeleton = () => (
 /** 14.8 Blocked people: initials only, since the list of blocks has no photos. */
 const BlockedPeopleScreen = () => {
   const { t } = useTranslation(["you", "common"]);
-  const { people, count, isLoading, isError, onRetry, onUnblock, onBack } = useBlockedPeopleScreen();
+  const { people, count, isLoading, loadFailure, retryingLoad, onRetry, onUnblock, onBack } = useBlockedPeopleScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -37,17 +37,15 @@ const BlockedPeopleScreen = () => {
               <RowSkeleton />
               <RowSkeleton />
             </View>
-          ) : isError ? (
-            <View className="items-start gap-2">
-              <Text className="font-sans text-body text-text-2">{t("blocked.loadFailed")}</Text>
-              <Button
-                title={t("blocked.retry")}
-                variant="ghost"
-                fullWidth={false}
-                className="-ml-2"
-                onPress={onRetry}
-              />
-            </View>
+          ) : loadFailure ? (
+            <ScreenState
+              inline
+              state="error"
+              message={loadFailure.message}
+              offline={loadFailure.offline}
+              onRetry={onRetry}
+              retrying={retryingLoad}
+            />
           ) : people.length === 0 ? (
             <Text className="font-sans text-body text-text-2">{t("blocked.empty")}</Text>
           ) : (

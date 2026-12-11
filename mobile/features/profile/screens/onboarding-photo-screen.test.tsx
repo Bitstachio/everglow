@@ -1,3 +1,5 @@
+import { savePendingInvite } from "@/lib/pending-invite";
+import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -19,9 +21,13 @@ jest.mock("../hooks/use-profile-card", () => ({
     card: {
       title: "Profile · joined Oct 2026",
       fields: [{ label: "Name", value: "Maya Chen" }],
-      accessibilityLabel: "Your lab card: Maya Chen, @maya.chen",
+      accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     },
   }),
+}));
+
+jest.mock("../api/mutations", () => ({
+  useSetAvatarMutation: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
 const mockLibraryPermission = jest.fn();
@@ -59,40 +65,53 @@ beforeEach(() => {
 
 test("shows the card waiting for a face, with no way back to the finished steps", async () => {
   await renderStep();
-  expect(screen.getByText("Step 3 of 3")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Your lab card: Maya Chen, @maya.chen")).toBeOnTheScreen();
+  expect(screen.getByText("Step 2 of 2")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Your profile: Maya Chen, @maya.chen")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Add a face\nto the name." })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
   // Nor through Android's system back.
   expect(mockBlockHardwareBack).toHaveBeenCalled();
 });
 
-test("a chosen photo goes to the crop, uncropped", async () => {
+test("a chosen photo opens the round crop on this screen, uncropped", async () => {
   const user = userEvent.setup();
   mockLaunchLibrary.mockResolvedValue({
     canceled: false,
     assets: [{ uri: "file://IMG_0042.HEIC", width: 3024, height: 4032 }],
   });
   await renderStep();
+  expect(screen.queryByText("Move and scale")).not.toBeOnTheScreen();
 
-  await user.press(screen.getByRole("button", { name: "Choose from library" }));
+  await user.press(screen.getByRole("button", { name: "Choose from Photos" }));
 
-  await waitFor(() =>
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: "/onboarding/crop",
-      params: { uri: "file://IMG_0042.HEIC", width: "3024", height: "4032" },
-    }),
-  );
+  expect(await screen.findByText("Move and scale")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Use" })).toBeOnTheScreen();
   expect(mockLaunchLibrary).toHaveBeenCalledWith({ mediaTypes: ["images"], quality: 1 });
+  // No separate crop route any more.
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+test("Cancel on the crop goes back to the step", async () => {
+  const user = userEvent.setup();
+  mockLaunchLibrary.mockResolvedValue({
+    canceled: false,
+    assets: [{ uri: "file://IMG_0042.HEIC", width: 3024, height: 4032 }],
+  });
+  await renderStep();
+  await user.press(screen.getByRole("button", { name: "Choose from Photos" }));
+  await user.press(await screen.findByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByText("Move and scale")).not.toBeOnTheScreen());
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
 test("cancelling the library stays here", async () => {
   const user = userEvent.setup();
   mockLaunchLibrary.mockResolvedValue({ canceled: true, assets: null });
   await renderStep();
-  await user.press(screen.getByRole("button", { name: "Choose from library" }));
+  await user.press(screen.getByRole("button", { name: "Choose from Photos" }));
   await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(screen.queryByText("Move and scale")).not.toBeOnTheScreen();
 });
 
 test("says how to allow the camera when it was refused", async () => {
@@ -102,15 +121,24 @@ test("says how to allow the camera when it was refused", async () => {
   await user.press(screen.getByRole("button", { name: "Take a photo" }));
   await waitFor(() =>
     expect(mockAlert).toHaveBeenCalledWith(
-      "Everglow can’t reach your photos",
-      "Allow camera access in Settings to take your photo.",
+      "No access to the camera",
+      "Allow camera access in Settings to take a photo.",
+      expect.any(Array),
     ),
   );
 });
 
-test("Skip goes to the finished card", async () => {
+test("Skip goes straight to Home", async () => {
   const user = userEvent.setup();
   await renderStep();
   await user.press(screen.getByRole("button", { name: "Skip" }));
-  expect(mockReplace).toHaveBeenCalledWith("/onboarding/ready");
+  expect(mockReplace).toHaveBeenCalledWith("/events");
+});
+
+test("Skip goes to the invite that brought them, when there is one", async () => {
+  const user = userEvent.setup();
+  savePendingInvite("k8Qm2");
+  await renderStep();
+  await user.press(screen.getByRole("button", { name: "Skip" }));
+  expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2");
 });

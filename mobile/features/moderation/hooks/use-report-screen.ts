@@ -143,8 +143,9 @@ export const useReportScreen = () => {
       checked: value === reason,
     })),
     dividerAfter: lastOrganizerReason(target),
+    // A serious reason's "Goes straight to Everglow" divider already says where it goes.
     footer: serious
-      ? t("ticket.footer.serious")
+      ? undefined
       : target === "frame" && isOrganizer
         ? t("ticket.footer.person")
         : t(`ticket.footer.${REPORT_TARGET_COPY_KEY[target]}`),

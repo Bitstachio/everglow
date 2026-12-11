@@ -54,7 +54,7 @@ const renderScreen = async (client = testClient()) => {
   return { rerender: () => result.rerender(tree()) };
 };
 
-const openJoin = async () => userEvent.setup().press(screen.getByRole("button", { name: "Scan an envelope" }));
+const openJoin = async () => userEvent.setup().press(screen.getByRole("button", { name: "Scan an invite" }));
 
 beforeEach(() => {
   takeLeftEvent();
@@ -77,7 +77,7 @@ test("shows the card placeholders while loading, then the first-run empty state"
   pending.resolve({ data: { data: [] } });
   expect(await screen.findByText(/^No events yet\./)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Start an event" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Join with an envelope" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Join with an invite" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
 });
 
@@ -110,7 +110,9 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   expect(screen.getByText("Filter / Sort")).toBeOnTheScreen();
   expect(screen.getByText("Status")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Apply" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Close filters" }));
+  const [dismiss] = screen.getAllByRole("button", { name: "Dismiss filters" });
+  await userEvent.setup().press(dismiss);
+  await waitFor(() => expect(screen.queryByTestId("home-events-filters-sheet")).not.toBeOnTheScreen());
 
   await userEvent.setup().press(screen.getByRole("button", { name: /Sam & Jo’s wedding/ }));
   expect(mockPush).toHaveBeenCalledWith("/events/live-1");
@@ -207,8 +209,26 @@ test("shows the offline banner and blocks a new event when the lab can't be reac
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByText("Back online to start an event")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "New event" })).toBeDisabled();
-  expect(screen.getByText("Nothing saved yet")).toBeOnTheScreen();
+  // Nothing saved: the offline state takes the list's place, with Try again.
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+  expect(screen.queryByText(/^No events yet\./)).not.toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+test("a server error with no saved list says so with Try again, not No events yet", async () => {
+  mockFindAll.mockRejectedValue(createApiError("server", { status: 500 }));
+  await renderScreen();
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  expect(screen.queryByText(/^No events yet\./)).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /Start an event/i })).not.toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
+
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
 });
 
 test("keeps the saved rolls on screen when the connection drops", async () => {
@@ -336,7 +356,7 @@ test("Home reached any other way has no roll going", async () => {
 test("opens the lab card from the header avatar", async () => {
   await renderScreen();
   expect(screen.getByRole("header", { name: "Everglow" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Your lab card" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Your profile" }));
   expect(mockPush).toHaveBeenCalledWith("/account-settings");
 });
 
@@ -346,7 +366,16 @@ test("opens the scanner from the header and from the first-run leader (06.1)", a
   await openJoin();
   expect(mockPush).toHaveBeenLastCalledWith("/join");
   mockPush.mockReset();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Join with an envelope" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Join with an invite" }));
+  expect(mockPush).toHaveBeenLastCalledWith("/join");
+});
+
+test("opens the scanner from Join next to New event once there are events", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  expect(screen.getByRole("button", { name: "New event" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Join" }));
   expect(mockPush).toHaveBeenLastCalledWith("/join");
 });
 
@@ -364,10 +393,10 @@ test("pull-to-refresh retains current rolls until the refreshed list arrives", a
   await waitFor(() => expect(screen.getByTestId("home-refresh")).toHaveProp("refreshing", false));
 });
 
-test("surfaces an unexpected fetch error and recovers on refresh", async () => {
+test("surfaces an unexpected fetch error and recovers on pull-to-refresh", async () => {
   mockFindAll.mockRejectedValue(new Error("boom"));
   await renderScreen();
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", "Please try again"));
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await fireEvent(screen.getByTestId("home-refresh"), "refresh");
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();

@@ -7,7 +7,7 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Inspect what the cut refreshes at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -77,7 +77,7 @@ test("says what goes now and what stays", async () => {
   expect(screen.getByLabelText("Now, Nobody can add photos or join")).toBeOnTheScreen();
   expect(screen.getByLabelText("At once, All 148 photos are removed")).toBeOnTheScreen();
   expect(screen.getByLabelText("Stays, The event and its 24 people")).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone · save the event first ↓")).toBeOnTheScreen();
+  expect(screen.getByText("Can’t be undone · save the event first")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End it and remove 148 photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Keep it open" })).toBeOnTheScreen();
   // The strip shows the roll's latest photos.
@@ -159,4 +159,38 @@ test("sends anyone but an organizer back", async () => {
 test("a roll that has already closed goes back", async () => {
   await renderScreen({ event: openEvent({ galleryState: "CLOSED" }) });
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
+});
+
+const renderFailing = async (error: unknown) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockRejectedValue(error);
+  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+  mockListPhotos.mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <EndEarlyScreen />
+    </QueryClientProvider>,
+  );
+};
+
+test("an event that fails to load says so in place and retries, instead of going back", async () => {
+  await renderFailing(createApiError("Server error", { status: 500 }));
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  expect(mockBack).not.toHaveBeenCalled();
+
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN" }) } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
+  expect(mockBack).not.toHaveBeenCalled();
+});
+
+test("offline, it says you're offline, and Back leaves", async () => {
+  await renderFailing(createConnectionError(new Error("Network request failed")));
+
+  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });

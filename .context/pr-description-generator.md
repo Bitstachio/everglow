@@ -39,8 +39,8 @@ Rules:
 - Prefix with a Conventional Commits type: `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `perf`, `build`, `ci`, `style`, or `revert`.
 - Monorepo scope in parentheses immediately after the type: `(api)`, `(mobile)`. Use `(*)` when both are affected. Omit the parentheses for repo-level changes (`.github`, `.context`, root docs).
 - Imperative mood, lowercase after the colon, no trailing period.
-- **Max 50 characters total**, including the type and scope prefix. Count before posting.
-- Do not put the PR number in the title; GitHub adds it on squash.
+- **Max 50 characters total**, including the type and scope prefix. Count before posting. **Exception: revert titles** (see below) may exceed 50 characters so they can keep the full original subject.
+- Do not put the PR number in the title; GitHub adds it on squash. **Exception: revert titles** keep the original subject and must not invent a short rewrite; GitHub still appends `(#this-pr)` on squash.
 
 Examples:
 
@@ -48,6 +48,21 @@ Examples:
 - `fix(mobile): keep join sheet above keyboard`
 - `ci: post mobile test coverage on PRs`
 - `chore(*): align agent workflow docs`
+
+### Revert titles (Angular / Conventional Commits)
+
+When the PR undoes a squash commit on `main`, the title is **`revert: ` + the original commit subject**, not a fresh short description. Match [Conventional Commits](https://www.conventionalcommits.org/) / Angular: type `revert`, then the header of the commit being reverted.
+
+1. Find the squash commit on `main` (or the merge commit) that introduced the change. Its subject looks like `feat(mobile): filter gallery by upload day (#442)`.
+2. Strip only the trailing ` (#N)` GitHub added for that old PR. Keep the rest of the subject exactly.
+3. Prefix with `revert: `. Do **not** add `(mobile)` a second time, invent a short slug (`restore upload date range`), or put the reverted PR number in the title. The reverted PR is named in the squash **body** and the PR body (`Revert #N`); GitHub adds `(#this-pr)` when this revert merges.
+
+Examples (PR title as you write it; GitHub will append `(#this-pr)` on squash):
+
+- Original on `main`: `feat(mobile): filter gallery by upload day (#442)` → title `revert: feat(mobile): filter gallery by upload day`
+- Original on `main`: `feat(mobile): give People its own row on the band (#439)` → title `revert: feat(mobile): give People its own row on the band`
+
+The 50-character cap does **not** apply to these titles. The squash commit **body** for reverts is owned by [commit-description-generator.md](./commit-description-generator.md) (`Revert #N` … `This reverts commit <hash>.`).
 
 # Body structure
 
@@ -147,7 +162,7 @@ The link has to go both ways. Also add **each** PR to the issue as a link attach
 
 Before posting, check:
 
-- The title follows Conventional Commits with the right scope, is ≤ 50 characters, imperative, lowercase after the colon, no trailing period.
+- The title follows Conventional Commits with the right scope, is ≤ 50 characters (unless it is a `revert: ` + original-subject title), imperative, lowercase after the colon, no trailing period. A revert title repeats the original subject after `revert: ` and does not invent a short rewrite.
 - Every branch commit subject on this PR starts with a lowercase letter, has no trailing period, and has no extended description under it.
 - Summary, Why and Test plan exist; every other section present has real content.
 - Every ticked box was actually run on the final state.

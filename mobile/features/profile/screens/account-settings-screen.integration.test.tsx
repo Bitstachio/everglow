@@ -1,3 +1,4 @@
+import "@/testing/photo-cropper-mock";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -131,13 +132,15 @@ test("expired credentials after the change end the session through the auth cont
   });
 });
 
-test("social identities are told there is no Everglow password", async () => {
+test("a social account's Password row names the provider and isn't a button", async () => {
   mockAuth0Sub = "apple|001.abc";
   await renderScreen();
 
-  await userEvent.setup().press(screen.getByRole("button", { name: "Password" }));
-
-  expect(mockPush).toHaveBeenCalledWith("/password");
+  const row = await screen.findByLabelText("Password, Managed by Apple");
+  expect(row).not.toHaveProp("accessibilityRole", "button");
+  expect(screen.queryByRole("button", { name: /^Password/ })).not.toBeOnTheScreen();
+  await userEvent.setup().press(row);
+  expect(mockPush).not.toHaveBeenCalled();
   expect(mockCreateTicket).not.toHaveBeenCalled();
 });
 
