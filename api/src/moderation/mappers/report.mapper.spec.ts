@@ -9,6 +9,7 @@ describe("ReportMapper", () => {
     eventId: "66666666-6666-6666-6666-666666666666",
     eventTitle: "Ana & Ben",
     reporterId: "11111111-1111-1111-1111-111111111111",
+    source: "USER",
     targetType: "PHOTO",
     photoId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
     reportedUserId: "22222222-2222-2222-2222-222222222222",
@@ -40,6 +41,7 @@ describe("ReportMapper", () => {
         id: report.id,
         eventId: report.eventId,
         eventTitle: "Ana & Ben",
+        source: "USER",
         targetType: "PHOTO",
         photoId: report.photoId,
         reportedUserId: report.reportedUserId,
@@ -53,6 +55,18 @@ describe("ReportMapper", () => {
         resolvedAt: now,
         createdAt: now,
       });
+    });
+
+    it("withholds an automated report's note, which is the check's readout for the platform", () => {
+      const automated: Report = {
+        ...report,
+        reporterId: null,
+        source: "AUTOMATED",
+        queue: "PLATFORM",
+        note: "Upload screening: Explicit Nudity (97%)",
+      };
+
+      expect(ReportMapper.toResponseDto(automated)).toMatchObject({ source: "AUTOMATED", note: null });
     });
 
     it("hides which moderator closed a report the platform closed", () => {
