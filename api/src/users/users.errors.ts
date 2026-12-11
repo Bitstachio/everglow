@@ -34,6 +34,10 @@ export const USER_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: "Password changes are only available for database identities",
   },
+  TERMS_NOT_ACCEPTED: {
+    status: HttpStatus.FORBIDDEN,
+    message: "Terms of service must be accepted before continuing",
+  },
   USERNAME_CHANGE_LIMITED: {
     status: HttpStatus.TOO_MANY_REQUESTS,
     message: ({ availableAt }: { availableAt: Date }) =>

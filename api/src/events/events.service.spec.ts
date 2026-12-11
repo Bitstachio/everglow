@@ -95,7 +95,7 @@ describe("EventsService", () => {
     deletionPhotoPolicy: null,
     deletionAttempts: 0,
     deletionClaimedUntil: null,
-    termsAcceptedAt: null,
+    termsAcceptedAt: now,
     platformRole: null,
     suspendedAt: null,
     createdAt: now,
@@ -194,7 +194,7 @@ describe("EventsService", () => {
     deletionPhotoPolicy: null,
     deletionAttempts: 0,
     deletionClaimedUntil: null,
-    termsAcceptedAt: null,
+    termsAcceptedAt: now,
     platformRole: null,
     suspendedAt: null,
     createdAt: now,
@@ -2909,7 +2909,7 @@ describe("EventsService", () => {
       await expect(service.leaveEvent(eventId, callerId)).resolves.toBeUndefined();
 
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER },
+        where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
       });
       expect(prisma.eventAccess.delete).toHaveBeenCalled();
     });
@@ -3666,28 +3666,24 @@ describe("EventsService", () => {
       );
     });
 
-    // Known bug BUG-002: removeUserFromEvent never reads underReviewAt, so DELETE erases photos the platform may need. Flip to it() when fixed.
-    it.failing(
-      "refuses to remove a member with their photos with 403 EVENT_UNDER_REVIEW while the platform reviews the event",
-      async () => {
-        prisma.event.findUnique.mockResolvedValue(
-          eventWithCallerAccess({ ...eventCreatedByUser, underReviewAt: new Date("2026-06-09T12:00:00.000Z") }, [
-            organizerAccess,
-          ]),
-        );
-        prisma.eventAccess.findUnique.mockResolvedValue(targetParticipantAccess);
-        prisma.photo.findMany.mockResolvedValue([
-          { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
-        ] as never);
-        prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+    it("refuses to remove a member with their photos with 403 EVENT_UNDER_REVIEW while the platform reviews the event", async () => {
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...eventCreatedByUser, underReviewAt: new Date("2026-06-09T12:00:00.000Z") }, [
+          organizerAccess,
+        ]),
+      );
+      prisma.eventAccess.findUnique.mockResolvedValue(targetParticipantAccess);
+      prisma.photo.findMany.mockResolvedValue([
+        { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
+      ] as never);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
-        await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
-          response: { code: "EVENT_UNDER_REVIEW" },
-        });
+      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
+        response: { code: "EVENT_UNDER_REVIEW" },
+      });
 
-        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
-      },
-    );
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+    });
 
     it("removes a viewer when the caller is an organizer", async () => {
       setupOrganizerRemove({ ...targetParticipantAccess, accessLevel: AccessLevel.VIEWER });
@@ -3863,8 +3859,7 @@ describe("EventsService", () => {
 
     // Leave: the other organizer is the one being deleted. Demote and remove: the caller always stays an
     // organizer, so the case is a caller whose own deletion started after their request passed the auth guard.
-    // Known bug BUG-003: countOrganizers counts every ORGANIZER row, including accounts being deleted. Flip to it() when fixed.
-    it.failing.each([
+    it.each([
       {
         action: "leave",
         organizers: [

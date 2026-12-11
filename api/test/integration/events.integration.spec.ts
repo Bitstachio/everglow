@@ -555,8 +555,7 @@ describe("EventsController (integration)", () => {
       expectApiError(body, "ALREADY_A_MEMBER", { eventId: TEST_EVENT_ID });
     });
 
-    // Known bug BUG-006: join never checks termsAcceptedAt; the error code is a product decision in EV-204. Flip to it() when fixed.
-    it.failing("refuses a join from an account with no termsAcceptedAt", async () => {
+    it("refuses a join from an account with no termsAcceptedAt", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails({ termsAcceptedAt: null }));
       setupJoinableInvite(buildEvent(), "invite-token");
 
@@ -1929,8 +1928,7 @@ describe("EventsController (integration)", () => {
       const event = buildOtherUserEvent();
       const viewerAccess = buildViewerAccess({ eventId: TEST_OTHER_EVENT_ID });
 
-      // Known bug BUG-001: the mapper returns the participant invitationUrl to every member, viewers included. Flip to it() when fixed.
-      it.failing("returns invitationUrl null to a viewer on GET /events/:eventId and GET /events", async () => {
+      it("returns invitationUrl null to a viewer on GET /events/:eventId and GET /events", async () => {
         prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [viewerAccess]));
         mockCallerRole(viewerAccess);
 
@@ -1954,48 +1952,44 @@ describe("EventsController (integration)", () => {
         });
       });
 
-      // Known bug BUG-001: a viewer reads the participant link from their event response and leaving records no ban. Flip to it() when fixed.
-      it.failing(
-        "a viewer who leaves cannot rejoin as a participant with a link read from their event response",
-        async () => {
-          prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [viewerAccess]));
-          mockCallerRole(viewerAccess);
+      it("a viewer who leaves cannot rejoin as a participant with a link read from their event response", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [viewerAccess]));
+        mockCallerRole(viewerAccess);
 
-          const read = await request(httpServer)
-            .get(`${EVENTS_BASE_PATH}/${TEST_OTHER_EVENT_ID}`)
-            .set(authHeader())
-            .expect(200);
-          const linkFromResponse = (read.body as WrappedResponse<EventResponseBody>).data.invitationUrl;
+        const read = await request(httpServer)
+          .get(`${EVENTS_BASE_PATH}/${TEST_OTHER_EVENT_ID}`)
+          .set(authHeader())
+          .expect(200);
+        const linkFromResponse = (read.body as WrappedResponse<EventResponseBody>).data.invitationUrl;
 
-          prisma.eventAccess.delete.mockResolvedValue(viewerAccess);
-          await request(httpServer)
-            .post(`${EVENTS_BASE_PATH}/${TEST_OTHER_EVENT_ID}/leave`)
-            .set(authHeader())
-            .expect(204);
+        prisma.eventAccess.delete.mockResolvedValue(viewerAccess);
+        await request(httpServer)
+          .post(`${EVENTS_BASE_PATH}/${TEST_OTHER_EVENT_ID}/leave`)
+          .set(authHeader())
+          .expect(204);
 
-          // After leaving: no membership, no ban, and each link token leads to its own invite.
-          const invites = [
-            buildEventInvite({ eventId: TEST_OTHER_EVENT_ID, token: TEST_OTHER_INVITE_TOKEN }),
-            buildViewerEventInvite({ eventId: TEST_OTHER_EVENT_ID }),
-          ];
-          prisma.eventInvite.findUnique.mockImplementation(((args: { where: { token: string } }) =>
-            Promise.resolve(invites.find((invite) => invite.token === args.where.token) ?? null)) as never);
-          prisma.event.findUnique.mockResolvedValue(event);
-          mockCallerRole(buildParticipantAccess({ eventId: TEST_OTHER_EVENT_ID }));
-          prisma.eventAccess.create.mockResolvedValue(buildParticipantAccess({ eventId: TEST_OTHER_EVENT_ID }));
+        // After leaving: no membership, no ban, and each link token leads to its own invite.
+        const invites = [
+          buildEventInvite({ eventId: TEST_OTHER_EVENT_ID, token: TEST_OTHER_INVITE_TOKEN }),
+          buildViewerEventInvite({ eventId: TEST_OTHER_EVENT_ID }),
+        ];
+        prisma.eventInvite.findUnique.mockImplementation(((args: { where: { token: string } }) =>
+          Promise.resolve(invites.find((invite) => invite.token === args.where.token) ?? null)) as never);
+        prisma.event.findUnique.mockResolvedValue(event);
+        mockCallerRole(buildParticipantAccess({ eventId: TEST_OTHER_EVENT_ID }));
+        prisma.eventAccess.create.mockResolvedValue(buildParticipantAccess({ eventId: TEST_OTHER_EVENT_ID }));
 
-          await request(httpServer)
-            .post(`${EVENTS_BASE_PATH}/join`)
-            .set(authHeader())
-            .send({ invitationUrl: linkFromResponse });
+        await request(httpServer)
+          .post(`${EVENTS_BASE_PATH}/join`)
+          .set(authHeader())
+          .send({ invitationUrl: linkFromResponse });
 
-          expect(prisma.eventAccess.create).not.toHaveBeenCalledWith(
-            expect.objectContaining({
-              data: expect.objectContaining({ accessLevel: AccessLevel.PARTICIPANT }) as unknown,
-            }),
-          );
-        },
-      );
+        expect(prisma.eventAccess.create).not.toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ accessLevel: AccessLevel.PARTICIPANT }) as unknown,
+          }),
+        );
+      });
     });
   });
 });
