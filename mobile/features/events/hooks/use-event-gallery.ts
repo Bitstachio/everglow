@@ -346,6 +346,10 @@ export const useEventGallery = ({
     onMoveFrame: (id: string) => setOpenId(id),
     onRetryFrame,
     onSelectFrame: toggle,
+    /** Selection with nothing marked yet, such as to free up space. */
+    onStartSelection: () => {
+      if (enabled && !busy) setSelecting(true);
+    },
     onCancelSelection: () => {
       if (!busy) {
         setSelecting(false);

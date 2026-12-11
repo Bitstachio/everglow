@@ -1,12 +1,12 @@
 import { render, screen, userEvent } from "@testing-library/react-native";
-import { ThemedText } from "./themed-text";
 import { IconButton } from "./icon-button";
+import { Text } from "react-native";
 
 test("forwards presses with the accessibility label", async () => {
   const onPress = jest.fn();
   await render(
     <IconButton accessibilityLabel="Close" onPress={onPress}>
-      <ThemedText>×</ThemedText>
+      <Text>×</Text>
     </IconButton>,
   );
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
@@ -17,7 +17,7 @@ test("honors disabled", async () => {
   const onPress = jest.fn();
   await render(
     <IconButton accessibilityLabel="Close" disabled onPress={onPress}>
-      <ThemedText>×</ThemedText>
+      <Text>×</Text>
     </IconButton>,
   );
   expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
@@ -29,7 +29,7 @@ test("accepts the paper tone used on the envelope", async () => {
   const onPress = jest.fn();
   await render(
     <IconButton accessibilityLabel="Close" tone="paper" onPress={onPress}>
-      <ThemedText>×</ThemedText>
+      <Text>×</Text>
     </IconButton>,
   );
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { PaperButton } from "@/components/ui/lab-paper";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
@@ -15,7 +16,7 @@ import { useInviteScreen } from "../hooks/use-invite-screen";
 
 /** 05.1–05.7 The invite: what an organizer sends so people can join the roll. */
 const InviteScreen = () => {
-  const { t } = useTranslation("invite");
+  const { t } = useTranslation(["invite", "common"]);
   const {
     edge,
     invite,
@@ -23,7 +24,8 @@ const InviteScreen = () => {
     invitationUrl,
     shut,
     isLoading,
-    isError,
+    loadFailure,
+    retryingLoad,
     reset,
     onSelectKind,
     onShare,
@@ -35,24 +37,29 @@ const InviteScreen = () => {
     onClose,
   } = useInviteScreen();
 
+  // Nothing to put on the table: the app's failed load, with Back to close.
+  if (loadFailure) {
+    return (
+      <ScreenState
+        state="error"
+        title={t("loadFailed")}
+        message={loadFailure.message}
+        offline={loadFailure.offline}
+        onRetry={onRetry}
+        retrying={retryingLoad}
+        onBack={onClose}
+      />
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-paper">
       <TopBar
         tone="paper"
         title={edge ?? undefined}
-        left={
-          invite && invitationUrl ? (
-            <PaperButton title={t("reset.cta")} onPress={onReset} accessibilityLabel={t("reset.a11y")} />
-          ) : undefined
-        }
-        right={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
+        left={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
-      {isError ? (
-        <View className="items-start gap-2 px-5 pt-4">
-          <Text className="font-sans text-body text-paper-ink-2">{t("loadFailed")}</Text>
-          <PaperButton title={t("retry")} onPress={onRetry} />
-        </View>
-      ) : isLoading || !invite ? (
+      {isLoading || !invite ? (
         <View testID="invite-loading" className="flex-1 bg-paper" />
       ) : shut ? (
         <ScrollView className="flex-1" contentContainerClassName="flex-grow pb-6">
@@ -80,7 +87,11 @@ const InviteScreen = () => {
             stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
             action={
               invitationUrl ? (
-                <PaperButton title={t("share.cta")} mark="↗" onPress={() => void onShare()} />
+                // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
+                <View className="items-start">
+                  <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
+                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
+                </View>
               ) : undefined
             }
             code={
@@ -97,7 +108,13 @@ const InviteScreen = () => {
         </View>
       )}
 
-      <BottomSheet visible={reset.visible} onClose={onCloseReset}>
+      <BottomSheet
+        visible={reset.visible}
+        onClose={onCloseReset}
+        kind="confirm"
+        accessibilityLabel={t("reset.title")}
+        dismissible={!reset.isResetting}
+      >
         <DialogCard title={t("reset.title")} body={reset.body}>
           <View accessibilityRole="radiogroup">
             {reset.choices.map((choice) => (
@@ -111,14 +128,8 @@ const InviteScreen = () => {
               />
             ))}
           </View>
-          <Button title={t("reset.confirm")} mark="↻" isLoading={reset.isResetting} onPress={onConfirmReset} />
-          <Button
-            title={t("reset.cancel")}
-            variant="secondary"
-            mark="‹"
-            disabled={reset.isResetting}
-            onPress={onCloseReset}
-          />
+          <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
+          <Button title={t("reset.cancel")} variant="secondary" disabled={reset.isResetting} onPress={onCloseReset} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

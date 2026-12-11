@@ -1,0 +1,56 @@
+import { useCallback, useMemo } from "react";
+import { Animated, PanResponder } from "react-native";
+
+/** A short downward drag, or a flick, lets go of the sheet. */
+const DISMISS_DISTANCE = 72;
+const DISMISS_VELOCITY = 0.8;
+
+export const shouldDismissDrag = (distance: number, velocity: number) =>
+  distance > DISMISS_DISTANCE || velocity > DISMISS_VELOCITY;
+
+/**
+ * Drag the grabber down to follow the finger, then dismiss or spring back.
+ * The offset uses the same driver as the sheet's own slide, so the two can add.
+ */
+export const useSheetDrag = (onDismiss: () => void, enabled: boolean) => {
+  const drag = useMemo(() => new Animated.Value(0), []);
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          enabled && gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderMove: Animated.event([null, { dy: drag }], { useNativeDriver: false }),
+        onPanResponderRelease: (_, gesture) => {
+          if (enabled && shouldDismissDrag(gesture.dy, gesture.vy)) {
+            drag.setValue(0);
+            onDismiss();
+            return;
+          }
+          Animated.spring(drag, { toValue: 0, useNativeDriver: false, overshootClamping: true }).start();
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(drag, { toValue: 0, useNativeDriver: false, overshootClamping: true }).start();
+        },
+      }),
+    [drag, enabled, onDismiss],
+  );
+
+  // Negative movement clamps to 0 so the sheet never drags up past rest.
+  const offset = useMemo(
+    () =>
+      drag.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, 1],
+        extrapolateLeft: "clamp",
+        extrapolateRight: "extend",
+      }),
+    [drag],
+  );
+
+  const reset = useCallback(() => {
+    drag.setValue(0);
+  }, [drag]);
+
+  return { offset, panHandlers: enabled ? pan.panHandlers : undefined, reset };
+};

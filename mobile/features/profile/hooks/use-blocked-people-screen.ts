@@ -1,3 +1,4 @@
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorMessage } from "@/lib/api/errors";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,9 @@ import { initials } from "../lib/initials";
 /** 14.8 Blocked people. Unblocking is silent and takes effect at once. */
 export const useBlockedPeopleScreen = () => {
   const { t } = useTranslation("you");
-  const { data: blocks, isLoading, isError, refetch } = useBlocksQuery();
+  const blocksQuery = useBlocksQuery();
+  const { data: blocks, isLoading, refetch } = blocksQuery;
+  const loadFailure = useLoadFailure(blocksQuery, !!blocks);
   const unblock = useUnblockMutation();
 
   const people = (blocks ?? []).map((block) => ({
@@ -23,7 +26,8 @@ export const useBlockedPeopleScreen = () => {
     people,
     count: blocks?.length,
     isLoading,
-    isError,
+    loadFailure,
+    retryingLoad: blocksQuery.isFetching,
     onRetry: () => void refetch(),
     onUnblock: (userId: string) =>
       unblock.mutate(userId, {

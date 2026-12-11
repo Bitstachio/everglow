@@ -68,7 +68,6 @@ export const EditUsernameForm = ({
       <View className="mt-auto px-0 pb-1">
         <Button
           title={t("username.change", { username: normalized })}
-          mark="✓"
           onPress={onSubmit}
           isLoading={isSubmitting}
           disabled={!canSave}

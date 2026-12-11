@@ -16,9 +16,10 @@ const renderWelcome = () => renderWithI18n(<WelcomeScreen />, { wrapper: SafeAre
 const mockLogin = jest.fn();
 const mockSignup = jest.fn();
 const mockAlert = jest.fn();
+let mockIsLoading = false;
 
 jest.mock("@/context/auth-context", () => ({
-  useAuth: () => ({ login: mockLogin, signup: mockSignup, isLoading: false }),
+  useAuth: () => ({ login: mockLogin, signup: mockSignup, isLoading: mockIsLoading }),
 }));
 
 let mockParams: { signedOut?: string; deleting?: string } = {};
@@ -31,14 +32,15 @@ jest.mock("react-native/Libraries/Alert/Alert", () => ({
 
 beforeEach(() => {
   mockParams = {};
+  mockIsLoading = false;
   mockLogin.mockReset().mockResolvedValue(undefined);
   mockSignup.mockReset().mockResolvedValue(undefined);
 });
 
-test("pitches the app and starts a roll through sign-up", async () => {
+test("pitches the app and creates an account through sign-up", async () => {
   await renderWelcome();
   expect(screen.getByRole("header", { name: "Everyone’s photos.\nOne event for the night." })).toBeOnTheScreen();
-  fireEvent.press(screen.getByRole("button", { name: "Start an event" }));
+  fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
   await waitFor(() => expect(mockSignup).toHaveBeenCalledTimes(1));
   expect(mockLogin).not.toHaveBeenCalled();
 });
@@ -47,6 +49,19 @@ test("Sign in opens the sign-in step", async () => {
   await renderWelcome();
   fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
   await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(1));
+});
+
+test("Sign in sits under Create an account, not in the header", async () => {
+  await renderWelcome();
+  const actions = screen.getAllByRole("button");
+  expect(actions.map((button) => button.props.accessibilityLabel)).toEqual(["Create an account", "Sign in"]);
+});
+
+test("while Auth0 is busy, neither action can be pressed", async () => {
+  mockIsLoading = true;
+  await renderWelcome();
+  expect(screen.getByRole("button", { name: "Create an account" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
 });
 
 test("a failed sign-in says so", async () => {

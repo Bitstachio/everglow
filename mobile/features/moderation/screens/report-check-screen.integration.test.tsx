@@ -2,7 +2,7 @@
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithI18n } from "@/testing/render";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
@@ -203,6 +203,8 @@ test("10.8 an organizer-only list that fails to load says why, and tries again",
   await renderWithClient(<ReportsScreen />);
 
   expect(await screen.findByText("Only organizers can do that.")).toBeOnTheScreen();
+  expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("header", { name: "Nothing to check in your event." })).toBeOnTheScreen();
 });
@@ -232,13 +234,34 @@ test("10.9 a frame no longer on the roll can only be kept", async () => {
   expect(screen.getByRole("button", { name: "Keep it, it’s fine" })).toBeOnTheScreen();
 });
 
+test("10.8 offline, the list says so instead of what failed", async () => {
+  mockParams.mockReturnValue({ id: "event-1" });
+  mockListReports.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await renderWithClient(<ReportsScreen />);
+
+  expect(await screen.findByText("No connection")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
 test("10.9 a report that can't load isn't called handled", async () => {
-  mockListReports.mockRejectedValue(createApiError("Network error. Please check your connection."));
+  mockListReports.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByText("Network error. Please check your connection.")).toBeOnTheScreen();
+  expect(await screen.findByText("No connection")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
   expect(screen.queryByText("Already handled.")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+});
+
+test("10.9 a report that fails to load says so in place and tries again", async () => {
+  mockListReports.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+  mockListReports.mockImplementation(() => listed([report()]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("button", { name: "Remove the photo" })).toBeOnTheScreen();
 });
 
 test("10.9 a decision made elsewhere leaves nothing to do here", async () => {
