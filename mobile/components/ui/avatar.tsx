@@ -1,10 +1,9 @@
 import { AppIcon } from "@/components/ui/app-icon";
-import { ThemedText } from "@/components/ui/themed-text";
 import { colorTokens } from "@/theme/tokens";
 import { Image } from "expo-image";
 import { Ghost } from "phosphor-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 type AvatarSize = "caption" | "md" | "header" | "lg" | "fill";
 
@@ -65,7 +64,7 @@ export const Avatar = ({ userId, name, uri, size = "md" }: AvatarProps) => {
           onError={() => setFailedUri(uri)}
         />
       ) : (
-        <ThemedText className={`${classes.text} font-display text-text`}>{getInitial(name)}</ThemedText>
+        <Text className={`${classes.text} font-display text-text`}>{getInitial(name)}</Text>
       )}
     </View>
   );
@@ -82,6 +81,6 @@ export const DeletedAvatar = ({ size = "md" }: { size?: AvatarSize }) => (
     importantForAccessibility="no-hide-descendants"
     className={`${SIZE_CLASSES[size].container} items-center justify-center overflow-hidden bg-frame-empty`}
   >
-    <AppIcon icon={Ghost} size={GHOST_PX[size]} color={colorTokens.muted} />
+    <AppIcon icon={Ghost} size={GHOST_PX[size]} color={colorTokens.text2} />
   </View>
 );

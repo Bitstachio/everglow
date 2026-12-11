@@ -1,9 +1,10 @@
+import { Closing } from "@/components/sections/closing";
 import { Faq } from "@/components/sections/faq";
 import { Gone } from "@/components/sections/gone";
 import { Hero } from "@/components/sections/hero";
 import { PhotoStrip } from "@/components/sections/photo-strip";
 import { Usual } from "@/components/sections/usual";
-import { What } from "@/components/sections/what/what";
+import { What } from "@/components/sections/what";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { SiteNav } from "@/components/ui/site-nav/site-nav";
 import { routing } from "@/i18n/routing";
@@ -23,8 +24,8 @@ const HomePage = async ({ params }: HomePageProps) => {
 
   return (
     <>
-      {/* Hero fills the fold; site nav sits on the bottom edge */}
-      <div className="flex h-[calc(100svh-var(--site-nav-h))] flex-col">
+      {/* Hero fills the fold, with the site nav on its bottom edge; on phones it is taller, to fit the screenshot */}
+      <div className="flex min-h-[calc(100svh-var(--site-nav-h))] flex-col md:h-[calc(100svh-var(--site-nav-h))]">
         <Hero />
       </div>
       {/* Sibling so sticky works for the rest of the page */}
@@ -36,6 +37,7 @@ const HomePage = async ({ params }: HomePageProps) => {
         <What />
         <Gone />
         <Faq />
+        <Closing />
       </main>
       <SiteFooter />
     </>

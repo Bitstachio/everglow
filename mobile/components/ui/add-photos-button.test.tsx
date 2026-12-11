@@ -22,3 +22,12 @@ test("shows a lock while adding photos is closed", async () => {
   await fireEvent.press(shutter);
   expect(onPress).not.toHaveBeenCalled();
 });
+
+test("carries a word in place of the plus when adding is stopped, and still presses", async () => {
+  const onPress = jest.fn();
+  await render(<AddPhotosButton accessibilityLabel="Event full. Free up space" word="Full" onPress={onPress} />);
+  expect(screen.getByText("Full")).toBeOnTheScreen();
+  expect(screen.queryByTestId("phosphor-Plus")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Event full. Free up space" }));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});

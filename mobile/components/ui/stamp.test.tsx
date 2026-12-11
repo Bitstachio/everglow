@@ -15,3 +15,13 @@ test("keeps each line on one line inside the ring", async () => {
     expect(line.props.adjustsFontSizeToFit).toBe(true);
   }
 });
+
+test("a larger stamp scales its ring, and its word still fits inside", async () => {
+  await render(<Stamp title="Event full" tone="pencil" size={234} />);
+  const word = screen.getByText("Event full", { includeHiddenElements: true });
+  const { fontSize } = word.props.style;
+  // Ten letters at about 0.7em each stay within three quarters of the ring.
+  expect(fontSize * 0.7 * "Event full".length).toBeLessThanOrEqual(234 * 0.75);
+  expect(fontSize).toBeGreaterThan(20);
+  expect(word.props.className).not.toContain("text-leader-label");
+});
