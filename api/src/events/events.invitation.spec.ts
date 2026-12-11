@@ -19,5 +19,16 @@ describe("events.invitation", () => {
     it("trims whitespace from pasted input", () => {
       expect(extractInvitationToken("  token-123  ")).toBe("token-123");
     });
+
+    it("takes the last path segment of a link with a trailing slash or a query string", () => {
+      expect(extractInvitationToken("https://events.everglow.app/invite/token-123/")).toBe("token-123");
+      expect(extractInvitationToken("https://events.everglow.app/invite/token-123?ref=share")).toBe("token-123");
+      expect(extractInvitationToken("https://events.everglow.app/invite/token-123#join")).toBe("token-123");
+    });
+
+    it("falls back to splitting on slashes for a link without a scheme", () => {
+      expect(extractInvitationToken("events.everglow.app/invite/token-123")).toBe("token-123");
+      expect(extractInvitationToken("events.everglow.app/invite/token-123/")).toBe("token-123");
+    });
   });
 });

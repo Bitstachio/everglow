@@ -1,6 +1,6 @@
 import { AccessLevel, Event } from "generated/prisma/client";
 import { EVENT_INVITATION_BASE_URL } from "../events.invitation";
-import { EventParticipant, InvitePreview } from "../events.types";
+import { EventBanWithUser, EventParticipant, InvitePreview } from "../events.types";
 import { EventMapper } from "./event.mapper";
 
 describe("EventMapper", () => {
@@ -293,6 +293,56 @@ describe("EventMapper", () => {
 
     it("keeps a null host", () => {
       expect(EventMapper.toInvitePreviewResponseDto({ ...preview, host: null }).host).toBeNull();
+    });
+  });
+
+  describe("toBanResponseDto", () => {
+    const bannedUserId = "44444444-4444-4444-4444-444444444444";
+    const bannedAt = new Date("2026-09-16T08:30:00.000Z");
+    const ban: EventBanWithUser = {
+      id: "bbbbbbbb-0000-4000-8000-000000000001",
+      eventId: event.id,
+      userId: bannedUserId,
+      bannedById: event.creatorId,
+      createdAt: bannedAt,
+      user: {
+        id: bannedUserId,
+        providerSub: "auth0|banned",
+        deletionStartedAt: null,
+        auth0DeletedAt: null,
+        deletionPhotoPolicy: null,
+        deletionAttempts: 0,
+        deletionClaimedUntil: null,
+        termsAcceptedAt: null,
+        platformRole: null,
+        suspendedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        details: {
+          id: "dddddddd-0000-4000-8000-000000000001",
+          userId: bannedUserId,
+          username: "target.user",
+          name: "Target User",
+          avatarS3Key: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    };
+
+    it("maps a ban with the member's name and username, and nulls once the profile is gone", () => {
+      expect(EventMapper.toBanResponseDto(ban)).toEqual({
+        userId: bannedUserId,
+        name: "Target User",
+        username: "target.user",
+        bannedAt,
+      });
+      expect(EventMapper.toBanResponseDto({ ...ban, user: { ...ban.user, details: null } })).toEqual({
+        userId: bannedUserId,
+        name: null,
+        username: null,
+        bannedAt,
+      });
     });
   });
 });
