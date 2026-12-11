@@ -3903,4 +3903,57 @@ describe("EventsService", () => {
       },
     );
   });
+
+  describe("the last-organizer check", () => {
+    const targetOrganizerAccess: EventAccess = { ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER };
+
+    beforeEach(() => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventAccess.delete.mockResolvedValue(organizerAccess);
+      prisma.eventAccess.findUnique.mockResolvedValue(
+        eventAccessWithUser(targetOrganizerAccess, targetUserWithDetails),
+      );
+      prisma.eventAccess.update.mockResolvedValue(
+        eventAccessWithUser({ ...targetOrganizerAccess, accessLevel: AccessLevel.PARTICIPANT }, targetUserWithDetails),
+      );
+      prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.report.updateMany.mockResolvedValue({ count: 0 });
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.eventAccess.count.mockResolvedValue(2);
+    });
+
+    it.each([
+      {
+        action: "leave",
+        act: () => service.leaveEvent(eventId, callerId),
+        write: () => prisma.eventAccess.delete,
+      },
+      {
+        action: "demote",
+        act: () => service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.PARTICIPANT),
+        write: () => prisma.eventAccess.update,
+      },
+      {
+        action: "remove",
+        act: () => service.removeUserFromEvent(eventId, callerId, targetUserId),
+        write: () => prisma.eventAccess.deleteMany,
+      },
+    ])(
+      "counts the organizers under a per-event lock inside the transaction that writes, on $action",
+      async ({ act, write }) => {
+        await act();
+
+        expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+        const lockCall = prisma.$executeRaw.mock.calls.findIndex((call) =>
+          call.includes(`event-organizers:${eventId}`),
+        );
+        expect(lockCall).toBeGreaterThanOrEqual(0);
+        const order = (mock: jest.Mock, index = 0) => mock.mock.invocationCallOrder[index];
+        expect(order(prisma.$transaction)).toBeLessThan(order(prisma.$executeRaw, lockCall));
+        expect(order(prisma.$executeRaw, lockCall)).toBeLessThan(order(prisma.eventAccess.count));
+        expect(order(prisma.eventAccess.count)).toBeLessThan(order(write()));
+        expect(prisma.eventAccess.count).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
 });
