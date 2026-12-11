@@ -10,6 +10,7 @@ import { useEventsQuery } from "../api/queries";
 import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filters";
 import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
 import { useIsOnline } from "@/hooks/use-is-online";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { groupEvents, hasClosed, isLastDay } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
@@ -21,28 +22,35 @@ export const useEventsScreen = () => {
   const router = useRouter();
   const { user } = useAuth();
   const filters = useHomeEventsFilters();
+  const eventsQuery = useEventsQuery(user?.id);
   const {
     data: events = [],
     isLoading,
+    isFetching,
     isRefetching,
     isError,
     error,
     errorUpdatedAt,
     dataUpdatedAt,
     refetch,
-  } = useEventsQuery(user?.id);
+  } = eventsQuery;
 
   // No network, or a connection error, keeps the last-loaded events on screen,
   // from memory or from the phone after an offline launch. Offline the query
-  // pauses rather than fails, so the network state counts on its own. Any
-  // other failure is unexpected, so surface it.
+  // pauses rather than fails, so the network state counts on its own.
   const isOnline = useIsOnline();
   const isOffline = !isOnline || (isError && isConnectionError(error));
+  // With no list to show, a failed or offline load is Home's error state,
+  // never "No events yet". Behind a saved list, offline keeps the list with
+  // its banner, and any other failure is unexpected, so it is an alert.
+  const hasSavedList = events.length > 0;
+  const loadFailure = useLoadFailure(eventsQuery, hasSavedList);
+  const failed = isError && !isConnectionError(error);
   useEffect(() => {
-    if (isError && !isConnectionError(error)) {
+    if (failed && hasSavedList) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
-  }, [isError, error, errorUpdatedAt, t]);
+  }, [failed, hasSavedList, error, errorUpdatedAt, t]);
 
   // The roll you just left keeps its card in place ("holding"), then the card
   // goes and the list closes up ("going"). That is the confirmation. Reduce
@@ -113,6 +121,9 @@ export const useEventsScreen = () => {
     filtersEmpty,
     filters,
     isLoading,
+    /** The list didn't load, offline or failed, and there is none saved to show instead. */
+    loadFailure,
+    retryingLoad: isFetching,
     isRefreshing: isRefetching,
     isOffline,
     savedAtLabel,

@@ -1,0 +1,45 @@
+import "../testing/native-mocks";
+import { renderWithI18n } from "@/testing/render";
+import { screen, userEvent } from "@testing-library/react-native";
+import { EventFooter } from "./event-footer";
+
+const save = { title: "Save all ↓", accessibilityLabel: "Save all photos to Photos", onPress: jest.fn() };
+const invite = { title: "Invite ▸", accessibilityLabel: "Invite people", onPress: jest.fn() };
+
+test("stopped: the open footer with a word in the shutter, which says why when pressed", async () => {
+  const onPress = jest.fn();
+  await renderWithI18n(
+    <EventFooter
+      bottomInset={0}
+      kind="stopped"
+      word="Full"
+      accessibilityLabel="Event full. Free up space"
+      onPress={onPress}
+      save={save}
+      right={invite}
+    />,
+  );
+
+  expect(screen.getByText("Full")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Invite people" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Event full. Free up space" }));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test("stopped without a right action keeps Save all and the word only", async () => {
+  await renderWithI18n(
+    <EventFooter
+      bottomInset={0}
+      kind="stopped"
+      word="Full"
+      accessibilityLabel="Event full"
+      onPress={jest.fn()}
+      save={save}
+    />,
+  );
+
+  expect(screen.getAllByRole("button")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Event full" })).toBeEnabled();
+});

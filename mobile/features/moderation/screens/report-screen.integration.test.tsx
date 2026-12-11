@@ -90,11 +90,17 @@ describe("a frame (10.1–10.4)", () => {
     );
   });
 
-  test("a serious reason goes only to Everglow, and the ticket says where to get help (10.3)", async () => {
+  test("a serious reason goes only to Everglow, and the ticket has no footer line", async () => {
     await renderScreen();
+    expect(screen.getByText(/The organizers see what was reported/)).toBeOnTheScreen();
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
 
-    expect(screen.getByText(/only to Everglow’s safety team/)).toBeOnTheScreen();
+    // The "Goes straight to Everglow" divider already says where it goes.
+    expect(screen.getByText("Goes straight to Everglow")).toBeOnTheScreen();
+    expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/safety team/)).not.toBeOnTheScreen();
+    // The app can't name the right emergency number for every country.
+    expect(screen.queryByText(/emergency|in danger|911/i)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send to Everglow" })).toBeEnabled();
   });
 
