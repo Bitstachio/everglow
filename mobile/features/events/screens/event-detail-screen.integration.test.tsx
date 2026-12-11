@@ -1008,7 +1008,7 @@ describe("adding photos (08)", () => {
       }),
     );
     await waitFor(() => expect(mockListPhotos.mock.calls.length).toBeGreaterThan(photoCallsBefore));
-    await waitFor(() => expect(screen.queryByText(/Developing/)).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen());
   });
 
   test("picks photos without a crop step (08.1)", async () => {
@@ -1053,7 +1053,7 @@ describe("adding photos (08)", () => {
 
     await user.press(screen.getByText("Uploading 1 of 2"));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
-    await user.press(screen.getByText("Tray ›"));
+    await user.press(screen.getByText("Uploads ›"));
     expect(mockPush).toHaveBeenCalledTimes(2);
     sent.resolve({ status: 200, body: "", headers: {} });
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
@@ -1074,7 +1074,7 @@ describe("adding photos (08)", () => {
     expect(await screen.findByText("Uploading 21 of 25")).toBeOnTheScreen();
     lastConfirm.resolve(undefined);
 
-    await waitFor(() => expect(screen.queryByText(/Developing/)).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen());
     expect(mockCreateUploadUrls.mock.calls.map(([request]) => request.body.files.length)).toEqual([20, 5]);
     expect(mockConfirmUploads).toHaveBeenCalledTimes(2);
   });
@@ -1120,7 +1120,7 @@ describe("adding photos (08)", () => {
 
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("The tray is full. Let what’s waiting go first.")).toBeOnTheScreen();
+    expect(await screen.findByText("The upload queue is full. Let what’s waiting go first.")).toBeOnTheScreen();
     expect(getQueue("event-1").items).toEqual([]);
   });
 
@@ -1175,8 +1175,8 @@ describe("adding photos (08)", () => {
     confirmed.resolve(undefined);
 
     // One new frame, and the copy never takes a number of its own.
-    await waitFor(() => expect(screen.queryByText(/Developing/)).not.toBeOnTheScreen());
-    expect(screen.queryByLabelText(/developing|didn’t take/)).not.toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen());
+    expect(screen.queryByLabelText(/uploading|didn’t take/)).not.toBeOnTheScreen();
     expect(screen.getAllByLabelText(/^Photo \d+, by You$/)).toHaveLength(2);
     expect(screen.queryByLabelText("Photo 3, by You")).not.toBeOnTheScreen();
     expect(screen.queryByText(/didn’t take|can’t be added/)).not.toBeOnTheScreen();
@@ -1222,7 +1222,7 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Add photos" }));
     await screen.findByText("2 didn’t take");
-    await user.press(screen.getByRole("button", { name: "Open the tray, some photos need attention" }));
+    await user.press(screen.getByRole("button", { name: "Open uploads, some photos need attention" }));
     await screen.rerender(
       <QueryClientProvider client={client}>
         <UploadsScreen />
@@ -1235,7 +1235,7 @@ describe("adding photos (08)", () => {
     expect(mockUploadAsync).toHaveBeenCalledTimes(1);
     expect(mockUploadAsync.mock.calls[0][0]).toBe("file://photo-0.jpg");
     expect(screen.getByRole("button", { name: "Retry Photo 2" })).toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Remove Photo 2 from the tray" }));
+    await user.press(screen.getByRole("button", { name: "Remove Photo 2 from uploads" }));
     expect(screen.queryByLabelText(/Photo 2,/)).not.toBeOnTheScreen();
     expect(mockUploadAsync).toHaveBeenCalledTimes(1);
     expect(mockRemovePhoto).not.toHaveBeenCalled();
@@ -1262,7 +1262,7 @@ describe("adding photos (08)", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByLabelText("Unavailable, Didn’t take · file unavailable")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Remove Unavailable from the tray" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Remove Unavailable from uploads" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Retry Unavailable" })).not.toBeOnTheScreen();
     expect(mockUploadAsync).toHaveBeenCalledWith("file://valid.jpg", expect.any(String));
   });
@@ -1275,14 +1275,14 @@ describe("adding photos (08)", () => {
     await renderScreen();
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Add photos" }));
-    expect(await screen.findByRole("button", { name: "Open the tray, some photos need attention" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: "Open uploads, some photos need attention" })).toBeOnTheScreen();
     expect(screen.getByText("Uploading 1 of 1")).toBeOnTheScreen();
     expect(screen.getByTestId("uploads-need-attention", { includeHiddenElements: true })).toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Open the tray, some photos need attention" }));
+    await user.press(screen.getByRole("button", { name: "Open uploads, some photos need attention" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await act(async () => pending.resolve({ status: 200, body: "", headers: {} }));
     expect(await screen.findByText("1 didn’t take")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Open the tray, some photos need attention" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Open uploads, some photos need attention" })).toBeOnTheScreen();
   });
 
   test("sends what can go and opens the tray when some can't be added (08.5)", async () => {
@@ -2388,8 +2388,8 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   await waitFor(() => expect(mockUploadAsync).toHaveBeenCalledTimes(1));
   await act(async () => upload.resolve({ status: 200, body: "", headers: {} }));
   await waitFor(() => expect(screen.getByLabelText("First, Uploaded")).toBeOnTheScreen());
-  expect(screen.queryByText("The tray is empty.")).not.toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: /In the tray/ })).toHaveTextContent("In the tray\n1 of 1 uploaded");
+  expect(screen.queryByText("No uploads.")).not.toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: /1 uploaded\./ })).toHaveTextContent("1 uploaded.");
   expect(screen.getByTestId("upload-row-photo", { includeHiddenElements: true }).props.source).toEqual([
     { uri: completed.thumbnailUrl, cacheKey: `photo:${completed.id}:thumbnail` },
   ]);
@@ -2407,7 +2407,7 @@ test("the focused tray keeps uploaded rows through refresh, then navigation star
   expect(screen.queryByLabelText(/First,/)).not.toBeOnTheScreen();
   expect(screen.getByLabelText(/Next,/)).toBeOnTheScreen();
   await act(async () => nextUpload.resolve({ status: 200, body: "", headers: {} }));
-  await waitFor(() => expect(screen.getByText("1 of 1 uploaded")).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByText("1 uploaded.")).toBeOnTheScreen());
 });
 
 test.each([

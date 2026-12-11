@@ -230,7 +230,7 @@ export const useEventDetailScreen = () => {
   const participants = leftEvent?.participants ?? participantsQuery.data ?? [];
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const frames = galleryPhotos(photos, participants, user?.id, lastVisit, t("photo.you"));
-  // Developing frames are always the caller's; hide them when filtering them out.
+  // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
       ? uploadingPhotos(queue.items, photos, frames.length)
