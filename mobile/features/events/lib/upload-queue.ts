@@ -60,7 +60,7 @@ export type UploadQueue = {
   closed: { at: string; landed: number } | null;
 };
 
-const EMPTY_TRAY: UploadQueue = { items: [], running: false, closed: null };
+const EMPTY_QUEUE: UploadQueue = { items: [], running: false, closed: null };
 
 const queues = new Map<string, UploadQueue>();
 const sessions = new Map<string, { snapshot: UploadQueue }>();
@@ -104,7 +104,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export const getQueue = (eventId: string): UploadQueue => queues.get(eventId) ?? EMPTY_TRAY;
+export const getQueue = (eventId: string): UploadQueue => queues.get(eventId) ?? EMPTY_QUEUE;
 
 export const getQueueSession = (eventId: string): UploadQueue => sessions.get(eventId)?.snapshot ?? getQueue(eventId);
 
@@ -294,7 +294,7 @@ const run = async (eventId: string) => {
     if (!isCurrent()) return;
     controllers.delete(eventId);
     requestControllers.delete(eventId);
-    // Developed frames are on the sheet now, as are the ones it already had;
+    // Uploaded photos are in the gallery now, as are the ones it already had;
     // what's left is what needs a word.
     if (queues.has(eventId)) {
       setQueue(eventId, (queue) => ({
@@ -599,7 +599,7 @@ export const releaseLocalFile = (photoId: string) => {
 onAccountCleared(clearUploadQueues);
 
 export const useUploadQueue = (eventId: string | undefined): UploadQueue =>
-  useSyncExternalStore(subscribe, () => (eventId ? getQueue(eventId) : EMPTY_TRAY));
+  useSyncExternalStore(subscribe, () => (eventId ? getQueue(eventId) : EMPTY_QUEUE));
 
 export const useUploadQueueSession = (eventId: string | undefined): UploadQueue =>
-  useSyncExternalStore(subscribe, () => (eventId ? getQueueSession(eventId) : EMPTY_TRAY));
+  useSyncExternalStore(subscribe, () => (eventId ? getQueueSession(eventId) : EMPTY_QUEUE));

@@ -1,9 +1,10 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
@@ -17,7 +18,7 @@ export const orderParticipants = (participants: EventParticipantResponseDto[]) =
   ...participants.filter((participant) => participant.accessLevel !== "ORGANIZER"),
 ];
 
-type PeopleSheet = "person" | "role" | "promote" | "block" | "remove";
+type PeopleSheet = "person" | "role" | "block" | "remove";
 
 /** People on this event. Tap someone else to open their actions. */
 export const useEventPeopleScreen = () => {
@@ -55,11 +56,11 @@ export const useEventPeopleScreen = () => {
 
   const closeSheet = () => setSheet(null);
 
-  useEffect(() => {
-    if (!eventQuery.isError) return;
-    Alert.alert(t("event:people.loadFailed"), getErrorMessage(eventQuery.error));
-    router.back();
-  }, [eventQuery.isError, eventQuery.errorUpdatedAt, eventQuery.error, router, t]);
+  // The member list is what this screen shows, so a failed list is a failed load too.
+  const loadFailure = useLoadFailure(
+    [eventQuery, participantsQuery],
+    event !== null && participantsQuery.data !== undefined,
+  );
 
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || updateAccessMutation.isPending) return;
@@ -80,6 +81,9 @@ export const useEventPeopleScreen = () => {
 
   return {
     isLoading,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     participants: orderParticipants(participants),
     currentUserId: user?.id,
     memberCount,
@@ -112,10 +116,6 @@ export const useEventPeopleScreen = () => {
       next?.();
     },
     onSheetBack: () => {
-      if (sheet === "promote") {
-        setSheet("role");
-        return;
-      }
       if (sheet === "role" || sheet === "block" || sheet === "remove") {
         setSheet("person");
       }
@@ -126,16 +126,11 @@ export const useEventPeopleScreen = () => {
       setSheet("role");
     },
     onSelectRole: (accessLevel: AccessLevel) => setDraftAccess(accessLevel),
+    // The Organizer option carries its warning, so Save confirms a promotion too.
     onSaveRole: () => {
       if (!person || !draftAccess || draftAccess === person.accessLevel) return;
-      if (draftAccess === "ORGANIZER" && person.accessLevel !== "ORGANIZER") {
-        setSheet("promote");
-        return;
-      }
       applyAccess(draftAccess);
     },
-    onConfirmPromote: () => applyAccess("ORGANIZER"),
-    onCancelPromote: () => setSheet("role"),
     onReportPerson: () => {
       if (!person || !eventId) return;
       const userId = person.userId;

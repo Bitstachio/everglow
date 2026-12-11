@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatStorageBytes } from "@/features/events/utils";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,9 @@ import { FREE_EVENT_PLAN } from "../lib/free-plan";
 export const useUsageScreen = () => {
   const { t } = useTranslation("you");
   const { isSuspended } = useAuth();
-  const { data: limits, isLoading, isError, refetch } = useMyLimitsQuery({ enabled: !isSuspended });
+  const limitsQuery = useMyLimitsQuery({ enabled: !isSuspended });
+  const { data: limits, isLoading, refetch } = limitsQuery;
+  const loadFailure = useLoadFailure(limitsQuery, !!limits);
 
   const used = limits?.usage.activeEvents;
   const limit = limits?.limits.activeEvents ?? null;
@@ -40,7 +43,8 @@ export const useUsageScreen = () => {
 
   return {
     isLoading,
-    isError,
+    loadFailure,
+    retryingLoad: limitsQuery.isFetching,
     title: t("usageScreen.title"),
     usage:
       used == null

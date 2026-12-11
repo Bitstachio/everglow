@@ -4,15 +4,15 @@
   "items": {
     "cameraRoll": {
       "q": "Is this replacing my camera roll?",
-      "a": "No. The album is where everyone drops the night so everyone can grab what they want. The keepers go into your own gallery. It is not meant to be your main photo storage."
+      "a": "No. The event is where everyone drops the night so everyone can grab what they want. The keepers go into your own camera roll. It is not meant to be your main photo storage."
     },
     "join": {
       "q": "How do people get in?",
-      "a": "You send an invite link or show a QR code. They join on iOS or Android and the photos are there. Only people you invite can see the album, not the rest of the internet."
+      "a": "You send an invite link or show a QR code. They join on iOS or Android and the photos are there. Only people you invite can see the event, not the rest of the internet."
     },
     "others": {
       "q": "Aren't there other apps for this?",
-      "a": "Yes, and we're not pretending otherwise. The iPhone does it too, if everyone in the room has one. We're cloud-first and work on Android, so nobody gets left out of the album."
+      "a": "Yes, and we're not pretending otherwise. The iPhone does it too, if everyone in the room has one. We're cloud-first and work on Android, so nobody gets left out."
     }
   }
 }

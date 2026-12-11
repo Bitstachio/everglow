@@ -17,3 +17,9 @@ test("close on paper uses the shared chrome tone", async () => {
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+test("a disabled close button can't be pressed", async () => {
+  const onPress = jest.fn();
+  await render(<CloseButton accessibilityLabel="Close" onPress={onPress} disabled />);
+  expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+});
