@@ -1,14 +1,27 @@
-import { ApiPropertyOptional, PartialType, PickType } from "@nestjs/swagger";
-import { IsInt, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
+import { ApiPropertyOptional } from "@nestjs/swagger";
+import { IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from "class-validator";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
-import { CreateEventDto } from "./create-event.dto";
+
+/**
+ * Skips a field's checks only when the field is left out. Unlike IsOptional,
+ * null still runs them and fails, so a field every event has can change but
+ * can't be removed.
+ */
+const IsOmittable = () => ValidateIf((_object, value) => value !== undefined);
 
 /**
  * The date, timezone and gallery length are the event's schedule: they can
  * change only while the event is upcoming (docs/event-quotas.md). Sending the
  * current value is not a change, so a form that sends every field still works.
  */
-export class UpdateEventDto extends PartialType(PickType(CreateEventDto, ["title"] as const)) {
+export class UpdateEventDto {
+  @ApiPropertyOptional({ maxLength: STRING_LIMITS.TITLE })
+  @IsOmittable()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(STRING_LIMITS.TITLE)
+  title?: string;
+
   @ApiPropertyOptional({
     type: String,
     nullable: true,
@@ -39,7 +52,7 @@ export class UpdateEventDto extends PartialType(PickType(CreateEventDto, ["title
       "A new IANA time zone. Only while the event is upcoming, otherwise EVENT_SCHEDULE_LOCKED. " +
       "Omit to keep the stored zone when only the date or length changes.",
   })
-  @IsOptional()
+  @IsOmittable()
   @IsString()
   @MaxLength(STRING_LIMITS.TIMEZONE)
   timezone?: string;

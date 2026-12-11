@@ -9,6 +9,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import request from "supertest";
+import { BAD_REQUEST_CODE } from "src/common/errors/http.errors";
 import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
@@ -385,6 +386,29 @@ describe("Platform moderation (integration)", () => {
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
         .expect(404);
+    });
+  });
+
+  describe("PATCH /admin/events/:eventId", () => {
+    const path = adminPath(`events/${TEST_EVENT_ID}`);
+
+    it("returns 400, not 500, when title is null, writing nothing", async () => {
+      asModerator();
+      prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
+
+      const response = await request(httpServer).patch(path).set(authHeader()).send({ title: null }).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.update).not.toHaveBeenCalled();
+    });
+
+    it("removes the description when it is null", async () => {
+      asModerator();
+      prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
+
+      await request(httpServer).patch(path).set(authHeader()).send({ description: null }).expect(204);
+
+      expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: TEST_EVENT_ID }, data: { description: null } });
     });
   });
 
