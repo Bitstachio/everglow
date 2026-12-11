@@ -35,9 +35,7 @@ const documentedStatusesOf = (handler: Handler): number[] => {
 
 describe("EventsController", () => {
   describe("documented status", () => {
-    // Known bug (AE-7): these POST handlers have no @HttpCode, so they answer 201, but
-    // ApiWrappedResponse defaults to 200, so OpenAPI and the generated client document 200.
-    it.failing("documents 201 for join and both invite regenerations, the status they answer", () => {
+    it("documents 201 for join and both invite regenerations, the status they answer", () => {
       const handlers: Handler[] = ["join", "regenerateInvitationUrl", "regenerateInvite"];
 
       for (const handler of handlers) {

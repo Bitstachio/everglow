@@ -2047,7 +2047,7 @@ export type EventsControllerJoinResponses = {
   /**
    * Joined event
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
@@ -2470,7 +2470,7 @@ export type EventsControllerRegenerateInvitationUrlResponses = {
   /**
    * Event with new participant invitation URL
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
@@ -2507,7 +2507,7 @@ export type EventsControllerRegenerateInviteResponses = {
   /**
    * Event with the rotated invite
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
