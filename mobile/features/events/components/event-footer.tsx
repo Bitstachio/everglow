@@ -1,10 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { GreasePencil } from "@/components/ui/grease-pencil";
+import { Circled } from "@/components/ui/circled";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
-import { useState, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import type { ReactNode } from "react";
+import { View } from "react-native";
 
 /**
  * What sits at the foot of the event:
@@ -124,26 +124,6 @@ const ActionBar = ({
   </View>
 );
 
-// How far the pencil ring reaches past the shutter.
-const RING_MARGIN = 12;
-
-/** The shutter, circled in pencil when it's the one thing to do. Sized from its own layout, so the ring stays centred. */
-const CircledAddPhotos = ({ circled, children }: { circled: boolean; children: ReactNode }) => {
-  const [size, setSize] = useState(0);
-  const onLayout = (event: LayoutChangeEvent) => setSize(Math.round(event.nativeEvent.layout.width));
-
-  return (
-    <View className="items-center" onLayout={circled ? onLayout : undefined}>
-      {children}
-      {circled && size > 0 ? (
-        <View className="absolute" style={{ left: -RING_MARGIN, top: -RING_MARGIN }}>
-          <GreasePencil mark="ring" width={size + 2 * RING_MARGIN} height={size + 2 * RING_MARGIN} seed={11} drawOn />
-        </View>
-      ) : null}
-    </View>
-  );
-};
-
 export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps & EventFooterOwnProps) => {
   if (props.kind === "none") return null;
 
@@ -162,14 +142,14 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
             <ActionBar
               left={<TextAction action={props.save} />}
               middle={
-                <CircledAddPhotos circled={props.circled ?? false}>
+                <Circled circled={props.circled ?? false} seed={11} className="items-center">
                   <AddPhotosButton
                     testID="event-add-photos"
                     accessibilityLabel={props.addPhotosLabel}
                     disabled={props.busy}
                     onPress={props.onAddPhotos}
                   />
-                </CircledAddPhotos>
+                </Circled>
               }
               right={props.right ? <TextAction action={props.right} /> : null}
               caption={props.progress}
