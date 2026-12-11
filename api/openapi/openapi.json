@@ -1585,7 +1585,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Joined event",
             "content": {
               "application/json": {
@@ -2223,7 +2223,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Event with new participant invitation URL",
             "content": {
               "application/json": {
@@ -2286,7 +2286,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Event with the rotated invite",
             "content": {
               "application/json": {
