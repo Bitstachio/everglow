@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -22,7 +23,7 @@ import {
  * roll is open; a closed or on-hold roll shows why no one new can come in.
  */
 export const useInviteScreen = () => {
-  const { t } = useTranslation("invite");
+  const { t } = useTranslation(["invite", "common"]);
   const router = useRouter();
   const { id, ready } = useLocalSearchParams<{ id: string; ready?: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
@@ -40,7 +41,7 @@ export const useInviteScreen = () => {
 
   const event = eventQuery.data;
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const isError = eventQuery.isError || participantsQuery.isError;
+  const loadFailure = useLoadFailure([eventQuery, participantsQuery], !!event && !!participantsQuery.data);
 
   // Only organizers hold the invites; the API lists invites for no one else.
   const role = participantsQuery.data?.find((participant) => participant.userId === user?.id)?.accessLevel;
@@ -115,13 +116,14 @@ export const useInviteScreen = () => {
     shut,
     kind,
     isLoading,
-    isError,
+    loadFailure,
+    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
     reset: {
       visible: resetVisible,
       choice: resetKind,
       choices: ENVELOPE_KINDS.map((key) => ({
         key,
-        title: t(`reset.choice.${key}.title`),
+        title: t(`common:roles.${key}`),
         description: t(`reset.choice.${key}.description`),
       })),
       body: t("reset.body", { count: event?.usage.members ?? 0 }),

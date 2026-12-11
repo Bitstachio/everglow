@@ -1,25 +1,24 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { GreasePencil } from "@/components/ui/grease-pencil";
+import { Circled } from "@/components/ui/circled";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
-import { useState, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import type { ReactNode } from "react";
+import { View } from "react-native";
 
 /**
  * What sits at the foot of the event:
- * - leader: one leader button (kept for one-action stages)
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
- * - locked: the add control locked, with optional why (07.2, 07.10, 08.7)
+ * - locked: the add control locked before the event opens; the band says when
+ * - stopped: the open footer, with a word ("Full", "On hold") in the shutter; pressing it says why
  * - viewer: Save all only (People is on the band like every other role)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
 export type EventFooterProps =
-  | { kind: "leader"; title: string; mark: string; onPress: () => void }
   | {
       kind: "shutter";
       addPhotosLabel: string;
-      /** Edge print under the row while photos develop. */
+      /** Status line under the row while photos upload. */
       progress?: string;
       busy: boolean;
       onAddPhotos: () => void;
@@ -33,10 +32,18 @@ export type EventFooterProps =
     }
   | {
       kind: "locked";
-      /** Reason under the row; omit when the screen already says why (upcoming). */
-      label?: string;
       accessibilityLabel: string;
       save?: FooterAction;
+      right?: FooterAction;
+    }
+  | {
+      kind: "stopped";
+      /** Shown in the shutter in place of the plus: "Full", "On hold". */
+      word: string;
+      accessibilityLabel: string;
+      /** Opens the sheet that says why, and what to do about it. */
+      onPress: () => void;
+      save: FooterAction;
       right?: FooterAction;
     }
   | { kind: "viewer"; save: FooterAction }
@@ -45,7 +52,14 @@ export type EventFooterProps =
 
 type EventFooterOwnProps = { bottomInset: number; status?: ReactNode };
 
-export type FooterAction = { title: string; accessibilityLabel: string; onPress: () => void; disabled?: boolean };
+export type FooterAction = {
+  title: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Opens another screen: the button draws the forward mark. */
+  forward?: boolean;
+};
 
 const FADE_HEIGHT = 64;
 
@@ -70,6 +84,7 @@ const TextAction = ({ action }: { action: FooterAction }) => (
     accessibilityLabel={action.accessibilityLabel}
     onPress={action.onPress}
     disabled={action.disabled}
+    forward={action.forward}
   />
 );
 
@@ -109,26 +124,6 @@ const ActionBar = ({
   </View>
 );
 
-// How far the pencil ring reaches past the shutter.
-const RING_MARGIN = 12;
-
-/** The shutter, circled in pencil when it's the one thing to do. Sized from its own layout, so the ring stays centred. */
-const CircledAddPhotos = ({ circled, children }: { circled: boolean; children: ReactNode }) => {
-  const [size, setSize] = useState(0);
-  const onLayout = (event: LayoutChangeEvent) => setSize(Math.round(event.nativeEvent.layout.width));
-
-  return (
-    <View className="items-center" onLayout={circled ? onLayout : undefined}>
-      {children}
-      {circled && size > 0 ? (
-        <View className="absolute" style={{ left: -RING_MARGIN, top: -RING_MARGIN }}>
-          <GreasePencil mark="ring" width={size + 2 * RING_MARGIN} height={size + 2 * RING_MARGIN} seed={11} drawOn />
-        </View>
-      ) : null}
-    </View>
-  );
-};
-
 export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps & EventFooterOwnProps) => {
   if (props.kind === "none") return null;
 
@@ -137,12 +132,6 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
       <BottomFade />
       <View style={{ paddingBottom: bottomInset + 8 }}>
         {status}
-        {props.kind === "leader" ? (
-          <View className="px-5 pb-4">
-            <Button title={props.title} mark={props.mark} onPress={props.onPress} />
-          </View>
-        ) : null}
-
         {props.kind === "shutter" ? (
           <>
             {props.note ? (
@@ -153,14 +142,14 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
             <ActionBar
               left={<TextAction action={props.save} />}
               middle={
-                <CircledAddPhotos circled={props.circled ?? false}>
+                <Circled circled={props.circled ?? false} seed={11} className="items-center">
                   <AddPhotosButton
                     testID="event-add-photos"
                     accessibilityLabel={props.addPhotosLabel}
                     disabled={props.busy}
                     onPress={props.onAddPhotos}
                   />
-                </CircledAddPhotos>
+                </Circled>
               }
               right={props.right ? <TextAction action={props.right} /> : null}
               caption={props.progress}
@@ -174,7 +163,21 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
             left={props.save ? <TextAction action={props.save} /> : null}
             middle={<AddPhotosButton accessibilityLabel={props.accessibilityLabel} locked />}
             right={props.right ? <TextAction action={props.right} /> : null}
-            caption={props.label}
+          />
+        ) : null}
+
+        {props.kind === "stopped" ? (
+          <ActionBar
+            left={<TextAction action={props.save} />}
+            middle={
+              <AddPhotosButton
+                testID="event-footer-word"
+                accessibilityLabel={props.accessibilityLabel}
+                word={props.word}
+                onPress={props.onPress}
+              />
+            }
+            right={props.right ? <TextAction action={props.right} /> : null}
           />
         ) : null}
 

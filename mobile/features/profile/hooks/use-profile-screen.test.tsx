@@ -56,6 +56,9 @@ jest.mock("./use-change-password", () => ({
   }),
 }));
 
+const mockOpenBrowser = jest.fn();
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockLogout.mockResolvedValue(undefined);
@@ -66,28 +69,47 @@ beforeEach(() => {
 test.each([
   ["onOpenUsage", "/usage"],
   ["onOpenBlocked", "/blocked-people"],
-  ["onOpenPrivacy", "/privacy-policy"],
   ["onDeleteAccount", "/delete-account"],
-  ["onOpenTerms", "/terms-of-use"],
 ] as const)("%s opens %s", async (handler, path) => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
   expect(mockPush).toHaveBeenCalledWith(path);
 });
 
+test.each([
+  ["onOpenTerms", "https://everglow.social/en/terms"],
+  ["onOpenPrivacy", "https://everglow.social/en/privacy"],
+  ["onOpenChildSafety", "https://everglow.social/en/child-safety"],
+] as const)("%s opens the website's page in the in-app browser", async (handler, url) => {
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  result.current[handler]();
+  expect(mockOpenBrowser).toHaveBeenCalledWith(url);
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
 test("an email and password account opens Auth0's page for Password", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  result.current.onOpenPassword();
+  result.current.onOpenPassword?.();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
   expect(mockPush).not.toHaveBeenCalled();
 });
 
-test("an Apple account opens the explanation for Password", async () => {
+test("an Apple or Google account's Password names the provider and opens nothing", async () => {
   mockSub = "apple|001.abc";
+  const { result, rerender } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.passwordProvider).toBe("Managed by Apple");
+  expect(result.current.onOpenPassword).toBeUndefined();
+
+  mockSub = "google-oauth2|1234";
+  await rerender({});
+  expect(result.current.passwordProvider).toBe("Managed by Google");
+  expect(result.current.onOpenPassword).toBeUndefined();
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+test("an email and password account's Password row has no provider value", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  result.current.onOpenPassword();
-  expect(mockPush).toHaveBeenCalledWith("/password");
-  expect(mockChangePassword).not.toHaveBeenCalled();
+  expect(result.current.passwordProvider).toBeUndefined();
 });
 
 test("Sign out asks on a slip first, then signs out", async () => {

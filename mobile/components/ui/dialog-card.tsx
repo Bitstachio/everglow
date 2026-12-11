@@ -14,7 +14,7 @@ type DialogCardProps = {
 
 /**
  * The content of a confirmation slip: edge print, a title, what will happen,
- * then the actions. Put it in a `BottomSheet` without a sheet title.
+ * then the actions. Put it in a `BottomSheet` with `kind="confirm"`.
  */
 export const DialogCard = ({ edge, title, body, children }: DialogCardProps) => (
   <View className="gap-2">

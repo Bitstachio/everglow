@@ -45,15 +45,37 @@ After squash merge, feature-branch commits are discarded. The PR title plus this
    - No coding-agent stamp and no agent `Co-authored-by` in this body. Forbidden phrases are in [pr-description-generator.md](./pr-description-generator.md).
 4. **Style Alignment:**
    - Match the main branch merge-commit bodies for tone, vocabulary, and structure (paragraph then bullets, emphasis on why vs what, project jargon).
+5. **Revert bodies (required when the PR title starts with `revert:`):**
+   - The **subject** is the PR title (`revert: ` + original subject). Do not invent another subject here.
+   - The body **starts** with `Revert #N` where `N` is the GitHub pull request being undone (not this revert's own number). Continue that first sentence with the why, then bullets for the net restore, as on recent revert merges.
+   - The body **ends** with a final line exactly: `This reverts commit <full-hash>.` Use the full 40-character hash of the squash (or merge) commit on `main` that is being undone. No other trailer after that line.
+   - Hard-wrap at 72 characters still applies, including the opening `Revert #N …` sentence. The hash line is exempt from rewriting; keep it as one line.
+
+Example shape (subject is the PR title; this file outputs only the body):
+
+```
+Revert #442 so the gallery Filter sheet uses From / To upload
+dates again. A single day cannot express ranges such as from one day
+until now, which is still useful on a short event gallery.
+
+- Restore the From / To date fields and clampGalleryUploadedRange
+- Drop the single-day Upload date step, usePhotoDaysQuery, and the
+  day-list tests
+- Leave GET /events/:eventId/photos/days in the API; the sheet just
+  stops calling it
+
+This reverts commit c4e54f0bb9d6d384e785e765fcc4edf81eaaef92.
+```
 
 # Self-Verification (do this before responding)
 
 Before emitting the answer, silently audit your draft:
 
 - Confirm there is **no** Conventional Commits subject line in the output.
-- Walk every body line and confirm each is ≤ 72 characters. If any line is longer, break it at a word boundary and re-check.
+- Walk every body line and confirm each is ≤ 72 characters (except a final `This reverts commit <hash>.` line). If any other line is longer, break it at a word boundary and re-check.
 - Confirm the body describes the final net state of the branch, not chronological back-and-forth.
 - Confirm there is no agent stamp and no agent `Co-authored-by` trailer in the body.
+- If the PR title is a revert: confirm the body starts with `Revert #N` (reverted PR) and ends with `This reverts commit <full-hash>.`
 - Confirm the whole body is wrapped in one fenced code block.
   Only output the final, verified body.
 

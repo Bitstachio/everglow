@@ -1,12 +1,8 @@
-import { AppIcon } from "@/components/ui/app-icon";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { IconButton } from "@/components/ui/icon-button";
 import { ChecklistCard } from "@/components/ui/checklist-card";
-import { TopBar } from "@/components/ui/top-bar";
-import { colorTokens } from "@/theme/tokens";
-import { X } from "phosphor-react-native";
+import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +13,7 @@ import { REPORT_TARGET_COPY_KEY } from "../lib/reasons";
 
 /** 10.1–10.3, 10.5, 10.6 Report a frame, a person or the roll on a lab ticket. */
 const ReportScreen = () => {
-  const { t } = useTranslation("report");
+  const { t } = useTranslation(["report", "common"]);
   const screen = useReportScreen();
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.
   const insets = useSafeAreaInsets();
@@ -42,11 +38,7 @@ const ReportScreen = () => {
     <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <TopBar
         title={screen.title}
-        left={
-          <IconButton accessibilityLabel={t("close")} onPress={screen.onBack}>
-            <AppIcon icon={X} size="sm" color={colorTokens.text} />
-          </IconButton>
-        }
+        left={<CloseButton accessibilityLabel={t("common:actions.close")} onPress={screen.onBack} />}
       />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView
@@ -98,7 +90,7 @@ const ReportScreen = () => {
           ) : null}
           <Button
             title={screen.serious ? t("sendEverglow") : t("send")}
-            mark="▸"
+            forward
             disabled={!screen.canSend}
             isLoading={screen.isSending}
             onPress={screen.onSend}
