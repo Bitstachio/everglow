@@ -3,4 +3,6 @@
 *.swp
 
 # Design drawings (local copy, not tracked). See AGENTS.md.
+# Match the path itself so a local symlink is ignored the same as a folder.
+/design
 /design/

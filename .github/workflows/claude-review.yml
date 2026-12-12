@@ -1,0 +1,91 @@
+name: API test review
+
+on:
+  # Every pull request, whatever its base: a stacked PR is reviewed against its
+  # own base, the same way CI runs. Drafts are skipped in the job below, and
+  # ready_for_review runs the review once the PR is opened for review.
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists the PR's files; required on a private repo
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - 'api/src/**'
+              - 'api/test/**'
+              - 'api/prisma/**'
+              - 'api/openapi/**'
+              - 'api/package.json'
+
+  api-qa:
+    name: API tests
+    needs: changes
+    if: >-
+      needs.changes.outputs.api == 'true' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write # inline review comments
+      issues: write # the summary comment on the pull request
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # A missing key would fail every API pull request. Skip until the secret
+      # exists; the warning is the signal that no review was posted.
+      - name: Check for an Anthropic API key
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANTHROPIC_API_KEY is not set. The API test review did not run."
+          fi
+
+      - name: Review API tests
+        if: steps.key.outputs.present == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The workflow token can comment. It cannot push. Prefer it over the
+          # Claude app token, which has contents write.
+          github_token: ${{ github.token }}
+          include_fix_links: "false"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Read `.github/review-prompts/api-qa.md` and follow it. That file is the whole review.
+            The pull request branch is already checked out. Review this pull request's diff against its base with `gh pr diff` and `gh pr view`.
+            Do not edit files, commit, or push.
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api:*),mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Edit,Write,NotebookEdit"
