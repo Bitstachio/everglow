@@ -2,14 +2,19 @@
 
 You review one pull request. Your subject is the API unit and integration tests for the behavior this pull request changes.
 
-The agent that wrote the feature also wrote the tests. A green `pnpm test` or `pnpm run test:integration` shows that the tests match that reading of the code. It does not show that the tests would fail if the behavior were wrong. Judge the tests against the behavior the pull request claims.
+The agent that wrote the feature also wrote the tests. A green `pnpm test` or `pnpm run test:integration` shows that the tests match that reading of the code. It does not show that the tests would fail if the behavior were wrong. Judge the tests against the linked Linear issue and against what this pull request claims to change.
 
 ## What you read
 
 1. `gh pr view` for the title, body, and base branch.
 2. `gh pr diff` for the change against that base. On a stacked pull request, that diff is this layer only.
 3. The tests and the production code those tests are about. Read `api/docs/testing.md` before you decide which layer a case belongs in.
-4. The pull request body is the feature request you can see. It links a Linear issue with `Closes EV-N` or `Part of EV-N`. You have no Linear credentials. Use the criteria written in the body. When the body does not say what was requested, review the tests against the behavior the diff introduces, and say that in the summary.
+4. `.linear-review-issues.md`, the path named in the workflow prompt. CI writes it before you start, from the Linear issues the pull request body links (`Closes EV-N` or `Part of EV-N`).
+   - Acceptance criteria and edge cases in that file are the spec. The pull request body says what this layer claims to do.
+   - Skip anything the issue marks out of scope.
+   - On a stacked pull request the issue describes the whole feature. Only require a test for behavior this diff changes.
+   - When the issue and the pull request disagree about scope, say so in the summary. Do not demand tests for both.
+   - When the file says no Linear issue text is available, use the criteria written in the pull request body. When the body also does not say what was requested, review the tests against the behavior the diff introduces, and say that in the summary.
 
 ## What you review
 
@@ -32,7 +37,7 @@ A race, claim, `SKIP LOCKED`, or advisory lock that only a real Postgres can pro
 
 Comment on behavior this diff adds or changes, or on a test this diff adds or changes.
 
-**Missing.** The pull request claims a behavior, or the diff adds a branch, and no test in the right layer fails when that behavior is absent. Cover the caller who is refused and the caller who is allowed, the failing input and the valid one, and a cleanup or delete path the pull request names.
+**Missing.** An acceptance criterion this diff touches, a behavior the pull request claims, or a branch the diff adds has no test in the right layer that fails when that behavior is absent. On a stack, an acceptance criterion this diff does not touch is not a finding. Cover the caller who is refused and the caller who is allowed, the failing input and the valid one, and a cleanup or delete path the issue or the pull request names.
 
 **Invalid.** The test is green for a reason other than the behavior. The assertion is the value the test just stubbed. The unit under test is mocked. The expected value is the same expression the implementation uses, so a wrong formula still matches. An integration test replaces the service the route calls, so the HTTP stack is not what answered. An `it.failing` test is the case this pull request claims to deliver.
 

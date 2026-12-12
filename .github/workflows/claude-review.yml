@@ -70,6 +70,49 @@ jobs:
             echo "::warning::ANTHROPIC_API_KEY is not set. The API test review did not run."
           fi
 
+      # Issue text only: title, url, description. The API key stays in this step.
+      # A missing key or a failed fetch still lets the review run on the PR body.
+      - name: Fetch linked Linear issues
+        if: steps.key.outputs.present == 'true'
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          out=".linear-review-issues.md"
+          body=$(gh pr view "$PR_NUMBER" --json body --jq .body)
+          ids=$(printf '%s\n' "$body" | grep -oE 'EV-[0-9]+' | sort -u || true)
+          if [ -z "${LINEAR_API_KEY}" ]; then
+            printf '%s\n' "No Linear issue text. LINEAR_API_KEY is not set. Use the pull request body." > "$out"
+            echo "::warning::LINEAR_API_KEY is not set. The review will use the pull request body only."
+            exit 0
+          fi
+          if [ -z "$ids" ]; then
+            printf '%s\n' "No Linear issue linked from the pull request body. Use the pull request body." > "$out"
+            exit 0
+          fi
+          : > "$out"
+          for id in $ids; do
+            payload=$(jq -n --arg id "$id" '{query: "query($id: String!) { issue(id: $id) { identifier title url description } }", variables: {id: $id}}')
+            if ! response=$(curl -sS https://api.linear.app/graphql \
+              -H "Authorization: ${LINEAR_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d "$payload"); then
+              printf '\n## %s\nCould not fetch this issue. Use the pull request body.\n' "$id" >> "$out"
+              continue
+            fi
+            title=$(printf '%s' "$response" | jq -r '.data.issue.title // empty')
+            if [ -z "$title" ]; then
+              printf '\n## %s\nCould not read this issue. Use the pull request body.\n' "$id" >> "$out"
+              continue
+            fi
+            {
+              printf '\n## %s: %s\n' "$id" "$title"
+              printf '%s\n' "$response" | jq -r '.data.issue.url // empty'
+              printf '\n%s\n' "$(printf '%s' "$response" | jq -r '.data.issue.description // empty')"
+            } >> "$out"
+          done
+
       - name: Review API tests
         if: steps.key.outputs.present == 'true'
         uses: anthropics/claude-code-action@v1
@@ -82,8 +125,10 @@ jobs:
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
+            LINEAR ISSUES FILE: .linear-review-issues.md
 
             Read `.github/review-prompts/api-qa.md` and follow it. That file is the whole review.
+            Read `.linear-review-issues.md` before you judge the tests.
             The pull request branch is already checked out. Review this pull request's diff against its base with `gh pr diff` and `gh pr view`.
             Do not edit files, commit, or push.
           claude_args: |
