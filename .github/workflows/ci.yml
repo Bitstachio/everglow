@@ -2,8 +2,10 @@ name: CI
 
 on:
   # Every pull request, whatever its base: stacked PRs whose base is another
-  # feature branch need the same checks as PRs into main.
+  # feature branch need the same checks as PRs into main. ready_for_review
+  # is included so a draft that becomes ready still reaches the API test review.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -46,14 +48,15 @@ jobs:
               - 'api/openapi/**'
               - '.github/workflows/**'
 
-  api:
-    name: API
+  # Format, lint, types, and the OpenAPI diff. The API test review starts when
+  # this job passes. The suites and Docker image stay in the API job and run
+  # alongside it, so a formatting fix does not wait on them and does not spend
+  # a review.
+  api-checks:
+    name: API checks
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write # coverage comment
     defaults:
       run:
         working-directory: api
@@ -84,9 +87,35 @@ jobs:
       # build tsconfig and ts-jest transpiles without type checking
       - run: pnpm run typecheck
         background: true
-      - run: pnpm run test:cov
-        background: true
       - wait-all:
+
+  api:
+    name: API
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # coverage comment
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run test:cov
 
       - run: pnpm run test:integration
 
@@ -201,9 +230,29 @@ jobs:
       - run: terraform fmt -check && terraform init -backend=false && terraform validate
         working-directory: infra
 
+  # After API checks pass. A formatting, lint, type, or OpenAPI failure does
+  # not start a review. The suites and Docker image do not gate it. Drafts and
+  # forks are skipped. Pushing to main runs the checks and not the review.
+  api-test-review:
+    name: API test review
+    needs: api-checks
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      needs.api-checks.result == 'success' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: ./.github/workflows/claude-review.yml
+    secrets: inherit
+
   ci-success:
     name: CI
-    needs: [changes, api, mobile, functions]
+    needs: [changes, api-checks, api, mobile, functions]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -221,6 +270,7 @@ jobs:
           # If change detection fails, API and Mobile are skipped; that must
           # not read as a pass, or a PR can merge with nothing tested.
           check_job "Detect changes" "${{ needs.changes.result }}"
+          check_job "API checks" "${{ needs.api-checks.result }}"
           check_job "API" "${{ needs.api.result }}"
           check_job "Mobile" "${{ needs.mobile.result }}"
           check_job "Functions" "${{ needs.functions.result }}"

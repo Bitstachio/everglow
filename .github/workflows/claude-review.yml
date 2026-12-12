@@ -1,11 +1,9 @@
 name: API test review
 
+# Called from CI after the API checks job passes. Not triggered on its own:
+# a pull request event would start a review before format and lint finish.
 on:
-  # Every pull request, whatever its base: a stacked PR is reviewed against its
-  # own base, the same way CI runs. Drafts are skipped in the job below, and
-  # ready_for_review runs the review once the PR is opened for review.
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+  workflow_call:
 
 concurrency:
   group: claude-review-${{ github.workflow }}-${{ github.ref }}
@@ -13,6 +11,9 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
 
 jobs:
   changes:
