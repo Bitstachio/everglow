@@ -45,7 +45,9 @@ export const Circled = ({
     <View className={cn(className)} onLayout={circled ? onLayout : undefined}>
       {children}
       {circled && size.width > 0 ? (
-        <View testID="circled-ring" className="absolute" style={{ left: -x, top: -y - lift }}>
+        // The ring sits over the child; without this, its box eats presses on
+        // the shutter and other controls underneath (empty-event first shot).
+        <View testID="circled-ring" pointerEvents="none" className="absolute" style={{ left: -x, top: -y - lift }}>
           <GreasePencil
             mark="ring"
             width={size.width + 2 * x}

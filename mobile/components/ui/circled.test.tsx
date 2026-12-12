@@ -28,7 +28,10 @@ test("waits for the child's size, then rings it with the margin on every side", 
 
   await fireEvent(measuredBox(), "layout", layout(80.4, 19.6));
 
-  expect(screen.getByTestId("circled-ring")).toHaveStyle({ left: -12, top: -12 });
+  const ring = screen.getByTestId("circled-ring");
+  expect(ring).toHaveStyle({ left: -12, top: -12 });
+  // The ring draws over the child; presses must still reach the shutter underneath.
+  expect(ring).toHaveProp("pointerEvents", "none");
   expect(mockRing).toHaveBeenLastCalledWith(
     expect.objectContaining({ mark: "ring", width: 104, height: 44, seed: 11, drawOn: true }),
   );
