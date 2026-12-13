@@ -42,7 +42,7 @@ export class EventMapper {
       timezone: event.timezone,
       creatorId: event.creatorId,
       accessLevel,
-      invitationUrl: buildInvitationUrl(event.invitationUrl),
+      invitationUrl: accessLevel === AccessLevel.VIEWER ? null : buildInvitationUrl(event.invitationUrl),
       invites: EventMapper.toInviteResponseDtoList(invites),
       coverUrl,
       status: event.suspendedAt

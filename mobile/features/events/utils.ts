@@ -19,10 +19,14 @@ export const resolveEventInvites = (
   event: Pick<Event, "invitationUrl" | "invites">,
 ): { accessLevel: AccessLevel; invitationUrl: string }[] => {
   if (event.invites?.length) return event.invites;
+  if (!event.invitationUrl) return [];
   return [{ accessLevel: "PARTICIPANT", invitationUrl: event.invitationUrl }];
 };
 
-export const inviteUrlForRole = (event: Pick<Event, "invitationUrl" | "invites">, accessLevel: AccessLevel): string => {
+export const inviteUrlForRole = (
+  event: Pick<Event, "invitationUrl" | "invites">,
+  accessLevel: AccessLevel,
+): string | null => {
   const match = resolveEventInvites(event).find((invite) => invite.accessLevel === accessLevel);
   return match?.invitationUrl ?? event.invitationUrl;
 };
