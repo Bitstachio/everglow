@@ -28,15 +28,7 @@ Every rename below follows this map. Local variables, props, comments and test n
 
 ## Remove first
 
-Event cards already dropped the film strips, so the strip is removed, along with every screen that still draws one. Nothing in this group gets a new name. Barbod is doing this removal before any rename PR.
-
-| Goes away                                                                                                            | Used today by                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `components/ui/film-strip.tsx`: `FilmStrip`, `StripFrame`, `Sprockets`, with its test and test ID `film-strip-photo` | `cant-connect-screen.tsx`, `welcome-screen.tsx`, `events-screen.tsx` (first-event strip), `unexposed-roll.tsx`, `tray-row.tsx` (sprockets), the design kit |
-| `features/events/components/cut-strip.tsx`: `CutStrip`                                                               | `cut-roll-screen.tsx`, with `cutFrames` in `use-cut-roll-screen.ts`                                                                                        |
-| `features/events/components/unexposed-roll.tsx`: `UnexposedRoll` (the empty grid of blank film frames)               | `event-detail-screen.tsx`, before an event opens and after its photos are gone. EV-258 wants these states to work without film empty-frames                |
-
-Each screen that loses its strip either shows nothing in its place or gets the plain look the redesign uses. That is a design call for the removal PR, not this doc.
+Done under EV-392: `FilmStrip` / `Sprockets` / `StripFrame`, `CrossedStrip`, `CutStrip`, and `UnexposedRoll` are gone. Screens that used them keep their copy and actions without a decorative tape.
 
 The same rule applies to anything else in the lists below: if a piece is on its way out, delete it instead of renaming it. Open question 1 lists the film-look pieces that might be next.
 
@@ -143,7 +135,7 @@ Each file is renamed to match its component, for example `roll-menu.tsx` to `eve
 | Now                                                                                                          | Proposed                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `contact-frame-photo`, `contact-frame-placeholder`                                                           | `photo-tile-photo`, `photo-tile-placeholder`                                                                       |
-| `viewer-film-strip` (the thumbnail row in the photo viewer, not `FilmStrip`)                                 | `viewer-thumbnails`                                                                                                |
+| `viewer-film-strip` (the thumbnail row in the photo viewer)                                                  | `viewer-thumbnails`                                                                                                |
 | `roll-frame`, `roll-frame-developing`, `frame-developing`, `frame-crossed`, `frame-upload-error`             | `gallery-photo`, `gallery-photo-uploading`, `photo-uploading`, `photo-crossed`, `photo-upload-error`               |
 | `frame-viewer-dialog`, `frame-viewer-pager`, `frame-viewer-status`, `frame-menu-dialog`                      | `photo-viewer-dialog`, `photo-viewer-pager`, `photo-viewer-status`, `photo-menu-dialog`                            |
 | `roll-menu`, `roll-menu-button`, `roll-menu-cut`, `roll-menu-delete`                                         | `event-menu`, `event-menu-button`, `event-menu-end-early`, `event-menu-delete`                                     |

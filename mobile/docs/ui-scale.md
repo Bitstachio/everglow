@@ -277,7 +277,6 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A title or action on paper  | `Display` or `Button` with `tone="paper"`, printed in ink                  |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
-| An event on Home            | `FilmStrip` (frames are photos, blank numbered frames, or dimmed)          |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
