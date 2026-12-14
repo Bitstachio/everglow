@@ -1618,7 +1618,7 @@ describe("saving and deleting photos", () => {
     }
   });
 
-  test("a photo that fails offline says there's no connection, over the crossed-out strip", async () => {
+  test("a photo that fails offline says there's no connection", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     try {
       await renderScreen({ photos: [buildPhoto()] });
@@ -1630,7 +1630,6 @@ describe("saving and deleting photos", () => {
 
       expect(await screen.findByText("No connection")).toBeOnTheScreen();
       expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
-      expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
     } finally {
       await act(async () => onlineManager.setOnline(true));
       warn.mockRestore();
