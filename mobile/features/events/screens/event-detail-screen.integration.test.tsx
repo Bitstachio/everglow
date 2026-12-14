@@ -956,7 +956,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
     expect(mockListPhotos).not.toHaveBeenCalled();
 
     // No sheet is open, so the cut screen opens straight away.
-    await userEvent.setup().press(screen.getByRole("button", { name: "End the event now" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "End event now" }));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockDeactivate).not.toHaveBeenCalled();
   });
@@ -969,14 +969,14 @@ describe("held by Everglow (07.10, 07.11)", () => {
 
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
     expect(screen.getByText("Event ended early")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End event now" })).not.toBeOnTheScreen();
   });
 
   test("suspended: a participant can only read why", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent({ status: "SUSPENDED" }), participants: [organizer, participant] });
     expect(await screen.findByText("Suspended by Everglow")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event now" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "End event now" })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "What this means" }));
     expect(mockOpenBrowser).toHaveBeenCalledWith("https://everglow.social/en/terms");
   });
@@ -2205,7 +2205,7 @@ describe("people and the menu", () => {
     expect(mockLeave).not.toHaveBeenCalled();
   });
 
-  test("End the event now opens the cut screen once the menu has gone", async () => {
+  test("End event now opens the cut screen once the menu has gone", async () => {
     await renderScreen({ photos: oneFrame });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
