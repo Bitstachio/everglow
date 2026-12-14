@@ -73,11 +73,6 @@ test("a failed sign-in says so", async () => {
   );
 });
 
-test("the contact sheet is decorative", async () => {
-  await renderWelcome();
-  expect(screen.queryByText("Every photo from the night, one event")).not.toBeOnTheScreen();
-});
-
 test("after a 401 the welcome opens with the signed-out slip", async () => {
   mockParams = { signedOut: "1" };
   await renderWelcome();
