@@ -35,7 +35,4 @@ export const eventsKeys = {
     ] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
-  /** A roll's first frames on Home. Nested under `photos`, so invalidating those refreshes it. */
-  preview: (eventId: string, limit: number) =>
-    photosControllerListPhotosQueryKey({ path: { eventId }, query: { limit } }),
 };
