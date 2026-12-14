@@ -77,7 +77,7 @@ const EventDetailScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
-  const { event, participants, frames, role, stage, now, lastDay } = screen;
+  const { event, frames, role, stage, now, lastDay } = screen;
 
   if (screen.loadFailure) {
     return (
