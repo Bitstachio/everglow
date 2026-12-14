@@ -73,12 +73,8 @@
   "closed": {
     "top": "Closed {{date}}",
     "justNow": "Closed just now",
-    "edge_one": "{{range}} · {{count}} person",
-    "edge_other": "{{range}} · {{count}} people",
-    "edgeCut_one": "{{range}} · ended early · {{count}} person",
-    "edgeCut_other": "{{range}} · ended early · {{count}} people",
-    "removed": "photos removed {{date}}",
-    "removedLabel": "The photos were removed on {{date}}.",
+    "edge": "{{range}}",
+    "edgeCut": "{{range}} · ended early",
     "whoWasThere": "Who was there · {{count}}"
   },
   "notice": {

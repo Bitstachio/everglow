@@ -765,25 +765,25 @@ describe("closed (07.9)", () => {
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
   });
 
-  test("crosses out the frames and lists who was there", async () => {
+  test("opens People from Who was there after the photos are gone", async () => {
     await renderScreen({
       event: buildEvent({
         galleryState: "CLOSED",
         galleryOpensAt: "2026-09-12T10:00:00.000Z",
         galleryClosesAt: "2026-09-21T10:00:00.000Z",
+        usage: { members: 2, storageBytes: "0" },
       }),
       participants: [organizer, participant],
     });
 
     expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
-    expect(screen.getByLabelText("The photos were removed on Mon, 21 Sep.")).toBeOnTheScreen();
-    expect(screen.getByText("Who was there · 2")).toBeOnTheScreen();
-    // The same person rows as People: the organizer marked, nobody a button.
-    expect(screen.getByLabelText(`${organizer.name}, Organizer`)).toBeOnTheScreen();
-    expect(screen.getByLabelText("Grace Hopper")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: /Grace Hopper/ })).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^photos removed/)).toBeNull();
+    expect(screen.queryByLabelText(`${organizer.name}, Organizer`)).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Who was there · 2" }));
+    expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
   });
 
   const closedEvent = () =>
@@ -811,8 +811,7 @@ describe("closed (07.9)", () => {
     });
 
     expect(await screen.findByText("Closed just now")).toBeOnTheScreen();
-    expect(screen.getByText(/^Sun, 18 Oct.* – .+ · ended early · 24 people$/)).toBeOnTheScreen();
-    expect(screen.getByLabelText(/^The photos were removed on /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Sun, 18 Oct.* – .+ · ended early$/)).toBeOnTheScreen();
     expect(screen.queryByText(/^photos removed/)).toBeNull();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
@@ -821,8 +820,8 @@ describe("closed (07.9)", () => {
     await renderScreen({ event: cutEvent(), participants: [organizer, participant] });
 
     expect(await screen.findByText("Closed Tue, 3 Nov")).toBeOnTheScreen();
-    expect(screen.getByText("Sun, 18 Oct – Tue, 3 Nov · ended early · 24 people")).toBeOnTheScreen();
-    expect(screen.getByText("photos removed Tue, 3 Nov")).toBeOnTheScreen();
+    expect(screen.getByText("Sun, 18 Oct – Tue, 3 Nov · ended early")).toBeOnTheScreen();
+    expect(screen.queryByText(/^photos removed/)).toBeNull();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
