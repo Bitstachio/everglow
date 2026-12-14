@@ -35,7 +35,6 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
-import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { closedOn } from "../lib/invite-status";
 import {
@@ -290,7 +289,6 @@ const EventDetailScreen = () => {
           more={{ title: t("notice.whatThisMeans"), onPress: screen.onOpenRules }}
         />
       ) : null}
-      {stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
           count={screen.galleryCount}
