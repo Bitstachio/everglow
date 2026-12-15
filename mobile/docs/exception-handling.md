@@ -2,7 +2,8 @@
 
 How the mobile app turns API and transport failures into user-facing errors.
 This is separate from [API](./api.md) (client setup, React Query, feature `api/`
-hooks). Server catalog and when the API throws `ApiException`:
+hooks) and [Screen state](./screen-state.md) (how loading and failed-load pages
+are displayed). Server catalog and when the API throws `ApiException`:
 [api/docs/api-exceptions.md](../../api/docs/api-exceptions.md).
 
 Copy for known API codes lives in the i18n `errors` namespace — see
