@@ -20,9 +20,7 @@ import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.deco
 import { ConfirmPhotoResultDto } from "./dto/confirm-photo-result.dto";
 import { ConfirmUploadsDto } from "./dto/confirm-uploads.dto";
 import { CreateUploadUrlsDto } from "./dto/create-upload-urls.dto";
-import { ListPhotoDaysQueryDto } from "./dto/list-photo-days-query.dto";
 import { ListPhotosQueryDto } from "./dto/list-photos-query.dto";
-import { PhotoDaysResponseDto } from "./dto/photo-days-response.dto";
 import { PhotoListResponseDto } from "./dto/photo-list-response.dto";
 import { PhotoResponseDto } from "./dto/photo-response.dto";
 import { UploadSlotResponseDto } from "./dto/upload-slot-response.dto";
@@ -87,24 +85,6 @@ export class PhotosController {
   ): Promise<PhotoListResponseDto> {
     const page = await this.photosService.listPhotos(eventId, user.id, query);
     return PhotoMapper.toListResponseDto(page.items, page.nextCursor);
-  }
-
-  @Get("events/:eventId/photos/days")
-  @ApiOperation({
-    summary: "List the days an event has photos, with a count per day",
-    description:
-      "The calendar days in timeZone (default: the event's timezone) on which GET /events/:eventId/photos has " +
-      "photos for the caller, newest first. Same membership, visibility and addedById filter as that list, so a " +
-      "day's count is what the list returns with createdAfter / createdBefore at that day's start and end. Empty " +
-      "once the gallery has closed.",
-  })
-  @ApiWrappedResponse(PhotoDaysResponseDto, "Days with photos, newest first")
-  async listPhotoDays(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param("eventId", ParseUUIDPipe) eventId: string,
-    @Query() query: ListPhotoDaysQueryDto,
-  ): Promise<PhotoDaysResponseDto> {
-    return this.photosService.listPhotoDays(eventId, user.id, query);
   }
 
   @Get("photos/:photoId")

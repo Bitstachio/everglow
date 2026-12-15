@@ -8,6 +8,7 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
+import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
@@ -18,7 +19,7 @@ import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { FlatList, RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { FlatList, RefreshControl, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
@@ -34,7 +35,6 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
-import { UnexposedRoll } from "../components/unexposed-roll";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { closedOn } from "../lib/invite-status";
 import {
@@ -77,7 +77,7 @@ const EventDetailScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
-  const { event, participants, frames, role, stage, now, lastDay } = screen;
+  const { event, frames, role, stage, now, lastDay } = screen;
 
   if (screen.loadFailure) {
     return (
@@ -104,11 +104,10 @@ const EventDetailScreen = () => {
         ? t("duration.hoursMinutes", { hours: duration.hours, minutes: duration.minutes })
         : t("duration.minutes", { minutes: duration.minutes });
 
-  // 07.9 Closed: the photos are gone; the roll and its people stay. Just
-  // closed, it says so over two crossed-out strips.
+  // Closed: the photos are gone; the event and its people stay.
   if (stage === "closed") {
     const removedOn = closedOn(event);
-    const edgeValues = { range: formatDateRange(event.galleryOpensAt, removedOn), count: event.usage.members };
+    const range = formatDateRange(event.galleryOpensAt, removedOn);
     return (
       <SafeAreaView className="flex-1 bg-ground">
         <TopBar
@@ -120,49 +119,25 @@ const EventDetailScreen = () => {
             </IconButton>
           }
         />
-        <FlatList
-          data={participants}
-          keyExtractor={(participant) => participant.userId}
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="pb-8"
           refreshControl={
             <RefreshControl testID="event-detail-refresh" refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
           }
-          ListHeaderComponent={
-            <View>
-              <View className="px-5 pt-6">
-                <Display className="text-text-2">{event.title}</Display>
-                <EdgePrint className="mt-2.5">
-                  {event.deactivatedAt ? t("closed.edgeCut", edgeValues) : t("closed.edge", edgeValues)}
-                </EdgePrint>
-              </View>
-              {screen.closedJustNow ? (
-                <UnexposedRoll
-                  strips={2}
-                  crossed
-                  accessibilityLabel={t("closed.removedLabel", { date: formatDate(removedOn) })}
-                />
-              ) : (
-                <UnexposedRoll
-                  strips={3}
-                  crossed
-                  note={t("closed.removed", { date: formatDate(removedOn) })}
-                  accessibilityLabel={t("closed.removedLabel", { date: formatDate(removedOn) })}
-                />
-              )}
-              <EdgePrint className="mx-5 mt-8 border-b border-outline-soft pb-2.5">
-                {t("closed.whoWasThere", { count: participants.length })}
-              </EdgePrint>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <View className="mx-5 min-h-12 flex-row items-center justify-between border-b border-line py-3">
-              <Text className="font-sans-medium text-name text-text" numberOfLines={1}>
-                {item.name}
-              </Text>
-              {item.accessLevel === "ORGANIZER" ? <EdgePrint>{t("common:roles.organizer")}</EdgePrint> : null}
-            </View>
-          )}
-          contentContainerStyle={{ paddingBottom: 32 }}
-        />
+        >
+          <View className="gap-2.5 px-5 pt-6">
+            <Display className="text-text-2">{event.title}</Display>
+            <EdgePrint>{event.deactivatedAt ? t("closed.edgeCut", { range }) : t("closed.edge", { range })}</EdgePrint>
+          </View>
+          <View className="mt-8 px-5">
+            <IndexRow
+              first
+              label={t("closed.whoWasThere", { count: event.usage.members })}
+              onPress={screen.onOpenPeople}
+            />
+          </View>
+        </ScrollView>
         {screen.arrivalNote ? (
           <View pointerEvents="none" className="absolute bottom-8 left-5 right-5">
             <ArrivalNote label={screen.arrivalNote} />
@@ -204,11 +179,8 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  // While it's open, the band counts down the time left, so the header gives only the start date.
-  // Otherwise (upcoming, closed, on hold) the header says when it runs and for how long.
-  const countingDown = stage === "open" || stage === "empty";
   const sub =
-    !countingDown && event.galleryClosesAt && event.galleryWindowDays
+    event.galleryClosesAt && event.galleryWindowDays
       ? t("sub.schedule", {
           range: formatDateRange(event.galleryOpensAt, event.galleryClosesAt),
           duration: t("duration.days", { count: event.galleryWindowDays }),
@@ -317,7 +289,6 @@ const EventDetailScreen = () => {
           more={{ title: t("notice.whatThisMeans"), onPress: screen.onOpenRules }}
         />
       ) : null}
-      {stage === "suspended" ? <UnexposedRoll strips={2} /> : null}
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
           count={screen.galleryCount}
@@ -370,7 +341,7 @@ const EventDetailScreen = () => {
           testID="gallery-photo-uploading"
           uri={item.frame.item.uri}
           number={item.frame.number}
-          develop={item.frame.develop}
+          uploadProgress={item.frame.uploadProgress}
           crossed={item.frame.crossed}
           accessibilityLabel={
             item.frame.crossed

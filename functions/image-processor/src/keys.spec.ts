@@ -19,3 +19,9 @@ void test("still renders an original of the uploader layout rows minted before E
 void test("refuses anything outside photos/", () => {
   assert.throws(() => derivedKeysForOriginal("event-covers/event/cover"));
 });
+
+void test("refuses a key that only starts with photos as a substring, such as photosx/", () => {
+  for (const key of ["photosx/event/photo", "photos-old/event/photo", "photos"]) {
+    assert.throws(() => derivedKeysForOriginal(key), /expected key under photos\//, key);
+  }
+});

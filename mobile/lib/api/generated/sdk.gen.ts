@@ -86,9 +86,6 @@ import type {
   PhotosControllerFindOneData,
   PhotosControllerFindOneErrors,
   PhotosControllerFindOneResponses,
-  PhotosControllerListPhotoDaysData,
-  PhotosControllerListPhotoDaysErrors,
-  PhotosControllerListPhotoDaysResponses,
   PhotosControllerListPhotosData,
   PhotosControllerListPhotosErrors,
   PhotosControllerListPhotosResponses,
@@ -464,24 +461,6 @@ export const photosControllerListPhotos = <ThrowOnError extends boolean = false>
   (options.client ?? client).get<PhotosControllerListPhotosResponses, PhotosControllerListPhotosErrors, ThrowOnError>({
     responseType: "json",
     url: "/api/v2/events/{eventId}/photos",
-    ...options,
-  });
-
-/**
- * List the days an event has photos, with a count per day
- *
- * The calendar days in timeZone (default: the event's timezone) on which GET /events/:eventId/photos has photos for the caller, newest first. Same membership, visibility and addedById filter as that list, so a day's count is what the list returns with createdAfter / createdBefore at that day's start and end. Empty once the gallery has closed.
- */
-export const photosControllerListPhotoDays = <ThrowOnError extends boolean = false>(
-  options: Options<PhotosControllerListPhotoDaysData, ThrowOnError>,
-): RequestResult<PhotosControllerListPhotoDaysResponses, PhotosControllerListPhotoDaysErrors, ThrowOnError> =>
-  (options.client ?? client).get<
-    PhotosControllerListPhotoDaysResponses,
-    PhotosControllerListPhotoDaysErrors,
-    ThrowOnError
-  >({
-    responseType: "json",
-    url: "/api/v2/events/{eventId}/photos/days",
     ...options,
   });
 

@@ -3,14 +3,11 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
-import { TopBar } from "@/components/ui/top-bar";
-import { colorTokens } from "@/theme/tokens";
-import { X } from "phosphor-react-native";
+import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { Controller } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
@@ -60,11 +57,7 @@ const NewEventScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <TopBar
         title={t("title")}
-        left={
-          <IconButton accessibilityLabel={t("common:actions.close")} onPress={onClose}>
-            <X size={18} weight="bold" color={colorTokens.text} />
-          </IconButton>
-        }
+        left={<CloseButton accessibilityLabel={t("common:actions.close")} onPress={onClose} />}
       />
 
       {status === "loading" ? (

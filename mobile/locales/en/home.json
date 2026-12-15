@@ -24,10 +24,8 @@
   },
   "failedTitle": "Couldn’t load your events",
   "firstRun": {
-    "edge": "Event 00 · no photos yet",
     "title": "No events yet.",
     "body": "Start one for your next night out, or join one someone sends you.",
-    "note": "yours goes here",
     "startEvent": "Start an event",
     "joinInvite": "Join with an invite"
   },

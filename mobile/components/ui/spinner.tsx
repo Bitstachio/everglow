@@ -12,10 +12,10 @@ type SpinnerProps = {
 };
 
 const TONE_TO_TOKEN: Record<SpinnerTone, ColorTokenName> = {
-  accent: "accent",
-  muted: "muted",
-  foreground: "foreground",
-  accentForeground: "accentForeground",
+  accent: "leader",
+  muted: "text2",
+  foreground: "text",
+  accentForeground: "onLeader",
 };
 
 export const Spinner = ({ size = "small", label, tone = "accent" }: SpinnerProps) => {

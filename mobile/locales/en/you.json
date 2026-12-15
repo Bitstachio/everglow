@@ -6,18 +6,33 @@
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
-    "plan": "Free plan",
+    "passwordManaged": "Managed by {{provider}}",
+    "usage": "Usage",
     "usageValue": "{{count}} / {{limit}} events",
     "usageValueNoLimit": "{{count}} events",
-    "planMembers": "People per event",
-    "planMembersValue": "{{count}}",
-    "planStorage": "Storage per event",
     "blocked": "Blocked people",
     "terms": "Terms of use",
     "privacy": "Privacy",
     "childSafety": "Child safety",
     "signOut": "Sign out",
     "delete": "Delete account"
+  },
+  "usageScreen": {
+    "title": "Usage",
+    "running": "You’re running",
+    "runningDim": "{{count}} of {{limit}} events.",
+    "runningDimNoLimit": "{{count}} events.",
+    "loading": "Loading your usage…",
+    "limitsEdge": "Free plan",
+    "limits": {
+      "active": "Active events",
+      "activeValue": "{{count}} at once",
+      "activeUnlimited": "No limit",
+      "members": "People per event",
+      "membersValue": "{{count}}",
+      "storage": "Storage per event"
+    },
+    "comingSoon": "Additional plans will be coming soon to the app."
   },
   "signOut": {
     "title": "Sign out?",
@@ -57,15 +72,6 @@
     "laterTitle": "You can change it",
     "laterTitleDim": "again on {{date}}.",
     "laterBody": "Usernames change at most twice every 14 days, so people can find each other."
-  },
-  "password": {
-    "title": "Password",
-    "socialTitle": "You sign in",
-    "socialTitleDim": "with {{provider}}.",
-    "socialBodyApple": "There’s no Everglow password to change. Manage your Apple ID in Settings › Apple Account.",
-    "socialBodyGoogle": "There’s no Everglow password to change. Manage your Google Account in its settings.",
-    "socialBodyOther": "There’s no Everglow password to change. Manage it where you sign in.",
-    "ok": "Ok"
   },
   "providers": {
     "apple": "Apple",

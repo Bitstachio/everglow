@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { CrossedStrip } from "@/components/ui/crossed-strip";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -40,8 +39,8 @@ type ScreenStateProps = (Loading | LoadError) & {
 
 /**
  * Loading and a failed load, the same on every screen that loads data: a
- * labelled spinner, or what went wrong over a crossed-out strip with Try
- * again. Never a native alert that sends the person back.
+ * labelled spinner, or what went wrong with Try again. Never a native alert
+ * that sends the person back.
  */
 export const ScreenState = (props: ScreenStateProps) => {
   if (props.state === "loading") {
@@ -69,7 +68,7 @@ export const ScreenState = (props: ScreenStateProps) => {
   const retry = (
     <Button
       title={props.retryLabel ?? i18n.t("actions.retry", { ns: "common" })}
-      variant={props.inline ? "outline" : "primary"}
+      variant={props.inline ? "secondary" : "primary"}
       isLoading={props.retrying}
       onPress={props.onRetry}
     />
@@ -84,7 +83,6 @@ export const ScreenState = (props: ScreenStateProps) => {
             {message}
           </Text>
         </View>
-        <CrossedStrip />
         {retry}
       </View>
     );
@@ -104,7 +102,7 @@ export const ScreenState = (props: ScreenStateProps) => {
           ) : undefined
         }
       />
-      <View className="flex-1 justify-center gap-12 pb-20">
+      <View className="flex-1 justify-center pb-20">
         <View className="gap-3 px-5">
           <EdgePrint>{edge}</EdgePrint>
           {title ? <Display>{title}</Display> : null}
@@ -112,7 +110,6 @@ export const ScreenState = (props: ScreenStateProps) => {
             {message}
           </Text>
         </View>
-        <CrossedStrip />
       </View>
       <View className="px-5 pb-2">{retry}</View>
       <FilmGrain />

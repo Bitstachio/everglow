@@ -4,7 +4,7 @@ import { Gone } from "@/components/sections/gone";
 import { Hero } from "@/components/sections/hero";
 import { PhotoStrip } from "@/components/sections/photo-strip";
 import { Usual } from "@/components/sections/usual";
-import { What } from "@/components/sections/what/what";
+import { What } from "@/components/sections/what";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { SiteNav } from "@/components/ui/site-nav/site-nav";
 import { routing } from "@/i18n/routing";

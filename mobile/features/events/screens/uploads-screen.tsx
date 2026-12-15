@@ -10,31 +10,26 @@ import { UploadRow } from "../components/upload-row";
 import { useUploadsScreen } from "../hooks/use-uploads-screen";
 import type { UploadItem } from "../lib/upload-queue";
 
-/** 08.3 In the queue, and 08.5 Can't be added. */
+/** Upload queue: per-file progress, attention items, retry, and cancel. */
 const UploadsScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const screen = useUploadsScreen();
   const { summary, entries } = screen;
 
-  const [title, dim] =
-    summary.rejected > 0 && summary.inFlight > 0
-      ? [t("queue.uploadingRejected", { count: summary.inFlight }), t("queue.rejected", { count: summary.rejected })]
-      : summary.inFlight > 0 || summary.uploaded > 0
-        ? [
-            t("queue.title"),
-            t("queue.progress", { uploaded: summary.uploaded, total: summary.uploaded + summary.inFlight }),
-          ]
-        : summary.retryable > 0
-          ? [t("queue.didntTake", { count: summary.retryable }), t("queue.didntTakeDim")]
-          : summary.rejected > 0
-            ? [t("queue.rejected", { count: summary.rejected }), undefined]
-            : summary.noRoom > 0
-              ? [t("room.noneTitle"), undefined]
-              : summary.closed > 0
-                ? [t("closedSending.title", { count: summary.closed }), t("closedSending.bodyNone")]
-                : summary.inEvent > 0
-                  ? [t("queue.title"), t("queue.inEvent", { count: summary.inEvent })]
-                  : [t("queue.emptyTitle"), t("queue.emptyDim")];
+  // Show only non-zero counts while uploading or needing attention, and state the outcome directly once done.
+  const attention = summary.retryable + summary.rejected + summary.noRoom + summary.closed;
+  const [title, dim]: [string, string | undefined] =
+    summary.inFlight > 0 && attention > 0
+      ? [t("queue.headInFlight", { count: summary.inFlight }), t("queue.headAttention", { count: attention })]
+      : summary.inFlight > 0
+        ? [t("queue.headInFlightOnly", { count: summary.inFlight }), undefined]
+        : attention > 0
+          ? [t("queue.headAttention", { count: attention }), undefined]
+          : summary.uploaded > 0
+            ? [t("queue.headUploaded", { count: summary.uploaded }), undefined]
+            : summary.inEvent > 0
+              ? [t("queue.inEvent", { count: summary.inEvent }), undefined]
+              : [t("queue.emptyTitle"), t("queue.emptyDim")];
 
   const status = (item: UploadItem): string => {
     const { status: s } = item;
@@ -130,13 +125,7 @@ const UploadsScreen = () => {
       {summary.inFlight > 0 || summary.retryable > 0 ? (
         <View className="flex-row items-center px-3 pb-2">
           {summary.inFlight > 0 ? (
-            <Button
-              variant="ghost"
-              fullWidth={false}
-              title={t("queue.cancelRest")}
-              className="opacity-70"
-              onPress={screen.onCancelRest}
-            />
+            <Button variant="ghost" fullWidth={false} title={t("queue.cancelRest")} onPress={screen.onCancelRest} />
           ) : (
             <Button variant="ghost" fullWidth={false} title={t("queue.retry")} onPress={screen.onRetry} />
           )}

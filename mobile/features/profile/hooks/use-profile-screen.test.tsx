@@ -67,6 +67,7 @@ beforeEach(() => {
 });
 
 test.each([
+  ["onOpenUsage", "/usage"],
   ["onOpenBlocked", "/blocked-people"],
   ["onDeleteAccount", "/delete-account"],
 ] as const)("%s opens %s", async (handler, path) => {
@@ -88,17 +89,27 @@ test.each([
 
 test("an email and password account opens Auth0's page for Password", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  result.current.onOpenPassword();
+  result.current.onOpenPassword?.();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
   expect(mockPush).not.toHaveBeenCalled();
 });
 
-test("an Apple account opens the explanation for Password", async () => {
+test("an Apple or Google account's Password names the provider and opens nothing", async () => {
   mockSub = "apple|001.abc";
+  const { result, rerender } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.passwordProvider).toBe("Managed by Apple");
+  expect(result.current.onOpenPassword).toBeUndefined();
+
+  mockSub = "google-oauth2|1234";
+  await rerender({});
+  expect(result.current.passwordProvider).toBe("Managed by Google");
+  expect(result.current.onOpenPassword).toBeUndefined();
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+test("an email and password account's Password row has no provider value", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
-  result.current.onOpenPassword();
-  expect(mockPush).toHaveBeenCalledWith("/password");
-  expect(mockChangePassword).not.toHaveBeenCalled();
+  expect(result.current.passwordProvider).toBeUndefined();
 });
 
 test("Sign out asks on a slip first, then signs out", async () => {
@@ -127,13 +138,10 @@ test("name and username pencils edit on this screen", async () => {
   });
 });
 
-test("shows the sign-in email, the plan's limits and blocked count", async () => {
+test("shows the sign-in email, usage and blocked count", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   expect(result.current.email).toBe("ada@example.com");
-  expect(result.current.planRows).toEqual([
-    { id: "plan", label: "Free plan", value: "1 / 2 events" },
-    { id: "members", label: "People per event", value: "30" },
-    { id: "storage", label: "Storage per event", value: "3 GB" },
-  ]);
+  expect(result.current.usageLabel).toBe("Usage");
+  expect(result.current.usageValue).toBe("1 / 2 events");
   expect(result.current.blockedCount).toBe(2);
 });

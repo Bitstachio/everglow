@@ -41,7 +41,7 @@ const OnboardingPhotoScreen = () => {
 
       <View className="mt-auto gap-3 px-5 pb-1">
         <Button title={t("common:picker.take")} onPress={takePhoto} />
-        <Button title={t("common:picker.choose")} forward variant="outline" onPress={chooseFromLibrary} />
+        <Button title={t("common:picker.choose")} forward variant="secondary" onPress={chooseFromLibrary} />
       </View>
       <FilmGrain />
       <PhotoCropModal {...crop} shape="round" />

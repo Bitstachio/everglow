@@ -4,10 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { FilmStrip, type StripFrame } from "@/components/ui/film-strip";
 import { FilterButton } from "@/components/ui/filter-button";
 import { IconButton } from "@/components/ui/icon-button";
-import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { colorTokens } from "@/theme/tokens";
@@ -21,11 +19,6 @@ import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet"
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
-
-const UNEXPOSED: StripFrame[] = [1, 2, 3, 4].map((n) => ({ key: String(n), number: n }));
-
-// First run: the first frame is circled for the roll they are about to start.
-const FIRST_ROLL: StripFrame[] = UNEXPOSED.map((frame, i) => (i === 0 ? { ...frame, circled: true } : frame));
 
 // 13.3: the roll you left fades, then the cards below close the gap.
 const LEAVE_FADE = FadeOut.duration(LEAVE_MOTION.fadeMs).easing(Easing.out(Easing.quad));
@@ -50,7 +43,6 @@ const EventsScreen = () => {
     leavingEventPreview,
     hasEvents,
     filtersEmpty,
-    showFilter,
     filters,
     isLoading,
     loadFailure,
@@ -103,7 +95,7 @@ const EventsScreen = () => {
         </View>
       ) : null}
 
-      {showFilter ? (
+      {hasEvents ? (
         <View className="flex-row items-center justify-end px-5 pb-2 pt-1">
           <FilterButton
             testID="home-events-filter"
@@ -138,15 +130,8 @@ const EventsScreen = () => {
             />
           </View>
         ) : showFirstRun ? (
-          <View className="mt-9.5">
-            <FilmStrip frames={FIRST_ROLL} />
-            <View className="-mt-1 ml-34 self-start -rotate-4">
-              <PencilNote>{t("firstRun.note")}</PencilNote>
-            </View>
-            <View className="mt-6 px-5">
-              <EdgePrint className="mb-3">{t("firstRun.edge")}</EdgePrint>
-              <Display dim={t("firstRun.body")}>{t("firstRun.title")}</Display>
-            </View>
+          <View className="mt-9.5 px-5">
+            <Display dim={t("firstRun.body")}>{t("firstRun.title")}</Display>
           </View>
         ) : filtersEmpty ? (
           <View testID="home-filters-empty" className="mt-9.5 px-5">

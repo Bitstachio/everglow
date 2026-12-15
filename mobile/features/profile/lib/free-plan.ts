@@ -1,5 +1,5 @@
 /**
- * Free-event terms shown on the account screen until paid plans ship
+ * Free-event terms shown on the Usage screen until paid plans ship
  * (`docs/event-quotas.md`). Account active-event caps still come from
  * `GET /users/me/limits`; these fill the per-event rows the account
  * endpoint does not return.

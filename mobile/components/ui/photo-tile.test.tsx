@@ -51,16 +51,18 @@ test("reports the selected state", async () => {
   expect(screen.getByLabelText("Photo 145")).toBeSelected();
 });
 
-test("develops from a warm blur to sharp", async () => {
-  await render(<PhotoTile uri="file://photo.jpg" number={150} develop={0.25} accessibilityLabel="Photo 150" />);
+test("sharpens from a warm blur as the upload progresses", async () => {
+  await render(<PhotoTile uri="file://photo.jpg" number={150} uploadProgress={0.25} accessibilityLabel="Photo 150" />);
   expect(screen.getByTestId("photo-uploading")).toHaveStyle({ opacity: 0.55 * 0.75 });
 
-  await render(<PhotoTile uri="file://photo.jpg" number={150} develop={1} accessibilityLabel="Photo 150" />);
+  await render(<PhotoTile uri="file://photo.jpg" number={150} uploadProgress={1} accessibilityLabel="Photo 150" />);
   expect(screen.queryByTestId("photo-uploading")).toBeNull();
 });
 
-test("darkens a frame that didn't make it", async () => {
-  await render(<PhotoTile uri="file://photo.jpg" number={150} crossed develop={0} accessibilityLabel="Photo 150" />);
+test("darkens a photo that didn't make it", async () => {
+  await render(
+    <PhotoTile uri="file://photo.jpg" number={150} crossed uploadProgress={0} accessibilityLabel="Photo 150" />,
+  );
   expect(screen.getByTestId("photo-crossed")).toBeOnTheScreen();
   expect(screen.queryByTestId("photo-uploading")).toBeNull();
 });

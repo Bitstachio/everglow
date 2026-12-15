@@ -18,12 +18,12 @@ const navigationTheme: Theme = {
   },
   colors: {
     ...DarkTheme.colors,
-    primary: colorTokens.accent,
-    background: colorTokens.background,
-    card: colorTokens.surface,
-    text: colorTokens.foreground,
+    primary: colorTokens.leader,
+    background: colorTokens.ground,
+    card: colorTokens.sheet,
+    text: colorTokens.text,
     border: colorTokens.border,
-    notification: colorTokens.danger,
+    notification: colorTokens.pencil,
   },
 };
 

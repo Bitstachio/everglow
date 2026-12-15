@@ -126,7 +126,7 @@ export const EditProfileModal = ({
       <FormField control={control} name="name" label="Name" placeholder="Enter your name" />
       <FormField control={control} name="email" label="Email" keyboardType="email-address" autoCapitalize="none" />
       <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} disabled={isSubmitting || !isDirty} />
-      <Button title="Cancel" onPress={onCancel} variant="outline" disabled={isSubmitting} />
+      <Button title="Cancel" onPress={onCancel} variant="secondary" disabled={isSubmitting} />
     </View>
   </Modal>
 );

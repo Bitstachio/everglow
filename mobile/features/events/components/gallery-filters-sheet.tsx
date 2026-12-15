@@ -2,7 +2,7 @@ import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
-import { FilterSheetRow } from "@/components/ui/filter-sheet-row";
+import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { EdgePrint } from "@/components/ui/edge-print";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -192,7 +192,7 @@ export const GalleryFiltersSheet = ({
         />
       ) : null}
 
-      <FilterSheetRow label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
+      <IndexRow first label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
       <View className="gap-3">
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>

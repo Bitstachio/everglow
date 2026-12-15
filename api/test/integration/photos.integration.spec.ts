@@ -39,7 +39,6 @@ import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 const uploadUrlsPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/upload-urls`;
 const confirmPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/confirm`;
 const photosListPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos`;
-const photoDaysPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/days`;
 const photoPath = (photoId = TEST_PHOTO_ID) => `/${API_GLOBAL_PREFIX}/photos/${photoId}`;
 
 type WrappedResponse<T> = {
@@ -64,7 +63,6 @@ type PhotoBody = {
   createdAt: string;
 };
 type PhotoListBody = { items: PhotoBody[]; nextCursor: string | null };
-type PhotoDaysBody = { timeZone: string; days: { date: string; count: number }[] };
 
 describe("PhotosController (integration)", () => {
   let app: INestApplication;
@@ -905,144 +903,6 @@ describe("PhotosController (integration)", () => {
       prisma.event.findUnique.mockResolvedValue(null);
 
       await request(httpServer).get(photosListPath()).set(authHeader()).expect(404);
-    });
-  });
-
-  describe("GET /events/:eventId/photos/days", () => {
-    const uploadedAt = (...isos: string[]) => isos.map((iso) => ({ createdAt: new Date(iso) }));
-
-    it("returns 200 with the days that have photos, newest first, in the event's time zone", async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        ...eventWithAccess([buildViewerAccess()]),
-        timezone: "America/Toronto",
-      } as never);
-      prisma.photo.findMany.mockResolvedValue(
-        uploadedAt("2026-12-03T15:00:00.000Z", "2026-12-06T03:30:00.000Z", "2026-12-06T12:00:00.000Z") as never,
-      );
-
-      const response = await request(httpServer).get(photoDaysPath()).set(authHeader()).expect(200);
-
-      const body = response.body as WrappedResponse<PhotoDaysBody>;
-      expect(body.data).toEqual({
-        timeZone: "America/Toronto",
-        days: [
-          { date: "2026-12-06", count: 1 },
-          { date: "2026-12-05", count: 1 },
-          { date: "2026-12-03", count: 1 },
-        ],
-      });
-      expect(prisma.photo.findMany).toHaveBeenCalledWith({
-        where: { AND: [{ eventId: TEST_EVENT_ID, status: "READY" }, expect.anything(), expect.anything()] },
-        select: { createdAt: true },
-      });
-    });
-
-    it("counts in the time zone the caller sends, with the same uploaders filter as the list", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
-      prisma.photo.findMany.mockResolvedValue(uploadedAt("2026-12-06T03:30:00.000Z") as never);
-
-      const response = await request(httpServer)
-        .get(photoDaysPath())
-        .query({ timeZone: "America/Vancouver", addedById: [TEST_TARGET_USER_ID, TEST_OTHER_USER_ID] })
-        .set(authHeader())
-        .expect(200);
-
-      expect((response.body as WrappedResponse<PhotoDaysBody>).data).toEqual({
-        timeZone: "America/Vancouver",
-        days: [{ date: "2026-12-05", count: 1 }],
-      });
-      expect(prisma.photo.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            AND: [
-              {
-                eventId: TEST_EVENT_ID,
-                status: "READY",
-                addedById: { in: [TEST_TARGET_USER_ID, TEST_OTHER_USER_ID] },
-              },
-              expect.anything(),
-              expect.anything(),
-            ],
-          },
-        }),
-      );
-    });
-
-    it("filters out what reports and blocks hide from a member, as the list does", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
-      prisma.report.groupBy.mockResolvedValue([
-        { eventId: TEST_EVENT_ID, photoId: TEST_OTHER_PHOTO_ID, _count: { _all: 3 } },
-      ] as never);
-      prisma.photo.findMany.mockResolvedValue([]);
-
-      await request(httpServer).get(photoDaysPath()).set(authHeader()).expect(200);
-      await request(httpServer).get(photosListPath()).set(authHeader()).expect(200);
-
-      const [[days], [list]] = prisma.photo.findMany.mock.calls;
-      expect(days?.where).toEqual(list?.where);
-      const filters = JSON.stringify(days?.where);
-      expect(filters).toContain(JSON.stringify({ reports: { none: { reporterId: TEST_USER_ID, status: "OPEN" } } }));
-      expect(filters).toContain(JSON.stringify({ id: { notIn: [TEST_OTHER_PHOTO_ID] } }));
-      expect(filters).toContain(JSON.stringify({ blocksReceived: { some: { blockerId: TEST_USER_ID } } }));
-    });
-
-    it("returns 200 with no days once the gallery has closed, even for an organizer", async () => {
-      prisma.event.findUnique.mockResolvedValue({
-        ...eventWithAccess([buildOrganizerAccess()]),
-        galleryClosesAt: new Date(Date.now() - 60 * 1000),
-      } as never);
-      prisma.photo.findMany.mockResolvedValue([]);
-
-      const response = await request(httpServer).get(photoDaysPath()).set(authHeader()).expect(200);
-
-      expect((response.body as WrappedResponse<PhotoDaysBody>).data).toEqual({ timeZone: "UTC", days: [] });
-      const [args] = prisma.photo.findMany.mock.calls[0];
-      expect(JSON.stringify(args?.where)).toContain(JSON.stringify({ id: { in: [] } }));
-    });
-
-    it("returns 400 when timeZone is not an IANA time zone", async () => {
-      const response = await request(httpServer)
-        .get(photoDaysPath())
-        .query({ timeZone: "Mars/Olympus_Mons" })
-        .set(authHeader())
-        .expect(400);
-
-      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
-      expect(prisma.photo.findMany).not.toHaveBeenCalled();
-    });
-
-    it("returns 400 when addedById is not a UUID", async () => {
-      await request(httpServer).get(photoDaysPath()).query({ addedById: "someone" }).set(authHeader()).expect(400);
-
-      expect(prisma.photo.findMany).not.toHaveBeenCalled();
-    });
-
-    it("returns 400 for list-only params such as limit", async () => {
-      await request(httpServer).get(photoDaysPath()).query({ limit: 10 }).set(authHeader()).expect(400);
-    });
-
-    it("returns 401 when the access token is missing", async () => {
-      await request(httpServer).get(photoDaysPath()).expect(401);
-    });
-
-    it("returns 403 when the caller is not a member of the event", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithAccess([]) as never);
-
-      const response = await request(httpServer)
-        .get(photoDaysPath())
-        .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .expect(403);
-
-      expectApiError(response.body as ErrorResponse, FORBIDDEN_CODE);
-      expect(prisma.photo.findMany).not.toHaveBeenCalled();
-    });
-
-    it("returns 404 when the event does not exist", async () => {
-      prisma.event.findUnique.mockResolvedValue(null);
-
-      const response = await request(httpServer).get(photoDaysPath()).set(authHeader()).expect(404);
-
-      expectApiError(response.body as ErrorResponse, NOT_FOUND_CODE);
     });
   });
 

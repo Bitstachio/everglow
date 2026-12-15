@@ -24,7 +24,7 @@ export const Input = ({ label, error, secureTextEntry, editable = true, classNam
             {...props}
             editable={editable}
             secureTextEntry={isSecure}
-            placeholderTextColor={colorTokens.subtle}
+            placeholderTextColor={colorTokens.edge}
             accessibilityState={{ disabled: isDisabled }}
             className={[
               "h-12 border-b-2 bg-transparent font-sans text-name text-text",
@@ -40,7 +40,7 @@ export const Input = ({ label, error, secureTextEntry, editable = true, classNam
           {showToggle ? (
             <View className="absolute right-3">
               <IconButton accessibilityLabel={toggleAccessibilityLabel} onPress={onTogglePasswordVisibility}>
-                <Ionicons name={toggleIconName} size={20} color={colorTokens.muted} />
+                <Ionicons name={toggleIconName} size={20} color={colorTokens.text2} />
               </IconButton>
             </View>
           ) : null}

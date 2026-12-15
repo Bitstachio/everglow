@@ -16,11 +16,11 @@ describe("AppIcon", () => {
   });
 
   it("resolves named sizes and forwards NativeWind class names", async () => {
-    const { getByTestId } = await render(<AppIcon icon={MockSvg} size="lg" className="text-muted" />);
+    const { getByTestId } = await render(<AppIcon icon={MockSvg} size="lg" className="text-text-2" />);
 
     expect(getByTestId("mock-svg")).toHaveProp(
       "accessibilityLabel",
-      `${IconSize.lg}x${IconSize.lg}:currentColor:text-muted`,
+      `${IconSize.lg}x${IconSize.lg}:currentColor:text-text-2`,
     );
   });
 

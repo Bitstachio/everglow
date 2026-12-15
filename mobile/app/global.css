@@ -11,30 +11,11 @@
  * Mirrors `theme/tokens.ts`, which exists for props NativeWind can't style.
  */
 @theme {
-  /* Semantic names the existing screens use, mapped onto the film palette. */
-  --color-background: #0e0e0e;
-  --color-surface: #151515;
-  --color-elevated: #1b1b1b;
-
-  --color-strong: #f4f4f4;
-  --color-foreground: #f4f4f4;
-  --color-muted: #a3a3a3;
-  --color-subtle: #8a8a8a;
-
-  --color-accent: #f4f4f4;
-  --color-accent-hover: #ffffff;
-  --color-accent-active: #d4d4d4;
-  --color-accent-foreground: #0e0e0e;
-
+  /* Field and outline borders. */
   --color-border: #2e2e2e;
-  --color-border-muted: #1f1f1f;
 
   /* Baked-in alpha — avoid bg-black/45; Tailwind v4 color-mix can fail silently on native. */
   --color-scrim: #000000b3;
-
-  --color-danger: #ff4f6d;
-  --color-warning: #f4f4f4;
-  --color-success: #f4f4f4;
 
   /* The contact sheet's own names (design system tokens). */
   --color-ground: #0e0e0e;
@@ -63,6 +44,8 @@
   --color-developer: #7a4b22;
   /* The envelope's flap, a shade under the paper. */
   --color-paper-flap: #e2dbd0;
+  /* The leader pressed (React Native has no hover). */
+  --color-leader-pressed: #d4d4d4;
 
   /*
    * One family per weight: custom fonts can't be bolded with fontWeight on

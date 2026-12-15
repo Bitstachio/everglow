@@ -1,7 +1,7 @@
 import { EdgePrint } from "@/components/ui/edge-print";
-import { GreasePencil } from "@/components/ui/grease-pencil";
-import { useState, type ReactNode } from "react";
-import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { Circled } from "@/components/ui/circled";
+import type { ReactNode } from "react";
+import { Pressable, View } from "react-native";
 
 type EventStatsBarProps = {
   /** Storage on the left (or Hidden when suspended). */
@@ -18,36 +18,8 @@ type EventStatsBarProps = {
   circleStock?: boolean;
 };
 
-// How far the pencil ring reaches past the time it circles.
-const RING_X = 18;
-const RING_Y = 12;
-
-/** Edge print, circled in pencil when it's what to look at. */
-const Circled = ({ circled, seed, children }: { circled: boolean; seed: number; children: ReactNode }) => {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const onLayout = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setSize({ width: Math.round(width), height: Math.round(height) });
-  };
-
-  return (
-    <View onLayout={circled ? onLayout : undefined}>
-      <EdgePrint>{children}</EdgePrint>
-      {circled && size.width > 0 ? (
-        <View className="absolute" style={{ left: -RING_X, top: -RING_Y }}>
-          <GreasePencil
-            mark="ring"
-            width={size.width + 2 * RING_X}
-            height={size.height + 2 * RING_Y}
-            strokeWidth={2.5}
-            seed={seed}
-            drawOn
-          />
-        </View>
-      ) : null}
-    </View>
-  );
-};
+// How far the pencil ring reaches past the value it circles.
+const RING_MARGIN = { x: 18, y: 12 };
 
 /** The band under the roll's name: storage, time left, and people. */
 export const EventStatsBar = ({
@@ -61,11 +33,11 @@ export const EventStatsBar = ({
 }: EventStatsBarProps) => (
   <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
     <View className="min-h-12 flex-row items-center justify-between px-5 py-3">
-      <Circled circled={circleStock} seed={5}>
-        {stock}
+      <Circled circled={circleStock} margin={RING_MARGIN} strokeWidth={2.5} seed={5}>
+        <EdgePrint>{stock}</EdgePrint>
       </Circled>
-      <Circled circled={circleTime} seed={7}>
-        {time}
+      <Circled circled={circleTime} margin={RING_MARGIN} strokeWidth={2.5} seed={7}>
+        <EdgePrint>{time}</EdgePrint>
       </Circled>
       {onPeople ? (
         <Pressable

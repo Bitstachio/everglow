@@ -8,7 +8,6 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { DurationOption } from "@/components/ui/duration-option";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { FilmStrip } from "@/components/ui/film-strip";
 import { PhotoCounter } from "@/components/ui/photo-counter";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { IconButton } from "@/components/ui/icon-button";
@@ -40,7 +39,7 @@ import { ScrollView, Text, View } from "react-native";
  * ?screen=onboarding with &name=, &username= and &terms=1 for the onboarding
  * details step already filled in.
  * The copy is sample data, so it is not translated. Photos come from
- * picsum.photos, so the film sections need a network connection.
+ * picsum.photos, so gallery samples need a network connection.
  */
 
 const Section = ({ title, only, children }: { title: string; only?: string; children: ReactNode }) =>
@@ -127,7 +126,7 @@ const DesignKitScreen = () => {
 
         <Section title="Leaders" only={only}>
           <Button title="Create the event" forward />
-          <Button title="Keep them" variant="outline" />
+          <Button title="Keep them" variant="secondary" />
           <Button title="Cut and remove 148" variant="danger" forward />
           <Button title="Not now" variant="ghost" />
           <Button title="Saving" isLoading />
@@ -158,15 +157,7 @@ const DesignKitScreen = () => {
           </View>
         </Section>
 
-        <Section title="Film" only={only}>
-          <FilmStrip
-            frames={[
-              { key: "a", uri: photo(1) },
-              { key: "b", uri: photo(2) },
-              { key: "c", uri: photo(3), dim: true },
-              { key: "d", number: 4 },
-            ]}
-          />
+        <Section title="Gallery" only={only}>
           <View className="flex-row flex-wrap">
             {[144, 145, 146, 147, 148, 149].map((n, i) => (
               <View key={n} className="w-1/3 p-0.5">
@@ -287,7 +278,7 @@ const DesignKitScreen = () => {
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
             >
               <Button title="Delete photo 144" variant="danger" />
-              <Button title="Keep it" variant="outline" />
+              <Button title="Keep it" variant="secondary" />
             </DialogCard>
           </View>
         </Section>
