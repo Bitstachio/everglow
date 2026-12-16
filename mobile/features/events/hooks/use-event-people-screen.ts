@@ -88,7 +88,6 @@ export const useEventPeopleScreen = () => {
     currentUserId: user?.id,
     memberCount,
     memberLimit,
-    // Closed galleries admit no one new; Invite stays for on-hold / suspended.
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",
     sheet: openSheet,
     person,
