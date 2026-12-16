@@ -27,7 +27,7 @@ export type EventFooterProps =
       right?: FooterAction;
       /** Circle the shutter for the empty-event first shot. */
       circled?: boolean;
-      /** "first shot's yours" over the shutter. */
+      /** Empty-event note over the shutter (one of a few lines). */
       note?: string;
     }
   | {

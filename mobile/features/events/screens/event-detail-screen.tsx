@@ -48,6 +48,7 @@ import {
 } from "../lib/event-page";
 import { photoPreview } from "../lib/photo-preview";
 import { eventPhotoCount } from "../lib/events";
+import { pickFirstShotNote } from "../lib/first-shot-note";
 import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 
@@ -203,6 +204,12 @@ const EventDetailScreen = () => {
     forward: true,
   };
 
+  const firstShotNotes = t("footer.firstShotNotes", { returnObjects: true });
+  const firstShotNote =
+    stage === "empty" && !screen.preparing && Array.isArray(firstShotNotes)
+      ? pickFirstShotNote(firstShotNotes as string[], event.id)
+      : undefined;
+
   const footer: EventFooterProps = (() => {
     // People lives on the band for every role. Organizers get Invite on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
@@ -255,7 +262,7 @@ const EventDetailScreen = () => {
           save,
           right: organizerRight,
           circled: stage === "empty" && !screen.preparing,
-          note: stage === "empty" && !screen.preparing ? t("footer.firstShot") : undefined,
+          note: firstShotNote,
         };
     }
   })();
