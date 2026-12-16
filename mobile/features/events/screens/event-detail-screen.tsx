@@ -254,7 +254,7 @@ const EventDetailScreen = () => {
           onAddPhotos: screen.onAddPhotos,
           save,
           right: organizerRight,
-          circled: (stage === "empty" || lastDay) && !screen.preparing,
+          circled: stage === "empty" && !screen.preparing,
           note: stage === "empty" && !screen.preparing ? t("footer.firstShot") : undefined,
         };
     }

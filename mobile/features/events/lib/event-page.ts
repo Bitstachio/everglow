@@ -75,7 +75,7 @@ export const bandTime = (
   return { kind: "left", duration: durationUntil(event.galleryClosesAt, now) };
 };
 
-/** 07.8: an open roll's last 24 hours, as on Home. The time left and the shutter are circled; not while it's held. */
+/** An open roll's last 24 hours, as on Home. The time left is circled; not while it's held. */
 export const isEventLastDay = (event: EventResponseDto, now: Date): boolean =>
   event.status === "ACTIVE" && isLastDay(event, now);
 
