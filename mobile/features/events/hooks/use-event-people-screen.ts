@@ -88,7 +88,7 @@ export const useEventPeopleScreen = () => {
     currentUserId: user?.id,
     memberCount,
     memberLimit,
-    showInvite: isOrganizer,
+    showInvite: isOrganizer && event?.galleryState !== "CLOSED",
     sheet: openSheet,
     person,
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
