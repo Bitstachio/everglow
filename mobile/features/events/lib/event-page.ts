@@ -162,12 +162,18 @@ export const organizerName = (
   return organizer ? firstName(organizer.name) : null;
 };
 
-/** A stable seed from a photo's id (FNV-1a), so its pencil ring is the same each time it's marked. */
-export const photoSeed = (photoId: string) => {
+/** A stable seed from an id (FNV-1a): pencil rings, empty-event notes, and the like. */
+export const photoSeed = (id: string) => {
   let hash = 2166136261;
-  for (let index = 0; index < photoId.length; index += 1) {
-    hash ^= photoId.charCodeAt(index);
+  for (let index = 0; index < id.length; index += 1) {
+    hash ^= id.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
   return hash >>> 0;
+};
+
+/** One empty-event note for an event; stable for the same id so reopen does not reshuffle. */
+export const pickFirstShotNote = (notes: readonly string[], eventId: string): string | undefined => {
+  if (notes.length === 0) return undefined;
+  return notes[photoSeed(eventId) % notes.length];
 };

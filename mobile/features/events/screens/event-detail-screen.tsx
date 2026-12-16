@@ -41,6 +41,7 @@ import {
   bandStock,
   bandTime,
   photoSeed,
+  pickFirstShotNote,
   organizerName,
   storagePair,
   type Duration,
@@ -48,7 +49,6 @@ import {
 } from "../lib/event-page";
 import { photoPreview } from "../lib/photo-preview";
 import { eventPhotoCount } from "../lib/events";
-import { pickFirstShotNote } from "../lib/first-shot-note";
 import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 
