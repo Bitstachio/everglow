@@ -109,20 +109,16 @@ describe("PhotoHashBackfillService", () => {
     expect(evidence.discardImages).toHaveBeenCalledWith(["linked-1"], now);
   });
 
-  // Known bug AP-8: hashed is counted before the null-hash guarded updateMany, whose count is ignored. Flip to it() when fixed.
-  it.failing(
-    "does not count a photo deleted or hashed elsewhere between the scan and the update as hashed",
-    async () => {
-      prisma.photo.findMany.mockResolvedValue([a, b] as never);
-      // b is gone, or a confirm wrote its hash first: the null-hash guard matches nothing.
-      prisma.photo.updateMany.mockImplementation((({ where }: { where: { id: string } }) =>
-        Promise.resolve({ count: where.id === b.id ? 0 : 1 })) as never);
+  it("does not count a photo deleted or hashed elsewhere between the scan and the update as hashed", async () => {
+    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    // b is gone, or a confirm wrote its hash first: the null-hash guard matches nothing.
+    prisma.photo.updateMany.mockImplementation((({ where }: { where: { id: string } }) =>
+      Promise.resolve({ count: where.id === b.id ? 0 : 1 })) as never);
 
-      const result = await service.runBackfill(now);
+    const result = await service.runBackfill(now);
 
-      expect(result.hashed).toBe(1);
-    },
-  );
+    expect(result.hashed).toBe(1);
+  });
 
   it("keeps the hashes it wrote when the removed-image lookup then fails, and rethrows", async () => {
     prisma.photo.findMany.mockResolvedValue([a, b] as never);
