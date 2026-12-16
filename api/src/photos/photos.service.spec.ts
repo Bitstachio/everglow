@@ -1468,13 +1468,21 @@ describe("PhotosService", () => {
       expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
     });
 
-    // Known bug AP-2: the P2025 from deleting a row a concurrent delete already removed is not mapped, so it surfaces as 500. Flip to it() when fixed.
-    it.failing("returns 404 NOT_FOUND, not 500, when a concurrent delete removed the row first", async () => {
+    it("returns 404 NOT_FOUND, not 500, when a concurrent delete removed the row first", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
       prisma.photo.delete.mockRejectedValue(recordNotFound());
 
       await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("still fails with the database error when the delete fails for another reason", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
+      const failure = new Error("connection reset");
+      prisma.photo.delete.mockRejectedValue(failure);
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toBe(failure);
     });
 
     it("returns 403 EVENT_SUSPENDED when an organizer deletes an ex-account's photo in a suspended event", async () => {

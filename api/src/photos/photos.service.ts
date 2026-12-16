@@ -17,6 +17,7 @@ import { eventForPhotoVisibilityInclude } from "src/moderation/moderation.types"
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
+import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
@@ -530,14 +531,24 @@ export class PhotosService {
     if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
     // The photo's OPEN reports are settled with it: closed, or moved to the
     // platform when this delete isn't a verdict on them (closeReportsOnDeletedPhotos).
-    const reports = await this.prisma.$transaction(async (tx) => {
-      const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
-        id: callerId,
-        role: photo.addedById === callerId ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
+    // A concurrent delete of the same photo (a double tap, a retry after a
+    // timeout) can remove the row first: this one then answers 404, as if it
+    // had looked a moment later, and its report changes roll back.
+    const reports = await this.prisma
+      .$transaction(async (tx) => {
+        const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
+          id: callerId,
+          role: photo.addedById === callerId ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
+        });
+        await tx.photo.delete({ where: { id: photoId } });
+        return settled;
+      })
+      .catch((error: unknown) => {
+        if (isRecordNotFound(error)) {
+          throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+        }
+        throw error;
       });
-      await tx.photo.delete({ where: { id: photoId } });
-      return settled;
-    });
     logEscalations(this.logger, reports.escalated, ReportEscalation.TARGET_DELETED, { callerId });
 
     // closedReports > 0 with the uploader as caller is someone removing a

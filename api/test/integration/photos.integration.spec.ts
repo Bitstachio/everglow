@@ -1385,8 +1385,7 @@ describe("PhotosController (integration)", () => {
       expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
     });
 
-    // Known bug AP-2: the losing delete gets P2025 from tx.photo.delete, which nothing maps, so it answers 500. Flip to it() when fixed.
-    it.failing("returns 404 NOT_FOUND for the second of two concurrent deletes of one photo", async () => {
+    it("returns 404 NOT_FOUND for the second of two concurrent deletes of one photo", async () => {
       prisma.photo.findUnique.mockResolvedValue(
         photoWithAccess([buildOrganizerAccess()], { addedById: TEST_OTHER_USER_ID }) as never,
       );
