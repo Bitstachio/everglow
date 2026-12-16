@@ -81,7 +81,7 @@ const ForwardMark = ({ labelClass }: { labelClass: string }) => (
   </Text>
 );
 
-/** The leader: a strip of film's end, 58pt tall, with a mono uppercase label. */
+/** Full-width action bar, 58pt tall, with a centered mono uppercase label. */
 export const Button = ({
   title,
   variant = "primary",
@@ -109,8 +109,7 @@ export const Button = ({
       accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       disabled={isDisabled}
       className={[
-        "flex-row items-center",
-        variant === "ghost" ? "justify-center" : "justify-between",
+        "flex-row items-center justify-center",
         fullWidth ? "w-full" : "self-start",
         VARIANT_CLASSES[tone][variant],
         isDisabled ? "opacity-50" : "",
@@ -121,19 +120,13 @@ export const Button = ({
       {...props}
     >
       {isLoading ? (
-        <View className="flex-1 items-center">
-          <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
-        </View>
+        <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
       ) : (
-        <>
-          <View className="flex-row items-center gap-3">
-            {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-            <Text className={`font-mono-semibold uppercase ${labelClass}`}>{title}</Text>
-            {/* A text button keeps its mark next to the label; a leader puts it at the far end. */}
-            {forward && variant === "ghost" ? <ForwardMark labelClass={labelClass} /> : null}
-          </View>
-          {forward && variant !== "ghost" ? <ForwardMark labelClass={labelClass} /> : null}
-        </>
+        <View className="flex-row items-center gap-3">
+          {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
+          <Text className={`font-mono-semibold uppercase ${labelClass}`}>{title}</Text>
+          {forward ? <ForwardMark labelClass={labelClass} /> : null}
+        </View>
       )}
     </Pressable>
   );
