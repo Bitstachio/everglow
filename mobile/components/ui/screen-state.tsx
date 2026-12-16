@@ -19,6 +19,8 @@ type LoadError = {
   /** What failed, as a heading. Full-screen only: inline errors show just the message. */
   title?: string;
   message: string;
+  /** Edge print above the message. Defaults to `common:loadState.failedEdge`. Ignored when `offline`. */
+  edge?: string;
   /** No connection: says "You're offline" instead of the title and message. */
   offline?: boolean;
   onRetry: () => void;
@@ -63,7 +65,7 @@ export const ScreenState = (props: ScreenStateProps) => {
 
   const edge = props.offline
     ? i18n.t("loadState.offlineEdge", { ns: "common" })
-    : i18n.t("loadState.failedEdge", { ns: "common" });
+    : (props.edge ?? i18n.t("loadState.failedEdge", { ns: "common" }));
   const message = props.offline ? i18n.t("loadState.offlineBody", { ns: "common" }) : props.message;
   const retry = (
     <Button
