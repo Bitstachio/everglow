@@ -1,15 +1,11 @@
-import { AppIcon } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { FilterButton } from "@/components/ui/filter-button";
-import { IconButton } from "@/components/ui/icon-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
-import { colorTokens } from "@/theme/tokens";
-import { QrCode } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -72,19 +68,14 @@ const EventsScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <View className="h-11 flex-row items-center justify-between px-5">
         <Wordmark />
-        <View className="flex-row items-center gap-3">
-          <IconButton accessibilityLabel={t("header.scanner")} onPress={onScan}>
-            <AppIcon icon={QrCode} size="sm" color={colorTokens.text} />
-          </IconButton>
-          <Pressable
-            testID="events-profile-button"
-            accessibilityRole="button"
-            accessibilityLabel={t("header.labCard")}
-            onPress={onOpenCard}
-          >
-            <Avatar {...profileAvatar} size="header" />
-          </Pressable>
-        </View>
+        <Pressable
+          testID="events-profile-button"
+          accessibilityRole="button"
+          accessibilityLabel={t("header.labCard")}
+          onPress={onOpenCard}
+        >
+          <Avatar {...profileAvatar} size="header" />
+        </Pressable>
       </View>
 
       {/* With nothing saved, the offline state below says it instead. */}

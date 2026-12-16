@@ -134,7 +134,7 @@ export const useEventsScreen = () => {
       void refetch({ cancelRefetch: false });
     },
     onNewEvent: () => router.push("/events/create"),
-    // 06.1: the header's scanner and "Join with an invite" both open the scanner.
+    // Join (footer) and first-run "Join with an invite" open the scanner.
     onScan: () => router.push("/join"),
     onOpenEvent: (event: Event) => router.push(`/events/${event.id}`),
     onOpenCard: () => router.push("/account-settings"),
