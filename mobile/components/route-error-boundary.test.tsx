@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { RootErrorBoundary, ScreenErrorBoundary } from "./route-error-boundary";
+import { ErrorBoundary, ScreenErrorBoundary } from "./route-error-boundary";
 
 const mockRouter = { back: jest.fn(), canGoBack: jest.fn(() => true) };
 
@@ -42,7 +42,7 @@ test("a crashed screen with nowhere to go has no Back", async () => {
 });
 
 test("a crashed root layout offers Try again and no Back", async () => {
-  await render(<RootErrorBoundary error={crash} retry={retry} />);
+  await render(<ErrorBoundary error={crash} retry={retry} />);
 
   expect(screen.getByRole("header", { name: "Everglow stopped" })).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");

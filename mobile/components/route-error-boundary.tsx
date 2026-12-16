@@ -50,6 +50,6 @@ export const ScreenErrorBoundary = ({ error, retry }: ErrorBoundaryProps) => {
 };
 
 /** The root layout threw. The navigator is gone, so Try again is the only way on. */
-export const RootErrorBoundary = ({ error, retry }: ErrorBoundaryProps) => (
+export const ErrorBoundary = ({ error, retry }: ErrorBoundaryProps) => (
   <RouteErrorFallback error={error} retry={retry} title={i18n.t("crash.rootTitle", { ns: "common" })} />
 );

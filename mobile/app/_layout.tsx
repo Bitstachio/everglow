@@ -1,8 +1,7 @@
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useTranslation } from "react-i18next";
-import { RootErrorBoundary, ScreenErrorBoundary } from "@/components/route-error-boundary";
+import { ErrorBoundary, ScreenErrorBoundary } from "@/components/route-error-boundary";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { QueryProvider } from "@/providers/query-provider";
@@ -21,7 +20,7 @@ export const unstable_settings = {
   screenErrorBoundary: ScreenErrorBoundary,
 };
 
-export const ErrorBoundary = RootErrorBoundary;
+export { ErrorBoundary };
 
 const RootLayout = () => (
   <I18nProvider>
@@ -43,8 +42,6 @@ export default RootLayout;
 
 const RootNavigator = () => {
   const { isAuthenticated, isOnboarded, isSuspended } = useAuth();
-  const { t } = useTranslation("common");
-  const backTitle = t("actions.back");
 
   return (
     <Stack>
