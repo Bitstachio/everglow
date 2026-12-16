@@ -41,6 +41,7 @@ import {
   bandStock,
   bandTime,
   photoSeed,
+  pickFirstShotNote,
   organizerName,
   storagePair,
   type Duration,
@@ -203,6 +204,12 @@ const EventDetailScreen = () => {
     forward: true,
   };
 
+  const firstShotNotes = t("footer.firstShotNotes", { returnObjects: true });
+  const firstShotNote =
+    stage === "empty" && !screen.preparing && Array.isArray(firstShotNotes)
+      ? pickFirstShotNote(firstShotNotes as string[], event.id)
+      : undefined;
+
   const footer: EventFooterProps = (() => {
     // People lives on the band for every role. Organizers get Invite on the right.
     const organizerRight = role === "organizer" ? invite : undefined;
@@ -254,8 +261,8 @@ const EventDetailScreen = () => {
           onAddPhotos: screen.onAddPhotos,
           save,
           right: organizerRight,
-          circled: (stage === "empty" || lastDay) && !screen.preparing,
-          note: stage === "empty" && !screen.preparing ? t("footer.firstShot") : undefined,
+          circled: stage === "empty" && !screen.preparing,
+          note: firstShotNote,
         };
     }
   })();

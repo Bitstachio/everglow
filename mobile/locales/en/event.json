@@ -49,7 +49,14 @@
     "onHoldLabel": "Event on hold",
     "cut": "End now",
     "cutLabel": "End event now",
-    "firstShot": "first shot’s yours ↓",
+    "firstShotNotes": [
+      "first shot’s yours",
+      "someone gotta start",
+      "first photo’s waiting",
+      "yours to start",
+      "let’s kick it off",
+      "let’s break the ice"
+    ],
     "full": "Full",
     "fullLabel": "Event full",
     "fullOrganizerLabel": "Event full. Free up space"
