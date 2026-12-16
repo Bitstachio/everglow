@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useTranslation } from "react-i18next";
+import { RootErrorBoundary, ScreenErrorBoundary } from "@/components/route-error-boundary";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { QueryProvider } from "@/providers/query-provider";
@@ -13,6 +14,14 @@ import "./global.css";
 // The native splash stays up until the launch screen, which looks identical,
 // has painted (components/launch-screen.tsx), so the hand-off has no gap.
 void SplashScreen.preventAutoHideAsync();
+
+// A screen that throws while rendering stays on this placeholder, and the stack
+// stays up. A throw in this layout (providers, navigator) has no stack left.
+export const unstable_settings = {
+  screenErrorBoundary: ScreenErrorBoundary,
+};
+
+export const ErrorBoundary = RootErrorBoundary;
 
 const RootLayout = () => (
   <I18nProvider>
