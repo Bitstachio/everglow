@@ -49,16 +49,35 @@ export class PhotoPendingCleanupService {
     let failed = 0;
 
     for (const photo of stalePhotos) {
+      let count: number;
       try {
-        // An object that landed but was never confirmed may still have been rendered.
-        await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
-        await this.prisma.photo.delete({ where: { id: photo.id } });
-        deleted += 1;
+        // Guarded on status, and before the object goes: a late confirm that
+        // made the photo READY since the scan keeps its row and its object. A
+        // slot the uploader cancelled since is simply gone (count 0).
+        ({ count } = await this.prisma.photo.deleteMany({ where: { id: photo.id, status: PhotoStatus.PENDING } }));
       } catch (error) {
         failed += 1;
         this.logger.error(
           { err: error as Error, event: "photo.pending_cleanup.failed", photoId: photo.id, eventId: photo.eventId },
           "Failed to clean up stale pending photo",
+        );
+        continue;
+      }
+      if (count === 0) continue;
+      deleted += 1;
+
+      try {
+        // An object that landed but was never confirmed may still have been rendered.
+        await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
+      } catch (error) {
+        this.logger.warn(
+          {
+            err: error as Error,
+            event: "photo.pending_cleanup.object_left",
+            photoId: photo.id,
+            eventId: photo.eventId,
+          },
+          "Deleted a stale pending photo but not its object; the orphan reconciler removes it",
         );
       }
     }

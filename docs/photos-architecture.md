@@ -367,12 +367,12 @@ Upload slots that are never confirmed leave `PENDING` rows (and may leave S3 obj
 
 - **Service:** `PhotoPendingCleanupService.cleanupStalePendingPhotos()`
 - **Schedule:** hourly via `PhotoPendingCleanupScheduler` (`@nestjs/schedule`)
-- **Stale tier:** rows older than `PHOTO_PENDING_CLEANUP_MAX_AGE_HOURS` (default **24h**, must exceed the 1h presigned upload TTL) are deleted whatever S3 holds: the object first, in one `DeleteObjects` batch with its thumbnail and display copy (an object that landed may already have been rendered), then the row (same order as a manual delete)
+- **Stale tier:** rows older than `PHOTO_PENDING_CLEANUP_MAX_AGE_HOURS` (default **24h**, must exceed the 1h presigned upload TTL) are deleted whatever S3 holds: the row first, guarded on `status = PENDING` so a late confirm that made the photo `READY` since the scan keeps it, then the object in one `DeleteObjects` batch with its thumbnail and display copy (an object that landed may already have been rendered). An object S3 refuses to delete is an orphan for §11
 - **Expired tier:** rows younger than that but older than `EXPIRED_UPLOAD_SLOT_AGE_SECONDS` (the 1h URL TTL plus a 15 minute grace, so a PUT that started before expiry has finished streaming) get a `HeadObject`. No object means nothing can ever land on the key, and the row is deleted, guarded on `status = PENDING` so a confirm that verified a late object in the meantime keeps its photo. An object means the uploader may still confirm; the row is kept, re-checked on each run, and falls to the stale tier at 24h
 - **Batch:** up to `PHOTO_PENDING_CLEANUP_BATCH_SIZE` rows per tier per run (default **100**)
 - **Disable:** set `PHOTO_PENDING_CLEANUP_ENABLED=false`
 
-Failed per-photo deletes are logged and retried on the next run; successful deletes are not rolled back. Each tier logs its own completion event (`photo.pending_cleanup.completed`, `photo.pending_cleanup.expired_completed`) with counts.
+A row delete that fails is logged and retried on the next run; successful deletes are not rolled back. A slot that was confirmed or cancelled since the scan is skipped, not counted as failed. Each tier logs its own completion event (`photo.pending_cleanup.completed`, `photo.pending_cleanup.expired_completed`) with counts.
 
 This job is what makes the gallery storage in §9 self-correcting. Without it an abandoned upload holds its bytes against its gallery's limit permanently; without the expired tier it held them for a day while charging for bytes that never existed. The residual window is the grace plus the wait for the next run, and `DELETE /photos/:photoId` closes it for a client that knows it gave up.
 
