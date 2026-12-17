@@ -121,6 +121,29 @@ describe("report deadlines", () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
+    it("announces an overdue removal on its own when the due-soon window was missed", async () => {
+      // No hourly run fell between 36 and 48 hours after filing, so no warning went out.
+      const now = reportAt(at(49));
+
+      await expect(run(now)).resolves.toEqual({ removalDueSoon: 0, removalOverdue: 1 });
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "report.removal_overdue",
+          reportId: "r-ncii",
+          severity: "page",
+          hoursOverdue: 1,
+        }),
+        expect.any(String),
+      );
+      expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.report.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["r-ncii"] }, removalOverdueAlertedAt: null },
+        data: { removalOverdueAlertedAt: now },
+      });
+    });
+
     it("asks only about OPEN reports", async () => {
       await run(reportAt(at(36)));
 
