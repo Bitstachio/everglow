@@ -197,6 +197,36 @@ describeDb("notifications against Postgres", () => {
     });
   });
 
+  describe("receipts", () => {
+    it("drops only the phones not registered again since their ticket on a late DeviceNotRegistered receipt", async () => {
+      // Both phones registered an hour ago.
+      await a.$executeRawUnsafe(`UPDATE "UserDevice" SET "lastSeenAt" = now() - interval '1 hour'`);
+      await queue(1);
+      await senderOn(a, fakeExpo(0)).sendPending();
+      // Sent 20 minutes ago, so the receipts are due.
+      await a.$executeRawUnsafe(`UPDATE "NotificationDelivery" SET "createdAt" = now() - interval '20 minutes'`);
+      // The person reinstalls on the first phone: the same token registers again.
+      await new DevicesService(a as never, quietLogger() as never).register(userId, {
+        token: "ExponentPushToken[t1]",
+        platform: DevicePlatform.IOS,
+      });
+      const expo = fakeExpo(0);
+      expo.getReceipts.mockImplementation((ids: string[]) =>
+        Promise.resolve(
+          Object.fromEntries(
+            ids.map((id) => [id, { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } }]),
+          ),
+        ),
+      );
+
+      const result = await senderOn(a, expo).checkReceipts();
+
+      expect(result).toMatchObject({ checked: 2, failed: 2, invalidatedDevices: 1 });
+      const left = await a.userDevice.findMany({ where: { userId }, select: { token: true } });
+      expect(left).toEqual([{ token: "ExponentPushToken[t1]" }]);
+    });
+  });
+
   describe("device registration", () => {
     it(`keeps exactly ${MAX_DEVICES_PER_USER} phones when new ones register concurrently`, async () => {
       await a.userDevice.createMany({

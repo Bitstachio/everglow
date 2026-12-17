@@ -152,7 +152,8 @@ falls back to Expo's default channel.
   fast) is retried the same way instead of `FAILED`.
 - **Receipts.** Every 15 minutes the receipts of tickets between 15 minutes and 24 hours old are checked:
   `DELIVERED` or `FAILED`. A phone Expo answers with `DeviceNotRegistered`, at send or in a receipt, is
-  unregistered. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
+  unregistered. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
+  registers the same token keeps the row and moves `lastSeenAt` past the ticket, so the late receipt leaves it. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume
   this should not happen; if the warning shows up regularly, that is the time to add them.
