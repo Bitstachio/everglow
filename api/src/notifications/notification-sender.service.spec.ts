@@ -695,6 +695,7 @@ describe("NotificationSenderService", () => {
 
   describe("checkReceipts", () => {
     const now = new Date("2026-11-05T12:00:00.000Z");
+    const ticketedAt = new Date("2026-11-05T08:00:00.000Z");
 
     // pg_try_advisory_xact_lock: this replica gets the run.
     beforeEach(() => prisma.$queryRaw.mockResolvedValue([{ locked: true }] as never));
@@ -714,14 +715,15 @@ describe("NotificationSenderService", () => {
 
     it("marks delivered and failed receipts and unregisters phones that are gone", async () => {
       prisma.notificationDelivery.findMany.mockResolvedValueOnce([
-        { id: "d1", ticketId: "t1", deviceId: phoneA.id },
-        { id: "d2", ticketId: "t2", deviceId: phoneB.id },
-        { id: "d3", ticketId: "t3", deviceId: phoneA.id },
+        { id: "d1", ticketId: "t1", deviceId: phoneA.id, createdAt: ticketedAt },
+        { id: "d2", ticketId: "t2", deviceId: phoneB.id, createdAt: ticketedAt },
+        { id: "d3", ticketId: "t3", deviceId: phoneA.id, createdAt: ticketedAt },
       ] as never);
       expo.getReceipts.mockResolvedValue({
         t1: { status: "ok" },
         t2: { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } },
       });
+      prisma.userDevice.deleteMany.mockResolvedValue({ count: 1 });
 
       const result = await service.checkReceipts(now);
 
@@ -734,7 +736,13 @@ describe("NotificationSenderService", () => {
         where: { id: { in: ["d2"] } },
         data: { status: NotificationDeliveryStatus.FAILED, error: "DeviceNotRegistered" },
       });
-      expect(prisma.userDevice.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [phoneB.id] } } });
+      expect(prisma.userDevice.deleteMany).toHaveBeenCalledWith({
+        where: { OR: [{ id: phoneB.id, lastSeenAt: { lt: ticketedAt } }] },
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "notification.device.invalidated", deviceIds: [phoneB.id], unregistered: 1 },
+        expect.any(String),
+      );
       // t3 has no receipt yet: left TICKETED for the next run.
       expect(result).toEqual({ checked: 2, delivered: 1, failed: 1, invalidatedDevices: 1, rateLimited: 0 });
     });
@@ -830,34 +838,34 @@ describe("NotificationSenderService", () => {
       expect(prisma.userDevice.deleteMany).not.toHaveBeenCalled();
     });
 
-    // Known bug BUG-030 (EV-387): a DeviceNotRegistered receipt, read up to 24 hours after the send, deletes the
-    // phone by id. Registering the same Expo token again keeps the row and bumps lastSeenAt, so a reinstall
-    // between the send and the receipt loses the new registration. Flip to it() once the delete is limited to
-    // phones not seen since the ticket.
-    it.failing(
-      "keeps a phone that registered again after the ticket when its late DeviceNotRegistered receipt arrives",
-      async () => {
-        const ticketedAt = new Date("2026-11-05T08:00:00.000Z");
-        prisma.notificationDelivery.findMany.mockResolvedValueOnce([
-          { id: "d1", ticketId: "t1", deviceId: phoneA.id, createdAt: ticketedAt },
-        ] as never);
-        expo.getReceipts.mockResolvedValue({
-          t1: { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } },
-        });
+    it("keeps a phone that registered again after the ticket when its late DeviceNotRegistered receipt arrives", async () => {
+      prisma.notificationDelivery.findMany.mockResolvedValueOnce([
+        { id: "d1", ticketId: "t1", deviceId: phoneA.id, createdAt: ticketedAt },
+      ] as never);
+      expo.getReceipts.mockResolvedValue({
+        t1: { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } },
+      });
 
-        await service.checkReceipts(now);
+      // Postgres matches no row: the phone's lastSeenAt is after the ticket.
+      prisma.userDevice.deleteMany.mockResolvedValue({ count: 0 });
 
-        // The delivery is still marked FAILED with the code.
-        expect(prisma.notificationDelivery.updateMany).toHaveBeenCalledWith({
-          where: { id: { in: ["d1"] } },
-          data: { status: NotificationDeliveryStatus.FAILED, error: "DeviceNotRegistered" },
-        });
-        // The phone is deleted only if nobody registered it since the ticket.
-        expect(prisma.userDevice.deleteMany).toHaveBeenCalledWith({
-          where: { OR: [{ id: phoneA.id, lastSeenAt: { lt: ticketedAt } }] },
-        });
-      },
-    );
+      const result = await service.checkReceipts(now);
+
+      // The delivery is still marked FAILED with the code.
+      expect(prisma.notificationDelivery.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["d1"] } },
+        data: { status: NotificationDeliveryStatus.FAILED, error: "DeviceNotRegistered" },
+      });
+      // The phone is deleted only if nobody registered it since the ticket.
+      expect(prisma.userDevice.deleteMany).toHaveBeenCalledWith({
+        where: { OR: [{ id: phoneA.id, lastSeenAt: { lt: ticketedAt } }] },
+      });
+      expect(result).toMatchObject({ checked: 1, failed: 1, invalidatedDevices: 0 });
+      expect(logger.info).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event: "notification.device.invalidated" }),
+        expect.any(String),
+      );
+    });
 
     it("only reads tickets old enough to have a receipt and young enough that Expo still has it", async () => {
       prisma.notificationDelivery.findMany.mockResolvedValue([]);

@@ -602,7 +602,7 @@ export class NotificationSenderService {
         },
         orderBy: { ticketId: "asc" },
         take: EXPO_MAX_RECEIPT_IDS_PER_REQUEST,
-        select: { id: true, ticketId: true, deviceId: true },
+        select: { id: true, ticketId: true, deviceId: true, createdAt: true },
       });
       if (deliveries.length === 0) break;
       cursor = deliveries[deliveries.length - 1].ticketId ?? undefined;
@@ -610,7 +610,7 @@ export class NotificationSenderService {
       const receipts = await this.expo.getReceipts(deliveries.map((delivery) => delivery.ticketId as string));
       const delivered: string[] = [];
       const failedByCode = new Map<string, string[]>();
-      const invalidDeviceIds: string[] = [];
+      const gone: { id: string; lastSeenAt: { lt: Date } }[] = [];
       const credentialErrors: { code: string; platform: null }[] = [];
       for (const delivery of deliveries) {
         const receipt = receipts[delivery.ticketId as string];
@@ -622,7 +622,11 @@ export class NotificationSenderService {
         }
         const code = errorCode(receipt);
         failedByCode.set(code, [...(failedByCode.get(code) ?? []), delivery.id]);
-        if (code === EXPO_DEVICE_NOT_REGISTERED) invalidDeviceIds.push(delivery.deviceId);
+        // The receipt is about the registration the ticket went to. A phone that registered the same token
+        // again since (a reinstall bumps lastSeenAt on the same row) is a new registration, and stays.
+        if (code === EXPO_DEVICE_NOT_REGISTERED) {
+          gone.push({ id: delivery.deviceId, lastSeenAt: { lt: delivery.createdAt } });
+        }
         if (EXPO_CREDENTIAL_ERRORS.includes(code)) credentialErrors.push({ code, platform: null });
       }
       this.alertCredentials("receipt", credentialErrors);
@@ -656,12 +660,26 @@ export class NotificationSenderService {
         );
         result.failed += ids.length;
       }
-      if (invalidDeviceIds.length > 0) {
-        operations.push(this.prisma.userDevice.deleteMany({ where: { id: { in: invalidDeviceIds } } }));
-        result.invalidatedDevices += invalidDeviceIds.length;
-        this.logInvalidated(invalidDeviceIds);
+      if (gone.length > 0) {
+        operations.push(this.prisma.userDevice.deleteMany({ where: { OR: gone } }));
       }
-      if (operations.length > 0) await this.prisma.$transaction(operations);
+      if (operations.length > 0) {
+        const written = await this.prisma.$transaction(operations);
+        if (gone.length > 0) {
+          const { count } = written[written.length - 1] as Prisma.BatchPayload;
+          if (count > 0) {
+            result.invalidatedDevices += count;
+            this.logger.info(
+              {
+                event: "notification.device.invalidated",
+                deviceIds: [...new Set(gone.map(({ id }) => id))],
+                unregistered: count,
+              },
+              "Expo says these phones no longer take pushes; those not registered again since the send were unregistered",
+            );
+          }
+        }
+      }
       result.delivered += delivered.length;
 
       if (deliveries.length < EXPO_MAX_RECEIPT_IDS_PER_REQUEST) break;
