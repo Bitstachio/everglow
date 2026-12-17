@@ -74,6 +74,13 @@ const serviceOn = (client: PrismaClient, s3: ReturnType<typeof fakeS3>) =>
       findRemovedImages: jest.fn(() => Promise.resolve(new Map())),
       removeCopies: jest.fn(() => Promise.resolve([])),
     } as never,
+    // Upload screening off, as it is unless MODERATION_SCREENING_ENABLED is set.
+    {
+      screenAll: jest.fn(() => Promise.resolve(new Map())),
+      photoData: jest.fn(() => ({})),
+      fileReports: jest.fn(() => Promise.resolve([])),
+      logOutcomes: jest.fn(),
+    } as never,
     quietLogger() as never,
   );
 

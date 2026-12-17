@@ -16,6 +16,7 @@ import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies
 import { eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
+import { UploadScreeningService } from "src/moderation/screening/upload-screening.service";
 import { logEscalations } from "src/moderation/report-escalation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
@@ -62,6 +63,7 @@ export class PhotosService {
     private readonly photoVisibilityService: PhotoVisibilityService,
     private readonly evidenceService: EvidenceService,
     private readonly identicalCopiesService: IdenticalCopiesService,
+    private readonly uploadScreeningService: UploadScreeningService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -220,23 +222,38 @@ export class PhotosService {
     if (verified.length > 0) {
       // Each original is read once and hashed, so identical copies of a
       // removed intimate or child-safety image can be found and refused (docs/moderation.md §7).
-      const hashes = await hashPhotoOriginals(this.s3Service, verified);
+      // Upload screening runs alongside (§11); it is empty while it is off,
+      // and gives the whole batch one timeout, so a slow Rekognition holds
+      // photos for the screening job instead of holding up the confirm.
+      const [hashes, screening] = await Promise.all([
+        hashPhotoOriginals(this.s3Service, verified),
+        this.uploadScreeningService.screenAll(verified, { withinOneTimeout: true }),
+      ]);
       await this.refuseRemovedImages(eventId, callerId, verified, hashes);
 
-      // One update per photo, since each carries its own hash; together, so a
-      // batch flips READY as one. A second copy of a photo the caller already
-      // has in the event is not flipped: its slot is released in the same
-      // transaction, and its object deleted below.
-      const { first, copies, gone } = await this.prisma.$transaction((tx) =>
-        settleCopiesInTheEvent(tx, {
+      // One update per photo, since each carries its own hash and screening
+      // verdict; together, so a batch flips READY as one, and a flagged
+      // photo's automated report commits with it, before anyone can list it.
+      // A second copy of a photo the caller already has in the event is not
+      // flipped: its slot is released in the same transaction, its object
+      // deleted below, and it is never screened into a report.
+      const { first, copies, gone, flagged } = await this.prisma.$transaction(async (tx) => {
+        const settled = await settleCopiesInTheEvent(tx, {
           eventId,
           uploaderId: callerId,
           photos: verified,
           hashes,
           requestOrder: uniqueIds,
-          readyData: (photo) => ({ status: PhotoStatus.READY, sha256: hashes.get(photo.id) ?? null }),
-        }),
-      );
+          readyData: (photo) => ({
+            status: PhotoStatus.READY,
+            sha256: hashes.get(photo.id) ?? null,
+            ...this.uploadScreeningService.photoData(screening.get(photo.id)),
+          }),
+        });
+        const filed = await this.uploadScreeningService.fileReports(tx, settled.first, event.title, screening);
+        return { ...settled, flagged: filed };
+      });
+      this.uploadScreeningService.logOutcomes(first, screening, flagged, { callerId });
       // A slot cancelled or swept while its photo was verified is not in the event.
       for (const result of results) {
         if (gone.includes(result.photoId)) result.status = CONFIRM_PHOTO_STATUSES.NOT_FOUND;
@@ -294,6 +311,13 @@ export class PhotosService {
       callerId,
       refused: refused.length,
     });
+    // A child-safety match reports the uploader to the platform; the answer stays the same 422.
+    const attempts = refused.map((photo) => ({
+      sha256: hashes.get(photo.id)!,
+      contentType: photo.contentType,
+      sizeBytes: photo.sizeBytes,
+    }));
+    await this.identicalCopiesService.reportRefusedUploads(eventId, callerId, attempts, removed);
     throw new ApiException("PHOTO_REJECTED_MATCHES_REMOVED_IMAGE");
   }
 
