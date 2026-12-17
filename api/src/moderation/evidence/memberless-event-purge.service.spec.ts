@@ -88,4 +88,35 @@ describe("MemberlessEventPurgeService", () => {
     await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 0, memberlessEventsKept: 1 });
     expect(prisma.event.deleteMany).not.toHaveBeenCalled();
   });
+
+  it("counts an event deleted in the meantime as kept, and purges nothing", async () => {
+    // The row is gone by the time it is locked, and nothing is left to delete.
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.event.deleteMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 0, memberlessEventsKept: 1 });
+    expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  // Known bug AM-8: MemberlessEventPurgeService.run takes only the oldest batch of memberless events, kept ones included, so a batch of pending events hides every newer event behind it. Flip to it() when fixed.
+  it.failing(
+    "reaches memberless events past the first batch when the oldest ones are still pending moderation",
+    async () => {
+      const freeEventId = "77777777-7777-7777-7777-777777777777";
+      // The default batch is 50: that many older events are still pending, one newer event is free to go.
+      const pendingIds = Array.from(
+        { length: 50 },
+        (_, index) => `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
+      );
+      const events = [...pendingIds, freeEventId].map((id) => ({ id }));
+      prisma.event.findMany.mockImplementation(((args: { take: number; skip?: number }) =>
+        Promise.resolve(events.slice(args.skip ?? 0, (args.skip ?? 0) + args.take))) as never);
+      prisma.report.count.mockImplementation(((args: { where: { eventId: string } }) =>
+        Promise.resolve(pendingIds.includes(args.where.eventId) ? 1 : 0)) as never);
+
+      await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 1, memberlessEventsKept: 50 });
+      expect(prisma.event.deleteMany).toHaveBeenCalledWith({ where: { id: freeEventId } });
+    },
+  );
 });
