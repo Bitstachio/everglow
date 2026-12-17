@@ -46,15 +46,27 @@ export class PlatformEnforcementService {
 
     const closed = await this.prisma.$transaction(async (tx) => {
       await tx.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
-      return tx.report.updateMany({
+      return tx.report.updateManyAndReturn({
         where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
+        select: { id: true },
       });
     });
     this.logger.info(
-      { event: "event.suspended", eventId, moderatorId, closedReports: closed.count, audit: true },
+      { event: "event.suspended", eventId, moderatorId, closedReports: closed.length, audit: true },
       "Event suspended by the platform",
     );
+    // Suspending actions the event reports, so an intimate-image report on
+    // the cover loses its evidence copy, as with any removal of one (§7). The
+    // suspension stands if that fails; the copy then goes with the purge.
+    try {
+      await this.evidenceService.discardImages(closed.map((report) => report.id));
+    } catch (error) {
+      this.logger.error(
+        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId },
+        "Discarding the evidence copies after the suspension failed; they stay until the purge",
+      );
+    }
   }
 
   /**

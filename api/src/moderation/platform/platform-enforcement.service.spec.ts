@@ -19,7 +19,7 @@ describe("PlatformEnforcementService", () => {
   let s3Service: { deleteObject: jest.Mock };
   let evidence: EvidenceServiceMock;
   let purge: { purgeObjects: jest.Mock };
-  let logger: { setContext: jest.Mock; info: jest.Mock };
+  let logger: { setContext: jest.Mock; info: jest.Mock; error: jest.Mock };
   let service: PlatformEnforcementService;
 
   const closure = (status: string, closedReason: string) => ({
@@ -38,7 +38,7 @@ describe("PlatformEnforcementService", () => {
     s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     evidence = buildEvidenceServiceMock();
     purge = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0, retained: 0 }) };
-    logger = { setContext: jest.fn(), info: jest.fn() };
+    logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn() };
     service = new PlatformEnforcementService(
       prisma as unknown as PrismaService,
       s3Service as unknown as S3Service,
@@ -50,15 +50,18 @@ describe("PlatformEnforcementService", () => {
 
   describe("suspendEvent", () => {
     it("suspends the event and closes its reports about the event itself as EVENT_SUSPENDED", async () => {
+      prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-1" }, { id: "r-2" }] as never);
+
       await service.suspendEvent(eventId, moderatorId);
 
       expect(prisma.event.update).toHaveBeenCalledWith({
         where: { id: eventId },
         data: { suspendedAt: expect.any(Date) as unknown },
       });
-      expect(prisma.report.updateMany).toHaveBeenCalledWith({
+      expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith({
         where: { eventId, targetType: "EVENT", status: "OPEN" },
         data: closure("ACTIONED", "EVENT_SUSPENDED"),
+        select: { id: true },
       });
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ event: "event.suspended", eventId, moderatorId, closedReports: 2, audit: true }),
@@ -80,8 +83,7 @@ describe("PlatformEnforcementService", () => {
       await expect(service.suspendEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    // Known bug AM-5: suspendEvent closes event reports as ACTIONED but never calls discardImages, so an intimate image's evidence copy stays for the whole retention year. Flip to it() when fixed.
-    it.failing("discards the evidence copy of an intimate-image event report that suspending closes", async () => {
+    it("discards the evidence copy of an intimate-image event report that suspending closes", async () => {
       // The cover the report is about was replaced or removed, so its evidence copy exists already.
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
       prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
@@ -91,6 +93,19 @@ describe("PlatformEnforcementService", () => {
 
       // discardImages itself keeps everything but actioned, unheld intimate-image reports.
       expect(evidence.discardImages.mock.calls.flatMap(([ids]) => ids)).toContain("r-ncii");
+    });
+
+    it("keeps the suspension when discarding the evidence copies fails, logging the failure", async () => {
+      prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
+      evidence.discardImages.mockRejectedValueOnce(new Error("s3 down"));
+
+      await expect(service.suspendEvent(eventId, moderatorId)).resolves.toBeUndefined();
+
+      expect(prisma.event.update).toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "report.evidence.copy_failed", eventId }),
+        expect.any(String),
+      );
     });
   });
 
