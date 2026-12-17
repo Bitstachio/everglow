@@ -12,6 +12,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
@@ -133,7 +134,11 @@ export class PlatformEnforcementService {
         select: { id: true },
       });
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
-      const deleted = await tx.event.delete({ where: { id: eventId } });
+      // The lookup above ran outside this transaction: an organizer's delete
+      // may have taken the event since. Rolling back keeps the reports open.
+      const deleted = await tx.event.delete({ where: { id: eventId } }).catch((error: unknown) => {
+        throw isRecordNotFound(error) ? this.eventNotFound(eventId) : error;
+      });
       return {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
@@ -265,8 +270,12 @@ export class PlatformEnforcementService {
       where: { id: eventId },
       select: { id: true, suspendedAt: true, coverS3Key: true },
     });
-    if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
+    if (!event) throw this.eventNotFound(eventId);
     return event;
+  }
+
+  private eventNotFound(eventId: string): NotFoundException {
+    return new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
   }
 
   private closure(status: ReportStatus, closedReason: ReportClosedReason, moderatorId: string) {
