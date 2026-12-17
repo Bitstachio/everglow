@@ -1985,32 +1985,28 @@ describe("ReportsService", () => {
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-2: on a photo that is gone, the evidence-key match replaces the member rule, so the member reports about them stay OPEN. Flip to it() when fixed.
-      it.failing(
-        "closes the OPEN member reports about the member when REMOVE_MEMBER is given on a report whose photo is already gone",
-        async () => {
-          prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
+      it("closes the OPEN member reports about the member when REMOVE_MEMBER is given on a report whose photo is already gone", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
 
-          await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
 
-          expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(
-            2,
-            expect.objectContaining({
-              where: {
-                AND: [
-                  { id: { not: reportId } },
-                  { status: "OPEN" },
-                  expect.objectContaining({
-                    eventId,
-                    reportedUserId: uploaderId,
-                    OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
-                  }),
-                ],
-              },
-            }),
-          );
-        },
-      );
+        expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            where: {
+              AND: [
+                { id: { not: reportId } },
+                { status: "OPEN" },
+                expect.objectContaining({
+                  eventId,
+                  reportedUserId: uploaderId,
+                  OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
+                }),
+              ],
+            },
+          }),
+        );
+      });
     });
   });
 
