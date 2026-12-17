@@ -2442,6 +2442,28 @@ describe("ReportsService", () => {
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
       prisma.report.count.mockResolvedValue(0);
+      // pg_try_advisory_xact_lock: this replica gets the run.
+      prisma.$queryRaw.mockResolvedValueOnce([{ locked: true }] as never);
+    });
+
+    it("checks nothing when another replica holds the stale-check lock", async () => {
+      prisma.$queryRaw.mockReset();
+      prisma.$queryRaw.mockResolvedValue([{ locked: false }] as never);
+
+      await expect(service.reportStaleReports(now)).resolves.toEqual({
+        stale: 0,
+        movedToPlatform: 0,
+        removalDueSoon: 0,
+        removalOverdue: 0,
+        reminded: 0,
+        ranElsewhere: true,
+      });
+      const [sql, key] = prisma.$queryRaw.mock.calls[0] as unknown as [TemplateStringsArray, string];
+      expect(sql.join("?")).toContain("pg_try_advisory_xact_lock");
+      expect(key).toBe("moderation:stale-reports");
+      expect(prisma.report.findMany).not.toHaveBeenCalled();
+      expect(prisma.report.updateMany).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it("moves reports the organizers have left for 24 hours to the platform, and logs each move", async () => {

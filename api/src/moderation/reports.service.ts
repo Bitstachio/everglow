@@ -31,6 +31,7 @@ import { NotificationsService } from "src/notifications/notifications.service";
 import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
+import { runExclusively } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CreateReportDto } from "./dto/create-report.dto";
@@ -97,7 +98,15 @@ export interface StaleReportCheckResult {
   removalOverdue: number;
   /** OPEN reports over a week old announced again this run (weekly). */
   reminded: number;
+  /** Set when another replica held the lock, so this one checked nothing. */
+  ranElsewhere?: true;
 }
+
+// The stale check runs on one replica at a time (runExclusively): each one
+// would otherwise read the same unannounced reports and page twice. The
+// timeout is well past a run's length.
+const STALE_CHECK_LOCK_KEY = "moderation:stale-reports";
+const STALE_CHECK_LOCK_TIMEOUT_MS = 30 * 60_000;
 
 const isGalleryClosed = (event: Event): boolean => galleryStateOf(event) === GALLERY_STATES.CLOSED;
 
@@ -571,6 +580,15 @@ export class ReportsService {
    *    (remindLongOpenReports).
    */
   async reportStaleReports(now: Date = new Date()): Promise<StaleReportCheckResult> {
+    const run = await runExclusively(this.prisma, STALE_CHECK_LOCK_KEY, STALE_CHECK_LOCK_TIMEOUT_MS, () =>
+      this.reportStaleReportsNow(now),
+    );
+    return run.ran
+      ? run.result
+      : { stale: 0, movedToPlatform: 0, removalDueSoon: 0, removalOverdue: 0, reminded: 0, ranElsewhere: true };
+  }
+
+  private async reportStaleReportsNow(now: Date): Promise<StaleReportCheckResult> {
     const cutoff = new Date(now.getTime() - STALE_REPORT_AFTER_HOURS * 60 * 60 * 1000);
 
     const timedOut = await this.prisma.report.findMany({

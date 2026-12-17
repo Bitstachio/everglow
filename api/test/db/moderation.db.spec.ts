@@ -548,8 +548,7 @@ describeDb("moderation against Postgres", () => {
       );
     };
 
-    // Known bug backlog BUG-024: reportStaleReports takes no cross-replica lock (no runExclusively), so two replicas each read the report as unannounced and each log its deadline alert. Flip to it() when fixed.
-    it.failing("sends one deadline alert when two stale-report checks run at the same time", async () => {
+    it("sends one deadline alert when two stale-report checks run at the same time", async () => {
       const overdue = await insertReport({
         reporterId,
         eventId,
