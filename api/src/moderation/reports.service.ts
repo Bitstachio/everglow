@@ -661,11 +661,16 @@ export class ReportsService {
     if (removedMemberId) await this.assertNotLastOrganizer(loaded.eventId!, removedMemberId);
 
     // Reports on a photo that is gone have lost their photoId; their snapshots
-    // still name the object, which is how they are found together.
-    const sameTarget =
+    // still name the object, which is how they are found together. REMOVE_MEMBER
+    // still settles the member reports about them too (§3, §8).
+    const goneObject =
       loaded.targetType === ReportTargetType.PHOTO && !loaded.photoId && loaded.evidence?.objectS3Key
         ? { evidence: { is: { objectS3Key: loaded.evidence.objectS3Key } } }
-        : this.sameTargetWhere(loaded, action, memberPhotos);
+        : null;
+    const sameTarget =
+      goneObject && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER
+        ? goneObject
+        : this.sameTargetWhere(loaded, action, memberPhotos, goneObject);
     const resolution = {
       status: RESOLUTION_STATUS[action],
       closedReason: RESOLUTION_CLOSED_REASON[action],
@@ -807,16 +812,15 @@ export class ReportsService {
     report: Report,
     action: ReportResolutionAction,
     memberPhotos: MemberPhotos = MEMBER_PHOTOS.KEEP,
+    goneObject: Prisma.ReportWhereInput | null = null,
   ): Prisma.ReportWhereInput | null {
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       if (!report.reportedUserId) return null;
       const aboutMember = { eventId: report.eventId, reportedUserId: report.reportedUserId };
       if (memberPhotos === MEMBER_PHOTOS.DELETE) return aboutMember;
       const deletedPhoto = report.targetType === ReportTargetType.PHOTO && report.photoId ? report.photoId : null;
-      return {
-        ...aboutMember,
-        OR: [{ targetType: ReportTargetType.MEMBER }, ...(deletedPhoto ? [{ photoId: deletedPhoto }] : [])],
-      };
+      const reportedPhoto = deletedPhoto ? [{ photoId: deletedPhoto }] : goneObject ? [goneObject] : [];
+      return { ...aboutMember, OR: [{ targetType: ReportTargetType.MEMBER }, ...reportedPhoto] };
     }
     if (report.targetType === ReportTargetType.PHOTO) {
       return report.photoId ? { photoId: report.photoId } : null;
