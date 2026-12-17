@@ -353,6 +353,41 @@ describe("EvidenceService", () => {
       expect(result).toMatchObject({ purgedReports: 1, purgeFailed: 1 });
     });
 
+    it("keeps every expired report when the S3 batch delete throws", async () => {
+      const key = `evidence/${reportId}/${photoKey}`;
+      const otherEvidenceKey = `evidence/${otherReportId}/${otherKey}`;
+      // The lapsed-holds and ceiling lookups run first; they find nothing here.
+      prisma.report.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          { id: reportId, evidence: { evidenceS3Key: key } },
+          { id: otherReportId, evidence: { evidenceS3Key: otherEvidenceKey } },
+        ] as never);
+      s3Service.deleteObjects.mockRejectedValue(new Error("s3 down"));
+
+      const result = await service.runEvidenceJob(now);
+
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith([key, otherEvidenceKey]);
+      expect(prisma.report.deleteMany).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ purgedReports: 0, purgedObjects: 0, purgeFailed: 2 });
+    });
+
+    it("purges a closed report that has no evidence copy without calling S3", async () => {
+      // The lapsed-holds and ceiling lookups run first; they find nothing here.
+      prisma.report.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: reportId, evidence: null }] as never);
+      prisma.report.deleteMany.mockResolvedValue({ count: 1 });
+
+      const result = await service.runEvidenceJob(now);
+
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.report.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [reportId] } } });
+      expect(result).toMatchObject({ purgedReports: 1, purgedObjects: 0, purgeFailed: 0 });
+    });
+
     it("deletes nothing when nothing is past the window", async () => {
       prisma.report.count.mockResolvedValue(0);
 
@@ -457,6 +492,43 @@ describe("EvidenceService", () => {
       expect(discard).toHaveBeenCalledWith([reportId, otherReportId], now);
       expect(result.holdsLapsed).toBe(2);
     });
+
+    // Known bug AM-7: reportLapsedHolds only looks at holds that ended in the 24 hours before the run, so a hold that lapsed during a skipped daily run is never discarded or announced. Flip to it() when fixed.
+    it.failing(
+      "discards the evidence copy of an intimate image whose hold lapsed while the job did not run",
+      async () => {
+        const evidenceS3Key = `evidence/${reportId}/${photoKey}`;
+        // The hold ended three days ago: the runs in between did not happen.
+        const lapsedHolds = [
+          {
+            id: reportId,
+            eventId: null,
+            holdReason: "LAW_ENFORCEMENT",
+            holdUntil: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000),
+          },
+        ];
+        // Only the lapsed-holds lookup filters on holdUntil at the top level; the rest find nothing.
+        prisma.report.findMany.mockImplementation(((args: { where?: { holdUntil?: { gte?: Date; lte?: Date } } }) => {
+          const range = args.where?.holdUntil;
+          const upTo = range?.lte;
+          if (!upTo) return Promise.resolve([]);
+          return Promise.resolve(
+            lapsedHolds.filter((hold) => (!range.gte || hold.holdUntil >= range.gte) && hold.holdUntil <= upTo),
+          );
+        }) as never);
+        // discardImages is the only lookup by report id; the failed-copy retry has no such filter.
+        prisma.reportEvidence.findMany.mockImplementation(((args: { where?: { reportId?: unknown } }) =>
+          Promise.resolve(args.where?.reportId ? [{ id: "ev-1", reportId, evidenceS3Key }] : [])) as never);
+
+        await service.runEvidenceJob(now);
+
+        expect(s3Service.deleteObject).toHaveBeenCalledWith(evidenceS3Key);
+        expect(prisma.reportEvidence.update).toHaveBeenCalledWith({
+          where: { id: "ev-1" },
+          data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
+        });
+      },
+    );
 
     it("reports how many OPEN reports are over a week old, and never purges them", async () => {
       prisma.report.count.mockResolvedValue(4);
