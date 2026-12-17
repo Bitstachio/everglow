@@ -8,8 +8,9 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { DeepMockProxy } from "jest-mock-extended";
+import { Readable } from "node:stream";
 import { BlockWithBlockedUser } from "src/moderation/moderation.types";
-import { TEST_TARGET_USER_ID } from "./auth.fixtures";
+import { TEST_OTHER_USER_ID, TEST_TARGET_USER_ID } from "./auth.fixtures";
 import { TEST_EVENT_ID, buildTargetUserWithDetails } from "./events.fixtures";
 import { TEST_PHOTO_ID } from "./photos.fixtures";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./users.fixtures";
@@ -117,3 +118,57 @@ export const buildBlock = (overrides: Partial<BlockWithBlockedUser> = {}): Block
   blocked: buildTargetUserWithDetails(),
   ...overrides,
 });
+
+type AdminRoute = readonly [method: "get" | "post" | "put" | "patch" | "delete", path: string, body?: object];
+
+/**
+ * Every route of PlatformModerationController, with the path as the controller
+ * declares it (after `/admin`) and a body that passes validation. A test
+ * compares this table with the controller's route metadata, so a new route
+ * cannot skip the guard and param tests that run over it.
+ */
+export const ADMIN_ROUTES: readonly AdminRoute[] = [
+  ["get", "reports"],
+  ["get", "reports/:reportId"],
+  ["get", "reports/:reportId/evidence"],
+  ["patch", "reports/:reportId", { action: "DISMISS" }],
+  [
+    "put",
+    "reports/:reportId/hold",
+    { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+  ],
+  ["delete", "reports/:reportId/hold"],
+  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123" }],
+  ["post", "events/:eventId/lift-review"],
+  ["post", "events/:eventId/suspend"],
+  ["post", "events/:eventId/restore"],
+  ["patch", "events/:eventId", { title: "Renamed" }],
+  ["delete", "events/:eventId/cover"],
+  ["delete", "events/:eventId"],
+  ["post", "users/:userId/suspend"],
+  ["post", "users/:userId/unsuspend"],
+];
+
+const ADMIN_PATH_IDS: Record<string, string> = {
+  reportId: TEST_REPORT_ID,
+  eventId: TEST_EVENT_ID,
+  userId: TEST_OTHER_USER_ID,
+};
+
+/** An ADMIN_ROUTES path with its id filled in: the real one for its kind, or `id` when given. */
+export const adminRoutePath = (path: string, id?: string): string =>
+  path.replace(/:(reportId|eventId|userId)/, (_placeholder, name: string) => id ?? ADMIN_PATH_IDS[name]);
+
+/** An object stream that sends one chunk and then fails, as S3 does when the connection resets mid-body. */
+export const buildFailingEvidenceStream = (chunk: Buffer): Readable => {
+  let started = false;
+  return new Readable({
+    read() {
+      if (started) return;
+      started = true;
+      this.push(chunk);
+      // Later than the push, so the chunk is on its way before the failure.
+      setImmediate(() => this.destroy(new Error("socket reset")));
+    },
+  });
+};
