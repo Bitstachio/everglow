@@ -6,7 +6,7 @@ import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { AccountDeletionOutboxService } from "./account-deletion-outbox.service";
-import { ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS } from "./users.constants";
+import { ACCOUNT_DELETION_OUTBOX_BATCH_SIZE, ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS } from "./users.constants";
 
 describe("AccountDeletionOutboxService", () => {
   let service: AccountDeletionOutboxService;
@@ -267,6 +267,85 @@ describe("AccountDeletionOutboxService", () => {
 
         await expect(service.drain({ userId })).resolves.toEqual({ done: 0, failed: 1, givenUp: 0 });
       });
+
+      it("settles a REKEY entry with no photo id or no target key without touching S3", async () => {
+        prisma.accountDeletionOutbox.findMany.mockImplementation(((args: { where: { action: string; id?: unknown } }) =>
+          Promise.resolve(
+            args.where.action === "REKEY" && !args.where.id
+              ? [
+                  { ...rekeyEntry, id: "r1", photoId: null },
+                  { ...rekeyEntry, id: "r2", targetS3Key: null },
+                ]
+              : [],
+          )) as never);
+
+        await expect(service.drain({ userId })).resolves.toEqual({ done: 2, failed: 0, givenUp: 0 });
+
+        expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+        expect(s3Service.copyObject).not.toHaveBeenCalled();
+        expect(s3Service.headObject).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+        expect(prisma.accountDeletionOutbox.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["r1", "r2"] } } });
+      });
+
+      it("leaves a photo that another path moved to a third key where it is, and settles the entry", async () => {
+        prisma.photo.findUnique.mockResolvedValue({ s3Key: `photos/${eventId}/elsewhere` } as never);
+
+        await expect(service.drain({ userId })).resolves.toEqual({ done: 1, failed: 0, givenUp: 0 });
+
+        expect(s3Service.copyObject).not.toHaveBeenCalled();
+        expect(prisma.photo.updateMany).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+        expect(prisma.accountDeletionOutbox.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["r1"] } } });
+      });
+
+      it("keeps the entry queued when the photo row changes again on the second read", async () => {
+        // Both guarded updates match nothing, though each read still finds the old key.
+        prisma.photo.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.drain({ userId })).resolves.toEqual({ done: 0, failed: 1, givenUp: 0 });
+
+        expect(prisma.photo.findUnique).toHaveBeenCalledTimes(2);
+        expect(prisma.photo.updateMany).toHaveBeenCalledTimes(2);
+        // The old original stays: the row may still name it.
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+        expect(prisma.accountDeletionOutbox.deleteMany).not.toHaveBeenCalled();
+        expect(prisma.accountDeletionOutbox.updateMany).toHaveBeenCalledWith({
+          where: { id: { in: ["r1"] } },
+          data: { attempts: { increment: 1 } },
+        });
+      });
+
+      // Known bug BUG-014 (EV-387), a decision: a request's drain pages through every REKEY entry of the account, about 8 S3 and database round trips each, so ~1,500 kept photos outlive the request and its 5-minute lease. Flip to it() if the request path is capped; change it if the decision is a lease renewal instead.
+      it.failing(
+        "stops a rekey drain at its batch limit and leaves the rest to the reconciler within the lease",
+        async () => {
+          const page = (offset: number, size: number) =>
+            Array.from({ length: size }, (_, i) => ({
+              ...rekeyEntry,
+              id: String(offset + i).padStart(4, "0"),
+              photoId: `aaaaaaaa-aaaa-aaaa-aaaa-${String(offset + i).padStart(12, "0")}`,
+            }));
+          const first = page(0, ACCOUNT_DELETION_OUTBOX_BATCH_SIZE);
+          const rest = page(ACCOUNT_DELETION_OUTBOX_BATCH_SIZE, 10);
+          prisma.accountDeletionOutbox.findMany.mockImplementation(((args: {
+            where: { action: string; id?: { gt: string } };
+          }) => Promise.resolve(args.where.action !== "REKEY" ? [] : args.where.id ? rest : first)) as never);
+          prisma.photo.findUnique.mockResolvedValue({ s3Key: from } as never);
+
+          await expect(service.drain({ userId })).resolves.toEqual({
+            done: ACCOUNT_DELETION_OUTBOX_BATCH_SIZE,
+            failed: 0,
+            givenUp: 0,
+          });
+
+          // One page on the request path; the reconciler drains what is left.
+          const rekeyReads = prisma.accountDeletionOutbox.findMany.mock.calls.filter(
+            ([args]) => (args as { where: { action: string } }).where.action === "REKEY",
+          );
+          expect(rekeyReads).toHaveLength(1);
+        },
+      );
 
       it("leaves the photo where it is if its new key is somehow taken", async () => {
         prisma.photo.updateMany.mockRejectedValue(
