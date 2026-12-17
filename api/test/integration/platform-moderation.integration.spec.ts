@@ -13,7 +13,7 @@ import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
 import { TEST_EVENT_ID } from "./helpers/events.fixtures";
-import { TEST_REPORT_ID, buildReport } from "./helpers/moderation.fixtures";
+import { TEST_REPORT_ID, asModerator, buildReport, buildReportWithEvidence } from "./helpers/moderation.fixtures";
 import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const adminPath = (path: string) => `/${API_GLOBAL_PREFIX}/admin/${path}`;
@@ -28,27 +28,6 @@ describe("Platform moderation (integration)", () => {
     getObjectStream: jest.fn(),
   };
   let evidence: EvidenceServiceMock;
-
-  const reportWithEvidence = (overrides: Parameters<typeof buildReport>[0] = {}) => ({
-    ...buildReport({ queue: "PLATFORM", ...overrides }),
-    evidence: {
-      id: "ev-1",
-      reportId: TEST_REPORT_ID,
-      objectS3Key: "photos/u/e/p",
-      contentType: "image/jpeg",
-      sizeBytes: 1024,
-      evidenceS3Key: null,
-      sha256: null,
-      quarantinedAt: null,
-      quarantineFailedAt: null,
-      subjectUserId: null,
-      subjectUsername: "uploader",
-      createdAt: new Date(),
-    },
-  });
-
-  const asModerator = () =>
-    prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
 
   beforeAll(async () => {
     const context = await createTestApp((builder) => builder.overrideProvider(S3Service).useValue(s3Service));
@@ -86,8 +65,8 @@ describe("Platform moderation (integration)", () => {
   });
 
   it("lists the platform's queue with who filed each report and its evidence summary", async () => {
-    asModerator();
-    prisma.report.findMany.mockResolvedValue([reportWithEvidence()] as never);
+    asModerator(prisma);
+    prisma.report.findMany.mockResolvedValue([buildReportWithEvidence()] as never);
 
     const response = await request(httpServer).get(adminPath("reports")).set(authHeader()).expect(200);
 
@@ -114,8 +93,8 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("streams the reported object to a moderator, uncached and with no URL to forward", async () => {
-      asModerator();
-      prisma.report.findUnique.mockResolvedValue(reportWithEvidence() as never);
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
 
       const response = await request(httpServer)
         .get(adminPath(`reports/${TEST_REPORT_ID}/evidence`))
@@ -136,8 +115,8 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("refuses a closed report that isn't held with 403 EVIDENCE_REPORT_CLOSED", async () => {
-      asModerator();
-      prisma.report.findUnique.mockResolvedValue(reportWithEvidence({ status: "DISMISSED" }) as never);
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ status: "DISMISSED" }) as never);
 
       const response = await request(httpServer)
         .get(adminPath(`reports/${TEST_REPORT_ID}/evidence`))
@@ -149,9 +128,9 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("opens a closed report that is held", async () => {
-      asModerator();
+      asModerator(prisma);
       prisma.report.findUnique.mockResolvedValue(
-        reportWithEvidence({ status: "ACTIONED", holdUntil: new Date(Date.now() + 86_400_000) }) as never,
+        buildReportWithEvidence({ status: "ACTIONED", holdUntil: new Date(Date.now() + 86_400_000) }) as never,
       );
 
       await request(httpServer)
@@ -161,8 +140,8 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("answers 404 EVIDENCE_NOT_AVAILABLE when the object is gone", async () => {
-      asModerator();
-      prisma.report.findUnique.mockResolvedValue(reportWithEvidence() as never);
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
       s3Service.getObjectStream.mockResolvedValue(null);
 
       const response = await request(httpServer)
@@ -176,8 +155,8 @@ describe("Platform moderation (integration)", () => {
 
   describe("holds", () => {
     it("refuses a hold in the past with 400", async () => {
-      asModerator();
-      prisma.report.findUnique.mockResolvedValue(reportWithEvidence() as never);
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
 
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
@@ -188,8 +167,8 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("refuses a hold more than 3 years away with 400", async () => {
-      asModerator();
-      prisma.report.findUnique.mockResolvedValue(reportWithEvidence() as never);
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
       const tooFar = new Date(Date.now() + 4 * 365 * 86_400_000).toISOString();
 
       await request(httpServer)
@@ -200,9 +179,9 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("sets a hold within 3 years", async () => {
-      asModerator();
-      prisma.report.findUnique.mockResolvedValue(reportWithEvidence() as never);
-      prisma.report.update.mockResolvedValue(reportWithEvidence() as never);
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+      prisma.report.update.mockResolvedValue(buildReportWithEvidence() as never);
       const until = new Date(Date.now() + 90 * 86_400_000);
 
       await request(httpServer)
@@ -216,9 +195,9 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("discards an actioned intimate image's evidence copy when its hold is released", async () => {
-      asModerator();
+      asModerator(prisma);
       prisma.report.findUnique.mockResolvedValue(
-        reportWithEvidence({
+        buildReportWithEvidence({
           reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
           status: "ACTIONED",
           holdUntil: new Date(Date.now() + 86_400_000),
@@ -240,8 +219,8 @@ describe("Platform moderation (integration)", () => {
   });
 
   it("dismisses a report as the platform", async () => {
-    asModerator();
-    prisma.report.findUnique.mockResolvedValue(reportWithEvidence() as never);
+    asModerator(prisma);
+    prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
     prisma.report.updateManyAndReturn
       .mockResolvedValueOnce([buildReport({ status: "DISMISSED" })])
       .mockResolvedValueOnce([]);
@@ -265,11 +244,11 @@ describe("Platform moderation (integration)", () => {
 
   describe("dismissing event reports", () => {
     const eventReport = (overrides: Parameters<typeof buildReport>[0] = {}) =>
-      reportWithEvidence({ targetType: "EVENT", photoId: null, reportedUserId: null, ...overrides });
+      buildReportWithEvidence({ targetType: "EVENT", photoId: null, reportedUserId: null, ...overrides });
     const underReviewAt = new Date("2026-10-30T12:00:00.000Z");
 
     beforeEach(() => {
-      asModerator();
+      asModerator(prisma);
       prisma.report.findUnique.mockResolvedValue(eventReport() as never);
       prisma.report.updateManyAndReturn
         .mockResolvedValueOnce([buildReport({ targetType: "EVENT", status: "DISMISSED" })])
@@ -389,7 +368,7 @@ describe("Platform moderation (integration)", () => {
   });
 
   it("lifts an event's review", async () => {
-    asModerator();
+    asModerator(prisma);
     prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
 
     await request(httpServer)
