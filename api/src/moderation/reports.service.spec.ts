@@ -784,38 +784,34 @@ describe("ReportsService", () => {
           },
         );
 
-        // Known bug backlog BUG-025: PHOTO_HIDDEN goes out whatever the reasons of the reports that hid the photo, though organizers see none of the platform-only ones. Flip to it() when fixed.
-        it.failing(
-          "does not push photo hidden to organizers when the hiding reports are all platform-only reasons",
-          async () => {
-            organizersAre(organizerA);
-            const childSafety = (id: string) =>
-              buildReport({
-                id,
-                reason: ReportReason.CHILD_SAFETY,
-                queue: "PLATFORM",
-                escalationReasons: ["SEVERE_REASON", "CHILD_SAFETY"],
-              });
-            prisma.report.createManyAndReturn.mockResolvedValue([childSafety(reportId)]);
-            // This one takes the photo to the hide threshold, and every OPEN report on it is a child-safety one.
-            prisma.report.count.mockResolvedValue(3);
-            // Any lookup of the open reports on the photo finds only child-safety ones.
-            prisma.report.findMany.mockResolvedValue([
-              childSafety(reportId),
-              childSafety(laterReportId),
-              childSafety(thirdReportId),
-            ]);
-            prisma.report.findFirst.mockResolvedValue(childSafety(laterReportId));
+        it("does not push photo hidden to organizers when the hiding reports are all platform-only reasons", async () => {
+          organizersAre(organizerA);
+          const childSafety = (id: string) =>
+            buildReport({
+              id,
+              reason: ReportReason.CHILD_SAFETY,
+              queue: "PLATFORM",
+              escalationReasons: ["SEVERE_REASON", "CHILD_SAFETY"],
+            });
+          prisma.report.createManyAndReturn.mockResolvedValue([childSafety(reportId)]);
+          // This one takes the photo to the hide threshold, and every OPEN report on it is a child-safety one.
+          prisma.report.count.mockResolvedValue(3);
+          // Any lookup of the open reports on the photo finds only child-safety ones.
+          prisma.report.findMany.mockResolvedValue([
+            childSafety(reportId),
+            childSafety(laterReportId),
+            childSafety(thirdReportId),
+          ]);
+          prisma.report.findFirst.mockResolvedValue(childSafety(laterReportId));
 
-            await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
+          await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
 
-            expect(notifications.notifyNow).not.toHaveBeenCalledWith(
-              NotificationType.PHOTO_HIDDEN,
-              expect.anything(),
-              expect.anything(),
-            );
-          },
-        );
+          expect(notifications.notifyNow).not.toHaveBeenCalledWith(
+            NotificationType.PHOTO_HIDDEN,
+            expect.anything(),
+            expect.anything(),
+          );
+        });
 
         // Known bug backlog BUG-026: the hide threshold is matched with ===, so when two reports commit before either counts, neither sees the threshold and no alert goes out. Flip to it() when fixed.
         it.failing("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {

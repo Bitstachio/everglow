@@ -1077,7 +1077,14 @@ export class ReportsService {
       });
     }
 
-    if (consequences.includes(ReportEscalation.HIDE_THRESHOLD_REACHED) && report.photoId && organizers.length > 0) {
+    // An OPEN child-safety or intimate-image report hides the photo from the
+    // organizers too, and they see none of those reports: nothing to review.
+    if (
+      consequences.includes(ReportEscalation.HIDE_THRESHOLD_REACHED) &&
+      report.photoId &&
+      organizers.length > 0 &&
+      !(await this.hasOpenPlatformOnlyReport(report.photoId))
+    ) {
       queued += await this.notifications.notifyNow(NotificationType.PHOTO_HIDDEN, organizers, {
         eventId: report.eventId,
         photoId: report.photoId,
@@ -1085,6 +1092,14 @@ export class ReportsService {
     }
 
     void queued;
+  }
+
+  private async hasOpenPlatformOnlyReport(photoId: string): Promise<boolean> {
+    const platformOnly = await this.prisma.report.findFirst({
+      where: { photoId, status: ReportStatus.OPEN, reason: { in: [...PLATFORM_ONLY_REPORT_REASONS] } },
+      select: { id: true },
+    });
+    return !!platformOnly;
   }
 
   /** Uploader / removed-member pushes after a REMOVE_* resolution (EV-33). */
