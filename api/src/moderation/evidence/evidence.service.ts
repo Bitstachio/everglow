@@ -234,29 +234,44 @@ export class EvidenceService {
    * announced in one `report.hold.lapsed` line, so someone decides whether to
    * renew them before the purge takes the report. An actioned intimate-image
    * report among them loses its evidence copy now, as it would have at the
-   * verdict without the hold.
+   * verdict without the hold, and so does one whose hold ran out earlier and
+   * still has its copy (a skipped run, or a delete that failed).
    */
   private async reportLapsedHolds(now: Date): Promise<number> {
-    const lapsed = await this.prisma.report.findMany({
-      where: { holdUntil: { gte: new Date(now.getTime() - DAY_MS), lte: now } },
-      orderBy: { holdUntil: "asc" },
-      select: { id: true, eventId: true, holdReason: true },
-    });
-    if (lapsed.length === 0) return 0;
-
-    this.logger.warn(
-      {
-        event: ALERT_EVENTS.REPORT_HOLD_LAPSED,
-        lapsed: lapsed.length,
-        reportIds: lapsed.slice(0, STALE_REPORT_SAMPLE_SIZE).map((report) => report.id),
-        holdReasons: [...new Set(lapsed.map((report) => report.holdReason))],
-        severity: ALERT_SEVERITY.TICKET,
-        audit: true,
+    const dayAgo = new Date(now.getTime() - DAY_MS);
+    const rows = await this.prisma.report.findMany({
+      where: {
+        holdUntil: { lte: now },
+        OR: [
+          { holdUntil: { gte: dayAgo } },
+          // An actioned intimate image whose hold lapsed before that still has
+          // its copy when a daily run was skipped: it goes now, unannounced.
+          {
+            reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+            status: ReportStatus.ACTIONED,
+            evidence: { is: { OR: [{ evidenceS3Key: { not: null } }, { objectS3Key: { not: null } }] } },
+          },
+        ],
       },
-      "Report holds lapsed; renew them or let the retention purge take the reports",
-    );
+      orderBy: { holdUntil: "asc" },
+      select: { id: true, eventId: true, holdReason: true, holdUntil: true },
+    });
+    const lapsed = rows.filter((report) => report.holdUntil && report.holdUntil >= dayAgo);
+    if (lapsed.length > 0) {
+      this.logger.warn(
+        {
+          event: ALERT_EVENTS.REPORT_HOLD_LAPSED,
+          lapsed: lapsed.length,
+          reportIds: lapsed.slice(0, STALE_REPORT_SAMPLE_SIZE).map((report) => report.id),
+          holdReasons: [...new Set(lapsed.map((report) => report.holdReason))],
+          severity: ALERT_SEVERITY.TICKET,
+          audit: true,
+        },
+        "Report holds lapsed; renew them or let the retention purge take the reports",
+      );
+    }
     await this.discardImages(
-      lapsed.map((report) => report.id),
+      rows.map((report) => report.id),
       now,
     );
     return lapsed.length;
