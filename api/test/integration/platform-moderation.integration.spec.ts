@@ -1,9 +1,12 @@
 import { INestApplication } from "@nestjs/common";
 import { PrismaClient } from "generated/prisma/client";
+import { PATH_METADATA, METHOD_METADATA } from "@nestjs/common/constants";
+import { RequestMethod } from "@nestjs/common";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { Readable } from "node:stream";
-import { NOT_FOUND_CODE } from "src/common/errors/http.errors";
+import { BAD_REQUEST_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
+import { PlatformModerationController } from "src/moderation/platform/platform-moderation.controller";
 import { MemberlessEventPurgeService } from "src/moderation/evidence/memberless-event-purge.service";
 import { EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -15,7 +18,16 @@ import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
 import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
-import { TEST_REPORT_ID, asModerator, buildReport, buildReportWithEvidence } from "./helpers/moderation.fixtures";
+import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
+import {
+  ADMIN_ROUTES,
+  TEST_REPORT_ID,
+  adminRoutePath,
+  asModerator,
+  buildFailingEvidenceStream,
+  buildReport,
+  buildReportWithEvidence,
+} from "./helpers/moderation.fixtures";
 import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const adminPath = (path: string) => `/${API_GLOBAL_PREFIX}/admin/${path}`;
@@ -82,6 +94,77 @@ describe("Platform moderation (integration)", () => {
     });
     // The snapshot's keys never leave the API.
     expect(JSON.stringify(body)).not.toContain("photos/u/e/p");
+  });
+
+  describe("every /admin route", () => {
+    const routeLabel = (method: string, path: string) => `${method.toUpperCase()} /admin/${path}`;
+    const send = (method: (typeof ADMIN_ROUTES)[number][0], path: string, body?: object) =>
+      request(httpServer)[method](adminPath(path)).send(body);
+    // The five routes the 403 test above already covers.
+    const coveredAbove = new Set([
+      "get reports",
+      "get reports/:reportId",
+      "get reports/:reportId/evidence",
+      "patch reports/:reportId",
+      "post events/:eventId/lift-review",
+    ]);
+
+    it("lists every route of the controller in ADMIN_ROUTES", () => {
+      expect(Reflect.getMetadata(PATH_METADATA, PlatformModerationController)).toBe("admin");
+      const prototype = PlatformModerationController.prototype as unknown as Record<string, unknown>;
+      const declared = Object.getOwnPropertyNames(prototype)
+        .map((name) => prototype[name] as object)
+        .filter((handler) => typeof handler === "function" && Reflect.hasMetadata(METHOD_METADATA, handler))
+        .map((handler) => {
+          const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod];
+          return `${method.toLowerCase()} ${Reflect.getMetadata(PATH_METADATA, handler) as string}`;
+        });
+
+      expect(ADMIN_ROUTES.map(([method, path]) => `${method} ${path}`).sort()).toEqual(declared.sort());
+    });
+
+    it.each(ADMIN_ROUTES.map(([method, path, body]) => [routeLabel(method, path), method, path, body] as const))(
+      "answers 401 without a token on %s",
+      async (_label, method, path, body) => {
+        await send(method, adminRoutePath(path), body).expect(401);
+
+        // Nobody was identified, so the role was not even looked up.
+        expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(
+      ADMIN_ROUTES.filter(([method, path]) => !coveredAbove.has(`${method} ${path}`)).map(
+        ([method, path, body]) => [routeLabel(method, path), method, path, body] as const,
+      ),
+    )(
+      "answers 403 PLATFORM_MODERATOR_ONLY on %s, reading no report, event or user",
+      async (_label, method, path, body) => {
+        const response = await send(method, adminRoutePath(path), body).set(authHeader()).expect(403);
+
+        expectApiError(response.body, "PLATFORM_MODERATOR_ONLY");
+        // The guard's own read of the caller is the only lookup.
+        expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+        expect(prisma.report.findUnique).not.toHaveBeenCalled();
+        expect(prisma.event.findUnique).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(
+      ADMIN_ROUTES.filter(([, path]) => path.includes(":")).map(
+        ([method, path, body]) => [routeLabel(method, path), method, path, body] as const,
+      ),
+    )("returns 400 for a non-UUID id on %s, as a moderator", async (_label, method, path, body) => {
+      asModerator(prisma);
+
+      await send(method, adminRoutePath(path, "not-a-uuid"), body).set(authHeader()).expect(400);
+
+      // Rejected before the handler: only the guard's read of the caller ran.
+      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+    });
   });
 
   describe("evidence", () => {
@@ -152,6 +235,84 @@ describe("Platform moderation (integration)", () => {
         .expect(404);
 
       expectApiError(response.body, "EVIDENCE_NOT_AVAILABLE", { reportId: TEST_REPORT_ID });
+    });
+
+    it("sends no Content-Length when S3 gives no length", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+      s3Service.getObjectStream.mockResolvedValue({ body: Readable.from([bytes]) });
+
+      const response = await request(httpServer)
+        .get(adminPath(`reports/${TEST_REPORT_ID}/evidence`))
+        .set(authHeader())
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+
+      expect(response.headers["content-length"]).toBeUndefined();
+      expect(response.headers["transfer-encoding"]).toBe("chunked");
+      // The snapshot's content type stands in for the one S3 left out.
+      expect(response.headers["content-type"]).toBe("image/jpeg");
+      expect(response.body).toEqual(bytes);
+    });
+
+    it("ends the response when the S3 stream fails mid-body, and serves the next request normally", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+      s3Service.getObjectStream.mockResolvedValueOnce({ body: buildFailingEvidenceStream(bytes) });
+      const evidencePath = adminPath(`reports/${TEST_REPORT_ID}/evidence`);
+
+      // The headers and the first chunk are out, so there is no status left to change: the connection just ends.
+      await expect(request(httpServer).get(evidencePath).set(authHeader())).rejects.toThrow();
+
+      const next = await request(httpServer).get(evidencePath).set(authHeader()).expect(200);
+      expect(next.headers["content-length"]).toBe(String(bytes.length));
+    });
+  });
+
+  describe("listing and reading reports", () => {
+    const listPath = adminPath("reports");
+
+    it.each([
+      ["an unknown queue", { queue: "NOBODY" }],
+      ["an unknown status", { status: "PENDING" }],
+      ["an eventId that is not a UUID", { eventId: "not-a-uuid" }],
+      ["a limit over the maximum", { limit: "101" }],
+    ])("returns 400 for %s", async (_name, query) => {
+      asModerator(prisma);
+
+      await request(httpServer).get(listPath).query(query).set(authHeader()).expect(400);
+
+      expect(prisma.report.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["text that is not a cursor", "not-a-cursor"],
+      ["a timestamp that is not a date", Buffer.from(`tomorrow|${TEST_REPORT_ID}`).toString("base64url")],
+      ["an id that is not a UUID", Buffer.from("2026-01-01T00:00:00.000Z|42").toString("base64url")],
+    ])("returns 400 for a malformed cursor: %s", async (_name, cursor) => {
+      asModerator(prisma);
+
+      const response = await request(httpServer).get(listPath).query({ cursor }).set(authHeader()).expect(400);
+
+      expect(response.body).toMatchObject({ code: BAD_REQUEST_CODE });
+      expect(prisma.report.findMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for an unknown report", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .get(adminPath(`reports/${TEST_REPORT_ID}`))
+        .set(authHeader())
+        .expect(404);
+
+      expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
     });
   });
 
@@ -373,6 +534,59 @@ describe("Platform moderation (integration)", () => {
         }) as unknown,
       }),
     );
+  });
+
+  describe("resolving a report as the platform", () => {
+    const path = adminPath(`reports/${TEST_REPORT_ID}`);
+
+    it("returns 404 for an unknown report", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).patch(path).set(authHeader()).send({ action: "DISMISS" }).expect(404);
+
+      expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with the platform view, reporter and authority reference included, after REMOVE_PHOTO", async () => {
+      asModerator(prisma);
+      const open = buildReportWithEvidence({ authorityReference: "NCMEC-123" });
+      const actioned = {
+        ...open,
+        status: "ACTIONED" as const,
+        closedReason: "PHOTO_REMOVED" as const,
+        closedByRole: "PLATFORM" as const,
+        resolvedById: TEST_USER_ID,
+        resolvedAt: new Date(),
+      };
+      // Read to decide the verdict, then again for the answer.
+      prisma.report.findUnique.mockResolvedValueOnce(open as never).mockResolvedValueOnce(actioned as never);
+      prisma.photo.findUnique.mockResolvedValue({ id: TEST_PHOTO_ID, s3Key: "photos/u/e/p", addedById: null } as never);
+      prisma.report.updateManyAndReturn.mockResolvedValueOnce([actioned]).mockResolvedValueOnce([]);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+      s3Service.deleteObjects.mockImplementation((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] }));
+
+      const response = await request(httpServer)
+        .patch(path)
+        .set(authHeader())
+        .send({ action: "REMOVE_PHOTO" })
+        .expect(200);
+
+      const body = response.body as { data: Record<string, unknown> };
+      expect(body.data).toMatchObject({
+        id: TEST_REPORT_ID,
+        status: "ACTIONED",
+        closedReason: "PHOTO_REMOVED",
+        closedByRole: "PLATFORM",
+        resolvedById: TEST_USER_ID,
+        reporterId: TEST_USER_ID,
+        authorityReference: "NCMEC-123",
+        evidence: { quarantined: false, subjectUsername: "uploader" },
+      });
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
+      expect(evidence.discardImages).toHaveBeenCalledWith([TEST_REPORT_ID]);
+    });
   });
 
   describe("dismissing event reports", () => {
