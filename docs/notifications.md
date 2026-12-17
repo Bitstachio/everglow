@@ -130,8 +130,11 @@ falls back to Expo's default channel.
   instances never send the same row. Every write that settles a row matches on its lease, in one transaction
   that runs the status update first: a pass that overran its lease (another pass claimed the row since) writes
   no deliveries, unregisters no phones and counts nothing (`leaseLost`, logged as `notification.lease_lost`).
-- **Per row.** No phones, or the account's deletion has started: `SKIPPED`. Otherwise one message per phone, up to
-  100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
+- **Per row.** No phones, or the account's deletion has started: `SKIPPED`. A notification about an event (every
+  type off the `account` channel) is also `SKIPPED` when the account is suspended (`account_suspended`) or is no
+  longer a member of that event (`not_a_member`), checked when it is sent, not when it was queued. Account notices
+  (`account` channel) still reach a suspended account and someone who left the event. Otherwise one message per
+  phone, up to 100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
 - **One bad message.** Expo answers a request with a 400 when one message in it is invalid, failing all of them.
   The sender then splits that request in halves until the bad message is alone: it is `FAILED` with Expo's code,

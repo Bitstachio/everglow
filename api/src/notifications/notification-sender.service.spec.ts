@@ -531,10 +531,7 @@ describe("NotificationSenderService", () => {
       );
     });
 
-    // Known bug BUG-027 (EV-387): the sender checks only deletionStartedAt, so a suspended account still gets
-    // gallery and report pushes. docs/notifications.md lets only account notices reach a suspended account.
-    // Flip to it() once sendBatch skips a suspended recipient for non-account types.
-    it.failing("skips a queued gallery push to a suspended account as account_suspended", async () => {
+    it("skips a queued gallery push to a suspended account as account_suspended", async () => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
       claimOnce(claim({ type: NotificationType.GALLERY_OPENED, data: { eventId } }));
       prisma.user.findMany.mockResolvedValue([
@@ -555,25 +552,92 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ skipped: 1, sent: 0 });
     });
 
-    // Known bug BUG-027 (EV-387): a push queued before the person left or was removed is still sent, with
-    // retries for about 2 hours. Flip to it() once sendBatch checks the recipient's EventAccess for event pushes.
-    it.failing(
-      "skips a queued closing reminder to someone who is no longer a member of the event as not_a_member",
-      async () => {
-        const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-        claimOnce(claim({ type: NotificationType.GALLERY_CLOSING, data: { eventId, window: "1d" } }));
-        prisma.user.findMany.mockResolvedValue([
-          { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses: [] },
-        ] as never);
-        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+    it("skips a queued closing reminder to someone who is no longer a member of the event as not_a_member", async () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.GALLERY_CLOSING, data: { eventId, window: "1d" } }));
+      prisma.user.findMany.mockResolvedValue([
+        { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses: [] },
+      ] as never);
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
 
-        const result = await service.sendPending();
+      const result = await service.sendPending();
 
-        expect(expo.send).not.toHaveBeenCalled();
-        expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "not_a_member" });
-        expect(result).toMatchObject({ skipped: 1, sent: 0 });
-      },
-    );
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "not_a_member" });
+      expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    });
+
+    it("sends an event push to a current member, reading only the memberships of the batch's events", async () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(
+        claim({ type: NotificationType.GALLERY_OPENED, data: { eventId } }),
+        claim({ id: "88888888-8888-4888-8888-888888888888" }),
+      );
+      prisma.user.findMany.mockResolvedValue([
+        { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses: [{ eventId }] },
+      ] as never);
+      expo.send.mockResolvedValue([
+        { status: "ok", id: "ticket-1" },
+        { status: "ok", id: "ticket-2" },
+      ]);
+
+      const result = await service.sendPending();
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            suspendedAt: true,
+            eventAccesses: { where: { eventId: { in: [eventId] } }, select: { eventId: true } },
+          }) as object,
+        }),
+      );
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
+      expect(result).toMatchObject({ sent: 2, skipped: 0 });
+    });
+
+    it("still sends an account notice to a suspended account that is no longer a member of the event", async () => {
+      claimOnce(
+        claim({
+          type: NotificationType.MEMBER_REMOVED,
+          data: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", reportId: "rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrrr" },
+        }),
+      );
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: userId,
+          deletionStartedAt: null,
+          suspendedAt: new Date("2026-11-05T11:00:00.000Z"),
+          devices: [phoneA],
+          eventAccesses: [],
+        },
+      ] as never);
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      const result = await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledTimes(1);
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
+      expect(result).toMatchObject({ sent: 1, skipped: 0 });
+    });
+
+    it("skips a suspended account whose deletion has started as account_deleting", async () => {
+      claimOnce(
+        claim({ type: NotificationType.GALLERY_OPENED, data: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" } }),
+      );
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: userId,
+          deletionStartedAt: new Date("2026-11-05T11:30:00.000Z"),
+          suspendedAt: new Date("2026-11-05T11:00:00.000Z"),
+          devices: [phoneA],
+          eventAccesses: [],
+        },
+      ] as never);
+
+      await service.sendPending();
+
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "account_deleting" });
+    });
 
     it("lets an unexpected error fail the run, leaving the claim to expire and be retried", async () => {
       claimOnce(claim());

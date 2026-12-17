@@ -221,12 +221,16 @@ export class NotificationSenderService {
 
   private async sendBatch(claimed: ClaimedNotification[], result: SendRunResult): Promise<void> {
     const maxAttempts = this.maxAttempts();
+    const eventIds = [...new Set(claimed.map(eventIdOf).filter((eventId): eventId is string => eventId !== null))];
     const users = await this.prisma.user.findMany({
       where: { id: { in: [...new Set(claimed.map((claim) => claim.userId))] } },
       select: {
         id: true,
         deletionStartedAt: true,
+        suspendedAt: true,
         devices: { select: { id: true, token: true, platform: true, locale: true } },
+        // Only the events this batch is about: enough to tell whether each recipient is still in theirs.
+        eventAccesses: { where: { eventId: { in: eventIds } }, select: { eventId: true } },
       },
     });
     const usersById = new Map(users.map((user) => [user.id, user]));
@@ -235,11 +239,18 @@ export class NotificationSenderService {
     const settled: Outcome[] = [];
     for (const claim of claimed) {
       const user = usersById.get(claim.userId);
+      const eventId = eventIdOf(claim);
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
         settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
       } else if (!user || user.deletionStartedAt) {
         settled.push({ claim, kind: "skipped", reason: "account_deleting" });
+      } else if (eventId !== null && user.suspendedAt) {
+        // Only account notices reach a suspended account (docs/notifications.md §4).
+        settled.push({ claim, kind: "skipped", reason: "account_suspended" });
+      } else if (eventId !== null && !user.eventAccesses.some((access) => access.eventId === eventId)) {
+        // Queued before they left or were removed: the event is no longer theirs to hear about.
+        settled.push({ claim, kind: "skipped", reason: "not_a_member" });
       } else if (user.devices.length === 0) {
         settled.push({ claim, kind: "skipped", reason: "no_devices" });
       } else {
@@ -695,6 +706,20 @@ export class NotificationSenderService {
     return this.configService.get<number>("notifications.maxAttempts") ?? DEFAULT_NOTIFICATION_MAX_ATTEMPTS;
   }
 }
+
+/**
+ * The event a member push is about, or null for an account notice. Account
+ * notices (the `account` channel: removals, TEST) go to anyone whose deletion
+ * has not started, suspended or not, member or not: MEMBER_REMOVED is for
+ * someone who just left the event. Every other type is about an event the
+ * recipient must still be in, and is not sent to a suspended account.
+ */
+const eventIdOf = (claim: ClaimedNotification): string | null => {
+  if (notificationDefinitionOf(claim.type).channel === "account") return null;
+  const { data } = claim;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  return typeof data.eventId === "string" ? data.eventId : null;
+};
 
 /** The status write for an outcome. Every outcome releases the lease. */
 const settledData = (outcome: Outcome, now: Date): Prisma.NotificationUpdateManyMutationInput => {
