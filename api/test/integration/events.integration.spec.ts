@@ -7,6 +7,7 @@ import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { buildInvitationUrl } from "src/events/events.invitation";
 import { eventAccessWithUserInclude, eventWithCallerAccessInclude } from "src/events/events.types";
 import { buildImageS3Key, MAX_IMAGE_SIZE_BYTES } from "src/images/images.constants";
+import { EventsController } from "src/events/events.controller";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
@@ -23,6 +24,7 @@ import {
 import { gallerySchedule } from "src/plans/gallery-schedule";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
+import { collectRoutes } from "./helpers/route-inventory";
 import {
   EVENT_ROUTES,
   EventRoute,
@@ -252,6 +254,14 @@ describe("EventsController (integration)", () => {
     };
 
     const organizedEvent = () => eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]);
+
+    it("lists every route EventsController serves in EVENT_ROUTES, so a new events route gets these checks", () => {
+      const served = collectRoutes(app)
+        .filter((route) => route.controller === EventsController)
+        .map((route) => route.key.replace(`/${API_GLOBAL_PREFIX}/`, "/"));
+
+      expect(EVENT_ROUTES.map((route) => route.label).sort()).toEqual(served.sort());
+    });
 
     it.each(EVENT_ROUTES)("returns 401 UNAUTHORIZED without an access token on $label", async (route) => {
       const response = await send(route, { headers: {} }).expect(401);
