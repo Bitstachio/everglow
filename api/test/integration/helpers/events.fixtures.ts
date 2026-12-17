@@ -280,7 +280,7 @@ export const EVENT_ROUTES: EventRoute[] = [
     organizerChange: false,
   },
   // Delete loads the event itself, not through the organizer gate, and does not refuse a suspended event today.
-  // Whether it should is an open question (suspected bug AE-8).
+  // `events.service.spec.ts` pins that as a known bug (AE-8, it.failing).
   {
     label: "DELETE /events/:eventId",
     method: "delete",
