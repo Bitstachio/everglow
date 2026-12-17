@@ -3,6 +3,7 @@ import { PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { Readable } from "node:stream";
+import { NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { MemberlessEventPurgeService } from "src/moderation/evidence/memberless-event-purge.service";
 import { EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -12,7 +13,7 @@ import request from "supertest";
 import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
-import { TEST_EVENT_ID } from "./helpers/events.fixtures";
+import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
 import { TEST_REPORT_ID, asModerator, buildReport, buildReportWithEvidence } from "./helpers/moderation.fixtures";
 import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -216,6 +217,137 @@ describe("Platform moderation (integration)", () => {
       });
       expect(evidence.discardImages).toHaveBeenCalledWith([TEST_REPORT_ID], expect.any(Date));
     });
+
+    // A hold that is valid but for what the case changes, so the 400 can only come from that.
+    const validHold = () => ({ until: new Date(Date.now() + 90 * 86_400_000).toISOString(), reason: "LEGAL" });
+
+    it.each([
+      ["an unknown reason", () => ({ ...validHold(), reason: "BECAUSE" })],
+      ["no reason", () => ({ until: validHold().until })],
+      ["an until that is not a date", () => ({ ...validHold(), until: "next week" })],
+    ])("returns 400 for a hold with %s", async (_name, buildBody) => {
+      asModerator(prisma);
+
+      await request(httpServer)
+        .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .set(authHeader())
+        .send(buildBody())
+        .expect(400);
+
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
+      expect(prisma.report.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for an unknown report once until is valid, changing nothing", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .set(authHeader())
+        .send(validHold())
+        .expect(404);
+
+      expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
+      expect(prisma.report.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with holdUntil and holdReason null after a release", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique
+        .mockResolvedValueOnce(
+          buildReportWithEvidence({ holdUntil: new Date(Date.now() + 86_400_000), holdReason: "LEGAL" }) as never,
+        )
+        .mockResolvedValueOnce(buildReportWithEvidence() as never);
+
+      const response = await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .set(authHeader())
+        .expect(200);
+
+      const body = response.body as { data: Record<string, unknown> };
+      expect(body.data).toMatchObject({ id: TEST_REPORT_ID, holdUntil: null, holdReason: null });
+    });
+
+    it("returns 404 for an unknown report on release, discarding nothing", async () => {
+      asModerator(prisma);
+      evidence.discardImages.mockClear();
+      prisma.report.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .set(authHeader())
+        .expect(404);
+
+      expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
+      expect(prisma.report.update).not.toHaveBeenCalled();
+      expect(evidence.discardImages).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("authority reports", () => {
+    const path = adminPath(`reports/${TEST_REPORT_ID}/authority-report`);
+
+    it("returns 200 with the reference and a hold a year from submittedAt", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reason: "CHILD_SAFETY" }) as never);
+      prisma.report.update.mockImplementation(((args: { data: Record<string, unknown> }) =>
+        Promise.resolve(buildReportWithEvidence({ reason: "CHILD_SAFETY", ...args.data }))) as never);
+      const submittedAt = new Date(Date.now() - 10 * 86_400_000);
+      const holdUntil = new Date(submittedAt.getTime() + 365 * 86_400_000);
+
+      const response = await request(httpServer)
+        .put(path)
+        .set(authHeader())
+        .send({ reference: "NCMEC-123", submittedAt: submittedAt.toISOString() })
+        .expect(200);
+
+      const body = response.body as { data: Record<string, unknown> };
+      expect(body.data).toMatchObject({
+        id: TEST_REPORT_ID,
+        authorityReference: "NCMEC-123",
+        authorityReportedAt: submittedAt.toISOString(),
+        holdUntil: holdUntil.toISOString(),
+        holdReason: "CHILD_SAFETY",
+      });
+      expect(prisma.report.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            authorityReference: "NCMEC-123",
+            authorityReportedAt: submittedAt,
+            holdUntil,
+            holdReason: "CHILD_SAFETY",
+          },
+        }),
+      );
+    });
+
+    it.each([
+      ["an empty reference", { reference: "" }],
+      ["a reference over 100 characters", { reference: "r".repeat(101) }],
+      ["an unknown property", { reference: "NCMEC-123", note: "x" }],
+    ])("returns 400 for %s", async (_name, body) => {
+      asModerator(prisma);
+
+      await request(httpServer).put(path).set(authHeader()).send(body).expect(400);
+
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
+      expect(prisma.report.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for an unknown report, changing nothing", async () => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .put(path)
+        .set(authHeader())
+        .send({ reference: "NCMEC-123" })
+        .expect(404);
+
+      expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
+      expect(prisma.report.update).not.toHaveBeenCalled();
+    });
   });
 
   it("dismisses a report as the platform", async () => {
@@ -281,6 +413,75 @@ describe("Platform moderation (integration)", () => {
         .send({ action: "DISMISS" })
         .expect(200);
 
+      expect(prisma.event.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("event enforcement routes", () => {
+    // Each route with the write it makes on a live event.
+    const routes = [
+      ["suspend", "post", `events/${TEST_EVENT_ID}/suspend`, undefined, () => prisma.event.update],
+      ["restore", "post", `events/${TEST_EVENT_ID}/restore`, undefined, () => prisma.event.update],
+      ["edit", "patch", `events/${TEST_EVENT_ID}`, { title: "Renamed", description: null }, () => prisma.event.update],
+      ["cover removal", "delete", `events/${TEST_EVENT_ID}/cover`, undefined, () => prisma.event.updateMany],
+      ["delete", "delete", `events/${TEST_EVENT_ID}`, undefined, () => prisma.event.delete],
+    ] as const;
+
+    beforeEach(() => {
+      asModerator(prisma);
+      s3Service.deleteObject.mockReset();
+      s3Service.deleteObjects.mockReset();
+      evidence.discardImages.mockClear();
+    });
+
+    it.each(routes)("answers 204 with no body on %s", async (_name, method, path, body, write) => {
+      prisma.event.findUnique.mockResolvedValue({
+        id: TEST_EVENT_ID,
+        suspendedAt: null,
+        coverS3Key: "covers/e/c",
+      } as never);
+      prisma.report.updateMany.mockResolvedValue({ count: 0 });
+      prisma.report.updateManyAndReturn.mockResolvedValue([]);
+      prisma.photo.findMany.mockResolvedValue([]);
+      prisma.event.delete.mockResolvedValue(buildEvent());
+      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      s3Service.deleteObject.mockResolvedValue(undefined);
+
+      const response = await request(httpServer)[method](adminPath(path)).set(authHeader()).send(body).expect(204);
+
+      expect(response.text).toBe("");
+      expect(response.body).toEqual({});
+      expect(write()).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(routes)("answers 404 for an unknown event on %s", async (_name, method, path, body) => {
+      prisma.event.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)[method](adminPath(path)).set(authHeader()).send(body).expect(404);
+
+      expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.event.update).not.toHaveBeenCalled();
+      expect(prisma.event.updateMany).not.toHaveBeenCalled();
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(evidence.discardImages).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a date", { date: "2030-01-01" }],
+      ["a timezone", { timezone: "America/Toronto" }],
+      ["a gallery length", { galleryWindowDays: 7 }],
+      ["a field the event does not have", { suspendedAt: null }],
+      ["a title over 100 characters", { title: "t".repeat(101) }],
+    ])("returns 400 for a PATCH with %s", async (_name, body) => {
+      await request(httpServer)
+        .patch(adminPath(`events/${TEST_EVENT_ID}`))
+        .set(authHeader())
+        .send(body)
+        .expect(400);
+
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
     });
   });
