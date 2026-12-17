@@ -176,8 +176,7 @@ describe("PlatformEnforcementService", () => {
     });
   });
 
-  // Known bug AM-9: findEvent runs outside the transaction, and the P2025 from tx.event.delete when the event went in between is not mapped, so the caller gets 500. Flip to it() when fixed.
-  it.failing("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {
+  it("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {
     prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.photo.findMany.mockResolvedValue([]);
     prisma.event.delete.mockRejectedValue(
