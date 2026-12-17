@@ -13,7 +13,11 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { ExpoPushRequestError, ExpoPushService } from "src/sdk/expo/expo-push.service";
 import { NOTIFICATION_CATALOGUE } from "./notification-catalogue";
 import { ClaimedNotification } from "./notification-claim";
-import { DEFAULT_NOTIFICATION_MAX_ATTEMPTS } from "./notifications.constants";
+import {
+  DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
+  NOTIFICATION_SEND_BATCH_SIZE,
+  NOTIFICATION_SEND_MAX_BATCHES_PER_RUN,
+} from "./notifications.constants";
 import { NotificationSenderService, chunkByMessages, retryDelaySeconds } from "./notification-sender.service";
 
 describe("NotificationSenderService", () => {
@@ -43,6 +47,12 @@ describe("NotificationSenderService", () => {
 
   const claimOnce = (...claims: ClaimedNotification[]) =>
     prisma.$queryRaw.mockResolvedValueOnce(claims as never).mockResolvedValue([] as never);
+
+  /** `size` claims with distinct ids, for one claim query's answer. */
+  const claimBatch = (size: number, batch = 0) =>
+    Array.from({ length: size }, (_, i) =>
+      claim({ id: `${String(batch).padStart(8, "0")}-0000-4000-8000-${String(i).padStart(12, "0")}` }),
+    );
 
   /** The data of the notification.updateMany that settled `id`. */
   const settledAs = (id = claim().id) =>
@@ -191,6 +201,45 @@ describe("NotificationSenderService", () => {
       expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
       expect(prisma.userDevice.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [phoneB.id] } } });
       expect(result).toMatchObject({ sent: 1, invalidatedDevices: 1 });
+    });
+
+    it("FAILs a notification whose copy throws while rendering, without sending it or logging notification.failed", async () => {
+      const render = jest.fn((): never => {
+        throw new Error("no copy for this data");
+      });
+      jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, render });
+      claimOnce(claim());
+      withUser([phoneA, phoneB]);
+
+      const result = await service.sendPending();
+
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.FAILED, lastError: "render_failed" });
+      expect(prisma.notificationDelivery.createMany).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "notification.render_failed",
+          reason: "render_failed",
+          notificationId: claim().id,
+          type: "TEST",
+        }),
+        expect.any(String),
+      );
+      // Nothing went to Expo, so there is no per-phone outcome to log.
+      expect(logger.info).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ claimed: 1, failed: 1, sent: 0 });
+    });
+
+    it("skips a notification whose recipient row is gone as account_deleting", async () => {
+      claimOnce(claim());
+      prisma.user.findMany.mockResolvedValue([]);
+
+      const result = await service.sendPending();
+
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "account_deleting" });
+      expect(result).toMatchObject({ claimed: 1, skipped: 1 });
     });
 
     it("marks it FAILED with the error when every phone refuses it", async () => {
@@ -420,6 +469,112 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ givenUp: 0, leaseLost: 1 });
     });
 
+    it("claims at most NOTIFICATION_SEND_MAX_BATCHES_PER_RUN full batches in one run", async () => {
+      let batch = 0;
+      prisma.$queryRaw.mockImplementation((() =>
+        Promise.resolve(claimBatch(NOTIFICATION_SEND_BATCH_SIZE, batch++))) as never);
+      withUser([]);
+
+      const result = await service.sendPending();
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(NOTIFICATION_SEND_MAX_BATCHES_PER_RUN);
+      expect(result).toMatchObject({
+        claimed: NOTIFICATION_SEND_MAX_BATCHES_PER_RUN * NOTIFICATION_SEND_BATCH_SIZE,
+        skipped: NOTIFICATION_SEND_MAX_BATCHES_PER_RUN * NOTIFICATION_SEND_BATCH_SIZE,
+      });
+    });
+
+    it("stops claiming after a batch smaller than the batch size", async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce(claimBatch(NOTIFICATION_SEND_BATCH_SIZE, 0) as never)
+        .mockResolvedValueOnce(claimBatch(NOTIFICATION_SEND_BATCH_SIZE - 1, 1) as never)
+        .mockResolvedValue(claimBatch(NOTIFICATION_SEND_BATCH_SIZE, 2) as never);
+      withUser([]);
+
+      const result = await service.sendPending();
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({ claimed: 2 * NOTIFICATION_SEND_BATCH_SIZE - 1 });
+    });
+
+    it("counts a notification SENT with deliveries only for the half of a split request that Expo answered, when the other half got a 5xx", async () => {
+      claimOnce(claim());
+      withUser([phoneA, phoneB]);
+      expo.send
+        .mockRejectedValueOnce(new ExpoPushRequestError("invalid", 400, null, "VALIDATION_ERROR"))
+        .mockResolvedValueOnce([{ status: "ok", id: "ticket-a" }])
+        .mockRejectedValueOnce(new ExpoPushRequestError("down", 502));
+
+      const result = await service.sendPending();
+
+      // [a, b] -> [a] answered, [b] got a 502.
+      expect(expo.send.mock.calls.map(([messages]) => (messages as { to: string }[]).map((m) => m.to))).toEqual([
+        [phoneA.token, phoneB.token],
+        [phoneA.token],
+        [phoneB.token],
+      ]);
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT, lastError: null });
+      expect(prisma.notificationDelivery.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            notificationId: claim().id,
+            deviceId: phoneA.id,
+            status: NotificationDeliveryStatus.TICKETED,
+            ticketId: "ticket-a",
+          },
+        ],
+      });
+      expect(result).toMatchObject({ sent: 1, retried: 0, failed: 0 });
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "notification.sent", devices: 2, accepted: 1 }),
+        expect.any(String),
+      );
+    });
+
+    // Known bug BUG-027 (EV-387): the sender checks only deletionStartedAt, so a suspended account still gets
+    // gallery and report pushes. docs/notifications.md lets only account notices reach a suspended account.
+    // Flip to it() once sendBatch skips a suspended recipient for non-account types.
+    it.failing("skips a queued gallery push to a suspended account as account_suspended", async () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.GALLERY_OPENED, data: { eventId } }));
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: userId,
+          deletionStartedAt: null,
+          suspendedAt: new Date("2026-11-05T11:00:00.000Z"),
+          devices: [phoneA],
+          eventAccesses: [{ eventId }],
+        },
+      ] as never);
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      const result = await service.sendPending();
+
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "account_suspended" });
+      expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    });
+
+    // Known bug BUG-027 (EV-387): a push queued before the person left or was removed is still sent, with
+    // retries for about 2 hours. Flip to it() once sendBatch checks the recipient's EventAccess for event pushes.
+    it.failing(
+      "skips a queued closing reminder to someone who is no longer a member of the event as not_a_member",
+      async () => {
+        const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+        claimOnce(claim({ type: NotificationType.GALLERY_CLOSING, data: { eventId, window: "1d" } }));
+        prisma.user.findMany.mockResolvedValue([
+          { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses: [] },
+        ] as never);
+        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+        const result = await service.sendPending();
+
+        expect(expo.send).not.toHaveBeenCalled();
+        expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "not_a_member" });
+        expect(result).toMatchObject({ skipped: 1, sent: 0 });
+      },
+    );
+
     it("lets an unexpected error fail the run, leaving the claim to expire and be retried", async () => {
       claimOnce(claim());
       withUser();
@@ -458,6 +613,19 @@ describe("NotificationSenderService", () => {
       service.kick();
 
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it("logs notification.send.kick_failed instead of rejecting when a kicked run throws", async () => {
+      prisma.$queryRaw.mockRejectedValue(new Error("db down"));
+
+      expect(() => service.kick()).not.toThrow();
+      await service.whenIdle();
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "notification.send.kick_failed", err: expect.any(Error) as Error }),
+        expect.any(String),
+      );
     });
   });
 
@@ -552,6 +720,80 @@ describe("NotificationSenderService", () => {
       );
       expect(result).toMatchObject({ failed: 1, rateLimited: 1 });
     });
+
+    it("reads past a full page of 1000 tickets and stops after ten pages in one run", async () => {
+      let page = 0;
+      prisma.notificationDelivery.findMany.mockImplementation((() => {
+        const p = String(page++).padStart(2, "0");
+        return Promise.resolve(
+          Array.from({ length: 1000 }, (_, i) => ({
+            id: `d-${p}-${String(i).padStart(4, "0")}`,
+            ticketId: `t-${p}-${String(i).padStart(4, "0")}`,
+            deviceId: phoneA.id,
+          })),
+        );
+      }) as never);
+      // No receipt is ready yet, so each page writes nothing.
+      expo.getReceipts.mockResolvedValue({});
+
+      const result = await service.checkReceipts(now);
+
+      expect(prisma.notificationDelivery.findMany).toHaveBeenCalledTimes(10);
+      expect(expo.getReceipts).toHaveBeenCalledTimes(10);
+      const wheres = prisma.notificationDelivery.findMany.mock.calls.map(
+        ([args]) => (args?.where as { ticketId: unknown }).ticketId,
+      );
+      // The first page starts at any ticket; each later one after the last ticket of the page before.
+      expect(wheres[0]).toEqual({ not: null });
+      expect(wheres[1]).toEqual({ gt: "t-00-0999" });
+      expect(wheres[9]).toEqual({ gt: "t-08-0999" });
+      expect(prisma.notificationDelivery.findMany.mock.calls[0][0]).toMatchObject({
+        orderBy: { ticketId: "asc" },
+        take: 1000,
+      });
+      expect(result).toMatchObject({ checked: 0 });
+    });
+
+    it("fails the receipts run and writes nothing when Expo's receipt request fails", async () => {
+      prisma.notificationDelivery.findMany.mockResolvedValueOnce([
+        { id: "d1", ticketId: "t1", deviceId: phoneA.id },
+      ] as never);
+      expo.getReceipts.mockRejectedValue(new ExpoPushRequestError("down", 503));
+
+      await expect(service.checkReceipts(now)).rejects.toBeInstanceOf(ExpoPushRequestError);
+
+      expect(prisma.notificationDelivery.updateMany).not.toHaveBeenCalled();
+      expect(prisma.userDevice.deleteMany).not.toHaveBeenCalled();
+    });
+
+    // Known bug BUG-030 (EV-387): a DeviceNotRegistered receipt, read up to 24 hours after the send, deletes the
+    // phone by id. Registering the same Expo token again keeps the row and bumps lastSeenAt, so a reinstall
+    // between the send and the receipt loses the new registration. Flip to it() once the delete is limited to
+    // phones not seen since the ticket.
+    it.failing(
+      "keeps a phone that registered again after the ticket when its late DeviceNotRegistered receipt arrives",
+      async () => {
+        const ticketedAt = new Date("2026-11-05T08:00:00.000Z");
+        prisma.notificationDelivery.findMany.mockResolvedValueOnce([
+          { id: "d1", ticketId: "t1", deviceId: phoneA.id, createdAt: ticketedAt },
+        ] as never);
+        expo.getReceipts.mockResolvedValue({
+          t1: { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } },
+        });
+
+        await service.checkReceipts(now);
+
+        // The delivery is still marked FAILED with the code.
+        expect(prisma.notificationDelivery.updateMany).toHaveBeenCalledWith({
+          where: { id: { in: ["d1"] } },
+          data: { status: NotificationDeliveryStatus.FAILED, error: "DeviceNotRegistered" },
+        });
+        // The phone is deleted only if nobody registered it since the ticket.
+        expect(prisma.userDevice.deleteMany).toHaveBeenCalledWith({
+          where: { OR: [{ id: phoneA.id, lastSeenAt: { lt: ticketedAt } }] },
+        });
+      },
+    );
 
     it("only reads tickets old enough to have a receipt and young enough that Expo still has it", async () => {
       prisma.notificationDelivery.findMany.mockResolvedValue([]);
