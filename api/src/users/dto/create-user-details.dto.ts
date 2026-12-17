@@ -4,8 +4,18 @@ import { Equals, IsNotEmpty, IsString, Matches, MaxLength, MinLength } from "cla
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { USERNAME_PATTERN } from "../users.constants";
 
+type TransformArgs = { value: unknown };
+
+/** A name is shown to other members, so one of only spaces is no name: trimmed, it fails IsNotEmpty. */
+export const trimName = ({ value }: TransformArgs): unknown => (typeof value === "string" ? value.trim() : value);
+
+/** Usernames are stored trimmed and lowercased, so checks and lookups see the stored form. */
+export const trimLowercaseUsername = ({ value }: TransformArgs): unknown =>
+  typeof value === "string" ? value.trim().toLowerCase() : value;
+
 export class CreateUserDetailsDto {
   @ApiProperty({ example: "Jane Doe", maxLength: STRING_LIMITS.STANDARD })
+  @Transform(trimName)
   @IsString()
   @IsNotEmpty()
   @MaxLength(STRING_LIMITS.STANDARD)
@@ -17,7 +27,7 @@ export class CreateUserDetailsDto {
     maxLength: STRING_LIMITS.USERNAME,
     description: "Public handle. Trimmed and lowercased before validation.",
   })
-  @Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim().toLowerCase() : value))
+  @Transform(trimLowercaseUsername)
   @IsString()
   @IsNotEmpty()
   @MinLength(3)
