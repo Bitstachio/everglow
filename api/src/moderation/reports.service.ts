@@ -882,19 +882,28 @@ export class ReportsService {
    * Otherwise a dismissed report could come straight back, hide the photo
    * again, and wait out the organizers' 24 hours to reach the platform.
    * Child-safety and intimate-image reports are never refused: they go to
-   * the platform, which is the one judging them anyway.
+   * the platform, which is the one judging them anyway. Returns the caller's
+   * OPEN report on the target instead of refusing when they have one.
    */
-  private async assertNotRecentlyDismissed(callerId: string, target: ReportTarget, reason: ReportReason) {
-    if (PLATFORM_ONLY_REPORT_REASONS.includes(reason)) return;
+  private async checkDismissalCooldown(
+    callerId: string,
+    target: ReportTarget,
+    reason: ReportReason,
+  ): Promise<Report | null> {
+    if (PLATFORM_ONLY_REPORT_REASONS.includes(reason)) return null;
 
     const since = new Date(Date.now() - REPORT_DISMISSAL_COOLDOWN_DAYS * 24 * 60 * 60 * 1000);
     const dismissed = await this.prisma.report.findFirst({
       where: { ...this.callersReportsOn(callerId, target), status: ReportStatus.DISMISSED, resolvedAt: { gte: since } },
       select: { id: true, status: true },
     });
-    if (dismissed?.status === ReportStatus.DISMISSED) {
-      throw new ApiException("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS });
-    }
+    if (dismissed?.status !== ReportStatus.DISMISSED) return null;
+    // A repeat while the caller has an OPEN report on the target returns that
+    // report (§2), even when an older one of theirs was dismissed: the OPEN
+    // one was filed since with a reason the cooldown doesn't hold back.
+    const open = await this.findOpenReport(callerId, target);
+    if (open) return open;
+    throw new ApiException("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS });
   }
 
   /**
@@ -910,7 +919,8 @@ export class ReportsService {
     context: EscalationContext,
     snapshot: EvidenceSnapshot,
   ): Promise<Report> {
-    await this.assertNotRecentlyDismissed(callerId, target, dto.reason);
+    const openRepeat = await this.checkDismissalCooldown(callerId, target, dto.reason);
+    if (openRepeat) return openRepeat;
 
     // Where it starts is decided before the insert, from facts known now: a
     // report about the event, about an organizer, or in a closed gallery is the
