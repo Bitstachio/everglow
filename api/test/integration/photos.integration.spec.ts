@@ -325,6 +325,121 @@ describe("PhotosController (integration)", () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
       expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
     });
+
+    const filesOf = (count: number) =>
+      Array.from({ length: count }, () => ({ contentType: "image/jpeg", sizeBytes: 1024 }));
+
+    const expectNothingMinted = () => {
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.photo.createMany).not.toHaveBeenCalled();
+      expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
+    };
+
+    it("returns 201 with 20 slots and one reservation for a batch of exactly 20 files", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+      prisma.photo.createMany.mockResolvedValue({ count: 20 });
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: filesOf(20) })
+        .expect(201);
+
+      const body = response.body as WrappedResponse<UploadSlotBody[]>;
+      expect(body.data).toHaveLength(20);
+      expect(new Set(body.data.map((slot) => slot.photoId)).size).toBe(20);
+      // One reservation for the whole batch, then one presigned URL per slot.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.photo.createMany).toHaveBeenCalledTimes(1);
+      const [args] = prisma.photo.createMany.mock.calls[0];
+      expect(args?.data).toHaveLength(20);
+      expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledTimes(20);
+    });
+
+    it("returns 400 for 21 files and reserves nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: filesOf(21) })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingMinted();
+    });
+
+    it.each([0, -1, 1.5, "abc"])("returns 400 for a sizeBytes of %p", async (sizeBytes) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: [{ contentType: "image/jpeg", sizeBytes }] })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingMinted();
+    });
+
+    it("returns 400 when files is missing or is not an array", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      for (const body of [{}, { files: null }, { files: "image/jpeg" }, { files: 5 }, { files: { sizeBytes: 1024 } }]) {
+        const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(body).expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expectNothingMinted();
+    });
+
+    it("returns 400 for a null entry in files", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: [{ contentType: "image/jpeg", sizeBytes: 1024 }, null] })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingMinted();
+    });
+
+    it("returns 400 for an unknown property at the top level or inside a file", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      for (const body of [
+        { ...payload, addedById: TEST_OTHER_USER_ID },
+        { files: [{ contentType: "image/jpeg", sizeBytes: 1024, s3Key: "photos/other" }] },
+      ]) {
+        const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(body).expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expectNothingMinted();
+    });
+
+    it("returns 403 FORBIDDEN to a caller who is not a member, minting nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([]) as never);
+
+      const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(payload).expect(403);
+
+      expectApiError(response.body as ErrorResponse, FORBIDDEN_CODE);
+      expectNothingMinted();
+    });
+
+    it("returns 403 EVENT_SUSPENDED in a suspended event, minting nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithAccess([buildOrganizerAccess()]),
+        suspendedAt: new Date("2026-11-01T00:00:00.000Z"),
+      } as never);
+
+      const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(payload).expect(403);
+
+      expectApiError(response.body as ErrorResponse, "EVENT_SUSPENDED");
+      expectNothingMinted();
+    });
   });
 
   describe("POST /events/:eventId/photos/confirm", () => {
