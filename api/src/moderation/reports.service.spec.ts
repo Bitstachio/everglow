@@ -613,6 +613,8 @@ describe("ReportsService", () => {
 
         logger.warn.mockClear();
         prisma.report.count.mockResolvedValue(4);
+        // The third report is still OPEN and recorded the hide.
+        prisma.report.findFirst.mockResolvedValue({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" } as never);
         await service.reportPhoto(photoId, callerId, dto);
         expect(logger.warn).not.toHaveBeenCalled();
       });
@@ -813,8 +815,7 @@ describe("ReportsService", () => {
           );
         });
 
-        // Known bug backlog BUG-026: the hide threshold is matched with ===, so when two reports commit before either counts, neither sees the threshold and no alert goes out. Flip to it() when fixed.
-        it.failing("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
+        it("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
           const queued = queueByDedupeKey();
           organizersAre(organizerA);
           prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
