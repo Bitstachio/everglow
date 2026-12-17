@@ -16,6 +16,8 @@ import {
 } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { ErrorResponse, expectApiError } from "./helpers/expect-api-error";
+import { TEST_EVENT_ID } from "./helpers/events.fixtures";
+import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import { TEST_NOW, TEST_PROVIDER_SUB, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const USERS_PATH = `/${API_GLOBAL_PREFIX}/users`;
@@ -25,6 +27,8 @@ const TEST_DEVICE_ID = "77777777-7777-4777-8777-777777777777";
 const TEST_PUSH_TOKEN = "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]";
 const SUSPENDED_AT = new Date("2026-06-01T09:00:00.000Z");
 const SOLO_EVENT_ID = "aaaaaaaa-0000-0000-0000-000000000001";
+const EVENTS_PATH = `/${API_GLOBAL_PREFIX}/events`;
+const PHOTOS_PATH = `/${API_GLOBAL_PREFIX}/photos`;
 
 type WrappedResponse<T> = { data: T; meta: { timestamp: string; path: string } };
 type Method = "get" | "post" | "patch" | "put" | "delete";
@@ -40,6 +44,19 @@ const SUSPENDED_REFUSED: Route[] = [
   { method: "put", path: `${USERS_PATH}/me/avatar` },
   { method: "delete", path: `${USERS_PATH}/me/avatar` },
   { method: "post", path: `${USERS_PATH}/me/password-change-ticket` },
+];
+
+/** Every photos route. None is marked @AllowSuspended() or @AllowDeletionInProgress(). */
+const PHOTO_ROUTES: (Route & { body?: object })[] = [
+  {
+    method: "post",
+    path: `${EVENTS_PATH}/${TEST_EVENT_ID}/photos/upload-urls`,
+    body: { files: [{ contentType: "image/jpeg", sizeBytes: 2048 }] },
+  },
+  { method: "post", path: `${EVENTS_PATH}/${TEST_EVENT_ID}/photos/confirm`, body: { photoIds: [TEST_PHOTO_ID] } },
+  { method: "get", path: `${EVENTS_PATH}/${TEST_EVENT_ID}/photos` },
+  { method: "get", path: `${PHOTOS_PATH}/${TEST_PHOTO_ID}` },
+  { method: "delete", path: `${PHOTOS_PATH}/${TEST_PHOTO_ID}` },
 ];
 
 /** Every users and devices route but DELETE /users/me (the only one with @AllowDeletionInProgress()). */
@@ -63,6 +80,9 @@ describe("Account status through the guard (integration)", () => {
 
   const s3Service = {
     deleteObjects: jest.fn(),
+    deleteObject: jest.fn(),
+    headObject: jest.fn(),
+    getPresignedUploadUrl: jest.fn(),
     getPresignedDownloadUrl: jest.fn(),
   };
 
@@ -268,5 +288,40 @@ describe("Account status through the guard (integration)", () => {
         expect.objectContaining({ create: expect.objectContaining({ suspendedAt: SUSPENDED_AT }) as unknown }),
       );
     });
+  });
+
+  // The photos routes answer these accounts from the guard too, before any
+  // event, photo or storage read.
+  describe("on the photos routes", () => {
+    const sendPhoto = (route: (typeof PHOTO_ROUTES)[number], token: string) => {
+      const pending = send(route, token);
+      return route.body ? pending.send(route.body) : pending;
+    };
+
+    const expectNothingLoaded = () => {
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      for (const method of Object.values(s3Service)) expect(method).not.toHaveBeenCalled();
+    };
+
+    it.each(PHOTO_ROUTES)("returns 403 ACCOUNT_SUSPENDED on $method $path for a suspended account", async (route) => {
+      const response = await sendPhoto(route, TEST_SUSPENDED_ACCESS_TOKEN).expect(403);
+
+      expectApiError(response.body as ErrorResponse, "ACCOUNT_SUSPENDED");
+      expectNothingLoaded();
+    });
+
+    it.each(PHOTO_ROUTES)(
+      "returns 401 ACCOUNT_DELETION_IN_PROGRESS on $method $path for an account being deleted",
+      async (route) => {
+        const response = await sendPhoto(route, TEST_DELETING_ACCESS_TOKEN).expect(401);
+
+        expectApiError(response.body as ErrorResponse, "ACCOUNT_DELETION_IN_PROGRESS");
+        expectNothingLoaded();
+      },
+    );
   });
 });
