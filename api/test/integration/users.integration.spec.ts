@@ -1138,8 +1138,7 @@ describe("UsersController (integration)", () => {
       expect(body.meta.path).toBe(path);
     });
 
-    // Known bug AU-1 (EV-387): PartialType's IsOptional skips every check for null, and update then calls trim() on it. Flip to it() when fixed.
-    it.failing("returns 400, not 500, when username is null", async () => {
+    it("returns 400, not 500, when username is null", async () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
 
       const response = await request(httpServer).patch(path).set(authHeader()).send({ username: null }).expect(400);
@@ -1148,8 +1147,7 @@ describe("UsersController (integration)", () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    // Known bug AU-2 (EV-387): PartialType's IsOptional skips every check for null, and the write of null to the required name column fails. Flip to it() when fixed.
-    it.failing("returns 400, not 500, when name is null", async () => {
+    it("returns 400, not 500, when name is null", async () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
       prisma.user.update.mockRejectedValue(new Error("Argument `name` must not be null."));
 
