@@ -2675,6 +2675,31 @@ describe("ReportsService", () => {
       expect(prisma.report.updateMany).toHaveBeenCalledWith({ where: overdue, data: { overdueAlertedAt: now } });
     });
 
+    it("names each event once in the report.stale line and leaves out reports whose event is gone", async () => {
+      const otherEventId = "77777777-7777-7777-7777-777777777777";
+      const at = new Date("2026-06-10T09:00:00.000Z");
+      const stale = [
+        { id: "r-1", eventId, escalatedAt: at, createdAt: at },
+        { id: "r-2", eventId, escalatedAt: at, createdAt: at },
+        { id: "r-3", eventId: null, escalatedAt: at, createdAt: at },
+        { id: "r-4", eventId: otherEventId, escalatedAt: at, createdAt: at },
+      ];
+      prisma.report.count.mockResolvedValueOnce(4);
+      prisma.report.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce(stale as never);
+
+      await service.reportStaleReports(now);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "report.stale",
+          stale: 4,
+          reportIds: ["r-1", "r-2", "r-3", "r-4"],
+          eventIds: [eventId, otherEventId],
+        }),
+        expect.any(String),
+      );
+    });
+
     it("logs nothing, and marks nothing, when no report is overdue", async () => {
       await expect(service.reportStaleReports(now)).resolves.toEqual({
         stale: 0,
