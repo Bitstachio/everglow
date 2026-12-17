@@ -1169,8 +1169,16 @@ export class ReportsService {
       const openReports = await this.prisma.report.count({
         where: { photoId: report.photoId, status: ReportStatus.OPEN },
       });
-      // Equality, so the report that tips the photo over is the one that says so.
-      if (openReports === context.hideThreshold) reasons.push(ReportEscalation.HIDE_THRESHOLD_REACHED);
+      // The report that tips the photo over is the one that says so. Reports
+      // that commit together can each count past the threshold with none
+      // seeing it exactly; then one that finds no OPEN report on the photo
+      // already saying so takes the tag, so a later report doesn't.
+      if (
+        openReports === context.hideThreshold ||
+        (openReports > context.hideThreshold && !(await this.hideAlreadyRecorded(report)))
+      ) {
+        reasons.push(ReportEscalation.HIDE_THRESHOLD_REACHED);
+      }
     }
     if (context.targetIsEvent && context.memberCount !== undefined) {
       if (await this.putUnderReviewAtThreshold(eventId, context.memberCount)) {
@@ -1179,6 +1187,20 @@ export class ReportsService {
     }
 
     return reasons;
+  }
+
+  /** Whether another OPEN report on the photo already recorded that it hid it. */
+  private async hideAlreadyRecorded(report: Report): Promise<boolean> {
+    const tagged = await this.prisma.report.findFirst({
+      where: {
+        photoId: report.photoId,
+        status: ReportStatus.OPEN,
+        id: { not: report.id },
+        escalationReasons: { has: ReportEscalation.HIDE_THRESHOLD_REACHED },
+      },
+      select: { id: true },
+    });
+    return !!tagged;
   }
 
   /**
