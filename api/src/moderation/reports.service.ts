@@ -335,6 +335,10 @@ export class ReportsService {
     if (loaded.reportedUserId === callerId || loaded.reporterId === callerId) {
       throw new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
     }
+    // Before the target checks: an earlier REMOVE_PHOTO took the photo with
+    // it, and a repeat verdict is "already resolved", not "photo gone" (§3).
+    // The guarded update below still settles a race between two organizers.
+    if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
     const photo = await this.photoToRemove(loaded, action);
     const removedMemberId = action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER ? loaded.reportedUserId : null;
