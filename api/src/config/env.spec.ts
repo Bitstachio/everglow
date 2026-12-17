@@ -39,6 +39,14 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, AUTH0_DOMAIN: "" })).toThrow(/Invalid API env:.*AUTH0_DOMAIN/s);
     expect(() => parseEnv({ ...valid, AWS_S3_BUCKET: "" })).toThrow(/Invalid API env:.*AWS_S3_BUCKET/s);
   });
+
+  // Known bug BUG-040: the schema takes any non-empty AUTH0_DOMAIN (a pasted URL makes the issuer `https://https://tenant.auth0.com/`, so every token is refused) and does not read NODE_ENV at all. Flip to it.each() when fixed.
+  it.failing.each([
+    ["a malformed AUTH0_DOMAIN", "AUTH0_DOMAIN", "https://tenant.auth0.com"],
+    ["an unknown NODE_ENV", "NODE_ENV", "prod"],
+  ])("refuses a malformed AUTH0_DOMAIN and an unknown NODE_ENV at boot: %s", (_case, name, value) => {
+    expect(() => parseEnv({ ...valid, [name]: value })).toThrow(new RegExp(`Invalid API env:.*${name}`, "s"));
+  });
 });
 
 describe("validateEnv", () => {
