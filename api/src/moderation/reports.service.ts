@@ -101,6 +101,21 @@ export interface StaleReportCheckResult {
 
 const isGalleryClosed = (event: Event): boolean => galleryStateOf(event) === GALLERY_STATES.CLOSED;
 
+/** How a failed step after the commit is logged (ReportsService.afterCommit). */
+interface AfterCommitFailure {
+  level: "warn" | "error";
+  event: string;
+  reportId: string;
+  message: string;
+}
+
+const PUSH_FAILED = (reportId: string): AfterCommitFailure => ({
+  level: "warn",
+  event: "report.notify_failed",
+  reportId,
+  message: "Push after the report was saved failed; the report stands",
+});
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -443,12 +458,10 @@ export class ReportsService {
       });
     }
 
-    await this.notifyRemovals({
-      eventId: event.id,
-      reportId,
-      photo,
-      removedMemberId,
-    });
+    await this.afterCommit(
+      () => this.notifyRemovals({ eventId: event.id, reportId, photo, removedMemberId }),
+      PUSH_FAILED(reportId),
+    );
 
     this.logger.info(
       {
@@ -735,15 +748,21 @@ export class ReportsService {
     }
     // Any intimate-image report this removal closed loses its evidence copy;
     // the others, and held ones, keep theirs (EvidenceService.discardImages).
-    if (removes) await this.evidenceService.discardImages(closedIds);
-
-    if (resolved.eventId) {
-      await this.notifyRemovals({
-        eventId: resolved.eventId,
+    if (removes) {
+      await this.afterCommit(() => this.evidenceService.discardImages(closedIds), {
+        level: "error",
+        event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED,
         reportId,
-        photo,
-        removedMemberId,
+        message: "Discarding the evidence copies after the verdict failed; they stay until the purge",
       });
+    }
+
+    const eventId = resolved.eventId;
+    if (eventId) {
+      await this.afterCommit(
+        () => this.notifyRemovals({ eventId, reportId, photo, removedMemberId }),
+        PUSH_FAILED(reportId),
+      );
     }
 
     this.logger.info(
@@ -1011,9 +1030,24 @@ export class ReportsService {
       );
     }
 
-    await this.notifyReportCreated(created, consequences);
+    await this.afterCommit(() => this.notifyReportCreated(created, consequences), PUSH_FAILED(created.id));
 
     return created;
+  }
+
+  /**
+   * A push or an evidence discard that follows a committed report or verdict.
+   * The change stands either way, so a failure is logged, not thrown: a 500
+   * would send the caller to retry, and the retry returns the saved report
+   * or 409 without ever running the step again (docs/moderation.md §9).
+   */
+  private async afterCommit(step: () => Promise<unknown>, failure: AfterCommitFailure): Promise<void> {
+    try {
+      await step();
+    } catch (error) {
+      const { level, message, ...fields } = failure;
+      this.logger[level]({ err: error as Error, ...fields }, message);
+    }
   }
 
   /**

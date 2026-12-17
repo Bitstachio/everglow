@@ -727,12 +727,15 @@ describe("ReportsService", () => {
         expect(notifications.notifyNow).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-4: the organizer push is awaited after the commit with no catch, so a failed push turns a filed report into a 500. Flip to it() when fixed.
-      it.failing("returns the created report when the organizer push fails after the commit", async () => {
+      it("returns the created report when the organizer push fails after the commit", async () => {
         organizersAre(organizerA);
         notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
 
         await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.notify_failed", reportId: buildReport().id }),
+          expect.any(String),
+        );
       });
 
       describe("across reports", () => {
@@ -2054,14 +2057,17 @@ describe("ReportsService", () => {
         expect(notifications.notify).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-4: the removal pushes are awaited after the commit with no catch, so a failed push turns an applied verdict into a 500. Flip to it() when fixed.
-      it.failing("returns the resolved report when the removal push fails after the commit", async () => {
+      it("returns the resolved report when the removal push fails after the commit", async () => {
         setup();
         photoUploadedBy(uploaderId);
         notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
 
         await expect(service.resolveReport(reportId, callerId, "REMOVE_PHOTO")).resolves.toEqual(
           resolvedAs(ReportStatus.ACTIONED),
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.notify_failed", reportId }),
+          expect.any(String),
         );
       });
     });
@@ -2243,20 +2249,20 @@ describe("ReportsService", () => {
         expect(notifications.notifyNow).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-4: discarding the evidence copies is awaited after the commit with no catch, so a failed discard turns an applied verdict into a 500. Flip to it() when fixed.
-      it.failing(
-        "returns the resolved report when discarding an intimate image's evidence fails after the commit",
-        async () => {
-          prisma.report.findUnique.mockResolvedValue(
-            loadedReport({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE }) as never,
-          );
-          evidenceService.discardImages.mockRejectedValueOnce(new Error("s3 down"));
+      it("returns the resolved report when discarding an intimate image's evidence fails after the commit", async () => {
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE }) as never,
+        );
+        evidenceService.discardImages.mockRejectedValueOnce(new Error("s3 down"));
 
-          await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toEqual(
-            buildReport({ status: ReportStatus.ACTIONED }),
-          );
-        },
-      );
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toEqual(
+          buildReport({ status: ReportStatus.ACTIONED }),
+        );
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+          expect.any(String),
+        );
+      });
     });
 
     describe("REMOVE_MEMBER", () => {
