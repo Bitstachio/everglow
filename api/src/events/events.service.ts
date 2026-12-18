@@ -861,6 +861,11 @@ export class EventsService {
       refusal: "ORGANIZER_ONLY",
     });
 
+    // A suspended event is the platform's to restore or delete. Said before
+    // "still active", so no one closes a gallery for a delete that is refused
+    // anyway (docs/moderation.md §8).
+    if (event.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
+
     // Only a closed event can be deleted, the way WhatsApp has you exit a group
     // before deleting it: deactivating comes first, so a delete never takes a
     // gallery people are still using (docs/event-quotas.md).
@@ -883,10 +888,11 @@ export class EventsService {
     // erase what was reported (docs/moderation.md §7).
     const { photoKeys, coverKey } = await this.prisma.$transaction(async (tx) => {
       const pending = await lockPendingModeration(tx, eventId);
-      // Read again under that row lock: another organizer's delete may have
-      // committed since the read above.
-      const locked = await tx.event.findUnique({ where: { id: eventId }, select: { id: true } });
+      // Read again under that row lock, which a suspension or another delete
+      // also needs: what it says now still holds when the delete runs.
+      const locked = await tx.event.findUnique({ where: { id: eventId }, select: { suspendedAt: true } });
       if (!locked) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
+      if (locked.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
       if (pending) throw new ApiException(pending);
 
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });

@@ -2421,19 +2421,47 @@ describe("EventsService", () => {
       expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
     });
 
-    // Known bug AE-8 (rule to be confirmed by the product owner): delete never reads suspendedAt, unlike every other organizer change. Flip to it() when fixed.
-    it.failing("refuses to delete a suspended event with 403 EVENT_SUSPENDED", async () => {
+    it.each<[string, Partial<Event>]>([
       // Deactivating a suspended event is allowed, so it can be closed while the platform still holds it.
+      ["closed", deactivation],
+      // Not EVENT_STILL_ACTIVE, which would have the organizer close the gallery for nothing.
+      ["still open", {}],
+    ])("refuses to delete a suspended event that is %s with 403 EVENT_SUSPENDED", async (_, schedule) => {
       prisma.event.findUnique.mockResolvedValue(
-        eventWithCallerAccess({ ...deactivatedEvent, suspendedAt: new Date() }, [organizerAccess]),
+        eventWithCallerAccess({ ...eventCreatedByUser, ...schedule, suspendedAt: new Date() }, [organizerAccess]),
       );
-      prisma.event.delete.mockResolvedValue({ ...deactivatedEvent, suspendedAt: new Date() });
 
       const failure = await service.delete(eventId, callerId).catch((e: unknown) => e);
 
       expect(failure).toBeInstanceOf(ApiException);
+      expect((failure as ApiException).getStatus()).toBe(403);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SUSPENDED" });
       expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    });
+
+    it("refuses an event suspended after it was read, which the read under the row lock sees", async () => {
+      prisma.event.findUnique
+        .mockResolvedValueOnce(eventWithCallerAccess(deactivatedEvent, [organizerAccess]))
+        .mockResolvedValue({ ...deactivatedEvent, suspendedAt: new Date() });
+      // Reports still open as well: the suspension is what the organizer is told.
+      prisma.report.count.mockResolvedValue(1);
+
+      await expect(service.delete(eventId, callerId)).rejects.toMatchObject({ response: { code: "EVENT_SUSPENDED" } });
+
+      expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.event.findUnique.mock.invocationCallOrder[1],
+      );
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    });
+
+    it("tells a member who is not an organizer only that, even when the event is suspended", async () => {
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...deactivatedEvent, suspendedAt: new Date() }, [participantAccess]),
+      );
+
+      await expect(service.delete(eventId, callerId)).rejects.toMatchObject({ response: { code: "ORGANIZER_ONLY" } });
     });
   });
 

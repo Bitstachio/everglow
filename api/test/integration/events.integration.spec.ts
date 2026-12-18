@@ -1156,6 +1156,20 @@ describe("EventsController (integration)", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
+    it("returns 403 EVENT_SUSPENDED for a suspended event, closed or not, deleting nothing", async () => {
+      for (const event of [deactivatedEvent(), buildEvent()]) {
+        prisma.event.findUnique.mockResolvedValue(
+          eventWithCallerAccess({ ...event, suspendedAt: new Date() }, [buildOrganizerAccess()]),
+        );
+
+        const response = await request(httpServer).delete(path()).set(authHeader()).expect(403);
+
+        expectApiError(response.body, "EVENT_SUSPENDED");
+      }
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
     it("returns 403 EVENT_STILL_ACTIVE for an event that hasn't closed, deleting nothing", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
 
