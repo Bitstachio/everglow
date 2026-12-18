@@ -3,11 +3,13 @@ import {
   DEFAULT_GALLERY_FILTERS,
   galleryUploadedAfterIso,
   galleryUploadedBeforeIso,
+  galleryUploadedWindow,
   hasActiveGalleryFilters,
   isEveryoneAddedBySelected,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
 } from "./gallery-filters";
+import { calendarMonth } from "./new-event";
 
 test("empty draft means everyone, with no boxes checked", () => {
   expect(isEveryoneAddedBySelected([])).toBe(true);
@@ -52,6 +54,26 @@ test("upload-day bounds map to start and end of day in the device timezone", () 
   expect(beforeDate.getMinutes()).toBe(59);
   expect(beforeDate.getSeconds()).toBe(59);
   expect(beforeDate.getTime()).toBeGreaterThan(afterDate.getTime());
+});
+
+test("the calendar shades the days between From and To, whichever is being picked", () => {
+  const filters = { ...DEFAULT_GALLERY_FILTERS, uploadedFrom: "2026-11-03", uploadedTo: "2026-11-06" };
+  const shaded = (draft: typeof filters, field: "uploadedFrom" | "uploadedTo", selected: Date) =>
+    calendarMonth(new Date(2026, 10, 1), {
+      selected,
+      window: galleryUploadedWindow(draft, field, selected),
+      earliest: new Date(2026, 10, 1),
+      latest: new Date(2026, 10, 30),
+    })
+      .filter((day) => day.state === "window")
+      .map((day) => day.date?.getDate());
+
+  expect(shaded(filters, "uploadedFrom", new Date(2026, 10, 3))).toEqual([4, 5, 6]);
+  expect(shaded(filters, "uploadedTo", new Date(2026, 10, 6))).toEqual([3, 4, 5]);
+  // Past the other end, setting the day moves that end along, so nothing lies between them.
+  expect(shaded(filters, "uploadedFrom", new Date(2026, 10, 9))).toEqual([]);
+  expect(shaded(filters, "uploadedTo", new Date(2026, 10, 1))).toEqual([]);
+  expect(galleryUploadedWindow(DEFAULT_GALLERY_FILTERS, "uploadedTo", new Date(2026, 10, 6)).closesAt).toBeNull();
 });
 
 test("clamping keeps From on or before To", () => {

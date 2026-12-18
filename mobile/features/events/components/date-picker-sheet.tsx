@@ -2,7 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { useState } from "react";
 import { DatePickerCard, type DatePickerCardProps } from "./date-picker-card/date-picker-card";
 
-type DatePickerSheetProps = DatePickerCardProps & { visible: boolean; onClose: () => void };
+type DatePickerSheetProps = DatePickerCardProps & { edge: string; visible: boolean; onClose: () => void };
 
 /** The calendar in its sheet. Each opening starts from `day`, not from what was tapped last time. */
 export const DatePickerSheet = ({ visible, onClose, ...card }: DatePickerSheetProps) => {
