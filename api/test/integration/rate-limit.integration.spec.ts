@@ -6,6 +6,7 @@ import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
 import { TEST_OTHER_ACCESS_TOKEN, TEST_SUSPENDED_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
+import { TEST_EVENT_ID } from "./helpers/events.fixtures";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
 import { TEST_ACCESS_TOKEN, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -14,6 +15,8 @@ const JOIN_PATH = `/${API_GLOBAL_PREFIX}/events/join`;
 const PREVIEW_PATH = `/${API_GLOBAL_PREFIX}/events/invites/guessed-token/preview`;
 const ME_PATH = `/${API_GLOBAL_PREFIX}/users/me`;
 const ONBOARDING_PATH = `/${API_GLOBAL_PREFIX}/users/me/onboarding`;
+const UPLOAD_URLS_PATH = `/${API_GLOBAL_PREFIX}/events/${TEST_EVENT_ID}/photos/upload-urls`;
+const CONFIRM_PATH = `/${API_GLOBAL_PREFIX}/events/${TEST_EVENT_ID}/photos/confirm`;
 
 const SENSITIVE_LIMIT = 2;
 const DEFAULT_LIMIT = 5;
@@ -152,6 +155,59 @@ describe("Rate limiting (integration)", () => {
     // The guard refused before the tier was charged: the same account still has its whole budget.
     await exhaust(() => onboard(TEST_ACCESS_TOKEN), SENSITIVE_LIMIT);
     await onboard(TEST_ACCESS_TOKEN).expect(429);
+  });
+
+  describe("the uploads tier on photo uploads", () => {
+    const UPLOADS_LIMIT = 3;
+
+    // Its own uploads limit, and room in the per-IP default tier, so a 429 can only come from the uploads tier.
+    const bootUploads = async () => {
+      const config = buildConfig();
+      config.tiers.uploads = { limit: UPLOADS_LIMIT, ttlSeconds: TTL_SECONDS };
+      config.tiers.default = { limit: 10 * UPLOADS_LIMIT, ttlSeconds: TTL_SECONDS };
+      await boot(config);
+    };
+
+    // An empty batch: the tier counts the request in its guard, before validation answers 400.
+    const askForUploadUrls = (token?: string) =>
+      request(httpServer).post(UPLOAD_URLS_PATH).set(authHeader(token)).send({ files: [] });
+    const confirm = (token?: string) =>
+      request(httpServer).post(CONFIRM_PATH).set(authHeader(token)).send({ photoIds: [] });
+
+    it("returns 429 RATE_LIMIT_EXCEEDED with Retry-After on upload-urls once the uploads tier is spent", async () => {
+      await bootUploads();
+      await exhaust(() => askForUploadUrls(), UPLOADS_LIMIT);
+
+      const response = await askForUploadUrls().expect(429);
+
+      expect(response.body as ErrorBody).toEqual({
+        message: resolveApiErrorMessage("RATE_LIMIT_EXCEEDED"),
+        code: "RATE_LIMIT_EXCEEDED",
+        meta: { timestamp: expect.any(String) as string, path: UPLOAD_URLS_PATH },
+      });
+      const retryAfter = Number(response.headers["retry-after"]);
+      expect(retryAfter).toBeGreaterThanOrEqual(1);
+      expect(retryAfter).toBeLessThanOrEqual(TTL_SECONDS);
+    });
+
+    it("keeps a second user's upload-urls bucket separate from the first user's", async () => {
+      await bootUploads();
+      await exhaust(() => askForUploadUrls(), UPLOADS_LIMIT);
+      await askForUploadUrls().expect(429);
+
+      // The second user, on the same IP, still has the whole budget.
+      await exhaust(() => askForUploadUrls(TEST_OTHER_ACCESS_TOKEN), UPLOADS_LIMIT);
+      await askForUploadUrls(TEST_OTHER_ACCESS_TOKEN).expect(429);
+    });
+
+    it("does not count confirm requests against the uploads tier", async () => {
+      await bootUploads();
+      await exhaust(() => confirm(), 2 * UPLOADS_LIMIT);
+
+      // Confirming used none of the budget: the caller still gets all of it on upload-urls.
+      await exhaust(() => askForUploadUrls(), UPLOADS_LIMIT);
+      await askForUploadUrls().expect(429);
+    });
   });
 
   it("applies the default tier per IP across routes and users, before authentication", async () => {
