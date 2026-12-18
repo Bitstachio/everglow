@@ -2152,6 +2152,29 @@ describe("EventsService", () => {
     });
   });
 
+  describe("an event deleted after it was read", () => {
+    beforeEach(() => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventInvite.findUnique.mockResolvedValue(participantInvite);
+      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+      prisma.event.update.mockRejectedValue(recordNotFound());
+      prisma.eventInvite.update.mockRejectedValue(recordNotFound());
+      prisma.event.findUniqueOrThrow.mockRejectedValue(recordNotFound());
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ["an edit", () => service.update(eventId, callerId, updateTitleDto)],
+      ["a deactivation", () => service.deactivate(eventId, callerId)],
+      ["a new participant link", () => service.regenerateInvite(eventId, callerId, AccessLevel.PARTICIPANT)],
+      ["a new viewer link", () => service.regenerateInvite(eventId, callerId, AccessLevel.VIEWER)],
+    ])("answers %s with 404, not 500", async (_, act) => {
+      await expect(act()).rejects.toThrow(
+        new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId)),
+      );
+      expect(logger.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe("delete", () => {
     /** Deactivated an hour ago, so closed: only a closed event can be deleted. */
     const deactivation = {
@@ -2384,10 +2407,11 @@ describe("EventsService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
-    // Known bug AE-5: lockPendingModeration returns null for a row that is gone, so the delete throws an unmapped P2025. Flip to it() when fixed.
-    it.failing("answers 404, not 500, when another organizer deleted the event first", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(deactivatedEvent, [organizerAccess]));
-      // The other delete committed while this one waited for the row lock: the lock finds no row, the delete none.
+    it("answers 404, not 500, when another organizer deleted the event first", async () => {
+      // The other delete committed while this one waited for the row lock: the lock finds no row, nor do reads after it.
+      prisma.event.findUnique
+        .mockResolvedValueOnce(eventWithCallerAccess(deactivatedEvent, [organizerAccess]))
+        .mockResolvedValue(null);
       prisma.$queryRaw.mockResolvedValue([]);
       prisma.event.delete.mockRejectedValue(recordNotFound());
 

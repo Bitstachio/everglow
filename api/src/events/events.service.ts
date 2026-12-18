@@ -16,7 +16,7 @@ import { ImageUploadService } from "src/images/image-upload.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { lockForTransaction } from "src/prisma/advisory-lock";
-import { isUniqueConstraintViolation } from "src/prisma/prisma.errors";
+import { isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
@@ -379,14 +379,16 @@ export class EventsService {
     const event = await this.getUpdatable(eventId, callerId);
     const schedule = await this.rescheduleFor(event, dto, new Date());
 
-    const updated = await this.prisma.event.update({
-      where: { id: eventId },
-      data: {
-        ...(dto.title !== undefined && { title: dto.title }),
-        ...(dto.description !== undefined && { description: dto.description }),
-        ...schedule,
-      },
-    });
+    const updated = await this.prisma.event
+      .update({
+        where: { id: eventId },
+        data: {
+          ...(dto.title !== undefined && { title: dto.title }),
+          ...(dto.description !== undefined && { description: dto.description }),
+          ...schedule,
+        },
+      })
+      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
 
@@ -478,7 +480,9 @@ export class EventsService {
       this.logger.info({ event: "event.deactivated", eventId, callerId, audit: true }, "Event deactivated");
     }
 
-    return this.prisma.event.findUniqueOrThrow({ where: { id: eventId } });
+    return this.prisma.event
+      .findUniqueOrThrow({ where: { id: eventId } })
+      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
   }
 
   async regenerateInvitationUrl(eventId: string, callerId: string): Promise<Event> {
@@ -506,21 +510,24 @@ export class EventsService {
 
     const token = randomUUID();
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.eventInvite.update({
-        where: { id: invite.id },
-        data: { token },
-      });
-
-      if (accessLevel === AccessLevel.PARTICIPANT) {
-        return tx.event.update({
-          where: { id: eventId },
-          data: { invitationUrl: token },
+    const updated = await this.prisma
+      .$transaction(async (tx) => {
+        await tx.eventInvite.update({
+          where: { id: invite.id },
+          data: { token },
         });
-      }
 
-      return tx.event.findUniqueOrThrow({ where: { id: eventId } });
-    });
+        if (accessLevel === AccessLevel.PARTICIPANT) {
+          return tx.event.update({
+            where: { id: eventId },
+            data: { invitationUrl: token },
+          });
+        }
+
+        return tx.event.findUniqueOrThrow({ where: { id: eventId } });
+      })
+      // An invite goes only with its event, so a missing one is a missing event.
+      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
 
     this.logger.info(
       { event: "event.invite.regenerated", eventId, callerId, accessLevel, audit: true },
@@ -863,6 +870,10 @@ export class EventsService {
     // erase what was reported (docs/moderation.md §7).
     const { photoKeys, coverKey } = await this.prisma.$transaction(async (tx) => {
       const pending = await lockPendingModeration(tx, eventId);
+      // Read again under that row lock: another organizer's delete may have
+      // committed since the read above.
+      const locked = await tx.event.findUnique({ where: { id: eventId }, select: { id: true } });
+      if (!locked) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
       if (pending) throw new ApiException(pending);
 
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
@@ -895,6 +906,14 @@ export class EventsService {
       where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
     });
     if (organizers <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
+  }
+
+  /** A write that found its event deleted since it was read answers the same 404 as the read would now. */
+  private rethrowEventGone(error: unknown, eventId: string): never {
+    if (isRecordNotFound(error)) {
+      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
+    }
+    throw error;
   }
 
   private async toEventParticipant(
