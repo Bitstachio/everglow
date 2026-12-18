@@ -35,8 +35,9 @@ import { liftReviewWhenEventReportsSettled } from "src/moderation/review-lift";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 
 const url = process.env.DB_TEST_DATABASE_URL;
-// Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
+// Under "dbtest|", so the notifications suite's empty-database guard accepts leftovers of a killed run.
 const SUB_PREFIX = "dbtest|moderation|";
+const INVITATION_PREFIX = "dbtest-moderation-";
 
 if (!url) {
   console.warn("Skipped the moderation suite: set DB_TEST_DATABASE_URL to a migrated Postgres database to run it.");
@@ -108,7 +109,7 @@ describeDb("moderation against Postgres", () => {
         id,
         title: "Moderation",
         date: new Date(),
-        invitationUrl: `dbtest-moderation-${id}`,
+        invitationUrl: `${INVITATION_PREFIX}${id}`,
         planId,
         timezone: "UTC",
         galleryOpensAt: new Date(),
@@ -137,7 +138,19 @@ describeDb("moderation against Postgres", () => {
       (user) => user.id,
     );
 
+  /**
+   * Everything this suite ever created, also by a killed run. Reports are found
+   * through their event: they outlive it, and their reporter, with no link left.
+   */
+  const removeAll = async () => {
+    const invitationUrl = { startsWith: INVITATION_PREFIX };
+    await a.report.deleteMany({ where: { event: { invitationUrl } } });
+    await a.event.deleteMany({ where: { invitationUrl } });
+    await a.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+  };
+
   beforeAll(async () => {
+    await removeAll();
     const plan = await a.plan.findFirstOrThrow({ where: { code: "FREE" }, orderBy: { version: "desc" } });
     await createEvent(eventId, plan.id);
     await createEvent(reviewEventId, plan.id);
@@ -159,9 +172,7 @@ describeDb("moderation against Postgres", () => {
   });
 
   afterAll(async () => {
-    await cleanUp();
-    await a.event.deleteMany({ where: { id: { in: [eventId, reviewEventId] } } });
-    await a.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await removeAll();
     await Promise.all([a.$disconnect(), b.$disconnect()]);
   });
 

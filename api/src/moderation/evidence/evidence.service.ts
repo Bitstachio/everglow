@@ -147,7 +147,7 @@ export class EvidenceService {
    * hash and the metadata. Keeping a copy would undo the removal the person
    * asked for (docs/moderation.md §7). Reports for any other reason, and
    * reports under a hold, keep their evidence. A copy that can't be deleted
-   * stays referenced, and goes with the report's purge.
+   * stays referenced, and the daily evidence job tries again.
    */
   async discardImages(reportIds: string[], now: Date = new Date()): Promise<void> {
     if (reportIds.length === 0) return;
@@ -234,21 +234,25 @@ export class EvidenceService {
    * announced in one `report.hold.lapsed` line, so someone decides whether to
    * renew them before the purge takes the report. An actioned intimate-image
    * report among them loses its evidence copy now, as it would have at the
-   * verdict without the hold, and so does one whose hold ran out earlier and
-   * still has its copy (a skipped run, or a delete that failed).
+   * verdict without the hold. So does any other that should have lost it
+   * before and still has a key, unannounced: its hold ran out earlier (a
+   * skipped run), or the discard failed, at the verdict or since.
+   *
+   * Runs after retryFailedCopies, so an image whose copy had failed is copied
+   * first: that records its hash and deletes the original.
    */
   private async reportLapsedHolds(now: Date): Promise<number> {
     const dayAgo = new Date(now.getTime() - DAY_MS);
     const rows = await this.prisma.report.findMany({
       where: {
-        holdUntil: { lte: now },
         OR: [
-          { holdUntil: { gte: dayAgo } },
-          // An actioned intimate image whose hold lapsed before that still has
-          // its copy when a daily run was skipped: it goes now, unannounced.
+          { holdUntil: { gte: dayAgo, lte: now } },
+          // A discard clears both keys, so this finds only what one missed. No
+          // limit: copies that keep failing would hide the ones behind them.
           {
             reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
             status: ReportStatus.ACTIONED,
+            OR: [{ holdUntil: null }, { holdUntil: { lte: now } }],
             evidence: { is: { OR: [{ evidenceS3Key: { not: null } }, { objectS3Key: { not: null } }] } },
           },
         ],
@@ -270,10 +274,17 @@ export class EvidenceService {
         "Report holds lapsed; renew them or let the retention purge take the reports",
       );
     }
-    await this.discardImages(
-      rows.map((report) => report.id),
-      now,
-    );
+    for (const { id: reportId } of rows) {
+      try {
+        await this.discardImages([reportId], now);
+      } catch (error) {
+        // The next run finds it again. Thrown, it would stop the retention purge on every run.
+        this.logger.error(
+          { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
+          "Intimate image's evidence could not be discarded; the next run tries again",
+        );
+      }
+    }
     return lapsed.length;
   }
 

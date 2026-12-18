@@ -475,12 +475,12 @@ describe("EvidenceService", () => {
 
       expect(prisma.report.findMany).toHaveBeenCalledWith({
         where: {
-          holdUntil: { lte: now },
           OR: [
-            { holdUntil: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+            { holdUntil: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000), lte: now } },
             {
               reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
               status: "ACTIONED",
+              OR: [{ holdUntil: null }, { holdUntil: { lte: now } }],
               evidence: { is: { OR: [{ evidenceS3Key: { not: null } }, { objectS3Key: { not: null } }] } },
             },
           ],
@@ -500,46 +500,78 @@ describe("EvidenceService", () => {
         expect.any(String),
       );
       // discardImages keeps all but actioned intimate-image reports.
-      expect(discard).toHaveBeenCalledWith([reportId, otherReportId], now);
+      expect(discard.mock.calls).toEqual([
+        [[reportId], now],
+        [[otherReportId], now],
+      ]);
       expect(result.holdsLapsed).toBe(2);
     });
 
-    it("discards the evidence copy of an intimate image whose hold lapsed while the job did not run", async () => {
+    // Whether a report with this hold passes the lookup's holdUntil filters.
+    type HoldWhere = { holdUntil?: { gte?: Date; lte?: Date } | null; OR?: HoldWhere[] };
+    const acceptsHold = ({ holdUntil: filter, OR }: HoldWhere, holdUntil: Date | null): boolean => {
+      if (filter === null && holdUntil) return false;
+      if (filter && !holdUntil) return false;
+      if (filter?.gte && holdUntil! < filter.gte) return false;
+      if (filter?.lte && holdUntil! > filter.lte) return false;
+      return !OR || OR.some((branch) => acceptsHold(branch, holdUntil));
+    };
+
+    it.each([
+      {
+        // The hold ended three days ago: the runs in between did not happen.
+        missed: "whose hold lapsed while the job did not run",
+        holdReason: "LAW_ENFORCEMENT",
+        holdUntil: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000),
+      },
+      { missed: "that was never held and whose discard failed at the verdict", holdReason: null, holdUntil: null },
+    ])("discards the evidence copy of an intimate image $missed, unannounced", async ({ holdReason, holdUntil }) => {
       const evidenceS3Key = `evidence/${reportId}/${photoKey}`;
-      // The hold ended three days ago: the runs in between did not happen.
-      const lapsedHolds = [
-        {
-          id: reportId,
-          eventId: null,
-          holdReason: "LAW_ENFORCEMENT",
-          holdUntil: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000),
-        },
-      ];
-      // Only the lapsed-holds lookup filters on holdUntil at the top level; the rest find nothing.
-      prisma.report.findMany.mockImplementation(((args: { where?: { holdUntil?: { gte?: Date; lte?: Date } } }) => {
-        const range = args.where?.holdUntil;
-        const upTo = range?.lte;
-        if (!upTo) return Promise.resolve([]);
-        return Promise.resolve(
-          lapsedHolds.filter((hold) => (!range.gte || hold.holdUntil >= range.gte) && hold.holdUntil <= upTo),
-        );
-      }) as never);
+      // Only the lapsed-holds lookup selects the hold's reason; the rest find nothing.
+      prisma.report.findMany.mockImplementation(((args: { where: HoldWhere; select: { holdReason?: boolean } }) =>
+        Promise.resolve(
+          args.select.holdReason && acceptsHold(args.where, holdUntil)
+            ? [{ id: reportId, eventId: null, holdReason, holdUntil }]
+            : [],
+        )) as never);
       // discardImages is the only lookup by report id; the failed-copy retry has no such filter.
       prisma.reportEvidence.findMany.mockImplementation(((args: { where?: { reportId?: unknown } }) =>
         Promise.resolve(args.where?.reportId ? [{ id: "ev-1", reportId, evidenceS3Key }] : [])) as never);
 
-      await service.runEvidenceJob(now);
+      const result = await service.runEvidenceJob(now);
 
       expect(s3Service.deleteObject).toHaveBeenCalledWith(evidenceS3Key);
       expect(prisma.reportEvidence.update).toHaveBeenCalledWith({
         where: { id: "ev-1" },
         data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
       });
-      // Only holds that ran out in the last day are announced.
+      // Only holds that ran out in the last day are announced and counted.
       expect(logger.warn).not.toHaveBeenCalledWith(
         expect.objectContaining({ event: "report.hold.lapsed" }),
         expect.any(String),
       );
+      expect(result.holdsLapsed).toBe(0);
+    });
+
+    it("goes on with the other images and the purge when one discard throws", async () => {
+      prisma.report.findMany
+        .mockResolvedValueOnce([
+          { id: reportId, eventId: null, holdReason: null, holdUntil: null },
+          { id: otherReportId, eventId: null, holdReason: null, holdUntil: null },
+        ] as never)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: "expired", evidence: null }] as never);
+      prisma.report.deleteMany.mockResolvedValue({ count: 1 });
+      const discard = jest.spyOn(service, "discardImages").mockRejectedValueOnce(new Error("copies not removed"));
+
+      const result = await service.runEvidenceJob(now);
+
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+        expect.any(String),
+      );
+      expect(discard).toHaveBeenCalledWith([otherReportId], now);
+      expect(result.purgedReports).toBe(1);
     });
 
     it("reports how many OPEN reports are over a week old, and never purges them", async () => {
