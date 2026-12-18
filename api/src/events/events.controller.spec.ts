@@ -35,9 +35,7 @@ const documentedStatusesOf = (handler: Handler): number[] => {
 
 describe("EventsController", () => {
   describe("documented status", () => {
-    // Known bug (AE-7): these POST handlers have no @HttpCode, so they answer 201, but
-    // ApiWrappedResponse defaults to 200, so OpenAPI and the generated client document 200.
-    it.failing("documents 201 for join and both invite regenerations, the status they answer", () => {
+    it("documents 201 for join and both invite regenerations, the status they answer", () => {
       const handlers: Handler[] = ["join", "regenerateInvitationUrl", "regenerateInvite"];
 
       for (const handler of handlers) {
@@ -198,9 +196,7 @@ describe("EventsController", () => {
       ]);
     });
 
-    // Known bug (BUG-034): findAll reads the caller's membership and the invites again for
-    // each event, so the list costs two queries per hosted event.
-    it.failing("reads the invites for the whole event list in one query", async () => {
+    it("reads the invites for the whole event list in one query", async () => {
       const response = await controller.findAll(caller);
 
       expect(response.map((event) => [event.id, event.invites.map((invite) => invite.accessLevel)])).toEqual([
