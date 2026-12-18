@@ -15,9 +15,12 @@ One line on the handler, naming a tier:
 async join(...) {}
 ```
 
-That is the whole change. No numbers in controllers, no module imports (`RateLimitModule` is global), no
+That is the whole code change. No numbers in controllers, no module imports (`RateLimitModule` is global), no
 Swagger decorator (the 429 is documented centrally), no test changes (the integration suite runs with rate
 limiting off).
+
+Then list the route under its tier in the [Tiers](#tiers) table. `route-contract.integration.spec.ts` compares that table
+with the code and fails until they agree, so moving or removing a limit means editing the table too.
 
 To exempt a handler or a whole controller from every limit, the global default included:
 
@@ -27,9 +30,12 @@ To exempt a handler or a whole controller from every limit, the global default i
 getHello() {}
 ```
 
+Name the route in the table's `default` row as well, and in the same spec, which allows only `GET /api/v2` today.
+
 To add a tier, add one entry to `RATE_LIMIT_TIER_DEFAULTS` in
 [`rate-limit.constants.ts`](../api/src/common/rate-limit/rate-limit.constants.ts). The `@RateLimit` argument type,
-the env override names, and the config all derive from that object. Document the new env pair in `api/.env.example`.
+the env override names, and the config all derive from that object. Document the new env pair in `api/.env.example`, and
+add the tier's row to the table, in the same order as the object.
 
 ## Tiers
 
