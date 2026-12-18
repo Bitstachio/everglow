@@ -104,7 +104,7 @@ describe("MemberlessEventPurgeService", () => {
     "reaches memberless events past the first batch when the oldest ones are still pending moderation",
     async () => {
       const freeEventId = "77777777-7777-7777-7777-777777777777";
-      // The default batch is 50: that many older events are still pending, one newer event is free to go.
+      // The batch here is 50: that many older events are still pending, one newer event is free to go.
       const pendingIds = Array.from(
         { length: 50 },
         (_, index) => `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
