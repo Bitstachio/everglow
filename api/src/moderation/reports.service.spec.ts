@@ -169,6 +169,21 @@ describe("ReportsService", () => {
   const memberReport = (overrides: Partial<Report> = {}): Report =>
     buildReport({ targetType: ReportTargetType.MEMBER, photoId: null, ...overrides });
 
+  /**
+   * The caller has both a report dismissed within the cooldown and a later
+   * OPEN one on the same target (a platform-only reason skips the cooldown):
+   * the cooldown lookup finds the first, the open-report lookup the second.
+   */
+  const dismissedThenOpen = (dismissed: Report, open: Report) =>
+    prisma.report.findFirst.mockImplementation(((args: { where: { status?: ReportStatus } }) =>
+      Promise.resolve(
+        args.where.status === ReportStatus.DISMISSED
+          ? dismissed
+          : args.where.status === ReportStatus.OPEN
+            ? open
+            : null,
+      )) as never);
+
   const loggedEvents = (level: "info" | "warn") =>
     logger[level].mock.calls.map(([fields]: [{ event: string }]) => fields.event);
 
@@ -818,6 +833,86 @@ describe("ReportsService", () => {
       });
     });
 
+    it("refuses a repeat event report within the cooldown with 409, matching the caller's dismissed event report by event with no reported user", async () => {
+      jest.useFakeTimers({ now: new Date("2026-11-01T12:00:00.000Z"), doNotFake: ["nextTick", "setImmediate"] });
+      try {
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+        prisma.report.findFirst.mockResolvedValue(
+          eventReport({ status: ReportStatus.DISMISSED, closedReason: "DISMISSED", resolvedAt: new Date() }),
+        );
+
+        await expect(service.reportEvent(eventId, callerId, dto)).rejects.toMatchObject({
+          response: {
+            code: "REPORT_RECENTLY_DISMISSED",
+            message: resolveApiErrorMessage("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS }),
+          },
+        });
+        expect(prisma.report.findFirst).toHaveBeenCalledWith({
+          where: {
+            reporterId: callerId,
+            eventId,
+            targetType: "EVENT",
+            reportedUserId: null,
+            status: "DISMISSED",
+            resolvedAt: { gte: new Date("2026-10-25T12:00:00.000Z") },
+          },
+          select: { id: true, status: true },
+        });
+        expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    // Known bug AM-3: reportEvent runs the cooldown check before looking for the caller's OPEN report, so a repeat gets 409. Flip to it() when fixed.
+    it.failing(
+      "returns the caller's OPEN event report, not 409, when their older event report was dismissed within the cooldown",
+      async () => {
+        const open = eventReport({ reason: ReportReason.CHILD_SAFETY });
+        dismissedThenOpen(
+          eventReport({
+            id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            status: ReportStatus.DISMISSED,
+            closedReason: "DISMISSED",
+            resolvedAt: new Date(),
+          }),
+          open,
+        );
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+        // The OPEN report holds the partial unique index, so an insert would be skipped.
+        prisma.report.createManyAndReturn.mockResolvedValue([]);
+
+        await expect(service.reportEvent(eventId, callerId, dto)).resolves.toEqual(open);
+      },
+    );
+
+    it("snapshots the event's cover key and who set it, and no object for an event without a cover", async () => {
+      const coverSetter = "33333333-3333-3333-3333-333333333333";
+      const coverS3Key = `event-covers/${eventId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
+      prisma.report.createManyAndReturn.mockResolvedValue([eventReport()]);
+
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithCallerAccess(AccessLevel.PARTICIPANT),
+        coverS3Key,
+        coverUpdatedById: coverSetter,
+      });
+      await service.reportEvent(eventId, callerId, dto);
+
+      expect(evidenceService.writeSnapshot).toHaveBeenLastCalledWith(prisma, reportId, {
+        objectS3Key: coverS3Key,
+        subjectUserId: coverSetter,
+      });
+
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      await service.reportEvent(eventId, callerId, dto);
+
+      expect(evidenceService.writeSnapshot).toHaveBeenLastCalledWith(prisma, reportId, {
+        objectS3Key: null,
+        subjectUserId: null,
+      });
+      expect(evidenceService.writeSnapshot).toHaveBeenCalledTimes(2);
+    });
+
     it("throws NotFoundException when the event does not exist", async () => {
       prisma.event.findUnique.mockResolvedValue(null);
 
@@ -925,6 +1020,28 @@ describe("ReportsService", () => {
       });
       expect(logger.info).not.toHaveBeenCalled();
     });
+
+    // Known bug AM-3: reportMember runs the cooldown check before looking for the caller's OPEN report, so a repeat gets 409. Flip to it() when fixed.
+    it.failing(
+      "returns the caller's OPEN report on the member, not 409, when their older report on them was dismissed within the cooldown",
+      async () => {
+        const open = memberReport({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+        dismissedThenOpen(
+          memberReport({
+            id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            status: ReportStatus.DISMISSED,
+            closedReason: "DISMISSED",
+            resolvedAt: new Date(),
+          }),
+          open,
+        );
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+        // The OPEN report holds the partial unique index, so an insert would be skipped.
+        prisma.report.createManyAndReturn.mockResolvedValue([]);
+
+        await expect(service.reportMember(eventId, targetUserId, callerId, dto)).resolves.toEqual(open);
+      },
+    );
 
     it("escalates a report of an organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
@@ -1746,6 +1863,36 @@ describe("ReportsService", () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it("refuses REMOVE_PHOTO on a member report with 400", async () => {
+      prisma.report.findUnique.mockResolvedValue(
+        loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
+      );
+
+      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toThrow(
+        new BadRequestException('action "REMOVE_PHOTO" must be used on photo reports only'),
+      );
+      expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["photo", {}],
+      ["member", { targetType: ReportTargetType.MEMBER, photoId: null }],
+    ])("never lifts an event's review when dismissing a %s report", async (_label, overrides) => {
+      prisma.report.findUnique.mockResolvedValue(loadedReport({ ...overrides, status: ReportStatus.OPEN }) as never);
+      prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ ...overrides, status: "DISMISSED" })]);
+      // The event is under review with no OPEN event report left: a lift would go through if it were tried.
+      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: now }]);
+      prisma.report.count.mockResolvedValue(0);
+
+      await service.resolveAsPlatform(reportId, moderatorId, "DISMISS");
+
+      // The event row is neither locked nor read for a review, nor updated.
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.event.update).not.toHaveBeenCalled();
+      expect(loggedEvents("info")).not.toContain("event.review.lifted");
+    });
+
     describe("REMOVE_MEMBER", () => {
       beforeEach(() => {
         prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
@@ -1833,6 +1980,45 @@ describe("ReportsService", () => {
 
         expect(prisma.eventAccess.deleteMany).toHaveBeenCalledWith({ where: { eventId, userId: uploaderId } });
       });
+
+      it("answers 422 REPORTED_MEMBER_GONE for REMOVE_MEMBER when the reported account is gone", async () => {
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null, reportedUserId: null }) as never,
+        );
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")).rejects.toMatchObject({
+          response: { code: "REPORTED_MEMBER_GONE" },
+        });
+        expect(prisma.eventAccess.findUnique).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      // Known bug AM-2: on a photo that is gone, the evidence-key match replaces the member rule, so the member reports about them stay OPEN. Flip to it() when fixed.
+      it.failing(
+        "closes the OPEN member reports about the member when REMOVE_MEMBER is given on a report whose photo is already gone",
+        async () => {
+          prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
+
+          await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
+
+          expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+              where: {
+                AND: [
+                  { id: { not: reportId } },
+                  { status: "OPEN" },
+                  expect.objectContaining({
+                    eventId,
+                    reportedUserId: uploaderId,
+                    OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
+                  }),
+                ],
+              },
+            }),
+          );
+        },
+      );
     });
   });
 
