@@ -195,6 +195,56 @@ describe("SigningKeySet", () => {
     expect(fetches).toBe(2);
   });
 
+  describe("a published key that has no kid", () => {
+    /** A key set whose entries may lack a kid, which `serving` always sets. */
+    const servingJwks =
+      (...keys: { kid?: string; key: KeyObject }[]) =>
+      (res: ServerResponse) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify({
+            keys: keys.map(({ kid, key }) => ({ ...key.export({ format: "jwk" }), ...(kid && { kid }), use: "sig" })),
+          }),
+        );
+      };
+
+    it("is ignored, and the keys that have one still answer", async () => {
+      const logger = mockDeep<PinoLogger>();
+      keySet = new SigningKeySet({ getOrThrow: () => jwksUri } as unknown as ConfigService, logger);
+      answer = servingJwks({ key: secondKey.publicKey }, { kid: "first", key: firstKey.publicKey });
+
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "auth.signing_keys.loaded", keyIds: ["first"] },
+        "Loaded Auth0's signing keys",
+      );
+    });
+
+    it("refuses with SigningKeyNotFoundError (401), not SigningKeysUnavailableError (503), when it leaves the loaded key set empty", async () => {
+      answer = servingJwks({ key: firstKey.publicKey });
+
+      await expect(keySet.keyFor("first")).rejects.toMatchObject({
+        name: "SigningKeyNotFoundError",
+        message: "Unable to find a signing key that matches 'first'",
+      });
+      expect(fetches).toBe(1);
+    });
+  });
+
+  it("answers SigningKeysUnavailableError (503) when Auth0 publishes no keys at all and no set was ever loaded", async () => {
+    answer = (res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ keys: [] }));
+    };
+
+    await expect(keySet.keyFor("first")).rejects.toEqual(
+      expect.objectContaining({
+        name: "SigningKeysUnavailableError",
+        message: "JwksError: The JWKS endpoint did not contain any keys",
+      }),
+    );
+  });
+
   it("refuses a token that names no key id, without fetching", async () => {
     await expect(keySet.keyFor(undefined)).rejects.toMatchObject({ name: "SigningKeyNotFoundError" });
     expect(fetches).toBe(0);

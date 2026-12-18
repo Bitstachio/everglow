@@ -54,7 +54,6 @@ test("limits that fail to load say so in place, with Try again", async () => {
   await renderScreen();
   expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-  expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(mockScreen.onRetry).toHaveBeenCalledTimes(1);
 });

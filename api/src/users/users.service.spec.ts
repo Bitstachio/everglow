@@ -267,6 +267,43 @@ describe("UsersService", () => {
 
       await expect(service.createDetails(userId, createUserDetailsDto)).rejects.toThrow(prismaError);
     });
+
+    // Postgres 18 and Prisma 7 raise one of these for two onboarding requests of one account at once.
+    it.each([
+      [
+        "the insert hits the unique userId (P2002)",
+        new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+          code: "P2002",
+          clientVersion: "7.8.0",
+          meta: {
+            modelName: "User",
+            driverAdapterError: {
+              name: "DriverAdapterError",
+              cause: { kind: "UniqueConstraintViolation", constraint: { fields: ['"userId"'] } },
+            },
+          },
+        }),
+      ],
+      [
+        "Prisma finds the other request's details row first (P2014)",
+        new Prisma.PrismaClientKnownRequestError("The change would violate the required relation", {
+          code: "P2014",
+          clientVersion: "7.8.0",
+          meta: { modelName: "User", relation: "UserToUserDetails", modelA: "UserDetails", modelB: "User" },
+        }),
+      ],
+    ])(
+      "answers 409 DETAILS_ALREADY_EXIST, not USERNAME_TAKEN, when a concurrent onboarding of the same account wins the details insert: %s",
+      async (_case, raceError) => {
+        // The check before the write saw no details; by the write, the other request had added them.
+        prisma.user.findUnique.mockResolvedValueOnce(userWithoutDetails).mockResolvedValue(userWithDetails);
+        prisma.user.update.mockRejectedValue(raceError);
+
+        await expect(service.createDetails(userId, createUserDetailsDto)).rejects.toMatchObject({
+          response: { code: "DETAILS_ALREADY_EXIST" },
+        });
+      },
+    );
   });
 
   describe("getById", () => {
@@ -518,6 +555,22 @@ describe("UsersService", () => {
       prisma.user.update.mockRejectedValue(prismaError);
 
       await expect(service.update(userId, updateDto)).rejects.toThrow(prismaError);
+    });
+
+    it("refuses a reserved username on update with USERNAME_RESERVED before locking the row or recording a change", async () => {
+      prisma.user.findUnique.mockResolvedValue(userWithDetails);
+
+      await expect(service.update(userId, { username: "admin" })).rejects.toMatchObject({
+        response: {
+          code: "USERNAME_RESERVED",
+          message: resolveApiErrorMessage("USERNAME_RESERVED", { username: "admin" }),
+        },
+      });
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.usernameChange.create).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it("throws ApiException when username update loses a uniqueness race", async () => {
@@ -942,6 +995,29 @@ describe("UsersService", () => {
       const [strings, ...values] = prisma.$queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
       expect(strings.join("?")).toContain('SET "deletionClaimedUntil" = NULL');
       expect(values).toContain(userId);
+    });
+
+    it("rethrows the pass's own error when giving the claim back also fails", async () => {
+      auth0Management.deleteUser.mockRejectedValue(new Error("Auth0 down"));
+      prisma.$queryRaw.mockRejectedValue(new Error("Database unavailable"));
+
+      await expect(service.completeAccountDeletion(freshDeletionUser())).rejects.toThrow("Auth0 down");
+
+      // The release was tried; its own failure is swallowed so the cause stays visible.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('treats a failed existence check after a failed pass as "still there": releases the claim and rethrows', async () => {
+      auth0Management.deleteUser.mockRejectedValue(new Error("Auth0 down"));
+      prisma.user.findUnique.mockRejectedValue(new Error("Database unavailable"));
+
+      await expect(service.completeAccountDeletion(freshDeletionUser())).rejects.toThrow("Auth0 down");
+
+      // Not reported as vanished: the claim is given back so the person can retry.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      const [strings] = prisma.$queryRaw.mock.calls[0] as [TemplateStringsArray];
+      expect(strings.join("?")).toContain('SET "deletionClaimedUntil" = NULL');
     });
 
     it("counts a row another pass deleted first as done, not as a failure", async () => {

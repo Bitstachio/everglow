@@ -81,17 +81,16 @@ export class EventsController {
       this.photoVisibilityService.countVisibleTo(user.id, eventIds),
       this.eventsService.accessLevelsForCaller(eventIds, user.id),
     ]);
-    return Promise.all(
-      events.map(async (event) =>
-        EventMapper.toResponseDto(
-          event,
-          coverUrls.get(event.id) ?? null,
-          limits.get(event.id)!,
-          usage.get(event.id)!,
-          photoCounts.get(event.id) ?? 0,
-          accessLevels.get(event.id)!,
-          await this.eventsService.listInvitesForCaller(event.id, user.id),
-        ),
+    const invites = await this.eventsService.invitesForOrganizer(events, accessLevels);
+    return events.map((event) =>
+      EventMapper.toResponseDto(
+        event,
+        coverUrls.get(event.id) ?? null,
+        limits.get(event.id)!,
+        usage.get(event.id)!,
+        photoCounts.get(event.id) ?? 0,
+        accessLevels.get(event.id)!,
+        invites.get(event.id) ?? [],
       ),
     );
   }
@@ -99,7 +98,7 @@ export class EventsController {
   @Post("join")
   @RateLimit("sensitive")
   @ApiOperation({ summary: "Join an event via invitation URL" })
-  @ApiWrappedResponse(EventResponseDto, "Joined event")
+  @ApiWrappedResponse(EventResponseDto, "Joined event", 201)
   async join(@CurrentUser() user: AuthenticatedUser, @Body() dto: JoinEventDto): Promise<EventResponseDto> {
     const invitationToken = extractInvitationToken(dto.invitationUrl);
     return this.toResponseDto(await this.eventsService.joinByInvitationUrl(user.id, invitationToken), user.id);
@@ -267,7 +266,7 @@ export class EventsController {
     description:
       "Rotates the Participant invite only. Prefer POST /events/:eventId/invites/:accessLevel/regenerate to rotate a specific role.",
   })
-  @ApiWrappedResponse(EventResponseDto, "Event with new participant invitation URL")
+  @ApiWrappedResponse(EventResponseDto, "Event with new participant invitation URL", 201)
   async regenerateInvitationUrl(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
@@ -284,7 +283,7 @@ export class EventsController {
       "someone becomes an organizer only when an organizer promotes them.",
   })
   @ApiParam({ name: "accessLevel", enum: INVITE_ACCESS_LEVELS, enumName: "InviteAccessLevel" })
-  @ApiWrappedResponse(EventResponseDto, "Event with the rotated invite")
+  @ApiWrappedResponse(EventResponseDto, "Event with the rotated invite", 201)
   async regenerateInvite(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,

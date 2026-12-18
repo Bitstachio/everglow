@@ -199,7 +199,7 @@ export const expectedEventResponse = (
   timezone: event.timezone,
   creatorId: event.creatorId,
   accessLevel,
-  invitationUrl: buildInvitationUrl(event.invitationUrl),
+  invitationUrl: accessLevel === AccessLevel.VIEWER ? null : buildInvitationUrl(event.invitationUrl),
   invites,
   coverUrl,
   status: event.underReviewAt ? "UNDER_REVIEW" : "ACTIVE",

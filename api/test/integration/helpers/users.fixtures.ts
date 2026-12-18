@@ -45,7 +45,7 @@ export const buildUserWithDetails = (overrides: Partial<UserWithDetails> = {}): 
   deletionPhotoPolicy: null,
   deletionAttempts: 0,
   deletionClaimedUntil: null,
-  termsAcceptedAt: null,
+  termsAcceptedAt: TEST_NOW,
   platformRole: null,
   suspendedAt: null,
   createdAt: TEST_NOW,

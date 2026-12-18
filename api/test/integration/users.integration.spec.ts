@@ -25,7 +25,7 @@ import { Reflector } from "@nestjs/core";
 import { userWithDetailsInclude } from "src/users/users.types";
 import request from "supertest";
 import { expectApiError } from "./helpers/expect-api-error";
-import { NOT_FOUND_CODE } from "src/common/errors/http.errors";
+import { BAD_REQUEST_CODE, NOT_FOUND_CODE, UNAUTHORIZED_CODE } from "src/common/errors/http.errors";
 import { TEST_EVENT_ID, buildEvent, buildViewerAccess } from "./helpers/events.fixtures";
 import { TEST_PHOTO_ID, buildPhoto, withPhotoDerivatives } from "./helpers/photos.fixtures";
 import { buildFreePlan } from "./helpers/plans.fixtures";
@@ -423,6 +423,80 @@ describe("UsersController (integration)", () => {
       });
       expect(body.meta.path).toBe(path);
     });
+
+    it('trims and lowercases the username before storing it (" Jane.Doe " is stored as jane.doe)', async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.update.mockResolvedValue(buildUserWithDetails());
+
+      await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ username: " Jane.Doe " }))
+        .expect(201);
+
+      const [args] = prisma.user.update.mock.calls[0];
+      expect(args.data.details).toEqual({ create: { username: "jane.doe", name: "Jane Doe" } });
+    });
+
+    it("accepts a 30-character username and refuses 31 characters with 400 BAD_REQUEST", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.update.mockResolvedValue(buildUserWithDetails());
+
+      await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ username: "j".repeat(30) }))
+        .expect(201);
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ username: "j".repeat(31) }))
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a name of 256 characters with 400 BAD_REQUEST and onboards nobody", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ name: "n".repeat(256) }))
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("stores the name without surrounding spaces", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.update.mockResolvedValue(buildUserWithDetails());
+
+      await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ name: "  Jane Doe  " }))
+        .expect(201);
+
+      const [args] = prisma.user.update.mock.calls[0];
+      expect(args.data.details).toEqual({ create: { username: "jane.doe", name: "Jane Doe" } });
+    });
+
+    it("refuses a name of only spaces with 400 BAD_REQUEST", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.update.mockResolvedValue(buildUserWithDetails());
+
+      const response = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ name: "   " }))
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("GET /users/username-availability", () => {
@@ -499,6 +573,42 @@ describe("UsersController (integration)", () => {
 
     it("returns 401 when the access token is missing", async () => {
       await request(httpServer).get(path).query({ username: "jane.doe" }).expect(401);
+    });
+
+    it("returns 400 BAD_REQUEST when username is missing", async () => {
+      const response = await request(httpServer).get(path).query({ name: "Jane Doe" }).set(authHeader()).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.userDetails.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 BAD_REQUEST for an unknown query parameter", async () => {
+      const response = await request(httpServer)
+        .get(path)
+        .query({ username: "jane.doe", email: "jane@example.com" })
+        .set(authHeader())
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.userDetails.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("accepts a valid 30-character username sent with surrounding spaces, as onboarding does", async () => {
+      prisma.userDetails.findFirst.mockResolvedValue(null);
+      const username = "j".repeat(30);
+
+      const response = await request(httpServer)
+        .get(path)
+        .query({ username: ` ${username} ` })
+        .set(authHeader())
+        .expect(200);
+
+      expect((response.body as Availability).data).toEqual({
+        username,
+        available: true,
+        reason: null,
+        suggestions: [],
+      });
     });
   });
 
@@ -847,6 +957,32 @@ describe("UsersController (integration)", () => {
     it("returns 401 without an access token", async () => {
       await request(httpServer).get(path).expect(401);
     });
+
+    it("offers the plan's one length as the default when the plan version has no gallery options", async () => {
+      prisma.plan.findFirst.mockResolvedValue(buildFreePlan({ version: 1, galleryWindowOptions: [] }));
+      prisma.event.count.mockResolvedValue(0);
+      prisma.event.findFirst.mockResolvedValue(null);
+
+      const response = await request(httpServer).get(path).set(authHeader()).expect(200);
+
+      expect((response.body as WrappedResponse<LimitsBody>).data.newEvent).toMatchObject({
+        galleryWindowOptions: [30],
+        defaultGalleryWindowDays: 30,
+      });
+    });
+
+    it("returns no gallery lengths and a null default for a plan that never closes", async () => {
+      prisma.plan.findFirst.mockResolvedValue(buildFreePlan({ galleryWindowDays: null, galleryWindowOptions: [] }));
+      prisma.event.count.mockResolvedValue(0);
+      prisma.event.findFirst.mockResolvedValue(null);
+
+      const response = await request(httpServer).get(path).set(authHeader()).expect(200);
+
+      expect((response.body as WrappedResponse<LimitsBody>).data.newEvent).toMatchObject({
+        galleryWindowOptions: [],
+        defaultGalleryWindowDays: null,
+      });
+    });
   });
 
   describe("PATCH /users/me", () => {
@@ -1000,6 +1136,43 @@ describe("UsersController (integration)", () => {
         message: resolveApiErrorMessage("ONBOARDING_INCOMPLETE"),
       });
       expect(body.meta.path).toBe(path);
+    });
+
+    it("returns 400, not 500, when username is null", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+
+      const response = await request(httpServer).patch(path).set(authHeader()).send({ username: null }).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 400, not 500, when name is null", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+      prisma.user.update.mockRejectedValue(new Error("Argument `name` must not be null."));
+
+      const response = await request(httpServer).patch(path).set(authHeader()).send({ name: null }).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 for an empty body and records no username change", async () => {
+      const existingUser = buildUserWithDetails();
+      prisma.user.findUnique.mockResolvedValue(existingUser);
+      prisma.user.update.mockResolvedValue(existingUser);
+
+      const response = await request(httpServer).patch(path).set(authHeader()).send({}).expect(200);
+
+      expect((response.body as WrappedResponse<{ details: { username: string } }>).data.details.username).toBe(
+        existingUser.details!.username,
+      );
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: TEST_USER_ID },
+        data: { details: { update: {} } },
+        include: userWithDetailsInclude,
+      });
+      expect(prisma.usernameChange.create).not.toHaveBeenCalled();
     });
   });
 
@@ -1158,6 +1331,21 @@ describe("UsersController (integration)", () => {
 
       await request(httpServer).delete(path).query({ photos: "archive" }).set(authHeader()).expect(400);
 
+      expect(auth0Management.deleteUser).not.toHaveBeenCalled();
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when photos is sent twice, and touches nothing", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+
+      const response = await request(httpServer)
+        .delete(`${path}?photos=KEEP&photos=DELETE`)
+        .set(authHeader())
+        .expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(requestClaimCalls()).toHaveLength(0);
+      expect(auth0Management.checkAccess).not.toHaveBeenCalled();
       expect(auth0Management.deleteUser).not.toHaveBeenCalled();
       expect(prisma.user.delete).not.toHaveBeenCalled();
     });
@@ -1356,6 +1544,26 @@ describe("UsersController (integration)", () => {
         .get(`${USERS_BASE_PATH}/me/deletion-preview?photos=archive`)
         .set(authHeader())
         .expect(400);
+    });
+
+    it("returns 404 when the authenticated user does not exist, and runs no preview", async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer)
+        .get(`${USERS_BASE_PATH}/me/deletion-preview`)
+        .set(authHeader())
+        .expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.eventAccess.findMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 401 when the access token is missing", async () => {
+      const response = await request(httpServer).get(`${USERS_BASE_PATH}/me/deletion-preview`).expect(401);
+
+      expectApiError(response.body, UNAUTHORIZED_CODE);
+      expect(prisma.eventAccess.findMany).not.toHaveBeenCalled();
     });
   });
 

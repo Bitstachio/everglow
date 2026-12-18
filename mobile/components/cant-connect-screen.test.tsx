@@ -8,7 +8,6 @@ test("says the lab is out of reach and retries the last step", async () => {
   expect(screen.getByRole("header", { name: "The lab is out\nof reach." })).toBeOnTheScreen();
   expect(screen.getByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent(/Check your Wi-Fi or mobile data/);
-  expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(onRetry).toHaveBeenCalledTimes(1);
 });

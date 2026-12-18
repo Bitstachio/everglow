@@ -14,6 +14,5 @@ const strings = (node: unknown, path: string): [string, string][] => {
 
 test("no button label carries a glyph", () => {
   const withGlyphs = strings(en, "en").filter(([, value]) => BUTTON_GLYPHS.test(value));
-  // Not a button: the pencil note pointing at the shutter.
-  expect(withGlyphs).toEqual([["en.event.footer.firstShot", "first shot’s yours ↓"]]);
+  expect(withGlyphs).toEqual([]);
 });
