@@ -991,8 +991,7 @@ describe("PhotosController (integration)", () => {
         expect(JSON.stringify(args?.where)).not.toContain('"addedById"');
       });
 
-      // Known bug AP-1: @IsDateString() is not strict, so it accepts a week date that new Date() cannot parse. Flip to it() when fixed.
-      it.failing("returns 400 for an ISO week date in createdAfter such as 2026-W10", async () => {
+      it("returns 400 for an ISO week date in createdAfter such as 2026-W10", async () => {
         prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
         prisma.photo.findMany.mockResolvedValue([]);
 
@@ -1006,8 +1005,7 @@ describe("PhotosController (integration)", () => {
         expect(prisma.photo.findMany).not.toHaveBeenCalled();
       });
 
-      // Known bug AP-1: @IsDateString() is not strict, so 2026-02-30 passes and rolls over to 2 March. Flip to it() when fixed.
-      it.failing("returns 400 for an impossible calendar day in createdBefore such as 2026-02-30", async () => {
+      it("returns 400 for an impossible calendar day in createdBefore such as 2026-02-30", async () => {
         prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
         prisma.photo.findMany.mockResolvedValue([]);
 
@@ -1019,6 +1017,34 @@ describe("PhotosController (integration)", () => {
 
         expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
         expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("returns 400 for a date without a time in createdAfter such as 2026-03-01", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ createdAfter: "2026-03-01" })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("accepts a date-time with a UTC offset in createdBefore", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        await request(httpServer)
+          .get(photosListPath())
+          .query({ createdBefore: "2026-11-02T23:59:59+02:00" })
+          .set(authHeader())
+          .expect(200);
+
+        const args = prisma.photo.findMany.mock.calls[0]?.[0];
+        expect(JSON.stringify(args?.where)).toContain(new Date("2026-11-02T21:59:59.000Z").toISOString());
       });
     });
 
@@ -1385,8 +1411,7 @@ describe("PhotosController (integration)", () => {
       expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
     });
 
-    // Known bug AP-2: the losing delete gets P2025 from tx.photo.delete, which nothing maps, so it answers 500. Flip to it() when fixed.
-    it.failing("returns 404 NOT_FOUND for the second of two concurrent deletes of one photo", async () => {
+    it("returns 404 NOT_FOUND for the second of two concurrent deletes of one photo", async () => {
       prisma.photo.findUnique.mockResolvedValue(
         photoWithAccess([buildOrganizerAccess()], { addedById: TEST_OTHER_USER_ID }) as never,
       );
