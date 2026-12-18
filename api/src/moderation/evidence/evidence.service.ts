@@ -4,6 +4,7 @@ import {
   Prisma,
   ReportActorRole,
   ReportClosedReason,
+  ReportEvidence,
   ReportReason,
   ReportStatus,
   ReportTargetType,
@@ -147,7 +148,9 @@ export class EvidenceService {
    * hash and the metadata. Keeping a copy would undo the removal the person
    * asked for (docs/moderation.md §7). Reports for any other reason, and
    * reports under a hold, keep their evidence. A copy that can't be deleted
-   * stays referenced, and the daily evidence job tries again.
+   * stays referenced, and the daily evidence job tries again. So does an image
+   * with no hash yet (S3 was down at the verdict): the hash is what finds its
+   * identical copies and refuses the same bytes later, so it comes first.
    */
   async discardImages(reportIds: string[], now: Date = new Date()): Promise<void> {
     if (reportIds.length === 0) return;
@@ -163,10 +166,11 @@ export class EvidenceService {
           OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
         },
       },
-      select: { id: true, reportId: true, evidenceS3Key: true },
+      select: { id: true, reportId: true, evidenceS3Key: true, objectS3Key: true, sha256: true },
     });
     for (const row of rows) {
       try {
+        if (await this.isWaitingForItsHash(row, now)) continue;
         if (row.evidenceS3Key) await this.s3Service.deleteObject(row.evidenceS3Key);
         // Without its key the original no longer counts as needed, so a copy
         // that failed is never retried and the reconciler may take the object.
@@ -185,6 +189,37 @@ export class EvidenceService {
         );
       }
     }
+  }
+
+  /**
+   * Whether a removed image is stored but has no hash, after removeCopies just
+   * tried to read it. An original without a copy is marked for the job's copy
+   * retry, which records the hash. An image that is gone for good has nothing
+   * left to hash, so it waits for nothing.
+   */
+  private async isWaitingForItsHash(
+    row: Pick<ReportEvidence, "id" | "reportId" | "evidenceS3Key" | "objectS3Key" | "sha256">,
+    now: Date,
+  ): Promise<boolean> {
+    const storedKey = row.evidenceS3Key ?? row.objectS3Key;
+    if (row.sha256 || !storedKey) return false;
+
+    const { exists } = await this.s3Service.headObject(storedKey).catch(() => ({ exists: true }));
+    if (!exists) {
+      this.logger.warn(
+        { event: "report.evidence.hash_lost", reportId: row.reportId, audit: true },
+        "Removed intimate image is gone from storage and was never hashed; its identical copies can't be found",
+      );
+      return false;
+    }
+    if (!row.evidenceS3Key) {
+      await this.prisma.reportEvidence.update({ where: { id: row.id }, data: { quarantineFailedAt: now } });
+    }
+    this.logger.error(
+      { event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId: row.reportId },
+      "Removed intimate image has no hash yet; keeping it until the daily evidence job can hash it",
+    );
+    return true;
   }
 
   /**
@@ -392,6 +427,7 @@ export class EvidenceService {
       result.retried += 1;
       if (!(await this.quarantine(candidate))) continue;
       result.quarantined += 1;
+      await this.finishRemoval(candidate.reportId);
 
       const key = candidate.objectS3Key!;
       if (await this.isStillReferenced(key)) continue;
@@ -401,6 +437,24 @@ export class EvidenceService {
       } catch {
         // An orphan for the reconciler now: its copy exists, so nothing protects it any more.
       }
+    }
+  }
+
+  /**
+   * The copy just made recorded the image's hash, which may have been unknown
+   * at the verdict: its identical copies are looked for now, and an intimate
+   * image's evidence is discarded. Does nothing for a report that removed
+   * nothing. A failure is found again by reportLapsedHolds for an intimate
+   * image; thrown, it would stop the purge.
+   */
+  private async finishRemoval(reportId: string): Promise<void> {
+    try {
+      await this.discardImages([reportId]);
+    } catch (error) {
+      this.logger.error(
+        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
+        "Removed image's identical copies could not be looked for after its copy was made",
+      );
     }
   }
 
@@ -472,7 +526,8 @@ export class EvidenceService {
       const { sha256 } = await this.s3Service.copyObject(candidate.objectS3Key, evidenceS3Key);
       await this.prisma.reportEvidence.update({
         where: { id: candidate.id },
-        data: { evidenceS3Key, sha256, quarantinedAt: new Date(), quarantineFailedAt: null },
+        // S3 may return no hash; one already known stays.
+        data: { evidenceS3Key, sha256: sha256 ?? undefined, quarantinedAt: new Date(), quarantineFailedAt: null },
       });
       this.logger.info(
         { event: "report.evidence.quarantined", reportId: candidate.reportId, audit: true },

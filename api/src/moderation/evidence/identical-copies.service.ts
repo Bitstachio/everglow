@@ -61,7 +61,7 @@ interface RemovedImage {
   resolvedById: string | null;
   holdUntil: Date | null;
   holdReason: ReportHoldReason | null;
-  evidence: { id: string; sha256: string | null; objectS3Key: string | null } | null;
+  evidence: { id: string; sha256: string | null; evidenceS3Key: string | null; objectS3Key: string | null } | null;
 }
 
 /** A copy's linked report, as its alert names it. */
@@ -163,7 +163,7 @@ export class IdenticalCopiesService {
         resolvedById: true,
         holdUntil: true,
         holdReason: true,
-        evidence: { select: { id: true, sha256: true, objectS3Key: true } },
+        evidence: { select: { id: true, sha256: true, evidenceS3Key: true, objectS3Key: true } },
       },
     });
 
@@ -177,17 +177,19 @@ export class IdenticalCopiesService {
   }
 
   /**
-   * The hash S3 computed while quarantining the image, or, when that copy
-   * failed and the original was kept for the evidence job, the original's,
-   * recorded on the snapshot so confirm can refuse it too.
+   * The hash S3 computed while quarantining the image. Without one it is read
+   * from the copy, or, when that copy failed and the original was kept for the
+   * evidence job, from the original, and recorded on the snapshot so confirm
+   * can refuse it too.
    */
   private async hashOf(removedImage: RemovedImage): Promise<string | null> {
     const { evidence } = removedImage;
     if (evidence?.sha256) return evidence.sha256;
-    if (!evidence?.objectS3Key) return null;
+    const storedKey = evidence?.evidenceS3Key ?? evidence?.objectS3Key;
+    if (!evidence || !storedKey) return null;
 
     try {
-      const sha256 = await this.s3Service.sha256OfObject(evidence.objectS3Key, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
+      const sha256 = await this.s3Service.sha256OfObject(storedKey, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
       await this.prisma.reportEvidence.update({ where: { id: evidence.id }, data: { sha256 } });
       return sha256;
     } catch (error) {
