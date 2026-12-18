@@ -1010,8 +1010,7 @@ describe("EventsController (integration)", () => {
       await request(httpServer).patch(path()).set(authHeader()).send({ title: "" }).expect(400);
     });
 
-    // Known bug AE-1 (EV-305): IsOptional lets null through, so the update writes title null to a required column. Flip to it() when fixed.
-    it.failing("returns 400, not 500, when title is null", async () => {
+    it("returns 400, not 500, when title is null", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
       // What the database client does with null for a required column.
       prisma.event.update.mockRejectedValue(
@@ -1026,8 +1025,7 @@ describe("EventsController (integration)", () => {
       expect(prisma.event.update).not.toHaveBeenCalled();
     });
 
-    // Known bug AE-2 (EV-305): IsOptional lets null through, and the time zone check calls trim() on it. Flip to it() when fixed.
-    it.failing("returns 400, not 500, when timezone is null", async () => {
+    it("returns 400, not 500, when timezone is null", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
 
       const response = await request(httpServer).patch(path()).set(authHeader()).send({ timezone: null }).expect(400);
