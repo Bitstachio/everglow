@@ -126,4 +126,25 @@ describe("MemberlessEventPurgeService", () => {
     await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 50, memberlessEventsKept: 0 });
     expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
   });
+
+  it("stops at a batch of deletes part way through a page, when the first page held a pending event", async () => {
+    const pendingEventId = "00000000-0000-0000-0000-000000000000";
+    let events = [
+      { id: pendingEventId },
+      ...Array.from({ length: 120 }, (_, index) => ({
+        id: `11111111-1111-1111-1111-${String(index).padStart(12, "0")}`,
+      })),
+    ];
+    prisma.event.findMany.mockImplementation(((args: { take: number; skip?: number }) =>
+      Promise.resolve(events.slice(args.skip ?? 0, (args.skip ?? 0) + args.take))) as never);
+    prisma.event.deleteMany.mockImplementation(((args: { where: { id: string } }) => {
+      events = events.filter((event) => event.id !== args.where.id);
+      return Promise.resolve({ count: 1 });
+    }) as never);
+    prisma.report.count.mockImplementation(((args: { where: { eventId: string } }) =>
+      Promise.resolve(args.where.eventId === pendingEventId ? 1 : 0)) as never);
+
+    await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 50, memberlessEventsKept: 1 });
+    expect(events).toHaveLength(71);
+  });
 });

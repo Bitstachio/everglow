@@ -57,6 +57,7 @@ export class MemberlessEventPurgeService {
       });
 
       for (const { id: eventId } of page) {
+        if (result.memberlessEventsDeleted >= batchSize) break;
         const keys = await this.prisma.$transaction(async (tx) => {
           // Locks the event row, so a report filed meanwhile is either counted
           // here or waits until the delete has decided.
