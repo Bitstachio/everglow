@@ -123,7 +123,8 @@ This is a small **saga / state machine** for dual-store delete. Durable intent l
    the claim's lease, in one statement
 4. Prep related database data so user.delete is likely to succeed
    (events, memberships, photos, etc. per product rules), writing the S3 keys
-   it collects to the outbox in the same transaction; then drain the outbox
+   it collects to the outbox in the same transaction; then drain the outbox,
+   for a few seconds at most where the reconciler is on to finish it
 5. Sign in with Apple only: revoke the Apple token Auth0 holds for each of the
    user's Apple identities (idempotent: Apple answers 200 for an
    already-revoked token)
@@ -193,6 +194,10 @@ Prep deletes rows whose objects then have to go too: the photos of deleted event
 
 They are now written to `AccountDeletionOutbox` (`action = PURGE`, one entry per key, unique on `(action, s3Key)` so a resumed prep adds nothing twice) in prep's own transaction: the rows and the record of their objects commit together. `AccountDeletionOutboxService.drain` runs right after that commit, before Apple and Auth0, so a failure there costs no privacy; it purges through `PhotoPurgeService` (evidence first, derived copies with each original), removes what went, and keeps what S3 refused with `attempts + 1`. A resumed saga drains its leftovers on its own pass; the reconciler drains anything older than 10 minutes on every run, which covers a saga that finished while S3 was down. After `ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS` (24, a day of hourly runs) an entry is dropped with `user.account.deletion_outbox.given_up` and left to the S3 orphan reconciler. A key kept for evidence counts as done: the evidence job owns it from there. Every step is safe to repeat, so a request and the reconciler draining at once do the same work twice at worst.
 
+**A pass spends at most 5 seconds on the outbox** (`ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS`), purges first, then kept photos to move (§6a). Moving one photo takes several S3 and database round trips, so an account with many of them used to hold its request for minutes: the app gives up after 10 seconds and the load balancer after 60, and a retry after the lease ran a second pass beside the first. At the limit the pass logs `user.account.deletion_outbox.left_for_reconciler`, leaves the remaining entries queued with no attempt counted, and goes on to Apple, Auth0 and the row, so the deletion itself finishes in the request. The reconciler's next run drains the rest, with no limit of its own. Until then (about an hour) a kept photo stays viewable under its old key, and an object still to purge has no row pointing at it.
+
+The limit applies **only where the reconciler is on** (`ACCOUNT_DELETION_RECONCILER_ENABLED=true`). Where it is off nobody would finish the rest, so the pass drains everything, however long that takes. The cost there is the old one: a very large account's request can outlive the client and the five-minute lease. Turning the job off later strands what is queued until it is on again.
+
 ### Accounts mid-deletion are out of sight
 
 From the moment the flag is set the account is leaving, and if the deletion is abandoned it may stay flagged for a while. Its name, username and avatar should not linger on other people's screens meanwhile: `GET /events/:eventId/participants` leaves out members whose `deletionStartedAt` is set, and an invite preview never names such an organizer as the host (the next organizer is named, or none). Prep's organizer rules already ignore them as cover and as successors (§6). The member count on an invite still includes them, because joining still counts their membership until the row goes.
@@ -212,7 +217,7 @@ UPDATE "User" SET "deletionAttempts" = 0, "deletionClaimedUntil" = NULL WHERE id
 
 The account stays locked out of every route but `DELETE /users/me` while `deletionStartedAt` is set, so the person is not using it in the meantime; their own retry still goes through, and does not count against the budget.
 
-**The job is not optional in a deployed environment.** A deletion that fails after its intent is stamped leaves the account refused on every route, and this job is the only thing that finishes it. With the job off, that state is permanent: no login, and the data still there. The API logs `user.account.deletion_reconciler.disabled` at `warn` on boot when that is the case.
+**The job is not optional in a deployed environment.** A deletion that fails after its intent is stamped leaves the account refused on every route, and this job is the only thing that finishes it; it also moves and purges what a capped pass left in the outbox. With the job off, that state is permanent: no login, and the data still there. The API logs `user.account.deletion_reconciler.disabled` at `warn` on boot when that is the case.
 
 While flagged:
 
@@ -358,6 +363,7 @@ Facebook and Instagram hold a deleted account for 30 days and let a sign-in canc
 | Only member of the event                       | Event deleted with all its photos and its cover; S3 purged through the outbox after commit                             |
 | Created an event it later left                 | `creatorId` set to null; nothing else                                                                                  |
 | Uploaded photos, `?photos=KEEP`                | Kept, `addedById` null; moved off a key that names the account through the outbox; organizers can still delete them    |
+| More S3 work than a pass has time for          | Reconciler on: the request stops at 5 seconds, finishes the deletion with 204, and the next run drains the rest. Off: the request drains everything first (§4) |
 | A kept photo is deleted while it is being moved | The move sees the row gone and deletes its copies; the delete purged the key it knew                                  |
 | Uploaded photos, `?photos=DELETE`              | Rows deleted in prep, objects purged through the outbox after commit; their OPEN reports closed as `TARGET_GONE`, `PHOTO_DELETED` first (`reportsClosed`) |
 | Reported as a member                           | OPEN member reports that aren't severe closed as `TARGET_GONE`, `ACCOUNT_DELETED` (`memberReportsClosed`); severe ones stay for the platform |

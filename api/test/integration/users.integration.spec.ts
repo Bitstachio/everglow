@@ -1751,6 +1751,95 @@ describe("UsersController (integration)", () => {
       expect(body).not.toContain(TEST_USER_ID);
     });
 
+    describe("KEEP with more photos on old keys than a request has time to move", () => {
+      const PHOTO_COUNT = 8;
+      const photoId = (i: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`;
+      let photos: { id: string; s3Key: string }[];
+      let clockOffset: number;
+
+      const setReconciler = (enabled: boolean) => {
+        const config = app.get(ConfigService);
+        const real = config.get.bind(config) as (key: string) => unknown;
+        jest
+          .spyOn(config, "get")
+          .mockImplementation((key: string) =>
+            key === "users.accountDeletionReconcilerEnabled" ? enabled : real(key),
+          );
+      };
+      const onOldKeys = () => photos.filter((photo) => photo.s3Key.startsWith(`photos/${TEST_USER_ID}/`)).length;
+
+      beforeEach(() => {
+        photos = Array.from({ length: PHOTO_COUNT }, (_, i) => ({
+          id: photoId(i),
+          s3Key: `photos/${TEST_USER_ID}/${TEST_EVENT_ID}/${photoId(i)}`,
+        }));
+        prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+        prisma.user.delete.mockResolvedValue(buildUserWithDetails());
+        prisma.deletedProviderSub.deleteMany.mockResolvedValue({ count: 0 });
+        prisma.deletedProviderSub.findMany.mockResolvedValue([]);
+        prisma.photo.findMany.mockImplementation(((args: { where: { status?: PhotoStatus; eventId?: string } }) =>
+          Promise.resolve(
+            args.where.status || args.where.eventId
+              ? []
+              : photos.map((photo) => ({ ...photo, eventId: TEST_EVENT_ID })),
+          )) as never);
+        prisma.photo.findUnique.mockImplementation(((args: { where: { id: string } }) =>
+          Promise.resolve(photos.find((photo) => photo.id === args.where.id) ?? null)) as never);
+        prisma.photo.updateMany.mockImplementation(((args: {
+          where: { id?: string; s3Key?: string };
+          data: { s3Key?: string };
+        }) => {
+          const photo = photos.find(({ id, s3Key }) => id === args.where.id && s3Key === args.where.s3Key);
+          if (photo && args.data.s3Key) photo.s3Key = args.data.s3Key;
+          return Promise.resolve({ count: photo ? 1 : 0 });
+        }) as never);
+        prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
+        s3Service.deleteObjects.mockImplementation((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] }));
+        // Each move takes a second; a pass has five.
+        clockOffset = 0;
+        const realNow = Date.now.bind(Date) as () => number;
+        jest.spyOn(Date, "now").mockImplementation(() => realNow() + clockOffset);
+        s3Service.copyObject.mockImplementation((from: string) => {
+          if (from.startsWith("photos/")) clockOffset += 1000;
+          return Promise.resolve({ sha256: null });
+        });
+      });
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("finishes the deletion in the request, and the reconciler moves what is left", async () => {
+        setReconciler(true);
+
+        await request(httpServer).delete(keepPath).set(authHeader()).expect(204);
+
+        // The account is gone, whatever is still queued.
+        expect(auth0Management.deleteUser).toHaveBeenCalledWith(TEST_PROVIDER_SUB);
+        expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: TEST_USER_ID } });
+        expect(onOldKeys()).toBeGreaterThan(0);
+        expect(onOldKeys()).toBeLessThan(PHOTO_COUNT);
+        expect(outboxStore).toHaveLength(onOldKeys());
+
+        // The next hourly run, with the row already gone.
+        outboxStore.forEach((row) => (row.createdAt = new Date(Date.now() - 60 * 60 * 1000)));
+        await expect(reconciler().reconcilePendingDeletions()).resolves.toMatchObject({ scanned: 0, outboxFailed: 0 });
+
+        expect(onOldKeys()).toBe(0);
+        expect(outboxStore).toEqual([]);
+      });
+
+      it("moves every photo in the request where the reconciler is off", async () => {
+        setReconciler(false);
+
+        await request(httpServer).delete(keepPath).set(authHeader()).expect(204);
+
+        expect(onOldKeys()).toBe(0);
+        expect(outboxStore).toEqual([]);
+        expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: TEST_USER_ID } });
+      });
+    });
+
     it("lets a flagged account through on DELETE /users/me only", () => {
       const reflector = app.get(Reflector);
       const allowed = (handler: keyof UsersController) =>
