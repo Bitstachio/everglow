@@ -70,7 +70,7 @@ test("fills the participant envelope in first", async () => {
     admits: "participant",
     accessibilityLabel: "Participant invite for Nadia turns 30",
   });
-  expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend");
+  expect(result.current.invitationUrl).toBe("https://everglow.social/join/weekend");
 });
 
 test("switches to the viewer envelope and its own link", async () => {
@@ -82,7 +82,7 @@ test("switches to the viewer envelope and its own link", async () => {
     admits: "viewer",
     accessibilityLabel: "Viewer invite for Nadia turns 30",
   });
-  expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend-viewer");
+  expect(result.current.invitationUrl).toBe("https://everglow.social/join/weekend-viewer");
 });
 
 test("a roll that never closes has no pick-up date", async () => {
@@ -133,7 +133,7 @@ test("05.3 shares the envelope's link through the share sheet", async () => {
   await act(() => result.current.onShare());
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://events.everglow.app/invite/weekend",
+    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend",
   });
 });
 

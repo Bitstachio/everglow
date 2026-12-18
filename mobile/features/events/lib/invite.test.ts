@@ -3,8 +3,8 @@ import { extractInvitationToken, firstName, looksLikeInvite, routeForIncomingLin
 describe("extractInvitationToken", () => {
   test.each([
     ["a bare token", "  k8Qm2  ", "k8Qm2"],
-    ["a link on the API's domain", "https://events.everglow.app/invite/k8Qm2", "k8Qm2"],
-    ["a link on another domain", "https://everglow.social/join/k8Qm2", "k8Qm2"],
+    ["a link on the API's domain", "https://everglow.social/join/k8Qm2", "k8Qm2"],
+    ["a link on the old domain", "https://events.everglow.app/invite/k8Qm2", "k8Qm2"],
     ["a link without a scheme", "everglow.social/join/k8Qm2", "k8Qm2"],
     ["the app's own scheme", "everglowmobile://join/k8Qm2", "k8Qm2"],
     ["a trailing slash", "https://everglow.social/join/k8Qm2/", "k8Qm2"],

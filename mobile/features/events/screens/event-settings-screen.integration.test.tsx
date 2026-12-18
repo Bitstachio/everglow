@@ -413,7 +413,7 @@ describe("the invites value comes from the roll's invites", () => {
     await renderScreen(
       buildEvent({
         galleryState: "UPCOMING",
-        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" }],
+        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://everglow.social/join/weekend" }],
       }),
     );
     expect(await screen.findByLabelText("Invites, One active")).toBeOnTheScreen();
