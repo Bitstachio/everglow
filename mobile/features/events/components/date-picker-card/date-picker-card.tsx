@@ -14,12 +14,15 @@ import { calendarMonth, WEEKDAY_INITIALS, type CalendarDayState, type CalendarOp
 import { useDatePickerCard } from "./use-date-picker-card";
 
 export type DatePickerCardProps = {
-  edge: string;
+  /** Edge print above the month, unless the sheet has a title. */
+  edge?: string;
   /** The day chosen when the calendar opens, and the month it opens on. */
   day: Date;
+  /** The first day that can be picked; today when left out. */
+  earliest?: Date;
   /** The last day that can be picked. */
   latest: Date;
-  /** The days to shade once `day` is picked: how long the gallery stays open. */
+  /** The days to shade once `day` is picked, such as how long the gallery stays open. */
   windowFor: (day: Date) => CalendarOptions["window"];
   /** Every tap on a day, before it is set. */
   onPick?: (day: Date) => void;
@@ -92,13 +95,15 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
 };
 
 /**
- * When it happens: a month of days and the days the gallery stays open after
- * the chosen one shaded. It keeps the tapped day and the month to itself and
- * hands the day over when it is set. `DatePickerSheet` puts it in a sheet.
+ * The app's calendar: a month of days, with the chosen day lit and the days
+ * that go with it shaded. It keeps the tapped day and the month to itself and
+ * hands the day over when it is set. `DatePickerSheet` puts it in its own
+ * sheet; inside another sheet, show it as a nested step.
  */
 export const DatePickerCard = ({
   edge,
   day,
+  earliest,
   latest,
   windowFor,
   onPick,
@@ -108,8 +113,9 @@ export const DatePickerCard = ({
   isSetting = false,
 }: DatePickerCardProps) => {
   const { t } = useTranslation("create");
-  const { today, picked, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
+  const { firstDay, picked, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
     day,
+    earliest,
     latest,
     onPick,
   });
@@ -117,7 +123,7 @@ export const DatePickerCard = ({
 
   return (
     <View>
-      <EdgePrint className="mb-2">{edge}</EdgePrint>
+      {edge ? <EdgePrint className="mb-2">{edge}</EdgePrint> : null}
       <View className="mb-3 mt-0.5 flex-row items-center justify-between">
         <Display variant="slip">{formatMonth(month)}</Display>
         <View className="flex-row gap-3">
@@ -150,7 +156,7 @@ export const DatePickerCard = ({
               width={pageWidth}
               selected={picked}
               window={window}
-              today={today}
+              earliest={firstDay}
               latest={latest}
               onPick={pick}
             />

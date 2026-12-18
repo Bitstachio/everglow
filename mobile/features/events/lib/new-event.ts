@@ -86,14 +86,14 @@ export type CalendarOptions = {
   selected: Date;
   /** The days after the opening day through the closing day are marked as the window. */
   window: { opensAt: Date; closesAt: Date | null };
-  /** Days before today can't be picked. */
-  today: Date;
-  /** The API's `newEvent.latestDate`; days after it can't be picked. */
+  /** Days before it can't be picked. */
+  earliest: Date;
+  /** Days after it can't be picked. */
   latest: Date;
 };
 
 /** A month in weeks from Sunday, blank cells before the 1st. */
-export const calendarMonth = (month: Date, { selected, window, today, latest }: CalendarOptions): CalendarDay[] => {
+export const calendarMonth = (month: Date, { selected, window, earliest, latest }: CalendarOptions): CalendarDay[] => {
   const first = startOfMonth(month);
   const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const blanks = Array.from(
@@ -106,7 +106,7 @@ export const calendarMonth = (month: Date, { selected, window, today, latest }: 
   );
   const opensOn = startOfDay(window.opensAt).getTime();
   const closesOn = window.closesAt ? startOfDay(window.closesAt).getTime() : -Infinity;
-  const firstDay = startOfDay(today).getTime();
+  const firstDay = startOfDay(earliest).getTime();
   const lastDay = startOfDay(latest).getTime();
 
   const days = Array.from({ length }, (_, i): CalendarDay => {
