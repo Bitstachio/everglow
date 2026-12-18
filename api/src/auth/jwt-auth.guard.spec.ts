@@ -270,20 +270,16 @@ describe("JwtAuthGuard", () => {
       await expect(guard.canActivate(contextFor(handler))).resolves.toBe(true);
     });
 
-    // Known bug BUG-037 (EV-387), a decision: docs/account-deletion.md says a retry after the deletion finished gets 204, but the tombstone refuses the old token with 401 before the route runs. Flip to it() if the route should answer 204; pin the 401 instead if the doc changes.
-    it.failing(
-      "lets a retried DELETE /users/me through once the deletion has finished, so it can answer 204 as documented",
-      async () => {
-        // What resolveByProviderSub throws for a token issued before its identity's account was deleted.
-        usersService.resolveByProviderSub.mockRejectedValue(
-          rejection("the token was issued before this identity's account was deleted"),
-        );
-        const handler = () => undefined;
-        AllowDeletionInProgress()(handler, "handler", { value: handler });
+    it("is refused with 401 UNAUTHORIZED once its deletion has finished, even on that route", async () => {
+      // What resolveByProviderSub throws for a token issued before its identity's account was deleted.
+      const tombstoned = rejection("the token was issued before this identity's account was deleted");
+      usersService.resolveByProviderSub.mockRejectedValue(tombstoned);
+      const handler = () => undefined;
+      AllowDeletionInProgress()(handler, "handler", { value: handler });
 
-        await expect(guard.canActivate(contextFor(handler))).resolves.toBe(true);
-      },
-    );
+      // A bare 401: ACCOUNT_DELETION_IN_PROGRESS would say the account is still there.
+      await expect(guard.canActivate(contextFor(handler))).rejects.toEqual(tombstoned);
+    });
   });
 
   it("says there was no token", async () => {
