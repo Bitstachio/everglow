@@ -1,6 +1,6 @@
 import { prismaQuery } from "@casl/prisma";
 import { ConfigService } from "@nestjs/config";
-import { PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
@@ -46,8 +46,14 @@ describe("IdenticalCopiesService", () => {
     };
   };
 
+  /** The rows `FOR UPDATE` finds: every photo asked for, but those `gone` since they were listed. */
+  const locksAllBut = (...gone: string[]) =>
+    prisma.$queryRaw.mockImplementation(((_sql: TemplateStringsArray, ids: Prisma.Sql) =>
+      Promise.resolve(ids.values.filter((id) => !gone.includes(id as string)).map((id) => ({ id })))) as never);
+
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    locksAllBut();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.report.create.mockImplementation(
       (args) => Promise.resolve({ id: `linked-${(args.data as { photoId: string }).photoId}` }) as never,
@@ -144,6 +150,63 @@ describe("IdenticalCopiesService", () => {
     it("asks nothing for no hashes", async () => {
       await expect(service.findRemovedImages([])).resolves.toEqual(new Map());
       expect(prisma.reportEvidence.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("findReportsWithCopiesLeft", () => {
+    const removed = (n: number, hash: string) => ({ id: `ev-${n}`, sha256: hash, reportId: `report-${n}` });
+
+    it("names one report of each removed image that still has a READY copy", async () => {
+      const other = "cd".repeat(32);
+      // Two reports of the first image: its own, and one of a copy removed before.
+      prisma.reportEvidence.findMany.mockResolvedValue([
+        removed(1, sha256),
+        removed(2, sha256),
+        removed(3, other),
+      ] as never);
+      prisma.photo.findMany.mockResolvedValue([{ sha256 }] as never);
+
+      await expect(service.findReportsWithCopiesLeft(now)).resolves.toEqual(["report-1"]);
+
+      expect(prisma.reportEvidence.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            sha256: { not: null },
+            report: {
+              AND: [
+                REMOVED_IMAGE_REPORTS,
+                { OR: [{ resolvedAt: { gte: new Date(now.getTime() - 365 * day) } }, { holdUntil: { gt: now } }] },
+              ],
+            },
+          },
+        }),
+      );
+      expect(prisma.photo.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { sha256: { in: [sha256, other] }, status: "READY" } }),
+      );
+    });
+
+    it("reads on past the first page of removed images", async () => {
+      const last = "cd".repeat(32);
+      const page = Array.from({ length: 500 }, (_, index) => removed(index, sha256));
+      prisma.reportEvidence.findMany
+        .mockResolvedValueOnce(page as never)
+        .mockResolvedValueOnce([removed(500, last)] as never);
+      prisma.photo.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ sha256: last }] as never);
+
+      await expect(service.findReportsWithCopiesLeft(now)).resolves.toEqual(["report-500"]);
+
+      expect(prisma.reportEvidence.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ id: { gt: "ev-499" } }) as unknown }),
+      );
+    });
+
+    it("finds nothing when no image was removed", async () => {
+      prisma.reportEvidence.findMany.mockResolvedValue([]);
+
+      await expect(service.findReportsWithCopiesLeft(now)).resolves.toEqual([]);
+
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
     });
   });
 
@@ -289,6 +352,31 @@ describe("IdenticalCopiesService", () => {
         expect.objectContaining({ count: IDENTICAL_COPIES_CHUNK_SIZE + 1 }),
         expect.any(String),
       );
+    });
+
+    it("leaves alone a copy that another removal deleted first, and goes on with the rest", async () => {
+      prisma.report.findMany.mockResolvedValue([removedImage()] as never);
+      prisma.photo.findMany.mockResolvedValueOnce([copy(1), copy(2)] as never);
+      locksAllBut(copy(1).id);
+
+      await expect(service.removeCopies([reportId], now)).resolves.toEqual([`linked-${copy(2).id}`]);
+
+      expect(prisma.report.create).toHaveBeenCalledTimes(1);
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [copy(2).id] } } });
+      expect(evidence.preserveBeforeDelete).toHaveBeenCalledWith([copy(2).s3Key]);
+      expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }), expect.any(String));
+    });
+
+    it("writes nothing when another removal deleted every copy first", async () => {
+      prisma.report.findMany.mockResolvedValue([removedImage()] as never);
+      prisma.photo.findMany.mockResolvedValueOnce([copy(1)] as never);
+      locksAllBut(copy(1).id);
+
+      await expect(service.removeCopies([reportId], now)).resolves.toEqual([]);
+
+      expect(prisma.report.create).not.toHaveBeenCalled();
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      expect(evidence.preserveBeforeDelete).not.toHaveBeenCalled();
     });
 
     it("holds the copies of a held image", async () => {

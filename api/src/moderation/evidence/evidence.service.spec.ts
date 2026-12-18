@@ -17,7 +17,7 @@ describe("EvidenceService", () => {
   let prisma: DeepMockProxy<PrismaClient>;
   let s3Service: { copyObject: jest.Mock; deleteObject: jest.Mock; headObject: jest.Mock; deleteObjects: jest.Mock };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
-  let identicalCopies: { removeCopies: jest.Mock };
+  let identicalCopies: { removeCopies: jest.Mock; findReportsWithCopiesLeft: jest.Mock };
   let service: EvidenceService;
 
   beforeEach(() => {
@@ -34,7 +34,10 @@ describe("EvidenceService", () => {
         (key: string) => ({ "moderation.evidenceJobBatchSize": 50, "moderation.reportRetentionDays": 365 })[key],
       ),
     };
-    identicalCopies = { removeCopies: jest.fn().mockResolvedValue([]) };
+    identicalCopies = {
+      removeCopies: jest.fn().mockResolvedValue([]),
+      findReportsWithCopiesLeft: jest.fn().mockResolvedValue([]),
+    };
     service = new EvidenceService(
       prisma as unknown as PrismaService,
       s3Service as unknown as S3Service,
@@ -353,6 +356,28 @@ describe("EvidenceService", () => {
         expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
         expect.any(String),
       );
+    });
+
+    it("removes copies of a removed image that an earlier run left up, and says so", async () => {
+      identicalCopies.findReportsWithCopiesLeft.mockResolvedValue([reportId, otherReportId]);
+      // One failure must not keep the other image's copies up, or stop the job.
+      identicalCopies.removeCopies.mockRejectedValueOnce(new Error("deadlock detected"));
+
+      await expect(service.runEvidenceJob(now)).resolves.toBeDefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "report.identical_copies.found_late",
+          images: 2,
+          reportIds: [reportId, otherReportId],
+        }),
+        expect.any(String),
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+        expect.any(String),
+      );
+      expect(identicalCopies.removeCopies).toHaveBeenLastCalledWith([otherReportId], now);
     });
 
     it("deletes a retried cover without derived keys", async () => {

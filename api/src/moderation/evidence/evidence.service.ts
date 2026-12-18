@@ -238,7 +238,10 @@ export class EvidenceService {
     return rows.flatMap((row) => (row.objectS3Key ? [row.objectS3Key] : []));
   }
 
-  /** The daily evidence job: retry failed copies, then purge what is past the retention window. */
+  /**
+   * The daily evidence job: retry failed copies, remove identical copies that
+   * were missed, then purge what is past the retention window.
+   */
   async runEvidenceJob(now: Date = new Date()): Promise<EvidenceJobResult> {
     const batchSize = this.configService.getOrThrow<number>("moderation.evidenceJobBatchSize");
     const result: EvidenceJobResult = {
@@ -253,6 +256,7 @@ export class EvidenceService {
     };
 
     await this.retryFailedCopies(batchSize, result);
+    await this.removeMissedCopies(now);
     result.holdsLapsed = await this.reportLapsedHolds(now);
     result.closedTargetGone = await this.closeAbandonedOpenReports(now, batchSize);
     await this.purgeExpired(now, batchSize, result);
@@ -455,6 +459,33 @@ export class EvidenceService {
         { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
         "Removed image's identical copies could not be looked for after its copy was made",
       );
+    }
+  }
+
+  /** Removes identical copies of removed images that are still up, because the removal that found them failed. */
+  private async removeMissedCopies(now: Date): Promise<void> {
+    const reportIds = await this.identicalCopiesService.findReportsWithCopiesLeft(now);
+    if (reportIds.length === 0) return;
+
+    this.logger.warn(
+      {
+        event: "report.identical_copies.found_late",
+        images: reportIds.length,
+        reportIds: reportIds.slice(0, STALE_REPORT_SAMPLE_SIZE),
+        audit: true,
+      },
+      "Copies of removed images were still up; removing them now",
+    );
+    for (const reportId of reportIds) {
+      try {
+        await this.discardImages([reportId], now);
+      } catch (error) {
+        // The next run finds it again. Thrown, it would stop the retention purge on every run.
+        this.logger.error(
+          { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
+          "Identical copies of a removed image are still up; the next run tries again",
+        );
+      }
     }
   }
 

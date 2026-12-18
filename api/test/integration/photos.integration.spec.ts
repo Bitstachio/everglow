@@ -1785,6 +1785,8 @@ describe("PhotosController (integration)", () => {
       ] as never);
       prisma.report.create.mockResolvedValue({ id: "linked-report" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
+      // The photo's row is locked before it is removed; it is still there.
+      prisma.$queryRaw.mockResolvedValue([{ id: photo.id }]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       const now = new Date();
 
