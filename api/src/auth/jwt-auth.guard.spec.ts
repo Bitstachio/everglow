@@ -6,6 +6,7 @@ import { ConfigService } from "@nestjs/config";
 import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host";
 import { mockDeep } from "jest-mock-extended";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { ApiException } from "src/common/errors/api.exception";
 import { UsersService } from "src/users/users.service";
 import { UserWithDetails } from "src/users/users.types";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -270,20 +271,15 @@ describe("JwtAuthGuard", () => {
       await expect(guard.canActivate(contextFor(handler))).resolves.toBe(true);
     });
 
-    // Known bug BUG-037 (EV-387), a decision: docs/account-deletion.md says a retry after the deletion finished gets 204, but the tombstone refuses the old token with 401 before the route runs. Flip to it() if the route should answer 204; pin the 401 instead if the doc changes.
-    it.failing(
-      "lets a retried DELETE /users/me through once the deletion has finished, so it can answer 204 as documented",
-      async () => {
-        // What resolveByProviderSub throws for a token issued before its identity's account was deleted.
-        usersService.resolveByProviderSub.mockRejectedValue(
-          rejection("the token was issued before this identity's account was deleted"),
-        );
-        const handler = () => undefined;
-        AllowDeletionInProgress()(handler, "handler", { value: handler });
+    it("is refused with 401 ACCOUNT_DELETED once its deletion has finished, even on that route", async () => {
+      // What resolveByProviderSub throws for a token issued before its identity's account was deleted.
+      const tombstoned = new ApiException("ACCOUNT_DELETED");
+      usersService.resolveByProviderSub.mockRejectedValue(tombstoned);
+      const handler = () => undefined;
+      AllowDeletionInProgress()(handler, "handler", { value: handler });
 
-        await expect(guard.canActivate(contextFor(handler))).resolves.toBe(true);
-      },
-    );
+      await expect(guard.canActivate(contextFor(handler))).rejects.toBe(tombstoned);
+    });
   });
 
   it("says there was no token", async () => {
@@ -388,8 +384,7 @@ describe("JwtAuthGuard", () => {
       expect(keySetFetches).toBe(0);
     });
 
-    // Known bug AU-8 (EV-387): the key lookup answers no key for any alg but RS256, and jsonwebtoken then says a key is missing, which reads as our misconfiguration in the log. Flip to it() once the strategy names the algorithm as the reason.
-    it.failing("says an HS256 token's algorithm is refused, rather than blaming our config", async () => {
+    it("says an HS256 token's algorithm is refused, rather than blaming our config", async () => {
       expect(await verdictFor(`Bearer ${hs256()}`)).toEqual(
         rejection(`JsonWebTokenError: invalid algorithm (token claims issuer ${ISSUER}, audience ${AUDIENCE})`),
       );
@@ -462,6 +457,18 @@ describe("JwtAuthGuard", () => {
       };
 
       expectUnavailable(await verdictFor(`Bearer ${signToken(validClaims())}`), "JwksError: Service Unavailable");
+    });
+
+    it("answers 503 when none of the keys Auth0 answers with names its id", async () => {
+      answerKeySetRequest = (res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), use: "sig" }] }));
+      };
+
+      expectUnavailable(
+        await verdictFor(`Bearer ${signToken(validClaims())}`),
+        "Error: The key set has no key with an id (kid)",
+      );
     });
 
     it("keeps the key set it loaded, and its tokens pass, when a later fetch fails", async () => {

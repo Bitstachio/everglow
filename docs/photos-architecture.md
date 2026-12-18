@@ -34,7 +34,7 @@ The three-step protocol this shares with avatars and event covers, and the per-p
    - an original with the bytes of a removed intimate image fails the whole confirm with 422 `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE`: it is deleted and its slot released, and the rest stay `PENDING` ([moderation.md §7](./moderation.md#intimate-images-the-take-it-down-act))
    - missing → `MISSING`; the row is deleted, since nothing was uploaded
    - mismatched → `MISMATCHED`; the object and the row are deleted
-   - the same bytes as one of the caller's own `READY` photos in the event, or as an earlier id in the request → `DUPLICATE` with `existingPhotoId`; the object and the row are deleted ([uploads.md](./uploads.md#the-same-photo-twice))
+   - the same bytes as one of the caller's own `READY` photos in the event, or as an earlier id in the request → `DUPLICATE`, with `existingPhotoId` when the caller can open that photo; the object and the row are deleted ([uploads.md](./uploads.md#the-same-photo-twice))
    - all three verdicts are final and release the slot's quota on the spot. After `MISSING` or `MISMATCHED` the client mints a new slot to retry; after `DUPLICATE` there is nothing to retry, since the photo is already there
 7. **Done.** Photo shows up in the event on the next list call.
 
@@ -442,4 +442,4 @@ A gallery closes at `Event.galleryClosesAt`: it opens on the event's date, or wh
 
 Every close logs `event.gallery.closed` with `audit: true` and what the gallery held when it closed: the plan and its version, members, photos and bytes, and how many photos were removed and kept. That is the usage the paid plans' prices are set from. A sweep logs `event.gallery.swept`. A gallery that throws logs `event.gallery_close.failed` and is retried next run, and every run ends with the `event.gallery_close.run_completed` heartbeat and its totals (`closed`, `swept`, `photosRemoved`, `bytesRemoved`, `photosKept`, `failed`).
 
-Several API instances may run it at once. The claim lets only one of them close a gallery; two sweeps of the same gallery can purge the same keys twice, which S3 accepts. Both lookups use the `Event(galleryClosedAt, galleryClosesAt)` index. The sweep's lookup grows with the number of closed galleries; if that ever matters, removing a kept photo when its last OPEN report is resolved can replace it.
+It runs on one API instance at a time, under the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)). If the lock is ever lost during a run, the claim still lets only one instance close a gallery; two sweeps of the same gallery can purge the same keys twice, which S3 accepts. Both lookups use the `Event(galleryClosedAt, galleryClosesAt)` index. The sweep's lookup grows with the number of closed galleries; if that ever matters, removing a kept photo when its last OPEN report is resolved can replace it.

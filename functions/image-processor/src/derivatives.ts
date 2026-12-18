@@ -1,4 +1,4 @@
-import sharp, { type SharpOptions } from "sharp";
+import sharp, { type Metadata, type SharpOptions } from "sharp";
 import { toUndecodable, UndecodablePhotoError } from "./errors.js";
 
 /** Fit inside this box for the gallery tile (client may still cover-crop). */
@@ -9,11 +9,18 @@ const LARGE_MAX_EDGE = 2048;
 
 /**
  * Refuse originals above 128 MP before decoding. That is above the 48 MP and
- * 108 MP phone sensors a 25 MB upload can hold, and bounds a decompression
- * bomb's pixel buffer (128 MP × 4 channels = 512 MB) to a third of the
- * Lambda's 1536 MB. Sharp's default is about 268 MP.
+ * 108 MP phone sensors a 25 MB upload can hold. Sharp's default is about 268 MP.
  */
 export const MAX_INPUT_PIXELS = 128_000_000;
+
+/**
+ * Refuse originals whose decoded pixels take more than 512 MB, a third of the
+ * Lambda's 1536 MB, before decoding: it bounds a decompression bomb's pixel
+ * buffer. Every 8-bit photo within MAX_INPUT_PIXELS fits, 4 channels included.
+ * A 16-bit photo takes twice the bytes per pixel, so it fits up to 85 MP with
+ * 3 channels and 64 MP with 4.
+ */
+export const MAX_DECODED_BYTES = 512_000_000;
 
 /** The photo upload API accepts JPEG, PNG, WebP and HEIC/HEIF; Sharp reports HEIC as heif. */
 const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "heif"]);
@@ -28,6 +35,10 @@ export type Derivatives = {
   height: number;
 };
 
+/** The size of the image decoded whole, from its header. The accepted formats decode to 8-bit (uchar) or 16-bit samples. */
+const decodedBytes = ({ width, height, channels, depth }: Metadata): number =>
+  width * height * channels * (depth === "uchar" ? 1 : 2);
+
 /**
  * Decode the original once: check its header, then rotate and shrink it to the
  * large box as raw pixels. Every failure here depends only on the bytes, so a
@@ -35,9 +46,14 @@ export type Derivatives = {
  */
 const decodeLarge = async (input: Buffer) => {
   try {
-    const { format } = await sharp(input, INPUT_OPTIONS).metadata();
+    const metadata = await sharp(input, INPUT_OPTIONS).metadata();
+    const { format } = metadata;
     if (!ACCEPTED_FORMATS.has(format)) {
       throw new UndecodablePhotoError("unsupported_format", `Input format ${format} is not an accepted photo type`);
+    }
+    const bytes = decodedBytes(metadata);
+    if (bytes > MAX_DECODED_BYTES) {
+      throw new UndecodablePhotoError("pixel_limit", `Input image decodes to ${bytes} bytes, over the memory limit`);
     }
     return await sharp(input, INPUT_OPTIONS)
       .rotate()
