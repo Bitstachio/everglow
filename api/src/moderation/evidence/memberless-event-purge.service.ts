@@ -13,6 +13,9 @@ export interface MemberlessEventPurgeResult {
   memberlessEventsKept: number;
 }
 
+/** An event moderation still needs: it stays in the memberless list. */
+const PENDING = "PENDING";
+
 /**
  * The exit for events account deletion kept for moderation (docs/moderation.md
  * §7): a sole organizer's event with OPEN reports or under review outlives the
@@ -24,9 +27,6 @@ export interface MemberlessEventPurgeResult {
  * Part of the daily evidence job (EvidenceScheduler). It is a separate
  * provider because PhotoPurgeService depends on EvidenceService.
  */
-/** An event moderation still needs: it stays in the memberless list. */
-const PENDING = "PENDING";
-
 @Injectable()
 export class MemberlessEventPurgeService {
   constructor(
