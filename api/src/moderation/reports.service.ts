@@ -101,6 +101,28 @@ export interface StaleReportCheckResult {
 
 const isGalleryClosed = (event: Event): boolean => galleryStateOf(event) === GALLERY_STATES.CLOSED;
 
+/** How a failed step after the commit is logged (ReportsService.afterCommit). */
+interface AfterCommitFailure {
+  level: "warn" | "error";
+  event: string;
+  reportId: string;
+  message: string;
+}
+
+const PUSH_FAILED = (reportId: string): AfterCommitFailure => ({
+  level: "warn",
+  event: "report.notify_failed",
+  reportId,
+  message: "Push after the report was saved failed; the report stands",
+});
+
+const CONSEQUENCES_FAILED = (reportId: string): AfterCommitFailure => ({
+  level: "warn",
+  event: "report.consequences_failed",
+  reportId,
+  message: "Working out or recording what the saved report tipped over failed; the report stands",
+});
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -443,12 +465,10 @@ export class ReportsService {
       });
     }
 
-    await this.notifyRemovals({
-      eventId: event.id,
-      reportId,
-      photo,
-      removedMemberId,
-    });
+    await this.afterCommit(
+      () => this.notifyRemovals({ eventId: event.id, reportId, photo, removedMemberId }),
+      PUSH_FAILED(reportId),
+    );
 
     this.logger.info(
       {
@@ -489,7 +509,7 @@ export class ReportsService {
     closable: Prisma.ReportWhereInput[],
   ): Promise<Report> {
     const reportId = loaded.id;
-    const { moved, dismissed } = await this.prisma.$transaction(async (tx) => {
+    const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -519,7 +539,10 @@ export class ReportsService {
             },
           })
         : { count: 0 };
-      return { moved: escalated, dismissed: others.count };
+      // Read before the commit: a read that failed after it would answer 500
+      // for a saved verdict, and the retry would get 403 REPORT_ESCALATED.
+      const report = await tx.report.findUniqueOrThrow({ where: { id: reportId } });
+      return { moved: escalated, dismissed: others.count, report };
     });
 
     logEscalations(this.logger, moved, ReportEscalation.SEVERE_DISMISSED, { callerId });
@@ -541,7 +564,7 @@ export class ReportsService {
       "Severe report dismissed by an organizer; moved to the platform",
     );
 
-    return this.prisma.report.findUniqueOrThrow({ where: { id: reportId } });
+    return report;
   }
 
   /**
@@ -735,15 +758,21 @@ export class ReportsService {
     }
     // Any intimate-image report this removal closed loses its evidence copy;
     // the others, and held ones, keep theirs (EvidenceService.discardImages).
-    if (removes) await this.evidenceService.discardImages(closedIds);
-
-    if (resolved.eventId) {
-      await this.notifyRemovals({
-        eventId: resolved.eventId,
+    if (removes) {
+      await this.afterCommit(() => this.evidenceService.discardImages(closedIds), {
+        level: "error",
+        event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED,
         reportId,
-        photo,
-        removedMemberId,
+        message: "Discarding the evidence copies after the verdict failed; they stay until the purge",
       });
+    }
+
+    const eventId = resolved.eventId;
+    if (eventId) {
+      await this.afterCommit(
+        () => this.notifyRemovals({ eventId, reportId, photo, removedMemberId }),
+        PUSH_FAILED(reportId),
+      );
     }
 
     this.logger.info(
@@ -976,13 +1005,18 @@ export class ReportsService {
     // What this report did once it was counted: tipped a photo over its hide
     // threshold, or put the event under review. Recorded, but it doesn't move
     // the report: hiding and reviewing already protect the members.
-    const consequences = await this.consequenceReasonsFor(inserted, target.eventId, context);
-    if (consequences.length > 0) {
-      await this.prisma.report.update({
-        where: { id: inserted.id },
-        data: { escalationReasons: { push: consequences } },
-      });
-    }
+    // A failure here must not stop the alert and the pushes below: a retry gets
+    // the saved report back and never reaches them.
+    let consequences: ReportEscalation[] = [];
+    await this.afterCommit(async () => {
+      consequences = await this.consequenceReasonsFor(inserted, target.eventId, context);
+      if (consequences.length > 0) {
+        await this.prisma.report.update({
+          where: { id: inserted.id },
+          data: { escalationReasons: { push: consequences } },
+        });
+      }
+    }, CONSEQUENCES_FAILED(inserted.id));
     const created = { ...inserted, escalationReasons: [...inserted.escalationReasons, ...consequences] };
 
     // Ids, reason and target type only: the note is free text and never logged.
@@ -1011,9 +1045,25 @@ export class ReportsService {
       );
     }
 
-    await this.notifyReportCreated(created, consequences);
+    await this.afterCommit(() => this.notifyReportCreated(created, consequences), PUSH_FAILED(created.id));
 
     return created;
+  }
+
+  /**
+   * A step that follows a committed report or verdict: a push, an evidence
+   * discard, or what a new report's count tipped over.
+   * The change stands either way, so a failure is logged, not thrown: a 500
+   * would send the caller to retry, and the retry returns the saved report
+   * or 409 without ever running the step again (docs/moderation.md §9).
+   */
+  private async afterCommit(step: () => Promise<unknown>, failure: AfterCommitFailure): Promise<void> {
+    try {
+      await step();
+    } catch (error) {
+      const { level, message, ...fields } = failure;
+      this.logger[level]({ err: error as Error, ...fields }, message);
+    }
   }
 
   /**
@@ -1043,7 +1093,14 @@ export class ReportsService {
       });
     }
 
-    if (consequences.includes(ReportEscalation.HIDE_THRESHOLD_REACHED) && report.photoId && organizers.length > 0) {
+    // An OPEN child-safety or intimate-image report hides the photo from the
+    // organizers too, and they see none of those reports: nothing to review.
+    if (
+      consequences.includes(ReportEscalation.HIDE_THRESHOLD_REACHED) &&
+      report.photoId &&
+      organizers.length > 0 &&
+      !(await this.hasOpenPlatformOnlyReport(report.photoId))
+    ) {
       queued += await this.notifications.notifyNow(NotificationType.PHOTO_HIDDEN, organizers, {
         eventId: report.eventId,
         photoId: report.photoId,
@@ -1051,6 +1108,14 @@ export class ReportsService {
     }
 
     void queued;
+  }
+
+  private async hasOpenPlatformOnlyReport(photoId: string): Promise<boolean> {
+    const platformOnly = await this.prisma.report.findFirst({
+      where: { photoId, status: ReportStatus.OPEN, reason: { in: [...PLATFORM_ONLY_REPORT_REASONS] } },
+      select: { id: true },
+    });
+    return !!platformOnly;
   }
 
   /** Uploader / removed-member pushes after a REMOVE_* resolution (EV-33). */
@@ -1120,8 +1185,16 @@ export class ReportsService {
       const openReports = await this.prisma.report.count({
         where: { photoId: report.photoId, status: ReportStatus.OPEN },
       });
-      // Equality, so the report that tips the photo over is the one that says so.
-      if (openReports === context.hideThreshold) reasons.push(ReportEscalation.HIDE_THRESHOLD_REACHED);
+      // The report that tips the photo over is the one that says so. Reports
+      // that commit together can each count past the threshold with none
+      // seeing it exactly; then one that finds no OPEN report on the photo
+      // already saying so takes the tag, so a later report doesn't.
+      if (
+        openReports === context.hideThreshold ||
+        (openReports > context.hideThreshold && !(await this.hideAlreadyRecorded(report)))
+      ) {
+        reasons.push(ReportEscalation.HIDE_THRESHOLD_REACHED);
+      }
     }
     if (context.targetIsEvent && context.memberCount !== undefined) {
       if (await this.putUnderReviewAtThreshold(eventId, context.memberCount)) {
@@ -1130,6 +1203,20 @@ export class ReportsService {
     }
 
     return reasons;
+  }
+
+  /** Whether another OPEN report on the photo already recorded that it hid it. */
+  private async hideAlreadyRecorded(report: Report): Promise<boolean> {
+    const tagged = await this.prisma.report.findFirst({
+      where: {
+        photoId: report.photoId,
+        status: ReportStatus.OPEN,
+        id: { not: report.id },
+        escalationReasons: { has: ReportEscalation.HIDE_THRESHOLD_REACHED },
+      },
+      select: { id: true },
+    });
+    return !!tagged;
   }
 
   /**

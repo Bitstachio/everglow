@@ -613,6 +613,8 @@ describe("ReportsService", () => {
 
         logger.warn.mockClear();
         prisma.report.count.mockResolvedValue(4);
+        // The third report is still OPEN and recorded the hide.
+        prisma.report.findFirst.mockResolvedValue({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" } as never);
         await service.reportPhoto(photoId, callerId, dto);
         expect(logger.warn).not.toHaveBeenCalled();
       });
@@ -727,12 +729,45 @@ describe("ReportsService", () => {
         expect(notifications.notifyNow).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-4: the organizer push is awaited after the commit with no catch, so a failed push turns a filed report into a 500. Flip to it() when fixed.
-      it.failing("returns the created report when the organizer push fails after the commit", async () => {
+      it("returns the created report when the organizer push fails after the commit", async () => {
         organizersAre(organizerA);
         notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
 
         await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.notify_failed", reportId: buildReport().id }),
+          expect.any(String),
+        );
+      });
+
+      it("still alerts and pushes for the created report when counting it fails after the commit", async () => {
+        organizersAre(organizerA);
+        prisma.report.createManyAndReturn.mockResolvedValue([buildReport({ reason: ReportReason.VIOLENCE })]);
+        prisma.report.count.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.reportPhoto(photoId, callerId, { reason: ReportReason.VIOLENCE })).resolves.toMatchObject({
+          id: reportId,
+        });
+        expect(loggedEvents("warn")).toEqual(["report.consequences_failed", "report.escalated"]);
+        expect(notifications.notifyNow).toHaveBeenCalledWith(
+          NotificationType.REPORT_TO_CHECK,
+          [organizerA],
+          expect.anything(),
+        );
+      });
+
+      it("still says the photo is hidden when recording it on the report fails after the commit", async () => {
+        organizersAre(organizerA);
+        prisma.report.count.mockResolvedValue(3);
+        prisma.report.update.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toMatchObject({ id: reportId });
+        expect(loggedEvents("warn")).toEqual(["report.consequences_failed", "report.escalated"]);
+        expect(notifications.notifyNow).toHaveBeenCalledWith(
+          NotificationType.PHOTO_HIDDEN,
+          [organizerA],
+          expect.anything(),
+        );
       });
 
       describe("across reports", () => {
@@ -781,41 +816,36 @@ describe("ReportsService", () => {
           },
         );
 
-        // Known bug backlog BUG-025: PHOTO_HIDDEN goes out whatever the reasons of the reports that hid the photo, though organizers see none of the platform-only ones. Flip to it() when fixed.
-        it.failing(
-          "does not push photo hidden to organizers when the hiding reports are all platform-only reasons",
-          async () => {
-            organizersAre(organizerA);
-            const childSafety = (id: string) =>
-              buildReport({
-                id,
-                reason: ReportReason.CHILD_SAFETY,
-                queue: "PLATFORM",
-                escalationReasons: ["SEVERE_REASON", "CHILD_SAFETY"],
-              });
-            prisma.report.createManyAndReturn.mockResolvedValue([childSafety(reportId)]);
-            // This one takes the photo to the hide threshold, and every OPEN report on it is a child-safety one.
-            prisma.report.count.mockResolvedValue(3);
-            // Any lookup of the open reports on the photo finds only child-safety ones.
-            prisma.report.findMany.mockResolvedValue([
-              childSafety(reportId),
-              childSafety(laterReportId),
-              childSafety(thirdReportId),
-            ]);
-            prisma.report.findFirst.mockResolvedValue(childSafety(laterReportId));
+        it("does not push photo hidden to organizers when the hiding reports are all platform-only reasons", async () => {
+          organizersAre(organizerA);
+          const childSafety = (id: string) =>
+            buildReport({
+              id,
+              reason: ReportReason.CHILD_SAFETY,
+              queue: "PLATFORM",
+              escalationReasons: ["SEVERE_REASON", "CHILD_SAFETY"],
+            });
+          prisma.report.createManyAndReturn.mockResolvedValue([childSafety(reportId)]);
+          // This one takes the photo to the hide threshold, and every OPEN report on it is a child-safety one.
+          prisma.report.count.mockResolvedValue(3);
+          // Any lookup of the open reports on the photo finds only child-safety ones.
+          prisma.report.findMany.mockResolvedValue([
+            childSafety(reportId),
+            childSafety(laterReportId),
+            childSafety(thirdReportId),
+          ]);
+          prisma.report.findFirst.mockResolvedValue(childSafety(laterReportId));
 
-            await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
+          await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
 
-            expect(notifications.notifyNow).not.toHaveBeenCalledWith(
-              NotificationType.PHOTO_HIDDEN,
-              expect.anything(),
-              expect.anything(),
-            );
-          },
-        );
+          expect(notifications.notifyNow).not.toHaveBeenCalledWith(
+            NotificationType.PHOTO_HIDDEN,
+            expect.anything(),
+            expect.anything(),
+          );
+        });
 
-        // Known bug backlog BUG-026: the hide threshold is matched with ===, so when two reports commit before either counts, neither sees the threshold and no alert goes out. Flip to it() when fixed.
-        it.failing("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
+        it("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
           const queued = queueByDedupeKey();
           organizersAre(organizerA);
           prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
@@ -1525,6 +1555,16 @@ describe("ReportsService", () => {
         );
       });
 
+      it("rolls the move back when the moved report can't be read, so the organizer can try again", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER, { reason: ReportReason.VIOLENCE }));
+        prisma.$queryRaw.mockResolvedValue([moved(reportId)]);
+        prisma.report.findUniqueOrThrow.mockRejectedValue(new Error("connection reset"));
+
+        await expect(service.resolveReport(reportId, callerId, "DISMISS")).rejects.toThrow("connection reset");
+        await expect(prisma.$transaction.mock.results[0].value).rejects.toThrow("connection reset");
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
       it("answers 409 when someone else acted on it first", async () => {
         setup(reportFor(AccessLevel.ORGANIZER, { reason: ReportReason.VIOLENCE }));
         prisma.$queryRaw.mockResolvedValue([]);
@@ -2054,14 +2094,17 @@ describe("ReportsService", () => {
         expect(notifications.notify).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-4: the removal pushes are awaited after the commit with no catch, so a failed push turns an applied verdict into a 500. Flip to it() when fixed.
-      it.failing("returns the resolved report when the removal push fails after the commit", async () => {
+      it("returns the resolved report when the removal push fails after the commit", async () => {
         setup();
         photoUploadedBy(uploaderId);
         notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
 
         await expect(service.resolveReport(reportId, callerId, "REMOVE_PHOTO")).resolves.toEqual(
           resolvedAs(ReportStatus.ACTIONED),
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.notify_failed", reportId }),
+          expect.any(String),
         );
       });
     });
@@ -2243,20 +2286,20 @@ describe("ReportsService", () => {
         expect(notifications.notifyNow).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-4: discarding the evidence copies is awaited after the commit with no catch, so a failed discard turns an applied verdict into a 500. Flip to it() when fixed.
-      it.failing(
-        "returns the resolved report when discarding an intimate image's evidence fails after the commit",
-        async () => {
-          prisma.report.findUnique.mockResolvedValue(
-            loadedReport({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE }) as never,
-          );
-          evidenceService.discardImages.mockRejectedValueOnce(new Error("s3 down"));
+      it("returns the resolved report when discarding an intimate image's evidence fails after the commit", async () => {
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE }) as never,
+        );
+        evidenceService.discardImages.mockRejectedValueOnce(new Error("s3 down"));
 
-          await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toEqual(
-            buildReport({ status: ReportStatus.ACTIONED }),
-          );
-        },
-      );
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toEqual(
+          buildReport({ status: ReportStatus.ACTIONED }),
+        );
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+          expect.any(String),
+        );
+      });
     });
 
     describe("REMOVE_MEMBER", () => {
