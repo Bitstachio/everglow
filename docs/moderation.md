@@ -469,6 +469,11 @@ Existing memberships are not changed when a block happens later; an organizer wh
 
 The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear.app/mehrshadfb/issue/EV-77)) answers the same way before anyone joins. Its `state` is the code join would refuse with, so `ORGANIZER_BLOCKED_BY_CALLER` comes with the organizer the caller blocked (`host`), for the app to offer to unblock them. An organizer's block on a non-member is the unknown-link 404, checked before anything about the event is returned.
 
+The invite web page reads `GET /events/invites/:token/public` ([EV-140](https://linear.app/mehrshadfb/issue/EV-140)), which needs no sign-in: it is for people who don't have the app. It returns the event's title, description, date, host name and whether the gallery is closed, and nothing else. Two things follow from having no caller:
+
+- Bans and blocks can't be checked, so someone an organizer blocked can read those details if they hold the link. They still can't join or see a photo.
+- An event that is suspended or under review is the unknown-link 404, because its title or description may be what was reported.
+
 ### Removing a member and bans
 
 An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`):
