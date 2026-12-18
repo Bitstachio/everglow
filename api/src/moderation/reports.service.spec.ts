@@ -740,6 +740,36 @@ describe("ReportsService", () => {
         );
       });
 
+      it("still alerts and pushes for the created report when counting it fails after the commit", async () => {
+        organizersAre(organizerA);
+        prisma.report.createManyAndReturn.mockResolvedValue([buildReport({ reason: ReportReason.VIOLENCE })]);
+        prisma.report.count.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.reportPhoto(photoId, callerId, { reason: ReportReason.VIOLENCE })).resolves.toMatchObject({
+          id: reportId,
+        });
+        expect(loggedEvents("warn")).toEqual(["report.consequences_failed", "report.escalated"]);
+        expect(notifications.notifyNow).toHaveBeenCalledWith(
+          NotificationType.REPORT_TO_CHECK,
+          [organizerA],
+          expect.anything(),
+        );
+      });
+
+      it("still says the photo is hidden when recording it on the report fails after the commit", async () => {
+        organizersAre(organizerA);
+        prisma.report.count.mockResolvedValue(3);
+        prisma.report.update.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toMatchObject({ id: reportId });
+        expect(loggedEvents("warn")).toEqual(["report.consequences_failed", "report.escalated"]);
+        expect(notifications.notifyNow).toHaveBeenCalledWith(
+          NotificationType.PHOTO_HIDDEN,
+          [organizerA],
+          expect.anything(),
+        );
+      });
+
       describe("across reports", () => {
         const laterReporterId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
         const laterReportId = "ffffffff-ffff-4fff-8fff-ffffffffffff";

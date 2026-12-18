@@ -116,6 +116,13 @@ const PUSH_FAILED = (reportId: string): AfterCommitFailure => ({
   message: "Push after the report was saved failed; the report stands",
 });
 
+const CONSEQUENCES_FAILED = (reportId: string): AfterCommitFailure => ({
+  level: "warn",
+  event: "report.consequences_failed",
+  reportId,
+  message: "Working out or recording what the saved report tipped over failed; the report stands",
+});
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -998,13 +1005,18 @@ export class ReportsService {
     // What this report did once it was counted: tipped a photo over its hide
     // threshold, or put the event under review. Recorded, but it doesn't move
     // the report: hiding and reviewing already protect the members.
-    const consequences = await this.consequenceReasonsFor(inserted, target.eventId, context);
-    if (consequences.length > 0) {
-      await this.prisma.report.update({
-        where: { id: inserted.id },
-        data: { escalationReasons: { push: consequences } },
-      });
-    }
+    // A failure here must not stop the alert and the pushes below: a retry gets
+    // the saved report back and never reaches them.
+    let consequences: ReportEscalation[] = [];
+    await this.afterCommit(async () => {
+      consequences = await this.consequenceReasonsFor(inserted, target.eventId, context);
+      if (consequences.length > 0) {
+        await this.prisma.report.update({
+          where: { id: inserted.id },
+          data: { escalationReasons: { push: consequences } },
+        });
+      }
+    }, CONSEQUENCES_FAILED(inserted.id));
     const created = { ...inserted, escalationReasons: [...inserted.escalationReasons, ...consequences] };
 
     // Ids, reason and target type only: the note is free text and never logged.
@@ -1039,7 +1051,8 @@ export class ReportsService {
   }
 
   /**
-   * A push or an evidence discard that follows a committed report or verdict.
+   * A step that follows a committed report or verdict: a push, an evidence
+   * discard, or what a new report's count tipped over.
    * The change stands either way, so a failure is logged, not thrown: a 500
    * would send the caller to retry, and the retry returns the saved report
    * or 409 without ever running the step again (docs/moderation.md §9).
