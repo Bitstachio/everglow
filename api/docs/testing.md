@@ -18,8 +18,9 @@ pnpm run test:integration # integration suite
 DB_TEST_DATABASE_URL=postgresql://… pnpm run test:db # database suite (opt-in)
 ```
 
-CI runs `test:cov`, then `test:integration`, then build. See `.github/workflows/ci.yml`. The database suite is not in
-CI: it needs a Postgres, and without `DB_TEST_DATABASE_URL` it skips and says so.
+CI runs `test:cov`, then `test:integration`, then build, and the database suite in a job of its own against an empty
+Postgres. See `.github/workflows/ci.yml`. Locally the database suite is opt-in: without `DB_TEST_DATABASE_URL` it skips
+and says so.
 
 ### Database suite
 
@@ -83,7 +84,7 @@ These suites boot the real `AppModule`, apply `configureApp()`, and hit the HTTP
 - response envelope / error shaping
 - module wiring across features
 
-They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
+They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
 
 ### Why under `test/` instead of colocated
 

@@ -1,7 +1,7 @@
 /**
  * The gallery close job against a real Postgres: the "photos no OPEN report
  * needs" filter and the under-review rule, which the unit suite only checks as
- * written. S3 is a stub. Opt-in, and not in CI:
+ * written. S3 is a stub. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *

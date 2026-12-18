@@ -123,7 +123,8 @@ This is a small **saga / state machine** for dual-store delete. Durable intent l
    the claim's lease, in one statement
 4. Prep related database data so user.delete is likely to succeed
    (events, memberships, photos, etc. per product rules), writing the S3 keys
-   it collects to the outbox in the same transaction; then drain the outbox
+   it collects to the outbox in the same transaction; then drain the outbox,
+   for a few seconds at most where the reconciler is on to finish it
 5. Sign in with Apple only: revoke the Apple token Auth0 holds for each of the
    user's Apple identities (idempotent: Apple answers 200 for an
    already-revoked token)
@@ -161,7 +162,9 @@ A row whose `auth0DeletedAt` is already set skips the check: only database work 
 
 A deletion that fails part way leaves the row flagged. The person can **tap Delete again**: `DELETE /users/me` is the one route that lets a flagged account through (`@AllowDeletionInProgress()`), and the saga resumes with the photo choice it started with (the request's `?photos=` is only read the first time). Every other route answers it **401 `ACCOUNT_DELETION_IN_PROGRESS`**: the status the guard always used, so an old client still signs out, with a code the app reads to say the account is being deleted instead of showing the signed-out slip. The app treats it as a sign-out, not an expired session, so nothing the account left on the phone (the upload tray's copies of picked photos) survives it.
 
-Only one pass runs a deletion at a time. `User.deletionClaimedUntil` is a lease: the request takes it in the statement that stamps the intent, the reconciler takes it with `FOR UPDATE SKIP LOCKED`, and a pass only runs the saga for a row it holds. The lease is five minutes (`ACCOUNT_DELETION_CLAIM_LEASE_SECONDS`), longer than a pass can take; a failed pass gives it up at once, so the person's next tap can claim it. A request that finds the row held answers 401 `ACCOUNT_DELETION_IN_PROGRESS` (the reconciler is finishing it), or 204 when the row is already gone. A pass that finds the row deleted under it, by a concurrent pass that got there first, counts it as done rather than as a failure.
+Only one pass runs a deletion at a time. `User.deletionClaimedUntil` is a lease: the request takes it in the statement that stamps the intent, the reconciler takes it with `FOR UPDATE SKIP LOCKED`, and a pass only runs the saga for a row it holds. The lease is five minutes (`ACCOUNT_DELETION_CLAIM_LEASE_SECONDS`), longer than a pass can take; a failed pass gives it up at once, so the person's next tap can claim it. A request that finds the row held answers 401 `ACCOUNT_DELETION_IN_PROGRESS` (the reconciler is finishing it), or 204 when the row went between the guard's check and the claim. A pass that finds the row deleted under it, by a concurrent pass that got there first, counts it as done rather than as a failure.
+
+**A retry after the deletion finished answers 401 `ACCOUNT_DELETED`, not 204.** It happens when the first answer was lost: the row is gone and the token belongs to a tombstoned identity, which the guard refuses before any route runs ([authentication.md §6](./authentication.md#6-tombstones)). That is on purpose: a deleted identity's token reaches no route, this one included. **The app says an account is deleted only after a 204 or this code.** Any other 401 only means the session ended: the account may still be there, so the app signs out and says it couldn't confirm the deletion, and to sign in to check. Guessing from a bare 401 could tell someone their photos are gone when they are not.
 
 ### If Apple revocation fails (after the flag)
 
@@ -191,6 +194,10 @@ Prep deletes rows whose objects then have to go too: the photos of deleted event
 
 They are now written to `AccountDeletionOutbox` (`action = PURGE`, one entry per key, unique on `(action, s3Key)` so a resumed prep adds nothing twice) in prep's own transaction: the rows and the record of their objects commit together. `AccountDeletionOutboxService.drain` runs right after that commit, before Apple and Auth0, so a failure there costs no privacy; it purges through `PhotoPurgeService` (evidence first, derived copies with each original), removes what went, and keeps what S3 refused with `attempts + 1`. A resumed saga drains its leftovers on its own pass; the reconciler drains anything older than 10 minutes on every run, which covers a saga that finished while S3 was down. After `ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS` (24, a day of hourly runs) an entry is dropped with `user.account.deletion_outbox.given_up` and left to the S3 orphan reconciler. A key kept for evidence counts as done: the evidence job owns it from there. Every step is safe to repeat, so a request and the reconciler draining at once do the same work twice at worst.
 
+**A pass spends at most 5 seconds on the outbox** (`ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS`), purges first, then kept photos to move (§6a). Moving one photo takes several S3 and database round trips, so an account with many of them used to hold its request for minutes: the app gives up after 10 seconds and the load balancer after 60, and a retry after the lease ran a second pass beside the first. At the limit the pass logs `user.account.deletion_outbox.left_for_reconciler`, leaves the remaining entries queued with no attempt counted, and goes on to Apple, Auth0 and the row, so the deletion itself finishes in the request. The reconciler's next run drains the rest, with no limit of its own. Until then (about an hour) a kept photo stays viewable under its old key, and an object still to purge has no row pointing at it.
+
+The limit applies **only where the reconciler is on** (`ACCOUNT_DELETION_RECONCILER_ENABLED=true`). Where it is off nobody would finish the rest, so the pass drains everything, however long that takes. The cost there is the old one: a very large account's request can outlive the client and the five-minute lease. Turning the job off later strands what is queued until it is on again.
+
 ### Accounts mid-deletion are out of sight
 
 From the moment the flag is set the account is leaving, and if the deletion is abandoned it may stay flagged for a while. Its name, username and avatar should not linger on other people's screens meanwhile: `GET /events/:eventId/participants` leaves out members whose `deletionStartedAt` is set, and an invite preview never names such an organizer as the host (the next organizer is named, or none). Prep's organizer rules already ignore them as cover and as successors (§6). The member count on an invite still includes them, because joining still counts their membership until the row goes.
@@ -210,7 +217,7 @@ UPDATE "User" SET "deletionAttempts" = 0, "deletionClaimedUntil" = NULL WHERE id
 
 The account stays locked out of every route but `DELETE /users/me` while `deletionStartedAt` is set, so the person is not using it in the meantime; their own retry still goes through, and does not count against the budget.
 
-**The job is not optional in a deployed environment.** A deletion that fails after its intent is stamped leaves the account refused on every route, and this job is the only thing that finishes it. With the job off, that state is permanent: no login, and the data still there. The API logs `user.account.deletion_reconciler.disabled` at `warn` on boot when that is the case.
+**The job is not optional in a deployed environment.** A deletion that fails after its intent is stamped leaves the account refused on every route, and this job is the only thing that finishes it; it also moves and purges what a capped pass left in the outbox. With the job off, that state is permanent: no login, and the data still there. The API logs `user.account.deletion_reconciler.disabled` at `warn` on boot when that is the case.
 
 While flagged:
 
@@ -356,6 +363,7 @@ Facebook and Instagram hold a deleted account for 30 days and let a sign-in canc
 | Only member of the event                       | Event deleted with all its photos and its cover; S3 purged through the outbox after commit                             |
 | Created an event it later left                 | `creatorId` set to null; nothing else                                                                                  |
 | Uploaded photos, `?photos=KEEP`                | Kept, `addedById` null; moved off a key that names the account through the outbox; organizers can still delete them    |
+| More S3 work than a pass has time for          | Reconciler on: the request stops at 5 seconds, finishes the deletion with 204, and the next run drains the rest. Off: the request drains everything first (§4) |
 | A kept photo is deleted while it is being moved | The move sees the row gone and deletes its copies; the delete purged the key it knew                                  |
 | Uploaded photos, `?photos=DELETE`              | Rows deleted in prep, objects purged through the outbox after commit; their OPEN reports closed as `TARGET_GONE`, `PHOTO_DELETED` first (`reportsClosed`) |
 | Reported as a member                           | OPEN member reports that aren't severe closed as `TARGET_GONE`, `ACCOUNT_DELETED` (`memberReportsClosed`); severe ones stay for the platform |
@@ -367,7 +375,9 @@ Facebook and Instagram hold a deleted account for 30 days and let a sign-in canc
 | Prep fails                                     | 500, Auth0 untouched, flag kept; tapping Delete again resumes, the reconciler finishes it otherwise                   |
 | Auth0 fails after intent                       | 500, row and flag kept; the person's retry or the reconciler calls Auth0 again, 404 counts as success                 |
 | Any other request while the flag is set        | 401 `ACCOUNT_DELETION_IN_PROGRESS`; the app clears the phone as a sign-out and says the account is being deleted       |
-| The person retries while the reconciler runs it | 401 `ACCOUNT_DELETION_IN_PROGRESS` (the reconciler holds the claim), or 204 if it already finished                    |
+| The person retries while the reconciler runs it | 401 `ACCOUNT_DELETION_IN_PROGRESS` (the reconciler holds the claim)                                                   |
+| The person retries after it finished (the first answer was lost) | 401 `ACCOUNT_DELETED` from the tombstone; the app opens its Deleted screen (§4)                      |
+| The session ends on its own during a delete | 401 `UNAUTHORIZED`; the app signs out and says it couldn't confirm the deletion, never that it is done (§4)          |
 | Reconciler and a request at once               | Only the holder of the claim runs the saga; the other skips. A row deleted under a pass counts as done, never a 500   |
 | Apple refuses the revocation, or has no token  | Deletion goes ahead; the last screen tells a Sign in with Apple account to remove Everglow under its Apple ID          |
 | Database delete fails after Auth0              | Row kept and flagged; reconciler finishes it                                                                           |

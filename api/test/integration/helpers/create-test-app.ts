@@ -1,4 +1,5 @@
 import { INestApplication } from "@nestjs/common";
+import { SchedulerRegistry } from "@nestjs/schedule";
 import { Test, TestingModuleBuilder } from "@nestjs/testing";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PrismaClient } from "generated/prisma/client";
@@ -61,6 +62,9 @@ export const createTestApp = async (
   configureApp(app);
 
   await app.init();
+  // The real jobs are registered, but a run that crosses the hour must not fire
+  // them in the middle of a test: they share its mocks and its call counts.
+  for (const job of app.get(SchedulerRegistry).getCronJobs().values()) await job.stop();
 
   return { app, prisma, evidence };
 };
