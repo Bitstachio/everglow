@@ -952,6 +952,7 @@ export type ApiErrorDto = {
    * Stable machine-readable error code
    */
   code:
+    | "ACCOUNT_DELETED"
     | "ACCOUNT_DELETION_IN_PROGRESS"
     | "ACCOUNT_DELETION_UNAVAILABLE"
     | "ACCOUNT_SUSPENDED"

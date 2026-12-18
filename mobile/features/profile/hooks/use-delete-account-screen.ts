@@ -42,6 +42,11 @@ export const useDeleteAccountScreen = () => {
     fate: event.outcome,
   }));
 
+  // Apple keeps Everglow listed under the Apple ID when the token couldn't
+  // be revoked; the last screen says where to remove it.
+  const leave = () =>
+    logout(identity?.sub.startsWith("apple|") ? "/account-deleted?apple=1" : "/account-deleted", "accountDeleted");
+
   const onDelete = async () => {
     if (!photos || deleting.current) return;
     deleting.current = true;
@@ -53,6 +58,18 @@ export const useDeleteAccountScreen = () => {
       // The background job is finishing it; the auth context has already
       // cleared this phone and says so on the welcome.
       if (code === "ACCOUNT_DELETION_IN_PROGRESS") return;
+      const status = isApiError(error) ? error.status : undefined;
+      // An earlier tap went through, and its answer was lost.
+      if (code === "ACCOUNT_DELETED") {
+        await leave();
+        return;
+      }
+      if (status === 401) {
+        // The session ended and the account may still be there. The auth context
+        // signs this phone out; without a word, that could pass for a deletion.
+        Alert.alert(t("delete.unconfirmedTitle"), t("delete.unconfirmedBody"));
+        return;
+      }
       deleting.current = false;
       setIsDeleting(false);
       if (code === "ACCOUNT_DELETION_UNAVAILABLE") {
@@ -62,16 +79,11 @@ export const useDeleteAccountScreen = () => {
       }
       // A request that never reached the API changed nothing; anything else
       // may have started the deletion, which Delete my account resumes.
-      const started = isApiError(error) && error.status != null;
+      const started = status !== undefined;
       Alert.alert(t("delete.failedTitle"), started ? t("delete.failedBody") : undefined);
       return;
     }
-    // Apple keeps Everglow listed under the Apple ID when the token couldn't
-    // be revoked; the last screen says where to remove it.
-    await logout(
-      identity?.sub.startsWith("apple|") ? "/account-deleted?apple=1" : "/account-deleted",
-      "accountDeleted",
-    );
+    await leave();
   };
 
   return {

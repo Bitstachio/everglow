@@ -220,14 +220,40 @@ describe("SigningKeySet", () => {
       );
     });
 
-    it("refuses with SigningKeyNotFoundError (401), not SigningKeysUnavailableError (503), when it leaves the loaded key set empty", async () => {
+    it("counts as a failed fetch when no key has one: 503 while no set was ever loaded, and a retry heals it", async () => {
       answer = servingJwks({ key: firstKey.publicKey });
 
-      await expect(keySet.keyFor("first")).rejects.toMatchObject({
-        name: "SigningKeyNotFoundError",
-        message: "Unable to find a signing key that matches 'first'",
-      });
+      await expect(keySet.keyFor("first")).rejects.toEqual(
+        expect.objectContaining({
+          name: "SigningKeysUnavailableError",
+          message: "Error: The key set has no key with an id (kid)",
+        }),
+      );
+      // Inside the retry window too: never the 401 that would sign everyone out.
+      await expect(keySet.keyFor("first")).rejects.toBeInstanceOf(SigningKeysUnavailableError);
       expect(fetches).toBe(1);
+
+      answer = serving(["first", firstKey.publicKey]);
+      advance(SIGNING_KEYS_RETRY_MS);
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+    });
+
+    it("keeps the loaded set when a refresh brings no key with one, and logs the failed fetch", async () => {
+      const logger = mockDeep<PinoLogger>();
+      keySet = new SigningKeySet({ getOrThrow: () => jwksUri } as unknown as ConfigService, logger);
+      await keySet.keyFor("first");
+      answer = servingJwks({ key: firstKey.publicKey });
+
+      advance(SIGNING_KEYS_MAX_AGE_MS);
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+      await settle();
+
+      expect(fetches).toBe(2);
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "auth.signing_keys.fetch_failed", keySetLoaded: true }),
+        "Couldn't refresh Auth0's signing keys; keeping the set loaded",
+      );
     });
   });
 

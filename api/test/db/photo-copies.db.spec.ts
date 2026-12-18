@@ -2,7 +2,7 @@
  * Confirm's refusal of a second copy of a photo, against a real Postgres: the
  * advisory lock and the READY lookup every other suite mocks. Two confirms of
  * the same bytes by the same person, at the same time, must leave one photo.
- * Opt-in, and not in CI:
+ * Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
