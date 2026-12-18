@@ -1,4 +1,4 @@
-import { createServer, type ServerResponse } from "http";
+import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import { Writable } from "stream";
 import type { ConfigService } from "@nestjs/config";
 import { pinoHttp, type Options } from "pino-http";
@@ -20,14 +20,17 @@ const configWith = (values: Record<string, string>): ConfigService =>
  * Runs one request through pino-http built from our production config (JSON,
  * level info, no pretty transport) and returns the lines it logged.
  */
-const logLinesFor = async (respond: (res: ServerResponse) => void, shape?: RequestShape): Promise<LogLine[]> =>
+const logLinesFor = async (respond: Respond, shape?: RequestShape): Promise<LogLine[]> =>
   (await completedRequest(respond, shape)).lines;
 
 type RequestShape = { path?: string; headers?: Record<string, string> };
 
+/** The request is passed second: `req.log` is the request logger a service's own lines go through. */
+type Respond = (res: ServerResponse, req: IncomingMessage) => void;
+
 /** The lines logged for one request, and the request id the response carried. */
 const completedRequest = async (
-  respond: (res: ServerResponse) => void,
+  respond: Respond,
   { path = "/api/v2/events/66666666-6666-6666-6666-666666666666", headers = {} }: RequestShape = {},
 ): Promise<{ lines: LogLine[]; responseRequestId: unknown }> => {
   const lines: LogLine[] = [];
@@ -41,7 +44,7 @@ const completedRequest = async (
   const middleware = pinoHttp(options as Options, stream);
   const server = createServer((req, res) => {
     middleware(req, res);
-    respond(res);
+    respond(res, req);
   });
 
   const response = await request(server).get(path).set(headers);
@@ -108,10 +111,61 @@ describe("buildLoggerConfig", () => {
 
       const lines = await logLinesFor(ok, { path: `/api/v2/events/invites/${token}/preview?ref=share` });
 
+      // The query string is dropped too (see the username availability test below).
       expect(lines[0]).toMatchObject({
-        req: { url: `/api/v2/events/invites/sha256:${inviteTokenHash(token)}/preview?ref=share` },
+        req: { url: `/api/v2/events/invites/sha256:${inviteTokenHash(token)}/preview` },
       });
       expect(JSON.stringify(lines)).not.toContain(token);
+    });
+
+    it("never writes a request's Authorization or Cookie header on the completion line", async () => {
+      const lines = await logLinesFor(ok, {
+        headers: { authorization: "Bearer eyJ.signed.token", cookie: "session=cookie-secret" },
+      });
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0].req).not.toHaveProperty("headers");
+      expect(JSON.stringify(lines)).not.toContain("eyJ.signed.token");
+      expect(JSON.stringify(lines)).not.toContain("cookie-secret");
+    });
+
+    it("writes the completion line's url without its query string, so a name sent to username availability is never logged", async () => {
+      const lines = await logLinesFor(ok, {
+        path: "/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith",
+      });
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ req: { url: "/api/v2/users/username-availability" } });
+      expect(JSON.stringify(lines)).not.toContain("Jane");
+    });
+
+    it("writes no completion line for the load balancer's health check at GET /api/v2", async () => {
+      const lines = await logLinesFor(ok, { path: "/api/v2" });
+
+      expect(lines).toHaveLength(0);
+    });
+  });
+
+  describe("redaction of a service's own log lines", () => {
+    const SECRET = "leaked-value";
+    const SENSITIVE_KEYS = ["password", "token", "accessToken", "refreshToken", "secret", "apiKey", "email"];
+
+    it("censors password, token, accessToken, refreshToken, secret, apiKey and email at the top level and one level deep", async () => {
+      const payload = Object.fromEntries(SENSITIVE_KEYS.map((key) => [key, `${SECRET}-${key}`]));
+
+      const lines = await logLinesFor((res, req) => {
+        req.log.info({ ...payload, nested: payload, kept: "visible" }, "service payload");
+        ok(res);
+      });
+
+      const line = lines.find((entry) => entry.msg === "service payload");
+      expect(line).toBeDefined();
+      for (const key of SENSITIVE_KEYS) {
+        expect(line).toHaveProperty(key, "[REDACTED]");
+        expect(line?.nested).toHaveProperty(key, "[REDACTED]");
+      }
+      expect(line).toMatchObject({ kept: "visible" });
+      expect(JSON.stringify(lines)).not.toContain(SECRET);
     });
   });
 
