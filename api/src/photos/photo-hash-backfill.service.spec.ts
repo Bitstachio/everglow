@@ -1,3 +1,4 @@
+import { prismaQuery } from "@casl/prisma";
 import { ConfigService } from "@nestjs/config";
 import { PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
@@ -143,4 +144,45 @@ describe("PhotoHashBackfillService", () => {
     expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
     expect(evidence.discardImages).not.toHaveBeenCalled();
   });
+
+  // Known bug BUG-033: the backfill writes the hash of a photo confirmed without one but never looks for the uploader's earlier copy, so both stay READY. Decision: EV-387. Flip to it() or delete once decided.
+  it.failing(
+    "leaves one READY copy when the hash it writes matches the uploader's earlier photo in the event",
+    async () => {
+      const uploaderId = "11111111-1111-4111-8111-111111111111";
+      const eventId = "66666666-6666-4666-8666-666666666666";
+      const row = (photo: typeof a, sha256: string | null, createdAt: string) => ({
+        ...photo,
+        eventId,
+        addedById: uploaderId,
+        status: "READY",
+        sha256,
+        createdAt: new Date(createdAt),
+        updatedAt: new Date(createdAt),
+      });
+      // a was confirmed with its hash; b, the same bytes, was confirmed later while the hash read timed out.
+      let table = [row(a, hashA, "2027-01-10T10:00:00.000Z"), row(b, null, "2027-01-10T11:00:00.000Z")];
+      s3Service.sha256OfObject.mockResolvedValue(hashA);
+      // Every photo read and write is served from the table, applying its where as Postgres would.
+      const matching = (where: object | undefined) => (candidate: (typeof table)[number]) =>
+        !where || Boolean(prismaQuery(where as never)(candidate as never));
+      prisma.photo.findMany.mockImplementation((({ where }: { where?: object }) =>
+        Promise.resolve(table.filter(matching(where)))) as never);
+      prisma.photo.updateMany.mockImplementation((({ where, data }: { where?: object; data: object }) => {
+        const hits = table.filter(matching(where));
+        table = table.map((candidate) => (hits.includes(candidate) ? { ...candidate, ...data } : candidate));
+        return Promise.resolve({ count: hits.length });
+      }) as never);
+      prisma.photo.deleteMany.mockImplementation((({ where }: { where?: object }) => {
+        const before = table.length;
+        table = table.filter((candidate) => !matching(where)(candidate));
+        return Promise.resolve({ count: before - table.length });
+      }) as never);
+      prisma.$transaction.mockImplementation(((fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)) as never);
+
+      await service.runBackfill(now);
+
+      expect(table.filter((candidate) => candidate.status === "READY" && candidate.sha256 === hashA)).toHaveLength(1);
+    },
+  );
 });
