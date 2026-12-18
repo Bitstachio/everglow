@@ -4,6 +4,7 @@ import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { recordNotFound } from "src/prisma/testing/prisma-errors";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
@@ -35,6 +36,7 @@ describe("PlatformEnforcementService", () => {
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key: null } as never);
+    prisma.event.update.mockResolvedValue({} as never);
     s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     evidence = buildEvidenceServiceMock();
     purge = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0, retained: 0 }) };
@@ -103,7 +105,7 @@ describe("PlatformEnforcementService", () => {
 
       expect(prisma.event.update).toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalledWith(
-        expect.objectContaining({ event: "report.evidence.copy_failed", eventId }),
+        expect.objectContaining({ event: "report.evidence.copy_failed", eventId, reportIds: ["r-ncii"] }),
         expect.any(String),
       );
     });
@@ -191,6 +193,20 @@ describe("PlatformEnforcementService", () => {
     });
   });
 
+  it("keeps the delete when discarding the evidence copies fails, logging the failure", async () => {
+    prisma.photo.findMany.mockResolvedValue([]);
+    prisma.event.delete.mockResolvedValue({ coverS3Key: null } as never);
+    prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
+    evidence.discardImages.mockRejectedValueOnce(new Error("database down"));
+
+    await expect(service.deleteEvent(eventId, moderatorId)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "report.evidence.copy_failed", eventId, reportIds: ["r-ncii"] }),
+      expect.any(String),
+    );
+  });
+
   it("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {
     prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.photo.findMany.mockResolvedValue([]);
@@ -202,6 +218,16 @@ describe("PlatformEnforcementService", () => {
     );
 
     await expect(service.deleteEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([
+    ["suspend", () => service.suspendEvent(eventId, moderatorId)],
+    ["restore", () => service.restoreEvent(eventId, moderatorId)],
+    ["edit", () => service.editEvent(eventId, moderatorId, { title: "New title" })],
+  ])("answers 404, not 500, when the event is deleted between the lookup and the %s", async (_name, act) => {
+    prisma.event.update.mockRejectedValue(recordNotFound());
+
+    await expect(act()).rejects.toBeInstanceOf(NotFoundException);
   });
 
   describe("suspendUser", () => {
