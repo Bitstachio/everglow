@@ -42,8 +42,9 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 export type NotificationDataByType = {
   TEST: { nonce: string };
   /**
-   * `targetKey` names the reported thing so several reports on the same
-   * photo or member batch into one push (`photo:<id>` / `member:<id>`).
+   * `targetKey` names the reported thing and the oldest report on it still
+   * waiting (`photo:<id>:<reportId>` / `member:<id>:<reportId>`), so reports on
+   * the same photo or member batch into one push until they are settled.
    */
   REPORT_TO_CHECK: { eventId: string; targetKey: string };
   PHOTO_HIDDEN: { eventId: string; photoId: string };

@@ -1100,11 +1100,14 @@ export class ReportsService {
       !PLATFORM_ONLY_REPORT_REASONS.includes(report.reason) &&
       organizers.length > 0
     ) {
-      const targetKey = report.photoId
+      const target = report.photoId
         ? `photo:${report.photoId}`
         : report.reportedUserId
           ? `member:${report.reportedUserId}`
           : `event:${report.eventId}`;
+      // Reports batch into one push while an earlier one is still waiting for
+      // the organizers; the first one after those were settled pushes again.
+      const targetKey = `${target}:${await this.oldestWaitingReportId(report)}`;
       queued += await this.notifications.notifyNow(NotificationType.REPORT_TO_CHECK, organizers, {
         eventId: report.eventId,
         targetKey,
@@ -1126,6 +1129,22 @@ export class ReportsService {
     }
 
     void queued;
+  }
+
+  /** The oldest OPEN report on this report's target that the organizers have to check; itself when there is no other. */
+  private async oldestWaitingReportId(report: Report): Promise<string> {
+    const oldest = await this.prisma.report.findFirst({
+      where: {
+        eventId: report.eventId,
+        targetType: report.targetType,
+        ...(report.photoId ? { photoId: report.photoId } : { reportedUserId: report.reportedUserId }),
+        queue: ReportQueue.ORGANIZERS,
+        status: ReportStatus.OPEN,
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true },
+    });
+    return oldest?.id ?? report.id;
   }
 
   private async hasOpenPlatformOnlyReport(photoId: string): Promise<boolean> {

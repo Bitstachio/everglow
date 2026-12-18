@@ -667,7 +667,11 @@ describe("ReportsService", () => {
           select: { userId: true },
         });
         expect(notifications.notifyNow.mock.calls).toEqual([
-          [NotificationType.REPORT_TO_CHECK, [organizerA, organizerB], { eventId, targetKey: `photo:${photoId}` }],
+          [
+            NotificationType.REPORT_TO_CHECK,
+            [organizerA, organizerB],
+            { eventId, targetKey: `photo:${photoId}:${reportId}` },
+          ],
         ]);
       });
 
@@ -791,31 +795,49 @@ describe("ReportsService", () => {
           };
         };
 
-        // Known bug backlog BUG-011: REPORT_TO_CHECK's dedupe key is only the event and the photo, so a report after an earlier one was settled is skipped as a repeat. Flip to it() when fixed.
-        it.failing(
-          "notifies the organizers about a new report on the same photo after the earlier one was settled",
-          async () => {
-            const queued = queueByDedupeKey();
-            organizersAre(organizerA);
-            prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+        const laterReport = () =>
+          buildReport({
+            id: laterReportId,
+            reporterId: laterReporterId,
+            createdAt: new Date("2026-06-17T12:00:00.000Z"),
+          });
 
-            await service.reportPhoto(photoId, callerId, dto);
-            // An organizer dismisses that report. Later, another member reports the same photo.
-            prisma.report.createManyAndReturn.mockResolvedValue([
-              buildReport({
-                id: laterReportId,
-                reporterId: laterReporterId,
-                createdAt: new Date("2026-06-17T12:00:00.000Z"),
-              }),
-            ]);
-            await service.reportPhoto(photoId, laterReporterId, dto);
+        it("notifies the organizers about a new report on the same photo after the earlier one was settled", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
 
-            expect(queued).toEqual([
-              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
-              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
-            ]);
-          },
-        );
+          prisma.report.findFirst.mockResolvedValue(buildReport());
+          await service.reportPhoto(photoId, callerId, dto);
+          // An organizer dismisses that report. Later, another member reports the same photo.
+          prisma.report.createManyAndReturn.mockResolvedValue([laterReport()]);
+          prisma.report.findFirst.mockResolvedValue(laterReport());
+          await service.reportPhoto(photoId, laterReporterId, dto);
+
+          expect(queued).toEqual([
+            { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+            { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+          ]);
+        });
+
+        it("notifies the organizers once while the earlier report on the photo still waits for them", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+          prisma.report.findFirst.mockResolvedValue(buildReport());
+
+          await service.reportPhoto(photoId, callerId, dto);
+          prisma.report.createManyAndReturn.mockResolvedValue([laterReport()]);
+          await service.reportPhoto(photoId, laterReporterId, dto);
+
+          expect(queued).toEqual([{ type: NotificationType.REPORT_TO_CHECK, userId: organizerA }]);
+          // Only reports the organizers have to check hold the next push back, oldest first.
+          expect(prisma.report.findFirst).toHaveBeenCalledWith({
+            where: { eventId, targetType: "PHOTO", photoId, queue: "ORGANIZERS", status: "OPEN" },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { id: true },
+          });
+        });
 
         it("does not push photo hidden to organizers when the hiding reports are all platform-only reasons", async () => {
           organizersAre(organizerA);
@@ -1226,7 +1248,7 @@ describe("ReportsService", () => {
       await service.reportMember(eventId, targetUserId, callerId, dto);
 
       expect(notifications.notifyNow.mock.calls).toEqual([
-        [NotificationType.REPORT_TO_CHECK, [organizerA], { eventId, targetKey: `member:${targetUserId}` }],
+        [NotificationType.REPORT_TO_CHECK, [organizerA], { eventId, targetKey: `member:${targetUserId}:${reportId}` }],
       ]);
     });
 
