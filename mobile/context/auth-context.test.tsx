@@ -389,6 +389,22 @@ test("an account being deleted is cleared for good, and the welcome says it is b
   }
 });
 
+test("an account deleted elsewhere is cleared for good and lands on Deleted", async () => {
+  const reasons: string[] = [];
+  const stop = onAccountCleared((reason) => reasons.push(reason));
+  try {
+    mockGetUserProfile.mockResolvedValue(profile);
+    await renderProvider();
+    await screen.findByText("App");
+    await act(async () => mockUnauthorized?.("ACCOUNT_DELETED"));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/account-deleted"));
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(reasons).toEqual(["signedOut"]);
+  } finally {
+    stop();
+  }
+});
+
 test("a deliberate sign-out clears the account for good", async () => {
   const reasons: string[] = [];
   const stop = onAccountCleared((reason) => reasons.push(reason));
@@ -468,7 +484,7 @@ test("a delete refused because the account is already gone lands on Deleted, not
     mockClearLocalCredentials.mockReturnValueOnce(
       new Promise<undefined>((resolve) => (finishClearing = () => resolve(undefined))),
     );
-    await act(async () => mockUnauthorized?.("UNAUTHORIZED"));
+    await act(async () => mockUnauthorized?.("ACCOUNT_DELETED"));
     await act(async () => result.current.logout("/account-deleted", "accountDeleted"));
     await act(async () => finishClearing());
 
