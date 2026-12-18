@@ -394,6 +394,31 @@ describe("Moderation (integration)", () => {
       const body = response.body as ErrorResponse;
       expectApiError(body, NOT_FOUND_CODE);
     });
+
+    it("returns 400 for the intimate-image reason on a member, creating nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
+
+      const response = await request(httpServer)
+        .post(memberReportsPath())
+        .set(authHeader())
+        .send({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE })
+        .expect(400);
+
+      const body = response.body as ErrorResponse;
+      expectApiError(body, BAD_REQUEST_CODE);
+      expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["eventId on the member route", memberReportsPath(TEST_TARGET_USER_ID, "not-a-uuid")],
+      ["targetUserId on the member route", memberReportsPath("not-a-uuid")],
+      ["eventId on the event route", eventReportsPath("not-a-uuid")],
+    ])("returns 400 for a non-UUID %s", async (_label, path) => {
+      await request(httpServer).post(path).set(authHeader()).send(payload).expect(400);
+
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
+    });
   });
 
   describe("GET /events/:eventId/reports", () => {
@@ -640,6 +665,127 @@ describe("Moderation (integration)", () => {
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
+
+    // Known bug AM-1: the gone-photo check runs before the OPEN guard, so a report already actioned by REMOVE_PHOTO answers 422 REPORTED_PHOTO_GONE. Flip to it() when fixed.
+    it.failing(
+      "returns 409 REPORT_ALREADY_RESOLVED, not 422, for a second REMOVE_PHOTO once the first deleted the photo",
+      async () => {
+        // The first verdict deleted the photo, and the report's photoId was set to null with it.
+        setup(
+          reportWithAccess([buildOrganizerAccess()], {
+            status: ReportStatus.ACTIONED,
+            photoId: null,
+            closedReason: "PHOTO_REMOVED",
+            closedByRole: "ORGANIZER",
+            resolvedById: TEST_USER_ID,
+            resolvedAt: TEST_NOW,
+          }),
+        );
+        prisma.photo.findUnique.mockResolvedValue(null);
+        prisma.report.updateManyAndReturn.mockResolvedValue([]);
+
+        const response = await patch({ action: "REMOVE_PHOTO" }).expect(409);
+
+        const body = response.body as ErrorResponse;
+        expectApiError(body, "REPORT_ALREADY_RESOLVED", { reportId: TEST_REPORT_ID });
+      },
+    );
+
+    it("returns 403 REPORT_ESCALATED for a report in the platform queue, changing nothing", async () => {
+      setup(
+        reportWithAccess([buildOrganizerAccess()], {
+          queue: "PLATFORM",
+          escalationReasons: ["ORGANIZER_TIMEOUT"],
+          escalatedAt: TEST_NOW,
+        }),
+      );
+
+      const response = await patch({ action: "REMOVE_PHOTO" }).expect(403);
+
+      const body = response.body as ErrorResponse;
+      expectApiError(body, "REPORT_ESCALATED", { reportId: TEST_REPORT_ID });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it.each(["REMOVE_PHOTO", "REMOVE_MEMBER", "DISMISS"])(
+      "returns 403 EVENT_SUSPENDED for %s in a suspended event",
+      async (action) => {
+        setup({
+          ...reportWithAccess([buildOrganizerAccess()]),
+          event: { ...eventWithAccess([buildOrganizerAccess()]), suspendedAt: TEST_NOW },
+        });
+
+        const response = await patch({ action }).expect(403);
+
+        const body = response.body as ErrorResponse;
+        expectApiError(body, "EVENT_SUSPENDED");
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+        expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it("returns 422 REPORTED_MEMBER_GONE for REMOVE_MEMBER when the reported account is deleted", async () => {
+      // A deleted account leaves the report with no reported user.
+      setup(
+        reportWithAccess([buildOrganizerAccess()], {
+          targetType: ReportTargetType.MEMBER,
+          photoId: null,
+          reportedUserId: null,
+        }),
+      );
+
+      const response = await patch({ action: "REMOVE_MEMBER" }).expect(422);
+
+      const body = response.body as ErrorResponse;
+      expectApiError(body, "REPORTED_MEMBER_GONE", { reportId: TEST_REPORT_ID });
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+      expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.eventBan.upsert).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with the report still OPEN and in the platform queue when an organizer dismisses a severe report", async () => {
+      const severe = { reason: ReportReason.NUDITY_OR_SEXUAL };
+      setup(reportWithAccess([buildOrganizerAccess()], severe));
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          id: TEST_REPORT_ID,
+          eventId: TEST_EVENT_ID,
+          targetType: ReportTargetType.PHOTO,
+          photoId: TEST_PHOTO_ID,
+          reportedUserId: TEST_TARGET_USER_ID,
+          reason: severe.reason,
+        },
+      ]);
+      const moved = buildReport({
+        ...severe,
+        queue: "PLATFORM",
+        escalationReasons: ["SEVERE_REASON", "SEVERE_DISMISSED"],
+        escalatedAt: TEST_NOW,
+      });
+      prisma.report.findUniqueOrThrow.mockResolvedValue(moved);
+
+      const response = await patch({ action: "DISMISS" }).expect(200);
+
+      const body = response.body as WrappedResponse<ReportBody>;
+      expect(body.data).toEqual(expectedReportResponse(moved));
+      expect(body.data).toMatchObject({ status: "OPEN", queue: "PLATFORM", resolvedAt: null });
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when the report id is not a UUID", async () => {
+      await request(httpServer)
+        .patch(reportPath("not-a-uuid"))
+        .set(authHeader())
+        .send({ action: "DISMISS" })
+        .expect(400);
+
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
+    });
   });
 
   describe("PUT /users/me/blocks/:userId", () => {
@@ -710,6 +856,15 @@ describe("Moderation (integration)", () => {
       expect(prisma.userBlock.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { blockerId: TEST_USER_ID } }),
       );
+    });
+
+    it("returns 200 with an empty items array when the caller has blocked nobody", async () => {
+      prisma.userBlock.findMany.mockResolvedValue([]);
+
+      const response = await request(httpServer).get(blocksPath).set(authHeader()).expect(200);
+
+      const body = response.body as WrappedResponse<{ items: BlockedUserBody[] }>;
+      expect(body.data).toEqual({ items: [] });
     });
 
     it("returns 401 when the access token is missing", async () => {
