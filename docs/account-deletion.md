@@ -164,7 +164,7 @@ A deletion that fails part way leaves the row flagged. The person can **tap Dele
 
 Only one pass runs a deletion at a time. `User.deletionClaimedUntil` is a lease: the request takes it in the statement that stamps the intent, the reconciler takes it with `FOR UPDATE SKIP LOCKED`, and a pass only runs the saga for a row it holds. The lease is five minutes (`ACCOUNT_DELETION_CLAIM_LEASE_SECONDS`), longer than a pass can take; a failed pass gives it up at once, so the person's next tap can claim it. A request that finds the row held answers 401 `ACCOUNT_DELETION_IN_PROGRESS` (the reconciler is finishing it), or 204 when the row went between the guard's check and the claim. A pass that finds the row deleted under it, by a concurrent pass that got there first, counts it as done rather than as a failure.
 
-**A retry after the deletion finished answers 401 `UNAUTHORIZED`, not 204.** It happens when the first answer was lost: the row is gone and the token belongs to a tombstoned identity, which the guard refuses before any route runs ([authentication.md §6](./authentication.md#6-tombstones)). That is on purpose: a deleted identity's token reaches no route, this one included. The person ends in the same place either way, so a client that asked for the deletion and then gets this 401 on a retry treats the account as deleted.
+**A retry after the deletion finished answers 401 `ACCOUNT_DELETED`, not 204.** It happens when the first answer was lost: the row is gone and the token belongs to a tombstoned identity, which the guard refuses before any route runs ([authentication.md §6](./authentication.md#6-tombstones)). That is on purpose: a deleted identity's token reaches no route, this one included. **The app says an account is deleted only after a 204 or this code.** Any other 401 only means the session ended: the account may still be there, so the app signs out and says it couldn't confirm the deletion, and to sign in to check. Guessing from a bare 401 could tell someone their photos are gone when they are not.
 
 ### If Apple revocation fails (after the flag)
 
@@ -376,7 +376,8 @@ Facebook and Instagram hold a deleted account for 30 days and let a sign-in canc
 | Auth0 fails after intent                       | 500, row and flag kept; the person's retry or the reconciler calls Auth0 again, 404 counts as success                 |
 | Any other request while the flag is set        | 401 `ACCOUNT_DELETION_IN_PROGRESS`; the app clears the phone as a sign-out and says the account is being deleted       |
 | The person retries while the reconciler runs it | 401 `ACCOUNT_DELETION_IN_PROGRESS` (the reconciler holds the claim)                                                   |
-| The person retries after it finished (the first answer was lost) | 401 `UNAUTHORIZED` from the tombstone; the client takes it as done (§4)                              |
+| The person retries after it finished (the first answer was lost) | 401 `ACCOUNT_DELETED` from the tombstone; the app opens its Deleted screen (§4)                      |
+| The session ends on its own during a delete | 401 `UNAUTHORIZED`; the app signs out and says it couldn't confirm the deletion, never that it is done (§4)          |
 | Reconciler and a request at once               | Only the holder of the claim runs the saga; the other skips. A row deleted under a pass counts as done, never a 500   |
 | Apple refuses the revocation, or has no token  | Deletion goes ahead; the last screen tells a Sign in with Apple account to remove Everglow under its Apple ID          |
 | Database delete fails after Auth0              | Row kept and flagged; reconciler finishes it                                                                           |

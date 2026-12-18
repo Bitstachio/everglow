@@ -1,8 +1,7 @@
-import { INestApplication, InternalServerErrorException, UnauthorizedException } from "@nestjs/common";
+import { INestApplication, InternalServerErrorException } from "@nestjs/common";
 import { AccountDeletionPhotoPolicy, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockDeep, mockReset } from "jest-mock-extended";
-import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { buildImageS3Key, MAX_IMAGE_SIZE_BYTES } from "src/images/images.constants";
 import { AppleSiwaService, AppleTokenRevocationError } from "src/sdk/apple/apple-siwa.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -2077,11 +2076,10 @@ describe("UsersController (integration)", () => {
         suspendedAt: null,
       });
 
-      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB)).rejects.toThrow(
-        new UnauthorizedException(
-          RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-        ),
-      );
+      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
@@ -2160,9 +2158,10 @@ describe("UsersController (integration)", () => {
       } as never);
       const twoMinutesAfter = TEST_NOW.getTime() / 1000 + 120;
 
-      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB, twoMinutesAfter)).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB, twoMinutesAfter)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 

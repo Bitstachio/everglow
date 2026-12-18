@@ -6,6 +6,7 @@ import { ConfigService } from "@nestjs/config";
 import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host";
 import { mockDeep } from "jest-mock-extended";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { ApiException } from "src/common/errors/api.exception";
 import { UsersService } from "src/users/users.service";
 import { UserWithDetails } from "src/users/users.types";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -270,15 +271,14 @@ describe("JwtAuthGuard", () => {
       await expect(guard.canActivate(contextFor(handler))).resolves.toBe(true);
     });
 
-    it("is refused with 401 UNAUTHORIZED once its deletion has finished, even on that route", async () => {
+    it("is refused with 401 ACCOUNT_DELETED once its deletion has finished, even on that route", async () => {
       // What resolveByProviderSub throws for a token issued before its identity's account was deleted.
-      const tombstoned = rejection("the token was issued before this identity's account was deleted");
+      const tombstoned = new ApiException("ACCOUNT_DELETED");
       usersService.resolveByProviderSub.mockRejectedValue(tombstoned);
       const handler = () => undefined;
       AllowDeletionInProgress()(handler, "handler", { value: handler });
 
-      // A bare 401: ACCOUNT_DELETION_IN_PROGRESS would say the account is still there.
-      await expect(guard.canActivate(contextFor(handler))).rejects.toEqual(tombstoned);
+      await expect(guard.canActivate(contextFor(handler))).rejects.toBe(tombstoned);
     });
   });
 
