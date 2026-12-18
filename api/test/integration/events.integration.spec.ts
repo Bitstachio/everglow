@@ -582,6 +582,65 @@ describe("EventsController (integration)", () => {
     });
   });
 
+  describe("GET /events/invites/:token/public", () => {
+    const path = (token = TEST_INVITE_TOKEN) => `${EVENTS_BASE_PATH}/invites/${token}/public`;
+
+    const setupInvite = (event: Event = buildEvent()) => {
+      prisma.eventInvite.findUnique.mockResolvedValue(buildEventInvite({ eventId: event.id }));
+      prisma.event.findUnique.mockResolvedValue(event);
+      prisma.eventAccess.findMany.mockResolvedValue([
+        { userId: TEST_USER_ID, user: { details: { name: "Jane Doe" } } },
+      ] as never);
+    };
+
+    it("answers without an access token, with these five fields and nothing else", async () => {
+      const event = buildEvent({
+        description: "Bring a jacket.",
+        galleryClosesAt: new Date("2099-11-17T00:00:00.000Z"),
+      });
+      setupInvite(event);
+
+      const response = await request(httpServer).get(path()).expect(200);
+
+      expect((response.body as WrappedResponse<unknown>).data).toEqual({
+        title: event.title,
+        description: "Bring a jacket.",
+        date: "2026-08-15",
+        hostName: "Jane Doe",
+        galleryState: expect.any(String) as string,
+      });
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(JSON.stringify(response.body)).not.toContain(TEST_USER_ID);
+      expect(JSON.stringify(response.body)).not.toContain(event.id);
+    });
+
+    it("says the event is closed once its gallery has closed", async () => {
+      setupInvite(buildEvent({ galleryClosesAt: new Date("2020-01-01T00:00:00.000Z") }));
+
+      const response = await request(httpServer).get(path()).expect(200);
+
+      expect((response.body as WrappedResponse<{ galleryState: string }>).data.galleryState).toBe("CLOSED");
+    });
+
+    it("returns 404 for an unknown token", async () => {
+      prisma.eventInvite.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).get(path("missing-token")).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+    });
+
+    it("returns the same 404 for a suspended event, without its title", async () => {
+      const event = buildEvent({ suspendedAt: new Date() });
+      setupInvite(event);
+
+      const response = await request(httpServer).get(path()).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+      expect(JSON.stringify(response.body)).not.toContain(event.title);
+    });
+  });
+
   describe("GET /events/invites/:token/preview", () => {
     const path = (token = TEST_INVITE_TOKEN) => `${EVENTS_BASE_PATH}/invites/${token}/preview`;
 
