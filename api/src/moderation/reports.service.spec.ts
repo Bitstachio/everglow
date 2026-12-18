@@ -46,7 +46,7 @@ describe("ReportsService", () => {
   let photoVisibilityService: { isVisibleTo: jest.Mock };
   let s3Service: { deleteObject: jest.Mock; deleteObjects: jest.Mock };
   let photoPurgeService: { purgeObjects: jest.Mock };
-  let notifications: { notify: jest.Mock; notifyNow: jest.Mock; kick: jest.Mock };
+  let notifications: { notify: jest.Mock; kick: jest.Mock };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock; debug: jest.Mock };
 
   const callerId = "11111111-1111-1111-1111-111111111111";
@@ -197,24 +197,41 @@ describe("ReportsService", () => {
   const organizersAre = (...userIds: string[]) =>
     prisma.eventAccess.findMany.mockResolvedValue(userIds.map((userId) => ({ userId })) as never);
 
+  /** The transaction gets a client of its own, so a write outside it can be told apart. Returns that client. */
+  const ownTransactionClient = () => {
+    const tx = Object.create(prisma) as DeepMockProxy<PrismaClient>;
+    prisma.$transaction.mockImplementation(async (fn) => {
+      const saved = await (fn as (client: unknown) => Promise<unknown>)(tx);
+      // Nothing is sent before the commit.
+      expect(notifications.kick).not.toHaveBeenCalled();
+      return saved;
+    });
+    return tx;
+  };
+
+  /** What was queued, without the transaction client each call got first. */
+  const pushes = () => notifications.notify.mock.calls.map(([, ...push]: unknown[]) => push);
+
   /**
-   * `notifyNow` as the database answers it: one row per recipient under the
+   * `notify` as the database answers it: one row per recipient under the
    * catalogue's dedupe key, and a key already queued is skipped
    * (`skipDuplicates`). Returns the rows actually queued, in order.
    */
   const queueByDedupeKey = () => {
     const keys = new Set<string>();
     const queued: Array<{ type: NotificationType; userId: string }> = [];
-    notifications.notifyNow.mockImplementation((type: NotificationType, userIds: string[], data: unknown) => {
-      const before = queued.length;
-      for (const userId of new Set(userIds)) {
-        const key = notificationDefinitionOf(type).dedupeKey(userId, data);
-        if (keys.has(key)) continue;
-        keys.add(key);
-        queued.push({ type, userId });
-      }
-      return Promise.resolve(queued.length - before);
-    });
+    notifications.notify.mockImplementation(
+      (_tx: unknown, type: NotificationType, userIds: string[], data: unknown) => {
+        const before = queued.length;
+        for (const userId of new Set(userIds)) {
+          const key = notificationDefinitionOf(type).dedupeKey(userId, data);
+          if (keys.has(key)) continue;
+          keys.add(key);
+          queued.push({ type, userId });
+        }
+        return Promise.resolve(queued.length - before);
+      },
+    );
     return queued;
   };
 
@@ -228,7 +245,6 @@ describe("ReportsService", () => {
     photoPurgeService = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0 }) };
     notifications = {
       notify: jest.fn().mockResolvedValue(0),
-      notifyNow: jest.fn().mockResolvedValue(0),
       kick: jest.fn(),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
@@ -669,7 +685,7 @@ describe("ReportsService", () => {
           where: { eventId, accessLevel: "ORGANIZER" },
           select: { userId: true },
         });
-        expect(notifications.notifyNow.mock.calls).toEqual([
+        expect(pushes()).toEqual([
           [
             NotificationType.REPORT_TO_CHECK,
             [organizerA, organizerB],
@@ -692,7 +708,7 @@ describe("ReportsService", () => {
         expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith(
           expect.objectContaining({ data: [expect.objectContaining({ queue: "PLATFORM" })] }),
         );
-        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
       });
 
       it("queues PHOTO_HIDDEN for the organizers when the report takes the photo to the hide threshold", async () => {
@@ -701,12 +717,12 @@ describe("ReportsService", () => {
 
         await service.reportPhoto(photoId, callerId, dto);
 
-        expect(notifications.notifyNow).toHaveBeenCalledTimes(2);
-        expect(notifications.notifyNow).toHaveBeenCalledWith(NotificationType.PHOTO_HIDDEN, [organizerA, organizerB], {
-          eventId,
-          photoId,
-          firstReportId: reportId,
-        });
+        expect(notifications.notify).toHaveBeenCalledTimes(2);
+        expect(pushes()).toContainEqual([
+          NotificationType.PHOTO_HIDDEN,
+          [organizerA, organizerB],
+          { eventId, photoId, firstReportId: reportId },
+        ]);
       });
 
       it("queues nothing when the event's only organizer is the reporter", async () => {
@@ -721,7 +737,7 @@ describe("ReportsService", () => {
           expect.objectContaining({ escalationReasons: ["hide_threshold_reached"] }),
           expect.any(String),
         );
-        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
       });
 
       it("queues nothing for a repeat that returns the caller's open report", async () => {
@@ -735,47 +751,45 @@ describe("ReportsService", () => {
         prisma.report.createManyAndReturn.mockResolvedValue([]);
         await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
 
-        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
       });
 
-      it("returns the created report when the organizer push fails after the commit", async () => {
+      it("sends the queued pushes only once the report is committed", async () => {
         organizersAre(organizerA);
-        notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
+        notifications.notify.mockResolvedValue(1);
+        prisma.report.count.mockResolvedValue(3);
+        const tx = ownTransactionClient();
 
-        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(buildReport());
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.objectContaining({ event: "report.notify_failed", reportId: buildReport().id }),
-          expect.any(String),
-        );
+        await service.reportPhoto(photoId, callerId, dto);
+
+        expect(notifications.notify).toHaveBeenCalledTimes(2);
+        for (const [client] of notifications.notify.mock.calls as [unknown][]) expect(client).toBe(tx);
+        expect(notifications.kick).toHaveBeenCalledTimes(1);
       });
 
-      it("still alerts and pushes for the created report when counting it fails after the commit", async () => {
-        organizersAre(organizerA);
-        prisma.report.createManyAndReturn.mockResolvedValue([buildReport({ reason: ReportReason.VIOLENCE })]);
-        prisma.report.count.mockRejectedValueOnce(new Error("connection reset"));
-
-        await expect(service.reportPhoto(photoId, callerId, { reason: ReportReason.VIOLENCE })).resolves.toMatchObject({
-          id: reportId,
-        });
-        expect(loggedEvents("warn")).toEqual(["report.consequences_failed", "report.escalated"]);
-        expect(notifications.notifyNow).toHaveBeenCalledWith(
-          NotificationType.REPORT_TO_CHECK,
-          [organizerA],
-          expect.anything(),
-        );
-      });
-
-      it("still says the photo is hidden when recording it on the report fails after the commit", async () => {
+      // Each of these runs in the report's transaction: it takes the report back with it, and a retry does it all.
+      it.each([
+        ["counting the report", () => prisma.report.count.mockRejectedValueOnce(new Error("connection reset"))],
+        ["recording what it hid", () => prisma.report.update.mockRejectedValueOnce(new Error("connection reset"))],
+        ["queuing the push", () => notifications.notify.mockRejectedValueOnce(new Error("connection reset"))],
+      ])("fails the request, announcing nothing, when %s fails", async (_, breakIt) => {
         organizersAre(organizerA);
         prisma.report.count.mockResolvedValue(3);
-        prisma.report.update.mockRejectedValueOnce(new Error("connection reset"));
+        breakIt();
 
-        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toMatchObject({ id: reportId });
-        expect(loggedEvents("warn")).toEqual(["report.consequences_failed", "report.escalated"]);
-        expect(notifications.notifyNow).toHaveBeenCalledWith(
-          NotificationType.PHOTO_HIDDEN,
-          [organizerA],
-          expect.anything(),
+        await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toThrow("connection reset");
+
+        expect(notifications.kick).not.toHaveBeenCalled();
+        expect(logger.info).not.toHaveBeenCalled();
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
+      it("takes the target's lock before the insert, so reports on one photo count one after the other", async () => {
+        await service.reportPhoto(photoId, callerId, dto);
+
+        expect(prisma.$executeRaw.mock.calls[0]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
+        expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.report.createManyAndReturn.mock.invocationCallOrder[0],
         );
       });
 
@@ -870,11 +884,7 @@ describe("ReportsService", () => {
 
           await service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY });
 
-          expect(notifications.notifyNow).not.toHaveBeenCalledWith(
-            NotificationType.PHOTO_HIDDEN,
-            expect.anything(),
-            expect.anything(),
-          );
+          expect(pushes().map(([type]) => type)).not.toContain(NotificationType.PHOTO_HIDDEN);
         });
 
         it("sends the hide-threshold alert once when concurrent reports jump past the threshold", async () => {
@@ -1273,7 +1283,7 @@ describe("ReportsService", () => {
 
       await service.reportMember(eventId, targetUserId, callerId, dto);
 
-      expect(notifications.notifyNow.mock.calls).toEqual([
+      expect(pushes()).toEqual([
         [NotificationType.REPORT_TO_CHECK, [organizerA], { eventId, targetKey: `member:${targetUserId}:${reportId}` }],
       ]);
     });
@@ -2079,18 +2089,16 @@ describe("ReportsService", () => {
 
         await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
 
-        expect(notifications.notifyNow.mock.calls).toEqual([
-          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
-        ]);
+        expect(pushes()).toEqual([[NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }]]);
 
-        notifications.notifyNow.mockClear();
+        notifications.notify.mockClear();
         setup(reportFor(AccessLevel.ORGANIZER, { reportedUserId: null }));
         photoUploadedBy(null);
 
         await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
 
         expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(2);
-        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
       });
 
       it("sends MEMBER_REMOVED with the report id to the removed member, and PHOTO_REMOVED too on a photo report", async () => {
@@ -2098,17 +2106,15 @@ describe("ReportsService", () => {
 
         await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
 
-        expect(notifications.notifyNow.mock.calls).toEqual([
-          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
-        ]);
+        expect(pushes()).toEqual([[NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }]]);
 
-        notifications.notifyNow.mockClear();
+        notifications.notify.mockClear();
         setup();
         photoUploadedBy(uploaderId);
 
         await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
 
-        expect(notifications.notifyNow.mock.calls).toEqual([
+        expect(pushes()).toEqual([
           [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
           [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
         ]);
@@ -2139,22 +2145,33 @@ describe("ReportsService", () => {
           queue: "PLATFORM",
         });
 
-        expect(notifications.notifyNow).not.toHaveBeenCalled();
         expect(notifications.notify).not.toHaveBeenCalled();
+        expect(notifications.kick).not.toHaveBeenCalled();
       });
 
-      it("returns the resolved report when the removal push fails after the commit", async () => {
+      it("fails the verdict, deleting nothing from storage, when its push can't be queued", async () => {
         setup();
         photoUploadedBy(uploaderId);
-        notifications.notifyNow.mockRejectedValueOnce(new Error("connection reset"));
+        notifications.notify.mockRejectedValueOnce(new Error("connection reset"));
 
-        await expect(service.resolveReport(reportId, callerId, "REMOVE_PHOTO")).resolves.toEqual(
-          resolvedAs(ReportStatus.ACTIONED),
-        );
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.objectContaining({ event: "report.notify_failed", reportId }),
-          expect.any(String),
-        );
+        await expect(service.resolveReport(reportId, callerId, "REMOVE_PHOTO")).rejects.toThrow("connection reset");
+
+        expect(notifications.kick).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+        expect(logger.info).not.toHaveBeenCalled();
+      });
+
+      it("sends the queued push once the verdict is committed", async () => {
+        setup();
+        photoUploadedBy(uploaderId);
+        notifications.notify.mockResolvedValue(1);
+        const tx = ownTransactionClient();
+
+        await service.resolveReport(reportId, callerId, "REMOVE_PHOTO");
+
+        expect((notifications.notify.mock.calls as [unknown][])[0][0]).toBe(tx);
+
+        expect(notifications.kick).toHaveBeenCalledTimes(1);
       });
     });
   });
@@ -2499,20 +2516,41 @@ describe("ReportsService", () => {
 
         await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
 
-        expect(notifications.notifyNow.mock.calls).toEqual([
-          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
-        ]);
+        expect(pushes()).toEqual([[NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }]]);
 
-        notifications.notifyNow.mockClear();
+        notifications.notify.mockClear();
         prisma.report.findUnique.mockResolvedValue(
           loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
         );
 
         await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
 
-        expect(notifications.notifyNow.mock.calls).toEqual([
-          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
-        ]);
+        expect(pushes()).toEqual([[NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }]]);
+      });
+
+      it("fails the platform's verdict, deleting nothing from storage, when its push can't be queued", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+        notifications.notify.mockRejectedValueOnce(new Error("connection reset"));
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toThrow(
+          "connection reset",
+        );
+
+        expect(notifications.kick).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+        expect(evidenceService.discardImages).not.toHaveBeenCalled();
+      });
+
+      it("sends the platform's queued push once its verdict is committed", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+        notifications.notify.mockResolvedValue(1);
+        const tx = ownTransactionClient();
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect((notifications.notify.mock.calls as [unknown][])[0][0]).toBe(tx);
+
+        expect(notifications.kick).toHaveBeenCalledTimes(1);
       });
 
       it("sends no PHOTO_REMOVED when REMOVE_PHOTO upholds the reports on a photo that is already gone", async () => {
@@ -2521,7 +2559,7 @@ describe("ReportsService", () => {
         await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
 
         expect(evidenceService.discardImages).toHaveBeenCalled();
-        expect(notifications.notifyNow).not.toHaveBeenCalled();
+        expect(notifications.notify).not.toHaveBeenCalled();
       });
 
       it("returns the resolved report when discarding an intimate image's evidence fails after the commit", async () => {

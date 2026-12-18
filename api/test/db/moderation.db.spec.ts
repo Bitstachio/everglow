@@ -2,7 +2,8 @@
  * The moderation SQL that every other suite mocks, against a real Postgres:
  * the escalation `UPDATE`, the partial unique indexes behind "one OPEN report
  * per member and target", the event row lock between a new event report and
- * the review lift, the username scrub, two platform removals of the last two
+ * the review lift, the username scrub, a report saved together with its
+ * pushes, two platform removals of the last two
  * organizers, and the stale-report check run by two instances at once. Opt-in, and not in CI:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
@@ -32,6 +33,8 @@ import { PhotoVisibilityService } from "src/moderation/photo-visibility.service"
 import { escalateToPlatform } from "src/moderation/report-escalation";
 import { ReportsService } from "src/moderation/reports.service";
 import { liftReviewWhenEventReportsSettled } from "src/moderation/review-lift";
+import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
+import { NotificationsService } from "src/notifications/notifications.service";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 
 const url = process.env.DB_TEST_DATABASE_URL;
@@ -268,8 +271,9 @@ describeDb("moderation against Postgres", () => {
   describe("a first report filed twice at once", () => {
     /**
      * The service on its own client, with a meeting point just before the
-     * insert: both submissions have passed every check by the time either
-     * inserts, so only the partial unique index can tell them apart.
+     * insert: both submissions have passed every check by then. They take
+     * turns on the target's lock, so the second one's wait for the first runs
+     * out, and it inserts nothing over the partial unique index.
      */
     const reportsOn = (client: PrismaClient, atInsert: () => Promise<void>) => {
       const gated = client.$extends({
@@ -296,7 +300,7 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         {} as never,
         evidence,
-        { notifyNow: jest.fn().mockResolvedValue(0) } as never,
+        { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
         quietLogger() as never,
       );
     };
@@ -326,7 +330,7 @@ describeDb("moderation against Postgres", () => {
       ];
 
       for (const race of races) {
-        const atInsert = meeting(2);
+        const atInsert = meeting(2, 200);
         const [first, second] = await Promise.all([
           race.file(reportsOn(a, atInsert)),
           race.file(reportsOn(b, atInsert)),
@@ -530,6 +534,113 @@ describeDb("moderation against Postgres", () => {
     });
   });
 
+  describe("a report, what it tips over and its pushes, saved together", () => {
+    /** The service on one client with the real notification queue; `atCount` runs after each count of the target's reports. */
+    const reportsOn = (
+      client: PrismaClient,
+      { atCount, failToQueue = false }: { atCount?: () => Promise<void>; failToQueue?: boolean } = {},
+    ) => {
+      const gated = client.$extends({
+        query: {
+          report: {
+            async count({ args, query }) {
+              const counted = await query(args);
+              await atCount?.();
+              return counted;
+            },
+          },
+          notification: {
+            async createMany({ args, query }) {
+              if (failToQueue) throw new Error("connection reset");
+              return query(args);
+            },
+          },
+        },
+      });
+      const kick = jest.fn();
+      const service = new ReportsService(
+        gated as never,
+        new AbilityFactory(gated as never),
+        new PhotoVisibilityService(gated as never),
+        {} as never,
+        {} as never,
+        new EvidenceService(gated as never, {} as never, {} as never, quietLogger() as never, {} as never),
+        new NotificationsService(gated as never, new NotificationPreferencesService(), { kick } as never),
+        quietLogger() as never,
+      );
+      return { service, kick };
+    };
+    const pushesTo = async (userId: string) =>
+      (await a.notification.findMany({ where: { userId }, orderBy: { type: "asc" } })).map(({ type }) => type);
+    const dto = { reason: ReportReason.OTHER };
+    let organizerId: string;
+
+    beforeAll(async () => {
+      organizerId = await createMember(eventId, AccessLevel.ORGANIZER);
+      // An event of four takes three OPEN reports to hide a photo, or to go under review.
+      expect(await a.eventAccess.count({ where: { eventId } })).toBe(4);
+    });
+
+    afterEach(async () => {
+      await a.notification.deleteMany({ where: { userId: organizerId } });
+    });
+
+    it("says the photo was hidden once when the reports that hide it are filed at the same time", async () => {
+      // The first of the three.
+      await insertReport({
+        reporterId: organizerId,
+        eventId,
+        targetType: ReportTargetType.PHOTO,
+        photoId,
+        reportedUserId: subjectId,
+      });
+      const atCount = meeting(2, 300);
+
+      await Promise.all([
+        reportsOn(a, { atCount }).service.reportPhoto(photoId, reporterId, dto),
+        reportsOn(b, { atCount }).service.reportPhoto(photoId, otherReporterId, dto),
+      ]);
+
+      const tagged = await a.report.count({
+        where: { photoId, escalationReasons: { has: ReportEscalation.HIDE_THRESHOLD_REACHED } },
+      });
+      expect(tagged).toBe(1);
+      expect(await pushesTo(organizerId)).toEqual(["REPORT_TO_CHECK", "PHOTO_HIDDEN"]);
+    });
+
+    it("saves no report when its push can't be queued, and a retry saves both", async () => {
+      const failing = reportsOn(a, { failToQueue: true });
+
+      await expect(failing.service.reportPhoto(photoId, reporterId, dto)).rejects.toThrow("connection reset");
+      expect(await a.report.count({ where: { photoId } })).toBe(0);
+      expect(await a.reportEvidence.count({ where: { report: { photoId } } })).toBe(0);
+      expect(failing.kick).not.toHaveBeenCalled();
+
+      const retried = reportsOn(a);
+      await retried.service.reportPhoto(photoId, reporterId, dto);
+      expect(await a.report.count({ where: { photoId } })).toBe(1);
+      expect(await pushesTo(organizerId)).toEqual(["REPORT_TO_CHECK"]);
+      expect(retried.kick).toHaveBeenCalledTimes(1);
+    });
+
+    it("puts the event under review once when the reports that cause it are filed at the same time", async () => {
+      const severe = { reason: ReportReason.VIOLENCE };
+      // The first of the three.
+      await insertReport({ reporterId: organizerId, eventId, targetType: ReportTargetType.EVENT, ...severe });
+
+      await Promise.all([
+        reportsOn(a).service.reportEvent(eventId, reporterId, severe),
+        reportsOn(b).service.reportEvent(eventId, otherReporterId, severe),
+      ]);
+
+      expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt).not.toBeNull();
+      const tagged = await a.report.count({
+        where: { eventId, escalationReasons: { has: ReportEscalation.EVENT_UNDER_REVIEW } },
+      });
+      expect(tagged).toBe(1);
+    });
+  });
+
   describe("REMOVE_MEMBER on the last two organizers", () => {
     /** The service on one client, with both callers held at the organizer count until the other has read it too. */
     const platformOn = (client: PrismaClient, atCount: () => Promise<void>) =>
@@ -550,7 +661,7 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         { purgeObjects: jest.fn() } as never,
         { discardImages: jest.fn() } as never,
-        { notifyNow: jest.fn().mockResolvedValue(0) } as never,
+        { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
         quietLogger() as never,
       );
 
