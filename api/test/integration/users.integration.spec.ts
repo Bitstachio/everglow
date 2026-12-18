@@ -470,8 +470,21 @@ describe("UsersController (integration)", () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    // Known bug AU-7 (EV-387): IsNotEmpty only refuses "", and nothing trims the name, so "   " is stored and shown to other members. The app already refuses a blank name. Flip to it() when fixed.
-    it.failing("refuses a name of only spaces with 400 BAD_REQUEST", async () => {
+    it("stores the name without surrounding spaces", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.update.mockResolvedValue(buildUserWithDetails());
+
+      await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send(createUserDetailsPayload({ name: "  Jane Doe  " }))
+        .expect(201);
+
+      const [args] = prisma.user.update.mock.calls[0];
+      expect(args.data.details).toEqual({ create: { username: "jane.doe", name: "Jane Doe" } });
+    });
+
+    it("refuses a name of only spaces with 400 BAD_REQUEST", async () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
       prisma.user.update.mockResolvedValue(buildUserWithDetails());
 
@@ -580,8 +593,7 @@ describe("UsersController (integration)", () => {
       expect(prisma.userDetails.findFirst).not.toHaveBeenCalled();
     });
 
-    // Known bug AU-6 (EV-387): the query has no trim before MaxLength(30), so the padded value is refused while onboarding trims first and accepts it. Flip to it() when fixed.
-    it.failing("accepts a valid 30-character username sent with surrounding spaces, as onboarding does", async () => {
+    it("accepts a valid 30-character username sent with surrounding spaces, as onboarding does", async () => {
       prisma.userDetails.findFirst.mockResolvedValue(null);
       const username = "j".repeat(30);
 
@@ -1126,8 +1138,7 @@ describe("UsersController (integration)", () => {
       expect(body.meta.path).toBe(path);
     });
 
-    // Known bug AU-1 (EV-387): PartialType's IsOptional skips every check for null, and update then calls trim() on it. Flip to it() when fixed.
-    it.failing("returns 400, not 500, when username is null", async () => {
+    it("returns 400, not 500, when username is null", async () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
 
       const response = await request(httpServer).patch(path).set(authHeader()).send({ username: null }).expect(400);
@@ -1136,8 +1147,7 @@ describe("UsersController (integration)", () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    // Known bug AU-2 (EV-387): PartialType's IsOptional skips every check for null, and the write of null to the required name column fails. Flip to it() when fixed.
-    it.failing("returns 400, not 500, when name is null", async () => {
+    it("returns 400, not 500, when name is null", async () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
       prisma.user.update.mockRejectedValue(new Error("Argument `name` must not be null."));
 
