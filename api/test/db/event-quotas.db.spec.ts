@@ -98,6 +98,7 @@ describeDb("event quotas against Postgres", () => {
       data: {
         id,
         providerSub: `${SUB_PREFIX}${id}`,
+        termsAcceptedAt: new Date(),
         details: { create: { username: `quotas${id.slice(0, 8)}`, name: "Quotas" } },
       },
     });
