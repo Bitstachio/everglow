@@ -31,7 +31,7 @@ One person can't add the same file to the same event twice ([EV-240](https://lin
 
 - Only the same uploader counts. Another member's copy of the same file is theirs, and deleting one never touches the other.
 - `existingPhotoId` is there only when the caller can open that photo. When a report hides it from its uploader ([moderation.md §5](./moderation.md#5-hiding-reported-photos)), or the gallery shows no photos, the verdict is `DUPLICATE` alone: the id would lead to a 404, and accepting the copy would bring the hidden image back under an id the report doesn't cover. The answer doesn't say why the id is missing. Visibility is looked up once per confirm, after the lock is released, and only when the confirm found a copy.
-- A photo without a hash (still `PENDING`, or hashing failed at confirm) never counts on either side. The backfill can later give two `READY` photos the same hash; both stay.
+- A photo without a hash (still `PENDING`, or hashing failed at confirm) never counts on either side. The backfill can later give two `READY` photos the same hash. Both stay, since a background job should not delete a photo people have already seen, and `photo.hash_backfill.copies_kept` logs their ids, so we can tell how often it happens.
 - A deleted photo has no row, so the same file can be added again after it is deleted.
 - iOS can export one picture as different bytes on different picks (HEIC to JPEG, edits), so this catches most double-adds, not all. The bytes are already uploaded by the time confirm knows.
 
