@@ -44,7 +44,7 @@ describe("ReportsService", () => {
   let service: ReportsService;
   let prisma: DeepMockProxy<PrismaClient>;
   let photoVisibilityService: { isVisibleTo: jest.Mock };
-  let s3Service: { deleteObjects: jest.Mock };
+  let s3Service: { deleteObject: jest.Mock; deleteObjects: jest.Mock };
   let photoPurgeService: { purgeObjects: jest.Mock };
   let notifications: { notify: jest.Mock; notifyNow: jest.Mock; kick: jest.Mock };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock; debug: jest.Mock };
@@ -221,7 +221,10 @@ describe("ReportsService", () => {
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
     photoVisibilityService = { isVisibleTo: jest.fn().mockResolvedValue(true) };
-    s3Service = { deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })) };
+    s3Service = {
+      deleteObject: jest.fn().mockResolvedValue(undefined),
+      deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
+    };
     photoPurgeService = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0 }) };
     notifications = {
       notify: jest.fn().mockResolvedValue(0),
@@ -2244,14 +2247,128 @@ describe("ReportsService", () => {
       },
     );
 
-    it("takes DISMISS only for a report about the event itself", async () => {
-      prisma.report.findUnique.mockResolvedValue(
-        loadedReport({ targetType: ReportTargetType.EVENT, photoId: null, reportedUserId: null }) as never,
-      );
+    it.each(["REMOVE_PHOTO", "REMOVE_MEMBER"] as const)(
+      "refuses %s on a report about the event itself with 400",
+      async (action) => {
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ targetType: ReportTargetType.EVENT, photoId: null, reportedUserId: null }) as never,
+        );
 
-      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+        await expect(service.resolveAsPlatform(reportId, moderatorId, action)).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    describe("an intimate-image report on the event's cover", () => {
+      const coverKey = `covers/${eventId}/reported`;
+      const otherReportId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      const coverReport = {
+        targetType: ReportTargetType.EVENT,
+        photoId: null,
+        reportedUserId: null,
+        reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+      };
+
+      beforeEach(() => {
+        prisma.report.findUnique.mockResolvedValue({
+          ...loadedReport(coverReport),
+          evidence: { objectS3Key: coverKey },
+        } as never);
+        prisma.report.updateManyAndReturn
+          .mockResolvedValueOnce([buildReport({ ...coverReport, status: ReportStatus.ACTIONED })])
+          .mockResolvedValueOnce([{ id: otherReportId }] as never);
+        prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it("removes the cover and closes the intimate-image reports on that cover only", async () => {
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        const actioned = expect.objectContaining({
+          status: "ACTIONED",
+          closedReason: "PHOTO_REMOVED",
+          closedByRole: "PLATFORM",
+          resolvedById: moderatorId,
+        }) as unknown;
+        expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(1, {
+          where: { id: reportId, status: "OPEN" },
+          data: actioned,
+        });
+        expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(2, {
+          where: {
+            AND: [
+              { id: { not: reportId } },
+              { status: "OPEN" },
+              {
+                eventId,
+                targetType: "EVENT",
+                reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
+                evidence: { is: { objectS3Key: coverKey } },
+              },
+            ],
+          },
+          data: actioned,
+          select: { id: true },
+        });
+        expect(prisma.event.updateMany).toHaveBeenCalledWith({
+          where: { id: eventId, coverS3Key: coverKey },
+          data: { coverS3Key: null, coverUpdatedById: null },
+        });
+        expect(s3Service.deleteObject).toHaveBeenCalledWith(coverKey);
+      });
+
+      it("copies the cover to evidence, which hashes it, before the copies are discarded", async () => {
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(evidenceService.preserveBeforeDelete).toHaveBeenCalledWith([coverKey]);
+        expect(evidenceService.discardImages).toHaveBeenCalledWith([reportId, otherReportId]);
+        const [preserved] = evidenceService.preserveBeforeDelete.mock.invocationCallOrder;
+        const [discarded] = evidenceService.discardImages.mock.invocationCallOrder;
+        expect(preserved).toBeLessThan(discarded);
+      });
+
+      it("leaves the event's present cover alone when an organizer has replaced the reported one", async () => {
+        prisma.event.updateMany.mockResolvedValue({ count: 0 });
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(s3Service.deleteObject).not.toHaveBeenCalled();
+        // The reported image is still upheld as removed: its identical copies go.
+        expect(evidenceService.discardImages).toHaveBeenCalledWith([reportId, otherReportId]);
+      });
+
+      it("keeps the verdict when the cover's object can't be deleted", async () => {
+        s3Service.deleteObject.mockRejectedValueOnce(new Error("s3 down"));
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).resolves.toMatchObject({
+          status: "ACTIONED",
+        });
+        expect(loggedEvents("warn")).toContain("report.cover_object_retained");
+        expect(evidenceService.discardImages).toHaveBeenCalled();
+      });
+
+      it("answers 422 REPORTED_PHOTO_GONE when the event had no cover to report", async () => {
+        prisma.report.findUnique.mockResolvedValue({
+          ...loadedReport(coverReport),
+          evidence: { objectS3Key: null },
+        } as never);
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toMatchObject({
+          response: { code: "REPORTED_PHOTO_GONE" },
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("removes nothing when the report is dismissed", async () => {
+        // The event isn't under review, so the dismissal has no review to lift.
+        prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null }]);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "DISMISS");
+
+        expect(prisma.event.updateMany).not.toHaveBeenCalled();
+        expect(evidenceService.discardImages).not.toHaveBeenCalled();
+      });
     });
 
     it("answers 409 for a report that is already closed", async () => {

@@ -657,7 +657,8 @@ export class ReportsService {
    * verdicts, on any OPEN report in either queue. It closes every OPEN report
    * on the same target, whoever filed it and in whichever queue. On a photo
    * that is already gone, REMOVE_PHOTO upholds the reports. A report about the
-   * event itself takes DISMISS only. Removing an intimate image also deletes
+   * event itself takes DISMISS, or REMOVE_PHOTO when it is an intimate-image
+   * one: its image is the event's cover, and this is the verdict on it. Removing an intimate image also deletes
    * its evidence copy: only the hash is kept (§7).
    */
   async resolveAsPlatform(
@@ -678,12 +679,28 @@ export class ReportsService {
     });
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
-    if (loaded.targetType === ReportTargetType.EVENT && action !== REPORT_RESOLUTION_ACTIONS.DISMISS) {
+    const removesCover =
+      action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
+      loaded.targetType === ReportTargetType.EVENT &&
+      loaded.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
+    if (loaded.targetType === ReportTargetType.EVENT && action !== REPORT_RESOLUTION_ACTIONS.DISMISS && !removesCover) {
       throw new BadRequestException(
-        RESPONSE_TEMPLATES.INVALID_VALUE("action", action, "DISMISS for a report about the event itself"),
+        RESPONSE_TEMPLATES.INVALID_VALUE(
+          "action",
+          action,
+          "DISMISS for a report about the event itself, or REMOVE_PHOTO when it reports an intimate image",
+        ),
       );
     }
-    if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO && loaded.targetType !== ReportTargetType.PHOTO) {
+    // The cover as it was when reported. An organizer may have replaced it
+    // since: then only its evidence is left, and the event's cover now stays.
+    const reportedCover = removesCover ? (loaded.evidence?.objectS3Key ?? null) : null;
+    if (removesCover && !reportedCover) throw new ApiException("REPORTED_PHOTO_GONE", { reportId });
+    if (
+      action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
+      loaded.targetType !== ReportTargetType.PHOTO &&
+      !removesCover
+    ) {
       throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("action", action, "used on photo reports only"));
     }
 
@@ -708,10 +725,20 @@ export class ReportsService {
       loaded.targetType === ReportTargetType.PHOTO && !loaded.photoId && loaded.evidence?.objectS3Key
         ? { evidence: { is: { objectS3Key: loaded.evidence.objectS3Key } } }
         : null;
+    // Only the intimate-image reports on this very cover: the event's other
+    // reports may be about its text, or a cover it has had since.
+    const sameCover = reportedCover
+      ? {
+          eventId: loaded.eventId,
+          targetType: ReportTargetType.EVENT,
+          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+          evidence: { is: { objectS3Key: reportedCover } },
+        }
+      : null;
     const sameTarget =
       goneObject && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER
         ? goneObject
-        : this.sameTargetWhere(loaded, action, memberPhotos, goneObject);
+        : (sameCover ?? this.sameTargetWhere(loaded, action, memberPhotos, goneObject));
     const resolution = {
       status: RESOLUTION_STATUS[action],
       closedReason: RESOLUTION_CLOSED_REASON[action],
@@ -721,7 +748,7 @@ export class ReportsService {
     };
 
     let reviewLiftedFrom: Date | null = null;
-    const { resolved, closedIds, removedMember } = await this.prisma.$transaction(async (tx) => {
+    const { resolved, closedIds, removedMember, coverRemoved } = await this.prisma.$transaction(async (tx) => {
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
         data: resolution,
@@ -753,7 +780,20 @@ export class ReportsService {
         reviewLiftedFrom = await liftReviewWhenEventReportsSettled(tx, loaded.eventId);
       }
 
-      return { resolved: acted, closedIds: [reportId, ...others.map((other) => other.id)], removedMember: member };
+      const cover =
+        reportedCover && loaded.eventId
+          ? await tx.event.updateMany({
+              where: { id: loaded.eventId, coverS3Key: reportedCover },
+              data: { coverS3Key: null, coverUpdatedById: null },
+            })
+          : { count: 0 };
+
+      return {
+        resolved: acted,
+        closedIds: [reportId, ...others.map((other) => other.id)],
+        removedMember: member,
+        coverRemoved: cover.count > 0,
+      };
     });
     if (reviewLiftedFrom) this.logReviewLiftedByDismissal(loaded.eventId!, moderatorId, reviewLiftedFrom, reportId);
 
@@ -765,6 +805,8 @@ export class ReportsService {
     });
 
     if (photo) await this.deletePhotoObject(photo, reportId);
+    // Before the discard below: the evidence copy made here is what hashes the cover.
+    if (reportedCover && coverRemoved) await this.deleteCoverObject(reportedCover, reportId);
     if (removedMember) {
       await this.photoPurgeService.purgeObjects(removedMember.photoKeys, {
         event: ALERT_EVENTS.EVENT_MEMBER_PHOTOS_PURGED,
@@ -808,6 +850,7 @@ export class ReportsService {
         closedByRole: resolution.closedByRole,
         closedReports: closedIds.length,
         removedPhotoId: photo?.id ?? null,
+        coverRemoved,
         removedMemberId,
         audit: true,
       },
@@ -897,6 +940,19 @@ export class ReportsService {
       this.logger.warn(
         { err: error as Error, event: "report.photo_object_retained", reportId, photoId: photo.id },
         "Removed photo's object could not be deleted from S3; the orphan reconciler will reclaim it",
+      );
+    }
+  }
+
+  // As deletePhotoObject; a cover has no derived copies.
+  private async deleteCoverObject(coverS3Key: string, reportId: string): Promise<void> {
+    try {
+      const { deletable } = await this.evidenceService.preserveBeforeDelete([coverS3Key]);
+      if (deletable.length > 0) await this.s3Service.deleteObject(coverS3Key);
+    } catch (error) {
+      this.logger.warn(
+        { err: error as Error, event: "report.cover_object_retained", reportId },
+        "Removed cover's object could not be deleted from S3; the orphan reconciler will reclaim it",
       );
     }
   }
