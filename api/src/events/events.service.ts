@@ -4,7 +4,12 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { randomUUID } from "crypto";
 import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
-import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "src/plans/gallery-schedule";
+import {
+  calendarDateOf,
+  canonicalizeIanaTimeZone,
+  gallerySchedule,
+  parseCalendarDate,
+} from "src/plans/gallery-schedule";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -472,8 +477,8 @@ export class EventsService {
   }
 
   private requireTimeZone(value: string): string {
-    const timezone = value.trim();
-    if (isIanaTimeZone(timezone)) return timezone;
+    const timezone = canonicalizeIanaTimeZone(value.trim());
+    if (timezone) return timezone;
     throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("timezone", value, "a valid IANA time zone"));
   }
 
