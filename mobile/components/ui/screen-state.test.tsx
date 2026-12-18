@@ -54,6 +54,12 @@ test("a retry on its way shows Try again as busy", async () => {
   expect(screen.getByRole("button", { name: "Retry" })).toBeBusy();
 });
 
+test("a failed load can name its own edge", async () => {
+  await render(<ScreenState state="error" edge="Stopped" message="Failed" onRetry={jest.fn()} />);
+  expect(screen.getByText("Stopped")).toBeOnTheScreen();
+  expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
+});
+
 test("without onBack there is no back button", async () => {
   await render(<ScreenState state="error" message="Failed" onRetry={jest.fn()} />);
   expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();

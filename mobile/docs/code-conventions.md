@@ -177,6 +177,7 @@ example, `../api/mutations`). See
 
 - API layer: the Axios interceptor normalizes failures via `toApiError`.
 - UI layer: use `getErrorMessage(error, "Fallback message")` in mutation `onError` callbacks. Do not read `error.response?.data` or raw `error.message` in screens.
+- Render crashes: the root layout's error boundaries. Do not catch those in a screen.
 
 Full patterns: [Exception handling](./exception-handling.md).
 

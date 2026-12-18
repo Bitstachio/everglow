@@ -10,30 +10,17 @@
  * It creates its own users and events and deletes them afterwards. S3 is a
  * stub: each original hashes to whatever the test says.
  */
-import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
 import { AccessLevel, PhotoStatus, PrismaClient } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
+import { describeDbSuite, newClient, quietLogger } from "./helpers";
 
-const url = process.env.DB_TEST_DATABASE_URL;
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|copies|";
 
-if (!url) {
-  console.warn("Skipped the photo copies suite: set DB_TEST_DATABASE_URL to a migrated Postgres database to run it.");
-}
-const describeDb = url ? describe : describe.skip;
-
-const newClient = () => new PrismaClient({ adapter: new PrismaPg({ connectionString: url as string }) });
-const quietLogger = () => ({
-  setContext: jest.fn(),
-  info: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn(),
-  debug: jest.fn(),
-});
+const describeDb = describeDbSuite("photo copies");
 
 /** Stands in for S3: every object is there as declared, and hashing takes a moment so confirms overlap. */
 const fakeS3 = (hashOf: (key: string) => string, delayMs = 50) => ({

@@ -3,7 +3,7 @@ import "../testing/native-mocks";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import EndEarlyScreen from "./end-early-screen";
-import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/fixtures";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // Inspect what the cut refreshes at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
@@ -11,7 +11,6 @@ import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
-const mockListPhotos = jest.fn();
 const mockDeactivate = jest.fn();
 const mockBack = jest.fn();
 
@@ -22,7 +21,6 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerDeactivate: (...args: unknown[]) => mockDeactivate(...args),
-  photosControllerListPhotos: (...args: unknown[]) => mockListPhotos(...args),
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
@@ -36,18 +34,13 @@ const clients: QueryClient[] = [];
 const openEvent = (overrides: Parameters<typeof buildEvent>[0] = {}) =>
   buildEvent({ galleryState: "OPEN", photoCount: 148, usage: { members: 24, storageBytes: "0" }, ...overrides });
 
-const renderScreen = async ({
-  event = openEvent(),
-  participants = [buildParticipant()],
-  photos = [buildPhoto({ id: "photo-1" }), buildPhoto({ id: "photo-2" })],
-} = {}) => {
+const renderScreen = async ({ event = openEvent(), participants = [buildParticipant()] } = {}) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
   });
   clients.push(client);
   mockFindOne.mockResolvedValue({ data: { data: event } });
   mockGetParticipants.mockResolvedValue({ data: { data: participants } });
-  mockListPhotos.mockResolvedValue({ data: { data: { items: photos, nextCursor: null } } });
   await render(
     <QueryClientProvider client={client}>
       <EndEarlyScreen />
@@ -60,7 +53,6 @@ beforeEach(() => {
   mockUser = { id: "user-1" };
   mockFindOne.mockReset();
   mockGetParticipants.mockReset();
-  mockListPhotos.mockReset();
   mockDeactivate.mockReset();
   mockBack.mockReset();
 });
@@ -73,22 +65,22 @@ test("says what goes now and what stays", async () => {
   await renderScreen();
 
   expect(await screen.findByText("Organizers only")).toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: "End the event\nnow?" })).toBeOnTheScreen();
-  expect(screen.getByLabelText("Now, Nobody can add photos or join")).toBeOnTheScreen();
-  expect(screen.getByLabelText("At once, All 148 photos are removed")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Stays, The event and its 24 people")).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone · save the event first")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "End it and remove 148 photos" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Keep it open" })).toBeOnTheScreen();
-  // The strip shows the roll's latest photos.
-  expect(mockListPhotos).toHaveBeenCalledWith(expect.objectContaining({ query: { limit: 4 } }));
+  expect(screen.getByRole("header", { name: "End event now?" })).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      "Ending closes the gallery now. Nobody can add photos or join. All 148 photos are removed. The event and its 24 people stay.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.getByText("Can’t be undone. Save the event first.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End and remove 148 photos" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
 });
 
 test("cuts through the deactivate call, refreshes the roll and goes back to it", async () => {
   const client = await renderScreen();
   mockDeactivate.mockResolvedValue({ data: { data: openEvent({ galleryState: "CLOSED" }) } });
   const invalidate = jest.spyOn(client, "invalidateQueries");
-  await userEvent.setup().press(await screen.findByRole("button", { name: "End it and remove 148 photos" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
 
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
   expect(mockDeactivate).toHaveBeenCalledWith({ path: { eventId: "event-1" }, throwOnError: true });
@@ -105,9 +97,9 @@ test("while the cut is on its way it can't be dismissed", async () => {
   const pending = deferred<unknown>();
   mockDeactivate.mockReturnValue(pending.promise);
   const user = userEvent.setup();
-  await user.press(await screen.findByRole("button", { name: "End it and remove 148 photos" }));
+  await user.press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
 
-  await waitFor(() => expect(screen.getByRole("button", { name: "Keep it open" })).toBeDisabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Keep open" })).toBeDisabled());
   expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
   expect(mockBack).not.toHaveBeenCalled();
   pending.resolve({ data: { data: openEvent({ galleryState: "CLOSED" }) } });
@@ -117,34 +109,41 @@ test("while the cut is on its way it can't be dismissed", async () => {
 test("a refused cut says why and stays", async () => {
   await renderScreen();
   mockDeactivate.mockRejectedValue(createApiError("Only organizers can do that.", { status: 403 }));
-  await userEvent.setup().press(await screen.findByRole("button", { name: "End it and remove 148 photos" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
 
   expect(await screen.findByText("Only organizers can do that.")).toBeOnTheScreen();
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("Keep it open goes back without cutting", async () => {
+test("Keep open goes back without cutting", async () => {
   await renderScreen();
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Keep it open" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Keep open" }));
   expect(mockBack).toHaveBeenCalled();
   expect(mockDeactivate).not.toHaveBeenCalled();
 });
 
 test("an upcoming roll has no photos to remove or save", async () => {
-  await renderScreen({ event: openEvent({ galleryState: "UPCOMING", photoCount: 0 }), photos: [] });
+  await renderScreen({ event: openEvent({ galleryState: "UPCOMING", photoCount: 0 }) });
 
-  expect(await screen.findByLabelText("At once, No photos to remove")).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "End it now" })).toBeOnTheScreen();
-  expect(mockListPhotos).not.toHaveBeenCalled();
+  expect(
+    await screen.findByText(
+      "Ending closes the gallery now. Nobody can add photos or join. The event and its 24 people stay.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText(/photos are removed/)).toBeNull();
+  expect(screen.getByText("Can’t be undone.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
 });
 
 test("a suspended roll's photos are hidden, and still go", async () => {
-  await renderScreen({ event: openEvent({ status: "SUSPENDED", photoCount: 0 }), photos: [] });
+  await renderScreen({ event: openEvent({ status: "SUSPENDED", photoCount: 0 }) });
 
-  expect(await screen.findByLabelText("At once, Its hidden photos are removed")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "End it and remove the photos" })).toBeOnTheScreen();
-  expect(mockListPhotos).not.toHaveBeenCalled();
+  expect(
+    await screen.findByText(
+      "Ending closes the gallery now. Nobody can add photos or join. Its hidden photos are removed. The event and its 24 people stay.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End and remove photos" })).toBeOnTheScreen();
 });
 
 test("sends anyone but an organizer back", async () => {
@@ -166,7 +165,6 @@ const renderFailing = async (error: unknown) => {
   clients.push(client);
   mockFindOne.mockRejectedValue(error);
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  mockListPhotos.mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
   await render(
     <QueryClientProvider client={client}>
       <EndEarlyScreen />

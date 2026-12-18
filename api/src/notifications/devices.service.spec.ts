@@ -74,6 +74,17 @@ describe("DevicesService", () => {
       );
     });
 
+    it("clears the stored locale when the phone registers again without one", async () => {
+      // The phone registered before with en-CA; this time it sends no locale.
+      prisma.userDevice.findUnique.mockResolvedValue(device({ locale: "en-CA" }));
+
+      await service.register(userId, { token, platform: DevicePlatform.IOS });
+
+      expect(prisma.userDevice.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ update: expect.objectContaining({ locale: null }) as object }),
+      );
+    });
+
     it("moves a token registered to another account to the caller", async () => {
       prisma.userDevice.findUnique.mockResolvedValue(device({ userId: otherUserId }));
 

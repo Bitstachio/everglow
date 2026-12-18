@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { CrossedStrip } from "@/components/ui/crossed-strip";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -20,6 +19,8 @@ type LoadError = {
   /** What failed, as a heading. Full-screen only: inline errors show just the message. */
   title?: string;
   message: string;
+  /** Edge print above the message. Defaults to `common:loadState.failedEdge`. Ignored when `offline`. */
+  edge?: string;
   /** No connection: says "You're offline" instead of the title and message. */
   offline?: boolean;
   onRetry: () => void;
@@ -40,8 +41,8 @@ type ScreenStateProps = (Loading | LoadError) & {
 
 /**
  * Loading and a failed load, the same on every screen that loads data: a
- * labelled spinner, or what went wrong over a crossed-out strip with Try
- * again. Never a native alert that sends the person back.
+ * labelled spinner, or what went wrong with Try again. Never a native alert
+ * that sends the person back.
  */
 export const ScreenState = (props: ScreenStateProps) => {
   if (props.state === "loading") {
@@ -64,7 +65,7 @@ export const ScreenState = (props: ScreenStateProps) => {
 
   const edge = props.offline
     ? i18n.t("loadState.offlineEdge", { ns: "common" })
-    : i18n.t("loadState.failedEdge", { ns: "common" });
+    : (props.edge ?? i18n.t("loadState.failedEdge", { ns: "common" }));
   const message = props.offline ? i18n.t("loadState.offlineBody", { ns: "common" }) : props.message;
   const retry = (
     <Button
@@ -84,7 +85,6 @@ export const ScreenState = (props: ScreenStateProps) => {
             {message}
           </Text>
         </View>
-        <CrossedStrip />
         {retry}
       </View>
     );
@@ -104,7 +104,7 @@ export const ScreenState = (props: ScreenStateProps) => {
           ) : undefined
         }
       />
-      <View className="flex-1 justify-center gap-12 pb-20">
+      <View className="flex-1 justify-center pb-20">
         <View className="gap-3 px-5">
           <EdgePrint>{edge}</EdgePrint>
           {title ? <Display>{title}</Display> : null}
@@ -112,7 +112,6 @@ export const ScreenState = (props: ScreenStateProps) => {
             {message}
           </Text>
         </View>
-        <CrossedStrip />
       </View>
       <View className="px-5 pb-2">{retry}</View>
       <FilmGrain />

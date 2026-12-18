@@ -143,6 +143,7 @@ export class EventsService {
 
     if (!caller) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", callerId));
     if (!caller.details) throw new ApiException("ONBOARDING_INCOMPLETE");
+    if (!caller.termsAcceptedAt) throw new ApiException("TERMS_NOT_ACCEPTED");
 
     const { invite, event } = await this.findInvite(invitationUrl);
 
@@ -561,6 +562,29 @@ export class EventsService {
   }
 
   /**
+   * The invite rows of a list of events in one query, for the events where
+   * `accessLevels` makes the caller an organizer and the gallery has not
+   * closed. The same rule as `listInvitesForCaller`; other events get none.
+   */
+  async invitesForOrganizer(
+    events: Event[],
+    accessLevels: Map<string, AccessLevel>,
+  ): Promise<Map<string, EventInvite[]>> {
+    const eventIds = events
+      .filter((event) => accessLevels.get(event.id) === AccessLevel.ORGANIZER)
+      .filter((event) => galleryStateOf(event) !== GALLERY_STATES.CLOSED)
+      .map((event) => event.id);
+    const invites = new Map<string, EventInvite[]>();
+    if (eventIds.length === 0) return invites;
+
+    const rows = await this.prisma.eventInvite.findMany({
+      where: { eventId: { in: eventIds }, accessLevel: { in: EVENT_INVITE_ACCESS_LEVELS } },
+    });
+    for (const row of rows) invites.set(row.eventId, [...(invites.get(row.eventId) ?? []), row]);
+    return invites;
+  }
+
+  /**
    * Leaving records no ban, so the member can rejoin through the link while
    * the gallery is open. With DELETE their photos in the event go too; with
    * KEEP they stay in the gallery until it closes. On a closed event `photos`
@@ -721,7 +745,11 @@ export class EventsService {
     targetUserId: string,
     photos: MemberPhotos = MEMBER_PHOTOS.KEEP,
   ): Promise<void> {
-    await this.getUpdatable(eventId, callerId);
+    const event = await this.getUpdatable(eventId, callerId);
+
+    if (photos === MEMBER_PHOTOS.DELETE && event.underReviewAt) {
+      throw new ApiException("EVENT_UNDER_REVIEW");
+    }
 
     if (callerId === targetUserId) throw new ApiException("CANNOT_REMOVE_SELF");
 
@@ -851,11 +879,14 @@ export class EventsService {
    * Refuses a change that would leave the event without an organizer. Run it
    * in the transaction that makes the change: the per-event lock makes two
    * such changes count one after the other, so two organizers who leave,
-   * demote or remove each other at once can't both pass it.
+   * demote or remove each other at once can't both pass it. An organizer whose
+   * account is being deleted does not count: they are leaving too.
    */
   private async assertNotLastOrganizer(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
     await lockForTransaction(tx, `event-organizers:${eventId}`);
-    const organizers = await tx.eventAccess.count({ where: { eventId, accessLevel: AccessLevel.ORGANIZER } });
+    const organizers = await tx.eventAccess.count({
+      where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+    });
     if (organizers <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
   }
 

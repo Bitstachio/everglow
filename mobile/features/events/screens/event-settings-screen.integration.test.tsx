@@ -198,7 +198,7 @@ test("upcoming: every schedule row can still change", async () => {
   expect(screen.getByLabelText("Storage, 0 of 3 GB")).toBeOnTheScreen();
   expect(screen.getByLabelText("Invites, Two active")).toBeOnTheScreen();
   expect(screen.getByLabelText("Delete the event, After it closes")).toBeDisabled();
-  expect(screen.getByRole("button", { name: "End the event now" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End event now" })).toBeOnTheScreen();
   expect(screen.queryByText(/locked once the event opens/)).toBeNull();
 });
 
@@ -462,7 +462,7 @@ describe("a closed roll", () => {
   test("has no End row, since it has ended", async () => {
     await renderScreen(closed());
     expect(await screen.findByRole("button", { name: "Delete the event" })).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "End the event now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "End event now" })).toBeNull();
   });
 
   test("with open reports, Delete says so and opens them", async () => {
@@ -528,7 +528,7 @@ test.each(["UPCOMING", "OPEN"] as const)(
     expect(row).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
 
-    await user.press(screen.getByRole("button", { name: "End the event now" }));
+    await user.press(screen.getByRole("button", { name: "End event now" }));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockRemove).not.toHaveBeenCalled();
   },

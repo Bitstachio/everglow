@@ -4,7 +4,7 @@ import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { authHeader } from "./helpers/auth.fixtures";
+import { authHeader, TEST_OTHER_USER_ID } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -85,6 +85,35 @@ describe("Devices (integration)", () => {
 
     it("returns 401 when the access token is missing", async () => {
       await request(httpServer).put(devicesPath).send({ token: TEST_PUSH_TOKEN, platform: "IOS" }).expect(401);
+    });
+
+    it("accepts the ExpoPushToken[…] form as well as ExponentPushToken[…]", async () => {
+      const token = "ExpoPushToken[yyyyyyyyyyyyyyyyyyyyyy]";
+
+      await put({ token, platform: "ANDROID" }).expect(200);
+
+      expect(prisma.userDevice.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { token } }));
+    });
+
+    it("returns 400 for an unknown body property and stores nothing", async () => {
+      await put({ token: TEST_PUSH_TOKEN, platform: "IOS", userId: TEST_OTHER_USER_ID }).expect(400);
+
+      expect(prisma.userDevice.upsert).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 for a locale that matches the tag pattern but is longer than 35 characters", async () => {
+      const locale = "en-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd";
+      expect(locale).toHaveLength(38);
+
+      await put({ token: TEST_PUSH_TOKEN, platform: "IOS", locale }).expect(400);
+
+      expect(prisma.userDevice.upsert).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 for a token with more than 200 characters inside the brackets", async () => {
+      await put({ token: `ExponentPushToken[${"x".repeat(201)}]`, platform: "IOS" }).expect(400);
+
+      expect(prisma.userDevice.upsert).not.toHaveBeenCalled();
     });
 
     it("lets a suspended account register, so account notices can still reach it", async () => {

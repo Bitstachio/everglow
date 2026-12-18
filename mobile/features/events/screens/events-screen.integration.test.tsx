@@ -54,8 +54,6 @@ const renderScreen = async (client = testClient()) => {
   return { rerender: () => result.rerender(tree()) };
 };
 
-const openJoin = async () => userEvent.setup().press(screen.getByRole("button", { name: "Scan an invite" }));
-
 beforeEach(() => {
   takeLeftEvent();
   mockUser = { id: "user-1" };
@@ -360,12 +358,10 @@ test("opens the lab card from the header avatar", async () => {
   expect(mockPush).toHaveBeenCalledWith("/account-settings");
 });
 
-test("opens the scanner from the header and from the first-run leader (06.1)", async () => {
+test("opens the scanner from the first-run join leader", async () => {
   await renderScreen();
   await screen.findByText(/^No events yet\./);
-  await openJoin();
-  expect(mockPush).toHaveBeenLastCalledWith("/join");
-  mockPush.mockReset();
+  expect(screen.queryByRole("button", { name: "Scan an invite" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Join with an invite" }));
   expect(mockPush).toHaveBeenLastCalledWith("/join");
 });
@@ -375,6 +371,7 @@ test("opens the scanner from Join next to New event once there are events", asyn
   await renderScreen();
   await screen.findByText("Nadia turns 30");
   expect(screen.getByRole("button", { name: "New event" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Scan an invite" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Join" }));
   expect(mockPush).toHaveBeenLastCalledWith("/join");
 });

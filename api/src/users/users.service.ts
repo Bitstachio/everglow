@@ -4,7 +4,7 @@ import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { subjectUsernameScrubbable } from "src/moderation/evidence/subject-username";
-import { isUniqueConstraintViolation } from "src/prisma/prisma.errors";
+import { isRequiredRelationViolation, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { Auth0ManagementService } from "src/sdk/auth0/auth0-management.service";
 import { ClaimedDeletion, claimDeletionForRequest, releaseDeletionClaim } from "./account-deletion-claim";
@@ -81,9 +81,22 @@ export class UsersService {
 
       return updated;
     } catch (error) {
+      // A second onboarding of the same account sent at once (a double tap)
+      // passes the check above too, and loses the details insert: on its
+      // unique userId (P2002), or to Prisma's own look for the other request's
+      // row (P2014). It is told what a later retry would be, not that its own
+      // username is taken.
+      if ((isUniqueConstraintViolation(error) || isRequiredRelationViolation(error)) && (await this.hasDetails(id))) {
+        throw new ApiException("DETAILS_ALREADY_EXIST");
+      }
       this.rethrowUsernameTaken(error, username);
       throw error;
     }
+  }
+
+  private async hasDetails(id: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { details: { select: { id: true } } } });
+    return !!user?.details;
   }
 
   async getById(id: string): Promise<UserWithDetails> {
