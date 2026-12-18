@@ -44,7 +44,7 @@ If any step fails, the answer is 401 `UNAUTHORIZED` and the app signs the user o
 
 An account whose deletion has started also answers 401, with the code `ACCOUNT_DELETION_IN_PROGRESS` instead of `UNAUTHORIZED`, on every route but `DELETE /users/me`, which lets it resume the deletion ([account-deletion.md §4](./account-deletion.md#retrying-and-who-runs-a-deletion)). `resolveByProviderSub` returns the row as it is and `JwtAuthGuard` refuses it unless the route is marked `@AllowDeletionInProgress()`. The status stays 401 so any client signs out; the code lets the app say why and clear the phone for good.
 
-The one exception is a token the API couldn't check at all, because Auth0's signing keys have never loaded since the process started: Auth0 or the network was down at boot and still is. That answers 503 with the generic `INTERNAL_ERROR`, so the app keeps the session and offers a retry. A 401 there would sign everyone out during an Auth0 outage. The 503 is logged as `request.unhandled_error`, which pages (`api/docs/alerting.md`). Once a key set has loaded, a failed refresh keeps it, so an Auth0 outage after boot is not a 503.
+The one exception is a token the API couldn't check at all, because Auth0's signing keys have never loaded since the process started: Auth0 or the network was down at boot and still is, or the set it serves has no usable key. That answers 503 with the generic `INTERNAL_ERROR`, so the app keeps the session and offers a retry. A 401 there would sign everyone out during an Auth0 outage. The 503 is logged as `request.unhandled_error`, which pages (`api/docs/alerting.md`). Once a key set has loaded, a failed refresh keeps it, so an Auth0 outage after boot is not a 503.
 
 ```text
 Request + Bearer JWT
@@ -63,6 +63,7 @@ Request + Bearer JWT
 - **Unknown key id.** Refused with 401 and no fetch within the 30-second cooldown since the last fetch. After it, the first such token triggers one refetch (that is how a key Auth0 rotated in is picked up), and every token in flight shares it. A flood of forged key ids therefore costs at most one fetch per 30 seconds and never stops the real key from working.
 - **Freshness.** A set older than 10 minutes is refreshed in the background on the next request, so a key Auth0 revoked stops being accepted.
 - **Failure after load.** A refresh that fails keeps the loaded set and is logged at `warn`.
+- **No usable key.** A published key without a `kid` is ignored. A set with no other key counts as a failed fetch, never as an empty set: the last good set is kept, and the answer is 503 when there is none. Taking it would answer 401 to every token and sign everyone out.
 - **No `kid`.** Refused with 401: Auth0 always names the key.
 
 This replaced jwks-rsa's per-`kid` cache and its limit of 5 fetches a minute. An unknown `kid` always missed that cache and spent a fetch, so about six forged tokens a minute were enough to answer 503 to every real request once the real key's entry expired. jwks-rsa still does the fetching and key import (`JwksClient.getSigningKeys`); jose itself is ESM-only, which the API's Jest setup can't load.

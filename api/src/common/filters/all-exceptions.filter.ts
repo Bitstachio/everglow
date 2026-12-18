@@ -22,7 +22,8 @@ const errorCodeOf = (exception: HttpException): ApiErrorCode | undefined => {
 
   const code = response.code;
   if (typeof code !== "string") return undefined;
-  if (!(code in API_ERROR_REGISTRY)) return undefined;
+  // Own keys only: `in` would also take names every object inherits, such as "constructor".
+  if (!Object.hasOwn(API_ERROR_REGISTRY, code)) return undefined;
 
   return code as ApiErrorCode;
 };
