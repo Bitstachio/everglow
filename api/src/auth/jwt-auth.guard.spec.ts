@@ -459,6 +459,18 @@ describe("JwtAuthGuard", () => {
       expectUnavailable(await verdictFor(`Bearer ${signToken(validClaims())}`), "JwksError: Service Unavailable");
     });
 
+    it("answers 503 when none of the keys Auth0 answers with names its id", async () => {
+      answerKeySetRequest = (res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), use: "sig" }] }));
+      };
+
+      expectUnavailable(
+        await verdictFor(`Bearer ${signToken(validClaims())}`),
+        "Error: The key set has no key with an id (kid)",
+      );
+    });
+
     it("keeps the key set it loaded, and its tokens pass, when a later fetch fails", async () => {
       expect(await verdictFor(`Bearer ${signToken(validClaims())}`)).toBe(true);
       answerKeySetRequest = (res) => {
