@@ -2,8 +2,10 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import {
   AccessLevel,
   PlatformRole,
+  Prisma,
   ReportActorRole,
   ReportClosedReason,
+  ReportReason,
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
@@ -38,7 +40,7 @@ export class PlatformEnforcementService {
   /**
    * Hides the event from its members and makes it read-only. Its OPEN reports
    * about the event itself close as EVENT_SUSPENDED: this is the verdict on
-   * them. Idempotent.
+   * them, except on the intimate-image ones (settledWithTheEvent). Idempotent.
    */
   async suspendEvent(eventId: string, moderatorId: string): Promise<void> {
     const event = await this.findEvent(eventId);
@@ -48,28 +50,21 @@ export class PlatformEnforcementService {
       await tx.event
         .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
-      return tx.report.updateManyAndReturn({
-        where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
+      return tx.report.updateMany({
+        where: this.settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
-        select: { id: true },
       });
     });
     this.logger.info(
-      { event: "event.suspended", eventId, moderatorId, closedReports: closed.length, audit: true },
+      { event: "event.suspended", eventId, moderatorId, closedReports: closed.count, audit: true },
       "Event suspended by the platform",
-    );
-    // Suspending actions the event reports, so an intimate-image report on
-    // the cover loses its evidence copy, as with any removal of one (§7). The
-    // suspension stands if that fails; the copy then goes with the purge.
-    await this.discardEvidence(
-      eventId,
-      closed.map((report) => report.id),
     );
   }
 
   /**
    * Lifts a suspension and a review together, and dismisses the OPEN reports
    * about the event itself: the event is fine as it is, or fine once fixed.
+   * Its intimate-image ones stay OPEN (settledWithTheEvent).
    */
   async restoreEvent(eventId: string, moderatorId: string): Promise<void> {
     await this.findEvent(eventId);
@@ -79,7 +74,7 @@ export class PlatformEnforcementService {
         .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return tx.report.updateMany({
-        where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
+        where: this.settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
       });
     });
@@ -287,11 +282,26 @@ export class PlatformEnforcementService {
   }
 
   /**
-   * Discards the intimate-image copies of the reports a committed suspend or
-   * delete closed. The change stands if that fails, so the failure is logged,
-   * not thrown: a retry stops at the suspended or missing event and never
-   * gets here again. The line names the reports because a deleted event's
-   * reports no longer carry its id.
+   * The OPEN reports about the event itself that suspending or restoring it
+   * settles. Not the intimate-image ones: each asks for one image, the cover,
+   * to be removed within 48 hours, and upholding it removes every identical
+   * photo in other events for good. Only a verdict on the report decides that
+   * (ReportsService.resolveAsPlatform), not a suspension for something else.
+   */
+  private settledWithTheEvent(eventId: string): Prisma.ReportWhereInput {
+    return {
+      eventId,
+      targetType: ReportTargetType.EVENT,
+      status: ReportStatus.OPEN,
+      reason: { not: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE },
+    };
+  }
+
+  /**
+   * Discards the intimate-image copies of the reports a committed delete
+   * closed. The delete stands if that fails, so the failure is logged, not
+   * thrown: a retry stops at the missing event and never gets here again. The
+   * line names the reports because they no longer carry the event's id.
    */
   private async discardEvidence(eventId: string, reportIds: string[]): Promise<void> {
     try {
