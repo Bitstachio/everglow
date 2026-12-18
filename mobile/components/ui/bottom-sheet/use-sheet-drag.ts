@@ -10,7 +10,7 @@ export const shouldDismissDrag = (distance: number, velocity: number) =>
 
 /**
  * Drag the grabber down to follow the finger, then dismiss or spring back.
- * The offset uses the same driver as the sheet's own slide, so the two can add.
+ * The spring uses the native driver, like the sheet's own slide, so the two can add.
  */
 export const useSheetDrag = (onDismiss: () => void, enabled: boolean) => {
   const drag = useMemo(() => new Animated.Value(0), []);
@@ -27,10 +27,10 @@ export const useSheetDrag = (onDismiss: () => void, enabled: boolean) => {
             onDismiss();
             return;
           }
-          Animated.spring(drag, { toValue: 0, useNativeDriver: false, overshootClamping: true }).start();
+          Animated.spring(drag, { toValue: 0, useNativeDriver: true, overshootClamping: true }).start();
         },
         onPanResponderTerminate: () => {
-          Animated.spring(drag, { toValue: 0, useNativeDriver: false, overshootClamping: true }).start();
+          Animated.spring(drag, { toValue: 0, useNativeDriver: true, overshootClamping: true }).start();
         },
       }),
     [drag, enabled, onDismiss],
