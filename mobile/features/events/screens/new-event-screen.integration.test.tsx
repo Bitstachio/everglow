@@ -189,6 +189,21 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
 });
 
+test("the field follows a tapped day, and closing the calendar without setting it changes nothing", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(screen.getByRole("button", { name: "When it happens: Today. Change" }));
+  await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
+  expect(
+    screen.getByRole("button", { name: "When it happens: Sat, 7 Nov. Change", includeHiddenElements: true }),
+  ).toBeOnTheScreen();
+
+  await user.press(screen.getAllByLabelText("Dismiss")[0]);
+  await user.press(await screen.findByRole("button", { name: "When it happens: Today. Change" }));
+  expect(screen.getByRole("button", { name: "Set Sun, 1 Nov" })).toBeOnTheScreen();
+});
+
 /** Opens the first photo's menu and picks a photo from the library, which opens the cover crop. */
 const pickCover = async () => {
   const alert = jest.mocked(Alert.alert);
