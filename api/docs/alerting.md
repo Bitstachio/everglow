@@ -60,6 +60,23 @@ already existed as `<job>.run_failed` and must not change, the pair reads as one
 `<domain>.<entity>.<action>` shape of every other event. One rule can still cover all jobs by matching the
 `.run_failed` suffix.
 
+**One instance at a time.** Every API instance fires every `@Cron`, and a rolling deploy runs two instances for a
+few minutes. So that a job does not run twice at once, each one is guarded:
+
+| Guard                                             | Jobs                                                                                                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Job lock, in the scheduler (`JobLockService`)     | Pending photo cleanup, orphaned S3 object reconcile, gallery close, gallery closing reminder, gallery open notify, evidence job, photo hash backfill |
+| Lock in the service (`runExclusively`)            | Notification receipts, notification retention                                                                                                        |
+| Row claims (`FOR UPDATE SKIP LOCKED` and a lease) | Account deletion reconcile, notification send: several instances share the work                                                                      |
+
+An instance that finds the lock held does nothing and logs its heartbeat with `ranElsewhere: true` instead of the
+job's counts. The lock is a Postgres advisory lock held by an open transaction for the whole run. That takes a
+connection, so [`JobLockService`](../src/prisma/job-lock.service.ts) holds it on a small pool of its own, away from
+the one requests use, and runs a statement on it every minute, because Neon ends a session whose transaction is idle
+for 5 minutes. Each job sets a timeout, far longer than a real run, after which a run that hangs loses its lock. A
+run that loses its lock on the way still finishes its work, and is then logged as `.run_failed`. A new job that
+writes or notifies takes the job lock in its scheduler, unless it claims its rows.
+
 ---
 
 ## 2. Severity
