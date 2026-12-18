@@ -1230,6 +1230,24 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
+    const foreignKeyViolation = Object.assign(new Error("foreign key"), { code: "P2003" });
+
+    it("answers as an unknown link when the event was deleted before the insert", async () => {
+      setupSuccessfulJoin();
+      prisma.eventAccess.create.mockRejectedValue(foreignKeyViolation);
+      prisma.event.count.mockResolvedValue(0);
+
+      await expect(service.joinByInvitationUrl(callerId, invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("re-throws a foreign key failure that is not about the event", async () => {
+      setupSuccessfulJoin();
+      prisma.eventAccess.create.mockRejectedValue(foreignKeyViolation);
+      prisma.event.count.mockResolvedValue(1);
+
+      await expect(service.joinByInvitationUrl(callerId, invitationUrl)).rejects.toBe(foreignKeyViolation);
+    });
+
     it("re-throws unexpected database errors when creating event access", async () => {
       setupSuccessfulJoin();
       const prismaError = new Error("Database connection lost");
@@ -2953,6 +2971,7 @@ describe("EventsService", () => {
 
     it("removes organizer access when another organizer remains", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventAccess.findUnique.mockResolvedValue(organizerAccess);
       prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.delete.mockResolvedValue(organizerAccess);
 
@@ -2981,6 +3000,7 @@ describe("EventsService", () => {
 
     it("blocks the last organizer from leaving", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventAccess.findUnique.mockResolvedValue(organizerAccess);
       prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({
@@ -3589,6 +3609,18 @@ describe("EventsService", () => {
         },
         "Event member removed",
       );
+    });
+
+    it.each([
+      ["404 when the event was deleted", 0, { status: 404 }],
+      ["TARGET_NOT_A_MEMBER when only the target's account was", 1, { response: { code: "TARGET_NOT_A_MEMBER" } }],
+    ])("answers %s before the ban was written", async (_, eventsLeft, expected) => {
+      setupOrganizerRemove();
+      prisma.eventBan.upsert.mockRejectedValue(Object.assign(new Error("foreign key"), { code: "P2003" }));
+      prisma.event.count.mockResolvedValue(eventsLeft);
+
+      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).rejects.toMatchObject(expected);
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
     });
 
     it("closes the reports the removed member filed in the event, so they stop hiding photos", async () => {

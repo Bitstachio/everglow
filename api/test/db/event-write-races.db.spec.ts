@@ -148,6 +148,55 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await failureOf(regenerate)).toBeInstanceOf(NotFoundException);
   });
 
+  it("answers 404 to a join whose event was deleted first", async () => {
+    const [hostId, joinerId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "EventInvite", () => b.event.delete({ where: { id: eventId } })),
+    );
+
+    expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([AccessLevel.PARTICIPANT, AccessLevel.ORGANIZER])(
+    "answers 404 to removing a %s from an event that was deleted first",
+    async (role) => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, role);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "EventAccess", () => b.event.delete({ where: { id: eventId } })),
+      );
+
+      expect(await failureOf(late.removeUserFromEvent(eventId, hostId, targetId))).toBeInstanceOf(NotFoundException);
+    },
+  );
+
+  it("answers TARGET_NOT_A_MEMBER to removing a member whose account was deleted first", async () => {
+    const [hostId, targetId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "EventAccess", () => b.user.delete({ where: { id: targetId } })),
+    );
+
+    expect(await failureOf(late.removeUserFromEvent(eventId, hostId, targetId))).toBe("TARGET_NOT_A_MEMBER");
+  });
+
+  it("answers NOT_A_MEMBER, not LAST_ORGANIZER, to the only organizer leaving an event that was deleted first", async () => {
+    const hostId = await newUser();
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => b.event.delete({ where: { id: eventId } })),
+    );
+
+    expect(await failureOf(late.leaveEvent(eventId, hostId))).toBe("NOT_A_MEMBER");
+  });
+
   it("refuses to delete an event while its suspension is being written", async () => {
     const hostId = await newUser();
     const eventId = await newEvent([hostId], { closed: true });
