@@ -45,7 +45,9 @@ export class PlatformEnforcementService {
     if (event.suspendedAt) return;
 
     const closed = await this.prisma.$transaction(async (tx) => {
-      await tx.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      await tx.event
+        .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return tx.report.updateManyAndReturn({
         where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
@@ -73,7 +75,9 @@ export class PlatformEnforcementService {
     await this.findEvent(eventId);
 
     const closed = await this.prisma.$transaction(async (tx) => {
-      await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } });
+      await tx.event
+        .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return tx.report.updateMany({
         where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
@@ -92,13 +96,15 @@ export class PlatformEnforcementService {
     edit: { title?: string; description?: string | null },
   ): Promise<void> {
     await this.findEvent(eventId);
-    await this.prisma.event.update({
-      where: { id: eventId },
-      data: {
-        ...(edit.title !== undefined && { title: edit.title }),
-        ...(edit.description !== undefined && { description: edit.description }),
-      },
-    });
+    await this.prisma.event
+      .update({
+        where: { id: eventId },
+        data: {
+          ...(edit.title !== undefined && { title: edit.title }),
+          ...(edit.description !== undefined && { description: edit.description }),
+        },
+      })
+      .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
     this.logger.info(
       {
         event: "event.edited_by_platform",
@@ -142,11 +148,9 @@ export class PlatformEnforcementService {
         select: { id: true },
       });
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
-      // The lookup above ran outside this transaction: an organizer's delete
-      // may have taken the event since. Rolling back keeps the reports open.
-      const deleted = await tx.event.delete({ where: { id: eventId } }).catch((error: unknown) => {
-        throw isRecordNotFound(error) ? this.eventNotFound(eventId) : error;
-      });
+      const deleted = await tx.event
+        .delete({ where: { id: eventId } })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
@@ -298,6 +302,15 @@ export class PlatformEnforcementService {
         "Discarding the evidence copies of an event's reports failed; they stay until the purge",
       );
     }
+  }
+
+  /**
+   * findEvent runs before the write, outside its transaction, so an
+   * organizer's delete may have taken the event since: that is a 404 too.
+   * Throwing inside a transaction rolls back the closures made with it.
+   */
+  private rethrowEventWrite(eventId: string, error: unknown): never {
+    throw isRecordNotFound(error) ? this.eventNotFound(eventId) : error;
   }
 
   private eventNotFound(eventId: string): NotFoundException {
