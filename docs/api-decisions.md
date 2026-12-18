@@ -2,7 +2,7 @@
 
 The product and design decisions that the API test plan ([EV-304](https://linear.app/mehrshadfb/issue/EV-304)) turned up, one per question, each with the options, their cost and a recommendation. They come from the events, photos, guards, moderation, users, auth and notifications test stacks.
 
-20 decisions. 18 are made: 3 have shipped, 14 are built in open fix PRs, and 1 needs no change. 2 are open: M4 and X1. Neither is a failing test. Each decision below says what was chosen; the question and options are kept as they were written.
+20 decisions. All are made: 3 have shipped, 16 are built in open PRs, and 1 needs no change. Each decision below says what was chosen; the question and options are kept as they were written.
 
 Checked on 2026-12-18 against `main` at `32c6c89` and these open PR heads: #516 `098628e`, #518 `45ab717`, #520 `fe60597`, #550 `ee0e48d`, #553 `07628f3`, #564 `7612563`, #566 `1ff8b5a`. Merged since the first check on 2026-12-17: #534, #536, #538, #540, #556 and #558 to #563. The decisions and their fix PRs were added later the same day. Paths are under `api/src/` unless they start with `api/`, `docs/` or `mobile/`.
 
@@ -22,7 +22,7 @@ Sources: the API test plan and its bug backlog, and the PR bodies. Ids such as `
 | M1  | Does dismissing one report on a photo close a child-safety or intimate-image report on it? (BUG-013)         | No, those stay open                      | Decided: #586            |
 | M2  | When should organizers get "report to check" again after a report was settled? (BUG-011)                     | One push per round of reports            | Decided: #586            |
 | M3  | Suspending a sole organizer's account suspends their event: should that also close the event's open reports? | No: judge each report on its own         | No change                |
-| M4  | A moderation push that fails to queue is logged and lost. Acceptable?                                        | No, queue it in the report's transaction | Open                     |
+| M4  | A moderation push that fails to queue is logged and lost. Acceptable?                                        | No, queue it in the report's transaction | Built in #603            |
 | M5  | Should the daily job retry a failed intimate-image evidence discard?                                         | Yes                                      | Decided: #550            |
 | M6  | Lock the remaining scheduled jobs against running twice? (BUG-024 rest)                                      | Yes, before the jobs are turned on       | Decided: #590            |
 | U1  | Must a name contain more than spaces? (AU-7, #556)                                                           | Yes                                      | Settled: shipped in #556 |
@@ -31,7 +31,7 @@ Sources: the API test plan and its bug backlog, and the PR bodies. Ids such as `
 | U4  | Close a one-line gap in the error filter's catalogue lookup (`'constructor'`)?                               | Yes, ride along in a fix PR              | Decided: #595            |
 | A1  | If Auth0's key set ever has no key ids, sign everyone out (401) or answer 503?                               | 503 and keep the last good set           | Decided: #595            |
 | N1  | Should a "report to check" push queued before an organizer was demoted still reach them?                     | No, check the role when sending          | Decided: #589            |
-| X1  | Run the Postgres race tests (`pnpm test:db`) in CI?                                                          | Yes                                      | Open                     |
+| X1  | Run the Postgres race tests (`pnpm test:db`) in CI?                                                          | Yes                                      | Built in #600            |
 
 ---
 
@@ -163,6 +163,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### M4 · A moderation push that fails to queue is lost
 
+- **Status:** decided as B. Built in #603, which also moves the hide threshold and the event's review into the report's transaction, so the "photo hidden" push can't be lost either.
 - **Question:** if saving a report succeeds but queueing its push fails, is it fine that organizers are never told?
 - **Today (with #544):** report and verdict pushes are queued after the commit with `notifyNow`, a second transaction (`moderation/reports.service.ts:1092-1137` on #553). If that step fails, `afterCommit` logs `report.notify_failed` and the request still succeeds, but nothing retries it. Delivery after queueing already retries. `docs/notifications.md` §3 and `notifications/notifications.service.ts:9-19` describe queueing inside the caller's transaction, so a push "exists exactly when the change it is about committed".
 - **Options:**
@@ -273,6 +274,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### X1 · Postgres race tests are not run in CI
 
+- **Status:** decided as A. Built in #600.
 - **Question:** should CI run the real-database tests that prove the race fixes, or keep them as a manual step?
 - **Today:** `pnpm test:db` (`api/package.json:32`) is not in `.github/workflows/ci.yml`. The fixes in #524 (last organizer), #553 (stale-report lock), #561 (double onboarding, merged) and #566 (late receipt) are each proven only by db suites (#523, #540 and #562 merged, #552, `notifications.db.spec.ts`) that someone has to run by hand. #524 adds a unit test of the lock order so CI covers part of it.
 - **Options:**
