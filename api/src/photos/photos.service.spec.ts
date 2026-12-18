@@ -3,7 +3,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { ApiException } from "src/common/errors/api.exception";
 import { Test, TestingModule } from "@nestjs/testing";
-import { Event, EventAccess, Photo, PrismaClient } from "generated/prisma/client";
+import { Event, EventAccess, Photo, Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -1211,6 +1211,18 @@ describe("PhotosService", () => {
       await expect(service.findOne(photoId, callerId)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it("refuses a member who has not completed onboarding with the bare 403", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("VIEWER")]) as never);
+
+      const error: unknown = await service.findOne(photoId, callerId).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error).not.toBeInstanceOf(ApiException);
+      expect(photoVisibilityService.isVisibleTo).not.toHaveBeenCalled();
+      expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
+    });
+
     it("returns the photo with a presigned download URL for a viewer", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("VIEWER")]) as never);
@@ -1232,6 +1244,12 @@ describe("PhotosService", () => {
 
   describe("deletePhoto", () => {
     const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    // What Prisma throws when a delete targets a row that is already gone.
+    const recordNotFound = () =>
+      new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
+        code: "P2025",
+        clientVersion: "7.8.0",
+      });
 
     const photoWithEvent = (access: EventAccess[], overrides: Partial<Photo> = {}) => ({
       ...buildPhoto(photoId, { status: "READY", ...overrides }),
@@ -1448,6 +1466,58 @@ describe("PhotosService", () => {
       // Neither the original nor its renditions: the evidence job deletes all three once the copy is made.
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
+    });
+
+    // Known bug AP-2: the P2025 from deleting a row a concurrent delete already removed is not mapped, so it surfaces as 500. Flip to it() when fixed.
+    it.failing("returns 404 NOT_FOUND, not 500, when a concurrent delete removed the row first", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
+      prisma.photo.delete.mockRejectedValue(recordNotFound());
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("returns 403 EVENT_SUSPENDED when an organizer deletes an ex-account's photo in a suspended event", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue({
+        ...photoWithEvent([callerAccess("ORGANIZER")], { addedById: null }),
+        event: { ...event, suspendedAt: new Date(), eventAccesses: [callerAccess("ORGANIZER")] },
+      } as never);
+
+      // A photo whose uploader is gone is never the caller's own, so the suspension applies.
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toMatchObject({
+        response: { code: "EVENT_SUSPENDED" },
+      });
+      expect(evidenceService.preserveBeforeDelete).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
+    });
+
+    it("refuses a not-onboarded member deleting someone else's photo with the bare 403, not ORGANIZER_ONLY", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.photo.findUnique.mockResolvedValue(
+        photoWithEvent([callerAccess("PARTICIPANT")], { addedById: "22222222-2222-2222-2222-222222222222" }) as never,
+      );
+
+      const error: unknown = await service.deletePhoto(photoId, callerId).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error).not.toBeInstanceOf(ApiException);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 INTERNAL_ERROR and keeps the row when the evidence lookup itself fails", async () => {
+      const lookupFailure = new Error("evidence lookup failed");
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
+      evidenceService.preserveBeforeDelete.mockRejectedValue(lookupFailure);
+
+      // Not an HttpException, so the global filter answers 500 INTERNAL_ERROR.
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toBe(lookupFailure);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.report.updateMany).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
     });
   });
 });
