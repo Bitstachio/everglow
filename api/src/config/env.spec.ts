@@ -40,12 +40,28 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, AWS_S3_BUCKET: "" })).toThrow(/Invalid API env:.*AWS_S3_BUCKET/s);
   });
 
-  // Known bug BUG-040: the schema takes any non-empty AUTH0_DOMAIN (a pasted URL makes the issuer `https://https://tenant.auth0.com/`, so every token is refused) and does not read NODE_ENV at all. Flip to it.each() when fixed.
-  it.failing.each([
+  it.each([
     ["a malformed AUTH0_DOMAIN", "AUTH0_DOMAIN", "https://tenant.auth0.com"],
     ["an unknown NODE_ENV", "NODE_ENV", "prod"],
   ])("refuses a malformed AUTH0_DOMAIN and an unknown NODE_ENV at boot: %s", (_case, name, value) => {
     expect(() => parseEnv({ ...valid, [name]: value })).toThrow(new RegExp(`Invalid API env:.*${name}`, "s"));
+  });
+
+  it("accepts a custom-domain host and each known NODE_ENV, or none", () => {
+    expect(parseEnv({ ...valid, AUTH0_DOMAIN: "login.everglow.app" }).AUTH0_DOMAIN).toBe("login.everglow.app");
+    for (const NODE_ENV of ["development", "production", "test"]) {
+      expect(parseEnv({ ...valid, NODE_ENV }).NODE_ENV).toBe(NODE_ENV);
+    }
+    expect(parseEnv({ ...valid }).NODE_ENV).toBeUndefined();
+    expect(parseEnv({ ...valid, NODE_ENV: "" }).NODE_ENV).toBeUndefined();
+  });
+
+  it.each([
+    ["a trailing slash", "tenant.us.auth0.com/"],
+    ["a path", "tenant.us.auth0.com/oauth"],
+    ["a single label", "localhost"],
+  ])("refuses an AUTH0_DOMAIN with %s", (_case, AUTH0_DOMAIN) => {
+    expect(() => parseEnv({ ...valid, AUTH0_DOMAIN })).toThrow(/Invalid API env:.*AUTH0_DOMAIN/s);
   });
 });
 

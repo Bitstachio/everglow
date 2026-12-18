@@ -111,8 +111,9 @@ describe("buildLoggerConfig", () => {
 
       const lines = await logLinesFor(ok, { path: `/api/v2/events/invites/${token}/preview?ref=share` });
 
+      // The query string is dropped too (see the username availability test below).
       expect(lines[0]).toMatchObject({
-        req: { url: `/api/v2/events/invites/sha256:${inviteTokenHash(token)}/preview?ref=share` },
+        req: { url: `/api/v2/events/invites/sha256:${inviteTokenHash(token)}/preview` },
       });
       expect(JSON.stringify(lines)).not.toContain(token);
     });
@@ -128,22 +129,17 @@ describe("buildLoggerConfig", () => {
       expect(JSON.stringify(lines)).not.toContain("cookie-secret");
     });
 
-    // Known bug AU-4: the req serializer logs redactUrl(req.url), and redactUrl keeps the query string, so a name sent to username availability is logged. Flip to it() when fixed.
-    it.failing(
-      "writes the completion line's url without its query string, so a name sent to username availability is never logged",
-      async () => {
-        const lines = await logLinesFor(ok, {
-          path: "/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith",
-        });
+    it("writes the completion line's url without its query string, so a name sent to username availability is never logged", async () => {
+      const lines = await logLinesFor(ok, {
+        path: "/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith",
+      });
 
-        expect(lines).toHaveLength(1);
-        expect(lines[0]).toMatchObject({ req: { url: "/api/v2/users/username-availability" } });
-        expect(JSON.stringify(lines)).not.toContain("Jane");
-      },
-    );
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ req: { url: "/api/v2/users/username-availability" } });
+      expect(JSON.stringify(lines)).not.toContain("Jane");
+    });
 
-    // Known bug AU-5: SILENCED_ROUTES lists /health, /api/health, /metrics and /api/metrics, but the load balancer's health check is GET /api/v2 (global prefix), so every probe is logged. Flip to it() when fixed.
-    it.failing("writes no completion line for the load balancer's health check at GET /api/v2", async () => {
+    it("writes no completion line for the load balancer's health check at GET /api/v2", async () => {
       const lines = await logLinesFor(ok, { path: "/api/v2" });
 
       expect(lines).toHaveLength(0);
