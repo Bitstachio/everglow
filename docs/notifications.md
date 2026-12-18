@@ -162,14 +162,16 @@ falls back to Expo's default channel.
 | Notification send         | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | all; claims split work |
 | Notification receipts     | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | one at a time          |
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
-| Gallery closing reminder  | every hour   | always                                         | all; dedupe keys       |
-| Gallery open notify       | every 5 minutes| always                                       | all; dedupe keys       |
+| Gallery closing reminder  | every hour   | always                                         | one at a time          |
+| Gallery open notify       | every 5 minutes| always                                       | one at a time          |
 
 Every replica schedules these jobs. Send runs everywhere, and the claims keep replicas off each other's rows.
 Receipts and retention would repeat the same work on every replica (N replicas, N times the receipt calls to
 Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xact_lock` (`runExclusively` in
 `api/src/prisma/advisory-lock.ts`); a replica that finds it held skips that run and logs its heartbeat with
-`ranElsewhere: true`.
+`ranElsewhere: true`. The two gallery jobs take the same kind of lock in their schedulers
+([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)); their dedupe keys keep a person from being notified
+twice either way.
 
 ## 5. Retention
 
