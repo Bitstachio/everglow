@@ -1,0 +1,217 @@
+/**
+ * Event writes that lose a race, against a real Postgres: the unique index,
+ * the missing row and the row lock every other suite mocks. Each test runs the
+ * competing change right after the first read of the request under test, so the
+ * request always acts on what it read before. Opt-in, and not in CI:
+ *
+ *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
+ *
+ * Point it at a database with every migration applied (prisma migrate deploy).
+ * It creates its own users and events and deletes them afterwards.
+ */
+import { NotFoundException } from "@nestjs/common";
+import { AccessLevel, PrismaClient } from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
+import { ApiException } from "src/common/errors/api.exception";
+import { EventsService } from "src/events/events.service";
+import { EventPlanService } from "src/plans/event-plan.service";
+import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+
+// Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
+const SUB_PREFIX = "dbtest|eventraces|";
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The client with `change` run once, after the first findUnique on `model` has returned. */
+const changedAfterRead = (
+  client: PrismaClient,
+  readModel: "Event" | "EventAccess" | "EventInvite",
+  change: () => Promise<unknown>,
+): unknown => {
+  let changed = false;
+  return client.$extends({
+    query: {
+      $allModels: {
+        async findUnique({ model, args, query }) {
+          const read = await query(args);
+          if (model === readModel && !changed) {
+            changed = true;
+            await change();
+          }
+          return read;
+        },
+      },
+    },
+  });
+};
+
+const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
+  new EventsService(
+    prisma as never,
+    new AbilityFactory(client as never),
+    { purgeObjects: jest.fn(() => Promise.resolve()) } as never,
+    {} as never,
+    new EventPlanService(client as never),
+    { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
+    quietLogger() as never,
+  );
+
+const failureOf = (request: Promise<unknown>) =>
+  request.then(
+    () => "succeeded",
+    (error: unknown) => (error instanceof ApiException ? (error.getResponse() as { code: string }).code : error),
+  );
+
+describeDbSuite("event write races")("event write races against Postgres", () => {
+  const a = newClient();
+  const b = newClient();
+  const eventIds: string[] = [];
+
+  const newUser = async () => {
+    const id = await createUser(a, SUB_PREFIX);
+    await a.user.update({ where: { id }, data: { termsAcceptedAt: new Date() } });
+    return id;
+  };
+
+  const newEvent = async (organizerIds: string[], { closed = false } = {}) => {
+    const id = await createEvent(a, {
+      creatorId: organizerIds[0],
+      galleryOpensAt: new Date(Date.now() - 2 * HOUR_MS),
+      ...(closed && { galleryClosesAt: new Date(Date.now() - HOUR_MS) }),
+    });
+    eventIds.push(id);
+    for (const userId of organizerIds) await addMember(a, id, userId, AccessLevel.ORGANIZER);
+    await a.eventInvite.create({ data: { eventId: id, token: `dbtest-${id}`, accessLevel: AccessLevel.PARTICIPANT } });
+    return id;
+  };
+
+  const reset = async () => cleanUp(a, eventIds.splice(0), SUB_PREFIX);
+
+  beforeAll(async () => {
+    await Promise.all([a.$connect(), b.$connect()]);
+    await reset();
+  });
+
+  afterEach(reset);
+
+  afterAll(async () => {
+    await Promise.all([a.$disconnect(), b.$disconnect()]);
+  });
+
+  it.each([
+    ["with places left", false],
+    ["when the first join took the last place", true],
+  ])("answers ALREADY_A_MEMBER to the second of two joins by one person %s", async (_, lastPlace) => {
+    const [hostId, joinerId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    if (lastPlace) {
+      const { memberLimit } = (await a.event.findUniqueOrThrow({ where: { id: eventId }, select: { plan: true } }))
+        .plan;
+      for (let taken = 1; taken < (memberLimit as number) - 1; taken++) {
+        await addMember(a, eventId, await newUser(), AccessLevel.VIEWER);
+      }
+    }
+    const join = (service: EventsService) => service.joinByInvitationUrl(joinerId, `dbtest-${eventId}`);
+    const second = serviceOn(
+      a,
+      changedAfterRead(a, "EventAccess", () => join(serviceOn(b))),
+    );
+
+    expect(await failureOf(join(second))).toBe("ALREADY_A_MEMBER");
+    expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(1);
+  });
+
+  it.each<[string, (service: EventsService, eventId: string, callerId: string) => Promise<unknown>]>([
+    ["deletes", (service, eventId, callerId) => service.delete(eventId, callerId)],
+    ["edits", (service, eventId, callerId) => service.update(eventId, callerId, { title: "Late" })],
+    ["deactivates", (service, eventId, callerId) => service.deactivate(eventId, callerId)],
+  ])("answers 404 to an organizer who %s an event another organizer deleted first", async (_, act) => {
+    const [first, second] = [await newUser(), await newUser()];
+    const eventId = await newEvent([first, second], { closed: true });
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => serviceOn(b).delete(eventId, first)),
+    );
+
+    expect(await failureOf(act(late, eventId, second))).toBeInstanceOf(NotFoundException);
+  });
+
+  it("answers 404 to a new invite link for an event that was deleted first", async () => {
+    const hostId = await newUser();
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "EventInvite", () => b.event.delete({ where: { id: eventId } })),
+    );
+
+    const regenerate = late.regenerateInvite(eventId, hostId, AccessLevel.PARTICIPANT);
+
+    expect(await failureOf(regenerate)).toBeInstanceOf(NotFoundException);
+  });
+
+  it("refuses to delete an event while its suspension is being written", async () => {
+    const hostId = await newUser();
+    const eventId = await newEvent([hostId], { closed: true });
+    let suspended!: Promise<unknown>;
+    const late = serviceOn(
+      a,
+      changedAfterRead(
+        a,
+        "Event",
+        () =>
+          new Promise<void>((written) => {
+            // Written but not committed until later: the delete has to wait for the row, not read around it.
+            suspended = b.$transaction(async (tx) => {
+              await tx.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+              written();
+              await new Promise((resolve) => setTimeout(resolve, 300));
+            });
+          }),
+      ),
+    );
+
+    expect(await failureOf(late.delete(eventId, hostId))).toBe("EVENT_SUSPENDED");
+    await suspended;
+    expect(await a.event.count({ where: { id: eventId } })).toBe(1);
+  });
+
+  it("answers NOT_A_MEMBER to a member who leaves after an organizer removed them", async () => {
+    const [hostId, memberId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => serviceOn(b).removeUserFromEvent(eventId, hostId, memberId)),
+    );
+
+    expect(await failureOf(late.leaveEvent(eventId, memberId))).toBe("NOT_A_MEMBER");
+  });
+
+  it("answers NOT_A_MEMBER, not LAST_ORGANIZER, to the second of two leaves by one organizer", async () => {
+    const [staying, leaving] = [await newUser(), await newUser()];
+    const eventId = await newEvent([staying, leaving]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => serviceOn(b).leaveEvent(eventId, leaving)),
+    );
+
+    expect(await failureOf(late.leaveEvent(eventId, leaving))).toBe("NOT_A_MEMBER");
+    expect(await a.eventAccess.count({ where: { eventId, accessLevel: AccessLevel.ORGANIZER } })).toBe(1);
+  });
+
+  it.each([AccessLevel.PARTICIPANT, AccessLevel.ORGANIZER])(
+    "answers TARGET_NOT_A_MEMBER to a role change for a target who was a %s and just left",
+    async (role) => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, role);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "EventAccess", () => serviceOn(b).leaveEvent(eventId, targetId)),
+      );
+
+      const change = late.updateUserAccessLevel(eventId, hostId, targetId, AccessLevel.VIEWER);
+
+      expect(await failureOf(change)).toBe("TARGET_NOT_A_MEMBER");
+    },
+  );
+});
