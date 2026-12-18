@@ -18,8 +18,9 @@ pnpm run test:integration # integration suite
 DB_TEST_DATABASE_URL=postgresql://… pnpm run test:db # database suite (opt-in)
 ```
 
-CI runs `test:cov`, then `test:integration`, then build. See `.github/workflows/ci.yml`. The database suite is not in
-CI: it needs a Postgres, and without `DB_TEST_DATABASE_URL` it skips and says so.
+CI runs `test:cov`, then `test:integration`, then build, and the database suite in a job of its own against an empty
+Postgres. See `.github/workflows/ci.yml`. Locally the database suite is opt-in: without `DB_TEST_DATABASE_URL` it skips
+and says so.
 
 ### Database suite
 
