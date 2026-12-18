@@ -444,6 +444,7 @@ describe("Platform moderation (integration)", () => {
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
       prisma.photo.findMany.mockResolvedValue([]);
+      prisma.event.update.mockResolvedValue(buildEvent());
       prisma.event.delete.mockResolvedValue(buildEvent());
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
       s3Service.deleteObject.mockResolvedValue(undefined);
