@@ -472,7 +472,7 @@ The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear
 
 ### Removing a member and bans
 
-An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`):
+An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`). `DELETE …/participants` and the platform's verdict check that in the same transaction under a per-event lock (`assertNotLastOrganizer`), and an organizer whose account is being deleted does not count:
 
 1. The membership is deleted.
 2. An `EventBan` row is recorded (event, member, the organizer who removed them). Removing someone again keeps the first record.
