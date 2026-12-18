@@ -1525,6 +1525,16 @@ describe("ReportsService", () => {
         );
       });
 
+      it("rolls the move back when the moved report can't be read, so the organizer can try again", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER, { reason: ReportReason.VIOLENCE }));
+        prisma.$queryRaw.mockResolvedValue([moved(reportId)]);
+        prisma.report.findUniqueOrThrow.mockRejectedValue(new Error("connection reset"));
+
+        await expect(service.resolveReport(reportId, callerId, "DISMISS")).rejects.toThrow("connection reset");
+        await expect(prisma.$transaction.mock.results[0].value).rejects.toThrow("connection reset");
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
       it("answers 409 when someone else acted on it first", async () => {
         setup(reportFor(AccessLevel.ORGANIZER, { reason: ReportReason.VIOLENCE }));
         prisma.$queryRaw.mockResolvedValue([]);

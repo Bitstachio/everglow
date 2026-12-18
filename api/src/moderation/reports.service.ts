@@ -502,7 +502,7 @@ export class ReportsService {
     closable: Prisma.ReportWhereInput[],
   ): Promise<Report> {
     const reportId = loaded.id;
-    const { moved, dismissed } = await this.prisma.$transaction(async (tx) => {
+    const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -532,7 +532,10 @@ export class ReportsService {
             },
           })
         : { count: 0 };
-      return { moved: escalated, dismissed: others.count };
+      // Read before the commit: a read that failed after it would answer 500
+      // for a saved verdict, and the retry would get 403 REPORT_ESCALATED.
+      const report = await tx.report.findUniqueOrThrow({ where: { id: reportId } });
+      return { moved: escalated, dismissed: others.count, report };
     });
 
     logEscalations(this.logger, moved, ReportEscalation.SEVERE_DISMISSED, { callerId });
@@ -554,7 +557,7 @@ export class ReportsService {
       "Severe report dismissed by an organizer; moved to the platform",
     );
 
-    return this.prisma.report.findUniqueOrThrow({ where: { id: reportId } });
+    return report;
   }
 
   /**
