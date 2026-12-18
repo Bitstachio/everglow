@@ -1,6 +1,7 @@
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import {
+  AccessLevel,
   NotificationDeliveryStatus,
   NotificationStatus,
   NotificationType,
@@ -44,6 +45,12 @@ describe("NotificationSenderService", () => {
 
   const withUser = (devices: object[] = [phoneA], deletionStartedAt: Date | null = null) =>
     prisma.user.findMany.mockResolvedValue([{ id: userId, deletionStartedAt, devices }] as never);
+
+  /** One person with one phone, in these events. */
+  const withMember = (eventAccesses: { eventId: string; accessLevel: AccessLevel }[]) =>
+    prisma.user.findMany.mockResolvedValue([
+      { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses },
+    ] as never);
 
   const claimOnce = (...claims: ClaimedNotification[]) =>
     prisma.$queryRaw.mockResolvedValueOnce(claims as never).mockResolvedValue([] as never);
@@ -587,12 +594,62 @@ describe("NotificationSenderService", () => {
         expect.objectContaining({
           select: expect.objectContaining({
             suspendedAt: true,
-            eventAccesses: { where: { eventId: { in: [eventId] } }, select: { eventId: true } },
+            eventAccesses: {
+              where: { eventId: { in: [eventId] } },
+              select: { eventId: true, accessLevel: true },
+            },
           }) as object,
         }),
       );
       expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
       expect(result).toMatchObject({ sent: 2, skipped: 0 });
+    });
+
+    it.each([
+      [NotificationType.REPORT_TO_CHECK, AccessLevel.VIEWER, { targetKey: "photo:1" }],
+      [NotificationType.REPORT_TO_CHECK, AccessLevel.PARTICIPANT, { targetKey: "photo:1" }],
+      [NotificationType.PHOTO_HIDDEN, AccessLevel.VIEWER, { photoId: "pppppppp-pppp-4ppp-8ppp-pppppppppppp" }],
+    ])("skips a queued %s to someone who is now a %s of the event as not_an_organizer", async (type, role, data) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      const otherEventId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+      claimOnce(
+        claim({ type, data: { eventId, ...data } }),
+        claim({
+          id: "88888888-8888-4888-8888-888888888888",
+          type: NotificationType.GALLERY_OPENED,
+          data: { eventId: otherEventId },
+        }),
+      );
+      // Still an organizer elsewhere: only the role in the event the push is about counts.
+      withMember([
+        { eventId: otherEventId, accessLevel: AccessLevel.ORGANIZER },
+        { eventId, accessLevel: role },
+      ]);
+      expo.send.mockImplementation((messages: object[]) =>
+        Promise.resolve(messages.map((_, i) => ({ status: "ok", id: `ticket-${i}` }))),
+      );
+
+      const result = await service.sendPending();
+
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "not_an_organizer" });
+      expect(result).toMatchObject({ skipped: 1, sent: 1 });
+    });
+
+    it.each([
+      [NotificationType.REPORT_TO_CHECK, AccessLevel.ORGANIZER, { targetKey: "photo:1" }],
+      [NotificationType.PHOTO_HIDDEN, AccessLevel.ORGANIZER, { photoId: "pppppppp-pppp-4ppp-8ppp-pppppppppppp" }],
+      [NotificationType.GALLERY_OPENED, AccessLevel.VIEWER, {}],
+      [NotificationType.GALLERY_CLOSING, AccessLevel.PARTICIPANT, { window: "1d" }],
+    ])("sends a queued %s to a current %s of the event", async (type, role, data) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type, data: { eventId, ...data } }));
+      withMember([{ eventId, accessLevel: role }]);
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-1" }]);
+
+      const result = await service.sendPending();
+
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
+      expect(result).toMatchObject({ sent: 1, skipped: 0 });
     });
 
     it("still sends an account notice to a suspended account that is no longer a member of the event", async () => {
