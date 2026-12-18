@@ -415,7 +415,7 @@ describe("ReportsService", () => {
 
       it("refuses the same reporter on the same photo within the cooldown, creating nothing", async () => {
         prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
-        prisma.report.findFirst.mockResolvedValue(dismissed());
+        prisma.report.findFirst.mockResolvedValueOnce(dismissed());
 
         await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toMatchObject({
           response: {
@@ -837,7 +837,7 @@ describe("ReportsService", () => {
       jest.useFakeTimers({ now: new Date("2026-11-01T12:00:00.000Z"), doNotFake: ["nextTick", "setImmediate"] });
       try {
         prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-        prisma.report.findFirst.mockResolvedValue(
+        prisma.report.findFirst.mockResolvedValueOnce(
           eventReport({ status: ReportStatus.DISMISSED, closedReason: "DISMISSED", resolvedAt: new Date() }),
         );
 
@@ -864,27 +864,23 @@ describe("ReportsService", () => {
       }
     });
 
-    // Known bug AM-3: reportEvent runs the cooldown check before looking for the caller's OPEN report, so a repeat gets 409. Flip to it() when fixed.
-    it.failing(
-      "returns the caller's OPEN event report, not 409, when their older event report was dismissed within the cooldown",
-      async () => {
-        const open = eventReport({ reason: ReportReason.CHILD_SAFETY });
-        dismissedThenOpen(
-          eventReport({
-            id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
-            status: ReportStatus.DISMISSED,
-            closedReason: "DISMISSED",
-            resolvedAt: new Date(),
-          }),
-          open,
-        );
-        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-        // The OPEN report holds the partial unique index, so an insert would be skipped.
-        prisma.report.createManyAndReturn.mockResolvedValue([]);
+    it("returns the caller's OPEN event report, not 409, when their older event report was dismissed within the cooldown", async () => {
+      const open = eventReport({ reason: ReportReason.CHILD_SAFETY });
+      dismissedThenOpen(
+        eventReport({
+          id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+          status: ReportStatus.DISMISSED,
+          closedReason: "DISMISSED",
+          resolvedAt: new Date(),
+        }),
+        open,
+      );
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      // The OPEN report holds the partial unique index, so an insert would be skipped.
+      prisma.report.createManyAndReturn.mockResolvedValue([]);
 
-        await expect(service.reportEvent(eventId, callerId, dto)).resolves.toEqual(open);
-      },
-    );
+      await expect(service.reportEvent(eventId, callerId, dto)).resolves.toEqual(open);
+    });
 
     it("snapshots the event's cover key and who set it, and no object for an event without a cover", async () => {
       const coverSetter = "33333333-3333-3333-3333-333333333333";
@@ -1021,27 +1017,23 @@ describe("ReportsService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
-    // Known bug AM-3: reportMember runs the cooldown check before looking for the caller's OPEN report, so a repeat gets 409. Flip to it() when fixed.
-    it.failing(
-      "returns the caller's OPEN report on the member, not 409, when their older report on them was dismissed within the cooldown",
-      async () => {
-        const open = memberReport({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
-        dismissedThenOpen(
-          memberReport({
-            id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
-            status: ReportStatus.DISMISSED,
-            closedReason: "DISMISSED",
-            resolvedAt: new Date(),
-          }),
-          open,
-        );
-        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-        // The OPEN report holds the partial unique index, so an insert would be skipped.
-        prisma.report.createManyAndReturn.mockResolvedValue([]);
+    it("returns the caller's OPEN report on the member, not 409, when their older report on them was dismissed within the cooldown", async () => {
+      const open = memberReport({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+      dismissedThenOpen(
+        memberReport({
+          id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+          status: ReportStatus.DISMISSED,
+          closedReason: "DISMISSED",
+          resolvedAt: new Date(),
+        }),
+        open,
+      );
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      // The OPEN report holds the partial unique index, so an insert would be skipped.
+      prisma.report.createManyAndReturn.mockResolvedValue([]);
 
-        await expect(service.reportMember(eventId, targetUserId, callerId, dto)).resolves.toEqual(open);
-      },
-    );
+      await expect(service.reportMember(eventId, targetUserId, callerId, dto)).resolves.toEqual(open);
+    });
 
     it("escalates a report of an organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
@@ -1993,32 +1985,28 @@ describe("ReportsService", () => {
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
-      // Known bug AM-2: on a photo that is gone, the evidence-key match replaces the member rule, so the member reports about them stay OPEN. Flip to it() when fixed.
-      it.failing(
-        "closes the OPEN member reports about the member when REMOVE_MEMBER is given on a report whose photo is already gone",
-        async () => {
-          prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
+      it("closes the OPEN member reports about the member when REMOVE_MEMBER is given on a report whose photo is already gone", async () => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport({ photoId: null }) as never);
 
-          await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
 
-          expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(
-            2,
-            expect.objectContaining({
-              where: {
-                AND: [
-                  { id: { not: reportId } },
-                  { status: "OPEN" },
-                  expect.objectContaining({
-                    eventId,
-                    reportedUserId: uploaderId,
-                    OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
-                  }),
-                ],
-              },
-            }),
-          );
-        },
-      );
+        expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            where: {
+              AND: [
+                { id: { not: reportId } },
+                { status: "OPEN" },
+                expect.objectContaining({
+                  eventId,
+                  reportedUserId: uploaderId,
+                  OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
+                }),
+              ],
+            },
+          }),
+        );
+      });
     });
   });
 

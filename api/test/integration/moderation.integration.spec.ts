@@ -666,30 +666,26 @@ describe("Moderation (integration)", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
-    // Known bug AM-1: the gone-photo check runs before the OPEN guard, so a report already actioned by REMOVE_PHOTO answers 422 REPORTED_PHOTO_GONE. Flip to it() when fixed.
-    it.failing(
-      "returns 409 REPORT_ALREADY_RESOLVED, not 422, for a second REMOVE_PHOTO once the first deleted the photo",
-      async () => {
-        // The first verdict deleted the photo, and the report's photoId was set to null with it.
-        setup(
-          reportWithAccess([buildOrganizerAccess()], {
-            status: ReportStatus.ACTIONED,
-            photoId: null,
-            closedReason: "PHOTO_REMOVED",
-            closedByRole: "ORGANIZER",
-            resolvedById: TEST_USER_ID,
-            resolvedAt: TEST_NOW,
-          }),
-        );
-        prisma.photo.findUnique.mockResolvedValue(null);
-        prisma.report.updateManyAndReturn.mockResolvedValue([]);
+    it("returns 409 REPORT_ALREADY_RESOLVED, not 422, for a second REMOVE_PHOTO once the first deleted the photo", async () => {
+      // The first verdict deleted the photo, and the report's photoId was set to null with it.
+      setup(
+        reportWithAccess([buildOrganizerAccess()], {
+          status: ReportStatus.ACTIONED,
+          photoId: null,
+          closedReason: "PHOTO_REMOVED",
+          closedByRole: "ORGANIZER",
+          resolvedById: TEST_USER_ID,
+          resolvedAt: TEST_NOW,
+        }),
+      );
+      prisma.photo.findUnique.mockResolvedValue(null);
+      prisma.report.updateManyAndReturn.mockResolvedValue([]);
 
-        const response = await patch({ action: "REMOVE_PHOTO" }).expect(409);
+      const response = await patch({ action: "REMOVE_PHOTO" }).expect(409);
 
-        const body = response.body as ErrorResponse;
-        expectApiError(body, "REPORT_ALREADY_RESOLVED", { reportId: TEST_REPORT_ID });
-      },
-    );
+      const body = response.body as ErrorResponse;
+      expectApiError(body, "REPORT_ALREADY_RESOLVED", { reportId: TEST_REPORT_ID });
+    });
 
     it("returns 403 REPORT_ESCALATED for a report in the platform queue, changing nothing", async () => {
       setup(

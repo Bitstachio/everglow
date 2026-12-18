@@ -335,6 +335,10 @@ export class ReportsService {
     if (loaded.reportedUserId === callerId || loaded.reporterId === callerId) {
       throw new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
     }
+    // Before the target checks: an earlier REMOVE_PHOTO took the photo with
+    // it, and a repeat verdict is "already resolved", not "photo gone" (§3).
+    // The guarded update below still settles a race between two organizers.
+    if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
     const photo = await this.photoToRemove(loaded, action);
     const removedMemberId = action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER ? loaded.reportedUserId : null;
@@ -657,11 +661,16 @@ export class ReportsService {
     if (removedMemberId) await this.assertNotLastOrganizer(loaded.eventId!, removedMemberId);
 
     // Reports on a photo that is gone have lost their photoId; their snapshots
-    // still name the object, which is how they are found together.
-    const sameTarget =
+    // still name the object, which is how they are found together. REMOVE_MEMBER
+    // still settles the member reports about them too (§3, §8).
+    const goneObject =
       loaded.targetType === ReportTargetType.PHOTO && !loaded.photoId && loaded.evidence?.objectS3Key
         ? { evidence: { is: { objectS3Key: loaded.evidence.objectS3Key } } }
-        : this.sameTargetWhere(loaded, action, memberPhotos);
+        : null;
+    const sameTarget =
+      goneObject && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER
+        ? goneObject
+        : this.sameTargetWhere(loaded, action, memberPhotos, goneObject);
     const resolution = {
       status: RESOLUTION_STATUS[action],
       closedReason: RESOLUTION_CLOSED_REASON[action],
@@ -803,16 +812,15 @@ export class ReportsService {
     report: Report,
     action: ReportResolutionAction,
     memberPhotos: MemberPhotos = MEMBER_PHOTOS.KEEP,
+    goneObject: Prisma.ReportWhereInput | null = null,
   ): Prisma.ReportWhereInput | null {
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       if (!report.reportedUserId) return null;
       const aboutMember = { eventId: report.eventId, reportedUserId: report.reportedUserId };
       if (memberPhotos === MEMBER_PHOTOS.DELETE) return aboutMember;
       const deletedPhoto = report.targetType === ReportTargetType.PHOTO && report.photoId ? report.photoId : null;
-      return {
-        ...aboutMember,
-        OR: [{ targetType: ReportTargetType.MEMBER }, ...(deletedPhoto ? [{ photoId: deletedPhoto }] : [])],
-      };
+      const reportedPhoto = deletedPhoto ? [{ photoId: deletedPhoto }] : goneObject ? [goneObject] : [];
+      return { ...aboutMember, OR: [{ targetType: ReportTargetType.MEMBER }, ...reportedPhoto] };
     }
     if (report.targetType === ReportTargetType.PHOTO) {
       return report.photoId ? { photoId: report.photoId } : null;
@@ -882,19 +890,28 @@ export class ReportsService {
    * Otherwise a dismissed report could come straight back, hide the photo
    * again, and wait out the organizers' 24 hours to reach the platform.
    * Child-safety and intimate-image reports are never refused: they go to
-   * the platform, which is the one judging them anyway.
+   * the platform, which is the one judging them anyway. Returns the caller's
+   * OPEN report on the target instead of refusing when they have one.
    */
-  private async assertNotRecentlyDismissed(callerId: string, target: ReportTarget, reason: ReportReason) {
-    if (PLATFORM_ONLY_REPORT_REASONS.includes(reason)) return;
+  private async checkDismissalCooldown(
+    callerId: string,
+    target: ReportTarget,
+    reason: ReportReason,
+  ): Promise<Report | null> {
+    if (PLATFORM_ONLY_REPORT_REASONS.includes(reason)) return null;
 
     const since = new Date(Date.now() - REPORT_DISMISSAL_COOLDOWN_DAYS * 24 * 60 * 60 * 1000);
     const dismissed = await this.prisma.report.findFirst({
       where: { ...this.callersReportsOn(callerId, target), status: ReportStatus.DISMISSED, resolvedAt: { gte: since } },
       select: { id: true, status: true },
     });
-    if (dismissed?.status === ReportStatus.DISMISSED) {
-      throw new ApiException("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS });
-    }
+    if (dismissed?.status !== ReportStatus.DISMISSED) return null;
+    // A repeat while the caller has an OPEN report on the target returns that
+    // report (§2), even when an older one of theirs was dismissed: the OPEN
+    // one was filed since with a reason the cooldown doesn't hold back.
+    const open = await this.findOpenReport(callerId, target);
+    if (open) return open;
+    throw new ApiException("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS });
   }
 
   /**
@@ -910,7 +927,8 @@ export class ReportsService {
     context: EscalationContext,
     snapshot: EvidenceSnapshot,
   ): Promise<Report> {
-    await this.assertNotRecentlyDismissed(callerId, target, dto.reason);
+    const openRepeat = await this.checkDismissalCooldown(callerId, target, dto.reason);
+    if (openRepeat) return openRepeat;
 
     // Where it starts is decided before the insert, from facts known now: a
     // report about the event, about an organizer, or in a closed gallery is the
