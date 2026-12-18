@@ -33,13 +33,20 @@ describe("report deadlines", () => {
   // report filed at `filedAt`, with whichever alerts already went out.
   const reportAt = (now: Date, alerted: { soon?: boolean; overdue?: boolean } = {}) => {
     prisma.report.findMany.mockImplementation(((args: {
-      where: { removalDueAt: { gt?: Date; lte: Date }; removalDueSoonAlertedAt?: null; removalOverdueAlertedAt?: null };
+      where: {
+        removalDueAt: { gt?: Date; lte: Date };
+        removalDueSoonAlertedAt?: null | object;
+        removalOverdueAlertedAt?: null | object;
+      };
     }) => {
-      const { removalDueAt } = args.where;
+      const { removalDueAt, removalDueSoonAlertedAt, removalOverdueAlertedAt } = args.where;
       const inWindow = (!removalDueAt.gt || dueAt > removalDueAt.gt) && dueAt <= removalDueAt.lte;
-      const soonQuery = "removalDueSoonAlertedAt" in args.where;
-      const alreadyAlerted = soonQuery ? alerted.soon : alerted.overdue;
-      return Promise.resolve(inWindow && !alreadyAlerted ? [ncii] : []);
+      // A query may ask for a mark to be unset (null) or set (anything else), or not mention it.
+      const matches = (condition: null | object | undefined, sent = false) =>
+        condition === undefined || (condition === null) !== sent;
+      const found =
+        inWindow && matches(removalDueSoonAlertedAt, alerted.soon) && matches(removalOverdueAlertedAt, alerted.overdue);
+      return Promise.resolve(found ? [ncii] : []);
     }) as never);
     return now;
   };
