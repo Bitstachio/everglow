@@ -32,6 +32,10 @@ ESLint enforces these globally. Still verify in review:
 - [ ] Spacing, type, radius, and tap targets follow [UI scale](./ui-scale.md) (16px gutters, `h-12` controls, pinned page-level actions, no arbitrary px)
 - [ ] Comments, JSDoc, and test titles describe behavior — no contact-sheet chapter/frame numbers (`12.2`, `07.1`, …); see [Comments](./code-conventions.md#comments)
 
+## Simplicity and smoothness
+
+- [ ] A tap renders only what it changes and answers at once, nothing off screen is built, and animations run on the UI thread; an optimization comes with its render counts ([Simplicity and smoothness](./code-conventions.md#simplicity-and-smoothness))
+
 ## Feature structure
 
 - [ ] New work follows the profile feature layout: `screens/`, `hooks/`, `components/`, `api/`, and `types.ts`

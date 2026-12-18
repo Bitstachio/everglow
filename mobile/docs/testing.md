@@ -115,7 +115,7 @@ pnpm test:integration -- features/events/screens/new-event-screen.integration.te
 The integration suite renders the real screen, form, hooks and React Query, with the film on offer
 from a mocked `GET /users/me/limits`. Only the generated SDK, navigation and the keyboard's show and
 hide events are replaced, and only `Date` is faked, so labels such as "Tonight · 20:00" are stable.
-It covers the default time and film, picking a day and a time in the slip, the days the API allows,
+It covers the default day and film, picking a day in the calendar, the days the API allows,
 lengths without a name, the guest line, a failed create, and limits that fail to load. The first
 frame goes through the photo picker, the on-device crop and the byte upload, which are mocked at
 their native boundaries; the suite checks the cover is minted and confirmed for the new roll, and
