@@ -705,6 +705,7 @@ describe("ReportsService", () => {
         expect(notifications.notifyNow).toHaveBeenCalledWith(NotificationType.PHOTO_HIDDEN, [organizerA, organizerB], {
           eventId,
           photoId,
+          firstReportId: reportId,
         });
       });
 
@@ -798,6 +799,11 @@ describe("ReportsService", () => {
           };
         };
 
+        /** The photo's oldest OPEN report, the one lookup that sorts; the others find nothing. */
+        const oldestOpenReportIs = (id: string) =>
+          prisma.report.findFirst.mockImplementation(((args: Prisma.ReportFindFirstArgs) =>
+            Promise.resolve(args.orderBy ? { id } : null)) as never);
+
         const laterReport = () =>
           buildReport({
             id: laterReportId,
@@ -880,6 +886,7 @@ describe("ReportsService", () => {
             .mockResolvedValueOnce([buildReport({ id: laterReportId, reporterId: laterReporterId })]);
           // The third and fourth reports both commit before either counts: each sees four OPEN reports.
           prisma.report.count.mockResolvedValue(4);
+          oldestOpenReportIs(thirdReportId);
 
           await Promise.all([
             service.reportPhoto(photoId, callerId, dto),
@@ -889,6 +896,22 @@ describe("ReportsService", () => {
           expect(queued.filter(({ type }) => type === NotificationType.PHOTO_HIDDEN)).toEqual([
             { type: NotificationType.PHOTO_HIDDEN, userId: organizerA },
           ]);
+        });
+
+        it("says the photo is hidden again when new reports hide it after the earlier ones were settled", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+          prisma.report.count.mockResolvedValue(3);
+
+          oldestOpenReportIs(thirdReportId);
+          await service.reportPhoto(photoId, callerId, dto);
+          // An organizer dismisses them all, then three more members report the photo.
+          prisma.report.createManyAndReturn.mockResolvedValue([laterReport()]);
+          oldestOpenReportIs(laterReportId);
+          await service.reportPhoto(photoId, laterReporterId, dto);
+
+          expect(queued.filter(({ type }) => type === NotificationType.PHOTO_HIDDEN)).toHaveLength(2);
         });
       });
     });

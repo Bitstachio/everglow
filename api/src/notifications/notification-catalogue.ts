@@ -47,7 +47,12 @@ export type NotificationDataByType = {
    * the same photo or member batch into one push until they are settled.
    */
   REPORT_TO_CHECK: { eventId: string; targetKey: string };
-  PHOTO_HIDDEN: { eventId: string; photoId: string };
+  /**
+   * `firstReportId` is the oldest OPEN report on the photo: hiding it again
+   * after those were settled is a new occasion. Missing on rows queued before
+   * it was added.
+   */
+  PHOTO_HIDDEN: { eventId: string; photoId: string; firstReportId?: string };
   PHOTO_REMOVED: { eventId: string; photoId: string };
   /** `reportId` keeps a later removal (after a rejoin) a separate occasion. */
   MEMBER_REMOVED: { eventId: string; reportId: string };
@@ -178,7 +183,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["PHOTO_HIDDEN"] => hasStringFields(data, "eventId", "photoId"),
-    dedupeKey: (userId, { photoId }) => `photo_hidden:${photoId}:${userId}`,
+    dedupeKey: (userId, { photoId, firstReportId }) => `photo_hidden:${photoId}:${firstReportId ?? ""}:${userId}`,
     render: ({ eventId }, locale) => ({
       ...PHOTO_HIDDEN_COPY[locale],
       url: `/events/${eventId}/reports`,

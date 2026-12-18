@@ -1175,7 +1175,7 @@ export class ReportsService {
           : `event:${report.eventId}`;
       // Reports batch into one push while an earlier one is still waiting for
       // the organizers; the first one after those were settled pushes again.
-      const targetKey = `${target}:${await this.oldestWaitingReportId(report)}`;
+      const targetKey = `${target}:${await this.oldestOpenReportId(report, { queue: ReportQueue.ORGANIZERS })}`;
       queued += await this.notifications.notifyNow(NotificationType.REPORT_TO_CHECK, organizers, {
         eventId: report.eventId,
         targetKey,
@@ -1193,21 +1193,26 @@ export class ReportsService {
       queued += await this.notifications.notifyNow(NotificationType.PHOTO_HIDDEN, organizers, {
         eventId: report.eventId,
         photoId: report.photoId,
+        firstReportId: await this.oldestOpenReportId(report),
       });
     }
 
     void queued;
   }
 
-  /** The oldest OPEN report on this report's target that the organizers have to check; itself when there is no other. */
-  private async oldestWaitingReportId(report: Report): Promise<string> {
+  /**
+   * The oldest OPEN report on this report's target, itself when there is no
+   * other. It names the round of reports a push belongs to: the same until
+   * all of them are settled, then a new one.
+   */
+  private async oldestOpenReportId(report: Report, filter: Prisma.ReportWhereInput = {}): Promise<string> {
     const oldest = await this.prisma.report.findFirst({
       where: {
         eventId: report.eventId,
         targetType: report.targetType,
         ...(report.photoId ? { photoId: report.photoId } : { reportedUserId: report.reportedUserId }),
-        queue: ReportQueue.ORGANIZERS,
         status: ReportStatus.OPEN,
+        ...filter,
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true },

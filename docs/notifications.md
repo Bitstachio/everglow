@@ -89,7 +89,7 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------ |
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | New organizer-queue report: one push per target until its reports are settled, then again for the next one. EV-33                                             | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_HIDDEN`    | Photo open reports hit the hide threshold, unless one is child safety or intimate image. EV-33     | `/events/<id>/reports` | no       | `reports`      | 7 days |
+| `PHOTO_HIDDEN`    | Photo open reports hit the hide threshold, unless one is child safety or intimate image; again if that happens after they were settled. EV-33     | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
