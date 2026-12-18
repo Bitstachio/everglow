@@ -60,7 +60,7 @@ export class PlatformEnforcementService {
     );
     // Suspending actions the event reports, so an intimate-image report on
     // the cover loses its evidence copy, as with any removal of one (§7). The
-    // suspension stands if that fails; the copy then goes with the purge.
+    // suspension stands if that fails; the daily evidence job tries again.
     await this.discardEvidence(
       eventId,
       closed.map((report) => report.id),
@@ -299,7 +299,7 @@ export class PlatformEnforcementService {
     } catch (error) {
       this.logger.error(
         { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId, reportIds },
-        "Discarding the evidence copies of an event's reports failed; they stay until the purge",
+        "Discarding the evidence copies of an event's reports failed; the daily evidence job tries again",
       );
     }
   }

@@ -763,7 +763,7 @@ export class ReportsService {
         level: "error",
         event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED,
         reportId,
-        message: "Discarding the evidence copies after the verdict failed; they stay until the purge",
+        message: "Discarding the evidence copies after the verdict failed; the daily evidence job tries again",
       });
     }
 
