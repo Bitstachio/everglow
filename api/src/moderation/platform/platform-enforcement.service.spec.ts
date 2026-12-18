@@ -103,7 +103,7 @@ describe("PlatformEnforcementService", () => {
 
       expect(prisma.event.update).toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalledWith(
-        expect.objectContaining({ event: "report.evidence.copy_failed", eventId }),
+        expect.objectContaining({ event: "report.evidence.copy_failed", eventId, reportIds: ["r-ncii"] }),
         expect.any(String),
       );
     });
@@ -189,6 +189,20 @@ describe("PlatformEnforcementService", () => {
       eventId,
       moderatorId,
     });
+  });
+
+  it("keeps the delete when discarding the evidence copies fails, logging the failure", async () => {
+    prisma.photo.findMany.mockResolvedValue([]);
+    prisma.event.delete.mockResolvedValue({ coverS3Key: null } as never);
+    prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
+    evidence.discardImages.mockRejectedValueOnce(new Error("database down"));
+
+    await expect(service.deleteEvent(eventId, moderatorId)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "report.evidence.copy_failed", eventId, reportIds: ["r-ncii"] }),
+      expect.any(String),
+    );
   });
 
   it("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {

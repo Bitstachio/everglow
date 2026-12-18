@@ -59,14 +59,10 @@ export class PlatformEnforcementService {
     // Suspending actions the event reports, so an intimate-image report on
     // the cover loses its evidence copy, as with any removal of one (§7). The
     // suspension stands if that fails; the copy then goes with the purge.
-    try {
-      await this.evidenceService.discardImages(closed.map((report) => report.id));
-    } catch (error) {
-      this.logger.error(
-        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId },
-        "Discarding the evidence copies after the suspension failed; they stay until the purge",
-      );
-    }
+    await this.discardEvidence(
+      eventId,
+      closed.map((report) => report.id),
+    );
   }
 
   /**
@@ -177,7 +173,7 @@ export class PlatformEnforcementService {
     });
     // The purge copied every reported photo to evidence; an intimate image's
     // copy goes now, as with any removal of one (§7).
-    await this.evidenceService.discardImages(closedIds);
+    await this.discardEvidence(eventId, closedIds);
   }
 
   /**
@@ -284,6 +280,24 @@ export class PlatformEnforcementService {
     });
     if (!event) throw this.eventNotFound(eventId);
     return event;
+  }
+
+  /**
+   * Discards the intimate-image copies of the reports a committed suspend or
+   * delete closed. The change stands if that fails, so the failure is logged,
+   * not thrown: a retry stops at the suspended or missing event and never
+   * gets here again. The line names the reports because a deleted event's
+   * reports no longer carry its id.
+   */
+  private async discardEvidence(eventId: string, reportIds: string[]): Promise<void> {
+    try {
+      await this.evidenceService.discardImages(reportIds);
+    } catch (error) {
+      this.logger.error(
+        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId, reportIds },
+        "Discarding the evidence copies of an event's reports failed; they stay until the purge",
+      );
+    }
   }
 
   private eventNotFound(eventId: string): NotFoundException {
