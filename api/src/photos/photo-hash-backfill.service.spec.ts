@@ -108,4 +108,43 @@ describe("PhotoHashBackfillService", () => {
     // The linked reports' evidence copies go, as with any removed intimate image.
     expect(evidence.discardImages).toHaveBeenCalledWith(["linked-1"], now);
   });
+
+  // Known bug AP-8: hashed is counted before the null-hash guarded updateMany, whose count is ignored. Flip to it() when fixed.
+  it.failing(
+    "does not count a photo deleted or hashed elsewhere between the scan and the update as hashed",
+    async () => {
+      prisma.photo.findMany.mockResolvedValue([a, b] as never);
+      // b is gone, or a confirm wrote its hash first: the null-hash guard matches nothing.
+      prisma.photo.updateMany.mockImplementation((({ where }: { where: { id: string } }) =>
+        Promise.resolve({ count: where.id === b.id ? 0 : 1 })) as never);
+
+      const result = await service.runBackfill(now);
+
+      expect(result.hashed).toBe(1);
+    },
+  );
+
+  it("keeps the hashes it wrote when the removed-image lookup then fails, and rethrows", async () => {
+    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    const lookupFailure = new Error("db down");
+    identicalCopies.findRemovedImages.mockRejectedValue(lookupFailure);
+
+    await expect(service.runBackfill(now)).rejects.toBe(lookupFailure);
+
+    // Each hash is its own write, outside any transaction, so nothing rolls back.
+    expect(prisma.photo.updateMany).toHaveBeenCalledWith({
+      where: { id: a.id, sha256: null },
+      data: { sha256: hashA },
+    });
+    expect(prisma.photo.updateMany).toHaveBeenCalledWith({
+      where: { id: b.id, sha256: null },
+      data: { sha256: hashB },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.photo.updateMany.mock.invocationCallOrder[1]).toBeLessThan(
+      identicalCopies.findRemovedImages.mock.invocationCallOrder[0],
+    );
+    expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
+    expect(evidence.discardImages).not.toHaveBeenCalled();
+  });
 });
