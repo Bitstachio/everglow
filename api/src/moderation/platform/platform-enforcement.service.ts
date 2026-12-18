@@ -45,7 +45,9 @@ export class PlatformEnforcementService {
     if (event.suspendedAt) return;
 
     const closed = await this.prisma.$transaction(async (tx) => {
-      await tx.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      await tx.event
+        .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return tx.report.updateManyAndReturn({
         where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
@@ -58,15 +60,11 @@ export class PlatformEnforcementService {
     );
     // Suspending actions the event reports, so an intimate-image report on
     // the cover loses its evidence copy, as with any removal of one (§7). The
-    // suspension stands if that fails; the copy then goes with the purge.
-    try {
-      await this.evidenceService.discardImages(closed.map((report) => report.id));
-    } catch (error) {
-      this.logger.error(
-        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId },
-        "Discarding the evidence copies after the suspension failed; they stay until the purge",
-      );
-    }
+    // suspension stands if that fails; the daily evidence job tries again.
+    await this.discardEvidence(
+      eventId,
+      closed.map((report) => report.id),
+    );
   }
 
   /**
@@ -77,7 +75,9 @@ export class PlatformEnforcementService {
     await this.findEvent(eventId);
 
     const closed = await this.prisma.$transaction(async (tx) => {
-      await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } });
+      await tx.event
+        .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return tx.report.updateMany({
         where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
@@ -96,13 +96,15 @@ export class PlatformEnforcementService {
     edit: { title?: string; description?: string | null },
   ): Promise<void> {
     await this.findEvent(eventId);
-    await this.prisma.event.update({
-      where: { id: eventId },
-      data: {
-        ...(edit.title !== undefined && { title: edit.title }),
-        ...(edit.description !== undefined && { description: edit.description }),
-      },
-    });
+    await this.prisma.event
+      .update({
+        where: { id: eventId },
+        data: {
+          ...(edit.title !== undefined && { title: edit.title }),
+          ...(edit.description !== undefined && { description: edit.description }),
+        },
+      })
+      .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
     this.logger.info(
       {
         event: "event.edited_by_platform",
@@ -146,11 +148,9 @@ export class PlatformEnforcementService {
         select: { id: true },
       });
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
-      // The lookup above ran outside this transaction: an organizer's delete
-      // may have taken the event since. Rolling back keeps the reports open.
-      const deleted = await tx.event.delete({ where: { id: eventId } }).catch((error: unknown) => {
-        throw isRecordNotFound(error) ? this.eventNotFound(eventId) : error;
-      });
+      const deleted = await tx.event
+        .delete({ where: { id: eventId } })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       return {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
@@ -177,7 +177,7 @@ export class PlatformEnforcementService {
     });
     // The purge copied every reported photo to evidence; an intimate image's
     // copy goes now, as with any removal of one (§7).
-    await this.evidenceService.discardImages(closedIds);
+    await this.discardEvidence(eventId, closedIds);
   }
 
   /**
@@ -284,6 +284,33 @@ export class PlatformEnforcementService {
     });
     if (!event) throw this.eventNotFound(eventId);
     return event;
+  }
+
+  /**
+   * Discards the intimate-image copies of the reports a committed suspend or
+   * delete closed. The change stands if that fails, so the failure is logged,
+   * not thrown: a retry stops at the suspended or missing event and never
+   * gets here again. The line names the reports because a deleted event's
+   * reports no longer carry its id.
+   */
+  private async discardEvidence(eventId: string, reportIds: string[]): Promise<void> {
+    try {
+      await this.evidenceService.discardImages(reportIds);
+    } catch (error) {
+      this.logger.error(
+        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId, reportIds },
+        "Discarding the evidence copies of an event's reports failed; the daily evidence job tries again",
+      );
+    }
+  }
+
+  /**
+   * findEvent runs before the write, outside its transaction, so an
+   * organizer's delete may have taken the event since: that is a 404 too.
+   * Throwing inside a transaction rolls back the closures made with it.
+   */
+  private rethrowEventWrite(eventId: string, error: unknown): never {
+    throw isRecordNotFound(error) ? this.eventNotFound(eventId) : error;
   }
 
   private eventNotFound(eventId: string): NotFoundException {
