@@ -143,6 +143,18 @@ jest.mock("@react-native-community/netinfo", () => ({
   },
   fetch: async () => ({ isConnected: true, isInternetReachable: true }),
 }));
+// Every time a tile in the grid renders, by its label.
+const mockTileRenders: string[] = [];
+jest.mock("@/components/ui/photo-tile", () => {
+  const actual = jest.requireActual<typeof import("@/components/ui/photo-tile")>("@/components/ui/photo-tile");
+  return {
+    ...actual,
+    PhotoTile: (props: import("react").ComponentProps<typeof actual.PhotoTile>) => {
+      mockTileRenders.push(props.accessibilityLabel);
+      return <actual.PhotoTile {...props} />;
+    },
+  };
+});
 // 06.6 asks about notes only while the system hasn't asked; most tests here are past that.
 const mockReadPushPermission = jest.fn();
 jest.mock("@/features/notifications/lib/push", () => ({
@@ -2466,6 +2478,28 @@ test.each([
   expect(await screen.findByLabelText("Local, Didn’t take · interrupted")).toBeOnTheScreen();
   expect(mockListPhotos).not.toHaveBeenCalled();
   expect(screen.queryAllByTestId("upload-row-photo", { includeHiddenElements: true })).toHaveLength(0);
+});
+
+describe("a still grid", () => {
+  const photos = Array.from({ length: 9 }, (_, index) =>
+    buildPhoto({ id: `photo-${index}`, createdAt: fromNow(-DAY - index * 1000) }),
+  );
+
+  test("marking a photo and opening the menu leave the other tiles alone", async () => {
+    await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    const user = userEvent.setup();
+    await user.longPress(await screen.findByLabelText("Photo 9, by You"));
+
+    mockTileRenders.length = 0;
+    await user.press(screen.getByLabelText("Photo 5, by You"));
+    expect(screen.getByLabelText("Photo 5, by You")).toBeSelected();
+    expect(mockTileRenders).toEqual(["Photo 5, by You"]);
+
+    await user.press(screen.getByRole("button", { name: "Cancel" }));
+    mockTileRenders.length = 0;
+    await user.press(screen.getByTestId("event-menu-button"));
+    expect(mockTileRenders).toEqual([]);
+  });
 });
 
 describe("chapter 09 gallery", () => {
