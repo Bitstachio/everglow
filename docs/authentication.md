@@ -44,6 +44,8 @@ If any step fails, the answer is 401 `UNAUTHORIZED` and the app signs the user o
 
 An account whose deletion has started also answers 401, with the code `ACCOUNT_DELETION_IN_PROGRESS` instead of `UNAUTHORIZED`, on every route but `DELETE /users/me`, which lets it resume the deletion ([account-deletion.md §4](./account-deletion.md#retrying-and-who-runs-a-deletion)). `resolveByProviderSub` returns the row as it is and `JwtAuthGuard` refuses it unless the route is marked `@AllowDeletionInProgress()`. The status stays 401 so any client signs out; the code lets the app say why and clear the phone for good.
 
+A token left over from a deleted account answers 401 `ACCOUNT_DELETED` on every route (§6). Only someone holding a token Auth0 signed for that identity can see it, so it tells nobody else anything.
+
 The one exception is a token the API couldn't check at all, because Auth0's signing keys have never loaded since the process started: Auth0 or the network was down at boot and still is, or the set it serves has no usable key. That answers 503 with the generic `INTERNAL_ERROR`, so the app keeps the session and offers a retry. A 401 there would sign everyone out during an Auth0 outage. The 503 is logged as `request.unhandled_error`, which pages (`api/docs/alerting.md`). Once a key set has loaded, a failed refresh keeps it, so an Auth0 outage after boot is not a 503.
 
 ```text
@@ -137,7 +139,7 @@ A **tombstone** is a durable record that this `providerSub` belonged to an accou
 1. When account deletion removes the `User` row, write a `DeletedProviderSub` tombstone in the same database transaction (tombstone first, then delete). The key is a **SHA-256 of the `providerSub`**, not the subject itself: this table outlives the accounts in it, and a readable list of the identities that asked to be forgotten is exactly what it must not become. It answers "have I seen this subject?" without being able to name one. `formerUserId` stays for audit; it is an internal id, not an external identifier.
 2. In `resolveByProviderSub`, **before** create:
    - if a live `User` exists → return it; when its `deletionStartedAt` is set the guard answers 401 `ACCOUNT_DELETION_IN_PROGRESS` on every route but `DELETE /users/me`
-   - if a tombstone exists for `sub` **and the token was issued before `deletedAt` + 300 seconds** → do not create; reject with the generic 401
+   - if a tombstone exists for `sub` **and the token was issued before `deletedAt` + 300 seconds** → do not create; reject with 401 `ACCOUNT_DELETED`
    - if a tombstone exists and the token was issued **more than 300 seconds after** `deletedAt` → the person signed in again, so JIT create a fresh account (see below)
    - otherwise → JIT create as today (real first login)
 3. Keep tombstones at least as long as the maximum access-token lifetime we issue. After that window, an old JWT cannot authenticate anyway. A tombstone is personal data (a hash of a stable social identifier plus the former user id), so it also has a maximum: the account-deletion reconciler deletes it **30 days** after `deletedAt` (`TOMBSTONE_RETENTION_DAYS`, a wide margin over Auth0's 24-hour default), unless it carries a suspension or an event ban. Those stay at least `REPORT_RETENTION_DAYS` (1 year) after the deletion, and for as long as any report about the account is kept (open, within its retention window, or held). Details and the legal basis are in [account-deletion.md §6a](./account-deletion.md#6a-what-happens-to-the-accounts-data).
