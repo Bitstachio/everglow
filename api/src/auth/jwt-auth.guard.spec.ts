@@ -1,4 +1,4 @@
-import { generateKeyPairSync, KeyObject, sign } from "crypto";
+import { createHmac, generateKeyPairSync, KeyObject, sign } from "crypto";
 import { createServer, Server, ServerResponse } from "http";
 import { AddressInfo } from "net";
 import { ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
@@ -53,6 +53,30 @@ describe("JwtAuthGuard", () => {
     const unsigned = `${encode({ alg: "RS256", typ: "JWT", kid })}.${encode(claims)}`;
     return `${unsigned}.${sign("sha256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
   };
+
+  /** A token with any header, signed by `signer` over its first two parts (an empty signature by default). */
+  const signRaw = (
+    header: Record<string, unknown>,
+    claims: Record<string, unknown>,
+    signer: (unsigned: string) => string = () => "",
+  ): string => {
+    const unsigned = `${encode(header)}.${encode(claims)}`;
+    return `${unsigned}.${signer(unsigned)}`;
+  };
+
+  /** The key-confusion forgery: HMAC-SHA256 keyed with the public key's PEM, which anyone can fetch. */
+  const hmacWithPublicKey = (unsigned: string) =>
+    createHmac("sha256", signingKey.publicKey.export({ format: "pem", type: "spki" }))
+      .update(unsigned)
+      .digest("base64url");
+
+  /** A context for `handler` on `controller`, carrying a valid token. */
+  const contextOn = (controller: new () => unknown, handler: () => void) =>
+    new ExecutionContextHost(
+      [{ headers: { authorization: `Bearer ${signToken(validClaims())}` } }, {}],
+      controller,
+      handler,
+    );
 
   const validClaims = (): Record<string, unknown> => ({
     sub: providerSub,
@@ -165,6 +189,44 @@ describe("JwtAuthGuard", () => {
     const context = new ExecutionContextHost([request, {}], class Plain {}, handler);
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
+
+  it("lets a suspended account through a controller marked @AllowSuspended() at class level", async () => {
+    usersService.resolveByProviderSub.mockResolvedValue({
+      id: userId,
+      providerSub,
+      suspendedAt: new Date(),
+    } as UserWithDetails);
+    @AllowSuspended()
+    class OpenToSuspended {}
+
+    await expect(guard.canActivate(contextOn(OpenToSuspended, () => undefined))).resolves.toBe(true);
+  });
+
+  describe("an account that is suspended and being deleted", () => {
+    beforeEach(() => {
+      usersService.resolveByProviderSub.mockResolvedValue({
+        id: userId,
+        providerSub,
+        suspendedAt: new Date(),
+        deletionStartedAt: new Date(),
+      } as UserWithDetails);
+    });
+
+    it("is refused with 401 ACCOUNT_DELETION_IN_PROGRESS on a route that allows neither", async () => {
+      await expect(guard.canActivate(contextOn(class Plain {}, () => undefined))).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETION_IN_PROGRESS" },
+      });
+    });
+
+    it("is let through a route marked with both decorators", async () => {
+      const handler = () => undefined;
+      AllowSuspended()(handler, "handler", { value: handler });
+      AllowDeletionInProgress()(handler, "handler", { value: handler });
+
+      await expect(guard.canActivate(contextOn(class Plain {}, handler))).resolves.toBe(true);
+    });
   });
 
   describe("an account whose deletion has started", () => {
@@ -298,6 +360,46 @@ describe("JwtAuthGuard", () => {
   it("says a token that names no key id has none, without fetching", async () => {
     const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode(validClaims())}`;
     const token = `${unsigned}.${sign("sha256", Buffer.from(unsigned), signingKey.privateKey).toString("base64url")}`;
+
+    expect(await verdictFor(`Bearer ${token}`)).toEqual(
+      rejection(
+        `SigningKeyNotFoundError: The token names no signing key (no kid) (token claims issuer ${ISSUER}, audience ${AUDIENCE})`,
+      ),
+    );
+    expect(keySetFetches).toBe(0);
+  });
+
+  describe("a token signed with another algorithm than RS256", () => {
+    const hs256 = () => signRaw({ alg: "HS256", typ: "JWT", kid: KEY_ID }, validClaims(), hmacWithPublicKey);
+
+    it("refuses an HS256 token signed with the public key as its secret with 401, without fetching keys", async () => {
+      expect(await verdictFor(`Bearer ${hs256()}`)).toBeInstanceOf(UnauthorizedException);
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(keySetFetches).toBe(0);
+    });
+
+    it('refuses an unsigned alg "none" token with 401, without fetching keys', async () => {
+      const verdict = await verdictFor(`Bearer ${signRaw({ alg: "none", typ: "JWT", kid: KEY_ID }, validClaims())}`);
+
+      expect(verdict).toEqual(
+        rejection(`JsonWebTokenError: invalid algorithm (token claims issuer ${ISSUER}, audience ${AUDIENCE})`),
+      );
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(keySetFetches).toBe(0);
+    });
+
+    // Known bug AU-8 (EV-387): the key lookup answers no key for any alg but RS256, and jsonwebtoken then says a key is missing, which reads as our misconfiguration in the log. Flip to it() once the strategy names the algorithm as the reason.
+    it.failing("says an HS256 token's algorithm is refused, rather than blaming our config", async () => {
+      expect(await verdictFor(`Bearer ${hs256()}`)).toEqual(
+        rejection(`JsonWebTokenError: invalid algorithm (token claims issuer ${ISSUER}, audience ${AUDIENCE})`),
+      );
+    });
+  });
+
+  it("refuses a token whose kid is not a string as naming no key, without fetching", async () => {
+    const token = signRaw({ alg: "RS256", typ: "JWT", kid: 7 }, validClaims(), (unsigned) =>
+      sign("sha256", Buffer.from(unsigned), signingKey.privateKey).toString("base64url"),
+    );
 
     expect(await verdictFor(`Bearer ${token}`)).toEqual(
       rejection(
