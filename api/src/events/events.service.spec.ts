@@ -1271,6 +1271,67 @@ describe("EventsService", () => {
     });
   });
 
+  describe("findPublicInvite", () => {
+    const organizerRow = (userId: string, name: string | null) => ({
+      userId,
+      user: { details: name === null ? null : { name } },
+    });
+
+    const setupInvite = (event: Event = eventWithAccessOnly, invite: EventInvite = participantInvite) => {
+      prisma.eventInvite.findUnique.mockResolvedValue({ ...invite, eventId: event.id });
+      prisma.event.findUnique.mockResolvedValue(event);
+      prisma.eventAccess.findMany.mockResolvedValue([organizerRow(otherUserId, "Sam")] as never);
+    };
+
+    it("returns the event and its host's name", async () => {
+      setupInvite();
+
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toEqual({
+        event: eventWithAccessOnly,
+        hostName: "Sam",
+      });
+    });
+
+    it("never names an organizer whose account is being deleted", async () => {
+      setupInvite();
+
+      await service.findPublicInvite(invitationUrl);
+
+      expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            eventId: eventWithAccessOnly.id,
+            accessLevel: AccessLevel.ORGANIZER,
+            user: { deletionStartedAt: null },
+          },
+        }),
+      );
+    });
+
+    it("has no host name when no organizer is left or their profile is gone", async () => {
+      setupInvite();
+      prisma.eventAccess.findMany.mockResolvedValue([]);
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: null });
+
+      prisma.eventAccess.findMany.mockResolvedValue([organizerRow(otherUserId, null)] as never);
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: null });
+    });
+
+    it.each(["suspendedAt", "underReviewAt"] as const)("answers the unknown-link 404 when %s is set", async (field) => {
+      setupInvite({ ...eventWithAccessOnly, [field]: new Date() });
+
+      await expect(service.findPublicInvite(invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("answers 404 for an unknown token and a leftover organizer link", async () => {
+      prisma.eventInvite.findUnique.mockResolvedValue(null);
+      await expect(service.findPublicInvite(invalidUrl)).rejects.toThrow(inviteNotFound(invalidUrl));
+
+      setupInvite(eventWithAccessOnly, organizerInvite);
+      await expect(service.findPublicInvite(organizerInvite.token)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe("previewInvite", () => {
     const organizerRow = (userId: string, name: string | null) => ({
       userId,
