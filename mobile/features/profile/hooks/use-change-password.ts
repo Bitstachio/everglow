@@ -15,33 +15,30 @@ import { useCreatePasswordChangeTicketMutation } from "../api/mutations";
  */
 export const useChangePassword = () => {
   const { identity, endExpiredSession } = useAuth();
-  const ticketMutation = useCreatePasswordChangeTicketMutation();
+  const { mutateAsync: createTicket, isPending } = useCreatePasswordChangeTicketMutation();
   const [isOpeningBrowser, setIsOpeningBrowser] = useState(false);
   const inFlight = useRef(false);
 
   const canChangePassword = isDatabaseIdentity(identity?.sub);
-  const isChangingPassword = ticketMutation.isPending || isOpeningBrowser;
+  const isChangingPassword = isPending || isOpeningBrowser;
 
   const handleChangePassword = async () => {
     if (!canChangePassword || inFlight.current) return;
     inFlight.current = true;
 
     try {
-      const { ticketUrl } = await ticketMutation.mutateAsync();
+      const { ticketUrl } = await createTicket();
       setIsOpeningBrowser(true);
       await openPasswordChangeTicket(ticketUrl);
 
       const stillValid = await sessionStillValid();
-      if (!stillValid) {
-        await endExpiredSession();
-        return;
-      }
+      if (!stillValid) await endExpiredSession();
     } catch (error) {
       Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
-    } finally {
-      setIsOpeningBrowser(false);
-      inFlight.current = false;
     }
+    // Not in a `finally`: React Compiler skips a hook with one, and You would redraw every row with it.
+    setIsOpeningBrowser(false);
+    inFlight.current = false;
   };
 
   return {
