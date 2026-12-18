@@ -9,7 +9,9 @@ import { JwtStrategy } from "src/auth/jwt.strategy";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 import { NotificationsService } from "src/notifications/notifications.service";
+import { JobLockService } from "src/prisma/job-lock.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { TestJwtAuthGuard } from "./test-jwt-auth.guard";
 
 export type TestAppContext = {
@@ -41,6 +43,9 @@ export const createTestApp = async (
     .useValue({ validate: jest.fn() })
     .overrideProvider(PrismaService)
     .useValue(prisma)
+    // Its own client would look for a real database when a cron fires during a run.
+    .overrideProvider(JobLockService)
+    .useValue(buildJobLockMock())
     .overrideProvider(EvidenceService)
     .useValue(evidence)
     .overrideProvider(NotificationsService)
