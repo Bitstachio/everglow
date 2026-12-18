@@ -2,7 +2,7 @@
  * The user paths that only a real Postgres can judge: the row lock behind the
  * username change limit, the unique keys behind onboarding and first sign-in
  * provisioning, each raced from separate connection pools standing in for
- * separate API instances. Opt-in, and not in CI:
+ * separate API instances. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
