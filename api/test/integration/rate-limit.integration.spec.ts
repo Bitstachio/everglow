@@ -84,6 +84,25 @@ describe("Rate limiting (integration)", () => {
     expect(retryAfter).toBeLessThanOrEqual(TTL_SECONDS);
   });
 
+  it("sends no X-RateLimit-* or Retry-After-<tier> header on an allowed request or on a 429", async () => {
+    await boot();
+    const throttlerHeadersOf = (response: request.Response) =>
+      Object.keys(response.headers).filter((name) => name.startsWith("x-ratelimit") || name.startsWith("retry-after-"));
+
+    const allowed = await join();
+    await exhaust(() => join(), SENSITIVE_LIMIT - 1);
+    const rejected = await join().expect(429);
+    const globalAllowed = await request(httpServer).get(ME_PATH).set(authHeader(TEST_OTHER_ACCESS_TOKEN));
+
+    expect(allowed.status).not.toBe(429);
+    expect(throttlerHeadersOf(allowed)).toEqual([]);
+    expect(throttlerHeadersOf(globalAllowed)).toEqual([]);
+    expect(throttlerHeadersOf(rejected)).toEqual([]);
+    // The one rate-limit header clients get is the plain Retry-After, on the 429 only.
+    expect(rejected.headers).toHaveProperty("retry-after");
+    expect(allowed.headers).not.toHaveProperty("retry-after");
+  });
+
   it("keys a tier by authenticated user, so one user's block leaves another on the same IP alone", async () => {
     await boot();
     await exhaust(() => join(), SENSITIVE_LIMIT);

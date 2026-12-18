@@ -35,6 +35,8 @@ jobs:
               - 'api/**'
               # api/src/photos/photos.constants.spec.ts pins the API's derived keys to this file.
               - 'functions/image-processor/src/keys.ts'
+              # api/test/integration/route-contract.integration.spec.ts compares each route's tier with this file.
+              - 'docs/rate-limiting.md'
               - '.github/workflows/**'
             functions:
               - 'functions/**'

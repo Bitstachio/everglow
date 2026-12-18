@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -16,7 +17,7 @@ import { InternalServerErrorException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
-import { S3_SERVICE_ERRORS } from "./s3.constants";
+import { MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 import { S3Service, presignedUrlExpiresAt } from "./s3.service";
 
 jest.mock("@aws-sdk/s3-request-presigner");
@@ -177,11 +178,56 @@ describe("S3Service", () => {
     });
   });
 
+  describe("copyObject", () => {
+    it("copies inside the bucket, URL-encoding the source key but keeping its slashes", async () => {
+      await service.copyObject("photos/a b/é+c.jpg", "evidence/copy.jpg");
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      const [command] = sendSpy.mock.calls[0] as [CopyObjectCommand];
+      expect(command).toBeInstanceOf(CopyObjectCommand);
+      expect(command.input).toEqual({
+        Bucket: bucket,
+        CopySource: `${bucket}/photos/a%20b/%C3%A9%2Bc.jpg`,
+        Key: "evidence/copy.jpg",
+        ChecksumAlgorithm: "SHA256",
+      });
+    });
+
+    it("returns the copy's SHA-256 as hex from the base64 checksum S3 reports", async () => {
+      const digest = createHash("sha256").update("bytes").digest();
+      sendSpy.mockResolvedValueOnce({ CopyObjectResult: { ChecksumSHA256: digest.toString("base64") } } as never);
+
+      await expect(service.copyObject("photos/a", "evidence/a")).resolves.toEqual({ sha256: digest.toString("hex") });
+    });
+
+    it("returns a null sha256 when S3 reports no checksum", async () => {
+      sendSpy.mockResolvedValueOnce({ CopyObjectResult: {} } as never);
+
+      await expect(service.copyObject("photos/a", "evidence/a")).resolves.toEqual({ sha256: null });
+    });
+
+    it("wraps a failed copy in InternalServerErrorException naming the source key", async () => {
+      sendSpy.mockRejectedValue(new Error("boom"));
+
+      await expect(service.copyObject("photos/a", "evidence/a")).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(service.copyObject("photos/a", "evidence/a")).rejects.toThrow(
+        S3_SERVICE_ERRORS.COPY_FAILED("photos/a"),
+      );
+    });
+  });
+
   describe("deleteObject", () => {
     it("sends a DeleteObjectCommand", async () => {
       await service.deleteObject("a/b.jpg");
 
       expect(sendSpy).toHaveBeenCalledWith(expect.any(DeleteObjectCommand));
+    });
+
+    it("wraps a failed deleteObject in InternalServerErrorException", async () => {
+      sendSpy.mockRejectedValue(new Error("boom"));
+
+      await expect(service.deleteObject("a/b.jpg")).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(service.deleteObject("a/b.jpg")).rejects.toThrow(S3_SERVICE_ERRORS.DELETE_FAILED("a/b.jpg"));
     });
   });
 
@@ -244,6 +290,21 @@ describe("S3Service", () => {
 
       await expect(service.deleteObjects(keys)).rejects.toBeInstanceOf(InternalServerErrorException);
       await expect(service.deleteObjects(keys)).rejects.toThrow(S3_SERVICE_ERRORS.DELETE_BATCH_FAILED(3));
+    });
+  });
+
+  describe("deleteObjects after a partial run", () => {
+    it("throws on a failed second batch of deleteObjects after the first batch was deleted", async () => {
+      const keys = Array.from({ length: MAX_DELETE_OBJECTS_BATCH_SIZE + 1 }, (_, index) => `photos/${index}`);
+      sendSpy.mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error("boom"));
+
+      await expect(service.deleteObjects(keys)).rejects.toThrow(S3_SERVICE_ERRORS.DELETE_BATCH_FAILED(1));
+
+      expect(sendSpy).toHaveBeenCalledTimes(2);
+      const sizes = sendSpy.mock.calls.map(
+        ([command]) => (command as DeleteObjectsCommand).input.Delete?.Objects?.length,
+      );
+      expect(sizes).toEqual([MAX_DELETE_OBJECTS_BATCH_SIZE, 1]);
     });
   });
 

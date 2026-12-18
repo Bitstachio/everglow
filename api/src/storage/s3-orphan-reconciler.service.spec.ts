@@ -297,4 +297,27 @@ describe("S3OrphanReconcilerService", () => {
 
     expect(s3Service.deleteObject).not.toHaveBeenCalled();
   });
+
+  it("propagates a failed reference lookup so the scheduler reports the run, deleting nothing", async () => {
+    s3Service.listObjects.mockResolvedValue(page([object(orphanKey)]));
+    source.findReferencedKeys.mockRejectedValue(new Error("db down"));
+
+    await expect(service.reconcileOrphanedObjects()).rejects.toThrow("db down");
+
+    expect(s3Service.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it("treats an object exactly at the age cutoff as a candidate", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-09-23T12:00:00.000Z"));
+    try {
+      s3Service.listObjects.mockResolvedValue(page([object(orphanKey, MIN_AGE_HOURS)]));
+
+      const result = await service.reconcileOrphanedObjects();
+
+      expect(result).toEqual({ scanned: 1, skipped: 0, deleted: 1, failed: 0, completed: true });
+      expect(s3Service.deleteObject).toHaveBeenCalledWith(orphanKey);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
