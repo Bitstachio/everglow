@@ -170,9 +170,6 @@
     },
     "editWhen": {
       "edge": "When it happens",
-      "previousMonth": "Previous month",
-      "nextMonth": "Next month",
-      "unavailable": "{{day}}, can’t be picked",
       "move": "Move to {{day}}",
       "people_one": "{{count}} person will see the new date.",
       "people_other": "{{count}} people will see the new date.",

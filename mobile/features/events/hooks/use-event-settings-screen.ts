@@ -4,25 +4,13 @@ import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
-import { formatDate, formatMonth } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import {
-  addMonths,
-  calendarDateString,
-  calendarMonth,
-  deviceTimeZone,
-  galleryWindow,
-  monthsBetween,
-  onDay,
-  parseEventDate,
-  startOfDay,
-  startOfMonth,
-  WEEKDAY_INITIALS,
-} from "../lib/new-event";
+import { calendarDateString, deviceTimeZone, galleryWindow, parseEventDate, startOfDay } from "../lib/new-event";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
@@ -142,12 +130,8 @@ export const useEventSettingsScreen = () => {
   const filmDays = event?.galleryWindowDays ?? null;
 
   const [whenVisible, setWhenVisible] = useState(false);
-  const [whenDraft, setWhenDraft] = useState(eventDate);
-  const [whenMonth, setWhenMonth] = useState(() => startOfMonth(eventDate));
   const [whenError, setWhenError] = useState<string | null>(null);
   const [whenSaving, setWhenSaving] = useState(false);
-
-  const clampWhen = (next: Date) => (startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next));
 
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
@@ -156,49 +140,20 @@ export const useEventSettingsScreen = () => {
 
   const openWhen = () => {
     if (!event || !canOpenWhen) return;
-    const date = parseEventDate(event.date);
-    setWhenDraft(date);
-    setWhenMonth(startOfMonth(date));
     setWhenError(null);
     setWhenVisible(true);
   };
 
-  const draftWindow = galleryWindow(whenDraft, filmDays, now);
-  const firstMonth = startOfMonth(now);
-  const lastMonth = startOfMonth(latest);
-  const monthCount = Math.max(1, monthsBetween(firstMonth, lastMonth) + 1);
-  const whenMonths = Array.from({ length: monthCount }, (_, i) => {
-    const shown = addMonths(firstMonth, i);
-    const days = calendarMonth(shown, {
-      selected: whenDraft,
-      window: draftWindow,
-      today: now,
-      latest,
-    }).map(({ key, date: day, state }) => ({
-      key,
-      state,
-      label: day ? String(day.getDate()) : null,
-      accessibilityLabel: day
-        ? state === "unavailable"
-          ? t("event:settings.editWhen.unavailable", { day: formatDate(day) })
-          : formatDate(day)
-        : undefined,
-      onPress: day ? () => setWhenDraft((current) => clampWhen(onDay(current, day))) : undefined,
-    }));
-    return { key: `month-${i}`, title: formatMonth(shown), days };
-  });
-  const whenMonthIndex = Math.min(Math.max(monthsBetween(firstMonth, whenMonth), 0), monthCount - 1);
-
-  const saveWhen = async () => {
+  const saveWhen = async (day: Date) => {
     if (!eventId || whenSaving) return;
-    if (calendarDateString(whenDraft) === calendarDateString(eventDate)) {
+    if (calendarDateString(day) === calendarDateString(eventDate)) {
       setWhenVisible(false);
       return;
     }
     setWhenSaving(true);
     setWhenError(null);
     try {
-      await updateMutation.mutateAsync({ date: calendarDateString(whenDraft), timezone: deviceTimeZone() });
+      await updateMutation.mutateAsync({ date: calendarDateString(day), timezone: deviceTimeZone() });
       setWhenVisible(false);
     } catch (error) {
       setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));
@@ -356,22 +311,13 @@ export const useEventSettingsScreen = () => {
         setWhenVisible(false);
       },
       edge: t("event:settings.editWhen.edge"),
-      months: whenMonths,
-      monthIndex: whenMonthIndex,
-      onMonthChange: (index: number) => setWhenMonth(addMonths(firstMonth, index)),
-      previous: {
-        accessibilityLabel: t("event:settings.editWhen.previousMonth"),
-        disabled: whenMonth.getTime() <= firstMonth.getTime(),
-      },
-      next: {
-        accessibilityLabel: t("event:settings.editWhen.nextMonth"),
-        disabled: whenMonth.getTime() >= lastMonth.getTime(),
-      },
-      weekdays: WEEKDAY_INITIALS,
+      day: eventDate,
+      latest,
+      windowFor: (day: Date) => galleryWindow(day, filmDays),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
       error: whenError,
-      setLabel: t("event:settings.editWhen.move", { day: formatDate(whenDraft) }),
-      onSet: () => void saveWhen(),
+      setLabel: (day: string) => t("event:settings.editWhen.move", { day }),
+      onSet: (day: Date) => void saveWhen(day),
       isSetting: whenSaving,
     },
     film: {
