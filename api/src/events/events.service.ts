@@ -16,6 +16,7 @@ import { ImageUploadService } from "src/images/image-upload.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { lockForTransaction } from "src/prisma/advisory-lock";
+import { isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
@@ -196,14 +197,20 @@ export class EventsService {
     // The member check and the insert share a transaction, so two joins to a
     // nearly full event can't both pass it (docs/event-quotas.md).
     await this.prisma.$transaction(async (tx) => {
-      await this.eventPlanService.assertCanJoin(tx, event);
-      await tx.eventAccess.create({
-        data: {
-          userId: callerId,
-          eventId: event.id,
-          accessLevel: invite.accessLevel,
-        },
-      });
+      await this.eventPlanService.assertCanJoin(tx, event, callerId);
+      await tx.eventAccess
+        .create({
+          data: {
+            userId: callerId,
+            eventId: event.id,
+            accessLevel: invite.accessLevel,
+          },
+        })
+        .catch((error: unknown) => {
+          // The same person joined in another request since the read above.
+          if (isUniqueConstraintViolation(error)) throw new ApiException("ALREADY_A_MEMBER", { eventId: event.id });
+          throw error;
+        });
     });
 
     this.logger.info(

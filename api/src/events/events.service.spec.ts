@@ -853,7 +853,8 @@ describe("EventsService", () => {
 
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_MEMBER_LIMIT_REACHED" });
-      expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId } });
+      // Everyone but the joiner, who may already be in through another request.
+      expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, userId: { not: callerId } } });
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
@@ -1242,21 +1243,18 @@ describe("EventsService", () => {
       );
     });
 
-    // Known bug AE-3 / backlog BUG-031: the member check runs outside the transaction and the P2002 from the insert is never mapped. Flip to it() when fixed.
-    it.failing(
-      "answers 409 ALREADY_A_MEMBER, not 500, when a concurrent join by the same caller wins the insert",
-      async () => {
-        setupSuccessfulJoin();
-        // The membership read found nothing, but a double-tapped join inserted the row before this one.
-        prisma.eventAccess.create.mockRejectedValue(uniqueViolation());
+    it("answers 409 ALREADY_A_MEMBER, not 500, when a concurrent join by the same caller wins the insert", async () => {
+      setupSuccessfulJoin();
+      // The membership read found nothing, but a double-tapped join inserted the row before this one.
+      prisma.eventAccess.create.mockRejectedValue(uniqueViolation());
 
-        const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
+      const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
 
-        expect(failure).toBeInstanceOf(ApiException);
-        expect((failure as ApiException).getStatus()).toBe(409);
-        expect((failure as ApiException).getResponse()).toMatchObject({ code: "ALREADY_A_MEMBER" });
-      },
-    );
+      expect(failure).toBeInstanceOf(ApiException);
+      expect((failure as ApiException).getStatus()).toBe(409);
+      expect((failure as ApiException).getResponse()).toMatchObject({ code: "ALREADY_A_MEMBER" });
+      expect(logger.info).not.toHaveBeenCalled();
+    });
 
     it("allows the caller to read the event via findOne after joining", async () => {
       setupSuccessfulJoin();

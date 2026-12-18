@@ -314,13 +314,13 @@ describe("EventPlanService", () => {
     it("refuses a member past the plan version's limit", async () => {
       prisma.eventAccess.count.mockResolvedValue(30);
 
-      await expect(service.assertCanJoin(prisma, event)).rejects.toBeInstanceOf(ApiException);
+      await expect(service.assertCanJoin(prisma, event, "joiner")).rejects.toBeInstanceOf(ApiException);
     });
 
     it("never counts members on a plan without a member limit", async () => {
       prisma.plan.findUnique.mockResolvedValue({ ...freeV1, memberLimit: null });
 
-      await expect(service.assertCanJoin(prisma, event)).resolves.toBeUndefined();
+      await expect(service.assertCanJoin(prisma, event, "joiner")).resolves.toBeUndefined();
       expect(prisma.eventAccess.count).not.toHaveBeenCalled();
     });
   });
