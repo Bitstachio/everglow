@@ -411,42 +411,26 @@ describe("info bar roles (open and upcoming)", () => {
   });
 });
 
-describe("cover subtitle", () => {
+describe("under the event's name", () => {
   const windowed = {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
   } as const;
 
-  test("shows the gallery range and duration for organizers and participants", async () => {
+  // The time left is on the band, so the dates and the length would only repeat it.
+  test("an open event shows no dates or length", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
-    expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
 
-    await screen.unmount();
-    mockUser = { id: "user-2" };
-    await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-stats")).toBeOnTheScreen();
+    expect(screen.queryByText(/14 Nov|27 Nov|14 days/)).not.toBeOnTheScreen();
   });
 
-  test("shows the same schedule on an upcoming roll", async () => {
-    await renderScreen({
-      event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
-    });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
-  });
+  test("an upcoming event says only how long until it opens", async () => {
+    await renderScreen({ event: buildEvent({ galleryState: "UPCOMING", ...windowed }) });
 
-  test("open-ended galleries show only the open date", async () => {
-    await renderScreen({
-      event: openEvent({
-        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
-        galleryClosesAt: null,
-        galleryWindowDays: null,
-      }),
-    });
-    expect(await screen.findByText("Sat, 14 Nov")).toBeOnTheScreen();
-    expect(screen.queryByText(/14 days/)).not.toBeOnTheScreen();
-    expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
+    expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
+    expect(screen.queryByText(/14 Nov|27 Nov|14 days/)).not.toBeOnTheScreen();
   });
 });
 

@@ -180,14 +180,6 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  const sub =
-    event.galleryClosesAt && event.galleryWindowDays
-      ? t("sub.schedule", {
-          range: formatDateRange(event.galleryOpensAt, event.galleryClosesAt),
-          duration: t("duration.days", { count: event.galleryWindowDays }),
-        })
-      : t("sub.scheduleOpenEnded", { when: formatDate(event.galleryOpensAt) });
-
   const save: FooterAction = {
     title:
       screen.progress?.kind === "save"
@@ -219,7 +211,7 @@ const EventDetailScreen = () => {
         if (role === "viewer") return { kind: "none" };
         return {
           kind: "locked",
-          // Subtitle / band already say when it opens; keep the date only for a11y.
+          // The band already says when it opens; keep the date only for a11y.
           accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
           right: organizerRight,
         };
@@ -275,7 +267,6 @@ const EventDetailScreen = () => {
         eventId={event.id}
         uri={stage === "suspended" ? null : event.coverUrl}
         title={event.title}
-        sub={sub}
         dim={stage === "upcoming"}
       />
       <EventStatsBar
