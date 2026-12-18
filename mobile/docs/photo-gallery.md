@@ -13,7 +13,7 @@ requests another page. Select all and Save all deliberately enumerate the
 whole visible collection; if a later page fails, they keep the previous
 selection and show an error instead of silently acting on an incomplete roll.
 Counts in the event header use the server's visible photo count. Hundreds of
-tiles can be mounted, so each (`gallery-tile.tsx`) is
+tiles can be mounted, so each (`gallery-tile.tsx`, `uploading-tile.tsx`) is
 memoized: marking one photo renders one tile. That only holds while the screen
 hooks hand over the same frames and handlers between renders. Each page
 records when its links were signed, so a download knows how old they are.

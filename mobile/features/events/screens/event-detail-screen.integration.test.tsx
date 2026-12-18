@@ -2483,6 +2483,27 @@ describe("a still grid", () => {
     await user.press(screen.getByTestId("event-menu-button"));
     expect(mockTileRenders).toEqual([]);
   });
+
+  test("upload progress renders only the tile that is uploading", async () => {
+    mockFileSize.mockReturnValue(100);
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    mockUploadAsync.mockReturnValue(deferred<unknown>().promise);
+    pickPhotos(2);
+    await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Add photos" }));
+    await waitFor(() => expect(mockUploadProgress.size).toBe(2));
+    await act(async () => mockUploadProgress.get("file://photo-0.jpg")!({ bytesSent: 10 }));
+
+    mockTileRenders.length = 0;
+    const blur = () =>
+      screen
+        .getAllByTestId("photo-tile-photo", { includeHiddenElements: true })
+        .map((photo) => photo.props.blurRadius as number | undefined);
+    const before = blur();
+    await act(async () => mockUploadProgress.get("file://photo-0.jpg")!({ bytesSent: 60 }));
+    expect(mockTileRenders).toHaveLength(1);
+    expect(blur().filter((radius, index) => radius !== before[index])).toHaveLength(1);
+  });
 });
 
 describe("chapter 09 gallery", () => {

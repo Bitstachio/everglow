@@ -3,7 +3,6 @@ import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { PhotoTile } from "@/components/ui/photo-tile";
 import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -36,6 +35,7 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
+import { UploadingTile } from "../components/uploading-tile";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { closedOn } from "../lib/invite-status";
 import {
@@ -321,21 +321,13 @@ const EventDetailScreen = () => {
         onPreviewReady={screen.onPreviewReady}
       />
     ) : (
-      <View className="w-1/3 p-0.5">
-        <PhotoTile
-          testID="gallery-photo-uploading"
-          uri={item.frame.item.uri}
-          number={item.frame.number}
-          uploadProgress={item.frame.uploadProgress}
-          crossed={item.frame.crossed}
-          accessibilityLabel={
-            item.frame.crossed
-              ? t("queue.photoFailed", { number: item.frame.number })
-              : t("queue.photoUploading", { number: item.frame.number })
-          }
-          onPress={screen.onOpenUploads}
-        />
-      </View>
+      <UploadingTile
+        eventId={event.id}
+        item={item.frame.item}
+        number={item.frame.number}
+        crossed={item.frame.crossed}
+        onPress={screen.onOpenUploads}
+      />
     );
 
   const sheetItems: SheetItem[] = showsSheet

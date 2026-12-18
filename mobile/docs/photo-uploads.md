@@ -124,7 +124,8 @@ These are platform references, not claims about another app's internals.
   never the remote original. Hidden galleries expose no tray thumbnails.
 - Active uploads show a filling bar from native byte progress instead of an MB
   counter. Only a new whole percent updates the tray, and byte progress never
-  rewrites the snapshot. A full bar reads Finishing until server confirmation
+  rewrites the snapshot. Progress re-renders only the file it belongs to:
+  `useUploadQueue` reports state changes, `useUploadProgress` follows one file's bytes. A full bar reads Finishing until server confirmation
   changes the row to Developed. The roll's entire tray banner opens the tray, including its status
   text, icon, label and padding; it is one accessible button.
 - While the tray is focused, completed rows keep their position and show success
