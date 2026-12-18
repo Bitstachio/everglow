@@ -6,7 +6,7 @@ const privacy: LegalDocument = {
   title: "Privacy policy",
   description:
     "What Everglow collects, why, where it is kept, for how long, who can see it, and how to ask us about it.",
-  updated: "2026-11-02",
+  updated: "2026-12-18",
   intro: [
     "Everglow is an app for shared photo albums. Each event gets a roll: one album that the host and the people they invite add photos to, which closes after a set time.",
     "This policy says what we collect, why, where it is kept, for how long, who can see it, and what you can ask of us. It covers the Everglow app and this website.",
@@ -101,6 +101,7 @@ const privacy: LegalDocument = {
           kind: "list",
           items: [
             "**People on the roll** see its photos, its details and its members (name, username and profile photo). They can open and save the original of any photo they can see. We can't remove copies someone has already saved to their phone.",
+            "**Anyone with an invite link** can see the roll's name, description, date and host's name on our website, without signing in. They can't see its photos, its cover or who is on it. Hosts can reset a link, which stops the old one.",
             "**Hosts** also see the reports on photos and members of their roll, and who added a reported photo. They never see who filed a report. They don't see reports for child safety or intimate images, or the photos those reports are about.",
             "**Blocks.** If you block someone, you stop seeing each other's photos on every roll you share, except on rolls one of you hosts. They aren't told.",
             "**Everglow's moderators** look at reported content only to decide a report, through a link that lasts five minutes. Every look is recorded.",

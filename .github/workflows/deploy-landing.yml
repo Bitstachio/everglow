@@ -53,6 +53,10 @@ jobs:
         env:
           # Waitlist worker URL (EV-43). Empty until the Cloudflare Worker is live.
           NEXT_PUBLIC_WAITLIST_URL: ${{ vars.NEXT_PUBLIC_WAITLIST_URL }}
+          # Invite page (EV-140). Without the API it shows no event details; without the stores, the waitlist.
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_APP_STORE_URL: ${{ vars.NEXT_PUBLIC_APP_STORE_URL }}
+          NEXT_PUBLIC_PLAY_STORE_URL: ${{ vars.NEXT_PUBLIC_PLAY_STORE_URL }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
