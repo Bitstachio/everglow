@@ -268,10 +268,8 @@ describe("UsersService", () => {
       await expect(service.createDetails(userId, createUserDetailsDto)).rejects.toThrow(prismaError);
     });
 
-    // Known bug AU-3 (BUG-035, EV-387): every P2002 is mapped to USERNAME_TAKEN without asking which constraint
-    // failed, and P2014 is not mapped at all. Both errors are what Postgres 18 and Prisma 7 raise for two onboarding
-    // requests of one account at once (checked on a real database). Flip to it.each() when fixed.
-    it.failing.each([
+    // Postgres 18 and Prisma 7 raise one of these for two onboarding requests of one account at once.
+    it.each([
       [
         "the insert hits the unique userId (P2002)",
         new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
