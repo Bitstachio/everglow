@@ -1,4 +1,5 @@
 import { parseFilterDay } from "../utils";
+import type { CalendarOptions } from "./new-event";
 
 /** Draft / applied filters for the event gallery Filter sheet. */
 export type GalleryFilters = {
@@ -8,6 +9,9 @@ export type GalleryFilters = {
   uploadedFrom: string | null;
   uploadedTo: string | null;
 };
+
+/** Which end of the upload-day range is being picked. */
+export type UploadedDayField = "uploadedFrom" | "uploadedTo";
 
 export const DEFAULT_GALLERY_FILTERS: GalleryFilters = {
   addedByIds: [],
@@ -51,10 +55,24 @@ export const galleryUploadedBeforeIso = (day: string | null): string | undefined
   return date.toISOString();
 };
 
+/** The days the calendar shades while `field` is being picked: those between From and To, as if `day` were set. */
+export const galleryUploadedWindow = (
+  { uploadedFrom, uploadedTo }: GalleryFilters,
+  field: UploadedDayField,
+  day: Date,
+): CalendarOptions["window"] => {
+  if (field === "uploadedFrom") return { opensAt: day, closesAt: uploadedTo ? parseFilterDay(uploadedTo) : null };
+  if (!uploadedFrom) return { opensAt: day, closesAt: null };
+  // The calendar shades from the day after `opensAt`, and From itself is in the range.
+  const dayBefore = parseFilterDay(uploadedFrom);
+  dayBefore.setDate(dayBefore.getDate() - 1);
+  return { opensAt: dayBefore, closesAt: day };
+};
+
 /** Clamp a picked day so From stays ≤ To when both are set. */
 export const clampGalleryUploadedRange = (
   filters: GalleryFilters,
-  field: "uploadedFrom" | "uploadedTo",
+  field: UploadedDayField,
   value: string | null,
 ): GalleryFilters => {
   const next = { ...filters, [field]: value };
