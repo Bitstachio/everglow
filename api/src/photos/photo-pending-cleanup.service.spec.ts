@@ -1,6 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
-import { PhotoStatus, PrismaClient } from "generated/prisma/client";
+import { PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
@@ -15,6 +15,7 @@ describe("PhotoPendingCleanupService", () => {
   let service: PhotoPendingCleanupService;
   let prisma: DeepMockProxy<PrismaClient>;
   let s3Service: { deleteObjects: jest.Mock; headObject: jest.Mock };
+  let logger: { setContext: jest.Mock; info: jest.Mock; error: jest.Mock; warn: jest.Mock };
 
   const userId = "11111111-1111-1111-1111-111111111111";
   const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -36,6 +37,7 @@ describe("PhotoPendingCleanupService", () => {
       deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
       headObject: jest.fn().mockResolvedValue({ exists: false }),
     };
+    logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn(), warn: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -52,7 +54,7 @@ describe("PhotoPendingCleanupService", () => {
             }),
           },
         },
-        { provide: PinoLogger, useValue: { setContext: jest.fn(), info: jest.fn(), error: jest.fn() } },
+        { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
 
@@ -60,9 +62,9 @@ describe("PhotoPendingCleanupService", () => {
   });
 
   describe("stale tier", () => {
-    it("deletes stale pending photos from S3 and the database", async () => {
+    it("deletes stale pending photos from the database, then from S3", async () => {
       stubTiers([{ id: photoId, s3Key, eventId }]);
-      prisma.photo.delete.mockResolvedValue({} as never);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
       const result = await service.cleanupStalePendingPhotos();
 
@@ -74,9 +76,9 @@ describe("PhotoPendingCleanupService", () => {
         select: { id: true, s3Key: true, eventId: true },
       });
       expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(s3Key));
-      expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
-      expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.photo.delete.mock.invocationCallOrder[0],
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: photoId, status: PhotoStatus.PENDING } });
+      expect(prisma.photo.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+        s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
     });
 
@@ -92,19 +94,112 @@ describe("PhotoPendingCleanupService", () => {
       expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
     });
 
-    it("continues when one photo fails and leaves its row for a later run", async () => {
+    it("continues when one photo's row delete fails and leaves its object for a later run", async () => {
       stubTiers([
         { id: photoId, s3Key, eventId },
         { id: otherPhotoId, s3Key: otherS3Key, eventId },
       ]);
-      s3Service.deleteObjects.mockRejectedValueOnce(new Error("s3 down"));
-      prisma.photo.delete.mockResolvedValue({} as never);
+      prisma.photo.deleteMany.mockRejectedValueOnce(new Error("db down")).mockResolvedValue({ count: 1 });
 
       const result = await service.cleanupStalePendingPhotos();
 
       expect(result).toEqual({ scanned: 2, deleted: 1, failed: 1, expired: noExpired });
-      expect(prisma.photo.delete).toHaveBeenCalledTimes(1);
-      expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: otherPhotoId } });
+      expect(s3Service.deleteObjects).toHaveBeenCalledTimes(1);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(otherS3Key));
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "photo.pending_cleanup.failed", photoId }),
+        expect.any(String),
+      );
+    });
+
+    it("counts the row deleted and leaves the object to the orphan reconciler when S3 refuses it", async () => {
+      stubTiers([{ id: photoId, s3Key, eventId }]);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+      s3Service.deleteObjects.mockRejectedValueOnce(new Error("s3 down"));
+
+      const result = await service.cleanupStalePendingPhotos();
+
+      expect(result).toEqual({ scanned: 1, deleted: 1, failed: 0, expired: noExpired });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "photo.pending_cleanup.object_left", photoId }),
+        expect.any(String),
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("stale tier racing the uploader", () => {
+    interface FakePhoto {
+      id: string;
+      s3Key: string;
+      eventId: string;
+      status: PhotoStatus;
+    }
+
+    let photos: FakePhoto[];
+
+    const matches = (row: FakePhoto, where: Prisma.PhotoWhereInput): boolean =>
+      Object.entries(where).every(([field, filter]) => {
+        if (field === "id") return row.id === filter;
+        if (field === "status") return row.status === filter;
+        throw new Error(`fake photo table: unsupported filter ${field}`);
+      });
+
+    /**
+     * The stale scan returns the rows as they were, then `afterScan` runs: the
+     * uploader's confirm or cancel landing between the scan and the delete.
+     * Deletes evaluate their where clause against the table as it is by then.
+     */
+    const stubRace = (afterScan: () => void) => {
+      photos = [{ id: photoId, s3Key, eventId, status: PhotoStatus.PENDING }];
+      prisma.photo.findMany
+        .mockImplementationOnce((() => {
+          const scanned = photos.map(({ id, s3Key: key, eventId: event }) => ({ id, s3Key: key, eventId: event }));
+          afterScan();
+          return Promise.resolve(scanned);
+        }) as never)
+        .mockResolvedValueOnce([]);
+      prisma.photo.delete.mockImplementation((({ where }: { where: Prisma.PhotoWhereInput }) => {
+        const row = photos.find((candidate) => matches(candidate, where));
+        if (!row) {
+          return Promise.reject(
+            new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
+              code: "P2025",
+              clientVersion: "7.8.0",
+            }),
+          );
+        }
+        photos = photos.filter((candidate) => candidate !== row);
+        return Promise.resolve(row);
+      }) as never);
+      prisma.photo.deleteMany.mockImplementation((({ where }: { where: Prisma.PhotoWhereInput }) => {
+        const before = photos.length;
+        photos = photos.filter((candidate) => !matches(candidate, where));
+        return Promise.resolve({ count: before - photos.length });
+      }) as never);
+    };
+
+    it("keeps a stale slot that a concurrent confirm made READY after the scan, with its object", async () => {
+      stubRace(() => {
+        photos[0].status = PhotoStatus.READY;
+      });
+
+      const result = await service.cleanupStalePendingPhotos();
+
+      expect(photos).toEqual([{ id: photoId, s3Key, eventId, status: PhotoStatus.READY }]);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ scanned: 1, deleted: 0, failed: 0 });
+    });
+
+    it("counts a stale slot the uploader cancelled meanwhile as gone, not as failed", async () => {
+      stubRace(() => {
+        photos = [];
+      });
+
+      const result = await service.cleanupStalePendingPhotos();
+
+      expect(result).toMatchObject({ scanned: 1, failed: 0 });
+      expect(logger.error).not.toHaveBeenCalled();
     });
   });
 
@@ -196,7 +291,6 @@ describe("PhotoPendingCleanupService", () => {
 
     it("runs after the stale tier and reports both", async () => {
       stubTiers([{ id: photoId, s3Key, eventId }], [{ id: otherPhotoId, s3Key: otherS3Key, eventId }]);
-      prisma.photo.delete.mockResolvedValue({} as never);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
       const result = await service.cleanupStalePendingPhotos();
@@ -207,9 +301,13 @@ describe("PhotoPendingCleanupService", () => {
         failed: 0,
         expired: { scanned: 1, released: 1, retained: 0, failed: 0 },
       });
-      expect(prisma.photo.delete.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.photo.deleteMany.mock.invocationCallOrder[0],
-      );
+      // The stale slot's row goes first, then the expired one's HEAD and row.
+      expect(prisma.photo.deleteMany).toHaveBeenNthCalledWith(1, {
+        where: { id: photoId, status: PhotoStatus.PENDING },
+      });
+      expect(prisma.photo.deleteMany).toHaveBeenNthCalledWith(2, {
+        where: { id: otherPhotoId, status: PhotoStatus.PENDING },
+      });
     });
   });
 });

@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { decodeKeysetCursor, encodeKeysetCursor, keysetAfter, toKeysetPage } from "./keyset-cursor";
+import { decodeKeysetCursor, encodeKeysetCursor, keysetAfter, keysetAfterOldest, toKeysetPage } from "./keyset-cursor";
 
 describe("keyset cursor", () => {
   const id = "bbbbbbbb-1111-4222-8333-bbbbbbbbbbbb";
@@ -49,8 +49,30 @@ describe("keyset cursor", () => {
     });
   });
 
+  describe("keysetAfterOldest", () => {
+    it("adds no filter for the first page", () => {
+      expect(keysetAfterOldest(undefined)).toEqual([]);
+    });
+
+    it("selects the rows that sort after the cursor, oldest first", () => {
+      expect(keysetAfterOldest(encodeKeysetCursor({ createdAt, id }))).toEqual([
+        { OR: [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: id } }] },
+      ]);
+    });
+
+    it("rejects a malformed cursor with 400", () => {
+      expect(() => keysetAfterOldest("not-a-cursor")).toThrow(
+        new BadRequestException('cursor "not-a-cursor" is not a valid format'),
+      );
+    });
+  });
+
   describe("toKeysetPage", () => {
     const rows = [1, 2, 3].map((n) => ({ id: `${n}${id.slice(1)}`, createdAt: new Date(createdAt.getTime() - n) }));
+
+    it("returns an empty page with a null cursor for no rows", () => {
+      expect(toKeysetPage([], 10)).toEqual({ items: [], nextCursor: null });
+    });
 
     it("returns every row and no cursor when nothing was fetched beyond the limit", () => {
       expect(toKeysetPage(rows, 3)).toEqual({ items: rows, nextCursor: null });

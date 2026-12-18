@@ -52,14 +52,15 @@ export class PhotoHashBackfillService {
     const hashes = await hashPhotoOriginals(this.s3Service, photos);
     for (const photo of photos) {
       const sha256 = hashes.get(photo.id);
-      if (sha256) result.hashed += 1;
-      else result.failed += 1;
+      if (!sha256) result.failed += 1;
       // A failed read only touches updatedAt, which moves the photo behind
       // the rest of the queue instead of blocking every later run.
-      await this.prisma.photo.updateMany({
+      const { count } = await this.prisma.photo.updateMany({
         where: { id: photo.id, sha256: null },
         data: sha256 ? { sha256 } : { updatedAt: now },
       });
+      // 0 when the photo was deleted, or a confirm hashed it, since the scan.
+      if (sha256) result.hashed += count;
     }
 
     const hashed = [...hashes.values()].filter((hash): hash is string => Boolean(hash));
