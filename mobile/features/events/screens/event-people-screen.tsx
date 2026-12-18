@@ -24,7 +24,9 @@ import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common", "report"]);
   const screen = useEventPeopleScreen();
-  const sheet = screen.sheet;
+  // Read on its own: calling `screen.onOpenPerson` would tie every row to the whole hook result,
+  // and redraw them all each time a sheet opens or a role is picked.
+  const { sheet, onOpenPerson } = screen;
   const personName = screen.person?.name || t("event:people.unknown");
   const dismissible = !(
     (sheet === "role" && screen.isChangingRole) ||
@@ -105,7 +107,7 @@ const EventPeopleScreen = () => {
                 youMark={isYou ? t("event:people.youMark") : undefined}
                 roleLabel={t(ROLE_KEY[participant.accessLevel])}
                 disabled={isYou}
-                onPress={isYou ? undefined : () => screen.onOpenPerson(participant)}
+                onPress={isYou ? undefined : () => onOpenPerson(participant)}
               />
             );
           })}
