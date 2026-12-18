@@ -1,7 +1,7 @@
 /**
  * The gallery storage reservation against a real Postgres: the Serializable
  * transaction every other suite mocks. Separate PrismaClients stand in for
- * separate API instances, each with its own pool. Opt-in, and not in CI:
+ * separate API instances, each with its own pool. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
