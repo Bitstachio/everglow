@@ -4,15 +4,24 @@ import path from "node:path";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
 import sharp from "sharp";
-import { createDerivatives, MAX_INPUT_PIXELS } from "./derivatives.js";
+import { createDerivatives, MAX_DECODED_BYTES, MAX_INPUT_PIXELS } from "./derivatives.js";
 import { UndecodablePhotoError, type UndecodableReason } from "./errors.js";
 
 /** A 16×16 HEVC HEIC made with `sips -s format heic`; Sharp's prebuilt libvips cannot decode HEVC. */
 const hevcHeic = readFileSync(path.join(__dirname, "fixtures", "hevc-16x16.heic"));
 
-/** A valid PNG whose header claims width × height, so the pixel limit trips before any decode. */
-const pngClaiming = async (width: number, height: number): Promise<Buffer> => {
-  const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } })
+/**
+ * A valid PNG whose header claims width × height, so a size limit trips before
+ * any decode. One within the limits is decoded, and fails as corrupt: its body
+ * holds a single pixel.
+ */
+const pngClaiming = async (
+  width: number,
+  height: number,
+  { channels = 3, deep = false }: { channels?: 3 | 4; deep?: boolean } = {},
+): Promise<Buffer> => {
+  const png = await sharp({ create: { width: 1, height: 1, channels, background: "red" } })
+    .toColourspace(deep ? "rgb16" : "srgb")
     .png()
     .toBuffer();
   // Signature (8) + IHDR length (4) + "IHDR" (4), then width and height; CRC covers type + data.
@@ -325,34 +334,34 @@ void test("classifies a PNG with a bad CRC as corrupt", async () => {
   await assertUndecodable(png, "corrupt");
 });
 
-/** A valid 16-bit RGBA PNG whose header claims width × height (8 bytes per decoded pixel). */
-const png16Claiming = async (width: number, height: number): Promise<Buffer> => {
-  const png = await sharp({ create: { width: 1, height: 1, channels: 4, background: "red" } })
-    .toColourspace("rgb16")
-    .png()
-    .toBuffer();
-  png.writeUInt32BE(width, 16);
-  png.writeUInt32BE(height, 20);
-  png.writeUInt32BE(crc32(png.subarray(12, 29)), 29);
-  return png;
-};
+void test("refuses a 16-bit image whose decoded size is over the memory budget as too large, before decoding it", async () => {
+  // 96 MP is under the 128 MP cap, but at 8 bytes per pixel it decodes to 768 MB.
+  const input = await pngClaiming(16_000, 6_000, { channels: 4, deep: true });
+  const metadata = await sharp(input).metadata();
+  assert.deepEqual({ depth: metadata.depth, channels: metadata.channels }, { depth: "ushort", channels: 4 });
+  assert.ok(16_000 * 6_000 < MAX_INPUT_PIXELS);
+  await assertUndecodable(input, "pixel_limit");
+});
 
-// Known bug BUG-046: the 128 MP cap assumes 4 bytes per pixel, so 16-bit RGBA can exceed the memory budget. Drop the todo option when fixed.
-void test(
-  "refuses a 16-bit image whose decoded size is over the memory budget as too large, before decoding it",
-  { todo: "BUG-046: the pixel cap assumes 4 bytes per pixel, so a 16-bit RGBA header under the cap is decoded" },
-  async () => {
-    // 96 MP is under the 128 MP cap, but at 8 bytes per pixel it decodes to 768 MB,
-    // above the 512 MB the cap budgets for 8-bit RGBA.
-    const input = await png16Claiming(16_000, 6_000);
-    const metadata = await sharp(input).metadata();
-    assert.equal(metadata.depth, "ushort");
-    assert.equal(metadata.channels, 4);
-    assert.ok(16_000 * 6_000 < MAX_INPUT_PIXELS);
-    // The 1-pixel body fails as corrupt if it is decoded; too large means it was refused first.
-    await assertUndecodable(input, "pixel_limit");
-  },
-);
+void test("limits the decoded size in bytes, by channels and bit depth", async () => {
+  assert.equal(MAX_DECODED_BYTES, 512_000_000);
+  const cases = [
+    // 8-bit: the pixel cap is the one that counts, with or without transparency.
+    { width: 16_000, height: 8_000, channels: 3, deep: false, refused: false },
+    { width: 16_000, height: 8_000, channels: 4, deep: false, refused: false },
+    // 16-bit with transparency: 64 MP is exactly the budget.
+    { width: 8_000, height: 8_000, channels: 4, deep: true, refused: false },
+    { width: 8_000, height: 8_001, channels: 4, deep: true, refused: true },
+    // 16-bit without: a 48 MP phone photo fits, and so does anything up to 85 MP.
+    { width: 8_064, height: 6_048, channels: 3, deep: true, refused: false },
+    { width: 10_000, height: 8_533, channels: 3, deep: true, refused: false },
+    { width: 10_000, height: 8_534, channels: 3, deep: true, refused: true },
+  ] as const;
+  for (const { width, height, channels, deep, refused } of cases) {
+    // Within the limits it is decoded, and only then found to hold a single pixel.
+    await assertUndecodable(await pngClaiming(width, height, { channels, deep }), refused ? "pixel_limit" : "corrupt");
+  }
+});
 
 // Current behavior, not a bug: Sharp reports AVIF as heif, so an AVIF that
 // reaches the bucket renders. The upload API's content types are the format gate.
