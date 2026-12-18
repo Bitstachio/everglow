@@ -159,9 +159,8 @@ export const useEventSettingsScreen = () => {
       setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));
       // The roll may have opened meanwhile (EVENT_SCHEDULE_LOCKED): show the index as it is now.
       void eventQuery.refetch();
-    } finally {
-      setWhenSaving(false);
     }
+    setWhenSaving(false);
   };
 
   const [filmVisible, setFilmVisible] = useState(false);
@@ -198,9 +197,8 @@ export const useEventSettingsScreen = () => {
       setFilmError(getErrorMessage(error, t("event:settings.editDuration.failed")));
       // The roll may have opened meanwhile (EVENT_SCHEDULE_LOCKED): show the index as it is now.
       void eventQuery.refetch();
-    } finally {
-      setFilmSaving(false);
     }
+    setFilmSaving(false);
   };
 
   // Name and note for guests: each a short text in a sheet over the index.
