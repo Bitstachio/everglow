@@ -388,8 +388,7 @@ describe("JwtAuthGuard", () => {
       expect(keySetFetches).toBe(0);
     });
 
-    // Known bug AU-8 (EV-387): the key lookup answers no key for any alg but RS256, and jsonwebtoken then says a key is missing, which reads as our misconfiguration in the log. Flip to it() once the strategy names the algorithm as the reason.
-    it.failing("says an HS256 token's algorithm is refused, rather than blaming our config", async () => {
+    it("says an HS256 token's algorithm is refused, rather than blaming our config", async () => {
       expect(await verdictFor(`Bearer ${hs256()}`)).toEqual(
         rejection(`JsonWebTokenError: invalid algorithm (token claims issuer ${ISSUER}, audience ${AUDIENCE})`),
       );
