@@ -428,7 +428,12 @@ describe("EventsController (integration)", () => {
       ]);
       expect(prisma.eventInvite.findMany).toHaveBeenCalledTimes(1);
       expect(prisma.eventInvite.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: expect.objectContaining({ eventId: organized.id }) as unknown }),
+        expect.objectContaining({
+          where: {
+            eventId: { in: [organized.id] },
+            accessLevel: { in: [AccessLevel.PARTICIPANT, AccessLevel.VIEWER] },
+          },
+        }),
       );
     });
 
