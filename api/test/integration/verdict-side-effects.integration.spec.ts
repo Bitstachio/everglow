@@ -349,7 +349,8 @@ describe("Verdict side effects (integration)", () => {
       prisma.eventAccess.findUnique.mockResolvedValue(
         buildParticipantAccess({ userId: TEST_TARGET_USER_ID, accessLevel: AccessLevel.ORGANIZER }),
       );
-      prisma.eventAccess.count.mockResolvedValue(1);
+      // No other organizer.
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer)
         .patch(api(`admin/reports/${TEST_REPORT_ID}`))
