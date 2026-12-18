@@ -655,8 +655,10 @@ export class ReportsService {
   /**
    * A platform moderator's verdict (docs/moderation.md §8): the organizer
    * verdicts, on any OPEN report in either queue. It closes every OPEN report
-   * on the same target, whoever filed it and in whichever queue. On a photo
-   * that is already gone, REMOVE_PHOTO upholds the reports. A report about the
+   * on the same target, whoever filed it and in whichever queue, except that a
+   * DISMISS leaves open the child-safety and intimate-image reports filed for
+   * another reason than the one dismissed: each is its own request, and gets
+   * its own decision. On a photo that is already gone, REMOVE_PHOTO upholds the reports. A report about the
    * event itself takes DISMISS only. Removing an intimate image also deletes
    * its evidence copy: only the hash is kept (§7).
    */
@@ -720,6 +722,8 @@ export class ReportsService {
       resolvedAt: new Date(),
     };
 
+    const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => reason !== loaded.reason);
+
     let reviewLiftedFrom: Date | null = null;
     const { resolved, closedIds, removedMember } = await this.prisma.$transaction(async (tx) => {
       const [acted] = await tx.report.updateManyAndReturn({
@@ -730,7 +734,14 @@ export class ReportsService {
 
       const others = sameTarget
         ? await tx.report.updateManyAndReturn({
-            where: { AND: [{ id: { not: reportId } }, { status: ReportStatus.OPEN }, sameTarget] },
+            where: {
+              AND: [
+                { id: { not: reportId } },
+                { status: ReportStatus.OPEN },
+                sameTarget,
+                ...(removes ? [] : [{ reason: { notIn: judgedOnTheirOwn } }]),
+              ],
+            },
             data: resolution,
             select: { id: true },
           })

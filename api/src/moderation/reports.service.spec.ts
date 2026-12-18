@@ -2245,26 +2245,55 @@ describe("ReportsService", () => {
       expect(evidenceService.discardImages).not.toHaveBeenCalled();
     });
 
-    // Known bug backlog BUG-013 (product decision pending, documented behavior today): a platform DISMISS closes every OPEN report on the photo, so a separate intimate-image takedown request closes with no decision and its removal deadline alerts stop. Flip to it() if the product call keeps such reports open.
-    it.failing(
-      "leaves an open intimate-image report on the same photo open when the platform dismisses a different reason",
-      async () => {
-        const intimateImageReport = buildReport({
-          id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-          reporterId: organizerA,
-          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
-          queue: "PLATFORM",
-        });
-        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
-        prisma.report.updateManyAndReturn.mockResolvedValueOnce([buildReport({ status: ReportStatus.DISMISSED })]);
+    describe("other reports on the photo", () => {
+      const other = (overrides: Partial<Report>) =>
+        buildReport({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", reporterId: organizerA, ...overrides });
 
-        await service.resolveAsPlatform(reportId, moderatorId, "DISMISS");
+      /** Whether a verdict on a report filed for `actedOn` closes the other OPEN report too. */
+      const closes = async (action: "DISMISS" | "REMOVE_PHOTO", actedOn: ReportReason, row: Report) => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport({ reason: actedOn }) as never);
+        prisma.report.updateManyAndReturn.mockResolvedValueOnce([
+          buildReport({ status: action === "DISMISS" ? ReportStatus.DISMISSED : ReportStatus.ACTIONED }),
+        ]);
 
-        // Every write after the dismissed report itself is a sweep of the other OPEN reports on the photo.
+        await service.resolveAsPlatform(reportId, moderatorId, action);
+
+        // Every write after the report acted on is a sweep of the other OPEN reports on the photo.
         const sweeps = prisma.report.updateManyAndReturn.mock.calls.slice(1).map(([args]) => args.where ?? {});
-        expect(sweeps.filter((where) => selects(intimateImageReport, where))).toEqual([]);
-      },
-    );
+        return sweeps.some((where) => selects(row, where));
+      };
+
+      it.each([ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, ReportReason.CHILD_SAFETY])(
+        "leaves an open %s report open when the platform dismisses a different reason",
+        async (reason) => {
+          await expect(closes("DISMISS", ReportReason.SPAM, other({ reason, queue: "PLATFORM" }))).resolves.toBe(false);
+        },
+      );
+
+      it("leaves a child-safety report open when the platform dismisses an intimate-image one", async () => {
+        const childSafety = other({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+
+        await expect(closes("DISMISS", ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, childSafety)).resolves.toBe(false);
+      });
+
+      it("closes another intimate-image report when the platform dismisses one", async () => {
+        const intimateImage = other({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, queue: "PLATFORM" });
+
+        await expect(closes("DISMISS", ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, intimateImage)).resolves.toBe(true);
+      });
+
+      it("closes a report for any other reason with a dismissal", async () => {
+        await expect(closes("DISMISS", ReportReason.SPAM, other({ reason: ReportReason.VIOLENCE }))).resolves.toBe(
+          true,
+        );
+      });
+
+      it("closes an intimate-image report when the platform removes the photo for a different reason", async () => {
+        const intimateImage = other({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, queue: "PLATFORM" });
+
+        await expect(closes("REMOVE_PHOTO", ReportReason.SPAM, intimateImage)).resolves.toBe(true);
+      });
+    });
 
     it("takes DISMISS only for a report about the event itself", async () => {
       prisma.report.findUnique.mockResolvedValue(
