@@ -515,6 +515,24 @@ describe("EventsService", () => {
       });
     });
 
+    it("stores a wrong-case timezone under its canonical name", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, { ...createEventDto, date: "2026-11-14", timezone: "europe/berlin" });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        timezone: "Europe/Berlin",
+        galleryOpensAt: new Date("2026-11-13T23:00:00.000Z"),
+      });
+    });
+
+    it("refuses a UTC offset timezone, creating nothing", async () => {
+      await expect(service.create(callerId, { ...createEventDto, timezone: "+05:00" })).rejects.toThrow(
+        new BadRequestException('timezone "+05:00" must be a valid IANA time zone'),
+      );
+      expect(prisma.event.create).not.toHaveBeenCalled();
+    });
+
     it("opens the gallery at local midnight of the event day in a zone away from UTC", async () => {
       prisma.event.create.mockResolvedValue(createdEvent);
 

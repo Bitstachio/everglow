@@ -1,4 +1,10 @@
-import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "./gallery-schedule";
+import {
+  calendarDateOf,
+  canonicalizeIanaTimeZone,
+  gallerySchedule,
+  isIanaTimeZone,
+  parseCalendarDate,
+} from "./gallery-schedule";
 
 describe("gallery-schedule", () => {
   describe("parseCalendarDate", () => {
@@ -29,11 +35,15 @@ describe("gallery-schedule", () => {
       expect(isIanaTimeZone(" UTC")).toBe(false);
     });
 
-    // Known bug (AE-10, needs a decision): Intl also accepts UTC offsets and ignores letter
-    // case, so "+05:00" and "europe/berlin" pass and are stored as sent.
-    it.failing("refuses a UTC offset and a zone name in the wrong letter case", () => {
+    it("refuses a UTC offset", () => {
       expect(isIanaTimeZone("+05:00")).toBe(false);
-      expect(isIanaTimeZone("europe/berlin")).toBe(false);
+      expect(isIanaTimeZone("+05")).toBe(false);
+      expect(canonicalizeIanaTimeZone("+05:00")).toBeNull();
+    });
+
+    it("resolves wrong letter case and zone aliases to the canonical name", () => {
+      expect(canonicalizeIanaTimeZone("europe/berlin")).toBe("Europe/Berlin");
+      expect(canonicalizeIanaTimeZone("America/Argentina/Buenos_Aires")).toBe("America/Buenos_Aires");
     });
   });
 
