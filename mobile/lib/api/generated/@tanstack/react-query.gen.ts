@@ -1269,7 +1269,7 @@ export const eventsControllerPreviewInviteOptions = (options: Options<EventsCont
 /**
  * Delete an event
  *
- * Organizers only, and only once the event is closed: deactivate it first, or wait for its gallery to close. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open.
+ * Organizers only, and only once the event is closed: deactivate it first, or wait for its gallery to close. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.
  */
 export const eventsControllerRemoveMutation = (
   options?: Partial<Options<EventsControllerRemoveData>>,
