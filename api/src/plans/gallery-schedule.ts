@@ -9,15 +9,28 @@ export interface GallerySchedule {
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** True when `timeZone` is a real IANA id. */
-export const isIanaTimeZone = (timeZone: string): boolean => {
+// Intl also accepts fixed offsets such as "+05:00". Those have no daylight-saving
+// rules, so galleries would sit an hour off for half the year in real places.
+const UTC_OFFSET = /^[+-]\d{2}(?::\d{2})?$/;
+
+/**
+ * The canonical IANA id for `timeZone`, or null when it is missing, unknown, or
+ * a fixed UTC offset. Wrong case and zone aliases resolve to the spelling
+ * Intl stores (europe/berlin → Europe/Berlin).
+ */
+export const canonicalizeIanaTimeZone = (timeZone: string): string | null => {
+  if (!timeZone || UTC_OFFSET.test(timeZone)) return null;
   try {
-    Intl.DateTimeFormat(undefined, { timeZone });
-    return true;
+    const resolved = new Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone;
+    if (UTC_OFFSET.test(resolved)) return null;
+    return resolved;
   } catch {
-    return false;
+    return null;
   }
 };
+
+/** True when `timeZone` is a real IANA id (not a UTC offset). */
+export const isIanaTimeZone = (timeZone: string): boolean => canonicalizeIanaTimeZone(timeZone) !== null;
 
 /** `YYYY-MM-DD`, or null when the string is not a calendar date. */
 export const parseCalendarDate = (value: string): string | null => {
