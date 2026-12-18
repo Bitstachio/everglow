@@ -57,6 +57,7 @@ import {
   platformModerationControllerSuspendEvent,
   platformModerationControllerSuspendUser,
   platformModerationControllerUnsuspendUser,
+  publicInvitesControllerFindOne,
   reportsControllerListReports,
   reportsControllerReportEvent,
   reportsControllerReportMember,
@@ -208,6 +209,9 @@ import type {
   PlatformModerationControllerUnsuspendUserData,
   PlatformModerationControllerUnsuspendUserError,
   PlatformModerationControllerUnsuspendUserResponse,
+  PublicInvitesControllerFindOneData,
+  PublicInvitesControllerFindOneError,
+  PublicInvitesControllerFindOneResponse,
   ReportsControllerListReportsData,
   ReportsControllerListReportsError,
   ReportsControllerListReportsResponse,
@@ -1680,6 +1684,33 @@ export const eventsControllerConfirmCoverUploadMutation = (
   };
   return mutationOptions;
 };
+
+export const publicInvitesControllerFindOneQueryKey = (options: Options<PublicInvitesControllerFindOneData>) =>
+  createQueryKey("publicInvitesControllerFindOne", options);
+
+/**
+ * What an invite leads to, for someone who isn't signed in
+ *
+ * Public: no access token. Anyone with the link gets the event's title, description, date and host name; no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are the same 404.
+ */
+export const publicInvitesControllerFindOneOptions = (options: Options<PublicInvitesControllerFindOneData>) =>
+  queryOptions<
+    PublicInvitesControllerFindOneResponse,
+    AxiosError<PublicInvitesControllerFindOneError>,
+    PublicInvitesControllerFindOneResponse,
+    ReturnType<typeof publicInvitesControllerFindOneQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await publicInvitesControllerFindOne({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: publicInvitesControllerFindOneQueryKey(options),
+  });
 
 export const platformModerationControllerListReportsQueryKey = (
   options?: Options<PlatformModerationControllerListReportsData>,

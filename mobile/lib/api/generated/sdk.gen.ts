@@ -137,6 +137,9 @@ import type {
   PlatformModerationControllerUnsuspendUserData,
   PlatformModerationControllerUnsuspendUserErrors,
   PlatformModerationControllerUnsuspendUserResponses,
+  PublicInvitesControllerFindOneData,
+  PublicInvitesControllerFindOneErrors,
+  PublicInvitesControllerFindOneResponses,
   ReportsControllerListReportsData,
   ReportsControllerListReportsErrors,
   ReportsControllerListReportsResponses,
@@ -969,6 +972,24 @@ export const eventsControllerConfirmCoverUpload = <ThrowOnError extends boolean 
       "Content-Type": "application/json",
       ...options.headers,
     },
+  });
+
+/**
+ * What an invite leads to, for someone who isn't signed in
+ *
+ * Public: no access token. Anyone with the link gets the event's title, description, date and host name; no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are the same 404.
+ */
+export const publicInvitesControllerFindOne = <ThrowOnError extends boolean = false>(
+  options: Options<PublicInvitesControllerFindOneData, ThrowOnError>,
+): RequestResult<PublicInvitesControllerFindOneResponses, PublicInvitesControllerFindOneErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    PublicInvitesControllerFindOneResponses,
+    PublicInvitesControllerFindOneErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/events/invites/{token}/public",
+    ...options,
   });
 
 /**
