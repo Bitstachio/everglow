@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { ExecutionContext, HttpStatus } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ThrottlerStorage } from "@nestjs/throttler";
@@ -36,6 +37,8 @@ type Hit = { key: string; ttl: number; limit: number; blockDuration: number; tie
 /** Counts hits per key and blocks past the limit, recording every call for assertions. */
 class FakeStorage implements ThrottlerStorage {
   readonly hits: Hit[] = [];
+  /** Seconds of block the storage reports for a blocked bucket. */
+  blockSecondsLeft = RETRY_AFTER_SECONDS;
   private readonly counts = new Map<string, number>();
 
   increment(key: string, ttl: number, limit: number, blockDuration: number, tier: string) {
@@ -47,7 +50,7 @@ class FakeStorage implements ThrottlerStorage {
       totalHits,
       timeToExpire: RETRY_AFTER_SECONDS,
       isBlocked: totalHits > limit,
-      timeToBlockExpire: totalHits > limit ? RETRY_AFTER_SECONDS : 0,
+      timeToBlockExpire: totalHits > limit ? this.blockSecondsLeft : 0,
     });
   }
 }
@@ -203,6 +206,19 @@ describe("rate limit guards", () => {
       });
     });
 
+    it("sends Retry-After 1 when the throttler reports less than a second of block left", async () => {
+      storage.blockSecondsLeft = 0;
+      config.tiers.sensitive.limit = 1;
+      const guard = await buildGuard(UserRateLimitGuard);
+      const context = buildContext("sensitive", asUser(USER_ID));
+      await guard.canActivate(context);
+
+      await expect(guard.canActivate(context)).rejects.toBeInstanceOf(RateLimitExceededException);
+
+      expect(header).toHaveBeenCalledWith("Retry-After", "1");
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ retryAfterSeconds: 1 }));
+    });
+
     it("reports an IP-keyed rejection without a user id or address", async () => {
       config.tiers.sensitive.limit = 1;
       const guard = await buildGuard(UserRateLimitGuard);
@@ -247,6 +263,21 @@ describe("rate limit guards", () => {
       const [first, second, third] = storage.hits.map((hit) => hit.key);
       expect(second).toBe(first);
       expect(third).not.toBe(first);
+    });
+
+    it("puts every request with no client address in one ip:unknown bucket", async () => {
+      const guard = await buildGuard(IpRateLimitGuard);
+
+      await guard.canActivate(buildContext("plain", {}));
+      await guard.canActivate(buildContext("sensitive", { headers: { "x-forwarded-for": "203.0.113.9" } }));
+      await guard.canActivate(buildContext("plain", { ip: undefined, user: { id: USER_ID, sub: "a" } }));
+      await guard.canActivate(buildContext("plain", { ip: "198.51.100.7" }));
+
+      // Keys are sha256(`${tier}:${scope}:${tracker}`), so this pins the tracker as `ip:unknown`.
+      const unknownBucket = createHash("sha256").update("default:global:ip:unknown").digest("hex");
+      const keys = storage.hits.map((hit) => hit.key);
+      expect(keys.slice(0, 3)).toEqual([unknownBucket, unknownBucket, unknownBucket]);
+      expect(keys[3]).not.toBe(unknownBucket);
     });
 
     it("does not share a bucket with the user guard for the same caller", async () => {

@@ -22,6 +22,10 @@ const PRISMA_RECORD_NOT_FOUND = "P2025";
 // Prisma raises P2002 when a unique / primary-key constraint is violated.
 const PRISMA_UNIQUE_CONSTRAINT = "P2002";
 
+// Prisma raises P2014 when a nested write would give a one-to-one relation a
+// second row, for example a create under a parent that already has its child.
+const PRISMA_REQUIRED_RELATION_VIOLATION = "P2014";
+
 // Wrapped errors nest a few levels deep. The bound also stops a cyclic cause
 // chain from spinning forever.
 const MAX_CAUSE_DEPTH = 5;
@@ -66,3 +70,11 @@ export const isRecordNotFound = (error: unknown): boolean =>
  */
 export const isUniqueConstraintViolation = (error: unknown): boolean =>
   someCause(error, ({ code }) => code === PRISMA_UNIQUE_CONSTRAINT);
+
+/**
+ * True when a nested write would add a second child to a one-to-one relation.
+ * Prisma checks for the existing child itself before the insert, so a request
+ * that loses a race to a concurrent create can see this instead of P2002.
+ */
+export const isRequiredRelationViolation = (error: unknown): boolean =>
+  someCause(error, ({ code }) => code === PRISMA_REQUIRED_RELATION_VIOLATION);

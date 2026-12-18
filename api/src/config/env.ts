@@ -8,6 +8,15 @@ const emptyToUndefined = (value: unknown): unknown => {
 const nonEmptyString = z.string().min(1);
 
 /**
+ * The tenant's host name, e.g. `tenant.auth0.com`. The issuer is built as
+ * `https://${domain}/`, so a pasted URL or a trailing slash would boot and then
+ * refuse every token.
+ */
+const hostName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i, {
+  message: "must be a bare host name such as tenant.auth0.com, with no scheme or path",
+});
+
+/**
  * Process env the API needs to boot. Matches the Required section of
  * .env.example. Optional feature flags and credentials stay outside this
  * schema and keep being read by the per-domain config factories.
@@ -17,13 +26,16 @@ const nonEmptyString = z.string().min(1);
  */
 const envSchema = z.object({
   DATABASE_URL: nonEmptyString,
-  AUTH0_DOMAIN: nonEmptyString,
+  AUTH0_DOMAIN: hostName,
   AUTH0_AUDIENCE: nonEmptyString,
   AUTH0_NATIVE_CLIENT_ID: nonEmptyString,
   AWS_REGION: z.preprocess(emptyToUndefined, nonEmptyString.default("us-east-1")),
   AWS_S3_BUCKET: nonEmptyString,
   AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
   AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
+  // Production turns Swagger and debug logging off, so a typo must not boot as "not production".
+  // Left unset, it still means development (local runs).
+  NODE_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "production", "test"]).optional()),
 });
 
 type Env = z.infer<typeof envSchema>;
@@ -38,6 +50,7 @@ export const parseEnv = (raw: Record<string, unknown>): Env => {
     AWS_S3_BUCKET: raw.AWS_S3_BUCKET,
     AWS_ACCESS_KEY_ID: raw.AWS_ACCESS_KEY_ID,
     AWS_SECRET_ACCESS_KEY: raw.AWS_SECRET_ACCESS_KEY,
+    NODE_ENV: raw.NODE_ENV,
   });
 
   if (!result.success) {

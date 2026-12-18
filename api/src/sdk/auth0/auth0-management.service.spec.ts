@@ -5,7 +5,7 @@ import { ManagementClient, ManagementError } from "auth0";
 import { mockDeep, mockReset } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
-import { AUTH0_MANAGEMENT_ERRORS } from "./auth0-management.constants";
+import { AUTH0_MANAGEMENT_ERRORS, MANAGEMENT_ACCESS_CACHE_MAX_SECONDS } from "./auth0-management.constants";
 import { Auth0ManagementService, grantedScopesOf } from "./auth0-management.service";
 
 const mockDeleteUser = jest.fn();
@@ -161,6 +161,12 @@ describe("Auth0ManagementService", () => {
     const grant = (scope: string, expiresIn = 86400) => ({
       data: { access_token: "opaque", token_type: "Bearer", expires_in: expiresIn, scope },
     });
+    let clock: jest.SpiedFunction<typeof Date.now> | undefined;
+
+    afterEach(() => {
+      clock?.mockRestore();
+      clock = undefined;
+    });
 
     it("passes when the management token carries every scope asked for", async () => {
       mockClientCredentialsGrant.mockResolvedValue(grant("read:users delete:users read:user_idp_tokens"));
@@ -198,6 +204,31 @@ describe("Auth0ManagementService", () => {
 
       await expect(service.checkAccess(["read:users"])).resolves.toMatchObject({ ok: false });
       await expect(service.checkAccess(["read:users"])).resolves.toEqual({ ok: true });
+    });
+
+    it("caches a grant no longer than MANAGEMENT_ACCESS_CACHE_MAX_SECONDS, however long Auth0's token lives", async () => {
+      const start = Date.now();
+      clock = jest.spyOn(Date, "now").mockReturnValue(start);
+      mockClientCredentialsGrant.mockResolvedValue(grant("delete:users", 86400));
+
+      await service.checkAccess(["delete:users"]);
+      clock.mockReturnValue(start + MANAGEMENT_ACCESS_CACHE_MAX_SECONDS * 1000 - 1);
+      await service.checkAccess(["delete:users"]);
+      expect(mockClientCredentialsGrant).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(start + MANAGEMENT_ACCESS_CACHE_MAX_SECONDS * 1000);
+      await expect(service.checkAccess(["delete:users"])).resolves.toEqual({ ok: true });
+      expect(mockClientCredentialsGrant).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not cache a grant that reports no lifetime, and probes again on the next check", async () => {
+      mockClientCredentialsGrant.mockResolvedValue({
+        data: { access_token: "opaque", token_type: "Bearer", scope: "delete:users" },
+      });
+
+      await expect(service.checkAccess(["delete:users"])).resolves.toEqual({ ok: true });
+      await expect(service.checkAccess(["delete:users"])).resolves.toEqual({ ok: true });
+      expect(mockClientCredentialsGrant).toHaveBeenCalledTimes(2);
     });
 
     it("reports a token Auth0 refuses (a bad secret) without throwing", async () => {

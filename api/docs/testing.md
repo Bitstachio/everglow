@@ -4,12 +4,12 @@ This document covers **unit** and **integration** tests for the Everglow API (Je
 
 ## Layers at a glance
 
-| Layer           | Where                              | Naming                     | What it exercises                                      | External deps                          |
-| --------------- | ---------------------------------- | -------------------------- | ------------------------------------------------------ | -------------------------------------- |
-| Unit            | Colocated under `src/`             | `*.spec.ts`                | One class or pure function                             | Mocked (Prisma, S3, logger, …)         |
-| Integration     | `test/integration/`                | `*.integration.spec.ts`    | Full Nest app over HTTP (routing, pipes, guards, CASL) | Prisma/Auth/S3 still mocked            |
-| Database (opt-in) | `test/db/`                       | `*.db.spec.ts`             | Raw SQL and concurrency: claims, `SKIP LOCKED`, leases, advisory locks | A real, empty Postgres; Expo faked |
-| E2E (planned)   | TBD under `test/`                  | TBD                        | Critical workflows only                                | Real services — **no mocks**           |
+| Layer             | Where                  | Naming                  | What it exercises                                                      | External deps                      |
+| ----------------- | ---------------------- | ----------------------- | ---------------------------------------------------------------------- | ---------------------------------- |
+| Unit              | Colocated under `src/` | `*.spec.ts`             | One class or pure function                                             | Mocked (Prisma, S3, logger, …)     |
+| Integration       | `test/integration/`    | `*.integration.spec.ts` | Full Nest app over HTTP (routing, pipes, guards, CASL)                 | Prisma/Auth/S3 still mocked        |
+| Database (opt-in) | `test/db/`             | `*.db.spec.ts`          | Raw SQL and concurrency: claims, `SKIP LOCKED`, leases, advisory locks | A real, empty Postgres; Expo faked |
+| E2E (planned)     | TBD under `test/`      | TBD                     | Critical workflows only                                                | Real services — **no mocks**       |
 
 ```sh
 pnpm test                 # unit (src/**/*.spec.ts)
@@ -18,16 +18,19 @@ pnpm run test:integration # integration suite
 DB_TEST_DATABASE_URL=postgresql://… pnpm run test:db # database suite (opt-in)
 ```
 
-CI runs `test:cov`, then `test:integration`, then build. See `.github/workflows/ci.yml`. The database suite is not in
-CI: it needs a Postgres, and without `DB_TEST_DATABASE_URL` it skips and says so.
+CI runs `test:cov`, then `test:integration`, then build, and the database suite in a job of its own against an empty
+Postgres. See `.github/workflows/ci.yml`. Locally the database suite is opt-in: without `DB_TEST_DATABASE_URL` it skips
+and says so.
 
 ### Database suite
 
 Every other suite mocks Prisma, so SQL that only a real Postgres can judge (`FOR UPDATE SKIP LOCKED`, lease
 equality on `timestamp(3)`, advisory locks, two instances racing) is checked here, with separate connection pools
 standing in for separate API instances. Run it before changing the notification sender's claims or settles,
-device registration ([notifications.md](../../docs/notifications.md) §6), or how confirm refuses a second copy of a
-photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)).
+device registration ([notifications.md](../../docs/notifications.md) §6), how confirm refuses a second copy of a
+photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)), the account-deletion claim
+([account-deletion.md](../../docs/account-deletion.md) §4), the username change limit, onboarding and first
+sign-in provisioning, or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due
    notification in it, and refuses to start if it holds any account it did not create.
@@ -52,6 +55,17 @@ The script runs Jest with `--experimental-vm-modules`, which the Prisma client n
 
 Unit tests stay fast and local so feature folders can grow without pulling in the whole app graph.
 
+### Transactions: assert outcomes, not `$transaction`
+
+When several writes must commit or roll back together, prefer a **behavioral** check over asserting that the code called `$transaction` or passed the same `tx` client around:
+
+- **Success:** every intended effect is present after the unit finishes.
+- **Mid-failure:** make a later write throw and assert earlier writes did not stick (or that a later run can still retry the whole unit). One failure near the end is enough; you do not need a rollback case per statement.
+
+Spying on `$transaction` / `tx` alone can miss real bugs: a call that still uses the outer `prisma` client beside `tx`, a helper inside the callback that opens its own connection, or a caught and swallowed error that prevents rollback. Those pass a membership assert and fail in production.
+
+When isolation, locks, or real rollback matter, put that behavioral check in `test/db/` against Postgres instead of deepening the Prisma mock.
+
 ---
 
 ## Integration tests
@@ -70,7 +84,7 @@ These suites boot the real `AppModule`, apply `configureApp()`, and hit the HTTP
 - response envelope / error shaping
 - module wiring across features
 
-They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
+They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
 
 ### Why under `test/` instead of colocated
 
@@ -84,14 +98,14 @@ Feature-owned **unit** specs stay colocated. Shared integration fixtures live in
 
 ### Layout
 
-| Path                                         | Role                                              |
-| -------------------------------------------- | ------------------------------------------------- |
-| `test/integration/*.integration.spec.ts`     | HTTP suites (users, events, photos, moderation, app smoke) |
-| `test/integration/helpers/create-test-app.ts`| Boots `AppModule`, swaps JWT guard + Prisma mock  |
-| `test/integration/helpers/*fixtures.ts`      | Tokens, users, events, photos payloads            |
-| `test/integration/helpers/test-jwt-auth.guard.ts` | Maps Bearer tokens → test users              |
-| `test/integration/jest-integration.json`     | Jest config for this suite only                   |
-| `test/integration/jest-integration.setup.ts` | Env stubs + Auth0/passport mocks                  |
+| Path                                              | Role                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| `test/integration/*.integration.spec.ts`          | HTTP suites (users, events, photos, moderation, app smoke) |
+| `test/integration/helpers/create-test-app.ts`     | Boots `AppModule`, swaps JWT guard + Prisma mock           |
+| `test/integration/helpers/*fixtures.ts`           | Tokens, users, events, photos payloads                     |
+| `test/integration/helpers/test-jwt-auth.guard.ts` | Maps Bearer tokens → test users                            |
+| `test/integration/jest-integration.json`          | Jest config for this suite only                            |
+| `test/integration/jest-integration.setup.ts`      | Env stubs + Auth0/passport mocks                           |
 
 **Sample:** `users.integration.spec.ts` posts to onboarding/profile routes with `authHeader()`, stubs Prisma return values, and asserts status codes plus the `{ data, meta }` envelope.
 
@@ -103,10 +117,10 @@ Rate limiting is switched off for the whole suite in `jest-integration.setup.ts`
 
 ## Choosing a layer
 
-| You are changing…                         | Prefer                                      |
-| ----------------------------------------- | ------------------------------------------- |
-| Service logic, mappers, abilities, utils  | Unit (`*.spec.ts`)                          |
-| Route contract, authz, validation, wiring | Integration (`*.integration.spec.ts`)       |
+| You are changing…                         | Prefer                                                  |
+| ----------------------------------------- | ------------------------------------------------------- |
+| Service logic, mappers, abilities, utils  | Unit (`*.spec.ts`)                                      |
+| Route contract, authz, validation, wiring | Integration (`*.integration.spec.ts`)                   |
 | Rare, high-value path across real deps    | Future E2E (do not duplicate unit/integration coverage) |
 
 Do not re-assert the same service branches in integration that unit tests already cover in depth. Integration should prove the HTTP boundary and cross-cutting stack.

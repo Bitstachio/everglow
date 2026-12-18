@@ -5,9 +5,14 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { PhotoStatus, Plan, Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
+import * as asyncUtils from "src/common/utils/async.utils";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
-import { buildPhotoS3Key, STORAGE_RESERVATION_MAX_ATTEMPTS } from "./photos.constants";
+import {
+  buildPhotoS3Key,
+  STORAGE_RESERVATION_MAX_ATTEMPTS,
+  STORAGE_RESERVATION_RETRY_DELAY_MS,
+} from "./photos.constants";
 import { PhotoStorageService, UploadReservationRow } from "./photo-storage.service";
 
 describe("PhotoStorageService", () => {
@@ -258,6 +263,49 @@ describe("PhotoStorageService", () => {
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("refuses with 403 EVENT_STORAGE_LIMIT_REACHED, not 409, when a retry finds the gallery filled by the winner", async () => {
+      // The first attempt sees room but loses the commit; the winner's rows fill the gallery before the retry reads.
+      tx.photo.aggregate.mockResolvedValueOnce(held(0)).mockResolvedValueOnce(held(maxGalleryBytes! - 100n));
+      tx.photo.createMany.mockRejectedValueOnce(serializationFailure());
+
+      const reservation = service.reserveUploadBytes(event, [buildRow(1024)]);
+
+      await expect(reservation).rejects.toBeInstanceOf(ApiException);
+      await expect(reservation).rejects.toMatchObject({ response: { code: "EVENT_STORAGE_LIMIT_REACHED" } });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(tx.photo.aggregate).toHaveBeenCalledTimes(2);
+      expect(tx.photo.createMany).toHaveBeenCalledTimes(1);
+      // Only the lost commit is logged as a conflict; the full gallery ends the retries.
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits a growing jittered backoff between attempts and none after the last", async () => {
+      const sleep = jest.spyOn(asyncUtils, "sleep").mockResolvedValue(undefined);
+      try {
+        prisma.$transaction.mockRejectedValue(serializationFailure());
+
+        await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toMatchObject({
+          response: { code: "STORAGE_RESERVATION_CONFLICT" },
+        });
+
+        expect(prisma.$transaction).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
+        expect(sleep).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS - 1);
+        // Retry n waits n base delays plus up to one more of jitter, so each wait is longer than the last.
+        sleep.mock.calls.forEach(([delayMs], index) => {
+          const attempt = index + 1;
+          expect(delayMs).toBeGreaterThanOrEqual(STORAGE_RESERVATION_RETRY_DELAY_MS * attempt);
+          expect(delayMs).toBeLessThan(STORAGE_RESERVATION_RETRY_DELAY_MS * (attempt + 1));
+        });
+        // The last wait comes before the last attempt: the final conflict throws at once.
+        const lastSleep = sleep.mock.invocationCallOrder[STORAGE_RESERVATION_MAX_ATTEMPTS - 2];
+        expect(lastSleep).toBeLessThan(
+          prisma.$transaction.mock.invocationCallOrder[STORAGE_RESERVATION_MAX_ATTEMPTS - 1],
+        );
+      } finally {
+        sleep.mockRestore();
+      }
     });
 
     it("does not retry other known Prisma errors", async () => {

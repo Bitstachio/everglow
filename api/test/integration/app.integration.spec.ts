@@ -1,8 +1,10 @@
 import { INestApplication, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { SchedulerRegistry } from "@nestjs/schedule";
 import { Server } from "http";
 import request from "supertest";
-import { BAD_REQUEST_CODE } from "src/common/errors/http.errors";
+import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
+import { BAD_REQUEST_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { OrphanSourceRegistry } from "src/storage/orphan-source.registry";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { createTestApp } from "./helpers/create-test-app";
@@ -49,6 +51,13 @@ describe("AppController (integration)", () => {
     expect([...prefixes].sort()).toEqual(["avatars/", "derived/photos/", "event-covers/", "evidence/", "photos/"]);
   });
 
+  it("registers the scheduled jobs but leaves them stopped, so none fires during a test", () => {
+    const jobs = [...app.get(SchedulerRegistry).getCronJobs().values()];
+
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((job) => job.isActive)).toEqual([]);
+  });
+
   it(`GET /${API_GLOBAL_PREFIX} returns Hello World`, async () => {
     const response = await request(app.getHttpServer() as Server)
       .get(`/${API_GLOBAL_PREFIX}`)
@@ -66,6 +75,28 @@ describe("AppController (integration)", () => {
       },
     });
     expect(typeof body.meta.timestamp).toBe("string");
+  });
+
+  // Nest's own 404 for a route that does not exist is a NotFoundException from the
+  // router, so it must come out of the same filter as every other error.
+  it("answers an unknown route, and a real route without the /api/v2 prefix, with 404 NOT_FOUND in the error envelope", async () => {
+    const missing = [
+      `/${API_GLOBAL_PREFIX}/no-such-route`,
+      "/no-such-route",
+      // A real route (GET /api/v2/users/me), asked for without the global prefix.
+      "/users/me",
+    ];
+
+    for (const path of missing) {
+      const response = await request(app.getHttpServer() as Server).get(path);
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({
+        message: resolveApiErrorMessage(NOT_FOUND_CODE),
+        code: NOT_FOUND_CODE,
+        meta: { timestamp: expect.any(String) as string, path },
+      });
+    }
   });
 
   // Body parsing runs before any guard, so none of these needs a token. Nest
