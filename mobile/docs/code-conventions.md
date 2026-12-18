@@ -143,6 +143,16 @@ components / ui / bottom - sheet / index.tsx;
 
 Expo Router keeps its own path conventions in `app/`: `_layout.tsx`, `[id].tsx`, and route groups like `(tabs)/`. Those are allowed; do not rename them to force kebab-case. The flat-file rule does not apply under `app/`.
 
+### Simplicity and smoothness
+
+The app is simple and smooth: every tap answers at once, and nothing stutters while it scrolls or moves. When a change could be simpler or do less work, make it so before adding to it.
+
+- **Keep state next to what it changes.** A tap renders the part that changes, not the screen. A calendar keeps the tapped day and hands it over when it is set (`DatePickerSheet`); a screen hook holds what the whole screen needs. Watch one form field, or only what you need from it (`useWatch` with `compute`), not every letter.
+- **Don't build what isn't on screen.** Long lists use `FlatList` or `SectionList`. Other months, closed sheets, and later pages cost nothing until they come near.
+- **Animate on the UI thread.** Use Reanimated shared values, or `useNativeDriver: true`. No `setState` for each frame of a scroll, drag, or animation.
+- **Every tap answers at once.** The control changes, or shows progress, before any request or heavy work finishes.
+- **Measure before optimizing.** Count renders with React's `Profiler` and say what changed in the PR. React Compiler already memoizes, so add `memo`, `useMemo`, or `useCallback` only where the count shows it helps. The compiler skips a component or hook that has `try … finally` in it; reset the state after the `catch` instead.
+
 ### Imports
 
 Use the `@/` path alias for cross-folder imports:
