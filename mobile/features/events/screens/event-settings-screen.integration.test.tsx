@@ -5,6 +5,7 @@ import { render, screen, userEvent, waitFor } from "@testing-library/react-nativ
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
+import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
@@ -331,6 +332,27 @@ test("opens when and film slips while upcoming", async () => {
   await user.press(screen.getByRole("button", { name: "Duration, 7 days" }));
   expect(await screen.findByLabelText("A week, 7 days")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Save" })).toBeOnTheScreen();
+});
+
+test("moves the event to the day set in the calendar", async () => {
+  const now = new Date();
+  const day = (of: number) => new Date(now.getFullYear(), now.getMonth() + 1, of);
+  const event = buildEvent({ galleryState: "UPCOMING", date: calendarDateString(day(7)) });
+  await renderScreen(event);
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(day(7))}` }));
+  await user.press(screen.getByRole("button", { name: formatDate(day(9)) }));
+  await user.press(screen.getByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: { eventId: "event-1" },
+        body: { date: calendarDateString(day(9)), timezone: "America/Toronto" },
+      }),
+    ),
+  );
 });
 
 test("saves a new film from the slip", async () => {
