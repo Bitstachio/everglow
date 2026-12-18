@@ -173,6 +173,10 @@ Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xa
 ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)); their dedupe keys keep a person from being notified
 twice either way.
 
+In the two gallery jobs, one gallery whose push can't be queued is logged (`event.gallery_open_notify.failed`,
+`event.gallery_closing_reminder.failed`) and the run carries on with the others. The next run tries it again,
+while the gallery is still in the job's window.
+
 ## 5. Retention
 
 - Notifications, sent or not, and their deliveries: deleted after `NOTIFICATION_RETENTION_DAYS` (90).
