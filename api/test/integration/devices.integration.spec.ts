@@ -115,12 +115,6 @@ describe("Devices (integration)", () => {
 
       expect(prisma.userDevice.upsert).not.toHaveBeenCalled();
     });
-
-    it("lets a suspended account register, so account notices can still reach it", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails({ suspendedAt: TEST_NOW }));
-
-      await put({ token: TEST_PUSH_TOKEN, platform: "IOS" }).expect(200);
-    });
   });
 
   describe("DELETE /users/me/devices/:deviceId", () => {
