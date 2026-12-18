@@ -2925,13 +2925,18 @@ describe("EventsService", () => {
 
     it("removes organizer access when another organizer remains", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.delete.mockResolvedValue(organizerAccess);
 
       await expect(service.leaveEvent(eventId, callerId)).resolves.toBeUndefined();
 
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+        where: {
+          eventId,
+          accessLevel: AccessLevel.ORGANIZER,
+          userId: { not: callerId },
+          user: { deletionStartedAt: null },
+        },
       });
       expect(prisma.eventAccess.delete).toHaveBeenCalled();
     });
@@ -2948,7 +2953,7 @@ describe("EventsService", () => {
 
     it("blocks the last organizer from leaving", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({
         response: { code: "LAST_ORGANIZER" },
@@ -3006,13 +3011,21 @@ describe("EventsService", () => {
       });
     });
 
-    // Known bug AE-6: leaveEvent deletes the membership with eventAccess.delete, whose P2025 is never mapped. Flip to it() when fixed.
-    it.failing("answers NOT_A_MEMBER, not 500, when the membership is gone before the delete", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [participantAccess]));
-      // An organizer removed the caller between the read and the delete.
+    it.each([
+      ["a participant", participantAccess],
+      ["an organizer", organizerAccess],
+    ])("answers %s with NOT_A_MEMBER, not 500, when the membership is gone before the delete", async (_, access) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [access]));
+      prisma.eventAccess.count.mockResolvedValue(1);
+      // Removed by an organizer, or left in another request, between the read and the delete.
       prisma.eventAccess.delete.mockRejectedValue(recordNotFound());
 
-      await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({ response: { code: "NOT_A_MEMBER" } });
+      await expect(service.leaveEvent(eventId, callerId, "DELETE")).rejects.toMatchObject({
+        response: { code: "NOT_A_MEMBER" },
+      });
+
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("denies findOne after the caller leaves the event", async () => {
@@ -3278,7 +3291,7 @@ describe("EventsService", () => {
       prisma.eventAccess.findUnique.mockResolvedValue(
         eventAccessWithUser(targetOrganizerAccess, targetUserWithDetails),
       );
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.update.mockResolvedValue(
         eventAccessWithUser({ ...targetOrganizerAccess, accessLevel: AccessLevel.PARTICIPANT }, targetUserWithDetails),
       );
@@ -3341,7 +3354,7 @@ describe("EventsService", () => {
       prisma.eventAccess.findUnique.mockResolvedValue(
         eventAccessWithUser({ ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER }, targetUserWithDetails),
       );
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(
         service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.PARTICIPANT),
@@ -3418,8 +3431,7 @@ describe("EventsService", () => {
       );
     });
 
-    // Known bug AE-6: updateUserAccessLevel writes with eventAccess.update, whose P2025 is never mapped. Flip to it() when fixed.
-    it.failing("answers TARGET_NOT_A_MEMBER, not 500, when the target leaves before the update", async () => {
+    it("answers TARGET_NOT_A_MEMBER, not 500, when the target leaves before the update", async () => {
       setupOrganizerUpdate();
       // The target left between the read and the update.
       prisma.eventAccess.update.mockRejectedValue(recordNotFound());
@@ -3715,7 +3727,7 @@ describe("EventsService", () => {
 
     it("removes an organizer when another organizer remains", async () => {
       setupOrganizerRemove({ ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER });
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
 
       await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).resolves.toBeUndefined();
     });
@@ -3741,7 +3753,7 @@ describe("EventsService", () => {
 
     it("blocks removing the last organizer", async () => {
       setupOrganizerRemove({ ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER });
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).rejects.toMatchObject({
         response: { code: "LAST_ORGANIZER" },
@@ -3919,6 +3931,17 @@ describe("EventsService", () => {
         expect(write()).not.toHaveBeenCalled();
       },
     );
+
+    it("can be removed by the only other organizer, who stays", async () => {
+      countOrganizersAmong([
+        { userId: callerId, deletionStartedAt: null },
+        { userId: targetUserId, deletionStartedAt },
+      ]);
+
+      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).resolves.toBeUndefined();
+
+      expect(prisma.eventAccess.deleteMany).toHaveBeenCalled();
+    });
   });
 
   describe("the last-organizer check", () => {
@@ -3936,7 +3959,7 @@ describe("EventsService", () => {
       prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.$queryRaw.mockResolvedValue([]);
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
     });
 
     it.each([

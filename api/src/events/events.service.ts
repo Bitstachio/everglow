@@ -619,8 +619,14 @@ export class EventsService {
     const deletesPhotos = photos === MEMBER_PHOTOS.DELETE && galleryStateOf(loaded) !== GALLERY_STATES.CLOSED;
 
     const deleted = await this.prisma.$transaction(async (tx) => {
-      if (callerAccess.accessLevel === AccessLevel.ORGANIZER) await this.assertNotLastOrganizer(tx, eventId);
-      await tx.eventAccess.delete({ where: { userId_eventId: { userId: callerId, eventId } } });
+      if (callerAccess.accessLevel === AccessLevel.ORGANIZER) await this.assertNotLastOrganizer(tx, eventId, callerId);
+      await tx.eventAccess
+        .delete({ where: { userId_eventId: { userId: callerId, eventId } } })
+        .catch((error: unknown) => {
+          // Removed by an organizer, or left in another request, since the read above.
+          if (isRecordNotFound(error)) throw new ApiException("NOT_A_MEMBER", { eventId });
+          throw error;
+        });
       return deletesPhotos
         ? deleteUploadsInTransaction(tx, {
             eventId,
@@ -712,12 +718,18 @@ export class EventsService {
     // An organizer can't judge reports about themselves, so promoting a member
     // hands their OPEN reports to the platform (docs/moderation.md §3).
     const { updated, escalated } = await this.prisma.$transaction(async (tx) => {
-      if (demotesOrganizer) await this.assertNotLastOrganizer(tx, eventId);
-      const access = await tx.eventAccess.update({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
-        data: { accessLevel },
-        include: eventAccessWithUserInclude(callerId),
-      });
+      if (demotesOrganizer) await this.assertNotLastOrganizer(tx, eventId, targetUserId);
+      const access = await tx.eventAccess
+        .update({
+          where: { userId_eventId: { userId: targetUserId, eventId } },
+          data: { accessLevel },
+          include: eventAccessWithUserInclude(callerId),
+        })
+        .catch((error: unknown) => {
+          // The target left, or was removed, since the read above.
+          if (isRecordNotFound(error)) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
+          throw error;
+        });
       if (accessLevel !== AccessLevel.ORGANIZER) return { updated: access, escalated: [] };
 
       const reports = await tx.report.findMany({
@@ -773,7 +785,8 @@ export class EventsService {
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
 
     const removed = await this.prisma.$transaction(async (tx) => {
-      if (targetAccess.accessLevel === AccessLevel.ORGANIZER) await this.assertNotLastOrganizer(tx, eventId);
+      if (targetAccess.accessLevel === AccessLevel.ORGANIZER)
+        await this.assertNotLastOrganizer(tx, eventId, targetUserId);
       return removeMemberInTransaction(tx, {
         eventId,
         userId: targetUserId,
@@ -894,18 +907,30 @@ export class EventsService {
   }
 
   /**
-   * Refuses a change that would leave the event without an organizer. Run it
-   * in the transaction that makes the change: the per-event lock makes two
-   * such changes count one after the other, so two organizers who leave,
-   * demote or remove each other at once can't both pass it. An organizer whose
-   * account is being deleted does not count: they are leaving too.
+   * Refuses a change that would leave the event without an organizer, once
+   * `departingId` no longer is one. Run it in the transaction that makes the
+   * change: the per-event lock makes two such changes count one after the
+   * other, so two organizers who leave, demote or remove each other at once
+   * can't both pass it. It counts the others rather than everyone, so someone
+   * whose membership is already gone is not mistaken for the last organizer.
+   * An organizer whose account is being deleted does not count: they are
+   * leaving too.
    */
-  private async assertNotLastOrganizer(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
+  private async assertNotLastOrganizer(
+    tx: Prisma.TransactionClient,
+    eventId: string,
+    departingId: string,
+  ): Promise<void> {
     await lockForTransaction(tx, `event-organizers:${eventId}`);
-    const organizers = await tx.eventAccess.count({
-      where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+    const others = await tx.eventAccess.count({
+      where: {
+        eventId,
+        accessLevel: AccessLevel.ORGANIZER,
+        userId: { not: departingId },
+        user: { deletionStartedAt: null },
+      },
     });
-    if (organizers <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
+    if (others === 0) throw new ApiException("LAST_ORGANIZER", { eventId });
   }
 
   /** A write that found its event deleted since it was read answers the same 404 as the read would now. */
