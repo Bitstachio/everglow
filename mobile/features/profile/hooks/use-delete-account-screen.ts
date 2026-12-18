@@ -34,6 +34,9 @@ export const useDeleteAccountScreen = () => {
   // pressed again while Auth0 clears the session.
   const [isDeleting, setIsDeleting] = useState(false);
   const deleting = useRef(false);
+  // An earlier tap whose request may have started the deletion: its answer
+  // was lost, or the API failed part way.
+  const mayHaveStarted = useRef(false);
 
   const eventsFailure = useLoadFailure(preview, !!preview.data);
   const rolls = (preview.data?.events ?? []).map((event) => ({
@@ -41,6 +44,11 @@ export const useDeleteAccountScreen = () => {
     title: event.title,
     fate: event.outcome,
   }));
+
+  // Apple keeps Everglow listed under the Apple ID when the token couldn't
+  // be revoked; the last screen says where to remove it.
+  const leave = () =>
+    logout(identity?.sub.startsWith("apple|") ? "/account-deleted?apple=1" : "/account-deleted", "accountDeleted");
 
   const onDelete = async () => {
     if (!photos || deleting.current) return;
@@ -53,6 +61,15 @@ export const useDeleteAccountScreen = () => {
       // The background job is finishing it; the auth context has already
       // cleared this phone and says so on the welcome.
       if (code === "ACCOUNT_DELETION_IN_PROGRESS") return;
+      const status = isApiError(error) ? error.status : undefined;
+      if (status === 401) {
+        // The session ended on its own and the account may still be there: the
+        // auth context signs this phone out and says so.
+        if (!mayHaveStarted.current) return;
+        // The earlier tap went through: a deleted account's token is refused.
+        await leave();
+        return;
+      }
       deleting.current = false;
       setIsDeleting(false);
       if (code === "ACCOUNT_DELETION_UNAVAILABLE") {
@@ -60,18 +77,14 @@ export const useDeleteAccountScreen = () => {
         Alert.alert(t("delete.unavailableTitle"), messageForApiErrorCode(code));
         return;
       }
+      if (status === undefined || status >= 500) mayHaveStarted.current = true;
       // A request that never reached the API changed nothing; anything else
       // may have started the deletion, which Delete my account resumes.
-      const started = isApiError(error) && error.status != null;
+      const started = status !== undefined;
       Alert.alert(t("delete.failedTitle"), started ? t("delete.failedBody") : undefined);
       return;
     }
-    // Apple keeps Everglow listed under the Apple ID when the token couldn't
-    // be revoked; the last screen says where to remove it.
-    await logout(
-      identity?.sub.startsWith("apple|") ? "/account-deleted?apple=1" : "/account-deleted",
-      "accountDeleted",
-    );
+    await leave();
   };
 
   return {

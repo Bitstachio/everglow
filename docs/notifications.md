@@ -203,7 +203,7 @@ Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xa
   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
   ```
 
-  Without `DB_TEST_DATABASE_URL` it is skipped with a message. It is not in CI yet.
+  Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
 
 ## 7. The app
 

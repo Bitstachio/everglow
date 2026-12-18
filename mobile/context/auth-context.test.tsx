@@ -38,6 +38,7 @@ const mockReadSnapshot = jest.fn();
 const mockSaveSnapshot = jest.fn();
 const mockRemoveSnapshot = jest.fn();
 const mockClearImages = jest.fn();
+const mockClearLocalCredentials = jest.fn(async () => undefined);
 jest.mock("@/lib/session-cache", () => ({
   readSessionSnapshot: (options: unknown) => mockReadSnapshot(options),
   saveSessionSnapshot: (snapshot: unknown) => mockSaveSnapshot(snapshot),
@@ -48,7 +49,7 @@ jest.mock("@/lib/auth0", () => ({
   isAuth0Configured: () => true,
   hasValidSession: () => mockHasValidSession(),
   getSignedInIdentity: () => mockStoredIdentity(),
-  clearLocalCredentials: async () => undefined,
+  clearLocalCredentials: () => mockClearLocalCredentials(),
   isUserCancellation: () => false,
   loginWithUniversalLogin: () => mockLogin(),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
@@ -451,6 +452,32 @@ test("a deleted account's 401s during and after the sign-out leave Deleted on sc
 
   expect(mockReplace).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenLastCalledWith("/account-deleted");
+});
+
+test("a delete refused because the account is already gone lands on Deleted, not the signed-out welcome", async () => {
+  const reasons: string[] = [];
+  const stop = onAccountCleared((reason) => reasons.push(reason));
+  try {
+    mockGetUserProfile.mockResolvedValue(profile);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+
+    // The 401 reaches the auth context first; the delete screen signs out
+    // while the credentials are still being cleared.
+    let finishClearing!: () => void;
+    mockClearLocalCredentials.mockReturnValueOnce(
+      new Promise<undefined>((resolve) => (finishClearing = () => resolve(undefined))),
+    );
+    await act(async () => mockUnauthorized?.("UNAUTHORIZED"));
+    await act(async () => result.current.logout("/account-deleted", "accountDeleted"));
+    await act(async () => finishClearing());
+
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith("/account-deleted");
+    expect(reasons).toEqual(["signedOut"]);
+  } finally {
+    stop();
+  }
 });
 
 const SuspendedProbe = () => <Text>{useAuth().isSuspended ? "On hold" : "App"}</Text>;

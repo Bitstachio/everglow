@@ -166,6 +166,56 @@ test("a deletion the background job is finishing leaves the sign-out to the auth
   expect(mockLogout).not.toHaveBeenCalled();
 });
 
+const refusedToken = () => toApiError({ response: { status: 401, data: { code: "UNAUTHORIZED" } } });
+
+test.each([
+  ["whose answer was lost", toApiError({ request: {}, message: "timeout of 10000ms exceeded" })],
+  ["that failed part way", toApiError({ response: { status: 500, data: { code: "INTERNAL_ERROR" } } })],
+])("a 401 to a second tap, after one %s, means the account is gone: lands on Deleted", async (_case, firstAnswer) => {
+  mockDelete.mockRejectedValueOnce(firstAnswer).mockRejectedValueOnce(refusedToken());
+  const { result } = await render();
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  await act(async () => {
+    result.current.onDelete();
+  });
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(mockLogout).not.toHaveBeenCalled();
+
+  await act(async () => {
+    result.current.onDelete();
+  });
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(mockLogout).toHaveBeenCalledTimes(1);
+  expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
+});
+
+test.each([
+  ["the first tap", undefined],
+  [
+    "a tap after deletion was unavailable",
+    toApiError({ response: { status: 503, data: { code: "ACCOUNT_DELETION_UNAVAILABLE" } } }),
+  ],
+  ["a tap after too many tries", toApiError({ response: { status: 429, data: { code: "RATE_LIMITED" } } })],
+])("a 401 to %s is an ended session: never says the account was deleted", async (_case, firstAnswer) => {
+  const { result } = await render();
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  if (firstAnswer) {
+    mockDelete.mockRejectedValueOnce(firstAnswer);
+    await act(async () => {
+      result.current.onDelete();
+    });
+  }
+  alert.mockClear();
+
+  mockDelete.mockRejectedValueOnce(refusedToken());
+  await act(async () => {
+    result.current.onDelete();
+  });
+  // The auth context signs the phone out and says why.
+  expect(alert).not.toHaveBeenCalled();
+  expect(mockLogout).not.toHaveBeenCalled();
+});
+
 test("a failed delete says so, stays signed in and can be tried again", async () => {
   mockDelete.mockRejectedValueOnce(new Error("Offline"));
   const { result } = await render();

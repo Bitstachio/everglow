@@ -143,6 +143,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     async (code?: string) => {
       if (signedOutRef.current) return;
       await clearLocalCredentials();
+      // A sign-out that began meanwhile clears the account and picks where to
+      // land: a delete asked for again and refused because it was already done.
+      if (signedOutRef.current) return;
       // An account being deleted is gone for this phone: nothing it left may
       // remain, unlike an expired session the same person signs back into.
       const deleting = code === "ACCOUNT_DELETION_IN_PROGRESS";
