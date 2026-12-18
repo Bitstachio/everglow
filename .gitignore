@@ -2,5 +2,10 @@
 .DS_Store
 *.swp
 
+# Fetched by the API test review in CI. Not a source file.
+.linear-review-issues.md
+
 # Design drawings (local copy, not tracked). See AGENTS.md.
+# Match the path itself so a local symlink is ignored the same as a folder.
+/design
 /design/

@@ -1,0 +1,137 @@
+name: API test review
+
+# Called from CI after the API checks job passes. Not triggered on its own:
+# a pull request event would start a review before format and lint finish.
+on:
+  workflow_call:
+
+concurrency:
+  group: claude-review-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists the PR's files; required on a private repo
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - 'api/src/**'
+              - 'api/test/**'
+              - 'api/prisma/**'
+              - 'api/openapi/**'
+              - 'api/package.json'
+
+  api-qa:
+    name: API tests
+    needs: changes
+    if: >-
+      needs.changes.outputs.api == 'true' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write # inline review comments
+      issues: write # the summary comment on the pull request
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # A missing key would fail every API pull request. Skip until the secret
+      # exists; the warning is the signal that no review was posted.
+      - name: Check for an Anthropic API key
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANTHROPIC_API_KEY is not set. The API test review did not run."
+          fi
+
+      # Issue text only: title, url, description. The API key stays in this step.
+      # A missing key or a failed fetch still lets the review run on the PR body.
+      - name: Fetch linked Linear issues
+        if: steps.key.outputs.present == 'true'
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          out=".linear-review-issues.md"
+          body=$(gh pr view "$PR_NUMBER" --json body --jq .body)
+          ids=$(printf '%s\n' "$body" | grep -oE 'EV-[0-9]+' | sort -u || true)
+          if [ -z "${LINEAR_API_KEY}" ]; then
+            printf '%s\n' "No Linear issue text. LINEAR_API_KEY is not set. Use the pull request body." > "$out"
+            echo "::warning::LINEAR_API_KEY is not set. The review will use the pull request body only."
+            exit 0
+          fi
+          if [ -z "$ids" ]; then
+            printf '%s\n' "No Linear issue linked from the pull request body. Use the pull request body." > "$out"
+            exit 0
+          fi
+          : > "$out"
+          for id in $ids; do
+            payload=$(jq -n --arg id "$id" '{query: "query($id: String!) { issue(id: $id) { identifier title url description } }", variables: {id: $id}}')
+            if ! response=$(curl -sS https://api.linear.app/graphql \
+              -H "Authorization: ${LINEAR_API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d "$payload"); then
+              printf '\n## %s\nCould not fetch this issue. Use the pull request body.\n' "$id" >> "$out"
+              continue
+            fi
+            title=$(printf '%s' "$response" | jq -r '.data.issue.title // empty')
+            if [ -z "$title" ]; then
+              printf '\n## %s\nCould not read this issue. Use the pull request body.\n' "$id" >> "$out"
+              continue
+            fi
+            {
+              printf '\n## %s: %s\n' "$id" "$title"
+              printf '%s\n' "$response" | jq -r '.data.issue.url // empty'
+              printf '\n%s\n' "$(printf '%s' "$response" | jq -r '.data.issue.description // empty')"
+            } >> "$out"
+          done
+
+      - name: Review API tests
+        if: steps.key.outputs.present == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The workflow token can comment. It cannot push. Prefer it over the
+          # Claude app token, which has contents write.
+          github_token: ${{ github.token }}
+          include_fix_links: "false"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            LINEAR ISSUES FILE: .linear-review-issues.md
+
+            Read `.github/review-prompts/api-qa.md` and follow it. That file is the whole review.
+            Read `.linear-review-issues.md` before you judge the tests.
+            The pull request branch is already checked out. Review this pull request's diff against its base with `gh pr diff` and `gh pr view`.
+            Do not edit files, commit, or push.
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api:*),mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Edit,Write,NotebookEdit"
