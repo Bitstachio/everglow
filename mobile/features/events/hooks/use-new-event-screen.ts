@@ -53,10 +53,9 @@ export const useNewEventScreen = () => {
       void limitsQuery.refetch();
     },
   });
-  const [title, date, pickedFilm] = useWatch({
-    control: form.control,
-    name: ["title", "date", "galleryWindowDays"],
-  });
+  const [date, pickedFilm] = useWatch({ control: form.control, name: ["date", "galleryWindowDays"] });
+  // Only whether there is a name: the screen doesn't render again for each letter.
+  const hasName = useWatch({ control: form.control, name: "title", compute: (title) => title.trim().length > 0 });
   const galleryWindowDays = chosenFilm(pickedFilm);
   const { errors, isDirty, isSubmitting } = form.formState;
   const full = useEventLimit(limitsQuery.data, hitLimit);
@@ -99,7 +98,7 @@ export const useNewEventScreen = () => {
     retrying: limitsQuery.isFetching,
     onRetry: () => void limitsQuery.refetch(),
     form,
-    canLoad: title.trim().length > 0 && !isPreparingCover,
+    canLoad: hasName && !isPreparingCover,
     isLoading: isSubmitting,
     error: errors.title?.message ?? errors.description?.message ?? errors.root?.server?.message,
     onLoad: onSubmit,
