@@ -438,7 +438,7 @@ describe("EventsController (integration)", () => {
     });
 
     it("returns 200 and an empty list when the user is not onboarded", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const response = await request(httpServer).get(path).set(authHeader()).expect(200);
 
@@ -910,7 +910,7 @@ describe("EventsController (integration)", () => {
     });
 
     it("returns the bare 403 to a member who has not onboarded", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
 
       const response = await request(httpServer).get(path()).set(authHeader()).expect(403);
