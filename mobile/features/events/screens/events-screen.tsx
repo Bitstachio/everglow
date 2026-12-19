@@ -7,12 +7,13 @@ import { FilterButton } from "@/components/ui/filter-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { useTranslation } from "react-i18next";
-import { type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
 import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
+import { readsTheSame } from "../lib/events";
 import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
 
@@ -29,6 +30,37 @@ type HomeRow = { key: string; event: Event } | { key: "closed-heading"; event?: 
 const ListRow = ({ moving, children }: { moving: boolean; children: ReactNode }) => (
   <Animated.View exiting={moving ? LEAVE_FADE : undefined}>{children}</Animated.View>
 );
+
+type EventRowProps = {
+  event: Event;
+  now: Date;
+  savedAt: string | null;
+  moving: boolean;
+  /** The event you left can't be opened while it goes. */
+  leaving: boolean;
+  onOpen: (event: Event) => void;
+};
+
+/**
+ * One event in the list. It renders again only when what it shows changes: a
+ * refresh or a filter leaves it alone, and the clock reaches only an event on
+ * its last day.
+ */
+const EventRow = memo(
+  ({ event, now, savedAt, moving, leaving, onOpen }: EventRowProps) => (
+    <ListRow moving={moving}>
+      <EventCard event={event} now={now} savedAt={savedAt} onPress={leaving ? undefined : () => onOpen(event)} />
+    </ListRow>
+  ),
+  (before, after) =>
+    before.event === after.event &&
+    before.savedAt === after.savedAt &&
+    before.moving === after.moving &&
+    before.leaving === after.leaving &&
+    before.onOpen === after.onOpen &&
+    (before.now === after.now || readsTheSame(after.event, before.now, after.now)),
+);
+EventRow.displayName = "EventRow";
 
 const RowGap = () => <View className="h-5.5" />;
 
@@ -66,8 +98,6 @@ const EventsScreen = () => {
   // Archive rule only when closed sits under live/upcoming — not for a closed-only list.
   const showClosedHeading = groups.closed.length > 0 && (groups.live.length > 0 || groups.upcoming.length > 0);
   const moving = leavingEventPreview !== null;
-  // The roll you left can't be opened while it goes.
-  const openEvent = (event: Event) => (event.id === leavingEventPreview?.id ? undefined : () => onOpenEvent(event));
   // Offline, each roll says when it was last loaded (03.5).
   const offlineAsOf = isOffline ? savedAtLabel : null;
 
@@ -149,18 +179,25 @@ const EventsScreen = () => {
       <Animated.FlatList
         data={rows}
         keyExtractor={(row) => row.key}
-        renderItem={({ item: { event } }) => (
-          <ListRow moving={moving}>
-            {event ? (
-              <EventCard event={event} now={now} savedAt={offlineAsOf} onPress={openEvent(event)} />
-            ) : (
+        renderItem={({ item: { event } }) =>
+          event ? (
+            <EventRow
+              event={event}
+              now={now}
+              savedAt={offlineAsOf}
+              moving={moving}
+              leaving={event.id === leavingEventPreview?.id}
+              onOpen={onOpenEvent}
+            />
+          ) : (
+            <ListRow moving={moving}>
               <View className="mx-5 mb-1.5 mt-7.75 flex-row items-center justify-between border-t-2 border-text pt-2.5">
                 <EdgePrint tone="text">{t("closed.heading", { count: groups.closed.length })}</EdgePrint>
                 <EdgePrint>{t("closed.note")}</EdgePrint>
               </View>
-            )}
-          </ListRow>
-        )}
+            </ListRow>
+          )
+        }
         ListHeaderComponent={ListTop}
         ListFooterComponent={ListBottom}
         ItemSeparatorComponent={RowGap}
