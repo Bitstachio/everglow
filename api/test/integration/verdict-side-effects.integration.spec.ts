@@ -229,7 +229,7 @@ describe("Verdict side effects (integration)", () => {
 
     it("refuses the same reporter on the same photo with 409 REPORT_RECENTLY_DISMISSED", async () => {
       prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildParticipantAccess()]) as never);
-      prisma.report.findFirst.mockResolvedValue(dismissed());
+      prisma.report.findFirst.mockResolvedValueOnce(dismissed());
 
       const response = await request(httpServer)
         .post(photoReportsPath)
@@ -253,7 +253,7 @@ describe("Verdict side effects (integration)", () => {
 
     it("refuses the same reporter on the same member too", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
-      prisma.report.findFirst.mockResolvedValue(dismissed({ targetType: ReportTargetType.MEMBER, photoId: null }));
+      prisma.report.findFirst.mockResolvedValueOnce(dismissed({ targetType: ReportTargetType.MEMBER, photoId: null }));
 
       const response = await request(httpServer)
         .post(memberReportsPath)
@@ -349,7 +349,8 @@ describe("Verdict side effects (integration)", () => {
       prisma.eventAccess.findUnique.mockResolvedValue(
         buildParticipantAccess({ userId: TEST_TARGET_USER_ID, accessLevel: AccessLevel.ORGANIZER }),
       );
-      prisma.eventAccess.count.mockResolvedValue(1);
+      // No other organizer.
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer)
         .patch(api(`admin/reports/${TEST_REPORT_ID}`))

@@ -102,7 +102,7 @@ locals {
     report_evidence_copy_failed = {
       severity = "ticket"
       event    = "report.evidence.copy_failed"
-      summary  = "A copy of reported content to evidence/ failed. The original was kept and the evidence job retries."
+      summary  = "A copy of reported content could not be made, or a removed intimate image's copy could not be deleted. The line's msg says which."
       pattern  = "{ $.event = \"report.evidence.copy_failed\" }"
     }
     report_hold_lapsed = {
