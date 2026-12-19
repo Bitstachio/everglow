@@ -31,7 +31,8 @@ device registration ([notifications.md](../../docs/notifications.md) §6), how c
 photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)), the account-deletion claim
 ([account-deletion.md](../../docs/account-deletion.md) §4), the username change limit, onboarding and first
 sign-in provisioning, how joins, leaves, role changes and event deletes answer when another request got there
-first, how verdicts, holds, the evidence job and account deletion meet each other
+first, how verdicts, holds, suspensions, photo deletes, gallery closes, the hourly report check, the evidence job
+and account deletion meet each other
 ([moderation.md](../../docs/moderation.md) §7 and §9), or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due

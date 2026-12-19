@@ -2506,13 +2506,13 @@ describe("ReportsService", () => {
         await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")).rejects.toMatchObject({
           response: { code: "LAST_ORGANIZER" },
         });
-        // The others, without those whose account is being deleted.
+        // The others, without those whose account is suspended or being deleted.
         expect(prisma.eventAccess.count).toHaveBeenCalledWith({
           where: {
             eventId,
             accessLevel: "ORGANIZER",
             userId: { not: uploaderId },
-            user: { deletionStartedAt: null },
+            user: { suspendedAt: null, deletionStartedAt: null },
           },
         });
         expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
@@ -2644,7 +2644,11 @@ describe("ReportsService", () => {
         },
       ];
       prisma.report.count.mockResolvedValueOnce(7);
-      prisma.report.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce(stale as never);
+      prisma.report.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(stale as never)
+        .mockResolvedValueOnce([{ id: "r-1" }, { id: "r-2" }] as never);
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: "r-1" }, { id: "r-2" }]);
 
       await expect(service.reportStaleReports(now)).resolves.toEqual({
         stale: 7,
@@ -2671,7 +2675,10 @@ describe("ReportsService", () => {
         }),
         expect.any(String),
       );
-      expect(prisma.report.updateMany).toHaveBeenCalledWith({ where: overdue, data: { overdueAlertedAt: now } });
+      expect(prisma.report.updateMany).toHaveBeenCalledWith({
+        where: { AND: [{ id: { in: ["r-1", "r-2"] } }, overdue] },
+        data: { overdueAlertedAt: now },
+      });
     });
 
     it("names each event once in the report.stale line and leaves out reports whose event is gone", async () => {
@@ -2719,6 +2726,7 @@ describe("ReportsService", () => {
         .mockResolvedValueOnce([
           { id: "r-ncii", eventId, reason: "NON_CONSENSUAL_INTIMATE_IMAGE", queue: "PLATFORM", removalDueAt: dueAt },
         ] as never)
+        .mockResolvedValueOnce([]) // the one to mark, settled in the meantime
         .mockResolvedValueOnce([]) // past the deadline
         .mockResolvedValueOnce([{ id: "r-old", eventId, createdAt: new Date("2026-06-01T12:00:00.000Z") }] as never);
       prisma.report.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);

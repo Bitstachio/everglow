@@ -18,6 +18,7 @@ import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
+import { lockEvents } from "../report-closure";
 import { escalationAlertFields, escalationLogName } from "../report-escalation";
 import { EvidenceService } from "./evidence.service";
 
@@ -285,10 +286,11 @@ export class IdenticalCopiesService {
   /**
    * One linked, already-actioned report per copy, with its snapshot; the
    * copies' OPEN reports close as the platform's verdict; then the rows go,
-   * which hides every copy at once. The photo rows are locked first, in id
-   * order: two removals of the same image (a verdict, confirm, the backfill,
-   * the evidence job) would otherwise deadlock, or write a report for a photo
-   * the other just deleted. The second one finds them gone and does nothing.
+   * which hides every copy at once. It takes turns with the verdicts in the
+   * copies' events, then locks the photo rows, in id order: two removals of the
+   * same image (a verdict, confirm, the backfill, the evidence job) would
+   * otherwise deadlock, or write a report for a photo the other just deleted.
+   * The second one finds them gone and does nothing.
    */
   private async removeRows(
     tx: Prisma.TransactionClient,
@@ -297,6 +299,7 @@ export class IdenticalCopiesService {
     sha256: string,
     now: Date,
   ): Promise<{ copies: Copy[]; linked: LinkedReport[]; settled: string[] }> {
+    await lockEvents(tx, { reports: found.map((copy) => copy.eventId) });
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "Photo"
       WHERE "id" IN (${Prisma.join(found.map((copy) => Prisma.sql`${copy.id}::uuid`))})
