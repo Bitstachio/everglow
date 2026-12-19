@@ -212,6 +212,10 @@ export type UploadSlotResponseDto = {
 export type UploadFileDto = {
   contentType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
   sizeBytes: number;
+  /**
+   * Names this file, so the request is safe to send again when the answer was lost. Make a new UUID for each file and repeat it with the same file: the answer is then the photo already reserved, not a second one. 409 UPLOAD_REQUEST_KEY_USED when it names another file, or a photo that is already in an event.
+   */
+  requestKey?: string;
 };
 
 export type CreateUploadUrlsDto = {
@@ -1010,6 +1014,7 @@ export type ApiErrorDto = {
     | "TOO_MANY_REQUESTS"
     | "UNAUTHORIZED"
     | "UNPROCESSABLE_ENTITY"
+    | "UPLOAD_REQUEST_KEY_USED"
     | "USERNAME_CHANGE_LIMITED"
     | "USERNAME_RESERVED"
     | "USERNAME_TAKEN"
