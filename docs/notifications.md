@@ -81,7 +81,9 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 4. Pick its channel (below). A new kind of notification gets a new channel id.
 5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"). It counts from when the notification was
    queued: the sender skips it after that, and Expo gets what is left as `ttl`, so a phone that was off for days does
-   not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
+   not get it then. Leave it unset for notices that stay true (`TEST`, account notices). When the copy stops being
+   true at a moment that depends on the event, put that moment in the data and return it from `validUntil`: it cuts
+   the ttl short.
 6. Set `replaceKey` if only the latest push of its kind matters, as for an event's reports. Add a sample to
    `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
@@ -95,8 +97,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
-| `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
-| `GALLERY_CLOSING` | Hourly job: gallery with confirmed photos closes within 1 day (and in 6 to 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
+| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 in the event's time zone ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
+| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 in the event's time zone the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 
 ### Report pushes are grouped
 
@@ -132,6 +134,34 @@ moves to an earlier time only when another report joins it.
 picks a language in `NOTIFICATION_LOCALES` by its first part, and anything not listed gets English. The sender
 renders once per language among the recipient's phones and sends each phone its own copy. Only English exists
 today; translating means adding the language to `NOTIFICATION_LOCALES` and its copy to each entry.
+
+### When the gallery pushes go out
+
+A gallery opens and closes at midnight in the event's time zone ([event-quotas.md](./event-quotas.md)), so its pushes
+wait for the morning: they go out from 09:00 until 21:00 on the event's clock (`GALLERY_NOTICE_FROM_HOUR` and
+`GALLERY_NOTICE_UNTIL_HOUR` in `api/src/plans/gallery-notice-hours.ts`). Days are counted on the event's calendar, so
+the copy is true when it arrives and clock changes do not move it. For an event on 1 July:
+
+| Length  | `GALLERY_OPENED` | "closes in 7 days" | "closes tomorrow" | "closes today"                     | Closes at the end of |
+| ------- | ---------------- | ------------------ | ----------------- | ---------------------------------- | -------------------- |
+| 1 day   | 1 July, 09:00    | no                 | no                | 1 July, 09:00, or once it has photos | 1 July               |
+| 3 days  | 1 July, 09:00    | no                 | 2 July, 09:00     | only to people missed on 2 July    | 3 July               |
+| 7 days  | 1 July, 09:00    | no                 | 6 July, 09:00     | only to people missed on 6 July    | 7 July               |
+| 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | only to people missed on 13 July   | 14 July              |
+| 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
+
+- **An event moved to today.** Its gallery opens at once, and the push goes out with the next pass (within 5 minutes).
+  After 21:00 it waits for the next morning.
+- **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead.
+- **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
+- **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
+  a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
+  next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+- **Missed passes.** The opening push is sent up to 36 hours after the gallery opens, so a first day without jobs
+  still leaves the next morning. A reminder is never sent on a day its copy would be wrong.
+- **Expiry.** The data carries `until`, the moment the copy stops being true: the end of the day for a reminder, the
+  closing time for `GALLERY_OPENED`. After it the sender skips the push as `expired`, and phones that were off do not
+  get it.
 
 ### Android channels
 
@@ -213,7 +243,7 @@ falls back to Expo's default channel.
 | Notification send         | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | all; claims split work |
 | Notification receipts     | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | one at a time          |
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
-| Gallery closing reminder  | every hour   | always                                         | one at a time          |
+| Gallery closing reminder  | every 15 min | always                                         | one at a time          |
 | Gallery open notify       | every 5 minutes| always                                       | one at a time          |
 
 Every replica schedules these jobs. Send runs everywhere, and the claims keep replicas off each other's rows.
