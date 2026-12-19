@@ -1,6 +1,8 @@
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
+import { JobLockService } from "src/prisma/job-lock.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { EvidenceScheduler } from "./evidence.scheduler";
 import { EvidenceService } from "./evidence.service";
 import { MemberlessEventPurgeService } from "./memberless-event-purge.service";
@@ -35,6 +37,7 @@ describe("EvidenceScheduler", () => {
         EvidenceScheduler,
         { provide: EvidenceService, useValue: evidenceService },
         { provide: MemberlessEventPurgeService, useValue: memberlessEventPurge },
+        { provide: JobLockService, useValue: buildJobLockMock() },
         {
           provide: ConfigService,
           useValue: { get: jest.fn((key: string) => (key === "moderation.evidenceJobEnabled" ? enabled : undefined)) },
