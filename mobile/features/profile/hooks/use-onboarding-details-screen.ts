@@ -39,7 +39,6 @@ export const useOnboardingDetailsScreen = () => {
   const { name, setName, username, setUsername, acceptedTerms, setAcceptedTerms } = useOnboardingDraft();
   // A name can go between the check and the submit; the API then says USERNAME_TAKEN.
   const [takenOnSubmit, setTakenOnSubmit] = useState<string | null>(null);
-  const { start, finish } = useOneAtATime();
   const trimmedName = name.trim();
   const availability = useUsernameAvailability(username, { name: trimmedName });
   const normalized = normalizeUsername(username);
@@ -84,6 +83,7 @@ export const useOnboardingDetailsScreen = () => {
   const hasName = trimmedName.length >= ONBOARDING_NAME_MIN_LENGTH;
   const canContinue = hasName && view.kind === "available" && acceptedTerms && !isLoading;
 
+  const { start, finish } = useOneAtATime();
   const onContinue = async () => {
     if (!canContinue || !start()) return;
     try {
