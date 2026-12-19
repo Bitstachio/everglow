@@ -2,7 +2,6 @@ import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
-import { formatDate } from "@/lib/format-date";
 import { savePendingInvite } from "@/lib/pending-invite";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
@@ -10,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useJoinEventMutation } from "../api/mutations";
 import { useInvitePreviewQuery } from "../api/queries";
+import { formatEventDay } from "../lib/event-clock";
 import { firstName } from "../lib/invite";
 import type { InvitePreviewState } from "../types";
 
@@ -117,8 +117,8 @@ export const useJoinInviteScreen = () => {
     invite: data
       ? {
           title: data.title,
-          startsAt: formatDate(data.date),
-          pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("invite.pickUpNever"),
+          startsAt: formatEventDay(data, data.date),
+          pickUpBy: data.galleryClosesAt ? formatEventDay(data, data.galleryClosesAt) : t("invite.pickUpNever"),
           admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
           invitationUrl: data.invitationUrl,
         }
@@ -126,7 +126,7 @@ export const useJoinInviteScreen = () => {
     /** The organizer by first name, or null when their profile is gone. API field is still `host`. */
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
-    closedOn: data?.galleryClosesAt ? formatDate(data.galleryClosesAt) : null,
+    closedOn: data?.galleryClosesAt ? formatEventDay(data, data.galleryClosesAt) : null,
     loadFailure,
     retryingLoad: preview.isFetching,
     isJoining: busy,
