@@ -104,6 +104,20 @@ describe("AllExceptionsFilter", () => {
     });
   });
 
+  it.each([
+    ["an organizer's name", new ApiException("ORGANIZER_BLOCKED_BY_CALLER", { organizerName: "Jane Doe" })],
+    ["a taken username", new ApiException("USERNAME_TAKEN", { username: "Jane Doe" })],
+    ["a reserved username", new ApiException("USERNAME_RESERVED", { username: "Jane Doe" })],
+  ])("keeps %s out of the recorded reason, while the caller still gets the message", (_label, exception) => {
+    filter.catch(exception, host);
+
+    expect(replyArgs().body.message).toContain("Jane Doe");
+    const recorded = errorLogFieldsOf(response);
+    expect(recorded?.errorCode).toBe(exception.code);
+    expect(recorded?.errorReason).toEqual(expect.any(String));
+    expect(recorded?.errorReason).not.toContain("Jane Doe");
+  });
+
   it("keeps the recorded reason to one short line", () => {
     filter.catch(new HttpException(`first line\nsecond line ${"x".repeat(600)}`, 400), host);
 
