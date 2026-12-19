@@ -1,7 +1,7 @@
 /**
  * The notification outbox and device registration against a real Postgres:
  * the raw SQL every other suite mocks (the claim, FOR UPDATE SKIP LOCKED,
- * lease equality on timestamp(3), the advisory locks). Opt-in, and not in CI:
+ * lease equality on timestamp(3), the advisory locks). Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *

@@ -1,5 +1,10 @@
 import { Prisma } from "generated/prisma/client";
-import { isRecordNotFound, isSerializationFailure, isUniqueConstraintViolation } from "./prisma.errors";
+import {
+  isRecordNotFound,
+  isRequiredRelationViolation,
+  isSerializationFailure,
+  isUniqueConstraintViolation,
+} from "./prisma.errors";
 
 describe("isSerializationFailure", () => {
   const knownRequestError = (code: string) =>
@@ -120,5 +125,26 @@ describe("isUniqueConstraintViolation", () => {
     ["null", null],
   ])("returns false for %s", (_label, error) => {
     expect(isUniqueConstraintViolation(error)).toBe(false);
+  });
+});
+
+describe("isRequiredRelationViolation", () => {
+  const knownRequestError = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError("The change would violate the required relation", {
+      code,
+      clientVersion: "7.8.0",
+    });
+
+  it("matches the code Prisma raises when a nested create meets an existing one-to-one child", () => {
+    expect(isRequiredRelationViolation(knownRequestError("P2014"))).toBe(true);
+  });
+
+  it.each([
+    ["a unique constraint violation", knownRequestError("P2002")],
+    ["a missing record", knownRequestError("P2025")],
+    ["a plain error", new Error("connection reset")],
+    ["null", null],
+  ])("returns false for %s", (_label, error) => {
+    expect(isRequiredRelationViolation(error)).toBe(false);
   });
 });

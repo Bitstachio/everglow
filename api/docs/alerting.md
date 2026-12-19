@@ -60,6 +60,23 @@ already existed as `<job>.run_failed` and must not change, the pair reads as one
 `<domain>.<entity>.<action>` shape of every other event. One rule can still cover all jobs by matching the
 `.run_failed` suffix.
 
+**One instance at a time.** Every API instance fires every `@Cron`, and a rolling deploy runs two instances for a
+few minutes. So that a job does not run twice at once, each one is guarded:
+
+| Guard                                             | Jobs                                                                                                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Job lock, in the scheduler (`JobLockService`)     | Pending photo cleanup, orphaned S3 object reconcile, gallery close, gallery closing reminder, gallery open notify, evidence job, photo hash backfill |
+| Lock in the service (`runExclusively`)            | Notification receipts, notification retention, stale-report check                                                                                    |
+| Row claims (`FOR UPDATE SKIP LOCKED` and a lease) | Account deletion reconcile, notification send: several instances share the work                                                                      |
+
+An instance that finds the lock held does nothing and logs its heartbeat with `ranElsewhere: true` instead of the
+job's counts. The lock is a Postgres advisory lock held by an open transaction for the whole run. That takes a
+connection, so [`JobLockService`](../src/prisma/job-lock.service.ts) holds it on a small pool of its own, away from
+the one requests use, and runs a statement on it every minute, because Neon ends a session whose transaction is idle
+for 5 minutes. Each job sets a timeout, far longer than a real run, after which a run that hangs loses its lock. A
+run that loses its lock on the way still finishes its work, and is then logged as `.run_failed`. A new job that
+writes or notifies takes the job lock in its scheduler, unless it claims its rows.
+
 ---
 
 ## 2. Severity
@@ -116,6 +133,7 @@ builds a rule on them and nobody wonders whether one is missing.
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `user.account.deletion_reconcile.failed`                                                                                                                              | error | One attempt at one deletion failed and will be retried next hour. The alerts are `deletion_stuck` and `deletion_abandoned`; this line is where they send you for the cause.     |
 | `user.account.deletion_outbox.drain_failed`                                                                                                                           | error | A drain could not read or update the outbox (database down). The entries stay queued and the next drain, at the latest the reconciler's next run, retries them. |
+| `user.account.deletion_outbox.left_for_reconciler` | info | A deletion pass used up its 5 seconds for S3 work and left the rest queued; the reconciler's next run drains it. Only logged where the reconciler is on. `done` says how many entries the pass finished. |
 | `photo.pending_cleanup.failed`, `photo.pending_cleanup.expired_failed`, `storage.orphan_reconcile.delete_failed`                                                      | error | One item in a job run failed and is retried on the next run. The alert is on the heartbeat's `failed` counts, which separates "sustained" from "once".                          |
 | `user.account.apple_revocation_skipped` with `reason = identity_gone`                                                                                                 | warn  | A resumed deletion found the Auth0 user already gone; the token went with it. Nothing is left to revoke.                                                                        |
 | `photo.upload_rejected.object_retained`                                                                                                                               | warn  | A mismatched upload could not be deleted from S3; its row stays and the hourly cleanup retries it.                                                                              |
@@ -123,8 +141,8 @@ builds a rule on them and nobody wonders whether one is missing.
 | `storage.orphan_reconcile.deleted`                                                                                                                                    | info  | Audit record of one orphan removed. That is the job working.                                                                                                                    |
 | `event.gallery.closed`, `event.gallery.swept`                                                                                                                         | info  | Audit and usage records of the gallery close job, one per gallery. Its trouble shows in `event.gallery_close.failed` and its heartbeat.                                         |
 | `user.account.deletion_started`, `.deletion_resumed`, `.deletion_prepared`, `.apple_token_revoked`, `.auth0_deleted`, `.deleted`, `.deletion_vanished`                | info  | The steps of a healthy account deletion, kept for audit. `deletion_resumed` is the person tapping Delete again; `deletion_vanished` a pass that found the row already deleted by another. |
-| `auth.signing_keys.fetch_failed` | warn | Fetching Auth0's key set failed (`keySetLoaded` says whether one is already held, `err` why). With a set loaded, tokens keep being checked against it; without one, the 503s page through `request.unhandled_error`. A failed warm-up at boot is retried by the first token. |
-| `user.resolve.rejected_tombstone`, and requests answered 401 `ACCOUNT_DELETION_IN_PROGRESS` (their `errorCode` on the access log line)                                | info  | A deleted or deleting account tried to sign in and was refused, as designed.                                                                                                    |
+| `auth.signing_keys.fetch_failed` | warn | Fetching Auth0's key set failed, or brought no usable key (`keySetLoaded` says whether one is already held, `err` why). With a set loaded, tokens keep being checked against it; without one, the 503s page through `request.unhandled_error`. A failed warm-up at boot is retried by the first token. |
+| `user.resolve.rejected_tombstone`, and requests answered 401 `ACCOUNT_DELETED` or `ACCOUNT_DELETION_IN_PROGRESS` (their `errorCode` on the access log line)                                | info  | A deleted or deleting account tried to sign in and was refused, as designed.                                                                                                    |
 | `photo.upload_slots.rejected` at `info`                                                                                                                               | info  | A confirm found missing or mismatched uploads and released their slots: a client problem, handled.                                                                              |
 | `report.created`, `report.moved_to_platform`, `report.resolved`, `report.retention.open_closed`, `event.memberless.deleted`, `event.review.lifted`, `user.block.created`, `user.block.removed` | info  | Audit records of moderation working as designed, with the identities the alert lines leave out. The alerts are `report.escalated`, logged next to `report.created` or `report.moved_to_platform` when a report needs the platform owner, `report.stale` and the removal deadlines. |
 | `notification.expo.request_failed`                                                                                                                                   | warn  | Expo refused or did not answer one push request; its notifications are retried with backoff. The alert is `notification.given_up`, when the retries run out. |
