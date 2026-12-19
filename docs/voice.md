@@ -70,6 +70,7 @@ opens the event).
 | ----------------- | -------------------------- | ---------------------------------------------------------------------- |
 | `TEST`            | Everglow                   | Test notification. If you can read this, notifications reach this phone. |
 | `REPORT_TO_CHECK` | A report to check          | Open the event's reports to decide.                                    |
+|                   | 20 reports to check        | 3 photos are hidden until you review them. (One: A photo is hidden until you review it.) |
 | `PHOTO_HIDDEN`    | A photo is hidden          | It stays hidden until you review it.                                   |
 | `PHOTO_REMOVED`   | A photo was removed        | One of your photos was removed from an event.                          |
 | `MEMBER_REMOVED`  | Removed from an event      | An organizer removed you. Only an organizer can let you back in.                   |
