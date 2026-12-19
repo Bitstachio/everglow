@@ -392,6 +392,10 @@ model Photo {
   // event. It still counts toward the event's gallery storage.
   addedById   String?     @db.Uuid
   eventId     String      @db.Uuid
+  // The key the uploader's app gave this file when it asked for the upload URL,
+  // so asking again gets this photo instead of reserving its space twice
+  // (docs/uploads.md). Null from an app that sends none.
+  requestKey  String?     @db.Uuid
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -399,6 +403,7 @@ model Photo {
   event   Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   reports Report[]
 
+  @@unique([addedById, requestKey])
   @@index([eventId, status, createdAt])
   @@index([addedById])
   @@index([status, createdAt])

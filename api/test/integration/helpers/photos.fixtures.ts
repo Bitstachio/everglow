@@ -19,6 +19,7 @@ export const buildPhoto = (overrides: Partial<Photo> = {}): Photo => ({
   id: TEST_PHOTO_ID,
   eventId: TEST_EVENT_ID,
   addedById: TEST_USER_ID,
+  requestKey: null,
   s3Key: buildPhotoS3Key(TEST_EVENT_ID, TEST_PHOTO_ID),
   contentType: "image/jpeg",
   sizeBytes: 1024,

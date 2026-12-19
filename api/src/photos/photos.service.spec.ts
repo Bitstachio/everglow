@@ -130,6 +130,7 @@ describe("PhotosService", () => {
     id: photoId,
     eventId,
     addedById: callerId,
+    requestKey: null,
     s3Key: buildPhotoS3Key(eventId, photoId),
     contentType: "image/jpeg",
     sizeBytes: 1024,
