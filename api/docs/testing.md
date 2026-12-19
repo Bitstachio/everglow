@@ -42,6 +42,22 @@ and account deletion meet each other
 
 The script runs Jest with `--experimental-vm-modules`, which the Prisma client needs to load its query compiler.
 
+#### Who may do what: the access matrix
+
+`test/db/access-matrix.db.spec.ts` boots the whole app and asks every route over HTTP as every kind of caller, with the
+event in every state. Only S3 and Auth0's management API are fakes. For each answer it checks the status and code, that a
+refused request changed nothing, and that the answer carries nothing its reader may not have.
+
+- **A new route** needs a row in `access-matrix/matrix-routes.ts`; the suite fails until it has one. The row names the
+  answer by group (`outsiders`, `members`, `organizers`, `everyone`) or by single caller, and under `when` only what
+  changes in a closed, suspended or other event.
+- **A rule that changes** changes its row in the same pull request, next to [moderation.md](../../docs/moderation.md) or
+  whichever doc states it.
+- **Something only some people may be sent** (a link, a name, an id) goes in `access-matrix/matrix-secrets.ts`, and is
+  then looked for in every answer.
+
+Run it alone with `pnpm run test:db access-matrix`; it takes about a minute.
+
 ---
 
 ## Unit tests
