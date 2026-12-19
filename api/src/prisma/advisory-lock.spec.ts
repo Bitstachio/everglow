@@ -33,6 +33,43 @@ describe("runExclusively", () => {
     expect(work).not.toHaveBeenCalled();
   });
 
+  it("uses the holding transaction every minute while the work runs, so an idle limit can't drop the lock", async () => {
+    jest.useFakeTimers();
+    try {
+      prisma.$queryRaw.mockResolvedValue([{ locked: true }] as never);
+      const statements = () =>
+        prisma.$queryRaw.mock.calls.map(([sql]) => (sql as unknown as TemplateStringsArray).join("?").trim());
+      let finish: (result: string) => void = () => undefined;
+      const run = runExclusively(prisma, "job:key", 3_600_000, () => new Promise<string>((done) => (finish = done)));
+
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      expect(statements().slice(1)).toEqual(Array(10).fill("SELECT 1"));
+
+      finish("done");
+      await expect(run).resolves.toEqual({ ran: true, result: "done" });
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      expect(statements()).toHaveLength(11);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("finishes the work when a keep-alive fails, and leaves the lost lock for the commit to report", async () => {
+    jest.useFakeTimers();
+    try {
+      prisma.$queryRaw.mockResolvedValueOnce([{ locked: true }] as never).mockRejectedValue(new Error("gone"));
+      const work = () => new Promise<string>((done) => setTimeout(() => done("done"), 150_000));
+      const run = runExclusively(prisma, "job:key", 3_600_000, work);
+
+      await jest.advanceTimersByTimeAsync(150_000);
+
+      await expect(run).resolves.toEqual({ ran: true, result: "done" });
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("lets the work's error through, which releases the lock with the transaction", async () => {
     prisma.$queryRaw.mockResolvedValue([{ locked: true }] as never);
 

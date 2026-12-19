@@ -4,12 +4,17 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { JobLockService } from "src/prisma/job-lock.service";
 import { GalleryCloseService } from "./gallery-close.service";
+
+const LOCK_KEY = "photos:gallery-close";
+const LOCK_TIMEOUT_MS = 6 * 60 * 60_000;
 
 @Injectable()
 export class GalleryCloseScheduler implements OnApplicationBootstrap {
   constructor(
     private readonly galleryCloseService: GalleryCloseService,
+    private readonly jobLock: JobLockService,
     private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
@@ -38,7 +43,7 @@ export class GalleryCloseScheduler implements OnApplicationBootstrap {
       enabled: this.isEnabled(),
       completedEvent: ALERT_EVENTS.GALLERY_CLOSE_RUN_COMPLETED,
       failedEvent: ALERT_EVENTS.GALLERY_CLOSE_RUN_FAILED,
-      run: () => this.galleryCloseService.closeDueGalleries(),
+      run: () => this.jobLock.run(LOCK_KEY, LOCK_TIMEOUT_MS, () => this.galleryCloseService.closeDueGalleries()),
     });
   }
 

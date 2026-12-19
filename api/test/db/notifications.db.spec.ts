@@ -1,7 +1,7 @@
 /**
  * The notification outbox and device registration against a real Postgres:
  * the raw SQL every other suite mocks (the claim, FOR UPDATE SKIP LOCKED,
- * lease equality on timestamp(3), the advisory locks). Opt-in, and not in CI:
+ * lease equality on timestamp(3), the advisory locks). Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -12,11 +12,18 @@
  */
 import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
-import { DevicePlatform, NotificationStatus, NotificationType, PrismaClient } from "generated/prisma/client";
+import {
+  AccessLevel,
+  DevicePlatform,
+  NotificationStatus,
+  NotificationType,
+  PrismaClient,
+} from "generated/prisma/client";
 import { DevicesService } from "src/notifications/devices.service";
 import { claimDueNotifications } from "src/notifications/notification-claim";
 import { NotificationSenderService, SendRunResult } from "src/notifications/notification-sender.service";
 import { MAX_DEVICES_PER_USER } from "src/notifications/notifications.constants";
+import { addMember, createEvent } from "./helpers";
 
 const url = process.env.DB_TEST_DATABASE_URL;
 const SUB_PREFIX = "dbtest|";
@@ -171,6 +178,7 @@ describeDb("notifications against Postgres", () => {
         failed: 0,
         skipped: 0,
         retried: 0,
+        deferred: 0,
         givenUp: 0,
         invalidatedDevices: 0,
         leaseLost: 0,
@@ -180,6 +188,98 @@ describeDb("notifications against Postgres", () => {
       expect(result).toMatchObject({ sent: 0, leaseLost: 1 });
       expect(await a.notificationDelivery.count()).toBe(2);
       expect(await a.notification.findFirstOrThrow()).toMatchObject({ status: NotificationStatus.SENT, attempts: 2 });
+    });
+
+    it("sends nothing for a batch whose lease ran out before its turn", async () => {
+      await queue(3);
+      await a.notification.updateMany({ data: { nextAttemptAt: new Date(Date.now() - 11 * 60_000) } });
+      // A pass claimed these 10 minutes ago and stalled; another one has taken them over and sent them since.
+      const stale = await claimDueNotifications(a, 50, new Date(Date.now() - 10 * 60_000));
+      expect(stale).toHaveLength(3);
+      const expo = fakeExpo(0);
+      await senderOn(b, expo).sendPending();
+      expect(expo.sent).toHaveLength(6);
+
+      const late = senderOn(a, expo) as unknown as {
+        sendBatch: (claimed: unknown[], result: SendRunResult) => Promise<void>;
+      };
+      const result = { leaseLost: 0 } as SendRunResult;
+      await late.sendBatch(stale, result);
+
+      expect(expo.sent).toHaveLength(6); // Two phones, once each.
+      expect(result.leaseLost).toBe(3);
+      expect(await a.notification.count({ where: { status: NotificationStatus.SENT } })).toBe(3);
+    });
+
+    it("sends once when the first write after Expo accepted fails", async () => {
+      await queue(2);
+      let failures = 1;
+      const flaky = new Proxy(a, {
+        get: (target, key) =>
+          key === "$transaction"
+            ? (work: never) =>
+                failures-- > 0 ? Promise.reject(new Error("connection lost")) : target.$transaction(work)
+            : (Reflect.get(target, key) as unknown),
+      });
+      const expo = fakeExpo(0);
+
+      await senderOn(flaky, expo)
+        .sendPending()
+        .catch(() => undefined);
+      await expireLeases(a);
+      await senderOn(b, expo).sendPending();
+
+      expect(expo.sent).toHaveLength(4); // Two notifications to two phones, once each.
+      expect(await a.notification.count({ where: { status: NotificationStatus.SENT, attempts: 1 } })).toBe(2);
+    });
+
+    it("skips what waited past its type's ttl, and gives the rest only the time they have left", async () => {
+      const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+      const eventId = await createEvent(a);
+      await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
+      // The sender was off for a month: 30 old closing reminders, one from 20 hours ago and one account notice.
+      await a.notification.createMany({
+        data: [
+          ...Array.from({ length: 30 }, (_, i) => ({
+            userId,
+            type: NotificationType.GALLERY_CLOSING,
+            data: { eventId, window: "1d" },
+            dedupeKey: `old:${i}:${userId}`,
+            createdAt: hoursAgo(25 + i * 24),
+          })),
+          {
+            userId,
+            type: NotificationType.GALLERY_CLOSING,
+            data: { eventId, window: "1d" },
+            dedupeKey: `recent:${userId}`,
+            createdAt: hoursAgo(20),
+          },
+          {
+            userId,
+            type: NotificationType.TEST,
+            data: { nonce: "n" },
+            dedupeKey: `notice:${userId}`,
+            createdAt: hoursAgo(30 * 24),
+          },
+        ],
+      });
+      const expo = fakeExpo(0);
+
+      const result = await senderOn(a, expo).sendPending();
+
+      expect(result).toMatchObject({ claimed: 32, skipped: 30, sent: 2 });
+      expect(expo.sent).toHaveLength(4);
+      expect(await a.notification.count({ where: { status: NotificationStatus.SKIPPED, lastError: "expired" } })).toBe(
+        30,
+      );
+      const messages = expo.send.mock.calls.flatMap(([batch]) => batch) as { ttl?: number }[];
+      const ttls = messages.flatMap(({ ttl }) => (ttl === undefined ? [] : [ttl]));
+      expect(ttls).toHaveLength(2);
+      for (const ttl of ttls) {
+        expect(ttl).toBeGreaterThan(4 * 3600 - 60);
+        expect(ttl).toBeLessThanOrEqual(4 * 3600);
+      }
+      await a.event.delete({ where: { id: eventId } });
     });
 
     it("runs receipts on one instance at a time", async () => {
@@ -194,6 +294,36 @@ describeDb("notifications against Postgres", () => {
       expect(results.filter((result) => result.ranElsewhere)).toHaveLength(1);
       expect(expoA.getReceipts.mock.calls.length + expoB.getReceipts.mock.calls.length).toBe(1);
       expect(results.map((result) => result.delivered).sort()).toEqual([0, 2]);
+    });
+  });
+
+  describe("receipts", () => {
+    it("drops only the phones not registered again since their ticket on a late DeviceNotRegistered receipt", async () => {
+      // Both phones registered an hour ago.
+      await a.$executeRawUnsafe(`UPDATE "UserDevice" SET "lastSeenAt" = now() - interval '1 hour'`);
+      await queue(1);
+      await senderOn(a, fakeExpo(0)).sendPending();
+      // Sent 20 minutes ago, so the receipts are due.
+      await a.$executeRawUnsafe(`UPDATE "NotificationDelivery" SET "createdAt" = now() - interval '20 minutes'`);
+      // The person reinstalls on the first phone: the same token registers again.
+      await new DevicesService(a as never, quietLogger() as never).register(userId, {
+        token: "ExponentPushToken[t1]",
+        platform: DevicePlatform.IOS,
+      });
+      const expo = fakeExpo(0);
+      expo.getReceipts.mockImplementation((ids: string[]) =>
+        Promise.resolve(
+          Object.fromEntries(
+            ids.map((id) => [id, { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } }]),
+          ),
+        ),
+      );
+
+      const result = await senderOn(a, expo).checkReceipts();
+
+      expect(result).toMatchObject({ checked: 2, failed: 2, invalidatedDevices: 1 });
+      const left = await a.userDevice.findMany({ where: { userId }, select: { token: true } });
+      expect(left).toEqual([{ token: "ExponentPushToken[t1]" }]);
     });
   });
 
