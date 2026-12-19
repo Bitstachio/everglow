@@ -1,3 +1,4 @@
+import { transformFileSync } from "@babel/core";
 import { AUTH0_CUSTOM_SCHEME, parseEnv } from "./env";
 
 describe("parseEnv", () => {
@@ -48,5 +49,35 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL: "not-a-url" })).toThrow(
       /Invalid mobile public env:.*EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL/s,
     );
+  });
+});
+
+describe("env in a release build", () => {
+  const names = [
+    "EXPO_PUBLIC_API_URL",
+    "EXPO_PUBLIC_AUTH0_DOMAIN",
+    "EXPO_PUBLIC_AUTH0_CLIENT_ID",
+    "EXPO_PUBLIC_AUTH0_AUDIENCE",
+    "EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL",
+  ];
+  const original = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...original };
+  });
+
+  // `process.env` is empty on a phone: whatever the build did not write into the code is lost.
+  it("has every value written into the code", () => {
+    for (const name of names) process.env[name] = `built-in ${name}`;
+
+    const code = transformFileSync("lib/env.ts", {
+      babelrc: false,
+      configFile: false,
+      presets: ["babel-preset-expo"],
+      caller: { name: "metro", platform: "ios", isDev: false } as never,
+    })?.code;
+
+    for (const name of names) expect(code).toContain(`built-in ${name}`);
+    expect(code).not.toContain("process.env");
   });
 });
