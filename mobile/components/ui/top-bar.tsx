@@ -1,8 +1,8 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft, X } from "phosphor-react-native";
-import { type ReactNode } from "react";
-import { View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { View, type LayoutChangeEvent } from "react-native";
 import { EdgePrint } from "./edge-print";
 import { IconButton } from "./icon-button";
 
@@ -21,26 +21,73 @@ type TopBarProps = {
 
 const inkFor = (tone: ChromeTone) => (tone === "paper" ? colorTokens.paperInk : colorTokens.text);
 
+const layoutWidth = (event: LayoutChangeEvent) => Math.ceil(event.nativeEvent.layout.width);
+
+type TopBarSideProps = {
+  align: "start" | "end";
+  /** Shared width of both sides, so the title stays on the bar's center line. */
+  width: number;
+  onWidth: (width: number) => void;
+  children?: ReactNode;
+};
+
 /**
- * A screen's top bar: back or cancel on the left, the place in edge print, an action on the right.
- * The sides never get narrower than a round button, so a long event name ends in "…" beside Back, not under it.
+ * One side of the bar. The control keeps its own width; the slot then grows to
+ * match the wider side. The control stays on the outer edge.
  */
-export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => (
-  <View className="h-14 flex-row items-center px-5">
-    <View className="min-w-10 flex-1 flex-row justify-start">{left}</View>
-    {title ? (
-      <EdgePrint
-        accessibilityRole="header"
-        numberOfLines={1}
-        tone={tone === "paper" ? "paper" : "edge"}
-        className="mx-2 shrink"
-      >
-        {title}
-      </EdgePrint>
-    ) : null}
-    <View className="min-w-10 flex-1 flex-row justify-end">{right}</View>
+const TopBarSide = ({ align, width, onWidth, children }: TopBarSideProps) => (
+  <View
+    testID={align === "start" ? "top-bar-start" : "top-bar-end"}
+    className={`shrink-0 flex-row items-center ${align === "start" ? "justify-start" : "justify-end"}`}
+    style={width > 0 ? { width } : undefined}
+  >
+    <View
+      testID={align === "start" ? "top-bar-start-measure" : "top-bar-end-measure"}
+      className="shrink-0"
+      onLayout={(event) => onWidth(layoutWidth(event))}
+    >
+      {children}
+    </View>
   </View>
 );
+
+/**
+ * A screen's top bar: back or cancel on the left, the place in edge print, an action on the right.
+ * Each side keeps the width of its control, both sides match the wider one, and a long title
+ * ends in "…" in the space that remains.
+ */
+export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => {
+  const [startWidth, setStartWidth] = useState(0);
+  const [endWidth, setEndWidth] = useState(0);
+  const side = Math.max(startWidth, endWidth);
+
+  const remember = (setWidth: (update: (current: number) => number) => void) => (width: number) => {
+    setWidth((current) => (current === width ? current : width));
+  };
+
+  return (
+    <View className="h-14 flex-row items-center gap-2 px-5">
+      <TopBarSide align="start" width={side} onWidth={remember(setStartWidth)}>
+        {left}
+      </TopBarSide>
+      {title ? (
+        <EdgePrint
+          accessibilityRole="header"
+          numberOfLines={1}
+          tone={tone === "paper" ? "paper" : "edge"}
+          className="min-w-0 flex-1 text-center"
+        >
+          {title}
+        </EdgePrint>
+      ) : (
+        <View className="flex-1" />
+      )}
+      <TopBarSide align="end" width={side} onWidth={remember(setEndWidth)}>
+        {right}
+      </TopBarSide>
+    </View>
+  );
+};
 
 type ChromeButtonProps = {
   accessibilityLabel: string;

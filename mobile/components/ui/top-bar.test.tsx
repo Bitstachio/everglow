@@ -1,5 +1,8 @@
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { Text } from "react-native";
 import { BackButton, CloseButton, TopBar } from "./top-bar";
+
+const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 40 } } });
 
 test("names the place as a header and keeps both sides", async () => {
   const onBack = jest.fn();
@@ -9,17 +12,36 @@ test("names the place as a header and keeps both sides", async () => {
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
-test("a long event name makes room for the buttons", async () => {
+test("a long title stays on one line between the sides", async () => {
   const title = "Invite · Nadia and Theo’s engagement party by the lake";
   await render(<TopBar title={title} left={<BackButton accessibilityLabel="Back" onPress={jest.fn()} />} />);
-  const name = screen.getByRole("header", { name: title });
-  // The name gives way, and each side keeps the width of a round button.
-  expect(name).toHaveProp("className", expect.stringMatching(/\bshrink\b/));
-  expect(name).toHaveProp("numberOfLines", 1);
-  expect(screen.getByRole("button", { name: "Back" }).parent).toHaveProp(
-    "className",
-    expect.stringMatching(/\bmin-w-10\b/),
+  expect(screen.getByRole("header", { name: title })).toHaveProp("numberOfLines", 1);
+});
+
+test("both sides take the width of the wider control", async () => {
+  await render(
+    <TopBar
+      title="3 marked · organizer"
+      left={<Text>Cancel</Text>}
+      right={<BackButton accessibilityLabel="Back" onPress={jest.fn()} />}
+    />,
   );
+
+  await fireEvent(screen.getByTestId("top-bar-start-measure"), "layout", layout(88));
+  await fireEvent(screen.getByTestId("top-bar-end-measure"), "layout", layout(40));
+
+  expect(screen.getByTestId("top-bar-start")).toHaveStyle({ width: 88 });
+  expect(screen.getByTestId("top-bar-end")).toHaveStyle({ width: 88 });
+});
+
+test("an empty side still matches the control on the other side", async () => {
+  await render(<TopBar title="You" left={<BackButton accessibilityLabel="Back" onPress={jest.fn()} />} />);
+
+  await fireEvent(screen.getByTestId("top-bar-start-measure"), "layout", layout(40));
+  await fireEvent(screen.getByTestId("top-bar-end-measure"), "layout", layout(0));
+
+  expect(screen.getByTestId("top-bar-start")).toHaveStyle({ width: 40 });
+  expect(screen.getByTestId("top-bar-end")).toHaveStyle({ width: 40 });
 });
 
 test("close on paper uses the shared chrome tone", async () => {
