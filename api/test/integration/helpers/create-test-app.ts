@@ -25,6 +25,7 @@ export type TestAppContext = {
 /** Outbox writes need a real Notification table; these suites mock Prisma. */
 const notificationsStub = {
   notify: jest.fn().mockResolvedValue(0),
+  notifyReportToCheck: jest.fn().mockResolvedValue(0),
   notifyNow: jest.fn().mockResolvedValue(0),
   kick: jest.fn(),
 };
