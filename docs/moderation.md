@@ -440,9 +440,9 @@ Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … 
 
 | Endpoint                          | Result                                                    |
 | --------------------------------- | --------------------------------------------------------- |
-| `PUT /users/me/blocks/:userId`    | 200, `{ userId, name, username, blockedAt }`              |
+| `PUT /users/me/blocks/:userId`    | 200, `{ userId, name, username }`                         |
 | `DELETE /users/me/blocks/:userId` | 204                                                       |
-| `GET /users/me/blocks`            | 200, `{ items: [{ userId, name, username, blockedAt }] }` |
+| `GET /users/me/blocks`            | 200, `{ items: [{ userId, name, username }] }`            |
 
 - **Only someone you share an event with.** Anyone else gets the same 404 as a user id that does not exist, so the endpoint cannot be used to find out which ids are real. Blocking yourself is a 403 `CANNOT_BLOCK_SELF`. Organizers can be blocked like anyone else.
 - **Both writes are idempotent.** Blocking twice returns the existing block (`ON CONFLICT DO NOTHING` on the unique pair, so two requests at once leave one row); unblocking someone who is not blocked is a 204.
@@ -681,14 +681,14 @@ A repeat that returns an existing report logs nothing, so each report is announc
 
 ## 10. Terms acceptance
 
-Guideline 1.2 and Google Play also want users to agree to terms that forbid objectionable content, before they can see or post any. `POST /users/me/onboarding` **requires** `acceptedTerms: true`: onboarding without it, or with any other value, is a 400 and creates nothing. The acceptance time is stored as `User.termsAcceptedAt`, and `GET /users/me` returns it (built).
+Guideline 1.2 and Google Play also want users to agree to terms that forbid objectionable content, before they can see or post any. `POST /users/me/onboarding` **requires** `acceptedTerms: true`: onboarding without it, or with any other value, is a 400 and creates nothing. The acceptance time is stored as `User.termsAcceptedAt` (built). No response carries it: the app has no use for it.
 
 The app's onboarding screen shows an explicit consent control that links to the Terms of Use and Privacy Policy, and Continue stays disabled until it is ticked. Both legal screens are reachable before onboarding.
 
 - **The terms say there is no tolerance for objectionable content or abusive users**, and list what is forbidden, child sexual exploitation included. Apple's rejection notices quote this wording.
 - **No invite link opens a gallery before onboarding**, so nobody sees a photo before accepting.
 - **The minimum age is not decided yet.** 13 is the likely floor (14 in Quebec, where Law 25 asks for a parent's consent below that). It drives the store age ratings and the US state app-store age laws.
-- `termsAcceptedAt` stays nullable in the response. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
+- `termsAcceptedAt` stays nullable in the database. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
 
 ---
 
