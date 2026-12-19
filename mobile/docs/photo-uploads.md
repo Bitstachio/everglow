@@ -7,7 +7,7 @@ bytes, format and aspect ratio. The server protocol is
 
 ## Responsibilities
 
-- `features/events/hooks/use-event-detail-screen.ts`: picker, exact file sizes,
+- `features/events/hooks/use-add-photos.ts`: picker, exact file sizes,
   storage preflight (room left minus photos still in the tray) and
   smallest-files-that-fit prompt.
 - `features/events/api/upload-event-photos.ts`: batches of 20, four concurrent
