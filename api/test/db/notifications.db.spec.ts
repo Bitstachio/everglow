@@ -210,6 +210,28 @@ describeDb("notifications against Postgres", () => {
       expect(await a.notification.count({ where: { status: NotificationStatus.SENT } })).toBe(3);
     });
 
+    it("sends once when the first write after Expo accepted fails", async () => {
+      await queue(2);
+      let failures = 1;
+      const flaky = new Proxy(a, {
+        get: (target, key) =>
+          key === "$transaction"
+            ? (work: never) =>
+                failures-- > 0 ? Promise.reject(new Error("connection lost")) : target.$transaction(work)
+            : (Reflect.get(target, key) as unknown),
+      });
+      const expo = fakeExpo(0);
+
+      await senderOn(flaky, expo)
+        .sendPending()
+        .catch(() => undefined);
+      await expireLeases(a);
+      await senderOn(b, expo).sendPending();
+
+      expect(expo.sent).toHaveLength(4); // Two notifications to two phones, once each.
+      expect(await a.notification.count({ where: { status: NotificationStatus.SENT, attempts: 1 } })).toBe(2);
+    });
+
     it("skips what waited past its type's ttl, and gives the rest only the time they have left", async () => {
       const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
       const eventId = await createEvent(a);

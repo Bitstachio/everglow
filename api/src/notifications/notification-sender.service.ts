@@ -37,6 +37,7 @@ import {
   NOTIFICATION_RETRY_MAX_SECONDS,
   NOTIFICATION_SEND_BATCH_SIZE,
   NOTIFICATION_SEND_MAX_BATCHES_PER_RUN,
+  NOTIFICATION_SETTLE_RETRY_DELAYS_MS,
 } from "./notifications.constants";
 
 export interface SendRunResult {
@@ -394,6 +395,22 @@ export class NotificationSenderService {
       });
     }
     this.alertCredentials("ticket", credentialErrors);
+    await this.settleSent(outcomes, result);
+  }
+
+  /** `settle` after a send, tried again when the database fails: unwritten, the same pushes would go out again. */
+  private async settleSent(outcomes: Outcome[], result: SendRunResult): Promise<void> {
+    for (const delayMs of NOTIFICATION_SETTLE_RETRY_DELAYS_MS) {
+      try {
+        return await this.settle(outcomes, result);
+      } catch (error) {
+        this.logger.warn(
+          { err: error as Error, event: "notification.settle_failed", notifications: outcomes.length },
+          "The result of a push request could not be written; trying again",
+        );
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
     await this.settle(outcomes, result);
   }
 

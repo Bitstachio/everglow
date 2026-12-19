@@ -44,6 +44,9 @@ export const NOTIFICATION_CLAIM_LEASE_SECONDS = 300;
  */
 export const NOTIFICATION_LEASE_MARGIN_SECONDS = 30;
 
+/** Waits before writing a send's result again when the database fails. */
+export const NOTIFICATION_SETTLE_RETRY_DELAYS_MS = [500, 2000, 5000] as const;
+
 /**
  * First retry after this many seconds, doubling per attempt up to the cap. A
  * Retry-After from Expo is honoured up to the same cap.

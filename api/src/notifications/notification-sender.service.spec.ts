@@ -187,6 +187,22 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ retried: 1, sent: 0 });
     });
 
+    it("writes the result of a send again when the database fails, without sending twice", async () => {
+      claimOnce(claim());
+      withUser();
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+      prisma.$transaction.mockRejectedValueOnce(new Error("connection lost"));
+
+      const result = await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({ sent: 1 });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "notification.settle_failed", notifications: 1 }),
+        expect.any(String),
+      );
+    });
+
     it("renders once per language, falling back to English for a language with no copy", async () => {
       const render = jest.fn(NOTIFICATION_CATALOGUE.TEST.render);
       jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, render });
