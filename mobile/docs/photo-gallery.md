@@ -25,7 +25,8 @@ event Home doesn't list waits behind a spinner, which has a Back button.
 Applying a filter keeps the last photos on screen, with a spinner in place of
 the count, until the new ones arrive. Nothing can be opened or marked until
 then, since a photo may be about to go. Offline it says there is no connection
-instead. The refresh spinner follows a pull only (`usePullRefresh`): reloads
+instead. A filter that fails to load says so, with Try again and Clear filters
+and no count; "No matching photos" is only for a filter that was answered. The refresh spinner follows a pull only (`usePullRefresh`): reloads
 after an upload, a deletion or a return to the app are silent.
 
 The contact sheet fetches 60 photos first, then 100 at a time, a screen
