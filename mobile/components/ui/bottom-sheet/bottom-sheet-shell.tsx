@@ -1,10 +1,9 @@
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import i18n from "@/i18n/instance";
-import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Modal, Platform, Pressable, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useBottomSheetPresentation } from "./use-bottom-sheet";
-import { useSheetDrag } from "./use-sheet-drag";
+import { useBottomSheetMotion } from "./use-bottom-sheet";
 
 type BottomSheetShellProps = {
   visible: boolean;
@@ -38,26 +37,26 @@ export const BottomSheetShell = ({
   const reduceMotion = useReduceMotion();
   // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
   // the native modal is gone (opening a picker or another screen too early drops).
-  const { presented, scrimOpacity, sheetTranslateY, pointerEvents } = useBottomSheetPresentation(
+  const { presented, position, shown, onLayout, panHandlers } = useBottomSheetMotion({
     visible,
-    Platform.OS === "ios" ? undefined : onClosed,
-    reduceMotion,
-  );
+    onDismiss: onClose,
+    onClosed: Platform.OS === "ios" ? undefined : onClosed,
+    draggable: dismissible,
+  });
   const visibleRef = useRef(visible);
   useEffect(() => {
     visibleRef.current = visible;
   }, [visible]);
 
+  // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const scrolls = contentHeight > bodyHeight + 1;
+  // A nested step is a list that scrolls by itself.
+  const bodyDrags = !scrolls && !onBack;
+
   const dismiss = dismissible ? onClose : undefined;
-  const { offset, panHandlers, reset, hold } = useSheetDrag(onClose, dismissible);
-  // A sheet dragged shut slides away from where the finger left it, and opens at rest next time.
-  useEffect(() => {
-    if (visible) reset();
-    else hold();
-  }, [visible, reset, hold]);
-
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
-
   return (
     <Modal
       testID={testID}
@@ -77,9 +76,15 @@ export const BottomSheetShell = ({
           : undefined
       }
     >
-      <View className="flex-1 justify-end" pointerEvents={pointerEvents}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        // The sheet already ends with the bottom inset, which the keyboard covers.
+        keyboardVerticalOffset={-insets.bottom}
+        className="flex-1 justify-end"
+        pointerEvents={visible ? "auto" : "none"}
+      >
         <View className="absolute inset-0">
-          <Animated.View style={{ flex: 1, opacity: scrimOpacity }}>
+          <Animated.View style={{ flex: 1, opacity: shown }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={dismissLabel}
@@ -90,15 +95,18 @@ export const BottomSheetShell = ({
             />
           </Animated.View>
         </View>
-
         <Animated.View
-          style={{
-            opacity: reduceMotion ? scrimOpacity : 1,
-            transform: [{ translateY: Animated.add(sheetTranslateY, offset) }],
-          }}
+          onLayout={onLayout}
+          // With reduced motion the sheet stays in its place and fades.
+          style={[{ maxHeight: "90%" }, reduceMotion ? { opacity: shown } : { transform: [{ translateY: position }] }]}
         >
-          <View className="rounded-t-3xl bg-sheet" style={{ paddingBottom: 24 + insets.bottom }}>
-            <View {...panHandlers} className="pt-3">
+          <View
+            testID="sheet-surface"
+            {...(bodyDrags ? panHandlers : undefined)}
+            className="shrink rounded-t-3xl bg-sheet"
+            style={{ paddingBottom: 24 + insets.bottom }}
+          >
+            <View {...(bodyDrags ? undefined : panHandlers)} className="pb-1 pt-3">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={dismissLabel}
@@ -110,15 +118,22 @@ export const BottomSheetShell = ({
               >
                 <View className="h-1 w-10 rounded-full bg-border" />
               </Pressable>
+              {header ? <View className="px-4 pb-3 pt-1">{header}</View> : null}
             </View>
-
-            <View className="mt-1 gap-4 px-4">
-              {header}
-              <View className="gap-6">{children}</View>
-            </View>
+            <ScrollView
+              testID="sheet-body"
+              className="shrink grow-0"
+              contentContainerClassName="gap-6 px-4"
+              scrollEnabled={scrolls}
+              keyboardShouldPersistTaps="handled"
+              onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
+              onContentSizeChange={(_, next) => setContentHeight(next)}
+            >
+              {children}
+            </ScrollView>
           </View>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
