@@ -55,8 +55,14 @@ import {
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { lockEventReports } from "./report-closure";
-import { ageInDays, alertRemovalDeadlines, remindLongOpenReports, removalDueAtFor } from "./report-deadlines";
+import { lockEventReports, writeFreeReports } from "./report-closure";
+import {
+  ageInDays,
+  alertRemovalDeadlines,
+  markReports,
+  remindLongOpenReports,
+  removalDueAtFor,
+} from "./report-deadlines";
 import {
   PLATFORM_ESCALATIONS,
   escalateToPlatform,
@@ -594,14 +600,10 @@ export class ReportsService {
   private async reportStaleReportsNow(now: Date): Promise<StaleReportCheckResult> {
     const cutoff = new Date(now.getTime() - STALE_REPORT_AFTER_HOURS * 60 * 60 * 1000);
 
-    const timedOut = await this.prisma.report.findMany({
-      where: { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
-      select: { id: true },
-    });
-    const moved = await escalateToPlatform(
+    const moved = await writeFreeReports(
       this.prisma,
-      timedOut.map((report) => report.id),
-      ReportEscalation.ORGANIZER_TIMEOUT,
+      { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
+      (tx, reportIds) => escalateToPlatform(tx, reportIds, ReportEscalation.ORGANIZER_TIMEOUT),
     );
     logEscalations(this.logger, moved, ReportEscalation.ORGANIZER_TIMEOUT);
 
@@ -636,7 +638,7 @@ export class ReportsService {
         },
         "Platform reports have waited longer than the response window",
       );
-      await this.prisma.report.updateMany({ where: overdue, data: { overdueAlertedAt: now } });
+      await markReports(this.prisma, overdue, { overdueAlertedAt: now });
     }
 
     const deadlines = await alertRemovalDeadlines(this.prisma, this.logger, now);
