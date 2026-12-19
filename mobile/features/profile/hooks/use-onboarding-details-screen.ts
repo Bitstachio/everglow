@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
@@ -38,6 +39,7 @@ export const useOnboardingDetailsScreen = () => {
   const { name, setName, username, setUsername, acceptedTerms, setAcceptedTerms } = useOnboardingDraft();
   // A name can go between the check and the submit; the API then says USERNAME_TAKEN.
   const [takenOnSubmit, setTakenOnSubmit] = useState<string | null>(null);
+  const { start, finish } = useOneAtATime();
   const trimmedName = name.trim();
   const availability = useUsernameAvailability(username, { name: trimmedName });
   const normalized = normalizeUsername(username);
@@ -83,11 +85,12 @@ export const useOnboardingDetailsScreen = () => {
   const canContinue = hasName && view.kind === "available" && acceptedTerms && !isLoading;
 
   const onContinue = async () => {
-    if (!canContinue) return;
+    if (!canContinue || !start()) return;
     try {
       await completeOnboarding({ name: trimmedName, username: normalized, acceptedTerms: true });
       router.replace("/onboarding/photo");
     } catch (err) {
+      finish();
       const code = getErrorCode(err);
       if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
         setTakenOnSubmit(normalized);

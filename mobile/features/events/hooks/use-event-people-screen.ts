@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -34,6 +35,10 @@ export const useEventPeopleScreen = () => {
   const updateAccessMutation = useUpdateParticipantAccessMutation(eventId ?? "");
   const blockMutation = useBlockMutation();
   const unblockMutation = useUnblockMutation();
+  const roleSave = useOneAtATime();
+  const blocking = useOneAtATime();
+  const unblocking = useOneAtATime();
+  const removing = useOneAtATime();
 
   const event = eventQuery.data ?? null;
   const participants = participantsQuery.data ?? [];
@@ -63,7 +68,7 @@ export const useEventPeopleScreen = () => {
   );
 
   const applyAccess = (accessLevel: AccessLevel) => {
-    if (!person || updateAccessMutation.isPending) return;
+    if (!person || !roleSave.start()) return;
     updateAccessMutation.mutate(
       { targetUserId: person.userId, accessLevel },
       {
@@ -71,6 +76,7 @@ export const useEventPeopleScreen = () => {
         onError: (error) => {
           Alert.alert(getErrorMessage(error));
         },
+        onSettled: roleSave.finish,
       },
     );
   };
@@ -102,7 +108,7 @@ export const useEventPeopleScreen = () => {
         : null,
     onBack: () => router.back(),
     onInvite: () => {
-      if (eventId) router.push(`/events/${eventId}/invite`);
+      if (eventId) router.navigate(`/events/${eventId}/invite`);
     },
     onOpenPerson: (participant: EventParticipantResponseDto) => {
       setSelectedUserId(participant.userId);
@@ -135,7 +141,7 @@ export const useEventPeopleScreen = () => {
       if (!person || !eventId) return;
       const userId = person.userId;
       afterSheetCloses.current = () => {
-        router.push({ pathname: "/events/[id]/report", params: { id: eventId, userId } });
+        router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, userId } });
       };
       closeSheet();
     },
@@ -145,7 +151,7 @@ export const useEventPeopleScreen = () => {
       setSheet("block");
     },
     onUnblockPerson: () => {
-      if (!person || unblockMutation.isPending) return;
+      if (!person || !unblocking.start()) return;
       const name = person.name || t("event:people.unknown");
       unblockMutation.mutate(person.userId, {
         onSuccess: () => {
@@ -156,6 +162,7 @@ export const useEventPeopleScreen = () => {
           closeSheet();
           Alert.alert(getErrorMessage(error));
         },
+        onSettled: unblocking.finish,
       });
     },
     onRemovePerson: () => {
@@ -163,7 +170,7 @@ export const useEventPeopleScreen = () => {
       setSheet("remove");
     },
     onConfirmBlock: () => {
-      if (!person || blockMutation.isPending) return;
+      if (!person || !blocking.start()) return;
       const name = person.name || t("event:people.unknown");
       setBlockError(null);
       blockMutation.mutate(person.userId, {
@@ -172,6 +179,7 @@ export const useEventPeopleScreen = () => {
           Alert.alert(t("report:block.done", { name }));
         },
         onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
+        onSettled: blocking.finish,
       });
     },
     onCancelBlock: () => {
@@ -180,7 +188,7 @@ export const useEventPeopleScreen = () => {
       setSheet("person");
     },
     onConfirmRemove: (photos: MemberPhotos) => {
-      if (!person) return;
+      if (!person || !removing.start()) return;
       const name = person.name;
       removeParticipantMutation.mutate(
         { targetUserId: person.userId, photos },
@@ -193,6 +201,7 @@ export const useEventPeopleScreen = () => {
             closeSheet();
             Alert.alert(getErrorMessage(error));
           },
+          onSettled: removing.finish,
         },
       );
     },

@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -34,6 +35,8 @@ export const useInviteScreen = () => {
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
   const regenerate = useRegenerateInviteMutation(eventId ?? "");
+  const share = useOneAtATime();
+  const resetting = useOneAtATime();
   const [kind, setKind] = useState<InviteKind>("participant");
   const [resetVisible, setResetVisible] = useState(false);
   // Which invite the reset slip will reset: the one on the table unless the organizer picks the other.
@@ -87,15 +90,18 @@ export const useInviteScreen = () => {
       : null;
 
   const onShare = async () => {
-    if (!event || !invitationUrl) return;
+    if (!event || !invitationUrl || !share.start()) return;
     try {
       await Share.share({ message: t("share.message", { title: event.title, url: invitationUrl }) });
     } catch (error) {
       Alert.alert(t("share.failedTitle"), getErrorMessage(error));
+    } finally {
+      share.finish();
     }
   };
 
   const onConfirmReset = async () => {
+    if (!resetting.start()) return;
     try {
       await regenerate.mutateAsync(inviteAccessLevel(resetKind));
       setResetVisible(false);
@@ -104,6 +110,8 @@ export const useInviteScreen = () => {
     } catch (error) {
       setResetVisible(false);
       Alert.alert(t("reset.failedTitle"), getErrorMessage(error));
+    } finally {
+      resetting.finish();
     }
   };
 

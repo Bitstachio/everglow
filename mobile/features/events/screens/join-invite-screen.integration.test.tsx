@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 import { createApiError } from "@/lib/api/errors";
 import { clearPendingInvite, takePendingInvite } from "@/lib/pending-invite";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
@@ -159,6 +160,25 @@ describe("06.6 Joining", () => {
 
     expect(mockJoin).toHaveBeenCalledTimes(1);
     pending.resolve({ data: { data: buildEvent({ id: "roll-1" }) } });
+  });
+
+  test("joins once when two taps land together", async () => {
+    mockJoin.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    await pressTwice(screen.getByRole("button", { name: "Join and add photos" }));
+    await waitFor(() => expect(mockJoin).toHaveBeenCalled());
+    expect(mockJoin).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed join can be tried again", async () => {
+    mockJoin.mockRejectedValueOnce(new Error("Offline"));
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    await press("Join and add photos");
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await press("Join and add photos");
+    await waitFor(() => expect(mockJoin).toHaveBeenCalledTimes(2));
   });
 
   test("shows the roll as it is now when it changed since the envelope opened", async () => {

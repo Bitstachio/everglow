@@ -1,3 +1,4 @@
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { useRouter } from "expo-router";
@@ -23,18 +24,20 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
   const { t } = useTranslation("event");
   const router = useRouter();
   const mutation = useDeleteEventMutation();
+  const { start, finish } = useOneAtATime();
   // Once the roll is deleted its queries fail on the way out; that's not a load error.
   const deleted = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const isDeleted = useCallback(() => deleted.current, []);
 
   const onConfirm = () => {
-    if (!event || mutation.isPending) return;
+    if (!event || !start()) return;
     setError(null);
     deleted.current = true;
     mutation.mutate(event.id, {
       onSuccess: onDeleted,
       onError: (failure) => {
+        finish();
         deleted.current = false;
         setError(getErrorMessage(failure, t("settings.deleteEvent.failed")));
       },
