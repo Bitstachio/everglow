@@ -8,6 +8,7 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
+import { lockOrganizers } from "src/events/last-organizer";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { SEVERE_REPORT_REASONS } from "./moderation.constants";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
@@ -46,9 +47,8 @@ export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: st
 };
 
 /**
- * The events whose OPEN reports match, in the order to lock them in: a
- * transaction that locks several takes them all in this order, so two of them
- * never wait for each other.
+ * The events whose OPEN reports match, for a change that settles reports in
+ * several events to lock (lockAccountEvents).
  */
 export const findReportedEventIds = async (
   tx: Prisma.TransactionClient,
@@ -58,9 +58,25 @@ export const findReportedEventIds = async (
     where: { AND: [{ status: ReportStatus.OPEN }, reports] },
     distinct: ["eventId"],
     select: { eventId: true },
-    orderBy: { eventId: "asc" },
   });
   return found.map((report) => report.eventId);
+};
+
+/**
+ * Both locks for a change to an account, which touches several events at
+ * once. Take them before the first write. They are always taken in one order,
+ * so two such changes never wait for each other.
+ */
+export const lockAccountEvents = async (
+  tx: Prisma.TransactionClient,
+  eventIds: { organizers: string[]; reports: Array<string | null> },
+): Promise<void> => {
+  const organizers = new Set<string | null>(eventIds.organizers);
+  const reports = new Set(eventIds.reports);
+  for (const eventId of [...new Set([...organizers, ...reports])].sort()) {
+    if (eventId && organizers.has(eventId)) await lockOrganizers(tx, eventId);
+    if (reports.has(eventId)) await lockEventReports(tx, eventId);
+  }
 };
 
 const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_REASONS.includes(report.reason);
