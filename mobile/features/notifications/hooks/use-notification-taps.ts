@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router, usePathname } from "expo-router";
 import { useEffect } from "react";
@@ -22,6 +23,7 @@ const isSettledPath = (pathname: string) =>
 export const useNotificationTaps = () => {
   const { isAuthenticated, isOnboarded, isSuspended } = useAuth();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const ready = isAuthenticated && isOnboarded && !isSuspended && isSettledPath(pathname);
   const response = Notifications.useLastNotificationResponse();
 
@@ -29,6 +31,9 @@ export const useNotificationTaps = () => {
     if (!ready || !response) return;
     const route = takeTap(response);
     clearLastTap();
-    if (route) router.push(route);
-  }, [ready, response]);
+    if (!route) return;
+    // A screen that is already on top stays, so load what's new into it.
+    router.navigate(route);
+    void queryClient.invalidateQueries({ refetchType: "active" }, { cancelRefetch: false });
+  }, [ready, response, queryClient]);
 };
