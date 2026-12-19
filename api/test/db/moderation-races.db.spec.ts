@@ -97,7 +97,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       new AbilityFactory(prisma as never),
       photoS3 as never,
       {} as never,
-      {} as never,
+      new PhotoVisibilityService(prisma as never),
       { preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }) } as never,
       {} as never,
       quietLogger() as never,
