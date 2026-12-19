@@ -95,8 +95,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
-| `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
+| `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 in the event's time zone ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 in the event's time zone the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 
@@ -130,7 +130,10 @@ moves to an earlier time only when another report joins it.
 
 ### Languages
 
-`render(data, locale)` takes the language of the phone it is for. Each phone's `UserDevice.locale` (a BCP 47 tag)
+`render(data, locale, access)` also gets what the recipient may do in the event (`ORGANIZER`, `PARTICIPANT`, `VIEWER`, or
+null when they are not in it), read when the push is sent, so a role changed while it waited counts. Copy and link must
+not offer what that person can't do: `GALLERY_OPENED` asks only people who can add photos to add some, and the removal
+notices open the event only for someone still in it. `locale` is the language of the phone it is for. Each phone's `UserDevice.locale` (a BCP 47 tag)
 picks a language in `NOTIFICATION_LOCALES` by its first part, and anything not listed gets English. The sender
 renders once per language among the recipient's phones and sends each phone its own copy. Only English exists
 today; translating means adding the language to `NOTIFICATION_LOCALES` and its copy to each entry.
