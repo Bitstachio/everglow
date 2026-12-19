@@ -1,12 +1,13 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
@@ -353,6 +354,25 @@ test("moves the event to the day set in the calendar", async () => {
       }),
     ),
   );
+});
+
+test("two quick taps move the event once, and a failed move can be tried again", async () => {
+  const now = new Date();
+  const day = (of: number) => new Date(now.getFullYear(), now.getMonth() + 1, of);
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: calendarDateString(day(7)) }));
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(day(7))}` }));
+  await user.press(screen.getByRole("button", { name: formatDate(day(9)) }));
+
+  let refuse = (_error: Error) => {};
+  mockUpdate.mockReset().mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+  await pressTwice(screen.getByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+
+  await act(async () => refuse(createConnectionError(new Error("offline"))));
+  await user.press(await screen.findByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
 });
 
 test("saves a new film from the slip", async () => {
