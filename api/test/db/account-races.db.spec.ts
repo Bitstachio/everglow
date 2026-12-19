@@ -1,8 +1,8 @@
 /**
  * Account changes that meet another request, against a real Postgres: a
- * deletion next to an organizer or the next organizer leaving, a deletion next
- * to an upload being confirmed, and the same profile change sent twice. Opt-in
- * locally:
+ * deletion or a suspension next to an organizer or the next organizer leaving,
+ * a deletion next to an upload being confirmed, and the same profile change
+ * sent twice. Opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -17,6 +17,7 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { EventCoverService } from "src/events/event-cover.service";
 import { EventsService } from "src/events/events.service";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import { UserAvatarService } from "src/users/user-avatar.service";
@@ -70,6 +71,11 @@ describeDbSuite("account races")("account races against Postgres", () => {
       new AccountDeletionOutboxService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never),
       quietLogger() as never,
     );
+  const enforcementOn = (prisma: unknown) =>
+    new PlatformEnforcementService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never);
+  const suspend = (prisma: unknown, id: string) => enforcementOn(prisma).suspendUser(id, randomUUID());
+  const isSuspended = async (eventId: string) =>
+    (await a.event.findUniqueOrThrow({ where: { id: eventId } })).suspendedAt !== null;
   const startDeletion = (id: string) => b.user.update({ where: { id }, data: { deletionStartedAt: new Date() } });
   /** Starts `change` and gives it up to 200 ms: it may have to wait for a lock the request under test holds. */
   const meanwhile = (change: () => Promise<unknown>, started: Promise<unknown>[]) => () => {
@@ -133,6 +139,113 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await outcomeOf(prep.prepareRelatedData(deleting, AccountDeletionPhotoPolicy.KEEP))).toBe("succeeded");
       expect(await started[0]).toBe("LAST_ORGANIZER");
       expect(await organizersLeft(eventId, deleting)).toBe(1);
+    });
+  });
+
+  describe("a suspended organizer", () => {
+    it("does not count as the one who stays, until the suspension is lifted", async () => {
+      const [suspended, leaving] = [await newUser(), await newUser()];
+      const eventId = await newEvent([suspended, leaving]);
+      await suspend(a, suspended);
+
+      expect(await isSuspended(eventId)).toBe(false);
+      expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("LAST_ORGANIZER");
+
+      await enforcementOn(a).unsuspendUser(suspended, randomUUID());
+      expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("succeeded");
+    });
+
+    it("leaves the event suspended once the other organizer is suspended too, until it is restored", async () => {
+      const [first, second] = [await newUser(), await newUser()];
+      const eventId = await newEvent([first, second]);
+
+      await suspend(a, first);
+      expect(await isSuspended(eventId)).toBe(false);
+      await suspend(a, second);
+      expect(await isSuspended(eventId)).toBe(true);
+
+      await enforcementOn(a).unsuspendUser(second, randomUUID());
+      expect(await isSuspended(eventId)).toBe(true);
+    });
+
+    it("leaves the event suspended when both organizers are suspended at once", async () => {
+      const [first, second] = [await newUser(), await newUser()];
+      const eventId = await newEvent([first, second]);
+      const late = changedAfter(a, "EventAccess", "findMany", () => suspend(b, second));
+
+      expect(await outcomeOf(suspend(late, first))).toBe("succeeded");
+      expect(await isSuspended(eventId)).toBe(true);
+    });
+
+    it("leaves the event suspended when the other organizer leaves at the same moment", async () => {
+      const [suspended, leaving] = [await newUser(), await newUser()];
+      const eventId = await newEvent([suspended, leaving]);
+      const started: Promise<unknown>[] = [];
+      // The leave has counted the organizer being suspended as the one who stays.
+      const leave = eventsOn(
+        changedAfter(
+          a,
+          "EventAccess",
+          "count",
+          meanwhile(() => suspend(b, suspended), started),
+        ),
+      );
+
+      expect(await outcomeOf(leave.leaveEvent(eventId, leaving))).toBe("succeeded");
+      expect(await started[0]).toBe("succeeded");
+      expect(await isSuspended(eventId)).toBe(true);
+    });
+
+    const deleteAccount = async (prisma: unknown, id: string) => {
+      await startDeletion(id);
+      return prepOn(prisma).prepareRelatedData(id, AccountDeletionPhotoPolicy.KEEP);
+    };
+
+    it("does not keep an event from being handed to a member when the other organizer deletes their account", async () => {
+      const [suspended, deleting, member] = [await newUser(), await newUser(), await newUser()];
+      const eventId = await newEvent([suspended, deleting]);
+      await addMember(a, eventId, member, AccessLevel.VIEWER);
+      await suspend(a, suspended);
+
+      const { summary } = await deleteAccount(a, deleting);
+
+      expect(summary).toMatchObject({ eventsHandedOver: 1, eventsSuspended: 0 });
+      const access = await a.eventAccess.findFirstOrThrow({ where: { eventId, userId: member } });
+      expect(access.accessLevel).toBe(AccessLevel.ORGANIZER);
+      expect(await isSuspended(eventId)).toBe(false);
+    });
+
+    it.each([AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT])(
+      "keeps the event, suspended, when a suspended %s is all that stays",
+      async (accessLevel) => {
+        const [suspended, deleting] = [await newUser(), await newUser()];
+        const eventId = await newEvent([deleting]);
+        await addMember(a, eventId, suspended, accessLevel);
+        await suspend(a, suspended);
+
+        const { summary } = await deleteAccount(a, deleting);
+
+        expect(summary).toMatchObject({ eventsDeleted: 0, eventsSuspended: 1 });
+        expect(await isSuspended(eventId)).toBe(true);
+        expect(await organizersLeft(eventId, deleting)).toBe(1);
+      },
+    );
+
+    it("leaves the event suspended when it is handed to the member at the moment they are suspended", async () => {
+      const [deleting, member] = [await newUser(), await newUser()];
+      const eventId = await newEvent([deleting]);
+      await addMember(a, eventId, member, AccessLevel.PARTICIPANT);
+      const started: Promise<unknown>[] = [];
+      const picked = changedAfter(
+        a,
+        "EventAccess",
+        "findFirst",
+        meanwhile(() => suspend(b, member), started),
+      );
+
+      expect(await outcomeOf(deleteAccount(picked, deleting))).toBe("succeeded");
+      expect(await started[0]).toBe("succeeded");
+      expect(await isSuspended(eventId)).toBe(true);
     });
   });
 

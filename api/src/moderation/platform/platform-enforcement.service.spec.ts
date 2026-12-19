@@ -217,12 +217,18 @@ describe("PlatformEnforcementService", () => {
   });
 
   describe("suspendUser", () => {
+    /** The events the account organizes that nobody else who can run them is an organizer of. */
+    const withoutWorkingOrganizer = {
+      suspendedAt: null,
+      eventAccesses: {
+        some: { userId, accessLevel: "ORGANIZER" },
+        none: { accessLevel: "ORGANIZER", user: { suspendedAt: null, deletionStartedAt: null } },
+      },
+    };
+
     beforeEach(() => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null } as never);
-      prisma.eventAccess.findMany.mockResolvedValue([
-        { eventId: "alone", event: { _count: { eventAccesses: 1 } } },
-        { eventId: "shared", event: { _count: { eventAccesses: 2 } } },
-      ] as never);
+      prisma.eventAccess.findMany.mockResolvedValue([{ eventId: "alone" }, { eventId: "shared" }] as never);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
       prisma.user.update.mockResolvedValue({} as never);
       prisma.report.findMany.mockResolvedValue([]);
@@ -241,7 +247,7 @@ describe("PlatformEnforcementService", () => {
         data: closure("ACTIONED", "ACCOUNT_SUSPENDED"),
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["alone"] }, suspendedAt: null },
+        where: withoutWorkingOrganizer,
         data: { suspendedAt: expect.any(Date) as unknown },
       });
     });
@@ -252,9 +258,7 @@ describe("PlatformEnforcementService", () => {
     it("leaves the OPEN event reports of an event suspended with its sole organizer's account", async () => {
       await service.suspendUser(userId, moderatorId);
 
-      expect(prisma.event.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: { in: ["alone"] }, suspendedAt: null } }),
-      );
+      expect(prisma.event.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: withoutWorkingOrganizer }));
       // The only reports closed are the member reports about the account.
       expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.report.updateMany).toHaveBeenCalledWith(
