@@ -621,7 +621,10 @@ export type InvitePreviewResponseDto = {
    * The event's id, only when the caller is already a member (ALREADY_A_MEMBER); null otherwise.
    */
   eventId: string | null;
-  title: string;
+  /**
+   * Null while the event is suspended, for anyone who isn't a member.
+   */
+  title: string | null;
   /**
    * Calendar day of the event (YYYY-MM-DD), no time of day.
    */
@@ -652,7 +655,7 @@ export type InvitePreviewResponseDto = {
    */
   memberLimit: number | null;
   /**
-   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.
+   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.
    */
   host: InviteHostResponseDto | null;
 };
