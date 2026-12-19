@@ -82,7 +82,7 @@ export const EventPageFooter = ({
         if (role === "viewer") return { kind: "none" };
         return {
           kind: "locked",
-          // Subtitle / band already say when it opens; keep the date only for a11y.
+          // The band already says when it opens; keep the date only for a11y.
           accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
           right: organizerRight,
         };

@@ -372,7 +372,7 @@ export const usersControllerCheckUsernameAvailabilityOptions = (
 /**
  * Delete current user
  *
- * Checks first that the deletion can finish (Auth0 management access, and Sign in with Apple revocation for an Apple identity); if not, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. An account whose deletion has already started may call this again to resume it; every other route answers it 401 ACCOUNT_DELETION_IN_PROGRESS, as does this one while the background job is finishing it.
+ * Checks first that the deletion can finish (Auth0 management access, and Sign in with Apple revocation for an Apple identity); if not, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. An account whose deletion has already started may call this again to resume it; every other route answers it 401 ACCOUNT_DELETION_IN_PROGRESS, as does this one while the background job is finishing it. Once the deletion has finished, a retry answers 401 ACCOUNT_DELETED. Any other 401 says nothing about the account.
  */
 export const usersControllerRemoveMeMutation = (
   options?: Partial<Options<UsersControllerRemoveMeData>>,
@@ -1269,7 +1269,7 @@ export const eventsControllerPreviewInviteOptions = (options: Options<EventsCont
 /**
  * Delete an event
  *
- * Organizers only, and only once the event is closed: deactivate it first, or wait for its gallery to close. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open.
+ * Organizers only, and only once the event is closed: deactivate it first, or wait for its gallery to close. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.
  */
 export const eventsControllerRemoveMutation = (
   options?: Partial<Options<EventsControllerRemoveData>>,
@@ -1793,7 +1793,7 @@ export const platformModerationControllerGetReportOptions = (
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS only. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER.
  */
 export const platformModerationControllerResolveReportMutation = (
   options?: Partial<Options<PlatformModerationControllerResolveReportData>>,

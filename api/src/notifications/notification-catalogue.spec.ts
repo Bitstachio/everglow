@@ -13,7 +13,7 @@ const SAMPLES: { [T in NotificationType]: NotificationDataByType[T] } = {
   TEST: { nonce: "n1" },
   REPORT_TO_CHECK: {
     eventId: "11111111-1111-1111-1111-111111111111",
-    targetKey: "photo:22222222-2222-2222-2222-222222222222",
+    targetKey: "report:22222222-2222-2222-2222-222222222222",
   },
   PHOTO_HIDDEN: {
     eventId: "11111111-1111-1111-1111-111111111111",
@@ -64,6 +64,15 @@ describe("NOTIFICATION_CATALOGUE", () => {
   });
 
   it.each(Object.values(NotificationType))(
+    "%s is sent for an event that is over only as a notice to the person",
+    (type) => {
+      const { channel, needsLiveEvent } = notificationDefinitionOf(type);
+
+      expect(needsLiveEvent).toBe(channel !== "account");
+    },
+  );
+
+  it.each(Object.values(NotificationType))(
     "%s goes to a channel the app creates, with a positive ttl if any",
     (type) => {
       const definition = notificationDefinitionOf(type);
@@ -72,6 +81,25 @@ describe("NOTIFICATION_CATALOGUE", () => {
       if (definition.ttlSeconds !== undefined) expect(definition.ttlSeconds).toBeGreaterThan(0);
     },
   );
+
+  it.each([
+    [1, 0, "A report to check", "Open the event's reports to decide."],
+    [20, 0, "20 reports to check", "Open the event's reports to decide."],
+    [1, 1, "A report to check", "A photo is hidden until you review it."],
+    [20, 3, "20 reports to check", "3 photos are hidden until you review them."],
+  ])("says %p waiting reports and %p hidden photos", (waiting, hiddenPhotos, title, body) => {
+    const { render } = NOTIFICATION_CATALOGUE.REPORT_TO_CHECK;
+
+    expect(render({ ...SAMPLES.REPORT_TO_CHECK, waiting, hiddenPhotos }, "en")).toMatchObject({ title, body });
+  });
+
+  it("replaces an event's earlier report push, with a key Apple accepts", () => {
+    const key = NOTIFICATION_CATALOGUE.REPORT_TO_CHECK.replaceKey?.(SAMPLES.REPORT_TO_CHECK) ?? "";
+
+    expect(key).toBe(`reports:${SAMPLES.REPORT_TO_CHECK.eventId}`);
+    expect(Buffer.byteLength(key)).toBeLessThanOrEqual(64);
+    expect(NOTIFICATION_CATALOGUE.PHOTO_HIDDEN.replaceKey?.(SAMPLES.PHOTO_HIDDEN)).toBe(key);
+  });
 
   it("keeps TEST on the account channel with no ttl, so a test reaches a phone that was off", () => {
     expect(NOTIFICATION_CATALOGUE.TEST.channel).toBe("account");

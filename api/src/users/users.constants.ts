@@ -33,10 +33,19 @@ export const DEFAULT_ACCOUNT_DELETION_RECONCILER_BATCH_SIZE = 50;
 export const ACCOUNT_DELETION_RECONCILER_MIN_AGE_MINUTES = 10;
 
 // How long one pass of the saga holds its row. Longer than a pass can take
-// (prep's 30 s transaction, the Apple and Auth0 calls, the purge), so a live
-// pass never loses it; short enough that a crashed one frees the row soon.
-// A failed pass gives it up at once.
+// (prep's 30 s transaction, the Apple and Auth0 calls, the capped S3 work
+// below), so a live pass never loses it; short enough that a crashed one frees
+// the row soon. A failed pass gives it up at once. Where the reconciler is off
+// the S3 work has no cap, and a very large account's pass can outlast this: a
+// second pass then repeats steps that are safe to repeat.
 export const ACCOUNT_DELETION_CLAIM_LEASE_SECONDS = 5 * 60;
+
+// How long one pass of the saga spends on the outbox (purging objects, moving
+// kept photos) before it leaves the rest to the reconciler, where that is on.
+// The app gives up on a request after 10 s and the load balancer after 60 s
+// (the ALB default; copilot/ does not change it), and the pass still has Apple,
+// Auth0 and the row to do.
+export const ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS = 5_000;
 
 // Outbox entries one drain handles per round: one select, one S3 batch.
 export const ACCOUNT_DELETION_OUTBOX_BATCH_SIZE = 500;

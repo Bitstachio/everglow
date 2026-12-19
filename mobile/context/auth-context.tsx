@@ -56,6 +56,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const ONBOARDING_ROUTE = "/onboarding" as const;
 const LOGIN_ROUTE = "/login" as const;
 const SUSPENDED_ROUTE = "/account-suspended" as const;
+const ACCOUNT_DELETED_ROUTE = "/account-deleted" as const;
 
 /** How often a profile opened from the phone is asked for again while the app stays open. */
 export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
@@ -64,7 +65,7 @@ export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
  * Where signing out lands: the welcome, or Deleted (14.12) after deleting the
  * account, with `apple=1` for a Sign in with Apple account.
  */
-type SignedOutRoute = typeof LOGIN_ROUTE | "/account-deleted" | "/account-deleted?apple=1";
+type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | "/account-deleted?apple=1";
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -143,11 +144,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     async (code?: string) => {
       if (signedOutRef.current) return;
       await clearLocalCredentials();
-      // An account being deleted is gone for this phone: nothing it left may
-      // remain, unlike an expired session the same person signs back into.
+      // A sign-out that began meanwhile clears the account and picks where to
+      // land: a delete asked for again and refused because it was already done.
+      if (signedOutRef.current) return;
+      // An account deleted, or being deleted, is gone for this phone: nothing it
+      // left may remain, unlike an expired session the same person signs back into.
+      const deleted = code === "ACCOUNT_DELETED";
       const deleting = code === "ACCOUNT_DELETION_IN_PROGRESS";
-      if (deleting) signedOutRef.current = true;
-      clearAccount(deleting ? "signedOut" : "sessionExpired");
+      if (deleted || deleting) signedOutRef.current = true;
+      clearAccount(deleted || deleting ? "signedOut" : "sessionExpired");
+      if (deleted) {
+        router.replace(ACCOUNT_DELETED_ROUTE);
+        return;
+      }
       // The welcome shows the signed-out slip (01.8), or says the account is
       // being deleted, instead of a blank start.
       router.replace({ pathname: LOGIN_ROUTE, params: deleting ? { deleting: "1" } : { signedOut: "1" } });
