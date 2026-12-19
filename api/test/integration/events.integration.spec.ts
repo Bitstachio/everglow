@@ -973,7 +973,8 @@ describe("EventsController (integration)", () => {
         .expect(200);
 
       expect(prisma.event.update).toHaveBeenCalledWith({
-        where: { id: TEST_EVENT_ID },
+        // Only while it is still upcoming.
+        where: { id: TEST_EVENT_ID, AND: expect.any(Array) as unknown },
         data: {
           date,
           timezone: "UTC",
