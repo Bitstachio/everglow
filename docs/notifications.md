@@ -73,7 +73,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 `ttlSeconds`, and whether it is `required`. Adding one:
 
 1. Add the value to the `NotificationType` enum in `schema.prisma`, with a migration.
-2. Add its data to `NotificationDataByType` and its entry to `NOTIFICATION_CATALOGUE`. The compiler refuses a type
+2. Add its data to `NotificationDataByType` and its entry to `NOTIFICATION_CATALOGUE`, with `needsLiveEvent` saying
+   whether it is still worth sending once its event is suspended or closed (§4). The compiler refuses a type
    missing from either.
 3. Write `isData` for its data. Rows outlive the code that wrote them: a row whose data no longer passes is
    `FAILED` with `invalid_data` and logged as `notification.render_failed`, never sent with broken copy.
@@ -138,6 +139,12 @@ falls back to Expo's default channel.
   (`account` channel) still reach a suspended account and someone who left the event. Otherwise one message per
   phone, up to 100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
+- **Events that ended.** A type marked `needsLiveEvent` in the catalogue is `SKIPPED` when, at the moment it would be
+  sent, its event is suspended (`event_suspended`) or its gallery has closed, by the close job or because the
+  closing time has passed (`gallery_closed`). These are the two gallery types, and the report pushes: organizers can
+  decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
+  is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
+  members left, so its pushes are `not_a_member`.
 - **One bad message.** Expo answers a request with a 400 when one message in it is invalid, failing all of them.
   The sender then splits that request in halves until the bad message is alone: it is `FAILED` with Expo's code,
   and the rest go out. A 429, a 5xx or no answer is not split: the whole request is retried.

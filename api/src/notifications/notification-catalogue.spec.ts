@@ -64,6 +64,15 @@ describe("NOTIFICATION_CATALOGUE", () => {
   });
 
   it.each(Object.values(NotificationType))(
+    "%s is sent for an event that is over only as a notice to the person",
+    (type) => {
+      const { channel, needsLiveEvent } = notificationDefinitionOf(type);
+
+      expect(needsLiveEvent).toBe(channel !== "account");
+    },
+  );
+
+  it.each(Object.values(NotificationType))(
     "%s goes to a channel the app creates, with a positive ttl if any",
     (type) => {
       const definition = notificationDefinitionOf(type);
