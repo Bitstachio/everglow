@@ -24,8 +24,16 @@ jest.mock("react-native/Libraries/Modal/Modal", () => {
   };
 });
 
+// An empty copy link leaves the thumbnail and the original, which these follow; the copy has its own tests below.
 const props = (): ComponentProps<typeof PhotoViewer> => {
-  const frame = { photo: buildPhoto(), number: 1, by: "You", uploader: null, deleted: false, isNew: false };
+  const frame = {
+    photo: buildPhoto({ displayUrl: "" }),
+    number: 1,
+    by: "You",
+    uploader: null,
+    deleted: false,
+    isNew: false,
+  };
   return {
     frame,
     canDelete: false,
@@ -62,6 +70,7 @@ const roll = (count: number) =>
       id: `photo-${page + 1}`,
       url: `https://cdn.example.com/photo-${page + 1}.jpg`,
       thumbnailUrl: `https://cdn.example.com/photo-${page + 1}-thumb.webp`,
+      displayUrl: "",
     }),
     number: page + 1,
     by: "You",
@@ -505,6 +514,16 @@ test("a photo whose thumbnail never came goes straight to its original", async (
   expect(shownSource()).toEqual(originalOf("unprocessed-1"));
 });
 
+test("a photo that never gets copies opens its original, with no thumbnail asked for under it", async () => {
+  const input = props();
+  const photo = buildPhoto({ id: "heic-1", contentType: "image/heic", displayUrl: null });
+  input.frame = { ...input.frame!, photo };
+  input.frames = [input.frame];
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual({ uri: photo.url, cacheKey: "photo:heic-1:original" });
+  expect(screen.queryByTestId("photo-viewer-thumbnail")).not.toBeOnTheScreen();
+});
+
 test("expired links are renewed once, and the photo starts over from its copy", async () => {
   const input = props();
   input.frames = rollWithCopies("expired", 1);
@@ -653,7 +672,10 @@ test("a save under way can be stopped, and what didn't save can be retried or le
 
 test("automatic renewal keeps loading visible and cannot replace a different photo opened while it waits", async () => {
   const input = props();
-  const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2", url: "https://cdn.example.com/second" }) };
+  const second = {
+    ...input.frame!,
+    photo: buildPhoto({ id: "photo-2", url: "https://cdn.example.com/second", displayUrl: "" }),
+  };
   input.frames = [input.frame!, second];
   let completeRenewal!: () => void;
   input.onRetry = jest.fn(() => new Promise<void>((resolve) => (completeRenewal = resolve)));

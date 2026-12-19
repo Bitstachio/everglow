@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gaveUpOnImage, giveUpOnImage } from "@/components/ui/retrying-photo";
-import { displayCacheKey, originalCacheKey, thumbnailCacheKey } from "../../lib/photo-preview";
+import { displayCacheKey, originalCacheKey, thumbnailCacheKey, thumbnailUri } from "../../lib/photo-preview";
 import type { PhotoResponseDto } from "../../types";
 
 /** How long a photo may go without a byte arriving before the viewer offers Try again. */
@@ -32,7 +32,7 @@ const sourcesFor = (photoId: string, attempt: number, links: Links): Sources => 
   photoId,
   attempt,
   original: links.url,
-  thumbnail: links.thumbnailUrl,
+  thumbnail: thumbnailUri(links),
   copy:
     gaveUpOnImage(thumbnailCacheKey(photoId)) || gaveUpOnImage(displayCacheKey(photoId))
       ? undefined
