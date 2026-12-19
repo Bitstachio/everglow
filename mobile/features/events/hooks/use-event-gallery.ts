@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
+import { tick } from "@/lib/haptics";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useDeleteEventPhotoMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import { useRenewEventPhoto } from "../api/queries";
@@ -310,26 +311,24 @@ export const useEventGallery = ({
     return renewPhoto(openFrame.photo.id, signal);
   };
 
-  const toggle = useCallback(
-    (frame: GalleryPhoto) => {
-      if (!enabled || busy) return;
-      setSelecting(true);
-      setSelected((previous) =>
-        previous.some((photo) => photo.id === frame.photo.id)
-          ? previous.filter((photo) => photo.id !== frame.photo.id)
-          : [...previous, frame.photo],
-      );
-    },
-    [enabled, busy],
-  );
-  // Read when a tile is tapped, so starting to mark doesn't hand every tile a new handler.
-  const marking = useRef(selecting);
+  // Read when a tile is tapped, so a change of state never hands every tile a new handler.
+  const live = useRef({ selecting, locked: true });
   useLayoutEffect(() => {
-    marking.current = selecting;
-  }, [selecting]);
+    live.current = { selecting, locked: !enabled || busy !== null };
+  }, [selecting, enabled, busy]);
+  const toggle = useCallback((frame: GalleryPhoto) => {
+    if (live.current.locked) return;
+    tick();
+    setSelecting(true);
+    setSelected((previous) =>
+      previous.some((photo) => photo.id === frame.photo.id)
+        ? previous.filter((photo) => photo.id !== frame.photo.id)
+        : [...previous, frame.photo],
+    );
+  }, []);
   const onOpenFrame = useCallback(
     (frame: GalleryPhoto) => {
-      if (marking.current) toggle(frame);
+      if (live.current.selecting) toggle(frame);
       else setOpenId(frame.photo.id);
     },
     [toggle],
