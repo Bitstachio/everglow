@@ -27,7 +27,7 @@ import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.co
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
-import { assertNotLastOrganizer, lockOrganizers } from "src/events/last-organizer";
+import { assertNotLastOrganizer } from "src/events/last-organizer";
 import { eventWithCallerAccessInclude } from "src/events/events.types";
 import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { NotificationsService } from "src/notifications/notifications.service";
@@ -59,7 +59,7 @@ import {
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { assertNotOwnCase, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { lockEventReports, writeFreeReports } from "./report-closure";
+import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -1115,7 +1115,7 @@ export class ReportsService {
     const saved = await this.prisma.$transaction(async (tx) => {
       // A report about the event takes turns with its organizers leaving it:
       // each of them has either left before it is filed, or is kept with it.
-      if (context.targetIsEvent) await lockOrganizers(tx, target.eventId);
+      if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
       const [row] = await tx.report.createManyAndReturn({
