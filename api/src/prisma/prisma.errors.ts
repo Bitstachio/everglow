@@ -22,6 +22,9 @@ const PRISMA_RECORD_NOT_FOUND = "P2025";
 // Prisma raises P2002 when a unique / primary-key constraint is violated.
 const PRISMA_UNIQUE_CONSTRAINT = "P2002";
 
+// Prisma raises P2003 when a write points at a row that does not exist.
+const PRISMA_FOREIGN_KEY_VIOLATION = "P2003";
+
 // Prisma raises P2014 when a nested write would give a one-to-one relation a
 // second row, for example a create under a parent that already has its child.
 const PRISMA_REQUIRED_RELATION_VIOLATION = "P2014";
@@ -70,6 +73,14 @@ export const isRecordNotFound = (error: unknown): boolean =>
  */
 export const isUniqueConstraintViolation = (error: unknown): boolean =>
   someCause(error, ({ code }) => code === PRISMA_UNIQUE_CONSTRAINT);
+
+/**
+ * True when a write pointed at a row another request deleted in the meantime,
+ * such as a membership in an event that is gone. Callers find out which row it
+ * was and answer as if they had read it after the delete.
+ */
+export const isForeignKeyViolation = (error: unknown): boolean =>
+  someCause(error, ({ code }) => code === PRISMA_FOREIGN_KEY_VIOLATION);
 
 /**
  * True when a nested write would add a second child to a one-to-one relation.

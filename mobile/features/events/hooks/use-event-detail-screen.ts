@@ -5,6 +5,7 @@ import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -65,9 +66,6 @@ const REPORTED = ["frame", "person", "roll"] as const;
 const REPORTED_COPY_KEY = { frame: "photo", person: "person", roll: "event" } as const;
 type ReportReturn = { reported?: (typeof REPORTED)[number]; resume?: string };
 
-/** How long a result stays in the footer. */
-const NOTICE_MS = 4000;
-
 /** How recently a roll closed for it to say "Closed just now". */
 const JUST_NOW_MS = 60 * 1000;
 
@@ -121,8 +119,7 @@ export const useEventDetailScreen = () => {
   const [lastVisit] = useState(() => (eventId && user ? readLastVisit(user.id, eventId) : null));
   const [now, setNow] = useState(() => new Date());
 
-  const [notice, setNotice] = useState<string | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { notice, showNotice } = useNotice();
 
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
@@ -222,13 +219,6 @@ export const useEventDetailScreen = () => {
     if (turned) void refetchEvent({ cancelRefetch: false });
   }, [turned, refetchEvent]);
 
-  useEffect(
-    () => () => {
-      if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    },
-    [],
-  );
-
   // A failed load with nothing to show is the screen's error state; one behind a
   // roll already on screen (a refresh) is only a notice.
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
@@ -243,12 +233,6 @@ export const useEventDetailScreen = () => {
     },
     !hasPhotos || photosRevoked || leavingEventPreview || pages.length > 0,
   );
-
-  const showNotice = (message: string) => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    setNotice(message);
-    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
-  };
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());

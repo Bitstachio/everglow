@@ -3,9 +3,9 @@ import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
+import { Notice } from "@/components/ui/notice";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -15,7 +15,7 @@ import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, Text, View, type ViewStyle } from "react-native";
+import { RefreshControl, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
@@ -36,15 +36,6 @@ import { uploadsNeedAttention } from "../lib/upload-queue-view";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
-
-/** The result of an action, for a few seconds over the foot of the roll. */
-const Notice = ({ message, className = "", style }: { message: string; className?: string; style?: ViewStyle }) => (
-  <View pointerEvents="none" className={`absolute left-5 right-5 items-center ${className}`.trim()} style={style}>
-    <EdgePrint accessibilityLiveRegion="polite" tone="text" className="bg-sheet px-3 py-2 text-center">
-      {message}
-    </EdgePrint>
-  </View>
-);
 
 /** A round button over the cover, darkened so it reads on any photo. */
 const CoverButton = ({ children }: { children: ReactNode }) => (
