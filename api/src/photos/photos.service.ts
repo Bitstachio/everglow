@@ -36,7 +36,6 @@ import {
   ConfirmPhotoStatus,
   DOWNLOAD_URL_TTL_SECONDS,
   PHOTO_DELETE_LOCK_TIMEOUT_MS,
-  UPLOAD_URL_TTL_SECONDS,
 } from "./photos.constants";
 
 export interface UploadSlot {
@@ -106,37 +105,46 @@ export class PhotosService {
         contentType: file.contentType,
         sizeBytes: file.sizeBytes,
         status: PhotoStatus.PENDING,
+        requestKey: file.requestKey,
       };
     });
     // Quota check and insert run in one serializable transaction, so concurrent
-    // batches for the same uploader cannot both slip under the cap.
-    await this.photoStorageService.reserveUploadBytes(event, rows).catch((error: unknown) => {
+    // batches for the same uploader cannot both slip under the cap. A file asked
+    // for before comes back as the photo reserved then, not as its new row.
+    const reservations = await this.photoStorageService.reserveUploadBytes(event, rows).catch((error: unknown) => {
       // The event was deleted since the read above.
       if (!isForeignKeyViolation(error)) throw error;
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     });
+    const repeated = reservations.filter(({ id }, index) => id !== rows[index].id).length;
+    if (repeated > 0) {
+      this.logger.info(
+        { event: "photo.upload_slots.repeated", eventId, callerId, repeated, requested: rows.length },
+        "Upload slots asked for again",
+      );
+    }
 
     // Presign only once the reservation has committed: no transaction is held
     // open across S3 calls, and a rejected batch mints no URLs. The URL binds
     // the declared type and size, so S3 refuses a body that differs from them.
     try {
-      const expiresAt = presignedUrlExpiresAt(UPLOAD_URL_TTL_SECONDS);
       return await Promise.all(
-        rows.map(async (row) => ({
-          photoId: row.id,
-          expiresAt,
+        reservations.map(async ({ id, s3Key, contentType, sizeBytes, urlSecondsLeft }) => ({
+          photoId: id,
+          expiresAt: presignedUrlExpiresAt(urlSecondsLeft),
           uploadUrl: await this.s3Service.getPresignedUploadUrl({
-            key: row.s3Key,
-            contentType: row.contentType,
-            contentLength: row.sizeBytes,
-            expiresInSeconds: UPLOAD_URL_TTL_SECONDS,
+            key: s3Key,
+            contentType,
+            contentLength: sizeBytes,
+            expiresInSeconds: urlSecondsLeft,
           }),
         })),
       );
     } catch (error) {
       // No URL reached the client, so nothing can ever land on these keys.
       // Release the rows now instead of letting them hold quota until the
-      // stale-PENDING sweeper gets to them.
+      // stale-PENDING sweeper gets to them. Photos an earlier request reserved
+      // stay: its answer may have arrived.
       await this.releaseSlots(
         rows.map((row) => row.id),
         { event: ALERT_EVENTS.UPLOAD_SLOTS_PRESIGN_FAILED, eventId, callerId },

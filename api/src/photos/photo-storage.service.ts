@@ -7,10 +7,12 @@ import { jitteredLinearBackoffMs, sleep } from "src/common/utils/async.utils";
 import { EventPlanService, PlannedEvent } from "src/plans/event-plan.service";
 import { isSerializationFailure } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
-import { STORAGE_RESERVATION_MAX_ATTEMPTS, STORAGE_RESERVATION_RETRY_DELAY_MS } from "./photos.constants";
-
-/** A PENDING photo row to insert once the event's gallery has room for it. */
-export type UploadReservationRow = Prisma.PhotoCreateManyInput;
+import { reservedEarlier, UploadReservation, UploadReservationRow } from "./photo-upload-request";
+import {
+  STORAGE_RESERVATION_MAX_ATTEMPTS,
+  STORAGE_RESERVATION_RETRY_DELAY_MS,
+  UPLOAD_URL_TTL_SECONDS,
+} from "./photos.constants";
 
 @Injectable()
 export class PhotoStorageService {
@@ -25,7 +27,8 @@ export class PhotoStorageService {
   /**
    * Atomically checks the event's gallery has room and inserts the given
    * PENDING rows (docs/event-quotas.md: the gallery storage of the event's
-   * plan).
+   * plan). Returns the photo to upload each row's file to, in order: the row
+   * itself, or the photo an earlier request with its key reserved.
    *
    * The usage query and the insert run in one Serializable transaction, so
    * overlapping reservations for the same gallery cannot all slip under the
@@ -34,20 +37,27 @@ export class PhotoStorageService {
    * 409. Presigned URLs should be minted only after this resolves, so no
    * transaction is held open across S3 calls.
    */
-  async reserveUploadBytes(event: PlannedEvent, rows: UploadReservationRow[]): Promise<void> {
+  async reserveUploadBytes(event: PlannedEvent, rows: UploadReservationRow[]): Promise<UploadReservation[]> {
     this.eventPlanService.assertGalleryOpen(event);
-    const requestedBytes = rows.reduce((sum, row) => sum + BigInt(row.sizeBytes), 0n);
 
     for (let attempt = 1; attempt <= STORAGE_RESERVATION_MAX_ATTEMPTS; attempt++) {
       try {
-        await this.prisma.$transaction(
+        return await this.prisma.$transaction(
           async (tx) => {
-            await this.eventPlanService.assertGalleryHasRoom(tx, event, requestedBytes);
-            await tx.photo.createMany({ data: rows });
+            const earlier = await reservedEarlier(tx, rows);
+            const added = rows.filter((row) => !earlier.has(row.requestKey ?? ""));
+            // A gallery the earlier request filled still answers its repeat.
+            if (added.length > 0) {
+              const addedBytes = added.reduce((sum, row) => sum + BigInt(row.sizeBytes), 0n);
+              await this.eventPlanService.assertGalleryHasRoom(tx, event, addedBytes);
+              await tx.photo.createMany({ data: added });
+            }
+            return rows.map(
+              (row) => earlier.get(row.requestKey ?? "") ?? { ...row, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS },
+            );
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
-        return;
       } catch (error) {
         if (!isSerializationFailure(error)) throw error;
 
@@ -62,11 +72,9 @@ export class PhotoStorageService {
           },
           "Storage reservation lost a serialization conflict",
         );
-        if (!willRetry) {
-          throw new ApiException("STORAGE_RESERVATION_CONFLICT");
-        }
-        await sleep(jitteredLinearBackoffMs(attempt, STORAGE_RESERVATION_RETRY_DELAY_MS));
+        if (willRetry) await sleep(jitteredLinearBackoffMs(attempt, STORAGE_RESERVATION_RETRY_DELAY_MS));
       }
     }
+    throw new ApiException("STORAGE_RESERVATION_CONFLICT");
   }
 }
