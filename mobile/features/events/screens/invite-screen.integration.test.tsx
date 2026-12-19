@@ -37,7 +37,7 @@ jest.mock("expo-router", () => ({
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
-  galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
   usage: { members: 18, storageBytes: "0" },
 });
 

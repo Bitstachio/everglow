@@ -180,7 +180,9 @@ test("a member list that fails to load is a failed load too, not an endless spin
 test("upcoming: every schedule row can still change", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
-    galleryOpensAt: "2026-11-07T19:00:00.000Z",
+    date: "2026-11-07",
+    timezone: "America/Halifax",
+    galleryOpensAt: "2026-11-07T04:00:00.000Z",
     galleryWindowDays: 7,
     coverUrl: null,
     description: null,
@@ -189,7 +191,7 @@ test("upcoming: every schedule row can still change", async () => {
 
   expect(await screen.findByText("Event settings")).toBeOnTheScreen();
   expect(screen.getByText(event.title)).toBeOnTheScreen();
-  expect(screen.getByText(`Opens ${formatDate(event.galleryOpensAt)}`)).toBeOnTheScreen();
+  expect(screen.getByText(`Opens ${formatDate(event.date)}`)).toBeOnTheScreen();
 
   expect(screen.getByRole("button", { name: `Name, ${event.title}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Add" })).toBeOnTheScreen();
@@ -352,6 +354,20 @@ test("moves the event to another day and keeps it in its own time zone", async (
       expect.objectContaining({ path: { eventId: "event-1" }, body: { date: nextMonth(12) } }),
     ),
   );
+});
+
+test("names the days the event opens and closes where it is, not where the phone is", async () => {
+  const vancouver = { date: "2030-07-01", timezone: "America/Vancouver", galleryWindowDays: 7 } as const;
+  await renderScreen(
+    buildEvent({
+      ...vancouver,
+      galleryState: "OPEN",
+      galleryOpensAt: "2030-07-01T07:00:00.000Z",
+      galleryClosesAt: "2030-07-08T06:59:59.999Z",
+    }),
+  );
+
+  expect(await screen.findByText(/until Sun, 7 Jul 2030/i)).toBeOnTheScreen();
 });
 
 test("saves a new film from the slip", async () => {

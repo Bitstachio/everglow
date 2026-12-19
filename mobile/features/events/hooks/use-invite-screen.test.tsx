@@ -51,7 +51,9 @@ beforeEach(() => {
     data: buildEvent({
       title: "Nadia turns 30",
       date: "2026-11-07",
-      galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+      // The last minute of 14 November in Vancouver: already the 15th in Toronto and Halifax.
+      timezone: "America/Vancouver",
+      galleryClosesAt: "2026-11-15T06:59:59.999Z",
       usage: { members: 18, storageBytes: "0" },
     }),
   };

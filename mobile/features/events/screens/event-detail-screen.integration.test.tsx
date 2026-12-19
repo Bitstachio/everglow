@@ -416,6 +416,7 @@ describe("under the event's name", () => {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   } as const;
 
   test("shows until the gallery closes, for organizers and participants", async () => {
@@ -427,6 +428,14 @@ describe("under the event's name", () => {
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
     expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+  });
+
+  test("says whose clock it is when the event is in another time zone", async () => {
+    // Nepal is a quarter of an hour off every other clock, so no phone running this test shares it.
+    await renderScreen({
+      event: openEvent({ ...windowed, timezone: "Asia/Kathmandu", galleryClosesAt: "2026-11-27T18:14:59.999Z" }),
+    });
+    expect(await screen.findByText("until Fri, 27 Nov, 23:59 Kathmandu time")).toBeOnTheScreen();
   });
 
   test("shows the same close time on an upcoming event", async () => {
