@@ -30,6 +30,7 @@ import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
   DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
   DEFAULT_NOTIFICATION_RETENTION_DAYS,
+  NOTIFICATION_LEASE_MARGIN_SECONDS,
   NOTIFICATION_RECEIPT_MAX_AGE_HOURS,
   NOTIFICATION_RECEIPT_MIN_AGE_MINUTES,
   NOTIFICATION_RETRY_BASE_SECONDS,
@@ -324,7 +325,8 @@ export class NotificationSenderService {
       })),
     );
 
-    const answers = await this.sendMessages(messages);
+    const leaseEnds = Math.min(...chunk.map(({ claim }) => claim.claimedUntil.getTime()));
+    const answers = await this.sendMessages(messages, leaseEnds - NOTIFICATION_LEASE_MARGIN_SECONDS * 1000);
 
     const outcomes: Outcome[] = [];
     const credentialErrors: { code: string; platform: DevicePlatform | null }[] = [];
@@ -401,8 +403,13 @@ export class NotificationSenderService {
    * it is split in halves until the bad one is alone; that one gets an error
    * ticket with Expo's code and the rest go out. A 429, a 5xx or no answer
    * fails the whole request, to be retried; a 429 also pauses claiming.
+   * Past `deadline` nothing more is sent: the lease is about to run out, and
+   * another pass will send these.
    */
-  private async sendMessages(messages: ExpoPushMessage[]): Promise<Answer[]> {
+  private async sendMessages(messages: ExpoPushMessage[], deadline: number): Promise<Answer[]> {
+    if (Date.now() >= deadline) {
+      return messages.map(() => ({ status: "request_failed", reason: "lease_expiring", retryAfterSeconds: 0 }));
+    }
     try {
       return await this.expo.send(messages);
     } catch (error) {
@@ -423,8 +430,8 @@ export class NotificationSenderService {
       if (split) {
         const half = Math.ceil(messages.length / 2);
         return [
-          ...(await this.sendMessages(messages.slice(0, half))),
-          ...(await this.sendMessages(messages.slice(half))),
+          ...(await this.sendMessages(messages.slice(0, half), deadline)),
+          ...(await this.sendMessages(messages.slice(half), deadline)),
         ];
       }
       if (error.status === 400) {

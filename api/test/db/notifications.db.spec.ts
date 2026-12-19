@@ -189,6 +189,27 @@ describeDb("notifications against Postgres", () => {
       expect(await a.notification.findFirstOrThrow()).toMatchObject({ status: NotificationStatus.SENT, attempts: 2 });
     });
 
+    it("sends nothing for a batch whose lease ran out before its turn", async () => {
+      await queue(3);
+      await a.notification.updateMany({ data: { nextAttemptAt: new Date(Date.now() - 11 * 60_000) } });
+      // A pass claimed these 10 minutes ago and stalled; another one has taken them over and sent them since.
+      const stale = await claimDueNotifications(a, 50, new Date(Date.now() - 10 * 60_000));
+      expect(stale).toHaveLength(3);
+      const expo = fakeExpo(0);
+      await senderOn(b, expo).sendPending();
+      expect(expo.sent).toHaveLength(6);
+
+      const late = senderOn(a, expo) as unknown as {
+        sendBatch: (claimed: unknown[], result: SendRunResult) => Promise<void>;
+      };
+      const result = { leaseLost: 0 } as SendRunResult;
+      await late.sendBatch(stale, result);
+
+      expect(expo.sent).toHaveLength(6); // Two phones, once each.
+      expect(result.leaseLost).toBe(3);
+      expect(await a.notification.count({ where: { status: NotificationStatus.SENT } })).toBe(3);
+    });
+
     it("skips what waited past its type's ttl, and gives the rest only the time they have left", async () => {
       const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
       const eventId = await createEvent(a);

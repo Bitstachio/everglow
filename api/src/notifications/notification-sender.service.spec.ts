@@ -170,6 +170,23 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ skipped: 1, sent: 0 });
     });
 
+    it("stops splitting a refused request once the lease is about to run out", async () => {
+      const claimedUntil = new Date(Date.now() + 100_000);
+      claimOnce(claim({ claimedUntil }));
+      withUser([phoneA, phoneB]);
+      const now = Date.now();
+      expo.send.mockImplementationOnce(() => {
+        jest.spyOn(Date, "now").mockReturnValue(now + 80_000);
+        return Promise.reject(new ExpoPushRequestError("bad request", 400));
+      });
+
+      const result = await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledTimes(1);
+      expect(settledAs()).toMatchObject({ claimedUntil: null, lastError: "lease_expiring" });
+      expect(result).toMatchObject({ retried: 1, sent: 0 });
+    });
+
     it("renders once per language, falling back to English for a language with no copy", async () => {
       const render = jest.fn(NOTIFICATION_CATALOGUE.TEST.render);
       jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, render });
