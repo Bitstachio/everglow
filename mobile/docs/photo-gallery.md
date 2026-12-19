@@ -106,13 +106,12 @@ are not rendered as inactive actions in this chapter. The latest design
 reference is the chapter 09 flow in the linked Everglow design artifact.
 
 The chapter 09 viewer uses a compact mono name and 24-hour timestamp without an
-avatar, a five-frame contact strip with sprockets contained around it, and
-Save / Share / More text actions. The strip is not the shared `FilmStrip`:
-that one is a fixed, decorative row, while this one scrolls the whole roll and
-each frame is a control. Landscape originals stay uncropped with
-letterboxing. The frame menu uses a thumbnail summary and trailing action
-icons; its delete label distinguishes the caller’s own frame from an organizer
-removing somebody else’s. Visible frame numbers remain omitted.
+avatar, a five-frame thumbnail strip, and Save / Share / More text actions.
+That strip scrolls the whole gallery and each frame is a control. Landscape
+originals stay uncropped with letterboxing. The frame menu uses a thumbnail
+summary and trailing action icons; its delete label distinguishes the caller’s
+own frame from an organizer removing somebody else’s. Visible frame numbers
+remain omitted.
 
 An original-image failure on the current frame automatically renews its
 signed URL once while the loading indicator and thumbnail stay visible, and

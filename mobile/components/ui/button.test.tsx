@@ -31,10 +31,15 @@ test("a destructive leader carries a warning icon and names the action", async (
   expect(screen.getByTestId("phosphor-Warning")).toBeOnTheScreen();
 });
 
-test("the leader's end mark is decorative", async () => {
+test("the forward mark is decorative and stays with the label", async () => {
   await render(<Button title="Create the event" forward />);
   expect(screen.queryByText("▸")).not.toBeOnTheScreen();
-  expect(screen.getByText("▸", { includeHiddenElements: true })).toHaveProp("importantForAccessibility", "no");
+  const mark = screen.getByText("▸", { includeHiddenElements: true });
+  expect(mark).toHaveProp("importantForAccessibility", "no");
+  expect(screen.getByRole("button", { name: "Create the event" })).toHaveProp(
+    "className",
+    expect.stringContaining("justify-center"),
+  );
 });
 
 test("a button that acts in place draws no mark", async () => {
@@ -46,6 +51,15 @@ test("a text button that goes somewhere keeps the mark next to its label, out of
   await render(<Button title="What this means" variant="ghost" forward />);
   expect(screen.getByRole("button", { name: "What this means" })).toBeOnTheScreen();
   expect(screen.getByText("▸", { includeHiddenElements: true })).toHaveProp("importantForAccessibility", "no");
+});
+
+test("danger keeps the warning with the centered label", async () => {
+  await render(<Button title="Cut and remove 148" variant="danger" forward />);
+  expect(screen.getByTestId("phosphor-Warning")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Cut and remove 148" })).toHaveProp(
+    "className",
+    expect.stringContaining("justify-center"),
+  );
 });
 
 test("on paper, the leader and an outlined button are printed in ink", async () => {

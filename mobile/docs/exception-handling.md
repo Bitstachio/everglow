@@ -2,7 +2,8 @@
 
 How the mobile app turns API and transport failures into user-facing errors.
 This is separate from [API](./api.md) (client setup, React Query, feature `api/`
-hooks). Server catalog and when the API throws `ApiException`:
+hooks) and [Screen state](./screen-state.md) (how loading and failed-load pages
+are displayed). Server catalog and when the API throws `ApiException`:
 [api/docs/api-exceptions.md](../../api/docs/api-exceptions.md).
 
 Copy for known API codes lives in the i18n `errors` namespace — see
@@ -13,7 +14,8 @@ Copy for known API codes lives in the i18n `errors` namespace — see
 ## Pipeline
 
 There is no React error boundary for API failures. The global handler is the
-**Axios response interceptor** on the shared instance.
+**Axios response interceptor** on the shared instance. A throw while rendering
+is a different path: [Render crashes](#render-crashes).
 
 ```
 HTTP / network failure
@@ -155,3 +157,33 @@ as proof the outcome should stay a generic Nest throw. If the product outcome
 will need distinct copy or a branch once the screen exists, the API should
 already throw a catalog code and this table should already have an entry
 (see [When to throw what](../../api/docs/api-exceptions.md#when-to-throw-what)).
+
+---
+
+## Render crashes
+
+A throw while React is rendering a screen is not an API failure. Do not send it
+through `toApiError` or `ScreenState` from a query. Expo Router catches it with
+an error boundary and shows a placeholder instead of leaving the app.
+
+Both boundaries live in
+[`components/route-error-boundary.tsx`](../components/route-error-boundary.tsx)
+and are wired from [`app/_layout.tsx`](../app/_layout.tsx):
+
+| Boundary | Export                                  | What it catches                                                                         | What the person can do                                             |
+| -------- | --------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Screen   | `unstable_settings.screenErrorBoundary` | A throw in one screen's render. The stack stays mounted. Nested layouts inherit this.   | Try again remounts that screen. Back leaves it when the stack can. |
+| Root     | `ErrorBoundary`                         | A throw in the root layout itself: a provider or the navigator, where no stack is left. | Try again only.                                                    |
+
+The placeholder is `ScreenState` with `common:crash` for the edge and title, and
+`common:error.generic` for the message. `error.message` is never shown. The
+error is written with `console.error` for the device log. Sending it to a crash
+reporter is [EV-395](https://linear.app/mehrshadfb/issue/EV-395).
+
+Not caught here: event handlers, timers, stray promises, and native crashes.
+Those stay in the caller (`onError`, `try/catch`) or a crash reporter. Do not
+set React Query `throwOnError`; a failed load stays on the interceptor path
+above.
+
+Export `ErrorBoundary` from a single route only to replace this placeholder
+for that route.

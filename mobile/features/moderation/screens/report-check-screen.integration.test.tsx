@@ -204,7 +204,6 @@ test("10.8 an organizer-only list that fails to load says why, and tries again",
 
   expect(await screen.findByText("Only organizers can do that.")).toBeOnTheScreen();
   expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
-  expect(screen.getByTestId("crossed-strip")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("header", { name: "Nothing to check in your event." })).toBeOnTheScreen();
 });

@@ -1,5 +1,6 @@
 import { prismaQuery } from "@casl/prisma";
 import { INestApplication, InternalServerErrorException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
@@ -12,7 +13,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
 import { expectApiError } from "./helpers/expect-api-error";
-import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
+import { BAD_REQUEST_CODE, FORBIDDEN_CODE, INTERNAL_ERROR_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { TEST_OTHER_ACCESS_TOKEN, TEST_OTHER_USER_ID, TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
 import { buildFreePlan } from "./helpers/plans.fixtures";
@@ -34,7 +35,7 @@ import {
   expectedPhotoResponse,
   withPhotoDerivatives,
 } from "./helpers/photos.fixtures";
-import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
+import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const uploadUrlsPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/upload-urls`;
 const confirmPath = (eventId = TEST_EVENT_ID) => `/${API_GLOBAL_PREFIX}/events/${eventId}/photos/confirm`;
@@ -131,6 +132,40 @@ describe("PhotosController (integration)", () => {
     s3Service.sha256OfObject.mockResolvedValue(sha256);
     // No upload matches a removed image unless a test says so.
     prisma.reportEvidence.findMany.mockResolvedValue([]);
+  });
+
+  describe("every photos route", () => {
+    const notAUuid = "not-a-uuid";
+
+    it.each([
+      [
+        "POST upload-urls",
+        () =>
+          request(httpServer)
+            .post(uploadUrlsPath(notAUuid))
+            .send({ files: [{ contentType: "image/jpeg", sizeBytes: 1024 }] }),
+      ],
+      [
+        "POST confirm",
+        () =>
+          request(httpServer)
+            .post(confirmPath(notAUuid))
+            .send({ photoIds: [TEST_PHOTO_ID] }),
+      ],
+      ["GET list", () => request(httpServer).get(photosListPath(notAUuid))],
+      ["GET one", () => request(httpServer).get(photoPath(notAUuid))],
+      ["DELETE", () => request(httpServer).delete(photoPath(notAUuid))],
+    ])("returns 400 for a non-UUID path id on %s, loading nothing", async (_route, send) => {
+      const response = await send().set(authHeader()).expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
+      expect(s3Service.headObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
   });
 
   describe("POST /events/:eventId/photos/upload-urls", () => {
@@ -291,6 +326,121 @@ describe("PhotosController (integration)", () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
       expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
     });
+
+    const filesOf = (count: number) =>
+      Array.from({ length: count }, () => ({ contentType: "image/jpeg", sizeBytes: 1024 }));
+
+    const expectNothingMinted = () => {
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.photo.createMany).not.toHaveBeenCalled();
+      expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
+    };
+
+    it("returns 201 with 20 slots and one reservation for a batch of exactly 20 files", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+      prisma.photo.createMany.mockResolvedValue({ count: 20 });
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: filesOf(20) })
+        .expect(201);
+
+      const body = response.body as WrappedResponse<UploadSlotBody[]>;
+      expect(body.data).toHaveLength(20);
+      expect(new Set(body.data.map((slot) => slot.photoId)).size).toBe(20);
+      // One reservation for the whole batch, then one presigned URL per slot.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.photo.createMany).toHaveBeenCalledTimes(1);
+      const [args] = prisma.photo.createMany.mock.calls[0];
+      expect(args?.data).toHaveLength(20);
+      expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledTimes(20);
+    });
+
+    it("returns 400 for 21 files and reserves nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: filesOf(21) })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingMinted();
+    });
+
+    it.each([0, -1, 1.5, "abc"])("returns 400 for a sizeBytes of %p", async (sizeBytes) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: [{ contentType: "image/jpeg", sizeBytes }] })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingMinted();
+    });
+
+    it("returns 400 when files is missing or is not an array", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      for (const body of [{}, { files: null }, { files: "image/jpeg" }, { files: 5 }, { files: { sizeBytes: 1024 } }]) {
+        const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(body).expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expectNothingMinted();
+    });
+
+    it("returns 400 for a null entry in files", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: [{ contentType: "image/jpeg", sizeBytes: 1024 }, null] })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingMinted();
+    });
+
+    it("returns 400 for an unknown property at the top level or inside a file", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+
+      for (const body of [
+        { ...payload, addedById: TEST_OTHER_USER_ID },
+        { files: [{ contentType: "image/jpeg", sizeBytes: 1024, s3Key: "photos/other" }] },
+      ]) {
+        const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(body).expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expectNothingMinted();
+    });
+
+    it("returns 403 FORBIDDEN to a caller who is not a member, minting nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([]) as never);
+
+      const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(payload).expect(403);
+
+      expectApiError(response.body as ErrorResponse, FORBIDDEN_CODE);
+      expectNothingMinted();
+    });
+
+    it("returns 403 EVENT_SUSPENDED in a suspended event, minting nothing", async () => {
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithAccess([buildOrganizerAccess()]),
+        suspendedAt: new Date("2026-11-01T00:00:00.000Z"),
+      } as never);
+
+      const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(payload).expect(403);
+
+      expectApiError(response.body as ErrorResponse, "EVENT_SUSPENDED");
+      expectNothingMinted();
+    });
   });
 
   describe("POST /events/:eventId/photos/confirm", () => {
@@ -435,7 +585,9 @@ describe("PhotosController (integration)", () => {
       prisma.photo.findMany
         .mockResolvedValueOnce([photo])
         .mockResolvedValueOnce([photo])
-        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID, sha256 }] as never);
+        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID, sha256 }] as never)
+        // The caller can open the one kept.
+        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID }] as never);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
       const response = await request(httpServer)
@@ -449,7 +601,8 @@ describe("PhotosController (integration)", () => {
         { photoId: TEST_PHOTO_ID, status: "DUPLICATE", existingPhotoId: TEST_OTHER_PHOTO_ID },
       ]);
       // Only the caller's own READY photos in this event count: another member's copy is theirs to keep.
-      expect(prisma.photo.findMany).toHaveBeenLastCalledWith(
+      expect(prisma.photo.findMany).toHaveBeenNthCalledWith(
+        3,
         expect.objectContaining({
           where: { eventId: TEST_EVENT_ID, addedById: TEST_USER_ID, status: "READY", sha256: { in: [sha256] } },
         }),
@@ -457,6 +610,27 @@ describe("PhotosController (integration)", () => {
       expect(prisma.photo.updateMany).not.toHaveBeenCalled();
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID, status: "PENDING" } });
       expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives(photo.s3Key));
+    });
+
+    it("returns 201 with DUPLICATE and no existingPhotoId when the uploader can't open the photo kept", async () => {
+      const photo = buildPhoto({ status: "PENDING" });
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+      prisma.photo.findMany
+        .mockResolvedValueOnce([photo])
+        .mockResolvedValueOnce([photo])
+        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID, sha256 }] as never)
+        // A report hides the one kept.
+        .mockResolvedValueOnce([]);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [TEST_PHOTO_ID] })
+        .expect(201);
+
+      const body = response.body as WrappedResponse<ConfirmResultBody[]>;
+      expect(body.data).toEqual([{ photoId: TEST_PHOTO_ID, status: "DUPLICATE" }]);
     });
 
     it("returns 201 with DUPLICATE for the second of two identical files in one request", async () => {
@@ -469,7 +643,11 @@ describe("PhotosController (integration)", () => {
           status: "PENDING",
         }),
       ];
-      prisma.photo.findMany.mockResolvedValueOnce(batch).mockResolvedValueOnce(batch).mockResolvedValueOnce([]);
+      prisma.photo.findMany
+        .mockResolvedValueOnce(batch)
+        .mockResolvedValueOnce(batch)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: TEST_PHOTO_ID }] as never);
       prisma.photo.updateMany.mockResolvedValue({ count: 1 });
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
@@ -558,6 +736,151 @@ describe("PhotosController (integration)", () => {
       const body = response.body as ErrorResponse;
       expectApiError(body, "VIEWER_CANNOT_UPLOAD");
     });
+
+    const expectNothingChecked = () => {
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      expect(s3Service.headObject).not.toHaveBeenCalled();
+      expect(prisma.photo.updateMany).not.toHaveBeenCalled();
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+    };
+
+    it("returns 400 for an empty photoIds array", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [] })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingChecked();
+    });
+
+    it("returns 400 for 21 photoIds, checking nothing in S3", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: Array.from({ length: 21 }, () => randomUUID()) })
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expectNothingChecked();
+    });
+
+    it("returns 400 for a missing body or an unknown property", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+
+      for (const send of [
+        () => request(httpServer).post(confirmPath()).set(authHeader()),
+        () => request(httpServer).post(confirmPath()).set(authHeader()).send({}),
+        () =>
+          request(httpServer)
+            .post(confirmPath())
+            .set(authHeader())
+            .send({ photoIds: [TEST_PHOTO_ID], addedById: TEST_OTHER_USER_ID }),
+      ]) {
+        const response = await send().expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expectNothingChecked();
+    });
+
+    it("returns 403 FORBIDDEN to a caller who is not a member, without a HEAD request", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([]) as never);
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [TEST_PHOTO_ID] })
+        .expect(403);
+
+      expectApiError(response.body as ErrorResponse, FORBIDDEN_CODE);
+      expectNothingChecked();
+    });
+
+    it("returns 201 READY for a slot minted before the event was suspended", async () => {
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithAccess([buildParticipantAccess()]),
+        suspendedAt: new Date("2026-11-01T00:00:00.000Z"),
+      } as never);
+      prisma.photo.findMany.mockResolvedValue([buildPhoto({ status: "PENDING" })]);
+      prisma.photo.updateMany.mockResolvedValue({ count: 1 });
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [TEST_PHOTO_ID] })
+        .expect(201);
+
+      expect((response.body as WrappedResponse<ConfirmResultBody[]>).data).toEqual([
+        { photoId: TEST_PHOTO_ID, status: "READY" },
+      ]);
+      expect(s3Service.headObject).toHaveBeenCalledWith(buildPhoto().s3Key);
+      expect(prisma.photo.updateMany).toHaveBeenCalledWith({
+        where: { id: TEST_PHOTO_ID, status: "PENDING" },
+        data: { status: "READY", sha256 },
+      });
+    });
+
+    it("returns 201 READY for a slot minted before the gallery closed, and the list still shows nothing", async () => {
+      const closedEvent = {
+        ...eventWithAccess([buildParticipantAccess()]),
+        galleryClosesAt: new Date(Date.now() - 60 * 1000),
+      };
+      prisma.event.findUnique.mockResolvedValue(closedEvent as never);
+      prisma.photo.findMany.mockResolvedValue([buildPhoto({ status: "PENDING" })]);
+      prisma.photo.updateMany.mockResolvedValue({ count: 1 });
+
+      const confirmed = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [TEST_PHOTO_ID] })
+        .expect(201);
+
+      expect((confirmed.body as WrappedResponse<ConfirmResultBody[]>).data).toEqual([
+        { photoId: TEST_PHOTO_ID, status: "READY" },
+      ]);
+      expect(prisma.photo.updateMany).toHaveBeenCalledTimes(1);
+
+      // The photo is READY now, yet a closed gallery lists nothing to anyone.
+      prisma.photo.findMany.mockResolvedValue([]);
+      const listed = await request(httpServer).get(photosListPath()).set(authHeader()).expect(200);
+
+      expect((listed.body as WrappedResponse<PhotoListBody>).data.items).toEqual([]);
+      const args = prisma.photo.findMany.mock.calls.at(-1)?.[0];
+      expect(JSON.stringify(args?.where)).toContain(JSON.stringify({ id: { in: [] } }));
+    });
+
+    it("returns 500 INTERNAL_ERROR and writes nothing when the S3 HEAD of one photo fails", async () => {
+      const second = buildPhoto({
+        id: TEST_OTHER_PHOTO_ID,
+        s3Key: buildPhotoS3Key(TEST_EVENT_ID, TEST_OTHER_PHOTO_ID),
+        status: "PENDING",
+      });
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+      prisma.photo.findMany.mockResolvedValue([buildPhoto({ status: "PENDING" }), second]);
+      s3Service.headObject.mockImplementation((key: string) =>
+        key === second.s3Key
+          ? Promise.reject(new Error("S3 HEAD failed"))
+          : Promise.resolve({ exists: true, contentType: "image/jpeg", sizeBytes: 1024 }),
+      );
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [TEST_PHOTO_ID, TEST_OTHER_PHOTO_ID] })
+        .expect(500);
+
+      expectApiError(response.body as ErrorResponse, INTERNAL_ERROR_CODE);
+      expect(s3Service.headObject).toHaveBeenCalledTimes(2);
+      expect(prisma.photo.updateMany).not.toHaveBeenCalled();
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      expect(s3Service.sha256OfObject).not.toHaveBeenCalled();
+    });
   });
 
   describe("GET /events/:eventId/photos", () => {
@@ -638,6 +961,91 @@ describe("PhotosController (integration)", () => {
 
     it("returns 400 for an invalid limit", async () => {
       await request(httpServer).get(photosListPath()).query({ limit: 0 }).set(authHeader()).expect(400);
+    });
+
+    it("returns 400 for limit 101 or a non-numeric limit", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+
+      for (const limit of ["101", "ten"]) {
+        const response = await request(httpServer).get(photosListPath()).query({ limit }).set(authHeader()).expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      }
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with up to 100 photos for limit 100, fetching 101", async () => {
+      // Newest first, one minute apart, as the keyset order returns them.
+      const photos = Array.from({ length: 101 }, (_, index) =>
+        buildPhoto({
+          id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+          createdAt: new Date(TEST_NOW.getTime() - index * 60_000),
+        }),
+      );
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+      prisma.photo.findMany.mockResolvedValue(photos);
+
+      const response = await request(httpServer)
+        .get(photosListPath())
+        .query({ limit: 100 })
+        .set(authHeader())
+        .expect(200);
+
+      const body = response.body as WrappedResponse<PhotoListBody>;
+      expect(body.data.items.map((item) => item.id)).toEqual(photos.slice(0, 100).map((photo) => photo.id));
+      expect(body.data.nextCursor).toBe(encodeKeysetCursor(photos[99]));
+      expect(prisma.photo.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 101 }));
+    });
+
+    it("returns 400 for an unknown query parameter such as status", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+
+      const response = await request(httpServer)
+        .get(photosListPath())
+        .query({ status: "PENDING" })
+        .set(authHeader())
+        .expect(400);
+
+      expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+      expect(prisma.photo.findMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 200 with an empty page when createdAfter is later than createdBefore", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+      prisma.photo.findMany.mockResolvedValue([]);
+      const createdAfter = "2026-11-02T00:00:00.000Z";
+      const createdBefore = "2026-11-01T00:00:00.000Z";
+
+      const response = await request(httpServer)
+        .get(photosListPath())
+        .query({ createdAfter, createdBefore })
+        .set(authHeader())
+        .expect(200);
+
+      expect((response.body as WrappedResponse<PhotoListBody>).data).toEqual({ items: [], nextCursor: null });
+      // The inverted range goes to the database as it came, and matches no row there.
+      const [args] = prisma.photo.findMany.mock.calls[0];
+      expect(args?.where?.AND).toContainEqual({
+        eventId: TEST_EVENT_ID,
+        status: "READY",
+        createdAt: { gte: new Date(createdAfter), lte: new Date(createdBefore) },
+      });
+    });
+
+    it("returns 200 with no photos in a suspended event, even for an organizer", async () => {
+      prisma.event.findUnique.mockResolvedValue({
+        ...eventWithAccess([buildOrganizerAccess()]),
+        suspendedAt: new Date("2026-11-01T00:00:00.000Z"),
+      } as never);
+      prisma.photo.findMany.mockResolvedValue([]);
+
+      const response = await request(httpServer).get(photosListPath()).set(authHeader()).expect(200);
+
+      expect((response.body as WrappedResponse<PhotoListBody>).data).toEqual({ items: [], nextCursor: null });
+      const [args] = prisma.photo.findMany.mock.calls[0];
+      // The visibility filter matches no photo at all, in place of the organizer's usual view.
+      expect(args?.where?.AND).toContainEqual({ id: { in: [] } });
+      expect(JSON.stringify(args?.where)).not.toContain('"reports"');
     });
 
     describe("filtered list query params", () => {
@@ -830,6 +1238,103 @@ describe("PhotosController (integration)", () => {
           }),
         );
       });
+
+      it("returns 400 for a repeated addedById value", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ addedById: [TEST_TARGET_USER_ID, TEST_TARGET_USER_ID] })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("returns 400 for more than 100 addedById values", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        const uploaders = Array.from(
+          { length: 101 },
+          (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+        );
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ addedById: uploaders })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("treats an empty addedById as no uploader filter", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        await request(httpServer).get(photosListPath()).query({ addedById: "" }).set(authHeader()).expect(200);
+
+        const [args] = prisma.photo.findMany.mock.calls[0];
+        expect(args?.where?.AND).toContainEqual({ eventId: TEST_EVENT_ID, status: "READY" });
+        expect(JSON.stringify(args?.where)).not.toContain('"addedById"');
+      });
+
+      it("returns 400 for an ISO week date in createdAfter such as 2026-W10", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ createdAfter: "2026-W10" })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("returns 400 for an impossible calendar day in createdBefore such as 2026-02-30", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ createdBefore: "2026-02-30" })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("returns 400 for a date without a time in createdAfter such as 2026-03-01", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        const response = await request(httpServer)
+          .get(photosListPath())
+          .query({ createdAfter: "2026-03-01" })
+          .set(authHeader())
+          .expect(400);
+
+        expectApiError(response.body as ErrorResponse, BAD_REQUEST_CODE);
+        expect(prisma.photo.findMany).not.toHaveBeenCalled();
+      });
+
+      it("accepts a date-time with a UTC offset in createdBefore", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildViewerAccess()]) as never);
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        await request(httpServer)
+          .get(photosListPath())
+          .query({ createdBefore: "2026-11-02T23:59:59+02:00" })
+          .set(authHeader())
+          .expect(200);
+
+        const args = prisma.photo.findMany.mock.calls[0]?.[0];
+        expect(JSON.stringify(args?.where)).toContain(new Date("2026-11-02T21:59:59.000Z").toISOString());
+      });
     });
 
     it("returns 200 without the photos that reports or blocks hide from a member", async () => {
@@ -937,6 +1442,22 @@ describe("PhotosController (integration)", () => {
 
       await request(httpServer).get(photoPath()).set(authHeader()).expect(404);
 
+      expect(prisma.photo.count).toHaveBeenCalledWith({ where: { AND: [{ id: TEST_PHOTO_ID }, { id: { in: [] } }] } });
+      expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for a photo in a suspended event, even for an organizer", async () => {
+      prisma.photo.findUnique.mockResolvedValue({
+        ...buildPhoto({ addedById: TEST_OTHER_USER_ID }),
+        event: { ...eventWithAccess([buildOrganizerAccess()]), suspendedAt: new Date("2026-11-01T00:00:00.000Z") },
+      } as never);
+      // The photo row exists; only a filter that matches no photo at all keeps it out.
+      prisma.photo.count.mockImplementation((({ where }: { where: { AND: unknown[] } }) =>
+        Promise.resolve(where.AND.some((clause) => JSON.stringify(clause) === '{"id":{"in":[]}}') ? 0 : 1)) as never);
+
+      const response = await request(httpServer).get(photoPath()).set(authHeader()).expect(404);
+
+      expectApiError(response.body as ErrorResponse, NOT_FOUND_CODE);
       expect(prisma.photo.count).toHaveBeenCalledWith({ where: { AND: [{ id: TEST_PHOTO_ID }, { id: { in: [] } }] } });
       expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
     });
@@ -1119,6 +1640,100 @@ describe("PhotosController (integration)", () => {
     it("returns 401 when the access token is missing", async () => {
       await request(httpServer).delete(photoPath()).expect(401);
     });
+
+    it("returns 204 when an organizer deletes a photo whose uploader deleted their account", async () => {
+      const photo = photoWithAccess([buildOrganizerAccess()], { addedById: null });
+      prisma.photo.findUnique.mockResolvedValue(photo as never);
+      prisma.photo.delete.mockResolvedValue(buildPhoto({ addedById: null }) as never);
+      prisma.report.findMany.mockResolvedValue([
+        {
+          id: TEST_REPORT_ID,
+          photoId: photo.id,
+          queue: "ORGANIZERS",
+          reason: "SPAM",
+          reporterId: TEST_TARGET_USER_ID,
+          reportedUserId: null,
+        },
+      ] as never);
+
+      await request(httpServer).delete(photoPath()).set(authHeader()).expect(204);
+
+      // Nobody is the uploader any more, so the organizer's delete is a verdict on the reports.
+      expect(prisma.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: [TEST_REPORT_ID] }, status: "OPEN" },
+          data: expect.objectContaining({
+            status: "ACTIONED",
+            closedReason: "PHOTO_REMOVED",
+            closedByRole: "ORGANIZER",
+          }) as unknown,
+        }),
+      );
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives(photo.s3Key));
+      expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
+    });
+
+    it("returns 204 when a viewer deletes a photo they added as a participant before being demoted", async () => {
+      const photo = photoWithAccess([buildViewerAccess()]);
+      prisma.photo.findUnique.mockResolvedValue(photo as never);
+      prisma.photo.delete.mockResolvedValue(buildPhoto() as never);
+      prisma.report.findMany.mockResolvedValue([
+        {
+          id: TEST_REPORT_ID,
+          photoId: photo.id,
+          queue: "ORGANIZERS",
+          reason: "SPAM",
+          reporterId: TEST_TARGET_USER_ID,
+          reportedUserId: TEST_USER_ID,
+        },
+      ] as never);
+
+      await request(httpServer).delete(photoPath()).set(authHeader()).expect(204);
+
+      // The uploader takes their own photo back: not a verdict, so the report closes as TARGET_GONE.
+      expect(prisma.report.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: "TARGET_GONE", closedByRole: "SUBJECT" }) as unknown,
+        }),
+      );
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives(photo.s3Key));
+      expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
+    });
+
+    it("returns 404 NOT_FOUND for the second of two concurrent deletes of one photo", async () => {
+      prisma.photo.findUnique.mockResolvedValue(
+        photoWithAccess([buildOrganizerAccess()], { addedById: TEST_OTHER_USER_ID }) as never,
+      );
+      // Both requests read the row before either deletes it; the database lets only one delete go through.
+      let rowExists = true;
+      let arrived = 0;
+      let bothArrived!: () => void;
+      const lookupsDone = new Promise<void>((resolve) => (bothArrived = resolve));
+      prisma.$transaction.mockImplementation(async (fn) => {
+        arrived += 1;
+        if (arrived === 2) bothArrived();
+        await lookupsDone;
+        return (fn as (tx: unknown) => Promise<unknown>)(prisma);
+      });
+      prisma.photo.delete.mockImplementation((() => {
+        if (!rowExists) {
+          return Promise.reject(
+            new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
+              code: "P2025",
+              clientVersion: "7.8.0",
+            }),
+          );
+        }
+        rowExists = false;
+        return Promise.resolve(buildPhoto());
+      }) as never);
+
+      const responses = await Promise.all([1, 2].map(() => request(httpServer).delete(photoPath()).set(authHeader())));
+
+      expect(responses.map((response) => response.status).sort()).toEqual([204, 404]);
+      const loser = responses.find((response) => response.status !== 204);
+      expectApiError(loser?.body as ErrorResponse, NOT_FOUND_CODE);
+    });
   });
 
   describe("the photo hash backfill job", () => {
@@ -1170,6 +1785,8 @@ describe("PhotosController (integration)", () => {
       ] as never);
       prisma.report.create.mockResolvedValue({ id: "linked-report" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
+      // The photo's row is locked before it is removed; it is still there.
+      prisma.$queryRaw.mockResolvedValue([{ id: photo.id }]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       const now = new Date();
 

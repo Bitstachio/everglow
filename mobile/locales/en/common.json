@@ -22,6 +22,11 @@
     "offlineTitle": "You’re offline",
     "offlineBody": "Check your Wi-Fi or mobile data, then try again."
   },
+  "crash": {
+    "edge": "Stopped",
+    "screenTitle": "This screen stopped",
+    "rootTitle": "Everglow stopped"
+  },
   "a11y": {
     "showPassword": "Show password",
     "hidePassword": "Hide password",

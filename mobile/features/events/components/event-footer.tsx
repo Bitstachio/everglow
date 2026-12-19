@@ -25,9 +25,9 @@ export type EventFooterProps =
       save: FooterAction;
       /** Organizer Invite; People lives on the band. */
       right?: FooterAction;
-      /** Circle the shutter: the first shot (07.4) and the last day (07.8). */
+      /** Circle the shutter for the empty-event first shot. */
       circled?: boolean;
-      /** "first shot's yours ↓" over the shutter (07.4). */
+      /** Empty-event note over the shutter (one of a few lines). */
       note?: string;
     }
   | {
