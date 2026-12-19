@@ -67,7 +67,7 @@ const readPage = async (
   };
 };
 
-type Gallery = InfiniteData<GalleryPage, string | undefined>;
+export type Gallery = InfiniteData<GalleryPage, string | undefined>;
 
 const sameButLinks = (a: PhotoResponseDto, b: PhotoResponseDto) =>
   a.addedById === b.addedById &&

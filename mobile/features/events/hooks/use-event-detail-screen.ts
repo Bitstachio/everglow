@@ -1,5 +1,6 @@
 import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
+import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
@@ -44,6 +45,7 @@ import {
   sameNumbersTotal,
   type PhotoNumbering,
 } from "../lib/event-page";
+import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
@@ -175,7 +177,13 @@ export const useEventDetailScreen = () => {
   // Home's copy stands in until the event answers, and while it can't be reached. Once the
   // server says it's gone (404) or not yours (403), nothing does.
   const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
-  const event = leftEvent?.event ?? eventQuery.data ?? (eventRevoked ? null : listedEvent);
+  const eventNow = eventQuery.data ?? (eventRevoked ? null : listedEvent);
+  // Photos being deleted are off the page and out of every count from the tap on.
+  const deleting = useDeletingPhotos(eventId ?? "");
+  const event = useMemo(
+    () => leftEvent?.event ?? (eventNow && eventWithoutPhotos(eventNow, deleting)),
+    [leftEvent, eventNow, deleting],
+  );
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
   // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
@@ -245,8 +253,13 @@ export const useEventDetailScreen = () => {
     [pages],
   );
   const photos = useMemo(
-    () => leftEvent?.photos ?? [...listed.values()].map((item) => item.photo),
-    [leftEvent, listed],
+    () =>
+      leftEvent?.photos ??
+      without(
+        [...listed.values()].map((item) => item.photo),
+        deleting,
+      ),
+    [leftEvent, listed, deleting],
   );
   useEffect(() => {
     // A filtered page is not the full gallery: do not mark queue items uploaded from it.
@@ -256,7 +269,10 @@ export const useEventDetailScreen = () => {
         photosQuery.data.pages.flatMap((page) => page.items),
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
-  const participants = leftEvent?.participants ?? participantsQuery.data ?? NO_PARTICIPANTS;
+  const participants = useMemo(
+    () => leftEvent?.participants ?? participantsWithoutPhotos(participantsQuery.data ?? NO_PARTICIPANTS, deleting),
+    [leftEvent, participantsQuery.data, deleting],
+  );
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const you = t("photo.you");
   const galleryCount = filteredPhotoCount(appliedFilters, photos.length, event, participants);
@@ -271,7 +287,7 @@ export const useEventDetailScreen = () => {
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
-      ? uploadingPhotos(queue.items, photos, frames[0]?.number ?? 0)
+      ? uploadingPhotos(queue.items, [...photos, ...deleting], frames[0]?.number ?? 0)
       : [];
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
   const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;

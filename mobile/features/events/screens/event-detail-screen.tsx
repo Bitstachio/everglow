@@ -701,12 +701,10 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           onClose={screen.onCancelDelete}
           kind="confirm"
           accessibilityLabel={t("gallery.deleteTitle", { count: screen.deleteTargets?.length ?? 0 })}
-          dismissible={screen.busy !== "delete"}
         >
           {screen.deleteTargets?.length ? (
             <GalleryDeleteDialog
               count={screen.deleteTargets.length}
-              busy={screen.busy === "delete"}
               onCancel={screen.onCancelDelete}
               onConfirm={screen.onConfirmDelete}
             />
@@ -734,7 +732,6 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onLoadMore={screen.loadMore}
         hasMore={screen.hasMore}
         deleteTargets={screen.openFrame ? screen.deleteTargets : null}
-        isDeleting={screen.busy === "delete"}
         onCancelDelete={screen.onCancelDelete}
         onConfirmDelete={screen.onConfirmDelete}
         onReport={screen.onReportFrame}

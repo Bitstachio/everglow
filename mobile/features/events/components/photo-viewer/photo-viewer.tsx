@@ -44,7 +44,6 @@ type Props = {
   onLoadMore: () => void;
   hasMore: boolean;
   deleteTargets: PhotoResponseDto[] | null;
-  isDeleting: boolean;
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
   /** Report this frame (10.1). Runs once the viewer has closed, since the report opens over the roll. */
@@ -278,12 +277,10 @@ export const PhotoViewer = (props: Props) => {
         onClose={props.onCancelDelete}
         kind="confirm"
         accessibilityLabel={t("gallery.deleteTitle", { count: props.deleteTargets?.length ?? 0 })}
-        dismissible={!props.isDeleting}
       >
         {props.deleteTargets?.length ? (
           <GalleryDeleteDialog
             count={props.deleteTargets.length}
-            busy={props.isDeleting}
             onCancel={props.onCancelDelete}
             onConfirm={props.onConfirmDelete}
           />

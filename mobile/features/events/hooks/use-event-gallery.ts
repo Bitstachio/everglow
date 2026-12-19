@@ -5,7 +5,8 @@ import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
 import { tick } from "@/lib/haptics";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
-import { useDeleteEventPhotoMutation, useRefreshEventAfterUpload } from "../api/mutations";
+import { useRefreshEventAfterUpload } from "../api/mutations";
+import { useDeletePhotosMutation } from "../api/photo-deletes";
 import { useRenewEventPhoto } from "../api/queries";
 import {
   isGonePhotoError,
@@ -15,6 +16,7 @@ import {
 } from "../api/save-event-photos";
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { GalleryPhoto } from "../lib/event-page";
+import { without } from "../lib/photo-deletes";
 import type { PhotoResponseDto } from "../types";
 
 type Props = {
@@ -32,7 +34,7 @@ type Props = {
   showNotice: (message: string) => void;
 };
 
-type Busy = "prepare" | "save" | "share" | "delete";
+type Busy = "prepare" | "save" | "share";
 type Progress = { kind: "save" | "share"; done: number; total: number };
 
 const isAbort = (error: unknown) => error instanceof Error && error.name === "AbortError";
@@ -51,7 +53,7 @@ export const useEventGallery = ({
 }: Props) => {
   const { t } = useTranslation("event");
   const renewPhoto = useRenewEventPhoto(eventId);
-  const deletePhoto = useDeleteEventPhotoMutation();
+  const deletePhotos = useDeletePhotosMutation(eventId);
   const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -271,36 +273,27 @@ export const useEventGallery = ({
     }
   };
 
+  /**
+   * The photos go at the tap, and the server is asked behind them, also if the
+   * page closes. Any it refuses come back, still marked if marking goes on.
+   */
   const confirmDelete = async () => {
     const targets = deleteTargets?.filter(deletable) ?? [];
+    setDeleteTargets(null);
     if (!targets.length) return;
-    const task = start("delete");
-    if (!task) return;
-    const removed = new Set<string>();
-    try {
-      for (const photo of targets) {
-        if (!task.active()) return;
-        try {
-          // The server still enforces ownership and moderation; an already-removed frame counts as removed.
-          await deletePhoto.mutateAsync({ eventId, photoId: photo.id });
-          removed.add(photo.id);
-        } catch {
-          /* Keep unsuccessful frames selected and offer the action again. */
-        }
-      }
-      if (!task.active()) return;
-      setDeleted((previous) => new Set([...previous, ...removed]));
-      setSelected((previous) => previous.filter((photo) => !removed.has(photo.id)));
-      if (openId && removed.has(openId)) setOpenId(null);
-      setDeleteTargets(null);
-      showNotice(
-        removed.size === targets.length
-          ? t("gallery.deleted", { count: removed.size })
-          : t("gallery.deleteFailed", { count: targets.length - removed.size }),
-      );
-    } finally {
-      task.finish();
-    }
+    setSelected((previous) => without(previous, targets));
+    if (targets.some((photo) => photo.id === openId)) setOpenId(null);
+
+    const refused = await deletePhotos.mutateAsync(targets);
+    // The page closed, or the account was cleared.
+    if (!scopeRef.current || scopeRef.current.signal.aborted) return;
+    if (refused.length && live.current.selecting)
+      setSelected((previous) => [...without(previous, refused), ...refused]);
+    showNotice(
+      refused.length
+        ? t("gallery.deleteFailed", { count: refused.length })
+        : t("gallery.deleted", { count: targets.length }),
+    );
   };
 
   const onRetryFrame = async () => {
@@ -408,9 +401,7 @@ export const useEventGallery = ({
       if (openFrame && deletable(openFrame.photo)) setDeleteTargets([openFrame.photo]);
     },
     onDeleteSelection: () => setDeleteTargets(selectedDeletable),
-    onCancelDelete: () => {
-      if (!busy) setDeleteTargets(null);
-    },
+    onCancelDelete: () => setDeleteTargets(null),
     onConfirmDelete: () => void confirmDelete(),
   };
 };

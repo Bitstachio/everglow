@@ -4,7 +4,8 @@ import { DialogCard } from "@/components/ui/dialog-card";
 
 type GalleryDeleteDialogProps = {
   count: number;
-  busy: boolean;
+  /** While the answer is awaited, where it is. The gallery doesn't: its photos go at the tap. */
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };

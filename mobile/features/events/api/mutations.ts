@@ -13,7 +13,6 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
-  photosControllerRemove,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError } from "@/lib/api/errors";
@@ -204,34 +203,6 @@ export const useRefreshEventAfterUpload = () => {
       ]),
     [queryClient],
   );
-};
-
-type DeleteEventPhotoInput = {
-  eventId: string;
-  photoId: string;
-};
-
-export const useDeleteEventPhotoMutation = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, Error, DeleteEventPhotoInput>({
-    mutationFn: async ({ photoId }) => {
-      try {
-        await photosControllerRemove({ path: { photoId }, throwOnError: true });
-      } catch (error) {
-        // Another device may already have removed it. That is the requested outcome.
-        if (!isApiError(error) || error.status !== 404) throw error;
-      }
-    },
-    // Refetch the event too: deleting a photo frees its storage, and the roll
-    // call's frame counts. In the background, so deleting several frames
-    // doesn't reload the roll between each.
-    onSuccess: (_data, { eventId }) => {
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) });
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) });
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
-    },
-  });
 };
 
 const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResponseDto> =>

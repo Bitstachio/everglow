@@ -33,6 +33,8 @@ export const eventsKeys = {
         uploadedTo: filters?.uploadedTo ?? null,
       },
     ] as const,
+  /** Photos being deleted (`photo-deletes.ts`). Not under `photos`, so reloading those leaves it alone. */
+  deletingPhotos: (eventId: string) => ["deletingPhotos", eventId] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
 };
