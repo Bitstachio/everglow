@@ -3,7 +3,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { ViewerPhoto } from "./viewer-photo";
-import { loadsOriginal, pageWindow } from "./paging";
+import { loadsPhoto, pageWindow } from "./paging";
 import type { RenewPhoto } from "./use-viewer-photo";
 import { usePhotoPageStyle, type usePhotoPager } from "./use-photo-pager";
 
@@ -42,7 +42,7 @@ const PhotoPage = ({
         frame={frame}
         label={label}
         active={active}
-        original={loadsOriginal(page, index)}
+        full={loadsPhoto(page, index)}
         fadeMs={fadeMs}
         onRetry={onRetry}
       />

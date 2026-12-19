@@ -1,34 +1,63 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { gaveUpOnImage, giveUpOnImage } from "@/components/ui/retrying-photo";
+import { displayCacheKey, originalCacheKey, thumbnailCacheKey } from "../../lib/photo-preview";
 import type { PhotoResponseDto } from "../../types";
 
-/** How long an original may go without a byte arriving before the viewer offers Try again. */
+/** How long a photo may go without a byte arriving before the viewer offers Try again. */
 export const STALL_MS = 30_000;
 
 type ViewerPhotoStatus = "loading" | "loaded" | "failed";
 
 type FailReason = "image_error" | "timeout" | "refresh_error";
 
-type Links = Pick<PhotoResponseDto, "url" | "thumbnailUrl">;
+type Links = Pick<PhotoResponseDto, "url" | "thumbnailUrl" | "displayUrl">;
 
 /** Renews the current frame's links; resolves with them when it can. */
 export type RenewPhoto = () => Promise<Links | void>;
 
-type Sources = { photoId: string; attempt: number; original: string; thumbnail?: string };
+type Sources = {
+  photoId: string;
+  attempt: number;
+  original: string;
+  thumbnail?: string;
+  /** The screen-sized copy; without one, the original is shown. */
+  copy?: string;
+};
 
 /**
- * Loads one frame's original and keeps it recoverable. Every page the pager
- * mounts tracks whether its original has displayed, so a preloaded neighbour
- * is already sharp when it becomes current. Only the current frame shows
- * loading, stalls, renews its link or offers Try again.
+ * The links an attempt starts with. One job writes the thumbnail and the copy,
+ * so a photo whose thumbnail never came has no copy to ask for either.
+ */
+const sourcesFor = (photoId: string, attempt: number, links: Links): Sources => ({
+  photoId,
+  attempt,
+  original: links.url,
+  thumbnail: links.thumbnailUrl,
+  copy:
+    gaveUpOnImage(thumbnailCacheKey(photoId)) || gaveUpOnImage(displayCacheKey(photoId))
+      ? undefined
+      : links.displayUrl || undefined,
+});
+
+/**
+ * Loads one frame's photo and keeps it recoverable: its screen-sized copy, or
+ * the original when there is no copy. Every page the pager mounts tracks
+ * whether its photo has displayed, so a preloaded neighbour is already sharp
+ * when it becomes current. Only the current frame shows loading, stalls,
+ * renews its link or offers Try again.
  *
  * A slow download carries on as long as bytes keep arriving; only one that
  * stalls for `STALL_MS` gives up, since giving up unmounts the image and
  * cancels what has arrived so far.
  *
+ * A copy that fails gives way to the original at once; a photo that turns out
+ * to have none isn't asked for it again this session.
+ *
  * A cached contact sheet can outlive its signed links, so the current frame's
- * first image error on each visit renews the link once by itself, with the
- * spinner still up. A second error, a failed renewal or a stall offers Try
- * again. A neighbour that fails waits until it is current, then does the same.
+ * first failed original on each visit renews the links once by itself, with
+ * the spinner still up, and starts over from the copy. A second error, a
+ * failed renewal or a stall offers Try again. A neighbour that fails waits
+ * until it is current, then does the same.
  */
 export const useViewerPhoto = ({
   photo,
@@ -52,16 +81,11 @@ export const useViewerPhoto = ({
   // directly: the contact sheet it also updates may reach this page a render
   // later.
   const [renewedLinks, setRenewedLinks] = useState<Links | null>(null);
-  const [sources, setSources] = useState<Sources>({
-    photoId,
-    attempt,
-    original: photo.url,
-    thumbnail: photo.thumbnailUrl,
-  });
+  const [sources, setSources] = useState(() => sourcesFor(photoId, attempt, photo));
   if (sources.photoId !== photoId || sources.attempt !== attempt) {
-    const links = renewedLinks ?? photo;
-    setSources({ photoId, attempt, original: links.url, thumbnail: links.thumbnailUrl });
+    setSources(sourcesFor(photoId, attempt, renewedLinks ?? photo));
   }
+  const copyFailed = useRef(false);
   const stallTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const renewed = useRef(false);
   const pending = useRef(false);
@@ -112,7 +136,7 @@ export const useViewerPhoto = ({
     if (!active || status !== "loading" || refreshing) return;
     startStallTimer();
     return stopStallTimer;
-  }, [active, status, attempt, refreshing, startStallTimer, stopStallTimer]);
+  }, [active, status, attempt, refreshing, sources.copy, startStallTimer, stopStallTimer]);
 
   const retry = async () => {
     if (pending.current || !mounted.current) return;
@@ -148,6 +172,11 @@ export const useViewerPhoto = ({
 
   const onError = () => {
     if (pending.current || !mounted.current) return;
+    if (sources.copy) {
+      copyFailed.current = true;
+      setSources({ ...sources, copy: undefined });
+      return;
+    }
     if (!active) {
       failedWhileInactive.current = true;
       return;
@@ -160,7 +189,9 @@ export const useViewerPhoto = ({
     attempt,
     refreshing,
     retry,
-    originalUri: sources.original,
+    source: sources.copy
+      ? { uri: sources.copy, cacheKey: displayCacheKey(photoId) }
+      : { uri: sources.original, cacheKey: originalCacheKey(photoId) },
     thumbnailUri: sources.thumbnail,
     // Each chunk that arrives restarts the current frame's stall timer.
     onProgress: () => {
@@ -168,6 +199,9 @@ export const useViewerPhoto = ({
     },
     onDisplay: () => {
       failedWhileInactive.current = false;
+      // The original loads with a link as old as the copy's, so the copy isn't expired but missing.
+      if (copyFailed.current && !sources.copy) giveUpOnImage(displayCacheKey(photoId));
+      copyFailed.current = false;
       setStatus("loaded");
     },
     onError,

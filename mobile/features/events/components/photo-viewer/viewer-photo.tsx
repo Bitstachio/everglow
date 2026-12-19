@@ -9,17 +9,16 @@ import type { GalleryPhoto } from "../../lib/event-page";
 import { useViewerPhoto, type RenewPhoto } from "./use-viewer-photo";
 
 /**
- * One frame in the viewer: its thumbnail underneath, and its original on top
- * when the pager asks for it. The thumbnail stays mounted the whole time, so
- * the frame is never blank while the original loads, reloads, stalls or
- * renews. Only the current frame shows loading and failure, and can be
- * retried.
+ * One frame in the viewer: its thumbnail underneath, and its photo on top when
+ * the pager asks for it. The thumbnail stays mounted the whole time, so the
+ * frame is never blank while the photo loads, reloads, stalls or renews. Only the current frame shows loading and failure,
+ * and can be retried.
  */
 export const ViewerPhoto = ({
   frame,
   label,
   active,
-  original,
+  full,
   fadeMs,
   onRetry,
 }: {
@@ -27,15 +26,18 @@ export const ViewerPhoto = ({
   label: string;
   /** The frame on screen, rather than a neighbour kept ready. */
   active: boolean;
-  /** Load the original as well as the thumbnail. */
-  original: boolean;
-  /** How long the original takes to fade in over the thumbnail. */
+  /** Load the photo as well as the thumbnail. */
+  full: boolean;
+  /** How long the photo takes to fade in over the thumbnail. */
   fadeMs: number;
   onRetry: RenewPhoto;
 }) => {
   const { t } = useTranslation(["event", "common"]);
-  const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, originalUri, thumbnailUri } =
-    useViewerPhoto({ photo: frame.photo, active, onRetry });
+  const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, source, thumbnailUri } = useViewerPhoto({
+    photo: frame.photo,
+    active,
+    onRetry,
+  });
   const isOnline = useIsOnline();
 
   return (
@@ -49,12 +51,12 @@ export const ViewerPhoto = ({
           className="h-full w-full"
         />
       </View>
-      {original && status !== "failed" && !refreshing ? (
+      {full && status !== "failed" && !refreshing ? (
         <Photo
-          key={attempt}
+          key={`${attempt}:${source.cacheKey}`}
           testID={active ? "photo-viewer-photo" : `photo-original-${frame.photo.id}`}
           accessibilityLabel={active ? label : undefined}
-          source={{ uri: originalUri, cacheKey: `photo:${frame.photo.id}:original` }}
+          source={source}
           transition={{ duration: fadeMs, effect: "cross-dissolve" }}
           contentFit="contain"
           className="h-full w-full"

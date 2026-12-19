@@ -10,8 +10,8 @@ export const PAGE_GAP = 16;
 export const FLICK_VELOCITY = 500;
 /** Frames mounted on each side of the current one. */
 export const WINDOW_RADIUS = 2;
-/** Frames on each side of the current one that load their original. */
-export const ORIGINAL_RADIUS = 1;
+/** Frames on each side of the current one that load their photo, not only its thumbnail. */
+export const PHOTO_RADIUS = 1;
 export const MAX_ZOOM = 4;
 export const DOUBLE_TAP_ZOOM = 2.5;
 /** A pinch can squeeze or stretch this far past the limits before it springs back. */
@@ -129,10 +129,10 @@ export const pageWindow = (index: number, count: number, radius = WINDOW_RADIUS)
   return { first: Math.max(0, index - radius), last: Math.min(count - 1, index + radius) };
 };
 
-/** Whether a mounted frame loads its original, or only its thumbnail. */
-export const loadsOriginal = (page: number, index: number) => {
+/** Whether a mounted frame loads its photo, or only its thumbnail. */
+export const loadsPhoto = (page: number, index: number) => {
   "worklet";
-  return Math.abs(page - index) <= ORIGINAL_RADIUS;
+  return Math.abs(page - index) <= PHOTO_RADIUS;
 };
 
 /** A pinch's scale, with some give past 1× and the maximum. */
