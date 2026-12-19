@@ -303,6 +303,29 @@ Specific product codes remain `ApiException`. Generics stay plain Nest throws.
 
 ---
 
+## What validation refuses
+
+Every request goes through `RequestValidationPipe`
+([`src/common/validation/`](../src/common/validation/request-validation.pipe.ts))
+before a handler runs. A request it refuses is a 400 `BAD_REQUEST`; which field
+and why is in the log line's `errorReason`, not in the answer.
+
+- **Types are exact.** `"true"` is not `true` and `"5"` is not `5`. Query values
+  are always text, so a DTO that wants a number there adds
+  `@Type(() => Number)`, as `CursorPageQueryDto.limit` does.
+- **Unknown fields are refused**, not dropped.
+- **The body is one object**, at most four levels deep. Lists go in a field with
+  `@ArrayMaxSize`.
+- **Text other people read** uses `@IsReadableLine()` (names and titles: one
+  line, something visible, no control characters, no direction overrides) or
+  `@IsReadableText()` (longer text: line breaks and tabs are fine). Add one of
+  them, and `@MaxLength`, to every new text field. Postgres can't store a NUL,
+  so a field without them can turn a bad request into a 500.
+- **Dates have a range the database can store.** JavaScript reads years far
+  outside it.
+
+---
+
 ## Envelope shape
 
 `AllExceptionsFilter` writes `ApiErrorDto`: required `message`, required `code`,
