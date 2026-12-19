@@ -58,9 +58,49 @@ export const gallerySchedule = (
   if (windowDays === null) return { galleryOpensAt, galleryClosesAt: null };
 
   const openDay = DateTime.fromJSDate(galleryOpensAt, { zone: timeZone }).startOf("day");
-  const galleryClosesAt = openDay
+  return { galleryOpensAt, galleryClosesAt: endOfWindow(openDay, windowDays) };
+};
+
+const endOfWindow = (openDay: DateTime, windowDays: number): Date =>
+  openDay
     .plus({ days: windowDays - 1 })
     .endOf("day")
     .toJSDate();
-  return { galleryOpensAt, galleryClosesAt };
+
+/** The largest move `scheduleByCurrentRules` makes. Places change their clocks by an hour, very rarely by two. */
+const MAX_RULE_SHIFT_MS = 2 * 60 * 60 * 1000;
+
+const isSmallShift = (from: Date, to: Date): boolean => Math.abs(to.getTime() - from.getTime()) <= MAX_RULE_SHIFT_MS;
+
+/**
+ * The stored schedule of a gallery by the time zone rules this process knows
+ * now. A place can change its clocks after an event was created (British
+ * Columbia, Alberta and Manitoba stopped changing theirs in 2026), and the
+ * stored moments are then an hour away from the midnights they stand for.
+ * Returns null when nothing has to move. The opening of a gallery that has
+ * opened never moves. A difference of more than two hours is not a rule
+ * change but a schedule set some other way, and stays as it is.
+ */
+export const scheduleByCurrentRules = (
+  event: GallerySchedule & { date: Date; timezone: string; galleryWindowDays: number | null },
+  now: Date,
+): GallerySchedule | null => {
+  const { timezone, galleryWindowDays, galleryOpensAt, galleryClosesAt } = event;
+  const start = DateTime.fromISO(calendarDateOf(event.date), { zone: timezone }).startOf("day");
+  const opensOnItsDay = isSmallShift(galleryOpensAt, start.toJSDate());
+
+  const opens = galleryOpensAt > now && opensOnItsDay ? start.toJSDate() : galleryOpensAt;
+  // Opened some time during a later day: its event was created or moved on that day.
+  const openDay = opensOnItsDay ? start : DateTime.fromJSDate(galleryOpensAt, { zone: timezone }).startOf("day");
+  const closes =
+    galleryWindowDays === null || galleryClosesAt === null ? null : endOfWindow(openDay, galleryWindowDays);
+
+  const schedule = {
+    galleryOpensAt: opens,
+    galleryClosesAt: closes && galleryClosesAt && isSmallShift(galleryClosesAt, closes) ? closes : galleryClosesAt,
+  };
+  const moves =
+    schedule.galleryOpensAt.getTime() !== galleryOpensAt.getTime() ||
+    schedule.galleryClosesAt?.getTime() !== galleryClosesAt?.getTime();
+  return moves ? schedule : null;
 };
