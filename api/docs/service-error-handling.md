@@ -135,6 +135,22 @@ export class PrismaExceptionFilter implements ExceptionFilter {
 
 ---
 
+## 5. When Another Service Does Not Answer
+
+A service that is down usually refuses at once. One that accepts the request and never answers is worse: each request that waits for it keeps its connection, and soon every request waits. So every call that leaves the API has a limit:
+
+| Service       | Limit                                                                                         | Set in                                 |
+| ------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Database      | 8 s to get a connection, 30 s for a query's answer. A connection that went silent is replaced | `prisma/database-pool.constants.ts`    |
+| S3            | 2 s to connect and 5 s for an answer, up to 3 tries. 30 s for copies and large deletes        | `sdk/aws/s3/s3.timeouts.ts`            |
+| Auth0         | 5 s for the signing keys and the access check. The management SDK's own limit for the rest    | `auth/signing-key-set.ts`, `sdk/auth0` |
+| Expo (pushes) | 10 s. The notification stays queued and is tried again later                                  | `sdk/expo/expo-push.service.ts`        |
+| Apple         | 10 s                                                                                          | `sdk/apple/apple-siwa.constants.ts`    |
+
+A new client needs a limit too. Check its default: the AWS SDK and the Postgres driver wait forever unless told otherwise.
+
+---
+
 ## Summary
 
 | Approach                         | Round Trips | Custom Messages | Boilerplate |
