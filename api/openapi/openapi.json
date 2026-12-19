@@ -4674,7 +4674,9 @@
         "properties": {
           "userId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true,
+            "description": "The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise."
           },
           "name": {
             "type": "string",
