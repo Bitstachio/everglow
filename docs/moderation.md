@@ -427,6 +427,7 @@ The threshold is evaluated when photos are read, not stored on the photo. Member
 
 - `listPhotos` ANDs it into the page query, next to `READY`, the CASL filter and the cursor.
 - `findOne` asks `isVisibleTo(photoId, …)`, which is the same filter narrowed to one id. A photo missing from the list is therefore a 404 on its own, and the two cannot drift apart. Membership is still checked first, so a non-member gets 403 as before.
+- `DELETE /photos/:photoId` asks the same question about someone else's photo, organizers included: a photo they can't open is a 404 there too. Organizers decide on a reported photo through its report (§3). Whoever uploaded a photo can always delete it.
 - `ReportsService.reportPhoto` uses `isVisibleTo` as well (§2).
 - `countVisibleTo(callerId, eventIds)` gives `EventResponseDto.photoCount` and `countVisibleByUploader(callerId, eventId)` gives each member's `photoCount`, built from the same filter pieces, so a count always matches the photos the caller can list. For a list of events it stays at a fixed number of queries: one event load, one grouped report query for every event's threshold, and one grouped photo count each for the events the caller hosts and the rest.
 
