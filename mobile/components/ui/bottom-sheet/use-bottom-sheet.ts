@@ -1,86 +1,89 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Dimensions } from "react-native";
+import { Animated, Dimensions, Easing, PanResponder, type LayoutChangeEvent } from "react-native";
 
-/** Full window so tall sheets (filters, etc.) clear the screen before the modal unmounts. */
-const SHEET_SLIDE_DISTANCE = Dimensions.get("window").height;
-const OPEN_DURATION_MS = { scrim: 200, sheet: 280 };
-const CLOSE_DURATION_MS = { scrim: 200, sheet: 250 };
+const OPEN_MS = 280;
+const CLOSE_MS = 250;
+
+/** A short downward drag, or a flick, lets go of the sheet. */
+const DISMISS_DISTANCE = 72;
+const DISMISS_VELOCITY = 0.8;
+
+export const shouldDismissDrag = (distance: number, velocity: number) =>
+  distance > DISMISS_DISTANCE || velocity > DISMISS_VELOCITY;
 
 /**
- * `onClosed` runs once the sheet has fully gone, so whatever opens next (a picker) isn't dropped by iOS.
- * With reduced motion the sheet stays put and the scrim fades; otherwise the sheet slides.
- * Both run on the UI thread, so they stay smooth while the sheet's content is still rendering.
+ * How long a sheet let go at `velocity` (points per millisecond) takes for the
+ * `distance` left. The easing below starts at twice its average speed, so the
+ * sheet leaves at the finger's own speed, and never slower than a tap closes it.
  */
-export const useBottomSheetPresentation = (visible: boolean, onClosed?: () => void, reduceMotion = false) => {
+export const closeDuration = (distance: number, velocity: number) =>
+  velocity > 0 ? Math.min(CLOSE_MS, (2 * Math.max(0, distance)) / velocity) : CLOSE_MS;
+
+/** Out of sight, however tall the sheet turns out to be. */
+const hidden = () => Dimensions.get("window").height;
+
+type SheetMotion = {
+  visible: boolean;
+  /** Dragged or flicked down far enough. */
+  onDismiss: () => void;
+  /** Once the sheet has fully gone, so whatever opens next (a picker) isn't dropped by iOS. */
+  onClosed?: () => void;
+  draggable: boolean;
+};
+
+/**
+ * Opens, drags and closes a sheet by one value: how far below its place it is,
+ * from 0 to the sheet's own height. Every move starts from where the sheet is,
+ * so reopening one that is closing, or letting go of a drag, never jumps.
+ * The animations run on the UI thread, so they stay smooth while the sheet's
+ * content is still rendering.
+ */
+export const useBottomSheetMotion = ({ visible, onDismiss, onClosed, draggable }: SheetMotion) => {
   const [presented, setPresented] = useState(visible);
-  const presentedRef = useRef(visible);
-  const visibleRef = useRef(visible);
-  const animation = useRef<Animated.CompositeAnimation | null>(null);
-  const scrimOpacity = useMemo(() => new Animated.Value(0), []);
-  const sheetTranslateY = useMemo(() => new Animated.Value(SHEET_SLIDE_DISTANCE), []);
+  // 0 until the content has been laid out: only then is it known how far to slide.
+  const [height, setHeight] = useState(0);
+  const [atRest, setAtRest] = useState(false);
+  const [release, setRelease] = useState({ distance: 0, velocity: 0 });
+  const [position] = useState(() => new Animated.Value(hidden()));
+  const travel = useRef(0);
+  const measured = height > 0;
 
-  if (visible && !presented) {
-    setPresented(true);
-  }
+  if (visible && !presented) setPresented(true);
 
+  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    travel.current = nativeEvent.layout.height;
+    if (!measured) position.setValue(travel.current);
+    setHeight(travel.current);
+  };
+
+  // `release` is new after every drag, so one that stays open comes back up.
   useEffect(() => {
-    visibleRef.current = visible;
-    animation.current?.stop();
-
+    if (!presented || (visible && !measured)) return;
     if (visible) {
-      presentedRef.current = true;
-      scrimOpacity.setValue(0);
-      sheetTranslateY.setValue(reduceMotion ? 0 : SHEET_SLIDE_DISTANCE);
-      animation.current = reduceMotion
-        ? Animated.timing(scrimOpacity, {
-            toValue: 1,
-            duration: OPEN_DURATION_MS.scrim,
-            useNativeDriver: true,
-          })
-        : Animated.parallel([
-            Animated.timing(scrimOpacity, {
-              toValue: 1,
-              duration: OPEN_DURATION_MS.scrim,
-              useNativeDriver: true,
-            }),
-            Animated.timing(sheetTranslateY, {
-              toValue: 0,
-              duration: OPEN_DURATION_MS.sheet,
-              useNativeDriver: true,
-            }),
-          ]);
-      animation.current.start();
-      return () => animation.current?.stop();
+      const opening = Animated.timing(position, {
+        toValue: 0,
+        duration: OPEN_MS,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      });
+      opening.start(({ finished }) => finished && setAtRest(true));
+      return () => opening.stop();
     }
-
-    if (!presentedRef.current) return;
-
-    animation.current = reduceMotion
-      ? Animated.timing(scrimOpacity, {
-          toValue: 0,
-          duration: CLOSE_DURATION_MS.scrim,
-          useNativeDriver: true,
-        })
-      : Animated.parallel([
-          Animated.timing(scrimOpacity, {
-            toValue: 0,
-            duration: CLOSE_DURATION_MS.scrim,
-            useNativeDriver: true,
-          }),
-          Animated.timing(sheetTranslateY, {
-            toValue: SHEET_SLIDE_DISTANCE,
-            duration: CLOSE_DURATION_MS.sheet,
-            useNativeDriver: true,
-          }),
-        ]);
-    animation.current.start(({ finished }) => {
-      if (!finished || visibleRef.current) return;
-      presentedRef.current = false;
-      setPresented(false);
+    const closing = Animated.timing(position, {
+      toValue: travel.current,
+      duration: closeDuration(travel.current - release.distance, release.velocity),
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
     });
-
-    return () => animation.current?.stop();
-  }, [visible, reduceMotion, scrimOpacity, sheetTranslateY]);
+    closing.start(({ finished }) => {
+      if (!finished) return;
+      position.setValue(hidden());
+      setPresented(false);
+      setHeight(0);
+      setAtRest(false);
+    });
+    return () => closing.stop();
+  }, [visible, presented, measured, release, position]);
 
   const wasPresented = useRef(presented);
   useEffect(() => {
@@ -88,10 +91,28 @@ export const useBottomSheetPresentation = (visible: boolean, onClosed?: () => vo
     wasPresented.current = presented;
   }, [presented, onClosed]);
 
-  return {
-    presented,
-    scrimOpacity,
-    sheetTranslateY,
-    pointerEvents: visible ? ("auto" as const) : ("none" as const),
-  };
+  const pan = useMemo(() => {
+    const letGo = (distance: number, velocity: number) => {
+      setAtRest(false);
+      setRelease({ distance, velocity });
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, { dx, dy }) => draggable && atRest && dy > 8 && Math.abs(dy) > Math.abs(dx),
+      onPanResponderMove: (_, { dy }) => position.setValue(Math.max(0, dy)),
+      onPanResponderRelease: (_, { dy, vy }) => {
+        const dismisses = draggable && shouldDismissDrag(dy, vy);
+        letGo(dy, dismisses ? vy : 0);
+        if (dismisses) onDismiss();
+      },
+      onPanResponderTerminate: () => letGo(0, 0),
+    });
+  }, [position, draggable, atRest, onDismiss]);
+
+  // Dims and clears with the sheet, under the finger too.
+  const shown = useMemo(
+    () => position.interpolate({ inputRange: [0, height || 1], outputRange: [1, 0], extrapolate: "clamp" }),
+    [position, height],
+  );
+
+  return { presented, position, shown, onLayout, panHandlers: pan.panHandlers };
 };
