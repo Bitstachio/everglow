@@ -88,17 +88,18 @@ describe("PlatformReportMapper", () => {
     }
   });
 
-  it("shows the platform which moderator closed a report, which the organizer mapping hides", () => {
-    const closed = report({
-      status: "ACTIONED",
+  it("shows the platform how and by whom a report was closed, which organizers are not sent", () => {
+    const closure = {
       closedReason: "PHOTO_REMOVED",
       closedByRole: "PLATFORM",
       resolvedById: moderatorId,
-      resolvedAt: now,
-    });
+    } as const;
+    const closed = report({ ...closure, status: "ACTIONED", resolvedAt: now });
 
-    expect(PlatformReportMapper.toListItemDto(closed).resolvedById).toBe(moderatorId);
-    expect(PlatformReportMapper.toResponseDto(closed).resolvedById).toBe(moderatorId);
-    expect(ReportMapper.toResponseDto(closed).resolvedById).toBeNull();
+    expect(PlatformReportMapper.toListItemDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    expect(PlatformReportMapper.toResponseDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    for (const field of Object.keys(closure)) {
+      expect(ReportMapper.toResponseDto(closed)).not.toHaveProperty(field);
+    }
   });
 });
