@@ -1,6 +1,7 @@
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useUpdateProfileMutation } from "../api/mutations";
@@ -19,7 +20,7 @@ type UseEditUsernameFormParams = {
 export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: UseEditUsernameFormParams) => {
   const { t } = useTranslation("you");
   const mutation = useUpdateProfileMutation();
-  const submitting = useRef(false);
+  const { start, finish } = useOneAtATime();
   const form = useForm<EditUsernameValues>({
     resolver: zodResolver(editUsernameSchema),
     defaultValues: { username: initialUsername },
@@ -35,7 +36,6 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
 
   const onSubmit = () =>
     form.handleSubmit(async ({ username: raw }) => {
-      if (submitting.current) return;
       const username = normalizeUsername(raw);
       if (username === normalizeUsername(initialUsername)) {
         reset({ username });
@@ -43,7 +43,7 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       }
       if (!availability.canSubmit) return;
 
-      submitting.current = true;
+      if (!start()) return;
       form.clearErrors("root");
       form.clearErrors("username");
       try {
@@ -64,7 +64,7 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
           message: getErrorMessage(error, t("username.failed")),
         });
       } finally {
-        submitting.current = false;
+        finish();
       }
     })();
 
