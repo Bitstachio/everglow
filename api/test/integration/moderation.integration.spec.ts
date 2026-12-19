@@ -92,11 +92,12 @@ describe("Moderation (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
-    // Defaults: nothing reported yet, the photo is visible, the target is an ordinary member.
+    // Defaults: nothing reported or blocked yet, the photo is visible, the target is an ordinary member.
     prisma.report.findFirst.mockResolvedValue(null);
     prisma.report.groupBy.mockResolvedValue([]);
     prisma.report.count.mockResolvedValue(1);
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.userBlock.findMany.mockResolvedValue([]);
     prisma.photo.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(buildTargetParticipantAccess());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));

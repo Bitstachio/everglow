@@ -19,25 +19,22 @@ const showsPhotos = (event: EventForPhotoVisibility): boolean =>
 const isOrganizer = (event: EventForPhotoVisibility): boolean =>
   event.eventAccesses.some((access) => access.accessLevel === AccessLevel.ORGANIZER);
 
+/** What the photo query of a member leaves out, looked up before it runs. */
+interface HiddenFromMember {
+  /** Photos that reached their event's hide threshold. */
+  photoIds: string[];
+  /** Everyone the caller blocked or who blocked them. */
+  uploaderIds: string[];
+}
+
 /** Rules 1–4 of `whereVisibleTo`, for a caller who is not an organizer of the event. */
-const memberFilter = (callerId: string, hiddenPhotoIds: string[]): Prisma.PhotoWhereInput => ({
+const memberFilter = (callerId: string, hidden: HiddenFromMember): Prisma.PhotoWhereInput => ({
   AND: [
     { reports: { none: { reporterId: callerId, status: ReportStatus.OPEN } } },
     { reports: { none: { status: ReportStatus.OPEN, reason: { in: [...SEVERE_REPORT_REASONS] } } } },
-    { id: { notIn: hiddenPhotoIds } },
-    {
-      // A photo whose uploader is gone (addedById null) matches no block.
-      NOT: {
-        addedBy: {
-          is: {
-            OR: [
-              { blocksReceived: { some: { blockerId: callerId } } },
-              { blocksInitiated: { some: { blockedId: callerId } } },
-            ],
-          },
-        },
-      },
-    },
+    { id: { notIn: hidden.photoIds } },
+    // A photo whose uploader is gone (addedById null) matches no block.
+    { OR: [{ addedById: null }, { addedById: { notIn: hidden.uploaderIds } }] },
   ],
 });
 
@@ -65,14 +62,14 @@ export class PhotoVisibilityService {
    * 3. photos whose OPEN reports reached the event's hide threshold,
    * 4. photos of anyone they blocked or who blocked them.
    *
-   * Costs one grouped query per call, never one per photo; 1, 2 and 4 are
+   * Costs two queries per call, for 3 and 4, never one per photo; 1 and 2 are
    * subqueries inside the photo query itself.
    */
   async whereVisibleTo(callerId: string, event: EventForPhotoVisibility): Promise<Prisma.PhotoWhereInput> {
     // A closed gallery, or a suspended event, shows nothing to anyone.
     if (!showsPhotos(event)) return NO_PHOTOS;
     if (isOrganizer(event)) return ORGANIZER_FILTER;
-    return memberFilter(callerId, await this.hiddenPhotoIds([event]));
+    return memberFilter(callerId, await this.hiddenFromMember(callerId, [event]));
   }
 
   /**
@@ -93,7 +90,7 @@ export class PhotoVisibilityService {
     ).filter(showsPhotos);
     const hosted = events.filter(isOrganizer);
     const others = events.filter((event) => !isOrganizer(event));
-    const hidden = await this.hiddenPhotoIds(others);
+    const hidden = await this.hiddenFromMember(callerId, others);
 
     const groups = await Promise.all([
       this.countByEvent(hosted, ORGANIZER_FILTER),
@@ -119,13 +116,30 @@ export class PhotoVisibilityService {
     return new Map(rows.flatMap((row) => (row.addedById ? [[row.addedById, row._count._all] as const] : [])));
   }
 
+  private async hiddenFromMember(callerId: string, events: EventForPhotoVisibility[]): Promise<HiddenFromMember> {
+    if (events.length === 0) return { photoIds: [], uploaderIds: [] };
+    const [photoIds, uploaderIds] = await Promise.all([this.hiddenPhotoIds(events), this.blockedEitherWay(callerId)]);
+    return { photoIds, uploaderIds };
+  }
+
+  /**
+   * Looked up once, rather than asked of each photo's uploader inside the
+   * photo query, which made the database read the whole User table.
+   */
+  private async blockedEitherWay(callerId: string): Promise<string[]> {
+    const blocks = await this.prisma.userBlock.findMany({
+      where: { OR: [{ blockerId: callerId }, { blockedId: callerId }] },
+      select: { blockerId: true, blockedId: true },
+    });
+    return blocks.map(({ blockerId, blockedId }) => (blockerId === callerId ? blockedId : blockerId));
+  }
+
   /**
    * Photos whose OPEN reports reached their event's hide threshold, which
    * depends on that event's member count. One grouped query for any number of
    * events.
    */
   private async hiddenPhotoIds(events: EventForPhotoVisibility[]): Promise<string[]> {
-    if (events.length === 0) return [];
     const thresholds = new Map(events.map((event) => [event.id, reportHideThreshold(event._count.eventAccesses)]));
 
     // The database drops what is under every event's threshold; each event's own is checked below.
