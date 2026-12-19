@@ -77,6 +77,32 @@ describe("AppController (integration)", () => {
     expect(typeof body.meta.timestamp).toBe("string");
   });
 
+  // Answers hold people's data and links that open it. Without a rule iOS keeps
+  // them in a cache on disk that signing out does not empty.
+  it("tells every client to keep no answer: one that worked, an unknown route, and a body the parser refuses", async () => {
+    const server = app.getHttpServer() as Server;
+    const answers = [
+      await request(server).get(`/${API_GLOBAL_PREFIX}`),
+      await request(server).get("/no-such-route"),
+      await request(server)
+        .post(`/${API_GLOBAL_PREFIX}/events`)
+        .set("Content-Type", "application/json")
+        .send('{"title":'),
+    ];
+
+    expect(answers.map((answer) => answer.status)).toEqual([200, 404, 400]);
+    for (const { headers } of answers) {
+      expect(headers).toMatchObject({
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "frame-ancestors 'none'",
+        "strict-transport-security": "max-age=31536000",
+      });
+      expect(headers).not.toHaveProperty("etag");
+      expect(headers).not.toHaveProperty("x-powered-by");
+    }
+  });
+
   // Nest's own 404 for a route that does not exist is a NotFoundException from the
   // router, so it must come out of the same filter as every other error.
   it("answers an unknown route, and a real route without the /api/v2 prefix, with 404 NOT_FOUND in the error envelope", async () => {

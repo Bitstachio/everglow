@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
+import { answerHeaders } from "./common/http/answer-headers.middleware";
 import { ResponseInterceptor } from "./common/interceptors/response.interceptor";
 import rateLimitConfig, { type RateLimitConfig } from "./config/rate-limit.config";
 import { API_GLOBAL_PREFIX } from "./swagger/swagger.config";
@@ -12,6 +13,14 @@ import { API_GLOBAL_PREFIX } from "./swagger/swagger.config";
  * pipes/filters/interceptors as production.
  */
 export const configureApp = (app: INestApplication): void => {
+  const server = app as NestExpressApplication;
+  // Here rather than in a module, so it runs before the body parser and a
+  // request the parser refuses carries the headers too.
+  server.use(answerHeaders);
+  server.disable("x-powered-by");
+  // An ETag is for asking about a kept answer again, and no answer is kept.
+  server.disable("etag");
+
   app.useGlobalInterceptors(new ResponseInterceptor());
 
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
@@ -33,5 +42,5 @@ export const configureApp = (app: INestApplication): void => {
   // limit charges. Off by default: trusting X-Forwarded-For with no proxy in
   // front lets any caller pick their own address. See docs/rate-limiting.md.
   const { trustProxy } = app.get<RateLimitConfig>(rateLimitConfig.KEY);
-  (app as NestExpressApplication).set("trust proxy", trustProxy);
+  server.set("trust proxy", trustProxy);
 };
