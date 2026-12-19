@@ -130,6 +130,14 @@ const errorCode = (ticket: { message: string; details?: { error?: string } }): s
 export const retryDelaySeconds = (attempts: number): number =>
   Math.min(NOTIFICATION_RETRY_BASE_SECONDS * 2 ** Math.max(0, attempts - 1), NOTIFICATION_RETRY_MAX_SECONDS);
 
+/** Seconds left of the type's ttl since the notification was queued; 0 when none. Undefined when it has no ttl. */
+const ttlLeftSeconds = ({ type, createdAt }: ClaimedNotification, now = Date.now()): number | undefined => {
+  const { ttlSeconds } = notificationDefinitionOf(type);
+  if (ttlSeconds === undefined) return undefined;
+  const left = Math.ceil(ttlSeconds - (now - createdAt.getTime()) / 1000);
+  return Math.min(ttlSeconds, Math.max(0, left));
+};
+
 /**
  * Sends the outbox through Expo, checks receipts, and deletes what is past
  * retention (docs/notifications.md §4). Push tokens are never logged.
@@ -238,6 +246,9 @@ export class NotificationSenderService {
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
         settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
+      } else if (ttlLeftSeconds(claim) === 0) {
+        // Waited too long, as after the sender was off: "closes tomorrow" is no longer true.
+        settled.push({ claim, kind: "skipped", reason: "expired" });
       } else if (!user || user.deletionStartedAt) {
         settled.push({ claim, kind: "skipped", reason: "account_deleting" });
       } else if (user.devices.length === 0) {
@@ -283,7 +294,7 @@ export class NotificationSenderService {
         claim,
         devices: devices.map((device) => ({ ...device, rendered: copyFor(resolveNotificationLocale(device.locale)) })),
         channel: definition.channel,
-        ttlSeconds: definition.ttlSeconds,
+        ttlSeconds: ttlLeftSeconds(claim),
       };
     } catch (error) {
       this.logger.error(

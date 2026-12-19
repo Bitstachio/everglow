@@ -12,11 +12,18 @@
  */
 import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
-import { DevicePlatform, NotificationStatus, NotificationType, PrismaClient } from "generated/prisma/client";
+import {
+  AccessLevel,
+  DevicePlatform,
+  NotificationStatus,
+  NotificationType,
+  PrismaClient,
+} from "generated/prisma/client";
 import { DevicesService } from "src/notifications/devices.service";
 import { claimDueNotifications } from "src/notifications/notification-claim";
 import { NotificationSenderService, SendRunResult } from "src/notifications/notification-sender.service";
 import { MAX_DEVICES_PER_USER } from "src/notifications/notifications.constants";
+import { addMember, createEvent } from "./helpers";
 
 const url = process.env.DB_TEST_DATABASE_URL;
 const SUB_PREFIX = "dbtest|";
@@ -180,6 +187,55 @@ describeDb("notifications against Postgres", () => {
       expect(result).toMatchObject({ sent: 0, leaseLost: 1 });
       expect(await a.notificationDelivery.count()).toBe(2);
       expect(await a.notification.findFirstOrThrow()).toMatchObject({ status: NotificationStatus.SENT, attempts: 2 });
+    });
+
+    it("skips what waited past its type's ttl, and gives the rest only the time they have left", async () => {
+      const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+      const eventId = await createEvent(a);
+      await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
+      // The sender was off for a month: 30 old closing reminders, one from 20 hours ago and one account notice.
+      await a.notification.createMany({
+        data: [
+          ...Array.from({ length: 30 }, (_, i) => ({
+            userId,
+            type: NotificationType.GALLERY_CLOSING,
+            data: { eventId, window: "1d" },
+            dedupeKey: `old:${i}:${userId}`,
+            createdAt: hoursAgo(25 + i * 24),
+          })),
+          {
+            userId,
+            type: NotificationType.GALLERY_CLOSING,
+            data: { eventId, window: "1d" },
+            dedupeKey: `recent:${userId}`,
+            createdAt: hoursAgo(20),
+          },
+          {
+            userId,
+            type: NotificationType.TEST,
+            data: { nonce: "n" },
+            dedupeKey: `notice:${userId}`,
+            createdAt: hoursAgo(30 * 24),
+          },
+        ],
+      });
+      const expo = fakeExpo(0);
+
+      const result = await senderOn(a, expo).sendPending();
+
+      expect(result).toMatchObject({ claimed: 32, skipped: 30, sent: 2 });
+      expect(expo.sent).toHaveLength(4);
+      expect(await a.notification.count({ where: { status: NotificationStatus.SKIPPED, lastError: "expired" } })).toBe(
+        30,
+      );
+      const messages = expo.send.mock.calls.flatMap(([batch]) => batch) as { ttl?: number }[];
+      const ttls = messages.flatMap(({ ttl }) => (ttl === undefined ? [] : [ttl]));
+      expect(ttls).toHaveLength(2);
+      for (const ttl of ttls) {
+        expect(ttl).toBeGreaterThan(4 * 3600 - 60);
+        expect(ttl).toBeLessThanOrEqual(4 * 3600);
+      }
+      await a.event.delete({ where: { id: eventId } });
     });
 
     it("runs receipts on one instance at a time", async () => {

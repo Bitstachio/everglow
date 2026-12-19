@@ -24,7 +24,7 @@ describe("NotificationSenderService", () => {
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock; debug: jest.Mock };
 
   const userId = "11111111-1111-1111-1111-111111111111";
-  const lease = new Date("2026-11-05T12:05:00.000Z");
+  const lease = new Date(Date.now() + 5 * 60_000);
   const phoneA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", token: "ExponentPushToken[a]", platform: "IOS" };
   const phoneB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", token: "ExponentPushToken[b]", platform: "ANDROID" };
 
@@ -33,6 +33,7 @@ describe("NotificationSenderService", () => {
     userId,
     type: NotificationType.TEST,
     data: { nonce: "n1" },
+    createdAt: new Date(),
     attempts: 1,
     claimedUntil: lease,
     ...overrides,
@@ -140,6 +141,33 @@ describe("NotificationSenderService", () => {
 
       const [[message]] = expo.send.mock.calls[0] as [Record<string, unknown>[]];
       expect(message.ttl).toBe(3600);
+    });
+
+    it.each([
+      ["sends only what is left of the ttl", 600, 3000],
+      ["sends a ttl no longer than the type's when the clocks disagree", -600, 3600],
+    ])("%s", async (_, ageSeconds, ttl) => {
+      jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, ttlSeconds: 3600 });
+      claimOnce(claim({ createdAt: new Date(Date.now() - ageSeconds * 1000) }));
+      withUser();
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      await service.sendPending();
+
+      const [[message]] = expo.send.mock.calls[0] as [Record<string, unknown>[]];
+      expect(message.ttl).toBe(ttl);
+    });
+
+    it("skips a notification that waited longer than its type's ttl as expired", async () => {
+      jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, ttlSeconds: 3600 });
+      claimOnce(claim({ createdAt: new Date(Date.now() - 3601 * 1000) }));
+      withUser();
+
+      const result = await service.sendPending();
+
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
+      expect(result).toMatchObject({ skipped: 1, sent: 0 });
     });
 
     it("renders once per language, falling back to English for a language with no copy", async () => {
