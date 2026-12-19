@@ -17,6 +17,7 @@ The Nest API owns authorization, upload reservations and confirmation, Prisma ro
 | `src/errors.ts`                                    | Permanent (undecodable) versus retryable failures; decoder message sanitising    |
 | `src/keys.ts`                                      | Original-to-derivative key mapping                                               |
 | `src/logging.ts`                                   | Pino configuration for this runtime                                              |
+| `src/backfill.ts`, `src/backfill-local.ts`         | Operator command that queues older photos without copies                         |
 | `src/*.spec.ts`                                    | Colocated unit and worker-boundary regression tests                              |
 | `scripts/build-lambda.mjs`                         | Deployment ZIP with Linux ARM64 Sharp binaries                                   |
 | `api/src/photos/photo-derivative-orphan-source.ts` | API-owned cleanup backstop; uses the existing source registry                    |
@@ -68,6 +69,22 @@ pnpm build
 `process-local` transforms a local file without AWS access. `invoke` is an AWS-backed smoke harness; set `AWS_S3_BUCKET` and `PHOTO_S3_KEY` explicitly, then supply authorized AWS credentials. It reads that original and writes its derived objects in the real bucket. It exits unsuccessfully if the message fails.
 
 Tests use injected SDK instances and synthetic images, with no AWS credentials or network calls. The HEIC files in `src/fixtures` are four plain quarters written with macOS's own encoder (ImageIO), which stores them the way an iPhone does: 512 px tiles, a rotation, a Display P3 profile and a place in the EXIF. CI runs formatting, lint, typechecking, tests and packaging, then validates Terraform. Formatting matches `api/.prettierrc`; lint applies the API's general TypeScript and arrow-function rules. Nest HTTP exception rules apply only inside the API.
+
+## Copies for older photos
+
+Photos uploaded before the worker could read them have no copies: everything from before the worker existed, and HEIC from before it could decode it. `pnpm backfill` finds them and queues them for the deployed worker, which treats them like new uploads.
+
+```sh
+pnpm backfill dev                     # counts, changes nothing
+pnpm backfill dev --send --limit 10   # queues ten, to try it
+pnpm backfill dev --send              # queues the rest
+```
+
+- **Nothing runs it by itself.** No schedule, no deploy step, and without `--send` it only counts.
+- **Deploy the worker first.** One that can't read HEIC acknowledges those photos and leaves them as they are.
+- It runs with your own AWS profile, which needs `s3:ListBucket` on the bucket and `sqs:GetQueueUrl` and `sqs:SendMessage` on the queue. It lists names and never reads a photo, so it doesn't raise the read alert.
+- Running it again is safe. Photos that got their copies are no longer counted; the ones that stay are the undecodable ones, each logged as `photo.derivatives.undecodable`.
+- New uploads share the queue and wait behind a large batch, so send it when few people are adding photos.
 
 ## Logging
 
