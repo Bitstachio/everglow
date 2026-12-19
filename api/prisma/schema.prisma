@@ -388,6 +388,10 @@ model Photo {
   // backfill reaches them, and when hashing failed at confirm. Identical
   // copies of a removed intimate image are found by it (docs/moderation.md §7).
   sha256      String?     @db.Char(64)
+  // When the pending cleanup found the upload of a PENDING photo in S3, after
+  // its upload URL had expired. Nothing can change at the key any more, so S3
+  // isn't asked again while the photo waits to be confirmed.
+  foundInS3At DateTime?
   // Null once the uploader's account is deleted and the photo was kept for the
   // event. It still counts toward the event's gallery storage.
   addedById   String?     @db.Uuid
