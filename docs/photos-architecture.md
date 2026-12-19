@@ -97,16 +97,16 @@ We create the row _before_ the upload happens (so we have a `photoId` to sign ag
 
 ```json
 {
-  "items": [{ "id": "...", "url": "https://s3...original", "thumbnailUrl": "https://s3...thumb.webp", "contentType": "image/jpeg", "createdAt": "..." }],
+  "items": [{ "id": "...", "url": "https://s3...original", "thumbnailUrl": "https://s3...thumb.webp", "displayUrl": "https://s3...large.jpg", "contentType": "image/jpeg", "createdAt": "..." }],
   "nextCursor": "..."
 }
 ```
 
-Each `url` is a freshly signed original-image URL (TTL ~15 min); `thumbnailUrl` signs the 512 px WebP copy at `derived/{originalKey}/thumb.webp`. Both use the same authorized, caller-visible photo rows. No raw keys are exposed, and signing adds no database query or S3 existence lookup per photo. URLs are not stored.
+Each `url` is a freshly signed original-image URL (TTL ~15 min); `thumbnailUrl` signs the 512 px WebP copy at `derived/{originalKey}/thumb.webp` and `displayUrl` the 2048 px JPEG copy at `derived/{originalKey}/large.jpg`, for the same time. `displayUrl` is null for HEIC and HEIF: the worker can't decode an iPhone's HEIC, so there is no copy, and the photo's stored content type says so (`canHavePhotoCopies`). All of them use the same authorized, caller-visible photo rows. No raw keys are exposed, and signing adds no database query or S3 existence lookup per photo. URLs are not stored.
 
 ### Derivative generation (EV-5)
 
-PR #251 added S3 → SQS → Lambda generation in `functions/image-processor`. New objects under `photos/` produce a 512 px WebP thumbnail and a 2048 px JPEG display copy at `derived/{originalKey}/thumb.webp` and `derived/{originalKey}/large.jpg`. Rotation is baked in and metadata is stripped. Generation starts on object creation, before API confirmation; the API exposes thumbnail and original URLs, while display-copy URLs remain a follow-up. HEIC decoding and backfill remain EV-5 work.
+PR #251 added S3 → SQS → Lambda generation in `functions/image-processor`. New objects under `photos/` produce a 512 px WebP thumbnail and a 2048 px JPEG display copy at `derived/{originalKey}/thumb.webp` and `derived/{originalKey}/large.jpg`. Rotation is baked in and metadata is stripped. Generation starts on object creation, before API confirmation; the API exposes a URL for each. HEIC decoding and backfill remain EV-5 work; whoever adds the decoding also lets `canHavePhotoCopies` say yes to those types.
 
 **The API deletes both copies itself.** Every path that deletes a photo original sends its `thumb.webp` and `large.jpg` keys in the same S3 `DeleteObjects` batch (`deleteObjectsWithDerivatives` in `api/src/photos/photo-object-deletion.ts`): `DELETE /photos/:photoId`, a `MISMATCHED` confirm, the stale-PENDING sweep (§10), a moderator's `REMOVE_PHOTO`, `PhotoPurgeService.purgeObjects()` (event delete, gallery close, leaving or being removed with `photos=DELETE`, account deletion, platform enforcement) and the evidence job's delete of an original once its copy exists. Derived keys come from one helper, `buildPhotoDerivativeS3Keys()` in `photos.constants.ts`, and `photos.constants.spec.ts` imports `functions/image-processor/src/keys.ts` to pin the two layouts together. A derived key that was never written (HEIC, or not processed yet) is a no-op in `DeleteObjects`. A derived key S3 refuses does not fail its original: the backstops below reclaim it.
 
@@ -120,7 +120,7 @@ The worker keeps SQS transport handling separate from the S3 lifecycle service a
 
 The Lambda package uses the exact Sharp version installed from the lockfile. CI runs processor tests/build and Terraform validation before passing the aggregate check.
 
-Generation can finish after a new photo is listed. A signed thumbnail URL is not a guarantee that the object exists. Older or unsupported uploads, and photos whose processing failed, have only an original until HEIC decoding and backfill land. Clients wait briefly for a new photo's thumbnail, then show the original in its place (EV-222), so an event full of such photos doesn't show a grid of empty tiles. The display copy would be the cheaper fallback, but the API doesn't expose it yet, and a photo without a thumbnail almost never has one: both are written by the same job.
+Generation can finish after a new photo is listed. A signed thumbnail URL is not a guarantee that the object exists. Older or unsupported uploads, and photos whose processing failed, have only an original until HEIC decoding and backfill land. Clients wait briefly for a new photo's thumbnail, then show the original in its place (EV-222), so an event full of such photos doesn't show a grid of empty tiles. The display copy is no cheaper fallback: a photo without a thumbnail almost never has one, since both are written by the same job.
 
 ### Why square grid + `object-fit: cover`
 
@@ -138,7 +138,7 @@ We don't store image dimensions. Apple-Photos-style uniform square grid lets the
 
 - Returns single photo metadata + presigned GET URL (TTL ~15min).
 - Applies the same moderation filter as the list: a photo that is hidden from the caller there is a **404** here ([moderation.md](./moderation.md#the-shared-filter)).
-- Returns both `url` (original) and `thumbnailUrl`, using the same filtering and signing as the list.
+- Returns `url` (original), `thumbnailUrl` and `displayUrl`, using the same filtering and signing as the list.
 
 ### Viewing, saving and caching
 
