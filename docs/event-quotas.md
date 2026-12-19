@@ -61,6 +61,7 @@ An event has one time zone, the one it was created in, and everything about it f
 
 - **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
 - **A time of day** is the event's as well. Where the phone's clock shows another time, the app names the place: "until Tue, 7 Jul, 23:59 Vancouver time". Where the two clocks agree it says nothing.
+- **A photo** was added on the day and at the time it was at the event. "Photos from 1 July" in the filter is the same set for everyone. The moment is the upload; the app does not read when or where a photo was taken.
 - **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
 
 ## Paid (proposed, later)
