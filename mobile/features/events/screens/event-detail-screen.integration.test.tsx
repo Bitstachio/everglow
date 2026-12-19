@@ -205,7 +205,14 @@ const renderScreen = async (seed: DetailSeed = {}) => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
   });
   clients.push(client);
-  const event = seed.event ?? openEvent();
+  // As the API answers: the caller's own role, and how many photos there are.
+  const caller = (seed.participants ?? [organizer]).find((member) => member.userId === mockUser?.id);
+  const { photoCount, ...details } = seed.event ?? openEvent();
+  const event = {
+    ...details,
+    accessLevel: caller?.accessLevel ?? details.accessLevel,
+    photoCount: photoCount === 0 ? (seed.photos?.length ?? 0) : photoCount,
+  };
   mockDetailResponses({ ...seed, event });
   if (seed.refetched) {
     mockFindOne.mockResolvedValueOnce({ data: { data: event } }).mockResolvedValue({ data: { data: seed.refetched } });
@@ -954,7 +961,7 @@ describe("held by Everglow (07.10, 07.11)", () => {
     expect(await screen.findByText("Under review")).toBeOnTheScreen();
     // The band and the shutter both say it.
     expect(screen.getAllByText("On hold")).toHaveLength(2);
-    expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
 
@@ -2318,6 +2325,93 @@ test("a roll that can't reach Everglow says you're offline, with Try again and B
   expect(await screen.findByText("Weekend meetup")).toBeOnTheScreen();
 });
 
+describe("opening an event Home already lists", () => {
+  const openFromHome = async (event = openEvent({ photoCount: 5 })) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    clients.push(client);
+    client.setQueryData(eventsKeys.list("user-1"), [buildEvent({ id: "another" }), event]);
+    await render(
+      <QueryClientProvider client={client}>
+        <EventDetailScreen />
+      </QueryClientProvider>,
+    );
+  };
+
+  test("shows it at once, with empty tiles where its photos will be, and asks for everything together", async () => {
+    const [event, photos, people] = [deferred<unknown>(), deferred<unknown>(), deferred<unknown>()];
+    mockFindOne.mockReturnValue(event.promise);
+    mockListPhotos.mockReturnValue(photos.promise);
+    mockGetParticipants.mockReturnValue(people.promise);
+    await openFromHome();
+
+    expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+    expect(screen.getByTestId("gallery-waiting").children).toHaveLength(5);
+    expect(screen.queryByTestId("screen-state-loading")).not.toBeOnTheScreen();
+    expect(mockFindOne).toHaveBeenCalledTimes(1);
+    expect(mockListPhotos).toHaveBeenCalledTimes(1);
+    expect(mockGetParticipants).toHaveBeenCalledTimes(1);
+
+    await act(async () => photos.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(screen.queryByTestId("gallery-waiting")).not.toBeOnTheScreen();
+  });
+
+  test("gives a viewer a viewer's controls before the people have loaded", async () => {
+    mockFindOne.mockReturnValue(deferred<unknown>().promise);
+    mockListPhotos.mockReturnValue(deferred<unknown>().promise);
+    mockGetParticipants.mockReturnValue(deferred<unknown>().promise);
+    await openFromHome(openEvent({ photoCount: 5, accessLevel: "VIEWER" }));
+
+    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
+  });
+
+  test("keeps it on screen when nothing can be reached, and says so where its photos would be", async () => {
+    const failure = createConnectionError(new Error("Network request failed"));
+    mockFindOne.mockRejectedValue(failure);
+    mockListPhotos.mockRejectedValue(failure);
+    mockGetParticipants.mockRejectedValue(failure);
+    await openFromHome();
+
+    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+
+    mockDetailResponses({ event: openEvent({ photoCount: 1, title: "Renamed meetup" }), photos: oneFrame });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Renamed meetup")).toBeOnTheScreen();
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+  });
+
+  test.each([403, 404])("doesn't keep showing it once the server answers %i", async (status) => {
+    const refused = createApiError("Event not found", { status });
+    mockFindOne.mockRejectedValue(refused);
+    mockListPhotos.mockRejectedValue(refused);
+    mockGetParticipants.mockRejectedValue(refused);
+    await openFromHome();
+
+    expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+    expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+  });
+});
+
+test("an event Home doesn't have can be left while it loads", async () => {
+  mockFindOne.mockReturnValue(deferred<unknown>().promise);
+  mockGetParticipants.mockReturnValue(deferred<unknown>().promise);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test("photos that fail to load say so in the gallery's place and try again", async () => {
   await renderScreen({
     event: openEvent({ photoCount: 1 }),
@@ -2362,6 +2456,30 @@ test("a refresh offline keeps the roll on screen and says you're offline", async
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
   expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+});
+
+test("the refresh spinner shows for a pull, not for a reload nobody asked for", async () => {
+  const client = await renderScreen({ photos: oneFrame });
+  await screen.findByLabelText(/^Photo 1/);
+  const spinning = () => screen.getByTestId("event-detail-refresh").props.refreshing as boolean;
+  const answer = { data: { data: openEvent({ photoCount: 1 }) } };
+
+  const quiet = deferred<unknown>();
+  mockFindOne.mockReturnValue(quiet.promise);
+  await act(async () => {
+    void client.invalidateQueries();
+    await new Promise((told) => setTimeout(told, 20));
+  });
+  expect(client.isFetching()).toBeGreaterThan(0);
+  expect(spinning()).toBe(false);
+  await act(async () => quiet.resolve(answer));
+
+  const pulled = deferred<unknown>();
+  mockFindOne.mockReturnValue(pulled.promise);
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(spinning()).toBe(true);
+  await act(async () => pulled.resolve(answer));
+  await waitFor(() => expect(spinning()).toBe(false));
 });
 
 test("pull-to-refresh reloads the roll", async () => {

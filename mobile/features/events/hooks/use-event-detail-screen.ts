@@ -4,6 +4,7 @@ import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { openLegalPage } from "@/lib/website";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -13,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import { useDeleteEvent } from "./use-delete-event";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
 import { retainUploadFiles, releaseUploadFile } from "../lib/upload-queue-storage";
 import {
   roomShortfall,
@@ -161,7 +162,11 @@ export const useEventDetailScreen = () => {
   const leavingEventPreview = leftEvent !== null;
 
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
-  const event = leftEvent?.event ?? eventQuery.data ?? null;
+  const listedEvent = useListedEvent(eventId);
+  // Home's copy stands in until the event answers, and while it can't be reached. Once the
+  // server says it's gone (404) or not yours (403), nothing does.
+  const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
+  const event = leftEvent?.event ?? eventQuery.data ?? (eventRevoked ? null : listedEvent);
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
   // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
@@ -205,7 +210,7 @@ export const useEventDetailScreen = () => {
   const afterSheetCloses = useRef<(() => void) | null>(null);
   const closeSheet = () => setSheet(null);
   // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
-  const deleteEvent = useDeleteEvent(eventQuery.data ?? null, {
+  const deleteEvent = useDeleteEvent(event, {
     onDeleted: () => {
       afterSheetCloses.current = deleteEvent.leaveIfDeleted;
       closeSheet();
@@ -258,11 +263,6 @@ export const useEventDetailScreen = () => {
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
-  const isLoading =
-    !leavingEventPreview &&
-    (eventQuery.isLoading || participantsQuery.isLoading || (hasPhotos && photosQuery.isLoading));
-  const refreshing = eventQuery.isRefetching || photosQuery.isRefetching || participantsQuery.isRefetching;
-
   useEffect(() => {
     if (eventId && user?.id) writeLastVisit(user.id, eventId);
   }, [eventId, user?.id]);
@@ -274,7 +274,9 @@ export const useEventDetailScreen = () => {
   }, []);
 
   // A roll that opens or closes while it's on screen is fetched again, so it moves on to its next stage.
-  const turned = event !== null && (hasOpened(event, now) || hasClosed(event, now));
+  // Home's copy doesn't count: the event is already being fetched behind it.
+  const fetchedEvent = eventQuery.data;
+  const turned = !!fetchedEvent && (hasOpened(fetchedEvent, now) || hasClosed(fetchedEvent, now));
   const refetchEvent = eventQuery.refetch;
   useEffect(() => {
     if (turned) void refetchEvent({ cancelRefetch: false });
@@ -303,19 +305,18 @@ export const useEventDetailScreen = () => {
     noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
   };
 
-  const onRefresh = () => {
+  const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());
-    void Promise.all([
+    const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
-    ]).then(([refreshed]) => {
-      // The roll stays on screen; say the refresh failed instead of leaving.
-      if (refreshed.isError) {
-        showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
-      }
-    });
-  };
+    ]);
+    // The roll stays on screen; say the refresh failed instead of leaving.
+    if (refreshed.isError) {
+      showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+    }
+  });
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
@@ -491,6 +492,10 @@ export const useEventDetailScreen = () => {
     frames.length === 0 &&
     uploading.length === 0;
 
+  // The first photos are on their way and there are none to show yet.
+  const photosWaiting =
+    hasPhotos && !leavingEventPreview && photosQuery.isPending && !galleryFailure && uploading.length === 0;
+
   // 10.4: a sent report says so on the roll for a few seconds, then the
   // param goes so coming back doesn't repeat it, as the arrival note does.
   // An organizer's own roll keeps showing them a frame they report.
@@ -595,7 +600,11 @@ export const useEventDetailScreen = () => {
     galleryError: photosQuery.isError,
     galleryFailure,
     retryingGallery: photosQuery.isFetching,
-    onRetryGallery: () => void photosQuery.refetch(),
+    onRetryGallery: () => {
+      void photosQuery.refetch();
+      if (eventQuery.isError) void eventQuery.refetch();
+    },
+    photosWaiting,
     event,
     participants,
     frames: gallery.visibleFrames,
@@ -603,7 +612,6 @@ export const useEventDetailScreen = () => {
     stage,
     now,
     lastDay: event ? isEventLastDay(event, now) : false,
-    isLoading,
     loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
