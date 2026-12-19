@@ -1752,6 +1752,15 @@ describe("EventsService", () => {
     });
 
     describe("while the event is upcoming", () => {
+      // A new schedule is only written to an event that hasn't opened or closed meanwhile.
+      const stillUpcoming = {
+        id: eventId,
+        AND: [
+          { galleryOpensAt: { gt: today } },
+          { galleryClosedAt: null, OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: today } }] },
+        ],
+      };
+
       beforeEach(() => {
         asOrganizerOf(upcomingEvent);
         prisma.event.update.mockResolvedValue(upcomingEvent);
@@ -1761,7 +1770,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: new Date("2026-11-14T00:00:00.000Z"),
             timezone: "UTC",
@@ -1776,7 +1785,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { galleryWindowDays: 7 });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: upcomingEvent.date,
             timezone: "UTC",
@@ -1812,7 +1821,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, updateAllFieldsDto);
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             title: updateAllFieldsDto.title,
             description: updateAllFieldsDto.description,

@@ -384,18 +384,27 @@ export class EventsService {
 
   async update(eventId: string, callerId: string, dto: UpdateEventDto): Promise<Event> {
     const event = await this.getUpdatable(eventId, callerId);
-    const schedule = await this.rescheduleFor(event, dto, new Date());
+    const now = new Date();
+    const schedule = await this.rescheduleFor(event, dto, now);
+    const reschedules = Object.keys(schedule).length > 0;
 
     const updated = await this.prisma.event
       .update({
-        where: { id: eventId },
+        // Still upcoming when the new schedule is written: it must not reopen
+        // an event another organizer deactivated since it was read.
+        where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
         data: {
           ...(dto.title !== undefined && { title: dto.title }),
           ...(dto.description !== undefined && { description: dto.description }),
           ...schedule,
         },
       })
-      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
+      .catch(async (error: unknown) => {
+        if (reschedules && isRecordNotFound(error) && (await this.eventExists(eventId))) {
+          throw new ApiException("EVENT_SCHEDULE_LOCKED");
+        }
+        return this.rethrowEventGone(error, eventId);
+      });
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
 
