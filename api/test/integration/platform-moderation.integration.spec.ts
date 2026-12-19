@@ -13,7 +13,6 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import request from "supertest";
-import { BAD_REQUEST_CODE } from "src/common/errors/http.errors";
 import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
