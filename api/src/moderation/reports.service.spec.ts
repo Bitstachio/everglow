@@ -655,6 +655,7 @@ describe("ReportsService", () => {
 
       it("escalates a report of an organizer's photo", async () => {
         prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
+        prisma.eventAccess.count.mockResolvedValue(1);
         prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
 
         await service.reportPhoto(photoId, callerId, dto);
@@ -668,15 +669,23 @@ describe("ReportsService", () => {
         );
       });
 
-      it("also flags a report about an event's only organizer, whom nobody in the event can judge", async () => {
+      it("also flags a report about an organizer when no other one can act, so nobody in the event can judge it", async () => {
         prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
         prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
-        prisma.eventAccess.count.mockResolvedValue(1);
+        prisma.eventAccess.count.mockResolvedValue(0);
         prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
 
         await service.reportPhoto(photoId, callerId, { reason: ReportReason.SPAM });
 
-        expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, accessLevel: "ORGANIZER" } });
+        // A suspended organizer, or one whose account is being deleted, can't judge it either.
+        expect(prisma.eventAccess.count).toHaveBeenCalledWith({
+          where: {
+            eventId,
+            accessLevel: "ORGANIZER",
+            user: { suspendedAt: null, deletionStartedAt: null },
+            userId: { not: uploaderId },
+          },
+        });
         expect(logger.warn).toHaveBeenCalledWith(
           expect.objectContaining({ escalationReasons: ["target_is_organizer", "target_is_sole_organizer"] }),
           expect.any(String),
