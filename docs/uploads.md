@@ -19,6 +19,18 @@ The URL is signed with `If-None-Match: *`, an S3 conditional write ([EV-201](htt
 - Two PUTs racing for the same key: one wins, the other gets 409 `ConditionalRequestConflict`; the client retries the PUT, gets 412, and confirms.
 - A key emptied by a rejected confirm (`MISMATCHED`) can be written again, but its slot is gone, so nothing can confirm it; the orphan reconciler removes it.
 
+### Asking for upload URLs again
+
+A phone that asks for upload URLs and never gets the answer can't tell whether its photos were reserved. So each entry of `files` takes an optional `requestKey`, a UUID the app makes for that one file and repeats when it asks again:
+
+- **The same key and the same file** (event, type and size) get the photo already reserved: the same `photoId`, the same key in S3, and a URL that ends when the first one would have. Nothing is reserved again, so a repeat works even when the batch filled the gallery. Two such requests at once reserve once.
+- **The URL has run out:** the old `PENDING` photo is deleted and a new one reserved in the same transaction, so the space counts once. Bytes that did land on the old key have no row left, and the orphan reconciler removes them.
+- **The slot was released** (refused at confirm, or swept): the key is free again and reserves a new photo.
+- **The key names another file, or a photo that is already `READY`:** 409 `UPLOAD_REQUEST_KEY_USED`, and nothing of the request is reserved. The same key twice in one request is a 400.
+- **Keys belong to the person who sent them**, and a file without a key is reserved every time, as before. Old app versions send none.
+
+The key is per file, not per request, because the app's queue doesn't send the same batch twice: photos picked or removed between two tries change it. It is stored on `Photo.requestKey`, unique per uploader, and stays there. It is random, so on a photo kept after its uploader's account is deleted it says nothing about who that was.
+
 ### The photo's hash
 
 Confirm streams each verified photo original from S3 once through SHA-256 and stores it on `Photo.sha256`, a few photos at a time (`PHOTO_HASH_CONCURRENCY`), each read bounded by `PHOTO_HASH_TIMEOUT_MS`. The hash finds identical copies of a removed intimate image or child-safety image ([moderation.md §7](./moderation.md#intimate-images-the-take-it-down-act), [child safety](./moderation.md#child-safety)). A read that fails or times out never fails the confirm: the photo goes live without a hash, and the hourly backfill job hashes it. The hashing itself costs about 1 ms for a 3 MB photo and 8 ms for 25 MB on the CPU; the read from S3 is most of the cost, roughly the time to download the photo inside the region.
@@ -65,6 +77,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | `EVENT_STORAGE_LIMIT_REACHED`          | 403    | photos        | the batch would take the gallery past its storage limit                 |
 | `EVENT_GALLERY_CLOSED`                 | 403    | photos        | the event's gallery has closed                                          |
 | `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | concurrent batches kept colliding; retry                                |
+| `UPLOAD_REQUEST_KEY_USED`              | 409    | photos        | a `requestKey` names another file or a photo already in an event        |
 | `IMAGE_UNSUPPORTED_CONTENT_TYPE`       | 400    | avatar, cover | type not in the image allowlist                                         |
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |
 | `IMAGE_UPLOAD_NOT_FOUND`               | 404    | avatar, cover | confirm before the object landed                                        |
