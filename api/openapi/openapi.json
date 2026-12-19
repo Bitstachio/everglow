@@ -4036,31 +4036,6 @@
         ],
         "description": "Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED)."
       },
-      "ReportClosedReason": {
-        "type": "string",
-        "enum": [
-          "PHOTO_REMOVED",
-          "MEMBER_REMOVED",
-          "ACCOUNT_SUSPENDED",
-          "EVENT_SUSPENDED",
-          "EVENT_DELETED",
-          "DISMISSED",
-          "PHOTO_DELETED",
-          "ACCOUNT_DELETED",
-          "REPORTER_REMOVED"
-        ],
-        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
-      },
-      "ReportActorRole": {
-        "type": "string",
-        "enum": [
-          "ORGANIZER",
-          "PLATFORM",
-          "SUBJECT",
-          "SYSTEM"
-        ],
-        "description": "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded."
-      },
       "ReportResponseDto": {
         "type": "object",
         "properties": {
@@ -4073,10 +4048,6 @@
             "format": "uuid",
             "nullable": true,
             "description": "Null once the event has been deleted; only closed reports outlive their event."
-          },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event's title when the report was filed."
           },
           "targetType": {
             "allOf": [
@@ -4125,30 +4096,6 @@
               }
             ]
           },
-          "closedReason": {
-            "nullable": true,
-            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportClosedReason"
-              }
-            ]
-          },
-          "closedByRole": {
-            "nullable": true,
-            "description": "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportActorRole"
-              }
-            ]
-          },
-          "resolvedById": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted."
-          },
           "resolvedAt": {
             "format": "date-time",
             "type": "string",
@@ -4162,7 +4109,6 @@
         "required": [
           "id",
           "eventId",
-          "eventTitle",
           "targetType",
           "photoId",
           "reportedUserId",
@@ -4170,9 +4116,6 @@
           "note",
           "status",
           "queue",
-          "closedReason",
-          "closedByRole",
-          "resolvedById",
           "resolvedAt",
           "createdAt"
         ]
@@ -4920,6 +4863,31 @@
           "items"
         ]
       },
+      "ReportClosedReason": {
+        "type": "string",
+        "enum": [
+          "PHOTO_REMOVED",
+          "MEMBER_REMOVED",
+          "ACCOUNT_SUSPENDED",
+          "EVENT_SUSPENDED",
+          "EVENT_DELETED",
+          "DISMISSED",
+          "PHOTO_DELETED",
+          "ACCOUNT_DELETED",
+          "REPORTER_REMOVED"
+        ],
+        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
+      },
+      "ReportActorRole": {
+        "type": "string",
+        "enum": [
+          "ORGANIZER",
+          "PLATFORM",
+          "SUBJECT",
+          "SYSTEM"
+        ],
+        "description": "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded."
+      },
       "ReportEscalation": {
         "type": "string",
         "enum": [
@@ -5000,10 +4968,6 @@
             "nullable": true,
             "description": "Null once the event has been deleted; only closed reports outlive their event."
           },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event's title when the report was filed."
-          },
           "targetType": {
             "allOf": [
               {
@@ -5051,6 +5015,25 @@
               }
             ]
           },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null once that account is deleted."
+          },
+          "eventTitle": {
+            "type": "string",
+            "description": "The event's title when the report was filed."
+          },
           "closedReason": {
             "nullable": true,
             "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
@@ -5073,22 +5056,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted."
-          },
-          "resolvedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "reporterId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Null once that account is deleted."
+            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
           },
           "escalationReasons": {
             "type": "array",
@@ -5140,7 +5108,6 @@
         "required": [
           "id",
           "eventId",
-          "eventTitle",
           "targetType",
           "photoId",
           "reportedUserId",
@@ -5148,12 +5115,13 @@
           "note",
           "status",
           "queue",
-          "closedReason",
-          "closedByRole",
-          "resolvedById",
           "resolvedAt",
           "createdAt",
           "reporterId",
+          "eventTitle",
+          "closedReason",
+          "closedByRole",
+          "resolvedById",
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
@@ -5195,10 +5163,6 @@
             "format": "uuid",
             "nullable": true,
             "description": "Null once the event has been deleted; only closed reports outlive their event."
-          },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event's title when the report was filed."
           },
           "targetType": {
             "allOf": [
@@ -5247,6 +5211,25 @@
               }
             ]
           },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null once that account is deleted."
+          },
+          "eventTitle": {
+            "type": "string",
+            "description": "The event's title when the report was filed."
+          },
           "closedReason": {
             "nullable": true,
             "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
@@ -5269,22 +5252,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted."
-          },
-          "resolvedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "reporterId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Null once that account is deleted."
+            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
           },
           "escalationReasons": {
             "type": "array",
@@ -5341,7 +5309,6 @@
         "required": [
           "id",
           "eventId",
-          "eventTitle",
           "targetType",
           "photoId",
           "reportedUserId",
@@ -5349,12 +5316,13 @@
           "note",
           "status",
           "queue",
-          "closedReason",
-          "closedByRole",
-          "resolvedById",
           "resolvedAt",
           "createdAt",
           "reporterId",
+          "eventTitle",
+          "closedReason",
+          "closedByRole",
+          "resolvedById",
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
