@@ -282,12 +282,16 @@ Two things fix it, and both are needed.
 
 **Previewing it.** `GET /users/me/deletion-preview?photos=` runs the same preparation in a transaction that is rolled back and returns each event's outcome: `DELETED`, `HANDED_OVER` or `KEPT_FOR_REVIEW` (alone, but under review or with open reports that outlive the account). The delete screen labels each roll from it, so the label is what prep would really do rather than a guess from the member count. The photo choice is part of the question: deleting the photos closes the open reports on them, which can be all that keeps an event. Suspended accounts may ask, since they may delete themselves. Reports and blocks need no step here: their relations above settle them on their own.
 
-**Accounts already being deleted do not count as cover.** Both organizer rules ignore members whose own `deletionStartedAt` is set. Without that, two members of one event leaving at the same time can strand it:
+**Accounts already being deleted do not count as cover.** Both organizer rules ignore members whose own `deletionStartedAt` is set (`WORKING_ORGANIZER`). Without that, two members of one event leaving at the same time can strand it:
 
 - two co-organizers both deleting: each counts the other as the remaining organizer, both skip the event, and it ends up with nobody in charge
 - a sole organizer promoting a member who is themselves mid-deletion: the promotion is undone moments later when that member's row goes
 
 Skipping them fixes both orderings, because the deletion flag is stamped in its own committed step _before_ prep runs. Either a concurrent deletion is already visible, in which case that candidate is skipped, or it has not started yet, in which case its own prep runs later and finds the organizer role it has just been handed. Isolation level does not help here: "the other member's prep ran first" is a perfectly valid serial order, so there is no conflict for the database to abort. The rule has to be in the query.
+
+An organizer who is _leaving_ the event at the same moment has no flag to see, so prep also takes the lock that leaves, removals and role changes take (`lockOrganizers`): they are either gone before prep counts, or wait and are then refused as the last organizer.
+
+**Suspended accounts do not count as cover either**: they can't open the app, so an event left to one has nobody to run it. The event goes to the longest-standing member who isn't suspended. When only suspended accounts stay, the event and its photos are kept, since a suspension can be lifted: the longest-standing of them is its organizer, and the event is suspended until the platform restores it ([moderation.md §8](./moderation.md#8-platform-tools)).
 
 The event delete uses `deleteMany`, so a concurrent deletion that already removed the event is the outcome we wanted rather than an error.
 
@@ -360,6 +364,8 @@ Facebook and Instagram hold a deleted account for 30 days and let a sign-in canc
 | Organises an event with another organizer      | Membership removed; event untouched                                                                                    |
 | Only organizer, other members are participants | Longest-standing participant promoted                                                                                  |
 | Only organizer, other members are only viewers | Longest-standing viewer promoted                                                                                       |
+| Every other organizer is suspended             | As if there were none: a member who is not suspended is promoted                                                       |
+| Everyone else in the event is suspended        | Event kept and suspended; the longest-standing of them is its organizer                                                |
 | Only member of the event                       | Event deleted with all its photos and its cover; S3 purged through the outbox after commit                             |
 | Created an event it later left                 | `creatorId` set to null; nothing else                                                                                  |
 | Uploaded photos, `?photos=KEEP`                | Kept, `addedById` null; moved off a key that names the account through the outbox; organizers can still delete them    |
