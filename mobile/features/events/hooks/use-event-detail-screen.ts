@@ -17,17 +17,13 @@ import { closedOn } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
-  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
   filteredPhotoCount,
   hasActiveGalleryFilters,
-  selectEveryoneAddedBy,
-  toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
 import {
   hasOpened,
-  isEventLastDay,
   memberRole,
   eventStage,
   galleryPhotos,
@@ -105,10 +101,9 @@ export const useEventDetailScreen = () => {
   );
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
-  // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
+  // The gallery's filter. Empty = everyone's photos, from any day.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
-  const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
   const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingEventPreview, appliedFilters);
@@ -155,8 +150,7 @@ export const useEventDetailScreen = () => {
   const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
   const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
   // The grid's photos stay the same objects until the event's data changes, so
-  // a tap or a clock tick doesn't render hundreds of tiles again. The compiler
-  // skips this hook (it has try/finally), so that is held by hand.
+  // a tap or a clock tick doesn't render hundreds of tiles again.
   // Each frame once, with when its page's links were signed. Pages can shift
   // as frames are added, so the same frame can be listed twice.
   const listed = useMemo(
@@ -510,7 +504,6 @@ export const useEventDetailScreen = () => {
     role,
     stage,
     now,
-    lastDay: event ? isEventLastDay(event, now) : false,
     loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
@@ -542,42 +535,18 @@ export const useEventDetailScreen = () => {
     leaveError,
     blockTarget,
     viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
-    draftFilters,
+    appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
     galleryCount,
     filterEmpty,
-    onOpenFilters: () => {
-      setDraftFilters(appliedFilters);
-      setFiltersOpen(true);
-    },
+    onOpenFilters: () => setFiltersOpen(true),
     onCloseFilters: () => setFiltersOpen(false),
-    onToggleFilterAddedBy: (userId: string) =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: toggleAddedByPerson(current.addedByIds, userId),
-      })),
-    onSetFilterAddedBy: (userIds: string[]) =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: userIds,
-      })),
-    onResetAddedByFilter: () =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: selectEveryoneAddedBy(),
-      })),
-    onChangeUploadedFrom: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
-    onChangeUploadedTo: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
-    onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
-    onApplyFilters: () => {
-      setAppliedFilters(draftFilters);
+    onApplyFilters: (filters: GalleryFilters) => {
+      setAppliedFilters(filters);
       setFiltersOpen(false);
     },
     onClearFilters: () => {
-      setDraftFilters(DEFAULT_GALLERY_FILTERS);
       setAppliedFilters(DEFAULT_GALLERY_FILTERS);
       setFiltersOpen(false);
     },
