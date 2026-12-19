@@ -432,7 +432,7 @@ The threshold is evaluated when photos are read, not stored on the photo. Member
 
 Both callers load the event with `eventForPhotoVisibilityInclude(callerId)`, which brings the caller's membership and the member count along with the row they were loading anyway.
 
-Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … HAVING count(*) >= threshold` over the event's OPEN reports on `(eventId, status, createdAt)`. It returns the handful of photos currently waiting for someone, not a row per photo. Rules 1, 3 and 4 and the blocks are subqueries inside the photo query, answered by `(reporterId, photoId) WHERE OPEN` and the two `UserBlock` indexes. There is no per-row query. Organizers pay one subquery for rule 4.
+Cost for a non-organizer: **two** extra queries per call, run together. One is a `GROUP BY photoId … HAVING count(*) >= threshold` over the event's OPEN reports on `(eventId, status, createdAt)`: it returns the handful of photos currently waiting for someone, not a row per photo. The other reads who the caller blocked and who blocked them, from the two `UserBlock` indexes; the photo query then leaves out those uploaders by id, so it never reads the `User` table. Rules 1, 3 and 4 are subqueries inside the photo query, answered by `(reporterId, photoId) WHERE OPEN`. There is no per-row query. Organizers pay one subquery for rule 4.
 
 ---
 
