@@ -32,6 +32,7 @@ jest.mock("@/context/auth-context", () => ({
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => true,
 }));
 
 const nadia = buildEvent({
