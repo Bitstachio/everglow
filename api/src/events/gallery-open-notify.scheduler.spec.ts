@@ -1,6 +1,8 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { JobLockService } from "src/prisma/job-lock.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { GalleryOpenNotifyScheduler } from "./gallery-open-notify.scheduler";
 import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 
@@ -17,6 +19,7 @@ describe("GalleryOpenNotifyScheduler", () => {
       providers: [
         GalleryOpenNotifyScheduler,
         { provide: GalleryOpenNotifyService, useValue: galleryOpenNotify },
+        { provide: JobLockService, useValue: buildJobLockMock() },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
