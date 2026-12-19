@@ -67,6 +67,12 @@ export interface NotificationDefinition<TData> {
    * the preference check is skipped for them.
    */
   required: boolean;
+  /**
+   * Whether it is pointless once its event is suspended or its gallery has
+   * closed: the sender then skips it, however long it was already waiting. No
+   * for a notice about what happened to the person themselves.
+   */
+  needsLiveEvent: boolean;
   /** The Android channel it is posted to (Expo's channelId). */
   channel: NotificationChannel;
   /**
@@ -162,6 +168,7 @@ const isGalleryClosingWindow = (value: unknown): value is "1d" | "7d" => value =
 export const NOTIFICATION_CATALOGUE: Catalogue = {
   TEST: {
     required: false,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["TEST"] => hasStringFields(data, "nonce"),
     dedupeKey: (userId, { nonce }) => `test:${nonce}:${userId}`,
@@ -169,6 +176,8 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   REPORT_TO_CHECK: {
     required: false,
+    // Organizers can decide nothing in a suspended event, and a closed gallery's reports are the platform's.
+    needsLiveEvent: true,
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["REPORT_TO_CHECK"] => hasStringFields(data, "eventId", "targetKey"),
@@ -180,6 +189,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   PHOTO_HIDDEN: {
     required: false,
+    needsLiveEvent: true,
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["PHOTO_HIDDEN"] => hasStringFields(data, "eventId", "photoId"),
@@ -191,6 +201,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   PHOTO_REMOVED: {
     required: true,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["PHOTO_REMOVED"] => hasStringFields(data, "eventId", "photoId"),
     dedupeKey: (userId, { photoId }) => `photo_removed:${photoId}:${userId}`,
@@ -201,6 +212,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   MEMBER_REMOVED: {
     required: true,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["MEMBER_REMOVED"] => hasStringFields(data, "eventId", "reportId"),
     dedupeKey: (userId, { eventId, reportId }) => `member_removed:${eventId}:${reportId}:${userId}`,
@@ -211,6 +223,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_OPENED: {
     required: false,
+    needsLiveEvent: true,
     channel: "event_opens",
     // Stale once the opening moment has passed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
@@ -223,6 +236,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_CLOSING: {
     required: false,
+    needsLiveEvent: true,
     channel: "event_closing",
     // Pointless once the roll has closed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
