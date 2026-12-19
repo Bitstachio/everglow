@@ -38,6 +38,8 @@ jest.mock("expo-router", () => ({
     canGoBack: () => mockRouter.canGoBack(),
   },
   useLocalSearchParams: () => ({ token: mockToken }),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 
 const previewed = (overrides: Partial<InvitePreviewResponseDto> = {}) =>
