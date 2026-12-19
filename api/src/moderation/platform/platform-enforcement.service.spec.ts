@@ -224,6 +224,7 @@ describe("PlatformEnforcementService", () => {
         { eventId: "shared", event: { _count: { eventAccesses: 2 } } },
       ] as never);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      prisma.user.update.mockResolvedValue({} as never);
       prisma.report.findMany.mockResolvedValue([]);
     });
 
@@ -306,12 +307,16 @@ describe("PlatformEnforcementService", () => {
   describe("unsuspendUser", () => {
     const providerSub = "google-oauth2|1234";
 
+    beforeEach(() => {
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+    });
+
     it("lifts an account's suspension, leaving its events to be restored one by one", async () => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: new Date(), providerSub } as never);
 
       await service.unsuspendUser(userId, moderatorId);
 
-      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: userId }, data: { suspendedAt: null } });
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: userId }, data: { suspendedAt: null } });
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
     });
 
@@ -332,7 +337,7 @@ describe("PlatformEnforcementService", () => {
 
       await service.unsuspendUser(userId, moderatorId);
 
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
       expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
     });
 

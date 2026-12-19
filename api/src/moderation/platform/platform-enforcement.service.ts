@@ -215,7 +215,11 @@ export class PlatformEnforcementService {
     const aboutMember = { reportedUserId: userId, targetType: ReportTargetType.MEMBER };
     const { closed, events } = await this.prisma.$transaction(async (tx) => {
       for (const eventId of await findReportedEventIds(tx, aboutMember)) await lockEventReports(tx, eventId);
-      await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } });
+      await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } }).catch((error: unknown) => {
+        // Their account was deleted since the read above.
+        if (!isRecordNotFound(error)) throw error;
+        throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
+      });
       const reports = await tx.report.updateMany({
         where: { ...aboutMember, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
@@ -250,13 +254,17 @@ export class PlatformEnforcementService {
     if (!user) return this.unsuspendDeletedAccount(userId, moderatorId);
     if (!user.suspendedAt) return;
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { suspendedAt: null } });
+    const lifted = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({ where: { id: userId }, data: { suspendedAt: null } });
+      if (count === 0) return false;
       await tx.deletedProviderSub.updateMany({
         where: { providerSubHash: hashProviderSub(user.providerSub), suspendedAt: { not: null } },
         data: { suspendedAt: null },
       });
+      return true;
     });
+    // Deleted since the read above: the suspension is on its tombstone now.
+    if (!lifted) return this.unsuspendDeletedAccount(userId, moderatorId);
     this.logger.info({ event: "user.unsuspended", userId, moderatorId, audit: true }, "Account suspension lifted");
   }
 

@@ -33,6 +33,7 @@ import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { lockForTransaction, runExclusively } from "src/prisma/advisory-lock";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CreateReportDto } from "./dto/create-report.dto";
@@ -445,7 +446,7 @@ export class ReportsService {
               removedByRole: ReportActorRole.ORGANIZER,
               photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
               excludePhotoIds: photo ? [photo.id] : [],
-            })
+            }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
           : null;
 
         const queued = await this.notifyRemovals(tx, { eventId: event.id, reportId, photo, removedMemberId });
@@ -779,7 +780,7 @@ export class ReportsService {
             removedByRole: ReportActorRole.PLATFORM,
             photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
             excludePhotoIds: photo ? [photo.id] : [],
-          })
+          }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
         : null;
 
       // Dismissing the last OPEN event report ends the review it caused (§4).
@@ -861,6 +862,11 @@ export class ReportsService {
     );
 
     return resolved;
+  }
+
+  /** The ban a removal writes can't point at an account that was deleted since the report was read. */
+  private rethrowMemberGone(error: unknown, reportId: string): never {
+    throw isForeignKeyViolation(error) ? new ApiException("REPORTED_MEMBER_GONE", { reportId }) : error;
   }
 
   /**
@@ -1013,12 +1019,34 @@ export class ReportsService {
   }
 
   /**
+   * Saves the report. When something it points at was deleted since the caller
+   * read it (the photo, its uploader, the member, the event), files it again:
+   * that reads what is left, and answers as if it had come a moment later.
+   */
+  private async createReport(
+    callerId: string,
+    target: ReportTarget,
+    dto: CreateReportDto,
+    context: EscalationContext,
+    snapshot: EvidenceSnapshot,
+  ): Promise<Report> {
+    try {
+      return await this.saveReport(callerId, target, dto, context, snapshot);
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) throw error;
+      if (target.photoId) return this.reportPhoto(target.photoId, callerId, dto);
+      if (target.reportedUserId) return this.reportMember(target.eventId, target.reportedUserId, callerId, dto);
+      return this.reportEvent(target.eventId, callerId, dto);
+    }
+  }
+
+  /**
    * Creates the report with its evidence snapshot, or returns the caller's
    * OPEN report on the same target. The partial unique indexes are the only
    * duplicate check, on purpose: a lookup before the insert would still lose
    * to a concurrent submission.
    */
-  private async createReport(
+  private async saveReport(
     callerId: string,
     target: ReportTarget,
     dto: CreateReportDto,
