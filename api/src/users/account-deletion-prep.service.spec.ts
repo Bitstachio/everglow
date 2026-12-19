@@ -25,6 +25,7 @@ describe("AccountDeletionPrepService", () => {
   const emptySummary = {
     eventsDeleted: 0,
     eventsHandedOver: 0,
+    eventsSuspended: 0,
     eventsKeptForModeration: 0,
     photosKept: 0,
     photosDeleted: 0,
@@ -181,6 +182,8 @@ describe("AccountDeletionPrepService", () => {
     });
 
     it("moves the new organizer's open reports in the event to the platform, as any promotion does", async () => {
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([{ id: "r-1" }] as never);
       prisma.$queryRaw.mockResolvedValue([
         {
@@ -209,10 +212,14 @@ describe("AccountDeletionPrepService", () => {
       const result = await service.prepareRelatedData(userId, AccountDeletionPhotoPolicy.KEEP);
 
       expect(prisma.eventAccess.findFirst).toHaveBeenCalledWith({
-        where: { eventId: sharedEventId, userId: { not: userId }, user: { deletionStartedAt: null } },
+        where: {
+          eventId: sharedEventId,
+          userId: { not: userId },
+          user: { suspendedAt: null, deletionStartedAt: null },
+        },
         // Participants before viewers, then oldest membership: deterministic, not random.
         orderBy: [{ accessLevel: "asc" }, { createdAt: "asc" }],
-        select: { id: true },
+        select: { id: true, accessLevel: true },
       });
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
         where: { id: "successor-access" },
@@ -301,7 +308,7 @@ describe("AccountDeletionPrepService", () => {
           eventId: sharedEventId,
           accessLevel: AccessLevel.ORGANIZER,
           userId: { not: userId },
-          user: { deletionStartedAt: null },
+          user: { suspendedAt: null, deletionStartedAt: null },
         },
       });
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
@@ -313,7 +320,10 @@ describe("AccountDeletionPrepService", () => {
   });
 
   describe("photos", () => {
-    const pending = [{ s3Key: "photos/u/e/pending-1" }, { s3Key: "photos/u/e/pending-2" }];
+    const pending = [
+      { id: "pending-1", s3Key: "photos/u/e/pending-1" },
+      { id: "pending-2", s3Key: "photos/u/e/pending-2" },
+    ];
     const readyPhotoId = "99999999-9999-9999-9999-999999999999";
     const ready = [{ id: readyPhotoId, s3Key: "photos/u/e/ready-1" }];
 
@@ -332,7 +342,7 @@ describe("AccountDeletionPrepService", () => {
       const result = await service.prepareRelatedData(userId, AccountDeletionPhotoPolicy.KEEP);
 
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
-        where: { addedById: userId, status: PhotoStatus.PENDING },
+        where: { id: { in: pending.map((photo) => photo.id) }, status: PhotoStatus.PENDING },
       });
       expect(result.summary.uploadsDiscarded).toBe(2);
       expect(queued()).toEqual(expect.arrayContaining(pending.map((photo) => photo.s3Key)));
@@ -365,6 +375,8 @@ describe("AccountDeletionPrepService", () => {
 
     it("closes the OPEN reports on the photos it removes, before removing them", async () => {
       prisma.report.updateMany.mockResolvedValue({ count: 2 });
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([
         {
           id: "r-1",

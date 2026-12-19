@@ -1,3 +1,4 @@
+import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { NotificationType, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
@@ -29,6 +30,7 @@ describe("NotificationsService", () => {
         { provide: PrismaService, useValue: prisma },
         { provide: NotificationPreferencesService, useValue: preferences },
         { provide: NotificationSenderService, useValue: sender },
+        { provide: ConfigService, useValue: { get: () => undefined } },
       ],
     }).compile();
     service = module.get(NotificationsService);
@@ -47,6 +49,16 @@ describe("NotificationsService", () => {
         skipDuplicates: true,
       });
       expect(sender.kick).not.toHaveBeenCalled();
+    });
+
+    it("holds the row back until sendAt", async () => {
+      const sendAt = new Date("2026-06-17T12:00:00.000Z");
+
+      await service.notify(prisma, NotificationType.TEST, [alice], { nonce: "n1" }, { sendAt });
+
+      expect(prisma.notification.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: [expect.objectContaining({ userId: alice, nextAttemptAt: sendAt })] }),
+      );
     });
 
     it("leaves out people the preference check drops", async () => {
