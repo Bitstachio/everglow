@@ -81,7 +81,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"). It counts from when the notification was
    queued: the sender skips it after that, and Expo gets what is left as `ttl`, so a phone that was off for days does
    not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
-6. Add a sample to `notification-catalogue.spec.ts`.
+6. Set `replaceKey` if only the latest push of its kind matters, as for an event's reports. Add a sample to
+   `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
 8. If the tap should open a screen that needs more than a path, handle it in the app's notification tap handler,
    which arrives with the app's side of EV-73.
@@ -89,12 +90,40 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | Type              | Sent when                                                                                          | Opens                  | Required | Channel        | ttl    |
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------ |
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
-| `REPORT_TO_CHECK` | New organizer-queue report: one push per target until its reports are settled, then again for the next one. EV-33                                             | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_HIDDEN`    | Photo open reports hit the hide threshold, unless one is child safety or intimate image; again if that happens after they were settled. EV-33     | `/events/<id>/reports` | no       | `reports`      | 7 days |
+| `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
+| `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
 | `GALLERY_CLOSING` | Hourly job: gallery with confirmed photos closes within 1 day (and in 6 to 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
+
+### Report pushes are grouped
+
+One member can report many photos, so report pushes are grouped, per organizer and event
+(`api/src/notifications/report-push-rounds.ts`):
+
+- **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
+  the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
+  once an hour. The sender looks once a minute, so a push can be up to a minute later.
+- **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
+  when the last push was 60 minutes ago or more and none is due.
+- **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
+  `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
+- **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
+  type's `replaceKey`.
+- **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue, and
+  theirs to read ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
+  the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
+- **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
+  pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
+  finds an unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two
+  instances never send two, and a report filed while a push is on its way gets a later one. A push put back because
+  it is too early keeps its attempts.
+
+The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REPORT_MAX_WAIT_MINUTES` (60). A value
+that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from
+booting. They are read for every push, so a changed setting also applies to rounds in progress. A push already queued
+moves to an earlier time only when another report joins it.
 
 ### Languages
 
@@ -161,8 +190,8 @@ falls back to Expo's default channel.
   10 seconds, or the process died, or the database stayed down, before the result was written (a failed write is
   tried 3 more times). That request is then sent again, and Expo offers no idempotency key to prevent it. So every
   push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
-  the phone instead of adding to it, though it may sound again. `collapseId` is not sent to Android, where FCM keeps
-  at most 4 such ids for a phone that is off and drops the rest.
+  the phone instead of adding to it, though it may sound again. Report pushes carry their event's key instead (§3).
+  `collapseId` is not sent to Android, where FCM keeps at most 4 such ids for a phone that is off and drops the rest.
 - **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
   or to the pass that has taken it over.
 
@@ -219,6 +248,7 @@ while the gallery is still in the job's window.
   ```
 
   Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
+  `api/test/db/report-pushes.db.spec.ts` tests the grouped report pushes the same way, with a controlled clock.
 
 ## 7. The app
 

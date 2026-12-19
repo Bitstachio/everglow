@@ -1073,7 +1073,7 @@ export class ReportsService {
         await tx.report.update({ where: { id: row.id }, data: { escalationReasons: { push: consequences } } });
       }
       const created = { ...row, escalationReasons: [...row.escalationReasons, ...consequences] };
-      return { created, consequences, queued: await this.notifyReportCreated(tx, created, consequences) };
+      return { created, consequences, queued: await this.notifyReportCreated(tx, created) };
     });
     if (!saved) {
       const existing = await this.findOpenReport(callerId, target);
@@ -1130,88 +1130,18 @@ export class ReportsService {
   }
 
   /**
-   * Host pushes for a new organizer-queue report and for a photo that just
-   * crossed the hide threshold (EV-33). Never names the reporter. Platform-
-   * only reasons stay off the organizer channel. Queued in the report's
-   * transaction; returns how many, for the caller to kick after the commit.
+   * Tells the event's organizers about a new report in their queue (EV-33),
+   * and about the photo it may have hidden, in the report's transaction.
+   * Platform-only reasons stay off the organizer channel. Returns how many
+   * pushes are queued, for the caller to kick after the commit.
    */
-  private async notifyReportCreated(
-    tx: Prisma.TransactionClient,
-    report: Report,
-    consequences: ReportEscalation[],
-  ): Promise<number> {
-    if (!report.eventId) return 0;
-
-    let queued = 0;
-    const organizers = await this.organizerIds(tx, report.eventId, [report.reporterId, report.reportedUserId]);
-
-    if (
-      report.queue === ReportQueue.ORGANIZERS &&
-      !PLATFORM_ONLY_REPORT_REASONS.includes(report.reason) &&
-      organizers.length > 0
-    ) {
-      const target = report.photoId
-        ? `photo:${report.photoId}`
-        : report.reportedUserId
-          ? `member:${report.reportedUserId}`
-          : `event:${report.eventId}`;
-      // Reports batch into one push while an earlier one is still waiting for
-      // the organizers; the first one after those were settled pushes again.
-      const targetKey = `${target}:${await this.oldestOpenReportId(tx, report, { queue: ReportQueue.ORGANIZERS })}`;
-      queued += await this.notifications.notify(tx, NotificationType.REPORT_TO_CHECK, organizers, {
-        eventId: report.eventId,
-        targetKey,
-      });
+  private async notifyReportCreated(tx: Prisma.TransactionClient, report: Report): Promise<number> {
+    const { id, eventId, createdAt } = report;
+    if (!eventId || report.queue !== ReportQueue.ORGANIZERS || PLATFORM_ONLY_REPORT_REASONS.includes(report.reason)) {
+      return 0;
     }
-
-    // An OPEN child-safety or intimate-image report hides the photo from the
-    // organizers too, and they see none of those reports: nothing to review.
-    if (
-      consequences.includes(ReportEscalation.HIDE_THRESHOLD_REACHED) &&
-      report.photoId &&
-      organizers.length > 0 &&
-      !(await this.hasOpenPlatformOnlyReport(tx, report.photoId))
-    ) {
-      queued += await this.notifications.notify(tx, NotificationType.PHOTO_HIDDEN, organizers, {
-        eventId: report.eventId,
-        photoId: report.photoId,
-        firstReportId: await this.oldestOpenReportId(tx, report),
-      });
-    }
-
-    return queued;
-  }
-
-  /**
-   * The oldest OPEN report on this report's target, itself when there is no
-   * other. It names the round of reports a push belongs to: the same until
-   * all of them are settled, then a new one.
-   */
-  private async oldestOpenReportId(
-    tx: Prisma.TransactionClient,
-    report: Report,
-    filter: Prisma.ReportWhereInput = {},
-  ): Promise<string> {
-    const oldest = await tx.report.findFirst({
-      where: {
-        eventId: report.eventId,
-        targetType: report.targetType,
-        ...(report.photoId ? { photoId: report.photoId } : { reportedUserId: report.reportedUserId }),
-        status: ReportStatus.OPEN,
-        ...filter,
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true },
-    });
-    return oldest?.id ?? report.id;
-  }
-
-  private async hasOpenPlatformOnlyReport(tx: Prisma.TransactionClient, photoId: string): Promise<boolean> {
-    const platformOnly = await tx.report.findFirst({
-      where: { photoId, status: ReportStatus.OPEN, reason: { in: [...PLATFORM_ONLY_REPORT_REASONS] } },
-      select: { id: true },
-    });
-    return !!platformOnly;
+    const organizers = await this.organizerIds(tx, eventId, [report.reporterId, report.reportedUserId]);
+    return this.notifications.notifyReportToCheck(tx, organizers, { id, eventId, createdAt });
   }
 
   /** Uploader / removed-member pushes of a REMOVE_* resolution (EV-33), queued in its transaction. Returns how many. */

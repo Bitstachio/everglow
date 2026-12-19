@@ -29,6 +29,15 @@ export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
  */
 export const DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS = 270;
 
+/**
+ * Minutes after the first push about an event's reports before the next one
+ * to the same organizer. Each further push doubles the wait, up to the
+ * maximum: 5, 10, 20, 40, then every 60 minutes. A maximum without a new push
+ * starts over (docs/notifications.md §3).
+ */
+export const DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES = 5;
+export const DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES = 60;
+
 /** Notifications one sender batch claims. Each user has at most MAX_DEVICES_PER_USER phones. */
 export const NOTIFICATION_SEND_BATCH_SIZE = 50;
 

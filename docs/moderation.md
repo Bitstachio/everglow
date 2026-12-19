@@ -727,7 +727,7 @@ The two list endpoints stay on the global default. The platform's endpoints (§8
 ## 13. Out of scope
 
 - **Telling reporters the outcome.** A report's response is its receipt (`ReportReceiptResponseDto`, §2): what they gave and `status`, never the `queue`, which would tell them an organizer dismissed or sat on it. Reporters see a dismissed photo come back, and are told nothing else, so organizers can't be pressured through them. The EU DSA would require a decision notice; it comes with an EU launch.
-- **Notifications** ([EV-33](https://linear.app/mehrshadfb/issue/EV-33)). Organizers should hear about new reports and hidden photos, and uploaders when their photo is removed or they are removed from an event.
+- **Notifications** ([EV-33](https://linear.app/mehrshadfb/issue/EV-33)). Organizers hear about new reports and hidden photos, grouped so that a burst does not flood them, and uploaders when their photo is removed or they are removed from an event. Built, and described in [notifications.md](./notifications.md#report-pushes-are-grouped).
 - **Appeals.** A removed photo or member has no appeal flow. When one comes, it goes to the platform, never back to the organizer who decided.
 - **Automatic removal.** No number of reports deletes a photo or removes a member. Hiding is the strongest automatic effect, and deleting is always someone's verdict.
 - **Hiding members.** A block filters photos. The blocked member still appears in the participants list, flagged for the blocker.

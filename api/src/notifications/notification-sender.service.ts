@@ -26,6 +26,7 @@ import {
   resolveNotificationLocale,
 } from "./notification-catalogue";
 import { ClaimedNotification, claimDueNotifications } from "./notification-claim";
+import { REPORT_PUSH_TYPES, prepareReportPush, reportPushWaitsFrom } from "./report-push-rounds";
 import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
   DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
@@ -46,6 +47,8 @@ export interface SendRunResult {
   failed: number;
   skipped: number;
   retried: number;
+  /** Report pushes put back because the organizer got one too recently. */
+  deferred: number;
   givenUp: number;
   invalidatedDevices: number;
   /** Claims another pass took over after this one's lease ran out; nothing was written for them. */
@@ -82,6 +85,8 @@ interface Outgoing {
   claim: ClaimedNotification;
   devices: (Device & { rendered: RenderedNotification })[];
   channel: NotificationChannel;
+  /** A later push with the same key takes this one's place on the phone. */
+  replaceKey: string;
   ttlSeconds?: number;
 }
 
@@ -214,6 +219,7 @@ export class NotificationSenderService {
       failed: 0,
       skipped: 0,
       retried: 0,
+      deferred: 0,
       givenUp: 0,
       invalidatedDevices: 0,
       leaseLost: 0,
@@ -256,7 +262,9 @@ export class NotificationSenderService {
       } else if (user.devices.length === 0) {
         settled.push({ claim, kind: "skipped", reason: "no_devices" });
       } else {
-        const rendered = this.render(claim, user.devices);
+        const ready = await this.prepare(claim, result);
+        if (!ready) continue;
+        const rendered = this.render(ready, user.devices);
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
       }
@@ -266,6 +274,22 @@ export class NotificationSenderService {
     for (const chunk of chunkByMessages(outgoing)) {
       await this.sendChunk(chunk, result);
     }
+  }
+
+  /**
+   * The claim as it can be sent now, or null when it is not sent in this
+   * pass. Only report pushes change here (report-push-rounds.ts): their count
+   * is taken, or they are put back or skipped, which is already written.
+   */
+  private async prepare(claim: ClaimedNotification, result: SendRunResult): Promise<ClaimedNotification | null> {
+    if (!REPORT_PUSH_TYPES.includes(claim.type)) return claim;
+    if (!notificationDefinitionOf(claim.type).isData(claim.data)) return claim; // render fails it.
+
+    const prepared = await prepareReportPush(this.prisma, claim, reportPushWaitsFrom(this.configService));
+    if (prepared.kind === "send") return { ...claim, data: prepared.data };
+    if (prepared.kind === "lost") this.recordLeaseLost({ claim, kind: "skipped", reason: null }, result);
+    else result[prepared.kind]++;
+    return null;
   }
 
   /**
@@ -296,6 +320,7 @@ export class NotificationSenderService {
         claim,
         devices: devices.map((device) => ({ ...device, rendered: copyFor(resolveNotificationLocale(device.locale)) })),
         channel: definition.channel,
+        replaceKey: definition.replaceKey?.(data) ?? claim.id,
         ttlSeconds: ttlLeftSeconds(claim),
       };
     } catch (error) {
@@ -314,7 +339,7 @@ export class NotificationSenderService {
   }
 
   private async sendChunk(chunk: Outgoing[], result: SendRunResult): Promise<void> {
-    const messages: ExpoPushMessage[] = chunk.flatMap(({ claim, devices, channel, ttlSeconds }) =>
+    const messages: ExpoPushMessage[] = chunk.flatMap(({ claim, devices, channel, replaceKey, ttlSeconds }) =>
       devices.map(({ token, platform, rendered }) => ({
         to: token,
         title: rendered.title,
@@ -322,8 +347,8 @@ export class NotificationSenderService {
         sound: "default" as const,
         channelId: channel,
         ...(ttlSeconds === undefined ? {} : { ttl: ttlSeconds }),
-        // A copy sent again replaces the first one. Not collapseId on Android: FCM keeps only 4 for a phone that is off.
-        ...(platform === DevicePlatform.IOS ? { collapseId: claim.id } : { tag: claim.id }),
+        // Replaces the copy sent before. Not collapseId on Android: FCM keeps only 4 for a phone that is off.
+        ...(platform === DevicePlatform.IOS ? { collapseId: replaceKey } : { tag: replaceKey }),
         data: { url: rendered.url, type: claim.type, notificationId: claim.id },
       })),
     );
