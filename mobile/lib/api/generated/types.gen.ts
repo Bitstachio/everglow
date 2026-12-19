@@ -24,10 +24,6 @@ export type UserResponseDto = {
   isOnboarded: boolean;
   details: UserDetailsResponseDto | null;
   /**
-   * When the user accepted the terms of use; null if they have not been asked yet.
-   */
-  termsAcceptedAt: string | null;
-  /**
    * When the platform suspended the account, or null. A suspended account can read and delete itself; every other request answers 403 ACCOUNT_SUSPENDED.
    */
   suspendedAt: string | null;
@@ -405,7 +401,6 @@ export type BlockedUserResponseDto = {
    * Public handle; null when the blocked account has no profile.
    */
   username: string | null;
-  blockedAt: string;
 };
 
 export type BlockedUserListResponseDto = {
@@ -421,7 +416,6 @@ export type DeviceResponseDto = {
   id: string;
   platform: DevicePlatform;
   locale: string | null;
-  lastSeenAt: string;
 };
 
 export type RegisterDeviceDto = {
@@ -545,10 +539,6 @@ export type EventResponseDto = {
    * When an organizer deactivated the event, closing its gallery early; null otherwise.
    */
   deactivatedAt: string | null;
-  /**
-   * The organizer who deactivated the event; null if nobody did, or once that account has been deleted.
-   */
-  deactivatedById: string | null;
   limits: EventLimitsResponseDto;
   usage: EventUsageResponseDto;
   /**
@@ -710,10 +700,6 @@ export type EventBanResponseDto = {
    * Public handle; null when the account has no profile.
    */
   username: string | null;
-  /**
-   * When an organizer removed them
-   */
-  bannedAt: string;
 };
 
 export type EventBanListResponseDto = {

@@ -3342,12 +3342,6 @@
               }
             ]
           },
-          "termsAcceptedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When the user accepted the terms of use; null if they have not been asked yet."
-          },
           "suspendedAt": {
             "format": "date-time",
             "type": "string",
@@ -3367,7 +3361,6 @@
           "id",
           "isOnboarded",
           "details",
-          "termsAcceptedAt",
           "suspendedAt",
           "createdAt",
           "updatedAt"
@@ -4255,17 +4248,12 @@
             "type": "string",
             "nullable": true,
             "description": "Public handle; null when the blocked account has no profile."
-          },
-          "blockedAt": {
-            "format": "date-time",
-            "type": "string"
           }
         },
         "required": [
           "userId",
           "name",
-          "username",
-          "blockedAt"
+          "username"
         ]
       },
       "BlockedUserListResponseDto": {
@@ -4307,17 +4295,12 @@
           "locale": {
             "type": "string",
             "nullable": true
-          },
-          "lastSeenAt": {
-            "format": "date-time",
-            "type": "string"
           }
         },
         "required": [
           "id",
           "platform",
-          "locale",
-          "lastSeenAt"
+          "locale"
         ]
       },
       "RegisterDeviceDto": {
@@ -4545,12 +4528,6 @@
             "nullable": true,
             "description": "When an organizer deactivated the event, closing its gallery early; null otherwise."
           },
-          "deactivatedById": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "The organizer who deactivated the event; null if nobody did, or once that account has been deleted."
-          },
           "limits": {
             "$ref": "#/components/schemas/EventLimitsResponseDto"
           },
@@ -4591,7 +4568,6 @@
           "galleryWindowDays",
           "galleryWindowOptions",
           "deactivatedAt",
-          "deactivatedById",
           "limits",
           "usage",
           "photoCount",
@@ -4891,18 +4867,12 @@
             "type": "string",
             "nullable": true,
             "description": "Public handle; null when the account has no profile."
-          },
-          "bannedAt": {
-            "format": "date-time",
-            "type": "string",
-            "description": "When an organizer removed them"
           }
         },
         "required": [
           "userId",
           "name",
-          "username",
-          "bannedAt"
+          "username"
         ]
       },
       "EventBanListResponseDto": {
