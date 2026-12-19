@@ -5,13 +5,9 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useUpdateEventMutation } from "../api/mutations";
-import type { UpdateEventDto } from "../types";
+import type { EditEventTextValues, UpdateEventDto } from "../types";
 
 export type EventTextField = "title" | "description";
-
-export type EditEventTextValues = {
-  text: string;
-};
 
 /** What differs between the event's name and its note for guests. */
 export const EVENT_TEXT_FIELDS = {
