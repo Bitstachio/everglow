@@ -107,7 +107,7 @@ One member can report many photos, so report pushes are grouped, per organizer a
 
 - **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
   the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
-  once an hour. The sender looks once a minute, so a push can be up to a minute later.
+  once an hour. The sender checks once a minute whether one is due, so a push can be up to a minute later.
 - **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
   when the last push was 60 minutes ago or more and none is due.
 - **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
@@ -150,8 +150,8 @@ the copy is true when it arrives and clock changes do not move it. For an event 
 | 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | only to people missed on 13 July   | 14 July              |
 | 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
 
-- **An event moved to today.** Its gallery opens at once, and the push goes out with the next pass (within 5 minutes).
-  After 21:00 it waits for the next morning.
+- **An event moved to today.** Its gallery opens at once, and the push goes out with it
+  (`GalleryOpenNotifyService.kick`). After 21:00 it waits for the next morning.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
@@ -187,6 +187,12 @@ falls back to Expo's default channel.
 
 `NotificationSenderService` sends the outbox through the [Expo Push API](https://docs.expo.dev/push-notifications/sending-notifications/).
 
+- **When it looks.** A notification goes out from the kick right after the transaction that queued it, so nothing waits
+  for a tick. A run ends by reading when the earliest unsent notification is due (a retry, or a report push whose turn
+  comes later), and until then the minute tick does not touch the database, so one that sleeps when idle (Neon does
+  after 5 minutes) can. It still looks every quarter of an hour (`NOTIFICATION_IDLE_LOOK_MS`), in the minutes the
+  gallery and receipt jobs wake the database anyway, for a kick that never came: the instance that queued the
+  notification stopped before sending it. After a run that failed, and after a start, the next tick looks.
 - **Claims.** A run claims due `PENDING` rows with `FOR UPDATE SKIP LOCKED` and a 5-minute lease, so several API
   instances never send the same row. Every write that settles a row matches on its lease, in one transaction
   that runs the status update first: a pass that overran its lease (another pass claimed the row since) writes
@@ -244,7 +250,10 @@ falls back to Expo's default channel.
 | Notification receipts     | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | one at a time          |
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
 | Gallery closing reminder  | every 15 min | always                                         | one at a time          |
-| Gallery open notify       | every 5 minutes| always                                       | one at a time          |
+| Gallery open notify       | every 15 min | always                                         | one at a time          |
+
+The jobs share the quarter hours on purpose: a job that runs in between keeps a sleeping database awake. A new one
+runs on them too, or only touches the database when it has something to do.
 
 Every replica schedules these jobs. Send runs everywhere, and the claims keep replicas off each other's rows.
 Receipts and retention would repeat the same work on every replica (N replicas, N times the receipt calls to

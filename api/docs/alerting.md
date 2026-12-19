@@ -55,6 +55,10 @@ neither line, so a heartbeat rule belongs only in an environment where the job i
 | Notification receipts        | `notification.receipts.run_completed`           | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false`  |
 | Notification retention       | `notification.retention.run_completed`          | daily, 05:00 | always on                                       |
 
+The send tick logs its heartbeat every minute but reads the database only when a notification may be due, at least every
+15 minutes ([notifications.md §4](../../docs/notifications.md#4-the-sender)). So an unreachable database shows there as
+`.run_failed` within 15 minutes, not within one.
+
 The names are per job rather than one shared `scheduler.run_completed` with a `job` field: the failure events
 already existed as `<job>.run_failed` and must not change, the pair reads as one thing, and the names keep the
 `<domain>.<entity>.<action>` shape of every other event. One rule can still cover all jobs by matching the
