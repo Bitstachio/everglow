@@ -59,6 +59,10 @@ Changing a username after onboarding is limited to **2 changes per 14 days**, li
 - Inside the update's transaction the user's row is locked (`SELECT … FOR UPDATE`) before counting, so changes sent at the same moment are counted one after another. On real Postgres, five simultaneous changes record exactly two; without the lock all five got through.
 - Over the limit, `PATCH /users/me` answers **429** with `code: USERNAME_CHANGE_LIMITED` and a message naming the time. There is no `Retry-After` header: instead, `GET /users/me` returns `details.usernameChangeAvailableAt` (null when a change is allowed now), so the app can show the date before the user tries.
 
+## Not a tier: the daily report limit
+
+One member may file **20 new reports per event in 24 hours** (`REPORT_DAILY_LIMIT`, an environment variable read in `api/src/config/moderation.config.ts`; anything but a whole number of at least 1 falls back to 20). It is a product rule as well: it counts saved reports, not requests, so a repeat or a refused request uses nothing. It lives in `ReportsService.saveReport`, under a lock per member and event. Over the limit, the three report endpoints answer **429** with `code: REPORT_DAILY_LIMIT_REACHED` and no `Retry-After`. What counts and what doesn't is in [moderation.md](./moderation.md) §2.
+
 ## Keying and guard order
 
 The rule: **per authenticated user where a verified user exists, per client IP otherwise.**

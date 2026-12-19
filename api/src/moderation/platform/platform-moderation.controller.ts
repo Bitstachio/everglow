@@ -263,7 +263,12 @@ export class PlatformModerationController {
 
   @Post("users/:userId/unsuspend")
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: "Lift an account's suspension (platform moderators)" })
+  @ApiOperation({
+    summary: "Lift an account's suspension (platform moderators)",
+    description:
+      "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the " +
+      "account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
+  })
   @ApiNoContentResponse({ description: "Suspension lifted (empty data envelope at runtime)" })
   async unsuspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {
     await this.platformEnforcementService.unsuspendUser(userId, user.id);
