@@ -288,6 +288,20 @@ describe("EventCoverService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
+    it("tells the loser of two racing removals to retry with 409 COVER_CHANGED_CONCURRENTLY", async () => {
+      // Both removals read the same cover; the other one cleared the column first.
+      eventsService.getUpdatable.mockResolvedValue(eventWithCover(coverKey));
+      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.remove(eventId, callerId)).rejects.toThrow(new ApiException("COVER_CHANGED_CONCURRENTLY"));
+
+      expect(prisma.event.updateMany).toHaveBeenCalledWith({
+        where: { id: eventId, coverS3Key: coverKey },
+        data: { coverS3Key: null, coverUpdatedById: null },
+      });
+      expect(logger.info).not.toHaveBeenCalled();
+    });
+
     it("is a silent no-op when there is no cover", async () => {
       await service.remove(eventId, callerId);
 
@@ -378,6 +392,27 @@ describe("EventCoverService", () => {
   });
 
   describe("getCoverUrls", () => {
+    it("hides the cover of a suspended event from everyone", async () => {
+      const otherId = "77777777-7777-7777-7777-777777777777";
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.eventAccess.findMany.mockResolvedValue([]);
+
+      const urls = await service.getCoverUrls(
+        [
+          { ...eventWithCover(coverKey), suspendedAt: now },
+          { ...eventWithCover(previousCoverKey), id: otherId },
+        ],
+        callerId,
+      );
+
+      expect(urls.get(eventId)).toBeNull();
+      expect(urls.get(otherId)).toBe("https://s3.example/get?sig=1");
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(1);
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith(
+        expect.objectContaining({ key: previousCoverKey }),
+      );
+    });
+
     it("checks reports once for the whole list and hides only the affected covers", async () => {
       const otherId = "77777777-7777-7777-7777-777777777777";
       prisma.report.findMany.mockResolvedValue([{ eventId, reporterId: callerId }] as never);
