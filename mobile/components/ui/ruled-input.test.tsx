@@ -1,5 +1,6 @@
 import { render, screen, userEvent } from "@testing-library/react-native";
-import { Dimensions } from "react-native";
+import type { ReactNode } from "react";
+import { Dimensions, Text } from "react-native";
 import { RuledInput } from "./ruled-input";
 
 test("types on the line", async () => {
@@ -16,6 +17,22 @@ test("while it saves, typing is ignored but the keyboard stays: the field is sti
   await userEvent.setup().type(field, "!");
   expect(onChangeText).not.toHaveBeenCalled();
   expect(field.props.editable).not.toBe(false);
+});
+
+test("the place for a status is kept before there is one, so the field never changes width", async () => {
+  const statusPlace = () => screen.root!.children[1];
+  const minWidth = 69 * Dimensions.get("window").fontScale;
+  const field = (status?: ReactNode) => (
+    <RuledInput size="line" accessibilityLabel="Name" value="ada" status={status} />
+  );
+  const view = await render(field(null));
+  expect(statusPlace()).toHaveStyle({ minWidth });
+  await view.rerender(field(<Text>Checking…</Text>));
+  expect(statusPlace()).toHaveStyle({ minWidth });
+  expect(screen.getByText("Checking…")).toBeOnTheScreen();
+
+  await view.rerender(field());
+  expect(screen.root!.children).toHaveLength(1);
 });
 
 test.each([
