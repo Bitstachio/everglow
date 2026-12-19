@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { ReportHoldReason, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, Report, ReportHoldReason, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { Readable } from "node:stream";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
@@ -154,18 +154,19 @@ export class PlatformModerationService {
         ),
       );
     }
-    const current = await this.getReport(reportId);
-    const holdUntil = current.authorityReportedAt
-      ? laterOf(until, authorityPreservedUntil(current.authorityReportedAt))
-      : until;
-
-    const report = await this.prisma.report.update({
-      where: { id: reportId },
-      data: { holdUntil, holdReason: reason },
-      include: { evidence: true },
+    const report = await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockReport(tx, reportId);
+      const holdUntil = current.authorityReportedAt
+        ? laterOf(until, authorityPreservedUntil(current.authorityReportedAt))
+        : until;
+      return tx.report.update({
+        where: { id: reportId },
+        data: { holdUntil, holdReason: reason },
+        include: { evidence: true },
+      });
     });
     this.logger.info(
-      { event: "report.hold.set", reportId, moderatorId, holdUntil, holdReason: reason, audit: true },
+      { event: "report.hold.set", reportId, moderatorId, holdUntil: report.holdUntil, holdReason: reason, audit: true },
       "Report held",
     );
     return report;
@@ -178,13 +179,15 @@ export class PlatformModerationService {
    * at the verdict without the hold (docs/moderation.md §7).
    */
   async releaseHold(reportId: string, moderatorId: string, now: Date = new Date()): Promise<ReportWithEvidence> {
-    const current = await this.getReport(reportId);
-    const preservedUntil = current.authorityReportedAt ? authorityPreservedUntil(current.authorityReportedAt) : null;
-    const kept = preservedUntil && preservedUntil > now ? preservedUntil : null;
-
-    await this.prisma.report.update({
-      where: { id: reportId },
-      data: kept ? { holdUntil: kept } : { holdUntil: null, holdReason: null },
+    const kept = await this.prisma.$transaction(async (tx) => {
+      const { authorityReportedAt } = await this.lockReport(tx, reportId);
+      const preservedUntil = authorityReportedAt ? authorityPreservedUntil(authorityReportedAt) : null;
+      const keptUntil = preservedUntil && preservedUntil > now ? preservedUntil : null;
+      await tx.report.update({
+        where: { id: reportId },
+        data: keptUntil ? { holdUntil: keptUntil } : { holdUntil: null, holdReason: null },
+      });
+      return keptUntil;
     });
     this.logger.info(
       { event: "report.hold.released", reportId, moderatorId, keptUntil: kept, audit: true },
@@ -212,15 +215,21 @@ export class PlatformModerationService {
         RESPONSE_TEMPLATES.INVALID_VALUE("submittedAt", submittedAt.toISOString(), "in the past"),
       );
     }
-    const current = await this.getReport(reportId);
-    const holdUntil = laterOf(current.holdUntil, authorityPreservedUntil(submittedAt));
-    const holdReason =
-      current.reason === ReportReason.CHILD_SAFETY ? ReportHoldReason.CHILD_SAFETY : ReportHoldReason.LAW_ENFORCEMENT;
-
-    const report = await this.prisma.report.update({
-      where: { id: reportId },
-      data: { authorityReference: reference, authorityReportedAt: submittedAt, holdUntil, holdReason },
-      include: { evidence: true },
+    const report = await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockReport(tx, reportId);
+      return tx.report.update({
+        where: { id: reportId },
+        data: {
+          authorityReference: reference,
+          authorityReportedAt: submittedAt,
+          holdUntil: laterOf(current.holdUntil, authorityPreservedUntil(submittedAt)),
+          holdReason:
+            current.reason === ReportReason.CHILD_SAFETY
+              ? ReportHoldReason.CHILD_SAFETY
+              : ReportHoldReason.LAW_ENFORCEMENT,
+        },
+        include: { evidence: true },
+      });
     });
     // The reference itself is not logged: it identifies a case outside Everglow.
     this.logger.info(
@@ -229,12 +238,24 @@ export class PlatformModerationService {
         reportId,
         moderatorId,
         authorityReportedAt: submittedAt,
-        holdUntil,
-        holdReason,
+        holdUntil: report.holdUntil,
+        holdReason: report.holdReason,
         audit: true,
       },
       "Report recorded as reported to the authorities",
     );
+    return report;
+  }
+
+  /**
+   * The report, with its row locked until the transaction ends: another hold,
+   * a report to the authorities and the retention purge all wait, so none of
+   * them can undo a hold decided from what is read here.
+   */
+  private async lockReport(tx: Prisma.TransactionClient, reportId: string): Promise<Report> {
+    await tx.$queryRaw`SELECT 1 FROM "Report" WHERE "id" = ${reportId}::uuid FOR UPDATE`;
+    const report = await tx.report.findUnique({ where: { id: reportId } });
+    if (!report) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     return report;
   }
 
@@ -244,7 +265,15 @@ export class PlatformModerationService {
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     if (!event.underReviewAt) return;
 
-    await this.prisma.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+    // Only the review that was read: one that started since has its own reports to judge.
+    const { count } = await this.prisma.event.updateMany({
+      where: { id: eventId, underReviewAt: event.underReviewAt },
+      data: { underReviewAt: null },
+    });
+    if (count === 0) {
+      if ((await this.prisma.event.count({ where: { id: eventId } })) > 0) return;
+      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
+    }
     this.logger.info(
       { event: "event.review.lifted", eventId, moderatorId, underReviewAt: event.underReviewAt, audit: true },
       "Event review lifted",

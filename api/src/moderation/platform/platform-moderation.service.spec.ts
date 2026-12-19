@@ -35,6 +35,7 @@ describe("PlatformModerationService", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     s3Service = { getObjectStream: jest.fn() };
     evidenceService = buildEvidenceServiceMock();
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn() };
@@ -441,11 +442,16 @@ describe("PlatformModerationService", () => {
 
   describe("liftReview", () => {
     it("clears the review and logs it", async () => {
-      prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
+      const underReviewAt = new Date();
+      prisma.event.findUnique.mockResolvedValue({ underReviewAt } as never);
+      prisma.event.updateMany.mockResolvedValue({ count: 1 });
 
       await service.liftReview(eventId, moderatorId);
 
-      expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { underReviewAt: null } });
+      expect(prisma.event.updateMany).toHaveBeenCalledWith({
+        where: { id: eventId, underReviewAt },
+        data: { underReviewAt: null },
+      });
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ event: "event.review.lifted", eventId, moderatorId }),
         expect.any(String),
@@ -457,7 +463,7 @@ describe("PlatformModerationService", () => {
 
       await service.liftReview(eventId, moderatorId);
 
-      expect(prisma.event.update).not.toHaveBeenCalled();
+      expect(prisma.event.updateMany).not.toHaveBeenCalled();
     });
 
     it("answers 404 for an event that doesn't exist", async () => {

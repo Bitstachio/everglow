@@ -3,6 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { Event, Prisma, ReportEscalation, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { lockEventState } from "src/moderation/pending-moderation";
+import { lockEventReports } from "src/moderation/report-closure";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -135,6 +137,7 @@ export class GalleryCloseService {
    */
   private async closeGallery(gallery: DueGallery, now: Date): Promise<{ removed: RemovedPhotos; kept: number } | null> {
     const escalated = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await lockEventReports(tx, gallery.id);
       const claim = await tx.event.updateMany({
         where: { id: gallery.id, galleryClosedAt: null, galleryClosesAt: { lte: now } },
         data: { galleryClosedAt: now },
@@ -193,18 +196,33 @@ export class GalleryCloseService {
    * Removes the gallery's photos that no OPEN report needs, a chunk at a time:
    * the rows, then their objects. Small chunks keep every statement short, and
    * a run that stops half way leaves the rest to the next sweep.
+   *
+   * Each chunk is looked at again with its rows locked: a photo reported, or an
+   * event put under review, since the chunk was picked keeps its photos.
    */
   private async removePhotos(eventId: string): Promise<RemovedPhotos> {
     const removed: RemovedPhotos = { photos: 0, bytes: 0n };
     for (;;) {
-      const chunk = await this.prisma.photo.findMany({
+      const picked = await this.prisma.photo.findMany({
         where: { eventId, ...REMOVABLE_PHOTOS },
         take: GALLERY_CLOSE_PHOTO_CHUNK_SIZE,
-        select: { id: true, s3Key: true, sizeBytes: true },
+        select: { id: true },
       });
-      if (chunk.length === 0) return removed;
+      if (picked.length === 0) return removed;
 
-      await this.prisma.photo.deleteMany({ where: { id: { in: chunk.map((photo) => photo.id) } } });
+      const ids = picked.map((photo) => photo.id);
+      const chunk = await this.prisma.$transaction(async (tx) => {
+        await lockEventReports(tx, eventId);
+        await lockEventState(tx, eventId);
+        // A report being filed on one of them holds its row until it is saved.
+        await tx.$queryRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY(${ids}::uuid[]) ORDER BY "id" FOR UPDATE`;
+        const removable = await tx.photo.findMany({
+          where: { id: { in: ids }, ...REMOVABLE_PHOTOS },
+          select: { id: true, s3Key: true, sizeBytes: true },
+        });
+        await tx.photo.deleteMany({ where: { id: { in: removable.map((photo) => photo.id) } } });
+        return removable;
+      });
       await this.photoPurgeService.purgeObjects(
         chunk.map((photo) => photo.s3Key),
         { event: ALERT_EVENTS.GALLERY_PHOTOS_PURGED, eventId },
@@ -212,7 +230,7 @@ export class GalleryCloseService {
       removed.photos += chunk.length;
       removed.bytes += chunk.reduce((sum, photo) => sum + BigInt(photo.sizeBytes), 0n);
 
-      if (chunk.length < GALLERY_CLOSE_PHOTO_CHUNK_SIZE) return removed;
+      if (picked.length < GALLERY_CLOSE_PHOTO_CHUNK_SIZE) return removed;
     }
   }
 

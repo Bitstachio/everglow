@@ -760,22 +760,23 @@ describe("Platform moderation (integration)", () => {
 
     it("lifts the suspension a deleted account carries on its tombstone", async () => {
       prisma.user.findUnique.mockResolvedValueOnce(moderator()).mockResolvedValueOnce(null);
-      prisma.deletedProviderSub.findFirst.mockResolvedValue({ providerSubHash: "h", suspendedAt: new Date() } as never);
+      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
         .expect(204);
 
-      expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-        where: { providerSubHash: "h" },
+      expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+        where: { formerUserId: targetId, suspendedAt: { not: null } },
         data: { suspendedAt: null },
       });
     });
 
     it("answers 404 for an id that was never an account", async () => {
       prisma.user.findUnique.mockResolvedValueOnce(moderator()).mockResolvedValueOnce(null);
-      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
+      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.count.mockResolvedValue(0);
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
@@ -810,13 +811,18 @@ describe("Platform moderation (integration)", () => {
 
   it("lifts an event's review", async () => {
     asModerator(prisma);
-    prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
+    const underReviewAt = new Date();
+    prisma.event.findUnique.mockResolvedValue({ underReviewAt } as never);
+    prisma.event.updateMany.mockResolvedValue({ count: 1 });
 
     await request(httpServer)
       .post(adminPath(`events/${TEST_EVENT_ID}/lift-review`))
       .set(authHeader())
       .expect(204);
 
-    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: TEST_EVENT_ID }, data: { underReviewAt: null } });
+    expect(prisma.event.updateMany).toHaveBeenCalledWith({
+      where: { id: TEST_EVENT_ID, underReviewAt },
+      data: { underReviewAt: null },
+    });
   });
 });

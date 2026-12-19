@@ -31,7 +31,9 @@ device registration ([notifications.md](../../docs/notifications.md) §6), how c
 photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)), the account-deletion claim
 ([account-deletion.md](../../docs/account-deletion.md) §4), the username change limit, onboarding and first
 sign-in provisioning, how joins, leaves, role changes and event deletes answer when another request got there
-first, or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
+first, how verdicts, holds, suspensions, photo deletes, gallery closes, the hourly report check, the evidence job
+and account deletion meet each other
+([moderation.md](../../docs/moderation.md) §7 and §9), or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due
    notification in it, and refuses to start if it holds any account it did not create.
@@ -85,7 +87,7 @@ These suites boot the real `AppModule`, apply `configureApp()`, and hit the HTTP
 - response envelope / error shaping
 - module wiring across features
 
-They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
+They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. The app listens on 127.0.0.1 for the whole suite: left to Supertest, each request would open a port on all interfaces, and macOS may pick one that another program holds on 127.0.0.1, which then answers with its own 404. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
 
 ### Why under `test/` instead of colocated
 
