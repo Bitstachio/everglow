@@ -267,3 +267,16 @@ test("stays deleting while Auth0 clears the session, so the leader can't be pres
   });
   expect(mockDelete).toHaveBeenCalledTimes(1);
 });
+
+test("still says a delete failed after the screen was left, so it can't pass for done", async () => {
+  let fail!: (reason: Error) => void;
+  mockDelete.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await render();
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  await act(() => result.current.onDelete());
+  await unmount();
+
+  await act(async () => fail(toApiError({ request: {} })));
+
+  expect(alert).toHaveBeenCalledWith("Couldn’t delete your account", undefined);
+});
