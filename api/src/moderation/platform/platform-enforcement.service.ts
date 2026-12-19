@@ -309,7 +309,7 @@ export class PlatformEnforcementService {
     } catch (error) {
       this.logger.error(
         { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, eventId, reportIds },
-        "Discarding the evidence copies of an event's reports failed; they stay until the purge",
+        "Discarding the evidence copies of an event's reports failed; the daily evidence job tries again",
       );
     }
   }

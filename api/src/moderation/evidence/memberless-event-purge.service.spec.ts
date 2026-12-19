@@ -99,24 +99,52 @@ describe("MemberlessEventPurgeService", () => {
     expect(logger.info).not.toHaveBeenCalled();
   });
 
-  // Known bug AM-8: MemberlessEventPurgeService.run takes only the oldest batch of memberless events, kept ones included, so a batch of pending events hides every newer event behind it. Flip to it() when fixed.
-  it.failing(
-    "reaches memberless events past the first batch when the oldest ones are still pending moderation",
-    async () => {
-      const freeEventId = "77777777-7777-7777-7777-777777777777";
-      // The batch here is 50: that many older events are still pending, one newer event is free to go.
-      const pendingIds = Array.from(
-        { length: 50 },
-        (_, index) => `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
-      );
-      const events = [...pendingIds, freeEventId].map((id) => ({ id }));
-      prisma.event.findMany.mockImplementation(((args: { take: number; skip?: number }) =>
-        Promise.resolve(events.slice(args.skip ?? 0, (args.skip ?? 0) + args.take))) as never);
-      prisma.report.count.mockImplementation(((args: { where: { eventId: string } }) =>
-        Promise.resolve(pendingIds.includes(args.where.eventId) ? 1 : 0)) as never);
+  it("reaches memberless events past the first batch when the oldest ones are still pending moderation", async () => {
+    const freeEventId = "77777777-7777-7777-7777-777777777777";
+    // The batch here is 50: that many older events are still pending, one newer event is free to go.
+    const pendingIds = Array.from(
+      { length: 50 },
+      (_, index) => `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`,
+    );
+    const events = [...pendingIds, freeEventId].map((id) => ({ id }));
+    prisma.event.findMany.mockImplementation(((args: { take: number; skip?: number }) =>
+      Promise.resolve(events.slice(args.skip ?? 0, (args.skip ?? 0) + args.take))) as never);
+    prisma.report.count.mockImplementation(((args: { where: { eventId: string } }) =>
+      Promise.resolve(pendingIds.includes(args.where.eventId) ? 1 : 0)) as never);
 
-      await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 1, memberlessEventsKept: 50 });
-      expect(prisma.event.deleteMany).toHaveBeenCalledWith({ where: { id: freeEventId } });
-    },
-  );
+    await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 1, memberlessEventsKept: 50 });
+    expect(prisma.event.deleteMany).toHaveBeenCalledWith({ where: { id: freeEventId } });
+  });
+
+  it("deletes at most a batch per run, leaving the rest for the next run", async () => {
+    // A full page of 50 events free to go, with more behind them.
+    const free = Array.from({ length: 50 }, (_, index) => ({
+      id: `11111111-1111-1111-1111-${String(index).padStart(12, "0")}`,
+    }));
+    prisma.event.findMany.mockResolvedValue(free as never);
+
+    await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 50, memberlessEventsKept: 0 });
+    expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at a batch of deletes part way through a page, when the first page held a pending event", async () => {
+    const pendingEventId = "00000000-0000-0000-0000-000000000000";
+    let events = [
+      { id: pendingEventId },
+      ...Array.from({ length: 120 }, (_, index) => ({
+        id: `11111111-1111-1111-1111-${String(index).padStart(12, "0")}`,
+      })),
+    ];
+    prisma.event.findMany.mockImplementation(((args: { take: number; skip?: number }) =>
+      Promise.resolve(events.slice(args.skip ?? 0, (args.skip ?? 0) + args.take))) as never);
+    prisma.event.deleteMany.mockImplementation(((args: { where: { id: string } }) => {
+      events = events.filter((event) => event.id !== args.where.id);
+      return Promise.resolve({ count: 1 });
+    }) as never);
+    prisma.report.count.mockImplementation(((args: { where: { eventId: string } }) =>
+      Promise.resolve(args.where.eventId === pendingEventId ? 1 : 0)) as never);
+
+    await expect(service.run()).resolves.toEqual({ memberlessEventsDeleted: 50, memberlessEventsKept: 1 });
+    expect(events).toHaveLength(71);
+  });
 });
