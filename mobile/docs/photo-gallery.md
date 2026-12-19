@@ -41,6 +41,7 @@ test that counts the tiles drawn or built:
   was signed, so a download knows whether to renew it.
 - A picture keeps the link it loaded with (`RetryingPhoto`). A new link to the
   same image would load it again and make it blink; only a retry takes it.
+  Covers and avatars do the same (`useHeldLink`).
 - Numbers count down from all the photos there are, not from those loaded, and
   hold while a reload's photos and the new count arrive apart.
 - A tile is memoized on what it draws, and the handlers it gets never change.
