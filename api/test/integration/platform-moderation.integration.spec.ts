@@ -405,6 +405,7 @@ describe("Platform moderation (integration)", () => {
     it("removes the description when it is null", async () => {
       asModerator();
       prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
+      prisma.event.update.mockResolvedValue({} as never);
 
       await request(httpServer).patch(path).set(authHeader()).send({ description: null }).expect(204);
 
