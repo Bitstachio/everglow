@@ -5,22 +5,13 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { normalizeUsername, usernameRuleBreak, type UsernameRuleBreak } from "../lib/username";
+import { normalizeUsername } from "../lib/username";
 import { useOnboardingDraft } from "../onboarding-draft";
 import { useUsernameAvailability } from "./use-username-availability";
+import { useUsernameView } from "./use-username-view";
 
 /** The API takes any non-empty name; two characters keeps a stray tap from signing every photo. */
 export const ONBOARDING_NAME_MIN_LENGTH = 2;
-
-/** What the details step shows under the username. */
-export type UsernameView =
-  | { kind: "idle" }
-  | { kind: "rule" }
-  | { kind: "checking" }
-  | { kind: "available" }
-  | { kind: "taken"; suggestions: string[] }
-  | { kind: "notAllowed"; message: string }
-  | { kind: "notice"; message: string };
 
 /**
  * The first onboarding step: your name, a username, and the terms. The name
@@ -42,42 +33,11 @@ export const useOnboardingDetailsScreen = () => {
   const availability = useUsernameAvailability(username, { name: trimmedName });
   const normalized = normalizeUsername(username);
 
-  const joinOr = (items: string[]) =>
-    items.length === 1 ? items[0] : t("username.listOr", { head: items.slice(0, -1).join(", "), last: items.at(-1) });
+  const view = useUsernameView(username, availability, takenOnSubmit);
 
-  const notAllowedMessage = (ruleBreak: Exclude<UsernameRuleBreak, { kind: "tooShort" }>) => {
-    if (ruleBreak.kind === "tooLong") return t("username.tooLong");
-    const items = [
-      ...(ruleBreak.spaces ? [t("username.spaces")] : []),
-      ...ruleBreak.characters.map((character) => `“${character}”`),
-    ];
-    return t("username.notAllowed", { list: joinOr(items) });
-  };
-
-  const view = ((): UsernameView => {
-    const ruleBreak = usernameRuleBreak(username);
-    // Too short is still being typed, not a mistake: nothing shows until the name breaks the rule.
-    if (ruleBreak && ruleBreak.kind !== "tooShort")
-      return { kind: "notAllowed", message: notAllowedMessage(ruleBreak) };
-    if (takenOnSubmit && takenOnSubmit === normalized) return { kind: "taken", suggestions: [] };
-
-    switch (availability.status) {
-      case "checking":
-        return { kind: "checking" };
-      case "available":
-        return { kind: "available" };
-      case "paused":
-        return { kind: "notice", message: t("username.paused") };
-      case "unavailable":
-        if (availability.reason === "TAKEN" || availability.reason === "RESERVED") {
-          return { kind: "taken", suggestions: availability.suggestions };
-        }
-        if (availability.reason === "INVALID_FORMAT") return { kind: "rule" };
-        return { kind: "notice", message: t("username.checkFailed") };
-      default:
-        return { kind: "idle" };
-    }
-  })();
+  // Once shown, the terms stay: typing on must not take them away and bring them back with every check.
+  const [termsReached, setTermsReached] = useState(acceptedTerms);
+  if (view.kind === "available" && !termsReached) setTermsReached(true);
 
   const hasName = trimmedName.length >= ONBOARDING_NAME_MIN_LENGTH;
   const canContinue = hasName && view.kind === "available" && acceptedTerms && !isLoading;
@@ -109,6 +69,7 @@ export const useOnboardingDetailsScreen = () => {
     username,
     normalized,
     view,
+    showTerms: termsReached,
     acceptedTerms,
     isLoading,
     canContinue,

@@ -4,8 +4,9 @@ import { useEffect, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useUpdateProfileMutation } from "../api/mutations";
-import { editUsernameSchema, normalizeUsername, type EditUsernameValues } from "../lib/username";
+import { editUsernameSchema, normalizeUsername, type EditUsernameValues, type UsernameView } from "../lib/username";
 import { useUsernameAvailability } from "./use-username-availability";
+import { useUsernameView } from "./use-username-view";
 
 export type { EditUsernameValues };
 
@@ -28,6 +29,8 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
   const { reset, control } = form;
   const username = useWatch({ control, name: "username" });
   const availability = useUsernameAvailability(username ?? "", { currentUsername: initialUsername });
+  const typedView = useUsernameView(username ?? "", availability);
+  const view: UsernameView = form.formState.isDirty ? typedView : { kind: "idle" };
 
   useEffect(() => {
     reset({ username: initialUsername }, { keepDirtyValues: true });
@@ -68,5 +71,5 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       }
     })();
 
-  return { form, username: username ?? "", onSubmit, availability };
+  return { form, username: username ?? "", view, onSubmit, availability };
 };
