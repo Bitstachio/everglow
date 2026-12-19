@@ -1,3 +1,4 @@
+import { useIsMounted } from "@/hooks/use-is-mounted";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
@@ -21,6 +22,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const picker = usePickPhoto();
   const inFlight = useRef(false);
+  const isMounted = useIsMounted();
   // A 429 says how long to wait; asking again before then only extends the wait.
   const rateLimitedUntil = useRef(0);
 
@@ -47,6 +49,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     try {
       await action();
     } catch (error) {
+      if (!isMounted()) return;
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;

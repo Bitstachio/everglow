@@ -147,3 +147,20 @@ test("backs off for Retry-After after a 429", async () => {
   expect(mockLaunchLibrary).not.toHaveBeenCalled();
   expect(alert).toHaveBeenCalledWith("Too many cover changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
 });
+
+test.each([
+  ["fails", createApiError("down", { status: 500 })],
+  ["is turned away for too many requests", createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" })],
+])("says nothing when the upload %s after the screen was left", async (_, error) => {
+  let fail!: (reason: Error) => void;
+  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderCover("event-1", false);
+  await choose(result, "Choose from Photos");
+  await useFrame(result);
+  expect(mockSetCover).toHaveBeenCalledTimes(1);
+  await unmount();
+
+  await act(async () => fail(error));
+
+  expect(alert).not.toHaveBeenCalled();
+});
