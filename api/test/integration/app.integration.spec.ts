@@ -58,6 +58,10 @@ describe("AppController (integration)", () => {
     expect(jobs.filter((job) => job.isActive)).toEqual([]);
   });
 
+  it("listens on 127.0.0.1, where the requests go, so no other program can answer them", () => {
+    expect((app.getHttpServer() as Server).address()).toMatchObject({ address: "127.0.0.1" });
+  });
+
   it(`GET /${API_GLOBAL_PREFIX} returns Hello World`, async () => {
     const response = await request(app.getHttpServer() as Server)
       .get(`/${API_GLOBAL_PREFIX}`)
