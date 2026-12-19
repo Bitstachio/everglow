@@ -22,6 +22,7 @@ describe("EvidenceService", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     s3Service = {
       copyObject: jest.fn().mockResolvedValue({ sha256: "ab".repeat(32) }),
       deleteObject: jest.fn().mockResolvedValue(undefined),
@@ -46,6 +47,8 @@ describe("EvidenceService", () => {
       identicalCopies as unknown as IdenticalCopiesService,
     );
     prisma.reportEvidence.update.mockResolvedValue({} as never);
+    // Still discardable once its report is locked.
+    prisma.report.count.mockResolvedValue(1);
   });
 
   describe("writeSnapshot", () => {
@@ -409,15 +412,19 @@ describe("EvidenceService", () => {
       expect(result).toMatchObject({ retried: 1, quarantined: 0 });
     });
 
-    it("purges closed reports past the retention window that aren't held, objects first", async () => {
-      // The lapsed-holds and ceiling lookups run first; they find nothing here.
+    /** The purge finds these, and finds them again once they are locked. The two lookups before it find nothing. */
+    const expire = (reports: Array<{ id: string; evidence: { evidenceS3Key: string } | null }>) =>
       prisma.report.findMany
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          { id: reportId, evidence: { evidenceS3Key: `evidence/${reportId}/${photoKey}` } },
-          { id: otherReportId, evidence: null },
-        ] as never);
+        .mockResolvedValueOnce(reports as never)
+        .mockResolvedValueOnce(reports as never);
+
+    it("purges closed reports past the retention window that aren't held, objects first", async () => {
+      expire([
+        { id: reportId, evidence: { evidenceS3Key: `evidence/${reportId}/${photoKey}` } },
+        { id: otherReportId, evidence: null },
+      ]);
       s3Service.deleteObjects.mockResolvedValue({ deleted: [`evidence/${reportId}/${photoKey}`], failed: [] });
       prisma.report.deleteMany.mockResolvedValue({ count: 2 });
 
@@ -432,7 +439,7 @@ describe("EvidenceService", () => {
         },
         orderBy: { resolvedAt: "asc" },
         take: 50,
-        select: { id: true, evidence: { select: { evidenceS3Key: true } } },
+        select: { id: true },
       });
       expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.report.deleteMany.mock.invocationCallOrder[0],
@@ -443,14 +450,10 @@ describe("EvidenceService", () => {
 
     it("keeps a report whose evidence object couldn't be deleted, for the next run", async () => {
       const key = `evidence/${reportId}/${photoKey}`;
-      // The lapsed-holds and ceiling lookups run first; they find nothing here.
-      prisma.report.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          { id: reportId, evidence: { evidenceS3Key: key } },
-          { id: otherReportId, evidence: null },
-        ] as never);
+      expire([
+        { id: reportId, evidence: { evidenceS3Key: key } },
+        { id: otherReportId, evidence: null },
+      ]);
       s3Service.deleteObjects.mockResolvedValue({ deleted: [], failed: [{ key, code: "InternalError" }] });
       prisma.report.deleteMany.mockResolvedValue({ count: 1 });
 
@@ -463,14 +466,10 @@ describe("EvidenceService", () => {
     it("keeps every expired report when the S3 batch delete throws", async () => {
       const key = `evidence/${reportId}/${photoKey}`;
       const otherEvidenceKey = `evidence/${otherReportId}/${otherKey}`;
-      // The lapsed-holds and ceiling lookups run first; they find nothing here.
-      prisma.report.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          { id: reportId, evidence: { evidenceS3Key: key } },
-          { id: otherReportId, evidence: { evidenceS3Key: otherEvidenceKey } },
-        ] as never);
+      expire([
+        { id: reportId, evidence: { evidenceS3Key: key } },
+        { id: otherReportId, evidence: { evidenceS3Key: otherEvidenceKey } },
+      ]);
       s3Service.deleteObjects.mockRejectedValue(new Error("s3 down"));
 
       const result = await service.runEvidenceJob(now);
@@ -481,11 +480,7 @@ describe("EvidenceService", () => {
     });
 
     it("purges a closed report that has no evidence copy without calling S3", async () => {
-      // The lapsed-holds and ceiling lookups run first; they find nothing here.
-      prisma.report.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: reportId, evidence: null }] as never);
+      expire([{ id: reportId, evidence: null }]);
       prisma.report.deleteMany.mockResolvedValue({ count: 1 });
 
       const result = await service.runEvidenceJob(now);
@@ -669,6 +664,7 @@ describe("EvidenceService", () => {
           { id: otherReportId, eventId: null, holdReason: null, holdUntil: null },
         ] as never)
         .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: "expired" }] as never)
         .mockResolvedValueOnce([{ id: "expired", evidence: null }] as never);
       prisma.report.deleteMany.mockResolvedValue({ count: 1 });
       const discard = jest.spyOn(service, "discardImages").mockRejectedValueOnce(new Error("copies not removed"));
