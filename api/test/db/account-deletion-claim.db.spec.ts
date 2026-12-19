@@ -1,7 +1,7 @@
 /**
  * The account-deletion claim against a real Postgres: the raw SQL every other
  * suite mocks (the timestamp(3) casts, the lease, FOR UPDATE SKIP LOCKED).
- * Opt-in, and not in CI:
+ * Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *

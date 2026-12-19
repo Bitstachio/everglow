@@ -1,5 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
+import { JobLockService } from "src/prisma/job-lock.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { GalleryClosingReminderScheduler } from "./gallery-closing-reminder.scheduler";
 import { GalleryClosingReminderService } from "./gallery-closing-reminder.service";
 
@@ -18,6 +20,7 @@ describe("GalleryClosingReminderScheduler", () => {
       providers: [
         GalleryClosingReminderScheduler,
         { provide: GalleryClosingReminderService, useValue: reminders },
+        { provide: JobLockService, useValue: buildJobLockMock() },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();

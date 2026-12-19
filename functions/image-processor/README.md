@@ -21,7 +21,7 @@ The Nest API owns authorization, upload reservations and confirmation, Prisma ro
 
 Paths in the final two rows are relative to the repository root. The Lambda does not import API source files. The handler reuses its SDK client across warm invocations; each message gets a service with a correlated logger. Domain processing throws failures, and each is logged once:
 
-- **Undecodable** originals (`UndecodablePhotoError`) are acknowledged, not retried: the same bytes fail the same way. That covers an empty object, a format the upload API does not accept (including HEVC HEIC, which Sharp's prebuilt libvips cannot decode until EV-5), corrupt data, and more than `MAX_INPUT_PIXELS` (128 MP).
+- **Undecodable** originals (`UndecodablePhotoError`) are acknowledged, not retried: the same bytes fail the same way. That covers an empty object, a format the upload API does not accept (including HEVC HEIC, which Sharp's prebuilt libvips cannot decode until EV-5), corrupt data, and an image that is too large to decode safely (`pixel_limit`): more than `MAX_INPUT_PIXELS` (128 MP), or more than `MAX_DECODED_BYTES` (512 MB) once decoded, counting channels and bit depth. Every 8-bit photo within the pixel cap fits; a 16-bit one fits up to 85 MP, or 64 MP with transparency. Both are read from the header, before any decode.
 - **Anything else** (S3/SDK, network, unrecognised Sharp errors) returns the SQS message ID for retry. After 5 receives the message moves to the DLQ, whose depth alarm notifies the alerts topic.
 
 Missing originals trigger cleanup; denied access remains a failure.

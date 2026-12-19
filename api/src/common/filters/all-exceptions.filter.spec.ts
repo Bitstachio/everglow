@@ -270,6 +270,17 @@ describe("AllExceptionsFilter", () => {
     expect(errorLogFieldsOf(response)?.errorCode).toBe(INTERNAL_ERROR_CODE);
   });
 
+  it.each(["constructor", "toString", "hasOwnProperty", "__proto__"])(
+    "doesn't take the inherited name %s for a code in the registry",
+    (code) => {
+      filter.catch(new HttpException({ code, message: "whatever" }, 409), host);
+
+      const { body, statusCode } = replyArgs();
+      expect(statusCode).toBe(409);
+      expect(body).toMatchObject({ code: CONFLICT_CODE, message: resolveApiErrorMessage(CONFLICT_CODE) });
+    },
+  );
+
   it("ignores a non-string code in an HttpException body", () => {
     // An array of one registered code reads as that code once coerced to a key, so only a type check refuses it.
     const nonStringCodes = [404, null, true, ["RATE_LIMIT_EXCEEDED"]];
