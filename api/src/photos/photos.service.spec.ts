@@ -147,7 +147,13 @@ describe("PhotosService", () => {
       getPresignedDownloadUrl: jest
         .fn()
         .mockImplementation(({ key }: { key: string }) =>
-          Promise.resolve(key.startsWith("derived/") ? "https://signed-thumb" : "https://signed-get"),
+          Promise.resolve(
+            !key.startsWith("derived/")
+              ? "https://signed-get"
+              : key.endsWith("/large.jpg")
+                ? "https://signed-display"
+                : "https://signed-thumb",
+          ),
         ),
       headObject: jest.fn(),
       deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
@@ -1170,7 +1176,12 @@ describe("PhotosService", () => {
       const page = await service.listPhotos(eventId, callerId, {});
 
       expect(page.items).toEqual(
-        photos.map((photo) => ({ ...photo, url: "https://signed-get", thumbnailUrl: "https://signed-thumb" })),
+        photos.map((photo) => ({
+          ...photo,
+          url: "https://signed-get",
+          thumbnailUrl: "https://signed-thumb",
+          displayUrl: "https://signed-display",
+        })),
       );
       expect(page.nextCursor).toBeNull();
       expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith({
@@ -1179,7 +1190,7 @@ describe("PhotosService", () => {
       });
     });
 
-    it("signs both variants for a legacy key without checking S3 existence", async () => {
+    it("signs the original and both copies for a legacy key without checking S3 existence", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
       const original = `photos/${eventId}/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb`;
@@ -1192,10 +1203,33 @@ describe("PhotosService", () => {
         key: `derived/${original}/thumb.webp`,
         expiresInSeconds: 900,
       });
-      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(2);
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith({
+        key: `derived/${original}/large.jpg`,
+        expiresInSeconds: 900,
+      });
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(3);
       expect(s3Service.headObject).not.toHaveBeenCalled();
       expect(prisma.photo.findMany).toHaveBeenCalledTimes(1);
     });
+
+    it.each(["image/heic", "image/heif"])(
+      "gives no display link for %s, which never gets a copy",
+      async (contentType) => {
+        prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
+        prisma.photo.findMany.mockResolvedValue([
+          buildPhoto("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", { status: "READY", contentType }),
+        ]);
+
+        const page = await service.listPhotos(eventId, callerId, {});
+
+        expect(page.items[0]).toMatchObject({ url: "https://signed-get", displayUrl: null });
+        expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalledWith(
+          expect.objectContaining({ key: expect.stringMatching(/large\.jpg$/) as string }),
+        );
+        expect(s3Service.headObject).not.toHaveBeenCalled();
+      },
+    );
 
     it("queries only READY photos newest first with the default page size", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
@@ -1331,7 +1365,7 @@ describe("PhotosService", () => {
       expect(page.items).toHaveLength(2);
       // The cursor is the keyset of the last item on the page, not its id.
       expect(page.nextCursor).toBe(encodeKeysetCursor(photos[1]));
-      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(4);
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(6);
     });
 
     it("applies the cursor as a (createdAt, id) keyset filter rather than a Prisma cursor", async () => {
@@ -1457,6 +1491,7 @@ describe("PhotosService", () => {
         ...buildPhoto(photoId, { status: "READY" }),
         url: "https://signed-get",
         thumbnailUrl: "https://signed-thumb",
+        displayUrl: "https://signed-display",
       });
       expect(result).not.toHaveProperty("event");
       expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith({

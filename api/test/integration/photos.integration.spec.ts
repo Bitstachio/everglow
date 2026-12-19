@@ -29,10 +29,10 @@ import {
   TEST_OTHER_PHOTO_ID,
   TEST_PHOTO_ID,
   TEST_SIGNED_GET_URL,
-  TEST_SIGNED_THUMBNAIL_URL,
   TEST_SIGNED_PUT_URL,
   buildPhoto,
   expectedPhotoResponse,
+  signedPhotoUrl,
   withPhotoDerivatives,
 } from "./helpers/photos.fixtures";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
@@ -60,6 +60,7 @@ type PhotoBody = {
   addedById: string;
   url: string;
   thumbnailUrl: string;
+  displayUrl: string | null;
   contentType: string;
   createdAt: string;
 };
@@ -125,7 +126,7 @@ describe("PhotosController (integration)", () => {
     for (const mock of Object.values(s3Service)) mock.mockReset();
     s3Service.getPresignedUploadUrl.mockResolvedValue(TEST_SIGNED_PUT_URL);
     s3Service.getPresignedDownloadUrl.mockImplementation(({ key }: { key: string }) =>
-      Promise.resolve(key.startsWith("derived/") ? TEST_SIGNED_THUMBNAIL_URL : TEST_SIGNED_GET_URL),
+      Promise.resolve(signedPhotoUrl(key)),
     );
     s3Service.headObject.mockResolvedValue({ exists: true, contentType: "image/jpeg", sizeBytes: 1024 });
     s3Service.deleteObjects.mockImplementation((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] }));
@@ -1420,6 +1421,18 @@ describe("PhotosController (integration)", () => {
 
       const body = response.body as WrappedResponse<PhotoBody>;
       expect(body.data).toMatchObject(expectedPhotoResponse(photo, TEST_SIGNED_GET_URL));
+    });
+
+    it("sends a null display link for an iPhone's HEIC, which has no copies", async () => {
+      prisma.photo.findUnique.mockResolvedValue({
+        ...photoWithAccess([buildViewerAccess()]),
+        contentType: "image/heic",
+      } as never);
+
+      const response = await request(httpServer).get(photoPath()).set(authHeader()).expect(200);
+
+      const body = response.body as WrappedResponse<PhotoBody>;
+      expect(body.data).toMatchObject({ url: TEST_SIGNED_GET_URL, displayUrl: null });
     });
 
     it("returns 404 when reports or blocks hide the photo from the caller", async () => {
