@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { ApiException } from "src/common/errors/api.exception";
 import { Test, TestingModule } from "@nestjs/testing";
-import { PhotoStatus, Plan, Prisma, PrismaClient } from "generated/prisma/client";
+import { Photo, PhotoStatus, Plan, Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import * as asyncUtils from "src/common/utils/async.utils";
@@ -12,8 +12,10 @@ import {
   buildPhotoS3Key,
   STORAGE_RESERVATION_MAX_ATTEMPTS,
   STORAGE_RESERVATION_RETRY_DELAY_MS,
+  UPLOAD_URL_TTL_SECONDS,
 } from "./photos.constants";
-import { PhotoStorageService, UploadReservationRow } from "./photo-storage.service";
+import { PhotoStorageService } from "./photo-storage.service";
+import { UploadReservationRow } from "./photo-upload-request";
 
 describe("PhotoStorageService", () => {
   let service: PhotoStorageService;
@@ -34,7 +36,7 @@ describe("PhotoStorageService", () => {
   };
   const eventId = "66666666-6666-6666-6666-666666666666";
 
-  const buildRow = (sizeBytes: number): UploadReservationRow => {
+  const buildRow = (sizeBytes: number, requestKey?: string): UploadReservationRow => {
     const id = randomUUID();
     return {
       id,
@@ -44,6 +46,7 @@ describe("PhotoStorageService", () => {
       contentType: "image/jpeg",
       sizeBytes,
       status: PhotoStatus.PENDING,
+      ...(requestKey && { requestKey }),
     };
   };
 
@@ -102,7 +105,9 @@ describe("PhotoStorageService", () => {
       tx.photo.createMany.mockResolvedValue({ count: 2 });
       const rows = [buildRow(1024), buildRow(2048)];
 
-      await expect(service.reserveUploadBytes(event, rows)).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(event, rows)).resolves.toEqual(
+        rows.map((row) => ({ ...row, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS })),
+      );
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
@@ -123,7 +128,7 @@ describe("PhotoStorageService", () => {
       tx.photo.aggregate.mockResolvedValue(held(maxGalleryBytes! - 300n));
       tx.photo.createMany.mockResolvedValue({ count: 2 });
 
-      await expect(service.reserveUploadBytes(event, [buildRow(100), buildRow(200)])).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(event, [buildRow(100), buildRow(200)])).resolves.toHaveLength(2);
     });
 
     it("refuses a batch that would pass the gallery's storage, with 403, inserting nothing", async () => {
@@ -143,14 +148,14 @@ describe("PhotoStorageService", () => {
       tx.photo.aggregate.mockResolvedValue(held(maxGalleryBytes! + 1n));
       tx.photo.createMany.mockResolvedValue({ count: 1 });
 
-      await expect(service.reserveUploadBytes(withBonus, [buildRow(1024)])).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(withBonus, [buildRow(1024)])).resolves.toHaveLength(1);
     });
 
     it("never refuses a gallery whose plan has no storage limit", async () => {
       prisma.plan.findUnique.mockResolvedValue({ ...freePlan, storageLimitBytes: null });
       tx.photo.createMany.mockResolvedValue({ count: 1 });
 
-      await expect(service.reserveUploadBytes(event, [buildRow(1)])).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(event, [buildRow(1)])).resolves.toHaveLength(1);
       expect(tx.photo.aggregate).not.toHaveBeenCalled();
     });
 
@@ -158,7 +163,7 @@ describe("PhotoStorageService", () => {
       tx.photo.aggregate.mockResolvedValue(held(null));
       tx.photo.createMany.mockResolvedValue({ count: 1 });
 
-      await expect(service.reserveUploadBytes(event, [buildRow(1)])).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(event, [buildRow(1)])).resolves.toHaveLength(1);
     });
 
     it("refuses a closed gallery before opening a transaction", async () => {
@@ -184,7 +189,7 @@ describe("PhotoStorageService", () => {
       tx.photo.createMany.mockRejectedValueOnce(serializationFailure()).mockResolvedValue({ count: 1 });
       const rows = [buildRow(1024)];
 
-      await expect(service.reserveUploadBytes(event, rows)).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(event, rows)).resolves.toHaveLength(1);
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
       // The retry re-reads the gallery's usage instead of reusing stale values.
@@ -227,7 +232,7 @@ describe("PhotoStorageService", () => {
       tx.photo.aggregate.mockResolvedValue(held(0));
       tx.photo.createMany.mockRejectedValueOnce(failure).mockResolvedValue({ count: 1 });
 
-      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).resolves.toBeUndefined();
+      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).resolves.toHaveLength(1);
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
       expect(logger.warn).toHaveBeenCalledWith(
@@ -318,6 +323,95 @@ describe("PhotoStorageService", () => {
       await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toBe(uniqueViolation);
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    describe("with request keys", () => {
+      const key = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const otherKey = "1c1b5b4f-6f1d-4d68-8b46-7f2e2b6f0d22";
+      /** The photo an earlier request reserved for `row`, `minutesAgo`. */
+      const earlierPhoto = (row: UploadReservationRow, minutesAgo: number, overrides: Partial<Photo> = {}): Photo => ({
+        id: randomUUID(),
+        s3Key: `photos/${eventId}/earlier`,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+        status: PhotoStatus.PENDING,
+        sha256: null,
+        addedById: userId,
+        eventId,
+        requestKey: row.requestKey ?? null,
+        createdAt: new Date(Date.now() - minutesAgo * 60_000),
+        updatedAt: new Date(),
+        ...overrides,
+      });
+
+      it("answers a file asked for before with the photo reserved then, and adds only the new one", async () => {
+        const [asked, added] = [buildRow(100, key), buildRow(200, otherKey)];
+        const earlier = earlierPhoto(asked, 20);
+        tx.photo.findMany.mockResolvedValue([earlier]);
+        tx.photo.aggregate.mockResolvedValue(held(100));
+
+        const reservations = await service.reserveUploadBytes(event, [asked, added]);
+
+        expect(reservations.map(({ id }) => id)).toEqual([earlier.id, added.id]);
+        // The earlier URL's hour keeps running, so the cleanup never takes a photo whose URL still works.
+        expect(reservations[0].urlSecondsLeft).toBeGreaterThanOrEqual(40 * 60 - 1);
+        expect(reservations[0].urlSecondsLeft).toBeLessThanOrEqual(40 * 60);
+        expect(tx.photo.findMany).toHaveBeenCalledWith({
+          where: { addedById: userId, requestKey: { in: [key, otherKey] } },
+        });
+        expect(tx.photo.createMany).toHaveBeenCalledWith({ data: [added] });
+        expect(tx.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("answers a repeat even when its own photos filled the gallery", async () => {
+        const asked = buildRow(100, key);
+        tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 1)]);
+        tx.photo.aggregate.mockResolvedValue(held(maxGalleryBytes!));
+
+        await expect(service.reserveUploadBytes(event, [asked])).resolves.toHaveLength(1);
+        expect(tx.photo.createMany).not.toHaveBeenCalled();
+      });
+
+      it("reserves anew once the URL has run out, and drops the old photo first", async () => {
+        const asked = buildRow(100, key);
+        const earlier = earlierPhoto(asked, 60);
+        tx.photo.findMany.mockResolvedValue([earlier]);
+        tx.photo.aggregate.mockResolvedValue(held(0));
+
+        const [reservation] = await service.reserveUploadBytes(event, [asked]);
+
+        expect(reservation).toMatchObject({ id: asked.id, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS });
+        expect(tx.photo.deleteMany).toHaveBeenCalledWith({
+          where: { id: { in: [earlier.id] }, status: PhotoStatus.PENDING },
+        });
+        expect(tx.photo.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+          tx.photo.aggregate.mock.invocationCallOrder[0],
+        );
+      });
+
+      it.each<[string, Partial<Photo>]>([
+        ["another size", { sizeBytes: 101 }],
+        ["another type", { contentType: "image/png" }],
+        ["another event", { eventId: "77777777-7777-7777-7777-777777777777" }],
+        ["a photo already in the event", { status: PhotoStatus.READY }],
+      ])("refuses a key that names %s, reserving nothing", async (_name, overrides) => {
+        const asked = buildRow(100, key);
+        tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 1, overrides)]);
+
+        await expect(service.reserveUploadBytes(event, [asked, buildRow(5, otherKey)])).rejects.toMatchObject({
+          response: { code: "UPLOAD_REQUEST_KEY_USED" },
+        });
+        expect(tx.photo.createMany).not.toHaveBeenCalled();
+        expect(tx.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("looks nothing up for an app that sends no keys", async () => {
+        tx.photo.aggregate.mockResolvedValue(held(0));
+
+        await service.reserveUploadBytes(event, [buildRow(100), buildRow(100)]);
+
+        expect(tx.photo.findMany).not.toHaveBeenCalled();
+      });
     });
   });
 });
