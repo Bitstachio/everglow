@@ -41,6 +41,7 @@ export const ViewerThumbnail = memo(
           {...photoPreview(frame.photo)}
           className="h-full w-full"
           contentFit="cover"
+          cachePolicy="memory-disk"
         />
       </Pressable>
     );
