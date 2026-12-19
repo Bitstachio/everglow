@@ -55,6 +55,14 @@ The API refuses with a 403 and a `code`, and the error carries nothing else. The
 
 Concurrent requests can't slip past a limit. Creates by the same person, and joins to the same event, take a Postgres advisory lock for their count and insert. Upload batches share the reservation's Serializable transaction.
 
+### Time zones
+
+An event has one time zone, the one it was created in, and everything about it follows that zone's clock and calendar.
+
+- **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
+- **A time of day** is the event's as well. Where the phone's clock shows another time, the app names the place: "until Tue, 7 Jul, 23:59 Vancouver time". Where the two clocks agree it says nothing.
+- **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
+
 ## Paid (proposed, later)
 
 **First: a one-time upgrade for a single event.** It's an in-app purchase by the host, and Apple takes 15% under the Small Business Program.
