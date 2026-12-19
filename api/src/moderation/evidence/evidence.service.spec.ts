@@ -15,7 +15,7 @@ describe("EvidenceService", () => {
   const now = new Date("2027-10-06T04:00:00.000Z");
 
   let prisma: DeepMockProxy<PrismaClient>;
-  let s3Service: { copyObject: jest.Mock; deleteObject: jest.Mock; deleteObjects: jest.Mock };
+  let s3Service: { copyObject: jest.Mock; deleteObject: jest.Mock; headObject: jest.Mock; deleteObjects: jest.Mock };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let identicalCopies: { removeCopies: jest.Mock };
   let service: EvidenceService;
@@ -25,6 +25,7 @@ describe("EvidenceService", () => {
     s3Service = {
       copyObject: jest.fn().mockResolvedValue({ sha256: "ab".repeat(32) }),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      headObject: jest.fn().mockResolvedValue({ exists: true }),
       deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -165,7 +166,9 @@ describe("EvidenceService", () => {
   describe("discardImages", () => {
     it("deletes each evidence copy and forgets its objects, keeping the hash", async () => {
       const key = `evidence/${reportId}/${photoKey}`;
-      prisma.reportEvidence.findMany.mockResolvedValue([{ id: "ev-1", reportId, evidenceS3Key: key }] as never);
+      prisma.reportEvidence.findMany.mockResolvedValue([
+        { id: "ev-1", reportId, evidenceS3Key: key, objectS3Key: photoKey, sha256: "ab".repeat(32) },
+      ] as never);
 
       await service.discardImages([reportId]);
 
@@ -190,13 +193,15 @@ describe("EvidenceService", () => {
             OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
           },
         },
-        select: { id: true, reportId: true, evidenceS3Key: true },
+        select: { id: true, reportId: true, evidenceS3Key: true, objectS3Key: true, sha256: true },
       });
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
     });
 
-    it("forgets the original of an image whose copy had failed, so the copy is never retried", async () => {
-      prisma.reportEvidence.findMany.mockResolvedValue([{ id: "ev-1", reportId, evidenceS3Key: null }] as never);
+    it("forgets the original of an image whose copy had failed but whose hash is known, so the copy is never retried", async () => {
+      prisma.reportEvidence.findMany.mockResolvedValue([
+        { id: "ev-1", reportId, evidenceS3Key: null, objectS3Key: photoKey, sha256: "ab".repeat(32) },
+      ] as never);
 
       await service.discardImages([reportId], now);
 
@@ -204,6 +209,60 @@ describe("EvidenceService", () => {
       expect(prisma.reportEvidence.update).toHaveBeenCalledWith({
         where: { id: "ev-1" },
         data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
+      });
+    });
+
+    describe("an image that could not be hashed", () => {
+      const unhashed = (overrides: Record<string, unknown> = {}) =>
+        prisma.reportEvidence.findMany.mockResolvedValue([
+          { id: "ev-1", reportId, evidenceS3Key: null, objectS3Key: photoKey, sha256: null, ...overrides },
+        ] as never);
+
+      it.each([
+        { state: "is still stored", head: () => Promise.resolve({ exists: true }) },
+        { state: "can't be looked up, with S3 down", head: () => Promise.reject(new Error("s3 down")) },
+      ])("keeps the original for the copy retry, and alerts, when it $state", async ({ head }) => {
+        unhashed();
+        s3Service.headObject.mockImplementation(head);
+
+        await service.discardImages([reportId], now);
+
+        expect(s3Service.headObject).toHaveBeenCalledWith(photoKey);
+        expect(prisma.reportEvidence.update.mock.calls).toEqual([
+          [{ where: { id: "ev-1" }, data: { quarantineFailedAt: now } }],
+        ]);
+        expect(s3Service.deleteObject).not.toHaveBeenCalled();
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+          expect.any(String),
+        );
+      });
+
+      it("keeps the evidence copy when that is what is stored; the job finds it again by its key", async () => {
+        const evidenceS3Key = `evidence/${reportId}/${photoKey}`;
+        unhashed({ evidenceS3Key });
+
+        await service.discardImages([reportId], now);
+
+        expect(s3Service.headObject).toHaveBeenCalledWith(evidenceS3Key);
+        expect(s3Service.deleteObject).not.toHaveBeenCalled();
+        expect(prisma.reportEvidence.update).not.toHaveBeenCalled();
+      });
+
+      it("gives up on an image that is gone from storage, so it isn't retried for ever", async () => {
+        unhashed();
+        s3Service.headObject.mockResolvedValue({ exists: false });
+
+        await service.discardImages([reportId], now);
+
+        expect(prisma.reportEvidence.update).toHaveBeenCalledWith({
+          where: { id: "ev-1" },
+          data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
+        });
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.evidence.hash_lost", reportId }),
+          expect.any(String),
+        );
       });
     });
 
@@ -230,7 +289,7 @@ describe("EvidenceService", () => {
 
     it("keeps the row pointing at a copy it could not delete, and alerts", async () => {
       prisma.reportEvidence.findMany.mockResolvedValue([
-        { id: "ev-1", reportId, evidenceS3Key: `evidence/${reportId}/x` },
+        { id: "ev-1", reportId, evidenceS3Key: `evidence/${reportId}/x`, sha256: "ab".repeat(32) },
       ] as never);
       s3Service.deleteObject.mockRejectedValue(new Error("s3 down"));
 
@@ -271,6 +330,29 @@ describe("EvidenceService", () => {
         `derived/${photoKey}/large.jpg`,
       ]);
       expect(result).toMatchObject({ retried: 1, quarantined: 1 });
+    });
+
+    it("finishes the removal once a retried copy has recorded the hash: identical copies go, and the evidence", async () => {
+      prisma.reportEvidence.findMany.mockResolvedValueOnce([{ id: "ev-1", reportId, objectS3Key: photoKey }] as never);
+      const discard = jest.spyOn(service, "discardImages");
+
+      await service.runEvidenceJob(now);
+
+      expect(discard).toHaveBeenCalledWith([reportId]);
+      expect(identicalCopies.removeCopies).toHaveBeenCalledWith([reportId], expect.any(Date));
+    });
+
+    it("goes on with the job when finishing a removal fails", async () => {
+      prisma.reportEvidence.findMany.mockResolvedValueOnce([{ id: "ev-1", reportId, objectS3Key: photoKey }] as never);
+      jest.spyOn(service, "discardImages").mockRejectedValueOnce(new Error("db down"));
+
+      await expect(service.runEvidenceJob(now)).resolves.toMatchObject({ retried: 1, quarantined: 1 });
+
+      expect(s3Service.deleteObjects).toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+        expect.any(String),
+      );
     });
 
     it("deletes a retried cover without derived keys", async () => {
@@ -536,7 +618,9 @@ describe("EvidenceService", () => {
         )) as never);
       // discardImages is the only lookup by report id; the failed-copy retry has no such filter.
       prisma.reportEvidence.findMany.mockImplementation(((args: { where?: { reportId?: unknown } }) =>
-        Promise.resolve(args.where?.reportId ? [{ id: "ev-1", reportId, evidenceS3Key }] : [])) as never);
+        Promise.resolve(
+          args.where?.reportId ? [{ id: "ev-1", reportId, evidenceS3Key, sha256: "ab".repeat(32) }] : [],
+        )) as never);
 
       const result = await service.runEvidenceJob(now);
 

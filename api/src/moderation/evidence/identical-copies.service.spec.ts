@@ -455,6 +455,21 @@ describe("IdenticalCopiesService", () => {
       );
     });
 
+    it("hashes the evidence copy when there is one, since the original may be gone", async () => {
+      prisma.report.findMany.mockResolvedValue([
+        removedImage({
+          evidence: { id: "ev-1", sha256: null, evidenceS3Key: "evidence/r/photos/u/e/p", objectS3Key: "photos/u/e/p" },
+        }),
+      ] as never);
+      prisma.photo.findMany.mockResolvedValueOnce([]);
+
+      await service.removeCopies([reportId], now);
+
+      expect(s3Service.sha256OfObject).toHaveBeenCalledWith("evidence/r/photos/u/e/p", {
+        timeoutMs: PHOTO_HASH_TIMEOUT_MS,
+      });
+    });
+
     it("removes nothing when the hash is unknown, and says so", async () => {
       prisma.report.findMany.mockResolvedValue([
         removedImage({ evidence: { id: "ev-1", sha256: null, objectS3Key: "photos/u/e/p" } }),

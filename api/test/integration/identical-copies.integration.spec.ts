@@ -135,6 +135,7 @@ describe("Identical copies of a removed image (integration)", () => {
           id: `ev-${reportId}`,
           reportId,
           evidenceS3Key: evidenceKey(reportId, reportId === LINKED_REPORT_ID ? copyKey : originalKey),
+          sha256,
         })),
       );
     }) as never);
