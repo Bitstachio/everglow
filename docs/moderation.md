@@ -215,7 +215,7 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
   - `CHILD_SAFETY` and `NON_CONSENSUAL_INTIMATE_IMAGE` reports are never refused and never counted.
   - A repeat is never refused and never counted: it creates nothing, and returns the OPEN report as above.
   - One member's reports in an event take turns on a lock, so many sent at once can't pass the limit together.
-  - There is no `Retry-After` header: the wait is up to a day, and the app says to try again tomorrow. Neither the error nor the app mentions the two reasons that still go through. The report screen lists them already, apart from the others, and pointing them out would invite false ones.
+  - There is no `Retry-After` header: the wait is up to a day, and the app says to try again tomorrow. The app also says that child-safety and intimate-image reports still go through. That may invite a false one, but someone who thinks they can't report abuse any more is worse.
 - **The note** is trimmed, must not be empty once trimmed, and may contain newlines but no other control characters (`REPORT_NOTE_PATTERN`); anything else is a 400 before the target is looked up. It is at most 500 characters, counted after trimming.
 - **Reporters are anonymous to organizers.** `ReportResponseDto` has no `reporterId`. In a small event an organizer who learns who reported them can retaliate; the id stays in the database and in the audit log (§9) for the platform.
 - **Organizers see who uploaded a reported photo, never who reported it.** `reportedUserId` is the uploader (or the reported member); there is no reporter field.
