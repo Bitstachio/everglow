@@ -6,6 +6,8 @@ alert_emails = ["you@example.com"]
 # environment's *_ENABLED flags in api/copilot/api/manifest.yml with
 # api_jobs_enabled so heartbeats only watch jobs that actually run.
 # api_log_group_name = "/copilot/everglow-staging-api"
+# The same service by its Copilot names, for api-service-alerts.tf.
+# api_service = { application = "everglow", environment = "staging", name = "api" }
 # api_jobs_enabled = {
 #   account_deletion_reconciler = true
 #   photo_orphan_reconciler     = true
