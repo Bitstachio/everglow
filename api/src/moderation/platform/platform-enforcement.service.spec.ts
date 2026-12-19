@@ -4,6 +4,7 @@ import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { recordNotFound } from "src/prisma/testing/prisma-errors";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
@@ -19,7 +20,7 @@ describe("PlatformEnforcementService", () => {
   let s3Service: { deleteObject: jest.Mock };
   let evidence: EvidenceServiceMock;
   let purge: { purgeObjects: jest.Mock };
-  let logger: { setContext: jest.Mock; info: jest.Mock };
+  let logger: { setContext: jest.Mock; info: jest.Mock; error: jest.Mock };
   let service: PlatformEnforcementService;
 
   const closure = (status: string, closedReason: string) => ({
@@ -35,10 +36,11 @@ describe("PlatformEnforcementService", () => {
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key: null } as never);
+    prisma.event.update.mockResolvedValue({} as never);
     s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     evidence = buildEvidenceServiceMock();
     purge = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0, retained: 0 }) };
-    logger = { setContext: jest.fn(), info: jest.fn() };
+    logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn() };
     service = new PlatformEnforcementService(
       prisma as unknown as PrismaService,
       s3Service as unknown as S3Service,
@@ -47,6 +49,14 @@ describe("PlatformEnforcementService", () => {
       logger as unknown as PinoLogger,
     );
   });
+
+  // An intimate-image report on the cover stays OPEN for its own verdict.
+  const settledWithTheEvent = {
+    eventId,
+    targetType: "EVENT",
+    status: "OPEN",
+    reason: { not: "NON_CONSENSUAL_INTIMATE_IMAGE" },
+  };
 
   describe("suspendEvent", () => {
     it("suspends the event and closes its reports about the event itself as EVENT_SUSPENDED", async () => {
@@ -57,7 +67,7 @@ describe("PlatformEnforcementService", () => {
         data: { suspendedAt: expect.any(Date) as unknown },
       });
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
-        where: { eventId, targetType: "EVENT", status: "OPEN" },
+        where: settledWithTheEvent,
         data: closure("ACTIONED", "EVENT_SUSPENDED"),
       });
       expect(logger.info).toHaveBeenCalledWith(
@@ -80,17 +90,10 @@ describe("PlatformEnforcementService", () => {
       await expect(service.suspendEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    // Known bug AM-5: suspendEvent closes event reports as ACTIONED but never calls discardImages, so an intimate image's evidence copy stays for the whole retention year. Flip to it() when fixed.
-    it.failing("discards the evidence copy of an intimate-image event report that suspending closes", async () => {
-      // The cover the report is about was replaced or removed, so its evidence copy exists already.
-      prisma.report.updateMany.mockResolvedValue({ count: 1 });
-      prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
-      prisma.report.findMany.mockResolvedValue([{ id: "r-ncii" }] as never);
-
+    it("decides nothing about the images: no evidence is discarded and no identical copy removed", async () => {
       await service.suspendEvent(eventId, moderatorId);
 
-      // discardImages itself keeps everything but actioned, unheld intimate-image reports.
-      expect(evidence.discardImages.mock.calls.flatMap(([ids]) => ids)).toContain("r-ncii");
+      expect(evidence.discardImages).not.toHaveBeenCalled();
     });
   });
 
@@ -102,7 +105,7 @@ describe("PlatformEnforcementService", () => {
       data: { suspendedAt: null, underReviewAt: null },
     });
     expect(prisma.report.updateMany).toHaveBeenCalledWith({
-      where: { eventId, targetType: "EVENT", status: "OPEN" },
+      where: settledWithTheEvent,
       data: closure("DISMISSED", "DISMISSED"),
     });
   });
@@ -176,8 +179,21 @@ describe("PlatformEnforcementService", () => {
     });
   });
 
-  // Known bug AM-9: findEvent runs outside the transaction, and the P2025 from tx.event.delete when the event went in between is not mapped, so the caller gets 500. Flip to it() when fixed.
-  it.failing("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {
+  it("keeps the delete when discarding the evidence copies fails, logging the failure", async () => {
+    prisma.photo.findMany.mockResolvedValue([]);
+    prisma.event.delete.mockResolvedValue({ coverS3Key: null } as never);
+    prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "r-ncii" }] as never);
+    evidence.discardImages.mockRejectedValueOnce(new Error("database down"));
+
+    await expect(service.deleteEvent(eventId, moderatorId)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "report.evidence.copy_failed", eventId, reportIds: ["r-ncii"] }),
+      expect.any(String),
+    );
+  });
+
+  it("answers 404, not 500, when the event is deleted between the lookup and the delete", async () => {
     prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.photo.findMany.mockResolvedValue([]);
     prisma.event.delete.mockRejectedValue(
@@ -188,6 +204,16 @@ describe("PlatformEnforcementService", () => {
     );
 
     await expect(service.deleteEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([
+    ["suspend", () => service.suspendEvent(eventId, moderatorId)],
+    ["restore", () => service.restoreEvent(eventId, moderatorId)],
+    ["edit", () => service.editEvent(eventId, moderatorId, { title: "New title" })],
+  ])("answers 404, not 500, when the event is deleted between the lookup and the %s", async (_name, act) => {
+    prisma.event.update.mockRejectedValue(recordNotFound());
+
+    await expect(act()).rejects.toBeInstanceOf(NotFoundException);
   });
 
   describe("suspendUser", () => {
