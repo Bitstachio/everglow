@@ -85,7 +85,7 @@ These suites boot the real `AppModule`, apply `configureApp()`, and hit the HTTP
 - response envelope / error shaping
 - module wiring across features
 
-They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
+They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. The app listens on 127.0.0.1 for the whole suite: left to Supertest, each request would open a port on all interfaces, and macOS may pick one that another program holds on 127.0.0.1, which then answers with its own 404. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
 
 ### Why under `test/` instead of colocated
 
