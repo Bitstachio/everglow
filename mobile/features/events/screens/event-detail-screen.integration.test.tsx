@@ -1461,7 +1461,7 @@ describe("adding photos (08)", () => {
 
     // 30 MB left on the roll, but 24 MB of it is still on its way.
     await user.press(screen.getByRole("button", { name: "Add photos" }));
-    expect(await screen.findByText("No space for these.")).toBeOnTheScreen();
+    expect(await screen.findByText("No space for this photo.")).toBeOnTheScreen();
     expect(screen.getByText(/The event has 6 MB left/)).toBeOnTheScreen();
     expect(mockCreateUploadUrls).toHaveBeenCalledTimes(1);
     sending.resolve({ status: 200, body: "", headers: {} });
@@ -2858,12 +2858,12 @@ describe("chapter 09 gallery", () => {
       path.photoId === "b" ? refusal.promise : Promise.resolve({}),
     );
     await user.press(screen.getByRole("button", { name: "Delete 2" }));
-    await user.press(screen.getByRole("button", { name: "Delete it" }));
+    await user.press(screen.getByRole("button", { name: "Delete them" }));
 
     // Nothing has answered for "b" yet: both are gone, the question is closed and marking goes on.
     await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(1));
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete them" })).not.toBeOnTheScreen();
     expect(screen.queryByText(/deleted/)).not.toBeOnTheScreen();
 
     mockListPhotos.mockResolvedValue({ data: { data: { items: photos.slice(1), nextCursor: null } } });
@@ -2922,7 +2922,7 @@ describe("chapter 09 gallery", () => {
     await user.press(screen.getByLabelText("Photo 1, by You"));
     mockRemovePhoto.mockRejectedValueOnce(createApiError("Refused", { status: 403 }));
     await user.press(screen.getByRole("button", { name: "Delete 2" }));
-    await user.press(screen.getByRole("button", { name: "Delete it" }));
+    await user.press(screen.getByRole("button", { name: "Delete them" }));
     expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
     expect(screen.getByText("1 marked · organizer")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Delete 1" })).toBeEnabled();
