@@ -723,7 +723,14 @@ describe("PhotosService", () => {
         s3Service.sha256OfObject.mockResolvedValue(sameBytes);
         prisma.photo.updateMany.mockResolvedValue({ count: 1 });
         prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+        // After the reads `inEvent` queues: which of the kept photos the caller can open. All of them, by default.
+        canOpen(() => true);
       });
+
+      /** Answers the lookup of the kept photos the caller can open, which asks by id and the visibility filter. */
+      const canOpen = (opens: (id: string) => boolean) =>
+        prisma.photo.findMany.mockImplementation((({ where }: { where: { AND: [{ id: { in: string[] } }, object] } }) =>
+          Promise.resolve(where.AND[0].id.in.filter(opens).map((id) => ({ id })))) as never);
 
       /**
        * The caller's slots in this request, the same rows as they are under
@@ -743,7 +750,7 @@ describe("PhotosService", () => {
 
         expect(results).toEqual([{ photoId, status: "DUPLICATE", existingPhotoId }]);
         // Only the caller's READY photos in this event, by the batch's hashes, oldest first.
-        expect(prisma.photo.findMany).toHaveBeenLastCalledWith({
+        expect(prisma.photo.findMany).toHaveBeenNthCalledWith(3, {
           where: { eventId, addedById: callerId, status: "READY", sha256: { in: [sameBytes] } },
           select: { id: true, sha256: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -936,13 +943,68 @@ describe("PhotosService", () => {
         expect(prisma.photo.findMany).toHaveBeenCalledTimes(1);
       });
 
-      // Known bug BUG-033: the kept-copy lookup ignores visibility, so the answer points at a photo the uploader gets 404 for. Decision: EV-387. Flip to it() or delete once decided.
-      it.failing(
-        "does not answer DUPLICATE with a kept copy the uploader cannot open because a severe report hides it",
-        async () => {
+      it("asks once which kept photos the caller can open, whatever the number of copies", async () => {
+        const otherExistingId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+        inEvent(
+          [buildPhoto(photoId), buildPhoto(otherPhotoId)],
+          [
+            { id: existingPhotoId, sha256: sameBytes },
+            { id: otherExistingId, sha256: hashOf("other") },
+          ],
+        );
+        s3Service.sha256OfObject.mockImplementation((key: string) =>
+          Promise.resolve(key.endsWith(photoId) ? sameBytes : hashOf("other")),
+        );
+        canOpen((id) => id === otherExistingId);
+
+        const results = await service.confirmUploads(eventId, callerId, [photoId, otherPhotoId]);
+
+        // Only the hidden one goes unnamed.
+        expect(results).toEqual([
+          { photoId, status: "DUPLICATE" },
+          { photoId: otherPhotoId, status: "DUPLICATE", existingPhotoId: otherExistingId },
+        ]);
+        expect(photoVisibilityService.whereVisibleTo).toHaveBeenCalledTimes(1);
+        expect(photoVisibilityService.whereVisibleTo).toHaveBeenCalledWith(
+          callerId,
+          expect.objectContaining({ id: eventId }),
+        );
+        expect(prisma.photo.findMany).toHaveBeenCalledTimes(4);
+        expect(prisma.photo.findMany).toHaveBeenLastCalledWith({
+          where: { AND: [{ id: { in: [existingPhotoId, otherExistingId] } }, visibilityWhere] },
+          select: { id: true },
+        });
+      });
+
+      it("does not look at visibility when the confirm has no copies", async () => {
+        inEvent([buildPhoto(photoId)], []);
+
+        await expect(service.confirmUploads(eventId, callerId, [photoId])).resolves.toEqual([
+          { photoId, status: "READY" },
+        ]);
+
+        expect(photoVisibilityService.whereVisibleTo).not.toHaveBeenCalled();
+        expect(prisma.photo.findMany).toHaveBeenCalledTimes(3);
+      });
+
+      it("has the copy's file deleted before it looks at visibility, so a failed lookup leaves nothing behind", async () => {
+        inEvent([buildPhoto(photoId)], [{ id: existingPhotoId, sha256: sameBytes }]);
+        const lookupFailure = new Error("db down");
+        photoVisibilityService.whereVisibleTo.mockRejectedValue(lookupFailure);
+
+        await expect(service.confirmUploads(eventId, callerId, [photoId])).rejects.toBe(lookupFailure);
+
+        expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(buildPhotoS3Key(eventId, photoId)));
+        // The second look for removed images ran too.
+        expect(identicalCopiesService.findRemovedImages).toHaveBeenCalledTimes(2);
+      });
+
+      it.each(["NUDITY_OR_SEXUAL", "VIOLENCE"])(
+        "answers DUPLICATE without naming a kept copy that another member's %s report hides from its uploader",
+        async (reason) => {
           const severeReport = {
             status: "OPEN",
-            reason: "NUDITY_OR_SEXUAL",
+            reason,
             reporterId: "22222222-2222-2222-2222-222222222222",
           };
           // The caller's first copy, hidden from them by another member's open severe report, and the new upload.
@@ -959,21 +1021,19 @@ describe("PhotosService", () => {
             table.filter((row) => !where || prismaQuery(where as never)(row as never));
           prisma.photo.findMany.mockImplementation(((args: { where?: object }) =>
             Promise.resolve(rowsMatching(args.where))) as never);
-          prisma.photo.count.mockImplementation(((args: { where?: object }) =>
-            Promise.resolve(rowsMatching(args.where).length)) as never);
           // The visibility rules, as they stand for a participant: the severe report hides the first copy.
           photoVisibilityService.whereVisibleTo.mockResolvedValue({
             reports: { none: { status: "OPEN", reason: { in: ["NUDITY_OR_SEXUAL", "VIOLENCE"] } } },
           });
-          photoVisibilityService.isVisibleTo.mockImplementation((id: string) =>
-            Promise.resolve(id !== existingPhotoId),
-          );
 
           const results = await service.confirmUploads(eventId, callerId, [photoId]);
 
-          // Either answer the decision allows (READY, or DUPLICATE without the hidden copy) passes.
-          expect(results).toHaveLength(1);
-          expect(results[0]).not.toHaveProperty("existingPhotoId", existingPhotoId);
+          // Nothing in the answer says that the first copy was reported, or that it is hidden.
+          expect(results).toEqual([{ photoId, status: "DUPLICATE" }]);
+          // The copy is still discarded: it never comes back under an id the report doesn't cover.
+          expect(prisma.photo.updateMany).not.toHaveBeenCalled();
+          expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: photoId, status: "PENDING" } });
+          expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(buildPhotoS3Key(eventId, photoId)));
         },
       );
     });
@@ -1423,6 +1483,8 @@ describe("PhotosService", () => {
     beforeEach(() => {
       // The row and its reports go in one interactive transaction, against the same mock client.
       prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
+      // The event, read again under its lock before someone else's photo goes.
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       // One minor report with the organizers, by someone else.
       prisma.report.findMany.mockResolvedValue([
@@ -1475,6 +1537,20 @@ describe("PhotosService", () => {
       expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.photo.delete.mock.invocationCallOrder[0],
       );
+    });
+
+    it("refuses an organizer when the event was suspended since it was read, deleting nothing", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue(
+        photoWithEvent([callerAccess("ORGANIZER")], { addedById: "22222222-2222-2222-2222-222222222222" }) as never,
+      );
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: new Date(), underReviewAt: null }]);
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toMatchObject({
+        response: { code: "EVENT_SUSPENDED" },
+      });
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
     });
 
     it("lets an uploader delete their own photo", async () => {

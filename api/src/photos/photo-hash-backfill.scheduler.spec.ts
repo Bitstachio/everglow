@@ -1,6 +1,8 @@
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
+import { JobLockService } from "src/prisma/job-lock.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { PhotoHashBackfillScheduler } from "./photo-hash-backfill.scheduler";
 import { PhotoHashBackfillService } from "./photo-hash-backfill.service";
 
@@ -25,6 +27,7 @@ describe("PhotoHashBackfillScheduler", () => {
           provide: ConfigService,
           useValue: { get: jest.fn((key: string) => (key === "photos.hashBackfillEnabled" ? enabled : undefined)) },
         },
+        { provide: JobLockService, useValue: buildJobLockMock() },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();

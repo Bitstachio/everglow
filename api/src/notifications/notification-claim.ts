@@ -7,6 +7,8 @@ export interface ClaimedNotification {
   userId: string;
   type: NotificationType;
   data: Prisma.JsonValue;
+  /** When it was queued: its type's ttl counts from here. */
+  createdAt: Date;
   /** Attempts including this one. */
   attempts: number;
   /** The lease this pass holds; every write that settles the row is matched on it. */
@@ -45,4 +47,4 @@ export const claimDueNotifications = async (
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING "id", "userId", "type", "data", "attempts", "claimedUntil"`;
+    RETURNING "id", "userId", "type", "data", "createdAt", "attempts", "claimedUntil"`;
