@@ -76,9 +76,20 @@ describe("NotificationSenderService", () => {
       claim({ id: `${String(batch).padStart(8, "0")}-0000-4000-8000-${String(i).padStart(12, "0")}` }),
     );
 
-  /** The data of the notification.updateMany that settled `id`. */
+  /** A claimed report push, with one report in the organizer's queue for it to count. */
+  const claimReportPush = (push: ClaimedNotification) => {
+    claimOnce(push);
+    prisma.notification.findMany.mockResolvedValue([{ ...push, nextAttemptAt: push.createdAt }] as never);
+    prisma.notification.findFirst.mockResolvedValue(null);
+    prisma.report.count.mockResolvedValue(1);
+    prisma.report.groupBy.mockResolvedValue([] as never);
+    prisma.photo.count.mockResolvedValue(0);
+  };
+
+  /** The data of the last notification.updateMany on `id`: the one that settled it. */
   const settledAs = (id = claim().id) =>
-    prisma.notification.updateMany.mock.calls.find(([args]) => (args.where as { id: string }).id === id)?.[0].data;
+    prisma.notification.updateMany.mock.calls.filter(([args]) => (args.where as { id: string }).id === id).at(-1)?.[0]
+      .data;
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
@@ -740,7 +751,9 @@ describe("NotificationSenderService", () => {
       [NotificationType.GALLERY_CLOSING, AccessLevel.PARTICIPANT, { window: "1d" }],
     ])("sends a queued %s to a current %s of the event", async (type, role, data) => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-      claimOnce(claim({ type, data: { eventId, ...data } }));
+      const push = claim({ type, data: { eventId, ...data } });
+      if (role === AccessLevel.ORGANIZER) claimReportPush(push);
+      else claimOnce(push);
       withMember([{ eventId, accessLevel: role }]);
       expo.send.mockResolvedValue([{ status: "ok", id: "ticket-1" }]);
 
@@ -796,7 +809,7 @@ describe("NotificationSenderService", () => {
 
     it("sends a report push before the gallery opens: members can already be reported", async () => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-      claimOnce(claim({ type: NotificationType.REPORT_TO_CHECK, data: { eventId, targetKey: "member:1" } }));
+      claimReportPush(claim({ type: NotificationType.REPORT_TO_CHECK, data: { eventId, targetKey: "member:1" } }));
       withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], {
         ...liveEvent,
         galleryOpensAt: new Date(Date.now() + 3_600_000),
