@@ -29,6 +29,7 @@ import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/comm
 import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
 import { assertNotLastOrganizer } from "src/events/last-organizer";
 import { eventWithCallerAccessInclude } from "src/events/events.types";
+import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
@@ -87,8 +88,8 @@ const reportTargetLockKey = ({ targetType, eventId, photoId, reportedUserId }: R
 
 /** Facts about the target that decide whether a new report is escalated. */
 interface EscalationContext {
-  /** The reported user's role in the event; null when they are not a member or no longer exist. */
-  reportedAccessLevel: AccessLevel | null;
+  /** The reported user's place in the event; null when they are not a member or no longer exist. */
+  reportedAccess: Pick<EventAccess, "userId" | "accessLevel"> | null;
   /** The event's hide threshold, for PHOTO reports. */
   hideThreshold?: number;
   /** An EVENT report: always the platform owner's to review. */
@@ -190,7 +191,7 @@ export class ReportsService {
       target,
       dto,
       {
-        reportedAccessLevel: uploaderAccess?.accessLevel ?? null,
+        reportedAccess: uploaderAccess,
         hideThreshold: reportHideThreshold(photo.event._count.eventAccesses),
       },
       {
@@ -235,7 +236,7 @@ export class ReportsService {
       callerId,
       target,
       dto,
-      { reportedAccessLevel: targetAccess.accessLevel, galleryClosed: isGalleryClosed(event) },
+      { reportedAccess: targetAccess, galleryClosed: isGalleryClosed(event) },
       { subjectUserId: targetUserId },
     );
   }
@@ -267,7 +268,7 @@ export class ReportsService {
       target,
       dto,
       {
-        reportedAccessLevel: null,
+        reportedAccess: null,
         targetIsEvent: true,
         coverUpdatedById: event.coverUpdatedById,
         memberCount: event._count.eventAccesses,
@@ -1256,13 +1257,13 @@ export class ReportsService {
     if (reason === ReportReason.CHILD_SAFETY) reasons.push(ReportEscalation.CHILD_SAFETY);
     if (reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) reasons.push(ReportEscalation.INTIMATE_IMAGE);
     if (context.targetIsEvent) reasons.push(ReportEscalation.TARGET_IS_EVENT);
-    if (context.reportedAccessLevel === AccessLevel.ORGANIZER) {
+    if (context.reportedAccess?.accessLevel === AccessLevel.ORGANIZER) {
       reasons.push(ReportEscalation.TARGET_IS_ORGANIZER);
-      // Nobody in the event could resolve a report about its only organizer.
-      const organizers = await this.prisma.eventAccess.count({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER },
+      // With no other organizer who can act, nobody in the event could resolve it.
+      const others = await this.prisma.eventAccess.count({
+        where: { ...WORKING_ORGANIZER, eventId, userId: { not: context.reportedAccess.userId } },
       });
-      if (organizers === 1) reasons.push(ReportEscalation.TARGET_IS_SOLE_ORGANIZER);
+      if (others === 0) reasons.push(ReportEscalation.TARGET_IS_SOLE_ORGANIZER);
     }
     if (context.galleryClosed) reasons.push(ReportEscalation.GALLERY_CLOSED);
 
