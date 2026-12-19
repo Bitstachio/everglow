@@ -8,9 +8,15 @@ import {
   ReportEscalation,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { lockOrganizers } from "src/events/last-organizer";
 import { lockPendingModeration } from "src/moderation/pending-moderation";
 import { EscalatedReport, escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
-import { closeMemberReportsOnDeletedAccount, closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
+import {
+  closeMemberReportsOnDeletedAccount,
+  closeReportsOnDeletedPhotos,
+  findReportedEventIds,
+  lockEventReports,
+} from "src/moderation/report-closure";
 import { uploaderIdInPhotoS3Key } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { AccountDeletionOutboxService } from "./account-deletion-outbox.service";
@@ -164,6 +170,11 @@ export class AccountDeletionPrepService {
       where: { userId, accessLevel: AccessLevel.ORGANIZER },
       select: { eventId: true, event: { select: { title: true } } },
     });
+    await this.lockEvents(
+      tx,
+      userId,
+      organized.map((access) => access.eventId),
+    );
     for (const { eventId, event } of organized) {
       const fate = (outcome: OrganizedEventOutcome) =>
         fates.set(eventId, { eventId, title: event?.title ?? "", outcome });
@@ -229,11 +240,18 @@ export class AccountDeletionPrepService {
     //    quota and, at most, a half-written object.
     const pending = await tx.photo.findMany({
       where: { addedById: userId, status: PhotoStatus.PENDING },
-      select: { s3Key: true },
+      select: { id: true, s3Key: true },
     });
+    let uploadsDiscarded = 0;
     if (pending.length > 0) {
-      await tx.photo.deleteMany({ where: { addedById: userId, status: PhotoStatus.PENDING } });
-      s3Keys.push(...pending.map((photo) => photo.s3Key));
+      const ids = pending.map((photo) => photo.id);
+      ({ count: uploadsDiscarded } = await tx.photo.deleteMany({
+        where: { id: { in: ids }, status: PhotoStatus.PENDING },
+      }));
+      // One confirmed since the read is a photo now: step 3 settles it, and its file must stay with it.
+      const confirmed = await tx.photo.findMany({ where: { id: { in: ids } }, select: { s3Key: true } });
+      const confirmedKeys = new Set(confirmed.map((photo) => photo.s3Key));
+      s3Keys.push(...pending.map((photo) => photo.s3Key).filter((key) => !confirmedKeys.has(key)));
     }
 
     // 3. READY photos in the events that outlive the account.
@@ -317,13 +335,31 @@ export class AccountDeletionPrepService {
         reportsClosed,
         memberReportsClosed: memberReports.closed,
         reportsEscalated: escalated.length,
-        uploadsDiscarded: pending.length,
+        uploadsDiscarded,
         avatarQueued: avatarS3Key !== null,
       },
       events: [...fates.values()],
       escalated,
       promoted,
     };
+  }
+
+  /**
+   * Waits for anyone changing the organizers or settling the reports of the
+   * events this deletion changes, and makes the next ones wait for it. So an
+   * organizer who is leaving one is either gone before the next organizer is
+   * picked, or finds they are the last one. All at the start and in one
+   * order, so two deletions never wait for each other.
+   */
+  private async lockEvents(tx: Prisma.TransactionClient, userId: string, organizedIds: string[]): Promise<void> {
+    const reported = await findReportedEventIds(tx, {
+      OR: [{ reportedUserId: userId }, { photo: { addedById: userId } }],
+    });
+    const organized = new Set<string | null>(organizedIds);
+    for (const eventId of [...new Set([...organized, ...reported])].sort()) {
+      if (eventId && organized.has(eventId)) await lockOrganizers(tx, eventId);
+      await lockEventReports(tx, eventId);
+    }
   }
 
   /**
