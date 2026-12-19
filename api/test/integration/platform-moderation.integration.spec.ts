@@ -574,7 +574,7 @@ describe("Platform moderation (integration)", () => {
     const path = adminPath(`events/${TEST_EVENT_ID}`);
 
     it("returns 400, not 500, when title is null, writing nothing", async () => {
-      asModerator();
+      asModerator(prisma);
       prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
 
       const response = await request(httpServer).patch(path).set(authHeader()).send({ title: null }).expect(400);
@@ -584,7 +584,7 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("removes the description when it is null", async () => {
-      asModerator();
+      asModerator(prisma);
       prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
       prisma.event.update.mockResolvedValue({} as never);
 
