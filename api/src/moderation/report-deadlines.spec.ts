@@ -5,6 +5,7 @@ import {
   REMOVAL_DEADLINE_HOURS,
   ageInDays,
   alertRemovalDeadlines,
+  markReports,
   remindLongOpenReports,
   removalDueAtFor,
 } from "./report-deadlines";
@@ -34,12 +35,14 @@ describe("report deadlines", () => {
   const reportAt = (now: Date, alerted: { soon?: boolean; overdue?: boolean } = {}) => {
     prisma.report.findMany.mockImplementation(((args: {
       where: {
-        removalDueAt: { gt?: Date; lte: Date };
+        removalDueAt?: { gt?: Date; lte: Date };
         removalDueSoonAlertedAt?: null | object;
         removalOverdueAlertedAt?: null | object;
       };
     }) => {
       const { removalDueAt, removalDueSoonAlertedAt, removalOverdueAlertedAt } = args.where;
+      // The marking looks the announced reports up by id.
+      if (!removalDueAt) return Promise.resolve([ncii]);
       const inWindow = (!removalDueAt.gt || dueAt > removalDueAt.gt) && dueAt <= removalDueAt.lte;
       // A query may ask for a mark to be unset (null) or set (anything else), or not mention it.
       const matches = (condition: null | object | undefined, sent = false) =>
@@ -55,6 +58,10 @@ describe("report deadlines", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    prisma.$transaction.mockImplementation(((fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)) as never);
+    // FOR UPDATE SKIP LOCKED: no other request holds the reports.
+    prisma.$queryRaw.mockImplementation(((_sql: unknown, ids: string[]) =>
+      Promise.resolve(ids.map((id) => ({ id })))) as never);
     logger = { warn: jest.fn(), info: jest.fn() };
   });
 
@@ -92,7 +99,7 @@ describe("report deadlines", () => {
         expect.any(String),
       );
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["r-ncii"] }, removalDueSoonAlertedAt: null },
+        where: { AND: [{ id: { in: ["r-ncii"] } }, { id: { in: ["r-ncii"] }, removalDueSoonAlertedAt: null }] },
         data: { removalDueSoonAlertedAt: now },
       });
     });
@@ -116,7 +123,7 @@ describe("report deadlines", () => {
         expect.any(String),
       );
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["r-ncii"] }, removalOverdueAlertedAt: null },
+        where: { AND: [{ id: { in: ["r-ncii"] } }, { id: { in: ["r-ncii"] }, removalOverdueAlertedAt: null }] },
         data: { removalOverdueAlertedAt: now },
       });
 
@@ -146,7 +153,7 @@ describe("report deadlines", () => {
       );
       expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["r-ncii"] }, removalOverdueAlertedAt: null },
+        where: { AND: [{ id: { in: ["r-ncii"] } }, { id: { in: ["r-ncii"] }, removalOverdueAlertedAt: null }] },
         data: { removalOverdueAlertedAt: now },
       });
     });
@@ -154,7 +161,9 @@ describe("report deadlines", () => {
     it("asks only about OPEN reports", async () => {
       await run(reportAt(at(36)));
 
-      for (const [args] of prisma.report.findMany.mock.calls) {
+      const announced = prisma.report.findMany.mock.calls.filter(([args]) => args?.where?.removalDueAt);
+      expect(announced).toHaveLength(2);
+      for (const [args] of announced) {
         expect(args).toMatchObject({ where: { status: "OPEN" } });
       }
     });
@@ -190,7 +199,10 @@ describe("report deadlines", () => {
         expect.any(String),
       );
       // Marked now, so each comes round again a week later, not every hour.
-      expect(prisma.report.updateMany).toHaveBeenCalledWith({ where: due, data: { overdueAlertedAt: now } });
+      expect(prisma.report.updateMany).toHaveBeenCalledWith({
+        where: { AND: [{ id: { in: ["r-1", "r-2"] } }, due] },
+        data: { overdueAlertedAt: now },
+      });
     });
 
     it("says nothing when no report is due a reminder", async () => {
@@ -200,6 +212,18 @@ describe("report deadlines", () => {
       await expect(remind()).resolves.toBe(0);
       expect(logger.warn).not.toHaveBeenCalled();
       expect(prisma.report.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  it("leaves out a report another request is settling, for the next run", async () => {
+    prisma.report.findMany.mockResolvedValue([{ id: "r-free" }, { id: "r-held" }] as never);
+    prisma.$queryRaw.mockResolvedValue([{ id: "r-free" }]);
+
+    await markReports(prisma, { status: "OPEN" }, { overdueAlertedAt: filedAt });
+
+    expect(prisma.report.updateMany).toHaveBeenCalledWith({
+      where: { AND: [{ id: { in: ["r-free"] } }, { status: "OPEN" }] },
+      data: { overdueAlertedAt: filedAt },
     });
   });
 

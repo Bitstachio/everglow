@@ -217,13 +217,21 @@ describe("PlatformEnforcementService", () => {
   });
 
   describe("suspendUser", () => {
+    /** The events the account organizes that nobody else who can run them is an organizer of. */
+    const withoutWorkingOrganizer = {
+      suspendedAt: null,
+      eventAccesses: {
+        some: { userId, accessLevel: "ORGANIZER" },
+        none: { accessLevel: "ORGANIZER", user: { suspendedAt: null, deletionStartedAt: null } },
+      },
+    };
+
     beforeEach(() => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null } as never);
-      prisma.eventAccess.findMany.mockResolvedValue([
-        { eventId: "alone", event: { _count: { eventAccesses: 1 } } },
-        { eventId: "shared", event: { _count: { eventAccesses: 2 } } },
-      ] as never);
+      prisma.eventAccess.findMany.mockResolvedValue([{ eventId: "alone" }, { eventId: "shared" }] as never);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      prisma.user.update.mockResolvedValue({} as never);
+      prisma.report.findMany.mockResolvedValue([]);
     });
 
     it("suspends the account, closes its reports and suspends the events it organizes alone", async () => {
@@ -239,7 +247,7 @@ describe("PlatformEnforcementService", () => {
         data: closure("ACTIONED", "ACCOUNT_SUSPENDED"),
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ["alone"] }, suspendedAt: null },
+        where: withoutWorkingOrganizer,
         data: { suspendedAt: expect.any(Date) as unknown },
       });
     });
@@ -250,9 +258,7 @@ describe("PlatformEnforcementService", () => {
     it("leaves the OPEN event reports of an event suspended with its sole organizer's account", async () => {
       await service.suspendUser(userId, moderatorId);
 
-      expect(prisma.event.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: { in: ["alone"] }, suspendedAt: null } }),
-      );
+      expect(prisma.event.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: withoutWorkingOrganizer }));
       // The only reports closed are the member reports about the account.
       expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.report.updateMany).toHaveBeenCalledWith(
@@ -305,12 +311,16 @@ describe("PlatformEnforcementService", () => {
   describe("unsuspendUser", () => {
     const providerSub = "google-oauth2|1234";
 
+    beforeEach(() => {
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+    });
+
     it("lifts an account's suspension, leaving its events to be restored one by one", async () => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: new Date(), providerSub } as never);
 
       await service.unsuspendUser(userId, moderatorId);
 
-      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: userId }, data: { suspendedAt: null } });
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: userId }, data: { suspendedAt: null } });
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
     });
 
@@ -331,25 +341,19 @@ describe("PlatformEnforcementService", () => {
 
       await service.unsuspendUser(userId, moderatorId);
 
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
       expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
     });
 
     it("lifts the suspension a deleted account left on its tombstone, so the next sign-in starts unsuspended", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.findFirst.mockResolvedValue({
-        providerSubHash: "hash",
-        suspendedAt: new Date(),
-      } as never);
+      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
 
       await service.unsuspendUser(userId, moderatorId);
 
-      expect(prisma.deletedProviderSub.findFirst).toHaveBeenCalledWith({
-        where: { formerUserId: userId },
-        select: { providerSubHash: true, suspendedAt: true },
-      });
-      expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-        where: { providerSubHash: "hash" },
+      // One write, no read first: a sign-in or the purge may change the tombstone at any moment.
+      expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+        where: { formerUserId: userId, suspendedAt: { not: null } },
         data: { suspendedAt: null },
       });
       expect(logger.info).toHaveBeenCalledWith(
@@ -360,16 +364,18 @@ describe("PlatformEnforcementService", () => {
 
     it("does nothing for a deleted account whose tombstone carries no suspension", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.findFirst.mockResolvedValue({ providerSubHash: "hash", suspendedAt: null } as never);
+      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.count.mockResolvedValue(1);
 
       await service.unsuspendUser(userId, moderatorId);
 
-      expect(prisma.deletedProviderSub.update).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("answers 404 for an id that is neither an account nor a deleted one", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
+      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.count.mockResolvedValue(0);
 
       await expect(service.unsuspendUser(userId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
     });

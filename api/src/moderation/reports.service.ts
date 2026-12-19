@@ -33,6 +33,7 @@ import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { lockForTransaction, runExclusively } from "src/prisma/advisory-lock";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CreateReportDto } from "./dto/create-report.dto";
@@ -54,7 +55,14 @@ import {
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { ageInDays, alertRemovalDeadlines, remindLongOpenReports, removalDueAtFor } from "./report-deadlines";
+import { lockEventReports, writeFreeReports } from "./report-closure";
+import {
+  ageInDays,
+  alertRemovalDeadlines,
+  markReports,
+  remindLongOpenReports,
+  removalDueAtFor,
+} from "./report-deadlines";
 import {
   PLATFORM_ESCALATIONS,
   escalateToPlatform,
@@ -395,6 +403,7 @@ export class ReportsService {
 
     const { resolved, closedReports, removedMember, severeMoved, queued } = await this.prisma.$transaction(
       async (tx) => {
+        await lockEventReports(tx, event.id);
         // Guarded on OPEN and the queue so that, of two organizers acting at
         // once, one wins and the other is told, instead of both removing things.
         const [acted] = await tx.report.updateManyAndReturn({
@@ -443,7 +452,7 @@ export class ReportsService {
               removedByRole: ReportActorRole.ORGANIZER,
               photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
               excludePhotoIds: photo ? [photo.id] : [],
-            })
+            }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
           : null;
 
         const queued = await this.notifyRemovals(tx, { eventId: event.id, reportId, photo, removedMemberId });
@@ -508,6 +517,7 @@ export class ReportsService {
   ): Promise<Report> {
     const reportId = loaded.id;
     const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, loaded.eventId);
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -590,14 +600,10 @@ export class ReportsService {
   private async reportStaleReportsNow(now: Date): Promise<StaleReportCheckResult> {
     const cutoff = new Date(now.getTime() - STALE_REPORT_AFTER_HOURS * 60 * 60 * 1000);
 
-    const timedOut = await this.prisma.report.findMany({
-      where: { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
-      select: { id: true },
-    });
-    const moved = await escalateToPlatform(
+    const moved = await writeFreeReports(
       this.prisma,
-      timedOut.map((report) => report.id),
-      ReportEscalation.ORGANIZER_TIMEOUT,
+      { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
+      (tx, reportIds) => escalateToPlatform(tx, reportIds, ReportEscalation.ORGANIZER_TIMEOUT),
     );
     logEscalations(this.logger, moved, ReportEscalation.ORGANIZER_TIMEOUT);
 
@@ -632,7 +638,7 @@ export class ReportsService {
         },
         "Platform reports have waited longer than the response window",
       );
-      await this.prisma.report.updateMany({ where: overdue, data: { overdueAlertedAt: now } });
+      await markReports(this.prisma, overdue, { overdueAlertedAt: now });
     }
 
     const deadlines = await alertRemovalDeadlines(this.prisma, this.logger, now);
@@ -744,6 +750,7 @@ export class ReportsService {
     const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
+      await lockEventReports(tx, loaded.eventId);
 
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
@@ -775,7 +782,7 @@ export class ReportsService {
             removedByRole: ReportActorRole.PLATFORM,
             photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
             excludePhotoIds: photo ? [photo.id] : [],
-          })
+          }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
         : null;
 
       // Dismissing the last OPEN event report ends the review it caused (§4).
@@ -857,6 +864,11 @@ export class ReportsService {
     );
 
     return resolved;
+  }
+
+  /** The ban a removal writes can't point at an account that was deleted since the report was read. */
+  private rethrowMemberGone(error: unknown, reportId: string): never {
+    throw isForeignKeyViolation(error) ? new ApiException("REPORTED_MEMBER_GONE", { reportId }) : error;
   }
 
   /**
@@ -1009,12 +1021,34 @@ export class ReportsService {
   }
 
   /**
+   * Saves the report. When something it points at was deleted since the caller
+   * read it (the photo, its uploader, the member, the event), files it again:
+   * that reads what is left, and answers as if it had come a moment later.
+   */
+  private async createReport(
+    callerId: string,
+    target: ReportTarget,
+    dto: CreateReportDto,
+    context: EscalationContext,
+    snapshot: EvidenceSnapshot,
+  ): Promise<Report> {
+    try {
+      return await this.saveReport(callerId, target, dto, context, snapshot);
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) throw error;
+      if (target.photoId) return this.reportPhoto(target.photoId, callerId, dto);
+      if (target.reportedUserId) return this.reportMember(target.eventId, target.reportedUserId, callerId, dto);
+      return this.reportEvent(target.eventId, callerId, dto);
+    }
+  }
+
+  /**
    * Creates the report with its evidence snapshot, or returns the caller's
    * OPEN report on the same target. The partial unique indexes are the only
    * duplicate check, on purpose: a lookup before the insert would still lose
    * to a concurrent submission.
    */
-  private async createReport(
+  private async saveReport(
     callerId: string,
     target: ReportTarget,
     dto: CreateReportDto,

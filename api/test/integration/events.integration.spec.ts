@@ -458,6 +458,7 @@ describe("EventsController (integration)", () => {
     const setupJoinableInvite = (event: Event = buildEvent(), token = TEST_INVITE_TOKEN) => {
       prisma.eventInvite.findUnique.mockResolvedValue(buildEventInvite({ eventId: event.id, token }));
       prisma.event.findUnique.mockResolvedValue(event);
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
       const joined = buildParticipantAccess({ userId: TEST_OTHER_USER_ID, eventId: event.id });
       mockCallerRole(joined);
       prisma.eventAccess.create.mockResolvedValue(joined);
@@ -973,7 +974,8 @@ describe("EventsController (integration)", () => {
         .expect(200);
 
       expect(prisma.event.update).toHaveBeenCalledWith({
-        where: { id: TEST_EVENT_ID },
+        // Only while it is still upcoming.
+        where: { id: TEST_EVENT_ID, AND: expect.any(Array) as unknown },
         data: {
           date,
           timezone: "UTC",
@@ -2178,6 +2180,7 @@ describe("EventsController (integration)", () => {
         buildEventInvite({ eventId: TEST_OTHER_EVENT_ID, token: TEST_OTHER_INVITE_TOKEN }),
       );
       prisma.event.findUnique.mockResolvedValueOnce(event);
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
       const joined = buildParticipantAccess({ userId: TEST_OTHER_USER_ID, eventId: TEST_OTHER_EVENT_ID });
       mockCallerRole(joined);
       prisma.eventAccess.create.mockResolvedValue(joined);

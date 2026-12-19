@@ -990,6 +990,10 @@ describe("UsersController (integration)", () => {
     describe("username change limit", () => {
       const day = 24 * 60 * 60 * 1000;
 
+      beforeEach(() => {
+        prisma.userDetails.findUniqueOrThrow.mockResolvedValue(buildUserWithDetails().details!);
+      });
+
       it("returns 429 USERNAME_CHANGE_LIMITED on a third change within 14 days, and changes nothing", async () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
         prisma.usernameChange.findMany.mockResolvedValue([
@@ -1259,10 +1263,12 @@ describe("UsersController (integration)", () => {
       prisma.photo.findMany.mockImplementation(((args: { where: { status?: PhotoStatus } }) =>
         Promise.resolve(
           args.where.status === PhotoStatus.PENDING
-            ? [{ s3Key: "photos/u/e/pending" }]
+            ? [{ id: "pending", s3Key: "photos/u/e/pending" }]
             : [{ id: TEST_PHOTO_ID, s3Key: "photos/u/e/ready" }],
         )) as never);
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([
         {
           id: "r-1",
@@ -2114,6 +2120,7 @@ describe("UsersController (integration)", () => {
 
       it("creates the new account already suspended, and moves the suspension off the tombstone", async () => {
         prisma.deletedProviderSub.findUnique.mockResolvedValue(sanctionedTombstone({ suspendedAt }));
+        prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
         prisma.user.create.mockResolvedValue(buildUserWithoutDetails({ id: newUserId, suspendedAt }));
 
         const user = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB, afterDeletion);
@@ -2125,8 +2132,8 @@ describe("UsersController (integration)", () => {
           data: { providerSub: TEST_PROVIDER_SUB, suspendedAt },
           include: userWithDetailsInclude,
         });
-        expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-          where: { providerSubHash },
+        expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+          where: { providerSubHash, suspendedAt: { not: null } },
           data: { suspendedAt: null },
         });
       });
