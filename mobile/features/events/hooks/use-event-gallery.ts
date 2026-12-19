@@ -1,6 +1,7 @@
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Alert } from "react-native";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
 import { tick } from "@/lib/haptics";
@@ -278,7 +279,8 @@ export const useEventGallery = ({
 
   /**
    * The photos go at the tap, and the server is asked behind them, also if the
-   * page closes. Any it refuses come back, still marked if marking goes on.
+   * page closes. Any it refuses come back, still marked if marking goes on. With
+   * the page closed an alert says so: nobody would see the photos come back.
    */
   const confirmDelete = async () => {
     const targets = deleteTargets?.filter(deletable) ?? [];
@@ -287,9 +289,17 @@ export const useEventGallery = ({
     setSelected((previous) => without(previous, targets));
     if (targets.some((photo) => photo.id === openId)) setOpenId(null);
 
+    let signedOut = false;
+    const unsubscribe = onAccountCleared(() => {
+      signedOut = true;
+    });
     const refused = await deletePhotos.mutateAsync(targets);
-    // The page closed, or the account was cleared.
-    if (!scopeRef.current || scopeRef.current.signal.aborted) return;
+    unsubscribe();
+    if (signedOut) return;
+    if (!scopeRef.current) {
+      if (refused.length) Alert.alert(t("gallery.deleteFailed", { count: refused.length }));
+      return;
+    }
     if (refused.length && live.current.selecting)
       setSelected((previous) => [...without(previous, refused), ...refused]);
     showNotice(

@@ -138,8 +138,9 @@ is read again once at the end. A photo the server refuses comes back in its
 place, still marked, with a notice; one that was already gone counts as
 deleted. `api/photo-deletes.ts` keeps the photos on their way out beside the
 lists they are in, so reading a list again in between can't bring one back,
-and deleting goes on when the page closes. Offline they all come back at
-once. Optional batch deletion is EV-174.
+and deleting goes on when the page closes. A refusal that comes after that is
+an alert, since no page is left to show a notice or the photos coming back.
+Offline they all come back at once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only
 Photos permission. Downloads use the listed link while it is under 10 minutes
