@@ -1,7 +1,8 @@
-import { Prisma, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, PrismaClient, ReportReason, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { STALE_REPORT_SAMPLE_SIZE } from "./moderation.constants";
+import { writeFreeReports } from "./report-closure";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -30,6 +31,17 @@ export const ageInDays = (since: Date, now: Date): number => Math.floor((now.get
 /** The cutoff `days` before `now`. */
 export const daysBefore = (now: Date, days: number): Date => new Date(now.getTime() - days * DAY_MS);
 
+/** Records that the matching reports were announced. One being settled right now is left out (writeFreeReports). */
+export const markReports = (
+  prisma: Pick<PrismaClient, "$transaction">,
+  reports: Prisma.ReportWhereInput,
+  data: Prisma.ReportUpdateManyMutationInput,
+): Promise<void> =>
+  writeFreeReports(prisma, reports, async (tx, reportIds) => {
+    if (reportIds.length === 0) return;
+    await tx.report.updateMany({ where: { AND: [{ id: { in: reportIds } }, reports] }, data });
+  });
+
 export interface RemovalDeadlineAlerts {
   /** Intimate-image reports announced this run as 12 hours from their deadline. */
   removalDueSoon: number;
@@ -55,7 +67,7 @@ const deadlineSelect = { id: true, eventId: true, reason: true, queue: true, rem
  * report and never a person.
  */
 export const alertRemovalDeadlines = async (
-  db: Prisma.TransactionClient,
+  db: PrismaClient,
   logger: PinoLogger,
   now: Date,
 ): Promise<RemovalDeadlineAlerts> => {
@@ -77,10 +89,11 @@ export const alertRemovalDeadlines = async (
     );
   }
   if (dueSoon.length > 0) {
-    await db.report.updateMany({
-      where: { id: { in: dueSoon.map((report) => report.id) }, removalDueSoonAlertedAt: null },
-      data: { removalDueSoonAlertedAt: now },
-    });
+    await markReports(
+      db,
+      { id: { in: dueSoon.map((report) => report.id) }, removalDueSoonAlertedAt: null },
+      { removalDueSoonAlertedAt: now },
+    );
   }
 
   const overdue: DeadlineReport[] = await db.report.findMany({
@@ -99,10 +112,11 @@ export const alertRemovalDeadlines = async (
     );
   }
   if (overdue.length > 0) {
-    await db.report.updateMany({
-      where: { id: { in: overdue.map((report) => report.id) }, removalOverdueAlertedAt: null },
-      data: { removalOverdueAlertedAt: now },
-    });
+    await markReports(
+      db,
+      { id: { in: overdue.map((report) => report.id) }, removalOverdueAlertedAt: null },
+      { removalOverdueAlertedAt: now },
+    );
   }
 
   return { removalDueSoon: dueSoon.length, removalOverdue: overdue.length };
@@ -124,11 +138,7 @@ const deadlineFields = (report: DeadlineReport) => ({
  * and the oldest one's `ageDays`. Their `overdueAlertedAt` moves to now, so
  * each comes round once a week until someone closes it. Returns how many.
  */
-export const remindLongOpenReports = async (
-  db: Prisma.TransactionClient,
-  logger: PinoLogger,
-  now: Date,
-): Promise<number> => {
+export const remindLongOpenReports = async (db: PrismaClient, logger: PinoLogger, now: Date): Promise<number> => {
   const cutoff = daysBefore(now, OPEN_REPORT_REMINDER_DAYS);
   const due = { status: ReportStatus.OPEN, createdAt: { lt: cutoff }, overdueAlertedAt: { lt: cutoff } };
 
@@ -156,7 +166,7 @@ export const remindLongOpenReports = async (
     },
     "Reports are still open a week or more after they were filed",
   );
-  await db.report.updateMany({ where: due, data: { overdueAlertedAt: now } });
+  await markReports(db, due, { overdueAlertedAt: now });
 
   return count;
 };

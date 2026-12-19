@@ -20,7 +20,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
-import { findReportedEventIds, lockAccountEvents, lockEventReports } from "../report-closure";
+import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -208,7 +208,7 @@ export class PlatformEnforcementService {
       // Every event they are in, whatever their role: an organizer's account
       // deletion may be handing one to them right now.
       const memberships = await tx.eventAccess.findMany({ where: { userId }, select: { eventId: true } });
-      await lockAccountEvents(tx, {
+      await lockEvents(tx, {
         organizers: memberships.map((access) => access.eventId),
         reports: await findReportedEventIds(tx, aboutMember),
       });
