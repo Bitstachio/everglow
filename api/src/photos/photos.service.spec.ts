@@ -1212,24 +1212,21 @@ describe("PhotosService", () => {
       expect(prisma.photo.findMany).toHaveBeenCalledTimes(1);
     });
 
-    it.each(["image/heic", "image/heif"])(
-      "gives no display link for %s, which never gets a copy",
-      async (contentType) => {
-        prisma.user.findUnique.mockResolvedValue(callerWithDetails);
-        prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
-        prisma.photo.findMany.mockResolvedValue([
-          buildPhoto("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", { status: "READY", contentType }),
-        ]);
+    it.each(["image/heic", "image/heif"])("links both copies of %s, like any other photo", async (contentType) => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
+      prisma.photo.findMany.mockResolvedValue([
+        buildPhoto("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", { status: "READY", contentType }),
+      ]);
 
-        const page = await service.listPhotos(eventId, callerId, {});
+      const page = await service.listPhotos(eventId, callerId, {});
 
-        expect(page.items[0]).toMatchObject({ url: "https://signed-get", displayUrl: null });
-        expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalledWith(
-          expect.objectContaining({ key: expect.stringMatching(/large\.jpg$/) as string }),
-        );
-        expect(s3Service.headObject).not.toHaveBeenCalled();
-      },
-    );
+      expect(page.items[0]).toMatchObject({
+        url: "https://signed-get",
+        thumbnailUrl: "https://signed-thumb",
+        displayUrl: "https://signed-display",
+      });
+    });
 
     it("queries only READY photos newest first with the default page size", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);

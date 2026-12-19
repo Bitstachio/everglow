@@ -78,13 +78,6 @@ export const buildPhotoDerivativeS3Keys = (originalKey: string): PhotoDerivative
   return { thumb: `${base}/${PHOTO_THUMBNAIL_OBJECT_NAME}`, large: `${base}/${PHOTO_LARGE_OBJECT_NAME}` };
 };
 
-// Sharp's prebuilt libvips can't decode the HEVC in an iPhone's HEIC photos, so
-// the image processor writes no copies of them (EV-5).
-const CONTENT_TYPES_WITHOUT_COPIES: readonly string[] = ["image/heic", "image/heif"];
-
-/** Whether the image processor can write copies of an original of this type; it may still be on its way or have failed. */
-export const canHavePhotoCopies = (contentType: string): boolean => !CONTENT_TYPES_WITHOUT_COPIES.includes(contentType);
-
 /** True for keys the image processor renders: everything under photos/, like its ObjectCreated filter. */
 export const hasPhotoDerivatives = (key: string): boolean => key.startsWith(PHOTO_S3_KEY_PREFIX);
 
