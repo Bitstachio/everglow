@@ -1,7 +1,7 @@
 import { createApiError } from "@/lib/api/errors";
-import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { UsernameAvailabilityState } from "../lib/username";
@@ -180,12 +180,6 @@ test("Continue waits for an available name and the terms, completes onboarding, 
   expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo");
 });
 
-test("Continue stays above the keyboard", async () => {
-  await renderStep("maya.c");
-  await openKeyboard(screen.getByRole("button", { name: "Continue" }));
-  expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
-});
-
 test("Continue also waits for a name of two characters", async () => {
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
@@ -263,4 +257,10 @@ test("any other failure is said in an alert", async () => {
   await user.press(screen.getByRole("button", { name: "Continue" }));
 
   await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t save your profile", expect.any(String)));
+});
+
+test("Continue stays above the keyboard", async () => {
+  await renderStep("maya.c");
+  await openKeyboard(screen.getByRole("button", { name: "Continue" }));
+  expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
 });
