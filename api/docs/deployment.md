@@ -34,6 +34,8 @@ A deploy starts the new copy of the API next to the old one, moves traffic over 
 - **Stopping.** The API starts no new scheduled job and takes no new connection, answers the requests it already has, lets running jobs and notification sends end, closes the database, and exits with code 0. After 25 seconds it gives up, logs `app.stop.timed_out` as an error and exits with code 1. Jobs are safe to cut: each one picks up what is left on its next run.
 - **Idle connections.** The API keeps them open for 65 seconds, longer than the load balancer's 60, so a request never arrives on a connection the API is just closing.
 
+Migrations run before the new copy starts, so for a few minutes the old code works with the new tables. Add columns and tables in one deploy, and remove or rename what the old code still uses in a later one.
+
 Work that no request waits for goes through `trackBackgroundWork` (`src/common/shutdown/background-work.ts`). `runScheduledJob` and the notification sender already do this. Close anything such work uses in `onApplicationShutdown`, after `backgroundWorkDone()`. `onModuleDestroy` is too early: it runs while requests are still being answered.
 
 `GET /api/v2` says only that the process answers. It does not check the database on purpose: if it did, a database outage would make ECS stop every copy.
