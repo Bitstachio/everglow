@@ -8,7 +8,7 @@
  * this suite's rows.
  */
 import { DateTime } from "luxon";
-import { AccessLevel, NotificationType } from "generated/prisma/client";
+import { AccessLevel, DevicePlatform, NotificationType } from "generated/prisma/client";
 import { GalleryOpenNotifyService } from "src/events/gallery-open-notify.service";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationsService } from "src/notifications/notifications.service";
@@ -43,6 +43,22 @@ describeDb("gallery notices against Postgres", () => {
     const userId = await createUser(client, SUB_PREFIX);
     await client.eventAccess.create({ data: { eventId, userId, accessLevel: AccessLevel.PARTICIPANT, createdAt } });
     return userId;
+  };
+
+  /** Signs a person's phone in, or has it tell the API where it is now. */
+  const phoneIn = async (
+    userId: string,
+    timezone: string | null,
+    lastSeenAt: string,
+    phone = "phone",
+  ): Promise<void> => {
+    const token = `ExponentPushToken[${userId}-${phone}]`;
+    const seen = { timezone, lastSeenAt: new Date(lastSeenAt) };
+    await client.userDevice.upsert({
+      where: { token },
+      create: { userId, token, platform: DevicePlatform.IOS, ...seen },
+      update: seen,
+    });
   };
 
   interface Plan {
@@ -193,6 +209,87 @@ describeDb("gallery notices against Postgres", () => {
     await runJobs("2026-07-01T23:00", "2026-07-03T12:00");
 
     expect(await sentTo(memberId)).toEqual(["2026-07-02 09:00 opened"]);
+  });
+
+  describe("for people who are somewhere else", () => {
+    const before = new Date("2025-12-01T12:00:00.000Z");
+    const VANCOUVER = "America/Vancouver";
+    const HALIFAX = "America/Halifax";
+
+    it.each<[string, string, string]>([
+      ["Vancouver in summer", VANCOUVER, "2026-07-01"],
+      ["Halifax in summer", HALIFAX, "2026-07-01"],
+      ["Newfoundland in summer", "America/St_Johns", "2026-07-01"],
+      ["Toronto over the spring clock change", TORONTO, "2026-03-07"],
+      ["Newfoundland over the autumn clock change", "America/St_Johns", "2026-10-31"],
+    ])("an event in %s reaches everyone at 09:00 where they are", async (_, timezone, date) => {
+      const { eventId } = await schedule({ date, days: 3, timezone });
+      const zones = [VANCOUVER, "America/Edmonton", "America/Regina", TORONTO, HALIFAX, "America/St_Johns"];
+      const guests = await Promise.all(
+        zones.map(async (zone) => {
+          const userId = await join(eventId, before);
+          await phoneIn(userId, zone, "2026-01-01T12:00:00.000Z");
+          return { userId, zone };
+        }),
+      );
+
+      const start = DateTime.fromISO(date);
+      await runJobs(`${date}T00:00`, `${start.plus({ days: 3 }).toISODate()}T00:00`, timezone);
+
+      for (const { userId, zone } of guests) {
+        expect([zone, await sentTo(userId, zone)]).toEqual([
+          zone,
+          [`${date} 09:00 opened`, `${start.plus({ days: 1 }).toISODate()} 09:00 1d`],
+        ]);
+      }
+    });
+
+    it("follows a guest who travels during the event", async () => {
+      const { eventId } = await schedule({ date: "2026-07-01", days: 3, timezone: VANCOUVER });
+      const guest = await join(eventId, before);
+      await phoneIn(guest, HALIFAX, "2026-06-30T12:00:00.000Z");
+      await runJobs("2026-07-01T00:00", "2026-07-01T20:00", VANCOUVER);
+      await phoneIn(guest, VANCOUVER, "2026-07-02T03:00:00.000Z");
+      await runJobs("2026-07-01T20:00", "2026-07-04T00:00", VANCOUVER);
+
+      expect(await sentTo(guest, VANCOUVER)).toEqual(["2026-07-01 05:00 opened", "2026-07-02 09:00 1d"]);
+    });
+
+    it("sends nothing twice to a guest who flies west between two mornings", async () => {
+      const { eventId } = await schedule({ date: "2026-07-01", days: 7, timezone: HALIFAX });
+      const guest = await join(eventId, before);
+      await phoneIn(guest, HALIFAX, "2026-06-30T12:00:00.000Z");
+      await runJobs("2026-07-01T00:00", "2026-07-01T10:00", HALIFAX);
+      await phoneIn(guest, VANCOUVER, "2026-07-01T13:30:00.000Z");
+      await runJobs("2026-07-01T10:00", "2026-07-03T00:00", HALIFAX);
+
+      expect(await sentTo(guest, HALIFAX)).toEqual(["2026-07-01 09:00 opened"]);
+    });
+
+    it("goes by the phone used last, and by the event where no phone told its zone", async () => {
+      const { eventId } = await schedule({ date: "2026-07-01", days: 1 });
+      const twoPhones = await join(eventId, before);
+      await phoneIn(twoPhones, VANCOUVER, "2026-06-01T12:00:00.000Z", "old");
+      await phoneIn(twoPhones, HALIFAX, "2026-06-30T12:00:00.000Z", "new");
+      const oldApp = await join(eventId, before);
+      await phoneIn(oldApp, null, "2026-06-30T12:00:00.000Z");
+
+      await runJobs("2026-07-01T00:00", "2026-07-02T00:00");
+
+      expect(await sentTo(twoPhones, HALIFAX)).toEqual(["2026-07-01 09:00 opened", "2026-07-01 09:00 today"]);
+      expect(await sentTo(oldApp)).toEqual(["2026-07-01 09:00 opened", "2026-07-01 09:00 today"]);
+    });
+
+    it("wakes nobody in Halifax for the last hours of a Vancouver event", async () => {
+      const { eventId } = await schedule({ date: "2026-07-01", days: 3, timezone: VANCOUVER });
+      await runJobs("2026-07-01T00:00", "2026-07-03T20:05", VANCOUVER);
+      // Just past midnight on their own clock.
+      const guest = await join(eventId, at("2026-07-03T20:05", VANCOUVER));
+      await phoneIn(guest, HALIFAX, "2026-07-04T03:05:00.000Z");
+      await runJobs("2026-07-03T20:15", "2026-07-04T12:00", VANCOUVER);
+
+      expect(await sentTo(guest, HALIFAX)).toEqual([]);
+    });
   });
 
   it("stores when each push stops being true", async () => {
