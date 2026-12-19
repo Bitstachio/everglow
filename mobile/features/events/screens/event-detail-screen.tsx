@@ -8,6 +8,7 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { IndexRow } from "@/components/ui/index-row";
+import { Notice } from "@/components/ui/notice";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
@@ -19,7 +20,7 @@ import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, Text, View, type ViewStyle } from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
@@ -47,15 +48,6 @@ import { formatEventStorage, formatStorageBytes } from "../utils";
 const FOOT_SPACE = 190;
 
 const value = <EdgeValue>{null}</EdgeValue>;
-
-/** The result of an action, for a few seconds over the foot of the roll. */
-const Notice = ({ message, className = "", style }: { message: string; className?: string; style?: ViewStyle }) => (
-  <View pointerEvents="none" className={`absolute left-5 right-5 items-center ${className}`.trim()} style={style}>
-    <EdgePrint accessibilityLiveRegion="polite" tone="text" className="bg-sheet px-3 py-2 text-center">
-      {message}
-    </EdgePrint>
-  </View>
-);
 
 /** A round button over the cover, darkened so it reads on any photo. */
 const CoverButton = ({ children }: { children: ReactNode }) => (
