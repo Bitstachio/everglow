@@ -244,14 +244,20 @@ export class PlatformEnforcementService {
    * (docs/account-deletion.md §6a), so lifting clears that too: for a live
    * account, whatever its identity's tombstone still holds; for an account
    * that has since been deleted, the tombstone it left, so the next sign-in
-   * starts unsuspended.
+   * starts unsuspended. Once the person has signed in again, the new account
+   * carries it, and the deleted one's id lifts it there. 404 when the id has
+   * no suspension this can find, so a 204 always means it is lifted.
    */
   async unsuspendUser(userId: string, moderatorId: string): Promise<void> {
+    await this.liftSuspension(userId, { moderatorId });
+  }
+
+  private async liftSuspension(userId: string, by: { moderatorId: string; formerUserId?: string }): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { suspendedAt: true, providerSub: true },
     });
-    if (!user) return this.unsuspendDeletedAccount(userId, moderatorId);
+    if (!user) return this.unsuspendDeletedAccount(userId, by.moderatorId);
     if (!user.suspendedAt) return;
 
     const lifted = await this.prisma.$transaction(async (tx) => {
@@ -264,8 +270,8 @@ export class PlatformEnforcementService {
       return true;
     });
     // Deleted since the read above: the suspension is on its tombstone now.
-    if (!lifted) return this.unsuspendDeletedAccount(userId, moderatorId);
-    this.logger.info({ event: "user.unsuspended", userId, moderatorId, audit: true }, "Account suspension lifted");
+    if (!lifted) return this.unsuspendDeletedAccount(userId, by.moderatorId);
+    this.logger.info({ event: "user.unsuspended", userId, ...by, audit: true }, "Account suspension lifted");
   }
 
   private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
@@ -275,14 +281,33 @@ export class PlatformEnforcementService {
       where: { formerUserId, suspendedAt: { not: null } },
       data: { suspendedAt: null },
     });
-    if (count === 0) {
-      if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) > 0) return;
-      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
-    }
+    if (count === 0) return this.unsuspendSuccessor(formerUserId, moderatorId);
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",
     );
+  }
+
+  /**
+   * Lifts a deleted account's suspension from the account the same person has
+   * now. Only one that moved there at sign-in, which is older than the account
+   * itself: a suspension given to the new account is a decision of its own,
+   * lifted by that account's id.
+   */
+  private async unsuspendSuccessor(formerUserId: string, moderatorId: string): Promise<void> {
+    const notFound = new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
+    if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) === 0) throw notFound;
+
+    // The tombstone knows the person only by the hash of their sub (hashProviderSub).
+    const [successor] = await this.prisma.$queryRaw<{ id: string; carriedOver: boolean }[]>`
+      SELECT u."id", u."suspendedAt" < u."createdAt" AS "carriedOver"
+      FROM "User" AS u
+      JOIN "DeletedProviderSub" AS d
+        ON d."providerSubHash" = encode(sha256(convert_to(u."providerSub", 'UTF8')), 'hex')
+      WHERE d."formerUserId" = ${formerUserId}::uuid AND u."suspendedAt" IS NOT NULL`;
+    if (!successor) return;
+    if (!successor.carriedOver) throw notFound;
+    await this.liftSuspension(successor.id, { moderatorId, formerUserId });
   }
 
   private async findEvent(eventId: string) {
