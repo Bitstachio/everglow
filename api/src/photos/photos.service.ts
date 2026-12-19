@@ -212,7 +212,12 @@ export class PhotosService {
           missingIds.push(photoId);
           return { photoId, status: CONFIRM_PHOTO_STATUSES.MISSING };
         }
-        if (head.contentType !== photo.contentType || head.sizeBytes !== photo.sizeBytes) {
+        // The app sends the file as it is, so a stored encoding is not from it.
+        if (
+          head.contentType !== photo.contentType ||
+          head.sizeBytes !== photo.sizeBytes ||
+          head.contentEncoding !== undefined
+        ) {
           mismatched.push(photo);
           return { photoId, status: CONFIRM_PHOTO_STATUSES.MISMATCHED };
         }

@@ -506,6 +506,7 @@ describe("PhotosService", () => {
     it.each([
       ["contentType", { contentType: "image/png", sizeBytes: 1024 }],
       ["sizeBytes", { contentType: "image/jpeg", sizeBytes: 999 }],
+      ["how it was stored", { contentType: "image/jpeg", sizeBytes: 1024, contentEncoding: "gzip" }],
     ])("reports MISMATCHED and removes the object and the slot when the upload differs in %s", async (_field, head) => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
