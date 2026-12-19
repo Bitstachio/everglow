@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FormColumn } from "@/components/ui/form-column";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { useRef } from "react";
@@ -48,7 +49,20 @@ const OnboardingDetailsScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <OnboardingStepBar label={t("step", { step: 1, total: 2 })} backLabel={t("common:actions.back")} />
 
-      <View className="px-5 pt-6">
+      <FormColumn
+        contentClassName="px-5 pb-4 pt-6"
+        footer={
+          <View className="px-5 pb-1 pt-3">
+            <Button
+              title={t("username.continue")}
+              forward
+              onPress={() => void onContinue()}
+              disabled={!canContinue}
+              isLoading={isLoading}
+            />
+          </View>
+        }
+      >
         <View className="mb-8">
           <OnboardingField
             label={t("name.label")}
@@ -156,17 +170,7 @@ const OnboardingDetailsScreen = () => {
             </TermsCheck>
           </View>
         ) : null}
-      </View>
-
-      <View className="mt-auto px-5 pb-1">
-        <Button
-          title={t("username.continue")}
-          forward
-          onPress={() => void onContinue()}
-          disabled={!canContinue}
-          isLoading={isLoading}
-        />
-      </View>
+      </FormColumn>
       <FilmGrain />
     </SafeAreaView>
   );

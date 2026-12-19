@@ -68,5 +68,5 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       }
     })();
 
-  return { form, onSubmit, availability };
+  return { form, username: username ?? "", onSubmit, availability };
 };

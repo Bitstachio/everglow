@@ -1,4 +1,5 @@
 import "@/testing/photo-cropper-mock";
+import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -149,6 +150,13 @@ test("username edits on the card and submits only that change", async () => {
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith({ username: "ada.l" }));
   expect(mockSave).not.toHaveBeenCalledWith(expect.objectContaining({ name: expect.anything() }));
   expect(await screen.findByRole("header", { name: "You" })).toBeOnTheScreen();
+});
+
+test("the button that changes the username stays above the keyboard", async () => {
+  await renderScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Edit username" }));
+  await openKeyboard(screen.getByRole("button", { name: "Change to @ada" }));
+  expect(keyboardLift(screen.getByRole("button", { name: "Change to @ada" }))).toBe(KEYBOARD_HEIGHT);
 });
 
 test("a locked username stays on the card and explains when it opens", async () => {

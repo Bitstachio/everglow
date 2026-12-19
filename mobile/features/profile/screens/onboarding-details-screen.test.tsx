@@ -1,4 +1,5 @@
 import { createApiError } from "@/lib/api/errors";
+import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -177,6 +178,12 @@ test("Continue waits for an available name and the terms, completes onboarding, 
     }),
   );
   expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo");
+});
+
+test("Continue stays above the keyboard", async () => {
+  await renderStep("maya.c");
+  await openKeyboard(screen.getByRole("button", { name: "Continue" }));
+  expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
 });
 
 test("Continue also waits for a name of two characters", async () => {
