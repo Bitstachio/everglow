@@ -55,7 +55,7 @@ test("says when a clock elsewhere shows something else", () => {
 
 test("names a zone after its place", () => {
   expect(timeZonePlace("America/Vancouver")).toBe("Vancouver");
-  expect(timeZonePlace("America/St_Johns")).toBe("St Johns");
+  expect(timeZonePlace("America/St_Johns")).toBe("St. John’s");
   expect(timeZonePlace("America/Argentina/Buenos_Aires")).toBe("Buenos Aires");
   expect(timeZonePlace("UTC")).toBe("UTC");
 });

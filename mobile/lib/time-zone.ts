@@ -38,6 +38,9 @@ const formatterFor = (timeZone: string): Intl.DateTimeFormat | null => {
   return formatter;
 };
 
+/** Whether the phone can tell the time there. */
+export const isKnownTimeZone = (timeZone: string): boolean => formatterFor(timeZone) !== null;
+
 const phoneFields = (date: Date): ClockFields => ({
   year: date.getFullYear(),
   month: date.getMonth(),
@@ -78,8 +81,18 @@ export const clockDiffers = (date: Date, timeZone: string): boolean => {
   return there.day !== here.day || there.hour !== here.hour || there.minute !== here.minute;
 };
 
+/** Places whose name the zone's id can't spell. */
+const PLACES: Record<string, string | undefined> = {
+  "America/St_Johns": "St. John’s",
+  "America/Sao_Paulo": "São Paulo",
+  "America/Bogota": "Bogotá",
+  "America/Cancun": "Cancún",
+};
+
 /** The place a zone is named after: "Vancouver" for `America/Vancouver`. */
 export const timeZonePlace = (timeZone: string): string => {
+  const place = PLACES[timeZone];
+  if (place) return place;
   const name = timeZone.slice(timeZone.lastIndexOf("/") + 1);
   return name.replaceAll("_", " ");
 };
