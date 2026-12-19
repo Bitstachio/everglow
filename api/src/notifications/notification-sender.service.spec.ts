@@ -170,6 +170,31 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ skipped: 1, sent: 0 });
     });
 
+    it("sends a request Expo never answered again under the same id, so the phone shows it once", async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([claim()] as never)
+        .mockResolvedValueOnce([claim({ attempts: 2 })] as never);
+      withUser([phoneA, phoneB]);
+      // The first request timed out: Expo may or may not have sent it.
+      expo.send.mockRejectedValueOnce(new ExpoPushRequestError("timeout", null)).mockResolvedValueOnce([
+        { status: "ok", id: "ticket-a" },
+        { status: "ok", id: "ticket-b" },
+      ]);
+
+      await service.sendPending();
+      await service.sendPending();
+
+      const requests = expo.send.mock.calls as [Record<string, unknown>[]][];
+      expect(requests).toHaveLength(2);
+      for (const [[ios, android]] of requests) {
+        expect(ios.collapseId).toBe(claim().id);
+        expect(ios).not.toHaveProperty("tag");
+        expect(android.tag).toBe(claim().id);
+        // FCM holds at most 4 collapse keys for a phone that is off and drops the rest.
+        expect(android).not.toHaveProperty("collapseId");
+      }
+    });
+
     it("stops splitting a refused request once the lease is about to run out", async () => {
       const claimedUntil = new Date(Date.now() + 100_000);
       claimOnce(claim({ claimedUntil }));

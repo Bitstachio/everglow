@@ -144,10 +144,10 @@ const ttlLeftSeconds = ({ type, createdAt }: ClaimedNotification, now = Date.now
  * Sends the outbox through Expo, checks receipts, and deletes what is past
  * retention (docs/notifications.md §4). Push tokens are never logged.
  *
- * Delivery is once per notification in every case but one: if the process
- * dies after Expo accepted a batch and before the result is written, the
- * lease runs out and the batch is sent again. Expo has no idempotency key to
- * close that gap.
+ * Each notification is sent once unless what Expo did with a request is
+ * unknown: no answer came, or the result could not be written. It is then
+ * sent again, since Expo has no idempotency key, and replaces the first copy
+ * on the phone instead of adding a second.
  */
 @Injectable()
 export class NotificationSenderService {
@@ -315,13 +315,15 @@ export class NotificationSenderService {
 
   private async sendChunk(chunk: Outgoing[], result: SendRunResult): Promise<void> {
     const messages: ExpoPushMessage[] = chunk.flatMap(({ claim, devices, channel, ttlSeconds }) =>
-      devices.map(({ token, rendered }) => ({
+      devices.map(({ token, platform, rendered }) => ({
         to: token,
         title: rendered.title,
         body: rendered.body,
         sound: "default" as const,
         channelId: channel,
         ...(ttlSeconds === undefined ? {} : { ttl: ttlSeconds }),
+        // A copy sent again replaces the first one. Not collapseId on Android: FCM keeps only 4 for a phone that is off.
+        ...(platform === DevicePlatform.IOS ? { collapseId: claim.id } : { tag: claim.id }),
         data: { url: rendered.url, type: claim.type, notificationId: claim.id },
       })),
     );
