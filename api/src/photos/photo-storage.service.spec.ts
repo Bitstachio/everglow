@@ -366,7 +366,7 @@ describe("PhotoStorageService", () => {
       it("answers a repeat even when its own photos filled the gallery", async () => {
         const asked = buildRow(100, key);
         tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 1)]);
-        tx.photo.aggregate.mockResolvedValue(held(maxGalleryBytes!));
+        tx.photo.aggregate.mockResolvedValue(held(maxGalleryBytes));
 
         await expect(service.reserveUploadBytes(event, [asked])).resolves.toHaveLength(1);
         expect(tx.photo.createMany).not.toHaveBeenCalled();
