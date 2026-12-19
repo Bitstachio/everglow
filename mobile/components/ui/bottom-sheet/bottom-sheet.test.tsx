@@ -68,6 +68,20 @@ test("scrim and grabber dismiss a task sheet", async () => {
   expect(onClose).toHaveBeenCalledTimes(2);
 });
 
+test("the grabber is a full tap target and changes under a finger", async () => {
+  await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
+      <Text>Sheet body</Text>
+    </BottomSheet>,
+  );
+  const [, grabber] = screen.getAllByRole("button", { name: "Dismiss" });
+  const classes = String(grabber.props.className).split(" ");
+  // The space above the bar belongs to the button.
+  expect(classes).toEqual(expect.arrayContaining(["pt-6", "pb-3"]));
+  expect(grabber.props.hitSlop).toEqual({ top: 10 });
+  expect(classes).toContainEqual(expect.stringMatching(/^active:/));
+});
+
 test("blocks every dismiss path while an action is running", async () => {
   const onClose = jest.fn();
   await renderSheet(

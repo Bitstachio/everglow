@@ -106,14 +106,15 @@ export const BottomSheetShell = ({
             className="shrink rounded-t-3xl bg-sheet"
             style={{ paddingBottom: 24 + insets.bottom }}
           >
-            <View {...(bodyDrags ? undefined : panHandlers)} className="pb-1 pt-3">
+            <View {...(bodyDrags ? undefined : panHandlers)} className="pb-1">
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={dismissLabel}
                 accessibilityState={{ disabled: !dismissible }}
                 disabled={!dismissible}
-                hitSlop={{ top: 8, bottom: 8 }}
-                className="items-center py-3"
+                // The rest of the 44 points is above the sheet, where a tap closes it too, and never over the content.
+                hitSlop={{ top: 10 }}
+                className="items-center pb-3 pt-6 active:opacity-60"
                 onPress={dismiss}
               >
                 <View className="h-1 w-10 rounded-full bg-border" />
