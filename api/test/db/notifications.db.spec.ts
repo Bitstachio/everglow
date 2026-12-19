@@ -178,6 +178,7 @@ describeDb("notifications against Postgres", () => {
         failed: 0,
         skipped: 0,
         retried: 0,
+        deferred: 0,
         givenUp: 0,
         invalidatedDevices: 0,
         leaseLost: 0,
