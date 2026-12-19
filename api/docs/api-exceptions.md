@@ -282,7 +282,8 @@ Rules:
   records `errorCode` and `errorReason` on the response, and the request's
   completion line carries them, at `warn` for a 4xx and `error` for a 5xx (see
   [logging-conventions.md](./logging-conventions.md) §2). The reason is the
-  exception's own message, or a validation failure's field errors.
+  exception's own message, its code's `logMessage` when the message names a
+  person, or a validation failure's field errors.
 - An uncoded **5xx** also gets its own **error** line with the stack and
   `REQUEST_UNHANDLED_ERROR`, the same alert path as an unhandled throw.
 - Unhandled non-HTTP failures still log server-side at **error**; the client
