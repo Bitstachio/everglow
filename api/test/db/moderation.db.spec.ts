@@ -300,7 +300,7 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         {} as never,
         evidence,
-        { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+        { notifyReportToCheck: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
         { getOrThrow: () => 20 } as never,
         quietLogger() as never,
       );
@@ -566,7 +566,12 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         {} as never,
         new EvidenceService(gated as never, {} as never, {} as never, quietLogger() as never, {} as never),
-        new NotificationsService(gated as never, new NotificationPreferencesService(), { kick } as never),
+        new NotificationsService(
+          gated as never,
+          new NotificationPreferencesService(),
+          { kick } as never,
+          { get: () => undefined } as never,
+        ),
         { getOrThrow: () => 20 } as never,
         quietLogger() as never,
       );
@@ -587,7 +592,7 @@ describeDb("moderation against Postgres", () => {
       await a.notification.deleteMany({ where: { userId: organizerId } });
     });
 
-    it("says the photo was hidden once when the reports that hide it are filed at the same time", async () => {
+    it("records the hide once, in one push, when the reports that hide it are filed at the same time", async () => {
       // The first of the three.
       await insertReport({
         reporterId: organizerId,
@@ -607,7 +612,7 @@ describeDb("moderation against Postgres", () => {
         where: { photoId, escalationReasons: { has: ReportEscalation.HIDE_THRESHOLD_REACHED } },
       });
       expect(tagged).toBe(1);
-      expect(await pushesTo(organizerId)).toEqual(["REPORT_TO_CHECK", "PHOTO_HIDDEN"]);
+      expect(await pushesTo(organizerId)).toEqual(["REPORT_TO_CHECK"]);
     });
 
     it("saves no report when its push can't be queued, and a retry saves both", async () => {
