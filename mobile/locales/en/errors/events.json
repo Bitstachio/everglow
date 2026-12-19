@@ -4,6 +4,7 @@
   "CANNOT_REMOVE_SELF": "You can't remove yourself. Leave the event instead.",
   "COVER_CHANGED_CONCURRENTLY": "Another organizer changed the cover at the same time. Please try again.",
   "EVENT_HAS_OPEN_REPORTS": "This event has reports waiting for a decision, so it can't be deleted yet.",
+  "EVENT_REQUEST_KEY_USED": "You already created this event. Check your events, or try again to create another one.",
   "EVENT_SUSPENDED": "This event was suspended for breaking our terms, so it can't be changed or joined.",
   "EVENT_UNDER_REVIEW": "This event is on hold while Everglow reviews it. No one can join or add photos until then.",
   "LAST_ORGANIZER": "Every event needs an organizer. Make someone else an organizer first.",
