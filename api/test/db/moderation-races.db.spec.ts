@@ -83,7 +83,11 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       s3 as never,
       { purgeObjects: jest.fn() } as never,
       evidenceOn(prisma) as never,
-      { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+      {
+        notify: jest.fn().mockResolvedValue(0),
+        notifyReportToCheck: jest.fn().mockResolvedValue(0),
+        kick: jest.fn(),
+      } as never,
       settings as never,
       quietLogger() as never,
     );
