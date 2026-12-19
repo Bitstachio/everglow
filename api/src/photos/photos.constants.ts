@@ -1,3 +1,4 @@
+import { AccessLevel } from "generated/prisma/client";
 import { S3_KEY_UUID_SEGMENT } from "src/storage/storage.constants";
 
 export const ALLOWED_PHOTO_CONTENT_TYPES = [
@@ -7,6 +8,9 @@ export const ALLOWED_PHOTO_CONTENT_TYPES = [
   "image/heic",
   "image/heif",
 ] as const;
+
+/** The members who may add photos. Viewers look and save. */
+export const PHOTO_UPLOAD_ACCESS_LEVELS: AccessLevel[] = [AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT];
 
 export const MAX_PHOTO_SIZE_BYTES = 25 * 1024 * 1024; // 25MB
 
