@@ -2607,13 +2607,22 @@ describe("ReportsService", () => {
           loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
         );
         prisma.eventAccess.findUnique.mockResolvedValue({ accessLevel: AccessLevel.ORGANIZER } as never);
-        prisma.eventAccess.count.mockResolvedValue(1);
+        prisma.eventAccess.count.mockResolvedValue(0);
 
         await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")).rejects.toMatchObject({
           response: { code: "LAST_ORGANIZER" },
         });
-        expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, accessLevel: "ORGANIZER" } });
-        expect(prisma.$transaction).not.toHaveBeenCalled();
+        // The others, without those whose account is being deleted.
+        expect(prisma.eventAccess.count).toHaveBeenCalledWith({
+          where: {
+            eventId,
+            accessLevel: "ORGANIZER",
+            userId: { not: uploaderId },
+            user: { deletionStartedAt: null },
+          },
+        });
+        expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+        expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
       });
 
       it("removes an organizer when another one remains", async () => {
@@ -2621,7 +2630,7 @@ describe("ReportsService", () => {
           loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
         );
         prisma.eventAccess.findUnique.mockResolvedValue({ accessLevel: AccessLevel.ORGANIZER } as never);
-        prisma.eventAccess.count.mockResolvedValue(2);
+        prisma.eventAccess.count.mockResolvedValue(1);
 
         await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
 

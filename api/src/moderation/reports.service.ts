@@ -26,6 +26,7 @@ import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.co
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
+import { assertNotLastOrganizer } from "src/events/last-organizer";
 import { eventWithCallerAccessInclude } from "src/events/events.types";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
@@ -719,7 +720,6 @@ export class ReportsService {
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER && (!removedMemberId || !loaded.eventId)) {
       throw new ApiException("REPORTED_MEMBER_GONE", { reportId });
     }
-    if (removedMemberId) await this.assertNotLastOrganizer(loaded.eventId!, removedMemberId);
 
     // Reports on a photo that is gone have lost their photoId; their snapshots
     // still name the object, which is how they are found together. REMOVE_MEMBER
@@ -754,6 +754,9 @@ export class ReportsService {
 
     let reviewLiftedFrom: Date | null = null;
     const { resolved, closedIds, removedMember, coverRemoved } = await this.prisma.$transaction(async (tx) => {
+      // Before any report row: the organizers' own routes take this lock first too.
+      if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
+
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
         data: resolution,
@@ -930,14 +933,6 @@ export class ReportsService {
     return report.reportedUserId
       ? { eventId: report.eventId, targetType: ReportTargetType.MEMBER, reportedUserId: report.reportedUserId }
       : null;
-  }
-
-  /** The organizer path's rule for the platform's REMOVE_MEMBER: an event always keeps one organizer. */
-  private async assertNotLastOrganizer(eventId: string, userId: string): Promise<void> {
-    const access = await this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId, eventId } } });
-    if (access?.accessLevel !== AccessLevel.ORGANIZER) return;
-    const organizers = await this.prisma.eventAccess.count({ where: { eventId, accessLevel: AccessLevel.ORGANIZER } });
-    if (organizers <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
   }
 
   // Best effort, like the event delete purge: the row is gone, so what is left

@@ -2,8 +2,8 @@
  * The moderation SQL that every other suite mocks, against a real Postgres:
  * the escalation `UPDATE`, the partial unique indexes behind "one OPEN report
  * per member and target", the event row lock between a new event report and
- * the review lift, the username scrub, and the stale-report check run by two
- * instances at once. Opt-in, and not in CI:
+ * the review lift, the username scrub, two platform removals of the last two
+ * organizers, and the stale-report check run by two instances at once. Opt-in, and not in CI:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -527,6 +527,55 @@ describeDb("moderation against Postgres", () => {
       expect(scrubbed).toBe(cases.filter((entry) => !entry.kept).length);
       // Nothing left to scrub: a second run changes no row.
       expect(await evidenceService().scrubDeletedSubjectUsernames(now)).toBe(0);
+    });
+  });
+
+  describe("REMOVE_MEMBER on the last two organizers", () => {
+    /** The service on one client, with both callers held at the organizer count until the other has read it too. */
+    const platformOn = (client: PrismaClient, atCount: () => Promise<void>) =>
+      new ReportsService(
+        client.$extends({
+          query: {
+            eventAccess: {
+              async count({ args, query }) {
+                const counted = await query(args);
+                await atCount();
+                return counted;
+              },
+            },
+          },
+        }) as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { purgeObjects: jest.fn() } as never,
+        { discardImages: jest.fn() } as never,
+        { notifyNow: jest.fn().mockResolvedValue(0) } as never,
+        quietLogger() as never,
+      );
+
+    it("keeps one organizer when the platform removes both at the same time", async () => {
+      const organizers = [
+        await createMember(reviewEventId, AccessLevel.ORGANIZER),
+        await createMember(reviewEventId, AccessLevel.ORGANIZER),
+      ];
+      const reports = await Promise.all(
+        organizers.map((reportedUserId) =>
+          insertReport({ reporterId, eventId: reviewEventId, reportedUserId, queue: ReportQueue.PLATFORM }),
+        ),
+      );
+      const atCount = meeting(2);
+
+      const outcomes = await Promise.allSettled([
+        platformOn(a, atCount).resolveAsPlatform(reports[0].id, otherReporterId, "REMOVE_MEMBER"),
+        platformOn(b, atCount).resolveAsPlatform(reports[1].id, otherReporterId, "REMOVE_MEMBER"),
+      ]);
+
+      const refused = outcomes.filter((outcome) => outcome.status === "rejected");
+      expect(refused).toHaveLength(1);
+      expect(refused[0].reason).toMatchObject({ response: { code: "LAST_ORGANIZER" } });
+      expect(await a.eventAccess.count({ where: { eventId: reviewEventId, accessLevel: "ORGANIZER" } })).toBe(1);
+      expect(await a.report.count({ where: { eventId: reviewEventId, status: ReportStatus.OPEN } })).toBe(1);
     });
   });
 
