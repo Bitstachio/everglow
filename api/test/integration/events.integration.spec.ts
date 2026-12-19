@@ -727,14 +727,18 @@ describe("EventsController (integration)", () => {
     const preview = async (expected: number, token?: string) =>
       request(httpServer).get(path(token)).set(authHeader(TEST_OTHER_ACCESS_TOKEN)).expect(expected);
 
-    it("never names an organizer whose account is being deleted as the host", async () => {
+    it.each([
+      ["is being deleted", "deletionStartedAt"],
+      ["is suspended", "suspendedAt"],
+    ])("never names an organizer whose account %s as the host", async (_, column) => {
       setupPreview();
       const organizers = [
-        { userId: TEST_USER_ID, deleting: true, user: { details: { name: "Jane Doe" } } },
-        { userId: TEST_TARGET_USER_ID, deleting: false, user: { details: { name: "Target User" } } },
+        { userId: TEST_USER_ID, canAct: false, user: { details: { name: "Jane Doe" } } },
+        { userId: TEST_TARGET_USER_ID, canAct: true, user: { details: { name: "Target User" } } },
       ];
-      prisma.eventAccess.findMany.mockImplementation(((args: { where: { user?: { deletionStartedAt: null } } }) =>
-        Promise.resolve(organizers.filter((row) => !args.where.user || !row.deleting))) as never);
+      // The stand-in applies the query's account filter the way the database would.
+      prisma.eventAccess.findMany.mockImplementation(((args: { where: { user?: Record<string, null> } }) =>
+        Promise.resolve(organizers.filter((row) => args.where.user?.[column] !== null || row.canAct))) as never);
 
       const response = await preview(200);
 

@@ -898,7 +898,7 @@
     },
     "/api/v2/photos/{photoId}/reports": {
       "post": {
-        "description": "Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.",
+        "description": "Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportPhoto",
         "parameters": [
           {
@@ -963,7 +963,7 @@
     },
     "/api/v2/events/{eventId}/participants/{targetUserId}/reports": {
       "post": {
-        "description": "Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed.",
+        "description": "Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportMember",
         "parameters": [
           {
@@ -1036,7 +1036,7 @@
     },
     "/api/v2/events/{eventId}/reports": {
       "post": {
-        "description": "Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.",
+        "description": "Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportEvent",
         "parameters": [
           {
@@ -3227,6 +3227,7 @@
     },
     "/api/v2/admin/users/{userId}/unsuspend": {
       "post": {
+        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
         "operationId": "PlatformModerationController_unsuspendUser",
         "parameters": [
           {
@@ -3336,6 +3337,7 @@
           },
           "details": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/UserDetailsResponseDto"
@@ -3586,6 +3588,7 @@
           "nextClosingEvent": {
             "nullable": true,
             "description": "The caller's active event whose gallery closes first, which frees a place for a new one; null when none of their active events is set to close.",
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ClosingEventResponseDto"
@@ -4758,6 +4761,7 @@
           "host": {
             "nullable": true,
             "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.",
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/InviteHostResponseDto"
@@ -5132,6 +5136,7 @@
           },
           "evidence": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportEvidenceSummaryDto"
@@ -5328,6 +5333,7 @@
           },
           "evidence": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportEvidenceSummaryDto"
@@ -5505,6 +5511,7 @@
               "REPORTED_PHOTO_GONE",
               "REPORT_ALREADY_RESOLVED",
               "REPORT_CHANGED_CONCURRENTLY",
+              "REPORT_DAILY_LIMIT_REACHED",
               "REPORT_ESCALATED",
               "REPORT_RECENTLY_DISMISSED",
               "STORAGE_RESERVATION_CONFLICT",
