@@ -2675,6 +2675,9 @@ describe("a still grid", () => {
     expect(mockTick).toHaveBeenCalledTimes(1);
   });
 
+  /** Until the page has drawn an answer: the query cache tells it a moment later. */
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 20));
+
   /** The list read again, with every link signed anew, as the server does. */
   const readAgain = async (client: QueryClient, items: ReturnType<typeof buildPhoto>[], photoCount = items.length) => {
     mockFindOne.mockResolvedValue({ data: { data: openEvent({ photoCount }) } });
@@ -2694,7 +2697,7 @@ describe("a still grid", () => {
     mockTileMounts.length = 0;
     await act(async () => {
       await client.invalidateQueries();
-      await new Promise((drawn) => setTimeout(drawn, 20));
+      await drawn();
     });
   };
 
@@ -2727,15 +2730,43 @@ describe("a still grid", () => {
     const older = buildPhoto({ id: "photo-old", createdAt: fromNow(-2 * DAY) });
     const client = await renderScreen({ event: openEvent({ photoCount: photos.length + 1 }), photos });
     await screen.findByLabelText("Photo 10, by You");
-    mockListPhotos.mockResolvedValueOnce({ data: { data: { items: photos, nextCursor: "next" } } });
+    mockListPhotos.mockImplementation(async ({ query }: { query: { cursor?: string } }) => ({
+      data: { data: query.cursor ? { items: [older], nextCursor: null } : { items: photos, nextCursor: "next" } },
+    }));
+    mockTileRenders.length = 0;
     await act(async () => {
       await client.refetchQueries();
+      await drawn();
     });
-    mockListPhotos.mockResolvedValueOnce({ data: { data: { items: [older], nextCursor: null } } });
-    mockTileRenders.length = 0;
     await fireEvent(screen.getByTestId("event-gallery"), "endReached");
     expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
     expect(new Set(mockTileRenders)).toEqual(new Set(["Photo 1, by You"]));
+  });
+
+  // The list says its end is reached once, not again when a reload ends.
+  test("the next page still comes when the end is reached during a reload", async () => {
+    const older = buildPhoto({ id: "photo-old", createdAt: fromNow(-2 * DAY) });
+    const firstPage = { data: { data: { items: photos, nextCursor: "next" } } };
+    const client = await renderScreen({ event: openEvent({ photoCount: photos.length + 1 }), photos });
+    await screen.findByLabelText("Photo 10, by You");
+    mockListPhotos.mockResolvedValue(firstPage);
+    await act(async () => {
+      await client.refetchQueries();
+      await drawn();
+    });
+
+    const reload = deferred<unknown>();
+    mockListPhotos.mockImplementation(({ query }: { query: { cursor?: string } }) =>
+      query.cursor ? Promise.resolve({ data: { data: { items: [older], nextCursor: null } } }) : reload.promise,
+    );
+    await act(async () => {
+      void client.invalidateQueries();
+      await drawn();
+    });
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    expect(screen.queryByLabelText("Photo 1, by You")).not.toBeOnTheScreen();
+    await act(async () => reload.resolve(firstPage));
+    expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
   });
 
   test("a spoken hint says how to mark, until marking starts", async () => {

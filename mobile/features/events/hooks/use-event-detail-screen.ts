@@ -339,6 +339,13 @@ export const useEventDetailScreen = () => {
     }
   });
 
+  const loadMore = async () => {
+    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
+    // After a reload under way, not instead of it: the list won't ask again for the same end.
+    if (photosQuery.isFetching) await photosQuery.refetch({ cancelRefetch: false });
+    await photosQuery.fetchNextPage({ cancelRefetch: false });
+  };
+
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
   const openUploads = useCallback(() => {
@@ -608,9 +615,7 @@ export const useEventDetailScreen = () => {
 
   return {
     ...gallery,
-    loadMore: () => {
-      if (photosQuery.hasNextPage && !photosQuery.isFetching) void photosQuery.fetchNextPage();
-    },
+    loadMore: () => void loadMore(),
     hasMore: photosQuery.hasNextPage,
     loadingMore: photosQuery.isFetchingNextPage,
     galleryError: photosQuery.isError,
