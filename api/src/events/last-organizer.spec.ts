@@ -21,7 +21,7 @@ describe("assertNotLastOrganizer", () => {
     });
   });
 
-  it("lets an organizer go while another remains, not counting accounts being deleted", async () => {
+  it("lets an organizer go while another remains, not counting accounts being deleted or suspended", async () => {
     const tx = txWith(AccessLevel.ORGANIZER, 1);
 
     await expect(check(tx)).resolves.toBeUndefined();
@@ -31,7 +31,7 @@ describe("assertNotLastOrganizer", () => {
         eventId,
         accessLevel: AccessLevel.ORGANIZER,
         userId: { not: userId },
-        user: { deletionStartedAt: null },
+        user: { suspendedAt: null, deletionStartedAt: null },
       },
     });
   });

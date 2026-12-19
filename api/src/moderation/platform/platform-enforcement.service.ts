@@ -13,13 +13,14 @@ import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
-import { findReportedEventIds, lockEventReports } from "../report-closure";
+import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -183,11 +184,12 @@ export class PlatformEnforcementService {
    * Suspends an account everywhere. Its OPEN member reports close as
    * ACCOUNT_SUSPENDED: this is the verdict on them. Reports on its photos stay
    * open, since closing them would show the photos again; the platform
-   * removes those with its verdicts. Events it organizes alone are suspended
-   * with it: nobody else could keep them in order. Idempotent. A moderator,
-   * the caller included, can't be suspended: a suspended account can't reach
-   * /admin, so a sole moderator would need a database fix. To suspend one,
-   * the role is revoked in the database first (api/docs/moderation-runbook.md).
+   * removes those with its verdicts. Events it leaves without a working
+   * organizer (WORKING_ORGANIZER) are suspended with it: nobody in them could
+   * keep them in order. Idempotent. A moderator, the caller included, can't be
+   * suspended: a suspended account can't reach /admin, so a sole moderator
+   * would need a database fix. To suspend one, the role is revoked in the
+   * database first (api/docs/moderation-runbook.md).
    */
   async suspendUser(userId: string, moderatorId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
@@ -200,21 +202,16 @@ export class PlatformEnforcementService {
     }
     if (user.suspendedAt) return;
 
-    const organized = await this.prisma.eventAccess.findMany({
-      where: { userId, accessLevel: AccessLevel.ORGANIZER },
-      select: {
-        eventId: true,
-        event: { select: { _count: { select: { eventAccesses: { where: { accessLevel: AccessLevel.ORGANIZER } } } } } },
-      },
-    });
-    const soleOrganized = organized
-      .filter((access) => access.event._count.eventAccesses === 1)
-      .map((access) => access.eventId);
-
     const now = new Date();
     const aboutMember = { reportedUserId: userId, targetType: ReportTargetType.MEMBER };
     const { closed, events } = await this.prisma.$transaction(async (tx) => {
-      for (const eventId of await findReportedEventIds(tx, aboutMember)) await lockEventReports(tx, eventId);
+      // Every event they are in, whatever their role: an organizer's account
+      // deletion may be handing one to them right now.
+      const memberships = await tx.eventAccess.findMany({ where: { userId }, select: { eventId: true } });
+      await lockEvents(tx, {
+        organizers: memberships.map((access) => access.eventId),
+        reports: await findReportedEventIds(tx, aboutMember),
+      });
       await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } }).catch((error: unknown) => {
         // Their account was deleted since the read above.
         if (!isRecordNotFound(error)) throw error;
@@ -225,7 +222,10 @@ export class PlatformEnforcementService {
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
       const suspended = await tx.event.updateMany({
-        where: { id: { in: soleOrganized }, suspendedAt: null },
+        where: {
+          suspendedAt: null,
+          eventAccesses: { some: { userId, accessLevel: AccessLevel.ORGANIZER }, none: WORKING_ORGANIZER },
+        },
         data: { suspendedAt: now },
       });
       return { closed: reports.count, events: suspended.count };
@@ -244,14 +244,20 @@ export class PlatformEnforcementService {
    * (docs/account-deletion.md §6a), so lifting clears that too: for a live
    * account, whatever its identity's tombstone still holds; for an account
    * that has since been deleted, the tombstone it left, so the next sign-in
-   * starts unsuspended.
+   * starts unsuspended. Once the person has signed in again, the new account
+   * carries it, and the deleted one's id lifts it there. 404 when the id has
+   * no suspension this can find, so a 204 always means it is lifted.
    */
   async unsuspendUser(userId: string, moderatorId: string): Promise<void> {
+    await this.liftSuspension(userId, { moderatorId });
+  }
+
+  private async liftSuspension(userId: string, by: { moderatorId: string; formerUserId?: string }): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { suspendedAt: true, providerSub: true },
     });
-    if (!user) return this.unsuspendDeletedAccount(userId, moderatorId);
+    if (!user) return this.unsuspendDeletedAccount(userId, by.moderatorId);
     if (!user.suspendedAt) return;
 
     const lifted = await this.prisma.$transaction(async (tx) => {
@@ -264,26 +270,44 @@ export class PlatformEnforcementService {
       return true;
     });
     // Deleted since the read above: the suspension is on its tombstone now.
-    if (!lifted) return this.unsuspendDeletedAccount(userId, moderatorId);
-    this.logger.info({ event: "user.unsuspended", userId, moderatorId, audit: true }, "Account suspension lifted");
+    if (!lifted) return this.unsuspendDeletedAccount(userId, by.moderatorId);
+    this.logger.info({ event: "user.unsuspended", userId, ...by, audit: true }, "Account suspension lifted");
   }
 
   private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
-    const tombstone = await this.prisma.deletedProviderSub.findFirst({
-      where: { formerUserId },
-      select: { providerSubHash: true, suspendedAt: true },
-    });
-    if (!tombstone) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
-    if (!tombstone.suspendedAt) return;
-
-    await this.prisma.deletedProviderSub.update({
-      where: { providerSubHash: tombstone.providerSubHash },
+    // Written without reading first: a sign-in takes the suspension off the
+    // tombstone, and the reconciler purges old ones, at any moment.
+    const { count } = await this.prisma.deletedProviderSub.updateMany({
+      where: { formerUserId, suspendedAt: { not: null } },
       data: { suspendedAt: null },
     });
+    if (count === 0) return this.unsuspendSuccessor(formerUserId, moderatorId);
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",
     );
+  }
+
+  /**
+   * Lifts a deleted account's suspension from the account the same person has
+   * now. Only one that moved there at sign-in, which is older than the account
+   * itself: a suspension given to the new account is a decision of its own,
+   * lifted by that account's id.
+   */
+  private async unsuspendSuccessor(formerUserId: string, moderatorId: string): Promise<void> {
+    const notFound = new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
+    if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) === 0) throw notFound;
+
+    // The tombstone knows the person only by the hash of their sub (hashProviderSub).
+    const [successor] = await this.prisma.$queryRaw<{ id: string; carriedOver: boolean }[]>`
+      SELECT u."id", u."suspendedAt" < u."createdAt" AS "carriedOver"
+      FROM "User" AS u
+      JOIN "DeletedProviderSub" AS d
+        ON d."providerSubHash" = encode(sha256(convert_to(u."providerSub", 'UTF8')), 'hex')
+      WHERE d."formerUserId" = ${formerUserId}::uuid AND u."suspendedAt" IS NOT NULL`;
+    if (!successor) return;
+    if (!successor.carriedOver) throw notFound;
+    await this.liftSuspension(successor.id, { moderatorId, formerUserId });
   }
 
   private async findEvent(eventId: string) {

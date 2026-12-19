@@ -47,9 +47,13 @@ const completedRequest = async (
     respond(res, req);
   });
 
+  // On 127.0.0.1, where supertest calls it: on all interfaces, macOS may share the port with another program.
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
   const response = await request(server).get(path).set(headers);
   // The completion line is written when the response finishes.
   await new Promise((resolve) => setImmediate(resolve));
+  server.close();
   return { lines, responseRequestId: response.headers["x-request-id"] };
 };
 
