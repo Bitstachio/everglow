@@ -2991,7 +2991,7 @@ describe("EventsService", () => {
           eventId,
           accessLevel: AccessLevel.ORGANIZER,
           userId: { not: callerId },
-          user: { deletionStartedAt: null },
+          user: { suspendedAt: null, deletionStartedAt: null },
         },
       });
       expect(prisma.eventAccess.delete).toHaveBeenCalled();
