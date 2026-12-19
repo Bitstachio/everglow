@@ -3,12 +3,14 @@ import { ConfigService } from "@nestjs/config";
 import {
   AccessLevel,
   DevicePlatform,
+  Event,
   NotificationDeliveryStatus,
   NotificationStatus,
   Prisma,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { runExclusively } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
 import {
@@ -235,8 +237,18 @@ export class NotificationSenderService {
         deletionStartedAt: true,
         suspendedAt: true,
         devices: { select: { id: true, token: true, platform: true, locale: true } },
-        // Only the events this batch is about: enough to tell whether each recipient is still in theirs, and as what.
-        eventAccesses: { where: { eventId: { in: eventIds } }, select: { eventId: true, accessLevel: true } },
+        // Only the events this batch is about: enough to tell whether each recipient is still in theirs, as what,
+        // and whether the event is still live.
+        eventAccesses: {
+          where: { eventId: { in: eventIds } },
+          select: {
+            eventId: true,
+            accessLevel: true,
+            event: {
+              select: { suspendedAt: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+            },
+          },
+        },
       },
     });
     const usersById = new Map(users.map((user) => [user.id, user]));
@@ -247,6 +259,7 @@ export class NotificationSenderService {
       const user = usersById.get(claim.userId);
       const eventId = eventIdOf(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
+      const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(access.event) : null;
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
         settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
@@ -261,6 +274,9 @@ export class NotificationSenderService {
       } else if (access && isForOrganizers(claim) && access.accessLevel !== AccessLevel.ORGANIZER) {
         // Queued before they were demoted: they can no longer open the reports the push is about.
         settled.push({ claim, kind: "skipped", reason: "not_an_organizer" });
+      } else if (over) {
+        // Queued before the event was suspended or closed: what it says is no longer true, or can't be acted on.
+        settled.push({ claim, kind: "skipped", reason: over });
       } else if (user.devices.length === 0) {
         settled.push({ claim, kind: "skipped", reason: "no_devices" });
       } else {
@@ -752,6 +768,14 @@ const eventIdOf = (claim: ClaimedNotification): string | null => {
 /** Whether only an organizer of the event may get it: the `reports` channel is about the event's report queue. */
 const isForOrganizers = (claim: ClaimedNotification): boolean =>
   notificationDefinitionOf(claim.type).channel === "reports";
+
+/** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
+const whyOver = (
+  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt">,
+): "event_suspended" | "gallery_closed" | null => {
+  if (event.suspendedAt) return "event_suspended";
+  return galleryStateOf(event) === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
+};
 
 /** The status write for an outcome. Every outcome releases the lease. */
 const settledData = (outcome: Outcome, now: Date): Prisma.NotificationUpdateManyMutationInput => {
