@@ -132,7 +132,9 @@ falls back to Expo's default channel.
   no deliveries, unregisters no phones and counts nothing (`leaseLost`, logged as `notification.lease_lost`).
 - **Per row.** No phones, or the account's deletion has started: `SKIPPED`. A notification about an event (every
   type off the `account` channel) is also `SKIPPED` when the account is suspended (`account_suspended`) or is no
-  longer a member of that event (`not_a_member`), checked when it is sent, not when it was queued. Account notices
+  longer a member of that event (`not_a_member`), checked when it is sent, not when it was queued. A `reports`
+  channel push (`REPORT_TO_CHECK`, `PHOTO_HIDDEN`) goes only to someone who is an `ORGANIZER` of the event at that
+  moment (`not_an_organizer` otherwise), so one queued before a demotion is not sent. Account notices
   (`account` channel) still reach a suspended account and someone who left the event. Otherwise one message per
   phone, up to 100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
