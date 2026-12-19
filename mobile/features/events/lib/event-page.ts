@@ -136,15 +136,19 @@ export type PhotoNumbering = { photos: PhotoResponseDto[]; total: number };
 /**
  * The total that leaves the photos already on screen with the numbers they
  * have. A reload's photos and the event's new count arrive apart; counting
- * from either alone would number every photo again in between.
+ * from either alone would number every photo again in between. It goes by the
+ * oldest photo in both, since a number changes only when an older photo goes.
  */
 export const sameNumbersTotal = (before: PhotoNumbering, photos: PhotoResponseDto[]): number | null => {
   const places = new Map(before.photos.map((photo, index) => [photo.id, index]));
-  const index = photos.findIndex((photo) => places.has(photo.id));
-  if (index < 0) return null;
-  const total = before.total - places.get(photos[index]!.id)! + index;
-  // More have loaded than were ever counted: the count was out of date.
-  return total < photos.length ? null : total;
+  for (let index = photos.length - 1; index >= 0; index -= 1) {
+    const place = places.get(photos[index]!.id);
+    if (place === undefined) continue;
+    const total = before.total - place + index;
+    // More have loaded than were ever counted: the count was out of date.
+    return total < photos.length ? null : total;
+  }
+  return null;
 };
 
 /** `total` is how many photos there are, loaded or not, so an older page loading changes no number. */

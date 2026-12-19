@@ -161,6 +161,10 @@ describe("galleryPhotos", () => {
     expect(sameNumbersTotal(before, photos)).toBe(81);
     expect(sameNumbersTotal(before, photos.slice(1))).toBe(80);
     expect(sameNumbersTotal(before, photos.slice(2))).toBe(79);
+    // One from between two others goes: the older keeps its number, so the total drops.
+    const three = { photos, total: 80 };
+    expect(photos).toHaveLength(3);
+    expect(sameNumbersTotal(three, [photos[0]!, photos[2]!])).toBe(79);
     expect(sameNumbersTotal(before, [buildPhoto({ id: "another" })])).toBeNull();
     // Never below 1, when the count was behind what has loaded since.
     expect(sameNumbersTotal({ photos: photos.slice(0, 1), total: 1 }, photos)).toBeNull();
