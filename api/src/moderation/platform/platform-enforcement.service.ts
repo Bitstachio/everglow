@@ -19,6 +19,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
+import { findReportedEventIds, lockEventReports } from "../report-closure";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -47,6 +48,7 @@ export class PlatformEnforcementService {
     if (event.suspendedAt) return;
 
     const closed = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, eventId);
       await tx.event
         .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
@@ -70,6 +72,7 @@ export class PlatformEnforcementService {
     await this.findEvent(eventId);
 
     const closed = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, eventId);
       await tx.event
         .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
@@ -137,6 +140,7 @@ export class PlatformEnforcementService {
     await this.findEvent(eventId);
 
     const { photoKeys, coverKey, closedIds } = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, eventId);
       const reports = await tx.report.updateManyAndReturn({
         where: { eventId, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
@@ -208,10 +212,12 @@ export class PlatformEnforcementService {
       .map((access) => access.eventId);
 
     const now = new Date();
+    const aboutMember = { reportedUserId: userId, targetType: ReportTargetType.MEMBER };
     const { closed, events } = await this.prisma.$transaction(async (tx) => {
+      for (const eventId of await findReportedEventIds(tx, aboutMember)) await lockEventReports(tx, eventId);
       await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } });
       const reports = await tx.report.updateMany({
-        where: { reportedUserId: userId, targetType: ReportTargetType.MEMBER, status: ReportStatus.OPEN },
+        where: { ...aboutMember, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
       const suspended = await tx.event.updateMany({

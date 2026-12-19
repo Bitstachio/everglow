@@ -224,6 +224,7 @@ describe("PlatformEnforcementService", () => {
         { eventId: "shared", event: { _count: { eventAccesses: 2 } } },
       ] as never);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      prisma.report.findMany.mockResolvedValue([]);
     });
 
     it("suspends the account, closes its reports and suspends the events it organizes alone", async () => {

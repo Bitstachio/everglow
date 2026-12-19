@@ -423,6 +423,8 @@ describe("Verdict side effects (integration)", () => {
     it("still suspends an ordinary account", async () => {
       asModeratorWith({ platformRole: null });
       prisma.eventAccess.findMany.mockResolvedValue([]);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.user.update.mockResolvedValue({} as never);
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
 
       await request(httpServer)

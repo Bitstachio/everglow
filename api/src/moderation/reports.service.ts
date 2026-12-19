@@ -54,6 +54,7 @@ import {
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { PhotoVisibilityService } from "./photo-visibility.service";
+import { lockEventReports } from "./report-closure";
 import { ageInDays, alertRemovalDeadlines, remindLongOpenReports, removalDueAtFor } from "./report-deadlines";
 import {
   PLATFORM_ESCALATIONS,
@@ -395,6 +396,7 @@ export class ReportsService {
 
     const { resolved, closedReports, removedMember, severeMoved, queued } = await this.prisma.$transaction(
       async (tx) => {
+        await lockEventReports(tx, event.id);
         // Guarded on OPEN and the queue so that, of two organizers acting at
         // once, one wins and the other is told, instead of both removing things.
         const [acted] = await tx.report.updateManyAndReturn({
@@ -508,6 +510,7 @@ export class ReportsService {
   ): Promise<Report> {
     const reportId = loaded.id;
     const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, loaded.eventId);
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -744,6 +747,7 @@ export class ReportsService {
     const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
+      await lockEventReports(tx, loaded.eventId);
 
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
