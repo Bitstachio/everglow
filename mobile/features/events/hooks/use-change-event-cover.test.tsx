@@ -1,4 +1,4 @@
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, toApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
@@ -117,19 +117,19 @@ test("asks for camera permission and stops when it is denied", async () => {
   expect(alert).toHaveBeenCalledWith("No access to the camera", expect.stringContaining("camera"), expect.any(Array));
 });
 
-test("explains a conflict with another organizer", async () => {
+test("explains a conflict with another change, without saying who made it", async () => {
   mockSetCover.mockRejectedValue(
-    createApiError("Another organizer changed the cover at the same time. Please try again.", {
-      status: 409,
-      code: "COVER_CHANGED_CONCURRENTLY",
-    }),
+    toApiError({ response: { status: 409, data: { message: "unused", code: "COVER_CHANGED_CONCURRENTLY" } } }),
   );
   const { result } = await renderCover("event-1", false);
 
   await choose(result, "Choose from Photos");
   await useFrame(result);
 
-  expect(alert).toHaveBeenCalledWith("Couldn’t change the cover", expect.stringContaining("Another organizer"));
+  expect(alert).toHaveBeenCalledWith(
+    "Couldn’t change the cover",
+    "The cover was changed at the same time. Please try again.",
+  );
 });
 
 test("backs off for Retry-After after a 429", async () => {
