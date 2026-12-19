@@ -1,5 +1,8 @@
 {
   "menu": "Event menu",
+  "sub": {
+    "until": "until {{when}}"
+  },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",
     "storageNoLimit": "<value>{{used}}</value> used",

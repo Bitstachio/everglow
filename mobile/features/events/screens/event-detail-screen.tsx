@@ -14,7 +14,7 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { formatDate, formatDateRange } from "@/lib/format-date";
+import { formatDate, formatDateRange, formatDateTime } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import type { ReactNode } from "react";
@@ -180,6 +180,8 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
+  const sub = event.galleryClosesAt ? t("sub.until", { when: formatDateTime(event.galleryClosesAt) }) : null;
+
   const save: FooterAction = {
     title:
       screen.progress?.kind === "save"
@@ -267,6 +269,7 @@ const EventDetailScreen = () => {
         eventId={event.id}
         uri={stage === "suspended" ? null : event.coverUrl}
         title={event.title}
+        sub={sub}
         dim={stage === "upcoming"}
       />
       <EventStatsBar

@@ -1,4 +1,5 @@
 import { Display } from "@/components/ui/display";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { View } from "react-native";
 import { getEventCoverCacheKey } from "./event-cover";
@@ -8,6 +9,8 @@ type EventHeaderProps = {
   /** Null before an organizer sets one, and while the roll is suspended. */
   uri: string | null;
   title: string;
+  /** Edge print under the name: when the gallery closes. Absent when it never closes. */
+  sub?: string | null;
   /** Upcoming: the cover is dimmed, the frames still unexposed (07.1). The name stays bright. */
   dim?: boolean;
 };
@@ -27,8 +30,8 @@ const Fade = () => (
   />
 );
 
-/** The top of the roll: its cover, and its name over the cover's foot. How long is left is on the band below. */
-export const EventHeader = ({ eventId, uri, title, dim = false }: EventHeaderProps) => (
+/** The top of the roll: its cover, its name over the cover's foot, and when the gallery closes. */
+export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => (
   <View>
     <View
       accessibilityElementsHidden
@@ -50,6 +53,11 @@ export const EventHeader = ({ eventId, uri, title, dim = false }: EventHeaderPro
     </View>
     <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
       <Display variant="event">{title}</Display>
+      {sub ? (
+        <EdgePrint className="mt-2.5" numberOfLines={1}>
+          {sub}
+        </EdgePrint>
+      ) : null}
     </View>
   </View>
 );

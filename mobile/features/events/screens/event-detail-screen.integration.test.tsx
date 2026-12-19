@@ -418,19 +418,36 @@ describe("under the event's name", () => {
     galleryWindowDays: 14,
   } as const;
 
-  // The time left is on the band, so the dates and the length would only repeat it.
-  test("an open event shows no dates or length", async () => {
+  test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
+    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
-    expect(await screen.findByTestId("event-stats")).toBeOnTheScreen();
-    expect(screen.queryByText(/14 Nov|27 Nov|14 days/)).not.toBeOnTheScreen();
+    await screen.unmount();
+    mockUser = { id: "user-2" };
+    await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
+    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
   });
 
-  test("an upcoming event says only how long until it opens", async () => {
-    await renderScreen({ event: buildEvent({ galleryState: "UPCOMING", ...windowed }) });
-
+  test("shows the same close time on an upcoming event", async () => {
+    await renderScreen({
+      event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
+    });
+    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
-    expect(screen.queryByText(/14 Nov|27 Nov|14 days/)).not.toBeOnTheScreen();
+  });
+
+  test("an open-ended gallery has no close time under the name", async () => {
+    await renderScreen({
+      event: openEvent({
+        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+        galleryClosesAt: null,
+        galleryWindowDays: null,
+      }),
+    });
+    expect(await screen.findByTestId("event-stats")).toBeOnTheScreen();
+    expect(screen.queryByText(/until /)).not.toBeOnTheScreen();
+    expect(screen.queryByText("Sat, 14 Nov")).not.toBeOnTheScreen();
   });
 });
 
