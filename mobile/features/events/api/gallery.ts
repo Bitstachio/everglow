@@ -65,7 +65,7 @@ const readPage = async (gallery: GalleryQuery, cursor?: string, signal?: AbortSi
   };
 };
 
-type Gallery = InfiniteData<GalleryPage, string | undefined>;
+export type Gallery = InfiniteData<GalleryPage, string | undefined>;
 
 /**
  * Every field matches, except that a link (`url` or any field named `…Url`) only has to

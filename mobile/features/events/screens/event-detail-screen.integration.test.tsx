@@ -2925,6 +2925,33 @@ describe("chapter 09 gallery", () => {
     expect(await screen.findByText("1 marked · 0 yours")).toBeOnTheScreen();
   });
 
+  test("photos go at the tap, and only a refused one comes back, marked", async () => {
+    const photos = ["c", "b", "a"].map((id) => buildPhoto({ id, addedById: "user-1" }));
+    await renderScreen({ event: openEvent({ photoCount: 3 }), photos, participants: [organizer] });
+    const user = userEvent.setup();
+    await user.longPress(await screen.findByLabelText("Photo 3, by You"));
+    await user.press(screen.getByLabelText("Photo 2, by You"));
+    const refusal = deferred<unknown>();
+    mockRemovePhoto.mockImplementation(({ path }: { path: { photoId: string } }) =>
+      path.photoId === "b" ? refusal.promise : Promise.resolve({}),
+    );
+    await user.press(screen.getByRole("button", { name: "Delete 2" }));
+    await user.press(screen.getByRole("button", { name: "Delete it" }));
+
+    // Nothing has answered for "b" yet: both are gone, the question is closed and marking goes on.
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(1));
+    expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+    expect(screen.queryByText(/deleted/)).not.toBeOnTheScreen();
+
+    mockListPhotos.mockResolvedValue({ data: { data: { items: photos.slice(1), nextCursor: null } } });
+    mockFindOne.mockResolvedValue({ data: { data: openEvent({ photoCount: 2, accessLevel: "ORGANIZER" }) } });
+    await act(async () => refusal.reject(createApiError("Refused", { status: 403 })));
+    expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeSelected();
+    expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
+  });
+
   test("organizer partial deletion keeps failed frames marked for retry", async () => {
     await renderScreen({ photos: mixed, participants: [organizer, participant] });
     const user = userEvent.setup();

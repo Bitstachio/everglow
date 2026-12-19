@@ -4,7 +4,7 @@ The event screen composes the contact sheet, selection controls and viewer.
 `useEventGallery` owns photo actions. `api/gallery.ts` owns the paged contact
 sheet and the bulk read; `api/save-event-photos.ts` owns downloads, saving to
 Photos and the files handed to the share sheet; `useRenewEventPhoto` and
-`useDeleteEventPhotoMutation` renew one frame's links and delete a frame.
+`useDeletePhotosMutation` renew one frame's links and delete frames.
 Viewer presentation and original-loading state live in colocated component
 hooks under `components/photo-viewer/`.
 
@@ -131,10 +131,15 @@ The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
 Under-review rolls cannot delete. Confirmation
-names the number that will actually be removed for everyone. Each deletion
-uses the existing endpoint, so the server still enforces ownership and
-moderation rules. Successful and already-removed photos leave selection;
-failed photos remain marked for retry. Optional batch deletion is EV-174.
+names the number that will actually be removed for everyone. The photos leave
+the page, its counts and the selection at the tap. The server is then asked
+for each of them through the existing endpoint, four at a time, and the event
+is read again once at the end. A photo the server refuses comes back in its
+place, still marked, with a notice; one that was already gone counts as
+deleted. `api/photo-deletes.ts` keeps the photos on their way out beside the
+lists they are in, so reading a list again in between can't bring one back,
+and deleting goes on when the page closes. Offline they all come back at
+once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only
 Photos permission. Downloads use the listed link while it is under 10 minutes
@@ -167,8 +172,8 @@ native app after installing this dependency; Expo Go cannot load it. It needs
 no config plugin: autolinking adds the native module and its Android file
 provider, and the plugin only adds app-specific URL schemes and queries.
 
-A synchronous operation lock covers permission prompts, preparation, saves,
-shares and deletions. Leaving the screen, changing account or losing gallery
+A synchronous operation lock covers permission prompts, preparation, saves
+and shares. Leaving the screen, changing account or losing gallery
 visibility cancels pending work before any subsequent library write or share.
 Save/export progress is foreground session state, not a durable background
 queue: keep the roll open. Durable download resumption and the proposed bulk

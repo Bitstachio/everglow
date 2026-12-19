@@ -50,7 +50,6 @@ const props = (): ComponentProps<typeof PhotoViewer> => {
     onMove: jest.fn(),
     onLoadMore: jest.fn(),
     hasMore: false,
-    isDeleting: false,
     deleteTargets: null,
     onClose: jest.fn(),
     onRetry: jest.fn().mockResolvedValue(undefined),
