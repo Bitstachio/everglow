@@ -73,14 +73,17 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 `ttlSeconds`, and whether it is `required`. Adding one:
 
 1. Add the value to the `NotificationType` enum in `schema.prisma`, with a migration.
-2. Add its data to `NotificationDataByType` and its entry to `NOTIFICATION_CATALOGUE`. The compiler refuses a type
+2. Add its data to `NotificationDataByType` and its entry to `NOTIFICATION_CATALOGUE`, with `needsLiveEvent` saying
+   whether it is still worth sending once its event is suspended or closed (§4). The compiler refuses a type
    missing from either.
 3. Write `isData` for its data. Rows outlive the code that wrote them: a row whose data no longer passes is
    `FAILED` with `invalid_data` and logged as `notification.render_failed`, never sent with broken copy.
 4. Pick its channel (below). A new kind of notification gets a new channel id.
-5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"): Expo passes it on as `ttl`, so a phone
-   that was off for days does not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
-6. Add a sample to `notification-catalogue.spec.ts`.
+5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"). It counts from when the notification was
+   queued: the sender skips it after that, and Expo gets what is left as `ttl`, so a phone that was off for days does
+   not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
+6. Set `replaceKey` if only the latest push of its kind matters, as for an event's reports. Add a sample to
+   `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
 8. If the tap should open a screen that needs more than a path, handle it in the app's notification tap handler,
    which arrives with the app's side of EV-73.
@@ -88,12 +91,40 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | Type              | Sent when                                                                                          | Opens                  | Required | Channel        | ttl    |
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------ |
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
-| `REPORT_TO_CHECK` | New organizer-queue report (batched per target). EV-33                                             | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_HIDDEN`    | Photo open reports hit the hide threshold. EV-33                                                   | `/events/<id>/reports` | no       | `reports`      | 7 days |
+| `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
+| `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
 | `GALLERY_CLOSING` | Hourly job: gallery with confirmed photos closes within 1 day (and in 6 to 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
+
+### Report pushes are grouped
+
+One member can report many photos, so report pushes are grouped, per organizer and event
+(`api/src/notifications/report-push-rounds.ts`):
+
+- **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
+  the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
+  once an hour. The sender looks once a minute, so a push can be up to a minute later.
+- **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
+  when the last push was 60 minutes ago or more and none is due.
+- **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
+  `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
+- **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
+  type's `replaceKey`.
+- **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue, and
+  theirs to read ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
+  the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
+- **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
+  pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
+  finds an unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two
+  instances never send two, and a report filed while a push is on its way gets a later one. A push put back because
+  it is too early keeps its attempts.
+
+The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REPORT_MAX_WAIT_MINUTES` (60). A value
+that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from
+booting. They are read for every push, so a changed setting also applies to rounds in progress. A push already queued
+moves to an earlier time only when another report joins it.
 
 ### Languages
 
@@ -130,9 +161,20 @@ falls back to Expo's default channel.
   instances never send the same row. Every write that settles a row matches on its lease, in one transaction
   that runs the status update first: a pass that overran its lease (another pass claimed the row since) writes
   no deliveries, unregisters no phones and counts nothing (`leaseLost`, logged as `notification.lease_lost`).
-- **Per row.** No phones, or the account's deletion has started: `SKIPPED`. Otherwise one message per phone, up to
-  100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
+- **Per row.** No phones, or the account's deletion has started: `SKIPPED`. A notification about an event (every
+  type off the `account` channel) is also `SKIPPED` when the account is suspended (`account_suspended`) or is no
+  longer a member of that event (`not_a_member`), checked when it is sent, not when it was queued. A `reports`
+  channel push (`REPORT_TO_CHECK`, `PHOTO_HIDDEN`) goes only to someone who is an `ORGANIZER` of the event at that
+  moment (`not_an_organizer` otherwise), so one queued before a demotion is not sent. Account notices
+  (`account` channel) still reach a suspended account and someone who left the event. Otherwise one message per
+  phone, up to 100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
+- **Events that ended.** A type marked `needsLiveEvent` in the catalogue is `SKIPPED` when, at the moment it would be
+  sent, its event is suspended (`event_suspended`) or its gallery has closed, by the close job or because the
+  closing time has passed (`gallery_closed`). These are the two gallery types, and the report pushes: organizers can
+  decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
+  is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
+  members left, so its pushes are `not_a_member`.
 - **One bad message.** Expo answers a request with a 400 when one message in it is invalid, failing all of them.
   The sender then splits that request in halves until the bad message is alone: it is `FAILED` with Expo's code,
   and the rest go out. A 429, a 5xx or no answer is not split: the whole request is retried.
@@ -149,27 +191,42 @@ falls back to Expo's default channel.
   fast) is retried the same way instead of `FAILED`.
 - **Receipts.** Every 15 minutes the receipts of tickets between 15 minutes and 24 hours old are checked:
   `DELIVERED` or `FAILED`. A phone Expo answers with `DeviceNotRegistered`, at send or in a receipt, is
-  unregistered. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
+  unregistered. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
+  registers the same token keeps the row and moves `lastSeenAt` past the ticket, so the late receipt leaves it. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume
   this should not happen; if the warning shows up regularly, that is the time to add them.
-- **Once.** Each notification is sent once, except in one case: if the process dies after Expo accepted a request
-  and before the result is written, the lease runs out and that request is sent again. Expo offers no idempotency
-  key to close this.
+- **Too late.** A notification that waited longer than its type's `ttlSeconds` (the sender was off, or a long outage)
+  is `SKIPPED` as `expired`, so a backlog does not arrive at once when sending starts again. Types without a ttl are
+  still sent.
+- **Once.** Each notification is sent once unless what Expo did with a request is unknown: it did not answer in
+  10 seconds, or the process died, or the database stayed down, before the result was written (a failed write is
+  tried 3 more times). That request is then sent again, and Expo offers no idempotency key to prevent it. So every
+  push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
+  the phone instead of adding to it, though it may sound again. Report pushes carry their event's key instead (§3).
+  `collapseId` is not sent to Android, where FCM keeps at most 4 such ids for a phone that is off and drops the rest.
+- **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
+  or to the pass that has taken it over.
 
 | Job                       | When         | Enabled by                                     | Replicas               |
 | ------------------------- | ------------ | ---------------------------------------------- | ---------------------- |
 | Notification send         | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | all; claims split work |
 | Notification receipts     | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | one at a time          |
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
-| Gallery closing reminder  | every hour   | always                                         | all; dedupe keys       |
-| Gallery open notify       | every 5 minutes| always                                       | all; dedupe keys       |
+| Gallery closing reminder  | every hour   | always                                         | one at a time          |
+| Gallery open notify       | every 5 minutes| always                                       | one at a time          |
 
 Every replica schedules these jobs. Send runs everywhere, and the claims keep replicas off each other's rows.
 Receipts and retention would repeat the same work on every replica (N replicas, N times the receipt calls to
 Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xact_lock` (`runExclusively` in
 `api/src/prisma/advisory-lock.ts`); a replica that finds it held skips that run and logs its heartbeat with
-`ranElsewhere: true`.
+`ranElsewhere: true`. The two gallery jobs take the same kind of lock in their schedulers
+([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)); their dedupe keys keep a person from being notified
+twice either way.
+
+In the two gallery jobs, one gallery whose push can't be queued is logged (`event.gallery_open_notify.failed`,
+`event.gallery_closing_reminder.failed`) and the run carries on with the others. The next run tries it again,
+while the gallery is still in the job's window.
 
 ## 5. Retention
 
@@ -203,7 +260,8 @@ Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xa
   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
   ```
 
-  Without `DB_TEST_DATABASE_URL` it is skipped with a message. It is not in CI yet.
+  Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
+  `api/test/db/report-pushes.db.spec.ts` tests the grouped report pushes the same way, with a controlled clock.
 
 ## 7. The app
 

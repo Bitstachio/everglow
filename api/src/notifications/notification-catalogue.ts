@@ -1,4 +1,5 @@
 import { NotificationType } from "generated/prisma/client";
+import { ReportPushRound } from "./report-push-rounds";
 
 /** What a phone shows, and where tapping it goes. */
 export interface RenderedNotification {
@@ -42,11 +43,12 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 export type NotificationDataByType = {
   TEST: { nonce: string };
   /**
-   * `targetKey` names the reported thing so several reports on the same
-   * photo or member batch into one push (`photo:<id>` / `member:<id>`).
+   * `targetKey` names the report the push was queued for (`report:<id>`).
+   * Later ones join it: the sender counts what is waiting (report-push-rounds.ts).
    */
-  REPORT_TO_CHECK: { eventId: string; targetKey: string };
-  PHOTO_HIDDEN: { eventId: string; photoId: string };
+  REPORT_TO_CHECK: { eventId: string; targetKey: string } & ReportPushRound;
+  /** No longer queued: REPORT_TO_CHECK says how many photos are hidden. Kept for rows queued before that. */
+  PHOTO_HIDDEN: { eventId: string; photoId: string; firstReportId?: string } & ReportPushRound;
   PHOTO_REMOVED: { eventId: string; photoId: string };
   /** `reportId` keeps a later removal (after a rejoin) a separate occasion. */
   MEMBER_REMOVED: { eventId: string; reportId: string };
@@ -61,12 +63,20 @@ export interface NotificationDefinition<TData> {
    * the preference check is skipped for them.
    */
   required: boolean;
+  /**
+   * Whether it is pointless once its event is suspended or its gallery has
+   * closed: the sender then skips it, however long it was already waiting. No
+   * for a notice about what happened to the person themselves.
+   */
+  needsLiveEvent: boolean;
   /** The Android channel it is posted to (Expo's channelId). */
   channel: NotificationChannel;
   /**
-   * How long Apple and Google keep trying to reach a phone that is off, as
-   * Expo's `ttl`. Set it for notices that are pointless late ("closes
-   * tomorrow"); unset, the platforms' default applies (up to about 4 weeks).
+   * How long after it was queued it may still arrive. The sender skips it
+   * after that, and passes on what is left as Expo's `ttl`, for a phone that
+   * is off. Set it for notices that are pointless late ("closes tomorrow");
+   * unset, the sender never skips it and the platforms' default applies (up to
+   * about 4 weeks).
    */
   ttlSeconds?: number;
   /**
@@ -80,7 +90,12 @@ export interface NotificationDefinition<TData> {
    * occasion, not the moment: gallery_closing:1d:<eventId>:<userId>.
    */
   dedupeKey: (userId: string, data: TData) => string;
-  /** The copy in `locale`, built from ids only. */
+  /**
+   * Pushes with the same key replace each other on the phone. Unset, a push
+   * only replaces a second copy of itself. Apple takes at most 64 bytes.
+   */
+  replaceKey?: (data: TData) => string;
+  /** The copy in `locale`, built from ids and counts only. */
   render: (data: TData, locale: NotificationLocale) => RenderedNotification;
 }
 
@@ -101,8 +116,19 @@ const TEST_COPY: Record<NotificationLocale, RenderedNotification> = {
   },
 };
 
-const REPORT_TO_CHECK_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: { title: "A report to check", body: "Open the event's reports to decide." },
+const REPORT_TO_CHECK_COPY: Record<
+  NotificationLocale,
+  (waiting: number, hiddenPhotos: number) => Omit<RenderedNotification, "url">
+> = {
+  en: (waiting, hiddenPhotos) => ({
+    title: waiting === 1 ? "A report to check" : `${waiting} reports to check`,
+    body:
+      hiddenPhotos === 0
+        ? "Open the event's reports to decide."
+        : hiddenPhotos === 1
+          ? "A photo is hidden until you review it."
+          : `${hiddenPhotos} photos are hidden until you review them.`,
+  }),
 };
 
 const PHOTO_HIDDEN_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
@@ -147,6 +173,9 @@ const GALLERY_CLOSING_COPY: Record<
 
 const isGalleryClosingWindow = (value: unknown): value is "1d" | "7d" => value === "1d" || value === "7d";
 
+/** The latest count of an event's reports is the one that matters. */
+const reportsReplaceKey = ({ eventId }: { eventId: string }): string => `reports:${eventId}`;
+
 /**
  * Every notification type, in one place, like the API's error codes. Adding a
  * type: add it to the NotificationType enum (with a migration), to
@@ -156,6 +185,7 @@ const isGalleryClosingWindow = (value: unknown): value is "1d" | "7d" => value =
 export const NOTIFICATION_CATALOGUE: Catalogue = {
   TEST: {
     required: false,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["TEST"] => hasStringFields(data, "nonce"),
     dedupeKey: (userId, { nonce }) => `test:${nonce}:${userId}`,
@@ -163,21 +193,26 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   REPORT_TO_CHECK: {
     required: false,
+    // Organizers can decide nothing in a suspended event, and a closed gallery's reports are the platform's.
+    needsLiveEvent: true,
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["REPORT_TO_CHECK"] => hasStringFields(data, "eventId", "targetKey"),
     dedupeKey: (userId, { eventId, targetKey }) => `report_to_check:${eventId}:${targetKey}:${userId}`,
-    render: ({ eventId }, locale) => ({
-      ...REPORT_TO_CHECK_COPY[locale],
+    replaceKey: reportsReplaceKey,
+    render: ({ eventId, waiting = 1, hiddenPhotos = 0 }, locale) => ({
+      ...REPORT_TO_CHECK_COPY[locale](waiting, hiddenPhotos),
       url: `/events/${eventId}/reports`,
     }),
   },
   PHOTO_HIDDEN: {
     required: false,
+    needsLiveEvent: true,
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["PHOTO_HIDDEN"] => hasStringFields(data, "eventId", "photoId"),
-    dedupeKey: (userId, { photoId }) => `photo_hidden:${photoId}:${userId}`,
+    dedupeKey: (userId, { photoId, firstReportId }) => `photo_hidden:${photoId}:${firstReportId ?? ""}:${userId}`,
+    replaceKey: reportsReplaceKey,
     render: ({ eventId }, locale) => ({
       ...PHOTO_HIDDEN_COPY[locale],
       url: `/events/${eventId}/reports`,
@@ -185,6 +220,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   PHOTO_REMOVED: {
     required: true,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["PHOTO_REMOVED"] => hasStringFields(data, "eventId", "photoId"),
     dedupeKey: (userId, { photoId }) => `photo_removed:${photoId}:${userId}`,
@@ -195,6 +231,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   MEMBER_REMOVED: {
     required: true,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["MEMBER_REMOVED"] => hasStringFields(data, "eventId", "reportId"),
     dedupeKey: (userId, { eventId, reportId }) => `member_removed:${eventId}:${reportId}:${userId}`,
@@ -205,6 +242,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_OPENED: {
     required: false,
+    needsLiveEvent: true,
     channel: "event_opens",
     // Stale once the opening moment has passed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
@@ -217,6 +255,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_CLOSING: {
     required: false,
+    needsLiveEvent: true,
     channel: "event_closing",
     // Pointless once the roll has closed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,

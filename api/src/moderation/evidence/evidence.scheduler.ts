@@ -4,14 +4,19 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { JobLockService } from "src/prisma/job-lock.service";
 import { EvidenceService } from "./evidence.service";
 import { MemberlessEventPurgeService } from "./memberless-event-purge.service";
+
+const LOCK_KEY = "moderation:evidence-job";
+const LOCK_TIMEOUT_MS = 12 * 60 * 60_000;
 
 @Injectable()
 export class EvidenceScheduler implements OnApplicationBootstrap {
   constructor(
     private readonly evidenceService: EvidenceService,
     private readonly memberlessEventPurge: MemberlessEventPurgeService,
+    private readonly jobLock: JobLockService,
     private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
@@ -42,10 +47,11 @@ export class EvidenceScheduler implements OnApplicationBootstrap {
       completedEvent: ALERT_EVENTS.REPORT_EVIDENCE_RUN_COMPLETED,
       failedEvent: ALERT_EVENTS.REPORT_EVIDENCE_RUN_FAILED,
       // Reports first: closing the last ones on a memberless event is what lets it go.
-      run: async () => ({
-        ...(await this.evidenceService.runEvidenceJob()),
-        ...(await this.memberlessEventPurge.run()),
-      }),
+      run: () =>
+        this.jobLock.run(LOCK_KEY, LOCK_TIMEOUT_MS, async () => ({
+          ...(await this.evidenceService.runEvidenceJob()),
+          ...(await this.memberlessEventPurge.run()),
+        })),
     });
   }
 

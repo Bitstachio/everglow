@@ -87,6 +87,21 @@ describe("ExpoPushService", () => {
     expect(error.retryAfterSeconds).toBe(30);
   });
 
+  it("carries Retry-After from a 502 whose body is not JSON", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Retry-After": "120" } }),
+    );
+
+    const error = (await service()
+      .send([message])
+      .catch((e: unknown) => e)) as ExpoPushRequestError;
+    expect(error).toBeInstanceOf(ExpoPushRequestError);
+    expect(error.status).toBe(502);
+    expect(error.retryAfterSeconds).toBe(120);
+    expect(error.code).toBeNull();
+    expect(error.message).toBe("Expo push answered 502 without JSON");
+  });
+
   it("carries Expo's error code for the request", async () => {
     answer(400, { errors: [{ code: "VALIDATION_ERROR", message: "bad" }] });
 
@@ -104,6 +119,22 @@ describe("ExpoPushService", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://exp.host/--/api/v2/push/getReceipts");
     expect(JSON.parse(init.body as string)).toEqual({ ids: ["t1"] });
+  });
+
+  it("throws a request error when receipts come back with data: null", async () => {
+    answer(200, { data: null });
+
+    const error = (await service()
+      .getReceipts(["t1"])
+      .catch((e: unknown) => e)) as ExpoPushRequestError;
+    expect(error).toBeInstanceOf(ExpoPushRequestError);
+    expect(error.status).toBe(200);
+    expect(error.message).toBe("Expo answered receipts without a data object");
+  });
+
+  it("makes no receipt request for no ticket ids", async () => {
+    await expect(service().getReceipts([])).resolves.toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

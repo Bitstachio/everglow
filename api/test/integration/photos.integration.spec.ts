@@ -585,7 +585,9 @@ describe("PhotosController (integration)", () => {
       prisma.photo.findMany
         .mockResolvedValueOnce([photo])
         .mockResolvedValueOnce([photo])
-        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID, sha256 }] as never);
+        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID, sha256 }] as never)
+        // The caller can open the one kept.
+        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID }] as never);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
       const response = await request(httpServer)
@@ -599,7 +601,8 @@ describe("PhotosController (integration)", () => {
         { photoId: TEST_PHOTO_ID, status: "DUPLICATE", existingPhotoId: TEST_OTHER_PHOTO_ID },
       ]);
       // Only the caller's own READY photos in this event count: another member's copy is theirs to keep.
-      expect(prisma.photo.findMany).toHaveBeenLastCalledWith(
+      expect(prisma.photo.findMany).toHaveBeenNthCalledWith(
+        3,
         expect.objectContaining({
           where: { eventId: TEST_EVENT_ID, addedById: TEST_USER_ID, status: "READY", sha256: { in: [sha256] } },
         }),
@@ -607,6 +610,27 @@ describe("PhotosController (integration)", () => {
       expect(prisma.photo.updateMany).not.toHaveBeenCalled();
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID, status: "PENDING" } });
       expect(s3Service.deleteObjects).toHaveBeenCalledWith(withPhotoDerivatives(photo.s3Key));
+    });
+
+    it("returns 201 with DUPLICATE and no existingPhotoId when the uploader can't open the photo kept", async () => {
+      const photo = buildPhoto({ status: "PENDING" });
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+      prisma.photo.findMany
+        .mockResolvedValueOnce([photo])
+        .mockResolvedValueOnce([photo])
+        .mockResolvedValueOnce([{ id: TEST_OTHER_PHOTO_ID, sha256 }] as never)
+        // A report hides the one kept.
+        .mockResolvedValueOnce([]);
+      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+
+      const response = await request(httpServer)
+        .post(confirmPath())
+        .set(authHeader())
+        .send({ photoIds: [TEST_PHOTO_ID] })
+        .expect(201);
+
+      const body = response.body as WrappedResponse<ConfirmResultBody[]>;
+      expect(body.data).toEqual([{ photoId: TEST_PHOTO_ID, status: "DUPLICATE" }]);
     });
 
     it("returns 201 with DUPLICATE for the second of two identical files in one request", async () => {
@@ -619,7 +643,11 @@ describe("PhotosController (integration)", () => {
           status: "PENDING",
         }),
       ];
-      prisma.photo.findMany.mockResolvedValueOnce(batch).mockResolvedValueOnce(batch).mockResolvedValueOnce([]);
+      prisma.photo.findMany
+        .mockResolvedValueOnce(batch)
+        .mockResolvedValueOnce(batch)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: TEST_PHOTO_ID }] as never);
       prisma.photo.updateMany.mockResolvedValue({ count: 1 });
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
 
@@ -1481,6 +1509,8 @@ describe("PhotosController (integration)", () => {
       prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.report.findMany.mockResolvedValue([]);
+      // The event, read again under its lock before someone else's photo goes.
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
     });
 
     it("returns 204 when an organizer deletes another member's photo", async () => {
@@ -1757,6 +1787,8 @@ describe("PhotosController (integration)", () => {
       ] as never);
       prisma.report.create.mockResolvedValue({ id: "linked-report" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
+      // The photo's row is locked before it is removed; it is still there.
+      prisma.$queryRaw.mockResolvedValue([{ id: photo.id }]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       const now = new Date();
 

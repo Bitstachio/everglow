@@ -2,6 +2,8 @@ import notificationsConfig from "./notifications.config";
 import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
   DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
+  DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES,
+  DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES,
   DEFAULT_NOTIFICATION_RETENTION_DAYS,
 } from "src/notifications/notifications.constants";
 
@@ -12,6 +14,8 @@ describe("notificationsConfig", () => {
     "NOTIFICATION_MAX_ATTEMPTS",
     "NOTIFICATION_RETENTION_DAYS",
     "NOTIFICATION_DEVICE_STALE_DAYS",
+    "NOTIFICATION_REPORT_FIRST_WAIT_MINUTES",
+    "NOTIFICATION_REPORT_MAX_WAIT_MINUTES",
   ] as const;
   const original = new Map(MANAGED_VARS.map((name) => [name, process.env[name]]));
 
@@ -91,6 +95,39 @@ describe("notificationsConfig", () => {
       expect(config.maxAttempts).toBe(DEFAULT_NOTIFICATION_MAX_ATTEMPTS);
       expect(config.retentionDays).toBe(DEFAULT_NOTIFICATION_RETENTION_DAYS);
       expect(config.deviceStaleDays).toBe(DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS);
+    });
+  });
+
+  describe("the waits between report pushes", () => {
+    const set = (first?: string, max?: string) => {
+      if (first !== undefined) process.env.NOTIFICATION_REPORT_FIRST_WAIT_MINUTES = first;
+      if (max !== undefined) process.env.NOTIFICATION_REPORT_MAX_WAIT_MINUTES = max;
+      const { reportFirstWaitMinutes, reportMaxWaitMinutes } = notificationsConfig();
+      return [reportFirstWaitMinutes, reportMaxWaitMinutes];
+    };
+    const defaults = [DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES, DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES];
+
+    it("are 5 and 60 minutes when unset", () => {
+      expect(set()).toEqual([5, 60]);
+    });
+
+    it.each([
+      ["10", "30"],
+      ["15", "15"],
+    ])("read first %p and maximum %p", (first, max) => {
+      expect(set(first, max)).toEqual([Number(first), Number(max)]);
+    });
+
+    it.each(["0", "-1", "1.5", "abc", " "])("ignore the invalid value %p", (value) => {
+      expect(set(value, value)).toEqual(defaults);
+    });
+
+    it.each([
+      ["61", undefined],
+      [undefined, "4"],
+      ["30", "20"],
+    ])("refuse to boot with first %p above maximum %p", (first, max) => {
+      expect(() => set(first, max)).toThrow(/NOTIFICATION_REPORT_FIRST_WAIT_MINUTES .* must not be more than/);
     });
   });
 });
