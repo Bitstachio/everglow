@@ -134,7 +134,7 @@ export class UsersService {
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
-        if (newUsername) await this.recordUsernameChange(tx, id, current.details.username, newUsername);
+        if (newUsername) await this.recordUsernameChange(tx, id, newUsername);
 
         return tx.user.update({
           where: { id },
@@ -581,16 +581,18 @@ export class UsersService {
   /**
    * Enforces the limit and records the change, in the caller's transaction.
    * The user's row is locked first, so two changes sent at once are counted
-   * one after the other and cannot both slip under the limit. If the update
+   * one after the other and cannot both slip under the limit. The current name
+   * is read under that lock too: the same change sent twice (a double tap, a
+   * retry) is one change, and the second is not refused over it. If the update
    * then fails (the new name is taken), the record rolls back with it.
    */
-  private async recordUsernameChange(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    oldUsername: string,
-    newUsername: string,
-  ): Promise<void> {
+  private async recordUsernameChange(tx: Prisma.TransactionClient, userId: string, newUsername: string): Promise<void> {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+    const { username: oldUsername } = await tx.userDetails.findUniqueOrThrow({
+      where: { userId },
+      select: { username: true },
+    });
+    if (oldUsername === newUsername) return;
 
     const availableAt = await this.usernameChangeAvailableAt(userId, tx);
     if (availableAt) throw new ApiException("USERNAME_CHANGE_LIMITED", { availableAt });
