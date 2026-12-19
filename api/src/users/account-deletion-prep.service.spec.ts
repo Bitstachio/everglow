@@ -181,6 +181,8 @@ describe("AccountDeletionPrepService", () => {
     });
 
     it("moves the new organizer's open reports in the event to the platform, as any promotion does", async () => {
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([{ id: "r-1" }] as never);
       prisma.$queryRaw.mockResolvedValue([
         {
@@ -313,7 +315,10 @@ describe("AccountDeletionPrepService", () => {
   });
 
   describe("photos", () => {
-    const pending = [{ s3Key: "photos/u/e/pending-1" }, { s3Key: "photos/u/e/pending-2" }];
+    const pending = [
+      { id: "pending-1", s3Key: "photos/u/e/pending-1" },
+      { id: "pending-2", s3Key: "photos/u/e/pending-2" },
+    ];
     const readyPhotoId = "99999999-9999-9999-9999-999999999999";
     const ready = [{ id: readyPhotoId, s3Key: "photos/u/e/ready-1" }];
 
@@ -332,7 +337,7 @@ describe("AccountDeletionPrepService", () => {
       const result = await service.prepareRelatedData(userId, AccountDeletionPhotoPolicy.KEEP);
 
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
-        where: { addedById: userId, status: PhotoStatus.PENDING },
+        where: { id: { in: pending.map((photo) => photo.id) }, status: PhotoStatus.PENDING },
       });
       expect(result.summary.uploadsDiscarded).toBe(2);
       expect(queued()).toEqual(expect.arrayContaining(pending.map((photo) => photo.s3Key)));
@@ -365,6 +370,8 @@ describe("AccountDeletionPrepService", () => {
 
     it("closes the OPEN reports on the photos it removes, before removing them", async () => {
       prisma.report.updateMany.mockResolvedValue({ count: 2 });
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([
         {
           id: "r-1",
