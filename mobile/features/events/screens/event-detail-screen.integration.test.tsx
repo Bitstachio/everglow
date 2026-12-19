@@ -48,6 +48,8 @@ const mockVisits = new Map<string, string>();
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
 let mockUploadsFocused = true;
+/** False while another screen covers this one. */
+let mockInFront = true;
 
 const mockOpenBrowser = jest.fn();
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
@@ -83,6 +85,7 @@ jest.mock("expo-router", () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ isFocused: () => mockInFront }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
     const focused = mockUploadsFocused;
@@ -252,6 +255,7 @@ beforeEach(() => {
   mockParams = { id: "event-1" };
   mockReadPushPermission.mockReset().mockResolvedValue("granted");
   mockUploadsFocused = true;
+  mockInFront = true;
   mockVisits.clear();
   mockFindOne.mockReset();
   mockListPhotos.mockReset();
@@ -2005,6 +2009,27 @@ describe("people and the menu", () => {
     expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
     expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by Ada")).toBeOnTheScreen();
+  });
+
+  test("a leave that ends under another screen doesn't go Home over it", async () => {
+    takeLeftEvent();
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    const leaving = deferred<object>();
+    mockLeave.mockReturnValueOnce(leaving.promise);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await user.press(await screen.findByRole("button", { name: "Leave the event" }));
+    await waitFor(() => expect(mockLeave).toHaveBeenCalledTimes(1));
+
+    mockInFront = false;
+    await act(async () => leaving.resolve({}));
+
+    // The slip goes at once; Home waits until this screen is in front again.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Leave the event" })).toBeNull());
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(takeLeftEvent()).toBeNull();
   });
 
   test("leaving stops the roll's tray, and the slip can't be dismissed while the leave is on its way", async () => {

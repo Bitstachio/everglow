@@ -1,4 +1,5 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { useRouter } from "expo-router";
@@ -25,6 +26,7 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
   const router = useRouter();
   const mutation = useDeleteEventMutation();
   const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
   // Once the roll is deleted its queries fail on the way out; that's not a load error.
   const deleted = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +54,10 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
     /** Once the slip has gone: Home, past the roll underneath, which would only fail to load now. */
     leaveIfDeleted: () => {
       if (!deleted.current) return;
-      router.dismissAll();
-      router.replace("/events");
+      whenInFront(() => {
+        router.dismissAll();
+        router.replace("/events");
+      });
     },
     isDeleting: mutation.isPending,
     slip: {
