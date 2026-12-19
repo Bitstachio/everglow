@@ -50,10 +50,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
     headObject: jest.fn().mockResolvedValue({ exists: true }),
   };
+  const config = { getOrThrow: () => 365 };
   const evidence = new EvidenceService(
     prisma as never,
     s3 as never,
-    { getOrThrow: () => 365 } as never,
+    config as never,
     logger as never,
     { removeCopies: () => Promise.resolve([]), findReportsWithCopiesLeft: () => Promise.resolve([]) } as never,
   );
@@ -70,6 +71,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       notifyReportToCheck: jest.fn().mockResolvedValue(0),
       kick: jest.fn(),
     } as never,
+    config as never,
     logger as never,
   );
   const enforcement = new PlatformEnforcementService(
