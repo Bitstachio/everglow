@@ -46,6 +46,7 @@ import {
   eventAccessWithUserInclude,
   eventBanWithUserInclude,
   eventWithCallerAccessInclude,
+  LISTED_MEMBER,
   InviteHost,
   InvitePreview,
 } from "./events.types";
@@ -686,9 +687,8 @@ export class EventsService {
     authorize(ability, EVENT_ACTIONS.READ, subject(EVENT_SUBJECT, loaded));
 
     const [accesses, photoCounts] = await Promise.all([
-      // Members whose account is being deleted are already gone from the roll.
       this.prisma.eventAccess.findMany({
-        where: { eventId, user: { deletionStartedAt: null } },
+        where: { eventId, ...LISTED_MEMBER },
         include: eventAccessWithUserInclude(callerId),
         orderBy: { createdAt: "asc" },
       }),
@@ -716,7 +716,7 @@ export class EventsService {
     if (callerId === targetUserId) throw new ApiException("CANNOT_CHANGE_OWN_ROLE");
 
     const targetAccess = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: targetUserId, eventId } },
+      where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
       include: eventAccessWithUserInclude(callerId),
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
@@ -736,12 +736,12 @@ export class EventsService {
       if (demotesOrganizer) await assertNotLastOrganizer(tx, eventId, targetUserId);
       const access = await tx.eventAccess
         .update({
-          where: { userId_eventId: { userId: targetUserId, eventId } },
+          where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
           data: { accessLevel },
           include: eventAccessWithUserInclude(callerId),
         })
         .catch((error: unknown) => {
-          // The target left, or was removed, since the read above.
+          // The target left, was removed or started deleting their account since the read above.
           if (isRecordNotFound(error)) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
           throw error;
         });

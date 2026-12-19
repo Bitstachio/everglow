@@ -3324,7 +3324,7 @@ describe("EventsService", () => {
       const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.ORGANIZER);
 
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
         data: { accessLevel: AccessLevel.ORGANIZER },
         include: eventAccessWithUserInclude(callerId),
       });
