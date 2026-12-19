@@ -13,10 +13,11 @@ import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
-import { eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
+import { EventForPhotoVisibility, eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
+import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
@@ -46,7 +47,7 @@ export interface UploadSlot {
 export interface ConfirmResult {
   photoId: string;
   status: ConfirmPhotoStatus;
-  /** With DUPLICATE only: the caller's photo in the event that has the same bytes. */
+  /** With DUPLICATE only: the caller's photo in the event that has the same bytes, when they can open it. */
   existingPhotoId?: string;
 }
 
@@ -241,7 +242,7 @@ export class PhotosService {
       for (const result of results) {
         if (gone.includes(result.photoId)) result.status = CONFIRM_PHOTO_STATUSES.NOT_FOUND;
       }
-      await this.discardCopies(eventId, callerId, verified, copies, results);
+      await this.discardCopies(eventId, callerId, verified, copies);
       const unhashed = first.filter((photo) => !hashes.get(photo.id)).length;
       if (unhashed > 0) {
         this.logger.warn(
@@ -256,6 +257,8 @@ export class PhotosService {
         );
       }
       await this.removeIfRemovedMeanwhile(hashes);
+      // Last: it only words the answer, so a failure here leaves no cleanup undone.
+      await this.answerCopies(event, callerId, copies, results);
     }
 
     await this.releaseRejectedSlots(eventId, callerId, missingIds, mismatched);
@@ -313,26 +316,21 @@ export class PhotosService {
   }
 
   /**
-   * Answers DUPLICATE for second copies of photos the caller already has on
-   * the event, and deletes their objects with their renditions. Their slots
-   * went in the READY transaction, which returned their storage and settled
-   * that no confirm can make them READY, so the object goes after the row
-   * here, unlike a manual delete. An object that could not be deleted has no
-   * row left: it is logged, and the orphan reconciler removes it.
+   * Deletes the objects of second copies of photos the caller already has in
+   * the event, with their renditions. Their slots went in the READY
+   * transaction, which returned their storage and settled that no confirm can
+   * make them READY, so the object goes after the row here, unlike a manual
+   * delete. An object that could not be deleted has no row left: it is logged,
+   * and the orphan reconciler removes it.
    */
   private async discardCopies(
     eventId: string,
     callerId: string,
     verified: Photo[],
     copies: Map<string, string>,
-    results: ConfirmResult[],
   ): Promise<void> {
     if (copies.size === 0) return;
 
-    for (const result of results) {
-      const existingPhotoId = copies.get(result.photoId);
-      if (existingPhotoId) Object.assign(result, { status: CONFIRM_PHOTO_STATUSES.DUPLICATE, existingPhotoId });
-    }
     const discarded = verified.filter((photo) => copies.has(photo.id));
     const deletes = await Promise.allSettled(
       discarded.map((photo) => deleteObjectWithDerivatives(this.s3Service, photo.s3Key)),
@@ -358,6 +356,37 @@ export class PhotosService {
       },
       "Upload slots released",
     );
+  }
+
+  /**
+   * Answers DUPLICATE for second copies, naming the photo kept only when the
+   * caller can open it. One that a report hides from them stays a 404 to its
+   * uploader too, so its id is left out, and the answer doesn't say why.
+   */
+  private async answerCopies(
+    event: EventForPhotoVisibility,
+    callerId: string,
+    copies: Map<string, string>,
+    results: ConfirmResult[],
+  ): Promise<void> {
+    if (copies.size === 0) return;
+
+    const openable = await this.prisma.photo.findMany({
+      where: {
+        AND: [
+          { id: { in: [...new Set(copies.values())] } },
+          await this.photoVisibilityService.whereVisibleTo(callerId, event),
+        ],
+      },
+      select: { id: true },
+    });
+    const openableIds = new Set(openable.map((photo) => photo.id));
+    for (const result of results) {
+      const existingPhotoId = copies.get(result.photoId);
+      if (!existingPhotoId) continue;
+      result.status = CONFIRM_PHOTO_STATUSES.DUPLICATE;
+      if (openableIds.has(existingPhotoId)) result.existingPhotoId = existingPhotoId;
+    }
   }
 
   /**
@@ -530,14 +559,24 @@ export class PhotosService {
     if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
     // The photo's OPEN reports are settled with it: closed, or moved to the
     // platform when this delete isn't a verdict on them (closeReportsOnDeletedPhotos).
-    const reports = await this.prisma.$transaction(async (tx) => {
-      const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
-        id: callerId,
-        role: photo.addedById === callerId ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
+    // A concurrent delete of the same photo (a double tap, a retry after a
+    // timeout) can remove the row first: this one then answers 404, as if it
+    // had looked a moment later, and its report changes roll back.
+    const reports = await this.prisma
+      .$transaction(async (tx) => {
+        const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
+          id: callerId,
+          role: photo.addedById === callerId ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
+        });
+        await tx.photo.delete({ where: { id: photoId } });
+        return settled;
+      })
+      .catch((error: unknown) => {
+        if (isRecordNotFound(error)) {
+          throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+        }
+        throw error;
       });
-      await tx.photo.delete({ where: { id: photoId } });
-      return settled;
-    });
     logEscalations(this.logger, reports.escalated, ReportEscalation.TARGET_DELETED, { callerId });
 
     // closedReports > 0 with the uploader as caller is someone removing a

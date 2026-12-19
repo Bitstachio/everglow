@@ -55,7 +55,8 @@ const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
  * Each run makes two passes, each over at most `photos.galleryCloseBatchSize`
  * galleries:
  *
- * 1. Close: claim each due gallery by setting `galleryClosedAt`, then remove
+ * 1. Close: claim each due gallery by setting `galleryClosedAt` and move its
+ *    open organizer reports to the platform in one transaction, then remove
  *    its photos.
  * 2. Sweep: empty galleries closed earlier that still hold photos no OPEN
  *    report needs: their reports were resolved since, the event's review was
@@ -128,25 +129,31 @@ export class GalleryCloseService {
    * Claims a due gallery and empties it. The claim is conditional, so a close
    * time moved later since the gallery was picked, or another instance closing
    * it first, leaves it alone (null).
+   *
+   * The claim and the escalation commit together: an escalation that fails
+   * undoes the claim, so the gallery is due again and the next run retries it.
    */
   private async closeGallery(gallery: DueGallery, now: Date): Promise<{ removed: RemovedPhotos; kept: number } | null> {
-    const claim = await this.prisma.event.updateMany({
-      where: { id: gallery.id, galleryClosedAt: null, galleryClosesAt: { lte: now } },
-      data: { galleryClosedAt: now },
-    });
-    if (claim.count === 0) return null;
+    const escalated = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const claim = await tx.event.updateMany({
+        where: { id: gallery.id, galleryClosedAt: null, galleryClosesAt: { lte: now } },
+        data: { galleryClosedAt: now },
+      });
+      if (claim.count === 0) return null;
 
-    // Organizers can't see a closed gallery's photos, so they can't judge its
-    // reports any more: the open ones go to the platform (docs/moderation.md §3).
-    const open = await this.prisma.report.findMany({
-      where: { eventId: gallery.id, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
-      select: { id: true },
+      // Organizers can't see a closed gallery's photos, so they can't judge its
+      // reports any more: the open ones go to the platform (docs/moderation.md §3).
+      const open = await tx.report.findMany({
+        where: { eventId: gallery.id, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
+        select: { id: true },
+      });
+      return escalateToPlatform(
+        tx,
+        open.map((report) => report.id),
+        ReportEscalation.GALLERY_CLOSED,
+      );
     });
-    const escalated = await escalateToPlatform(
-      this.prisma,
-      open.map((report) => report.id),
-      ReportEscalation.GALLERY_CLOSED,
-    );
+    if (escalated === null) return null;
     logEscalations(this.logger, escalated, ReportEscalation.GALLERY_CLOSED);
 
     // What the gallery held when it closed, measured before anything goes:

@@ -236,7 +236,7 @@
         ]
       },
       "delete": {
-        "description": "Checks first that the deletion can finish (Auth0 management access, and Sign in with Apple revocation for an Apple identity); if not, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. An account whose deletion has already started may call this again to resume it; every other route answers it 401 ACCOUNT_DELETION_IN_PROGRESS, as does this one while the background job is finishing it.",
+        "description": "Checks first that the deletion can finish (Auth0 management access, and Sign in with Apple revocation for an Apple identity); if not, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. An account whose deletion has already started may call this again to resume it; every other route answers it 401 ACCOUNT_DELETION_IN_PROGRESS, as does this one while the background job is finishing it. Once the deletion has finished, a retry answers 401 ACCOUNT_DELETED. Any other 401 says nothing about the account.",
         "operationId": "UsersController_removeMe",
         "parameters": [
           {
@@ -1585,7 +1585,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Joined event",
             "content": {
               "application/json": {
@@ -2223,7 +2223,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Event with new participant invitation URL",
             "content": {
               "application/json": {
@@ -2286,7 +2286,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Event with the rotated invite",
             "content": {
               "application/json": {
@@ -3828,12 +3828,12 @@
               "DUPLICATE"
             ],
             "example": "READY",
-            "description": "READY: the object was verified and the photo is now visible. MISSING: no object was uploaded; the slot has been released, mint a new one. MISMATCHED: the object differs from the declared size or type; it and the slot have been removed, mint a new one. NOT_FOUND: not a pending upload of the caller in this event. DUPLICATE: the caller already has a photo with the same bytes in this event, or an earlier id in this request has them; the upload and its slot have been removed, and existingPhotoId names the photo kept. Not worth retrying."
+            "description": "READY: the object was verified and the photo is now visible. MISSING: no object was uploaded; the slot has been released, mint a new one. MISMATCHED: the object differs from the declared size or type; it and the slot have been removed, mint a new one. NOT_FOUND: not a pending upload of the caller in this event. DUPLICATE: the caller already has a photo with the same bytes in this event, or an earlier id in this request has them; the upload and its slot have been removed, and existingPhotoId names the photo kept when the caller can open it. Not worth retrying."
           },
           "existingPhotoId": {
             "type": "string",
             "format": "uuid",
-            "description": "Only with DUPLICATE: the caller's photo in this event that has the same bytes."
+            "description": "Only with DUPLICATE: the caller's photo in this event that has the same bytes. Left out when the caller can't open that photo."
           }
         },
         "required": [
@@ -5453,6 +5453,7 @@
           "code": {
             "type": "string",
             "enum": [
+              "ACCOUNT_DELETED",
               "ACCOUNT_DELETION_IN_PROGRESS",
               "ACCOUNT_DELETION_UNAVAILABLE",
               "ACCOUNT_SUSPENDED",

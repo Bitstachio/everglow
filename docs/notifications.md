@@ -93,7 +93,7 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
-| `GALLERY_CLOSING` | Hourly job: gallery closes within 1 day (and within 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
+| `GALLERY_CLOSING` | Hourly job: gallery with confirmed photos closes within 1 day (and in 6 to 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
 
 ### Languages
 
@@ -162,14 +162,16 @@ falls back to Expo's default channel.
 | Notification send         | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | all; claims split work |
 | Notification receipts     | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | one at a time          |
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
-| Gallery closing reminder  | every hour   | always                                         | all; dedupe keys       |
-| Gallery open notify       | every 5 minutes| always                                       | all; dedupe keys       |
+| Gallery closing reminder  | every hour   | always                                         | one at a time          |
+| Gallery open notify       | every 5 minutes| always                                       | one at a time          |
 
 Every replica schedules these jobs. Send runs everywhere, and the claims keep replicas off each other's rows.
 Receipts and retention would repeat the same work on every replica (N replicas, N times the receipt calls to
 Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xact_lock` (`runExclusively` in
 `api/src/prisma/advisory-lock.ts`); a replica that finds it held skips that run and logs its heartbeat with
-`ranElsewhere: true`.
+`ranElsewhere: true`. The two gallery jobs take the same kind of lock in their schedulers
+([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)); their dedupe keys keep a person from being notified
+twice either way.
 
 ## 5. Retention
 
@@ -203,7 +205,7 @@ Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xa
   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
   ```
 
-  Without `DB_TEST_DATABASE_URL` it is skipped with a message. It is not in CI yet.
+  Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
 
 ## 7. The app
 

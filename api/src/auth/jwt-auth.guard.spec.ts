@@ -1,4 +1,4 @@
-import { generateKeyPairSync, KeyObject, sign } from "crypto";
+import { createHmac, generateKeyPairSync, KeyObject, sign } from "crypto";
 import { createServer, Server, ServerResponse } from "http";
 import { AddressInfo } from "net";
 import { ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
@@ -6,6 +6,7 @@ import { ConfigService } from "@nestjs/config";
 import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host";
 import { mockDeep } from "jest-mock-extended";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { ApiException } from "src/common/errors/api.exception";
 import { UsersService } from "src/users/users.service";
 import { UserWithDetails } from "src/users/users.types";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -53,6 +54,30 @@ describe("JwtAuthGuard", () => {
     const unsigned = `${encode({ alg: "RS256", typ: "JWT", kid })}.${encode(claims)}`;
     return `${unsigned}.${sign("sha256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
   };
+
+  /** A token with any header, signed by `signer` over its first two parts (an empty signature by default). */
+  const signRaw = (
+    header: Record<string, unknown>,
+    claims: Record<string, unknown>,
+    signer: (unsigned: string) => string = () => "",
+  ): string => {
+    const unsigned = `${encode(header)}.${encode(claims)}`;
+    return `${unsigned}.${signer(unsigned)}`;
+  };
+
+  /** The key-confusion forgery: HMAC-SHA256 keyed with the public key's PEM, which anyone can fetch. */
+  const hmacWithPublicKey = (unsigned: string) =>
+    createHmac("sha256", signingKey.publicKey.export({ format: "pem", type: "spki" }))
+      .update(unsigned)
+      .digest("base64url");
+
+  /** A context for `handler` on `controller`, carrying a valid token. */
+  const contextOn = (controller: new () => unknown, handler: () => void) =>
+    new ExecutionContextHost(
+      [{ headers: { authorization: `Bearer ${signToken(validClaims())}` } }, {}],
+      controller,
+      handler,
+    );
 
   const validClaims = (): Record<string, unknown> => ({
     sub: providerSub,
@@ -167,6 +192,44 @@ describe("JwtAuthGuard", () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
+  it("lets a suspended account through a controller marked @AllowSuspended() at class level", async () => {
+    usersService.resolveByProviderSub.mockResolvedValue({
+      id: userId,
+      providerSub,
+      suspendedAt: new Date(),
+    } as UserWithDetails);
+    @AllowSuspended()
+    class OpenToSuspended {}
+
+    await expect(guard.canActivate(contextOn(OpenToSuspended, () => undefined))).resolves.toBe(true);
+  });
+
+  describe("an account that is suspended and being deleted", () => {
+    beforeEach(() => {
+      usersService.resolveByProviderSub.mockResolvedValue({
+        id: userId,
+        providerSub,
+        suspendedAt: new Date(),
+        deletionStartedAt: new Date(),
+      } as UserWithDetails);
+    });
+
+    it("is refused with 401 ACCOUNT_DELETION_IN_PROGRESS on a route that allows neither", async () => {
+      await expect(guard.canActivate(contextOn(class Plain {}, () => undefined))).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETION_IN_PROGRESS" },
+      });
+    });
+
+    it("is let through a route marked with both decorators", async () => {
+      const handler = () => undefined;
+      AllowSuspended()(handler, "handler", { value: handler });
+      AllowDeletionInProgress()(handler, "handler", { value: handler });
+
+      await expect(guard.canActivate(contextOn(class Plain {}, handler))).resolves.toBe(true);
+    });
+  });
+
   describe("an account whose deletion has started", () => {
     const deleting = () =>
       usersService.resolveByProviderSub.mockResolvedValue({
@@ -206,6 +269,16 @@ describe("JwtAuthGuard", () => {
       AllowDeletionInProgress()(handler, "handler", { value: handler });
 
       await expect(guard.canActivate(contextFor(handler))).resolves.toBe(true);
+    });
+
+    it("is refused with 401 ACCOUNT_DELETED once its deletion has finished, even on that route", async () => {
+      // What resolveByProviderSub throws for a token issued before its identity's account was deleted.
+      const tombstoned = new ApiException("ACCOUNT_DELETED");
+      usersService.resolveByProviderSub.mockRejectedValue(tombstoned);
+      const handler = () => undefined;
+      AllowDeletionInProgress()(handler, "handler", { value: handler });
+
+      await expect(guard.canActivate(contextFor(handler))).rejects.toBe(tombstoned);
     });
   });
 
@@ -292,6 +365,45 @@ describe("JwtAuthGuard", () => {
     expect(keySetFetches).toBe(0);
   });
 
+  describe("a token signed with another algorithm than RS256", () => {
+    const hs256 = () => signRaw({ alg: "HS256", typ: "JWT", kid: KEY_ID }, validClaims(), hmacWithPublicKey);
+
+    it("refuses an HS256 token signed with the public key as its secret with 401, without fetching keys", async () => {
+      expect(await verdictFor(`Bearer ${hs256()}`)).toBeInstanceOf(UnauthorizedException);
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(keySetFetches).toBe(0);
+    });
+
+    it('refuses an unsigned alg "none" token with 401, without fetching keys', async () => {
+      const verdict = await verdictFor(`Bearer ${signRaw({ alg: "none", typ: "JWT", kid: KEY_ID }, validClaims())}`);
+
+      expect(verdict).toEqual(
+        rejection(`JsonWebTokenError: invalid algorithm (token claims issuer ${ISSUER}, audience ${AUDIENCE})`),
+      );
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(keySetFetches).toBe(0);
+    });
+
+    it("says an HS256 token's algorithm is refused, rather than blaming our config", async () => {
+      expect(await verdictFor(`Bearer ${hs256()}`)).toEqual(
+        rejection(`JsonWebTokenError: invalid algorithm (token claims issuer ${ISSUER}, audience ${AUDIENCE})`),
+      );
+    });
+  });
+
+  it("refuses a token whose kid is not a string as naming no key, without fetching", async () => {
+    const token = signRaw({ alg: "RS256", typ: "JWT", kid: 7 }, validClaims(), (unsigned) =>
+      sign("sha256", Buffer.from(unsigned), signingKey.privateKey).toString("base64url"),
+    );
+
+    expect(await verdictFor(`Bearer ${token}`)).toEqual(
+      rejection(
+        `SigningKeyNotFoundError: The token names no signing key (no kid) (token claims issuer ${ISSUER}, audience ${AUDIENCE})`,
+      ),
+    );
+    expect(keySetFetches).toBe(0);
+  });
+
   it("says the signature doesn't match the key", async () => {
     const verdict = await verdictFor(`Bearer ${signToken(validClaims(), { privateKey: otherKey.privateKey })}`);
 
@@ -345,6 +457,18 @@ describe("JwtAuthGuard", () => {
       };
 
       expectUnavailable(await verdictFor(`Bearer ${signToken(validClaims())}`), "JwksError: Service Unavailable");
+    });
+
+    it("answers 503 when none of the keys Auth0 answers with names its id", async () => {
+      answerKeySetRequest = (res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), use: "sig" }] }));
+      };
+
+      expectUnavailable(
+        await verdictFor(`Bearer ${signToken(validClaims())}`),
+        "Error: The key set has no key with an id (kid)",
+      );
     });
 
     it("keeps the key set it loaded, and its tokens pass, when a later fetch fails", async () => {
