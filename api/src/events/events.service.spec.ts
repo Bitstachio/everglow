@@ -1320,11 +1320,11 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId: eventWithAccessOnly.id } });
       expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          // An organizer being deleted is never named as the host.
+          // An organizer who is suspended or being deleted is never named as the host.
           where: {
             eventId: eventWithAccessOnly.id,
             accessLevel: AccessLevel.ORGANIZER,
-            user: { deletionStartedAt: null },
+            user: { suspendedAt: null, deletionStartedAt: null },
           },
           orderBy: { createdAt: "asc" },
         }),
