@@ -15,6 +15,7 @@ import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerCard } from "../components/date-picker-card";
 import { EventTextSheet } from "../components/event-text-sheet";
+import { TimeZoneSheet } from "../components/time-zone-sheet";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -78,6 +79,12 @@ const EventSettingsScreen = () => {
             onPress={screen.onOpenWhen}
           />
           <IndexRow
+            label={t("event:settings.timeZone")}
+            value={screen.timeZoneValue}
+            lit={!screen.scheduleLocked}
+            onPress={screen.onOpenTimeZone}
+          />
+          <IndexRow
             label={t("event:settings.duration")}
             value={screen.filmValue}
             lit={!screen.scheduleLocked}
@@ -135,6 +142,8 @@ const EventSettingsScreen = () => {
           isSetting={when.isSetting}
         />
       </BottomSheet>
+
+      <TimeZoneSheet {...screen.timeZoneSheet} />
 
       <BottomSheet
         visible={film.visible}

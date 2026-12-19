@@ -122,6 +122,7 @@
     "note": "Note for guests",
     "noteAdd": "Add",
     "when": "When",
+    "timeZone": "Time zone",
     "duration": "Duration",
     "durationDays": "{{count}} days",
     "locked": "{{value}} · locked",
@@ -153,7 +154,7 @@
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
     },
-    "scheduleLockedNote": "The date and duration are locked once the event opens, so nobody’s time is cut short.",
+    "scheduleLockedNote": "The date, time zone and duration are locked once the event opens, so nobody’s time is cut short.",
     "editName": {
       "title": "Name",
       "placeholder": "Name your event",
@@ -180,6 +181,10 @@
       "people_one": "{{count}} person will see the new date.",
       "people_other": "{{count}} people will see the new date.",
       "failed": "Couldn’t move the date. Try again."
+    },
+    "editTimeZone": {
+      "hint": "The event opens and closes at midnight there.",
+      "failed": "Couldn’t change the time zone. Try again."
     },
     "editDuration": {
       "heading": "Duration",

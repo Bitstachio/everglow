@@ -28,6 +28,7 @@ import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
+import { useEventTimeZone } from "./use-event-time-zone";
 import { EVENT_TEXT_FIELDS, useEditEventTextForm, type EventTextField } from "./use-edit-event-text-form";
 
 // A roll has at most two invites: participant and viewer.
@@ -74,6 +75,11 @@ export const useEventSettingsScreen = () => {
 
   // Date and film lock once the gallery is no longer upcoming (EVENT_SCHEDULE_LOCKED).
   const scheduleLocked = event ? event.galleryState !== "UPCOMING" : false;
+
+  const timeZone = useEventTimeZone(event, {
+    locked: scheduleLocked,
+    onFailed: () => void eventQuery.refetch(),
+  });
 
   const isClosed = event?.galleryState === "CLOSED";
   const subtitle = !event
@@ -315,6 +321,9 @@ export const useEventSettingsScreen = () => {
     coverCrop: cover.coverCrop,
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
+    timeZoneValue: scheduleLocked ? t("event:settings.locked", { value: timeZone.value }) : timeZone.value,
+    onOpenTimeZone: scheduleLocked ? undefined : timeZone.open,
+    timeZoneSheet: timeZone.sheet,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
     // While the event runs, it can be ended from here, as from its menu.
     onEnd: isClosed

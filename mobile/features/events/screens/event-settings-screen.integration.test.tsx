@@ -356,6 +356,67 @@ test("moves the event to another day and keeps it in its own time zone", async (
   );
 });
 
+describe("the event's time zone", () => {
+  // The phone (native-mocks.tsx) is in Toronto.
+  const halifax = { date: "2030-07-01", timezone: "America/Halifax" } as const;
+
+  test("is named, and an organizer can change it before the event opens", async () => {
+    const event = buildEvent({ ...halifax, galleryState: "UPCOMING" });
+    mockUpdate.mockResolvedValue({ data: { data: { ...event, timezone: "America/Vancouver" } } });
+    await renderScreen(event);
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole("button", { name: "Time zone, Halifax" }));
+    // The event's own place first, then the phone's.
+    const places = (await screen.findAllByRole("radio")).map((row) => row.props.accessibilityLabel as string);
+    expect(places[0]).toMatch(/^Halifax \d\d:\d\d$/);
+    expect(places[1]).toMatch(/^Toronto \d\d:\d\d$/);
+    expect(screen.getByRole("radio", { name: /^Halifax/ })).toBeChecked();
+
+    await user.press(screen.getByRole("radio", { name: /^Vancouver/ }));
+    await user.press(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ path: { eventId: "event-1" }, body: { timezone: "America/Vancouver" } }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByTestId("time-zone-sheet")).toBeNull());
+  });
+
+  test("saving the same place asks the API nothing", async () => {
+    await renderScreen(buildEvent({ ...halifax, galleryState: "UPCOMING" }));
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole("button", { name: "Time zone, Halifax" }));
+    await user.press(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByTestId("time-zone-sheet")).toBeNull());
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  test("a refused change says so in the sheet and loads the event again", async () => {
+    await renderScreen(buildEvent({ ...halifax, galleryState: "UPCOMING" }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Time zone, Halifax" }));
+    await user.press(await screen.findByRole("radio", { name: /^Vancouver/ }));
+    mockUpdate.mockRejectedValue(createApiError("Locked", { status: 403, code: "EVENT_SCHEDULE_LOCKED" }));
+    const loads = mockFindOne.mock.calls.length;
+
+    await user.press(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toBeOnTheScreen();
+    await waitFor(() => expect(mockFindOne.mock.calls.length).toBeGreaterThan(loads));
+  });
+
+  test("is locked once the event is open", async () => {
+    await renderScreen(buildEvent({ ...halifax, galleryState: "OPEN", galleryClosesAt: "2030-07-08T02:59:59.999Z" }));
+
+    expect(await screen.findByLabelText("Time zone, Halifax · locked")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Time zone/ })).toBeNull();
+  });
+});
+
 test("names the days the event opens and closes where it is, not where the phone is", async () => {
   const vancouver = { date: "2030-07-01", timezone: "America/Vancouver", galleryWindowDays: 7 } as const;
   await renderScreen(
