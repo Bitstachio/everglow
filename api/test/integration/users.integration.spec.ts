@@ -2120,6 +2120,7 @@ describe("UsersController (integration)", () => {
 
       it("creates the new account already suspended, and moves the suspension off the tombstone", async () => {
         prisma.deletedProviderSub.findUnique.mockResolvedValue(sanctionedTombstone({ suspendedAt }));
+        prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
         prisma.user.create.mockResolvedValue(buildUserWithoutDetails({ id: newUserId, suspendedAt }));
 
         const user = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB, afterDeletion);
@@ -2131,8 +2132,8 @@ describe("UsersController (integration)", () => {
           data: { providerSub: TEST_PROVIDER_SUB, suspendedAt },
           include: userWithDetailsInclude,
         });
-        expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-          where: { providerSubHash },
+        expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+          where: { providerSubHash, suspendedAt: { not: null } },
           data: { suspendedAt: null },
         });
       });

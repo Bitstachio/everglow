@@ -175,6 +175,21 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBeInstanceOf(NotFoundException);
   });
 
+  it.each([
+    ["suspended", { suspendedAt: new Date() }, "EVENT_SUSPENDED"],
+    ["put under review", { underReviewAt: new Date() }, "EVENT_UNDER_REVIEW"],
+  ])("lets nobody into an event that was %s first", async (_, data, code) => {
+    const [hostId, joinerId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => b.event.update({ where: { id: eventId }, data })),
+    );
+
+    expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe(code);
+    expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
+  });
+
   it.each([AccessLevel.PARTICIPANT, AccessLevel.ORGANIZER])(
     "answers 404 to removing a %s from an event that was deleted first",
     async (role) => {
