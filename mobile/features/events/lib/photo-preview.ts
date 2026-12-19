@@ -19,9 +19,9 @@ export const displayCacheKey = (photoId: string) => `photo:${photoId}:display`;
 export const originalCacheKey = (photoId: string) => `photo:${photoId}:original`;
 
 /**
- * A photo's thumbnail link, when it has a thumbnail to ask for. The API sends
- * a null display link for a photo that never gets copies (the image worker
- * can't read HEIC). One job writes both, so its thumbnail isn't there either.
+ * A photo's thumbnail link, when it has a thumbnail to ask for. A null display
+ * link is how the API says that a photo never gets copies. One job writes
+ * both, so its thumbnail isn't there either.
  */
 export const thumbnailUri = (photo: Pick<PhotoResponseDto, "thumbnailUrl" | "displayUrl">): string | undefined =>
   photo.displayUrl === null ? undefined : photo.thumbnailUrl || undefined;
