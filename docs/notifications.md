@@ -26,7 +26,8 @@ The app registers the phone it runs on, and the API keeps one `UserDevice` row p
 | `PUT /users/me/devices`              | On every launch while signed in, and when the push token changes. Returns the device `id`. |
 | `DELETE /users/me/devices/:deviceId` | On sign-out, before the access token is cleared.                                           |
 
-- **Idempotent per token.** A phone that registers again only updates `lastSeenAt`, `platform` and `locale`.
+- **Idempotent per token.** A phone that registers again only updates `lastSeenAt`, `platform`,
+  `locale` and `timezone`.
 - **A token moves between accounts.** If a phone signs in to another account, its row moves to that account, so
   the previous account's pushes stop reaching it. This also covers a sign-out whose `DELETE` never arrived
   (offline): the next sign-in on that phone takes the token over.
@@ -37,6 +38,11 @@ The app registers the phone it runs on, and the API keeps one `UserDevice` row p
 - **Account deletion** removes the rows by cascade ([account-deletion.md](./account-deletion.md)).
 - `locale` is the phone's BCP 47 tag. Copy is English for now; the tag is kept so translated copy needs no contract
   change.
+- `timezone` is the phone's IANA zone (`America/Halifax`), so that a morning push can come in that person's morning.
+  It names a region, so it is personal data: it lives on the phone's row only, goes with it (sign-out, account
+  deletion, 270 days unseen), and is never returned, logged or shown to anyone. A phone that travelled sends its new
+  zone the next time the app comes to the front. A missing zone, or one the API does not know, is stored as null and
+  does not fail the registration.
 
 ## 3. Sending
 
@@ -308,11 +314,11 @@ The mobile side lives in `mobile/features/notifications/`.
   `requestNotificationPermission()` (`lib/notification-permission.ts`). When the person allows it, the phone
   registers on its own.
 - **Registering.** Each time an account is ready on the phone (launch, sign-in), when the push token changes, when
-  the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings),
-  but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
+  the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings, or
+  the phone now in another time zone), but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
   registers nothing. The token listener passes its device token to `getExpoPushTokenAsync`: fetching the token
   again fires the listener again, so calling it bare from there loops. Registrations run one at a time, and a
-  device token the API already accepted for the account is not sent again in the same session.
+  device token the API already accepted for the account and time zone is not sent again in the same session.
 - **Signing out.** The app unregisters the phone before it clears the session (`lib/before-sign-out.ts`), giving
   up after 3 seconds. It first waits for a registration in flight, so a quick sign-out still removes it, and a
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
