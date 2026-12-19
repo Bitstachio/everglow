@@ -1042,9 +1042,13 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
-    it("refuses a member an organizer removed, saying so plainly, before looking at blocks", async () => {
+    it.each([
+      ["nobody", []],
+      ["an organizer", [{ blockerId: "organizer-id", blocked: { details: null } }]],
+    ])("refuses a member an organizer removed, saying so plainly (blocked by %s)", async (_label, blocks) => {
       setupSuccessfulJoin();
       prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id", eventId, userId: callerId } as never);
+      prisma.userBlock.findMany.mockResolvedValue(blocks as never);
 
       const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
 
@@ -1056,7 +1060,6 @@ describe("EventsService", () => {
         code: "REMOVED_FROM_EVENT",
         message: resolveApiErrorMessage("REMOVED_FROM_EVENT"),
       });
-      expect(prisma.userBlock.findMany).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1071,8 +1074,6 @@ describe("EventsService", () => {
 
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_GALLERY_CLOSED" });
-      // Before the ban, review and block checks: it applies to everyone.
-      expect(prisma.eventBan.findUnique).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1117,6 +1118,7 @@ describe("EventsService", () => {
     });
 
     it.each([
+      ["closed", { galleryClosesAt: new Date(Date.now() - 60_000) }],
       ["suspended", { suspendedAt: new Date() }],
       ["under review", { underReviewAt: new Date() }],
     ])(
@@ -1406,12 +1408,23 @@ describe("EventsService", () => {
 
     it("answers the unknown-link 404 when an organizer blocked the caller, before saying anything about the event", async () => {
       setupPreview({ ...eventWithAccessOnly, galleryClosesAt: new Date(Date.now() - 60_000) });
-      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
       prisma.userBlock.findMany.mockResolvedValue([
         { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
       ] as never);
 
       await expect(service.previewInvite(callerId, invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("tells someone an organizer removed that they were removed, whatever else applies", async () => {
+      setupPreview();
+      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
+      prisma.userBlock.findMany.mockResolvedValue([
+        { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
+      ] as never);
+
+      await expect(service.previewInvite(callerId, invitationUrl)).resolves.toMatchObject({
+        state: "REMOVED_FROM_EVENT",
+      });
     });
 
     it("keeps the organizer's block hidden when the two have blocked each other", async () => {
