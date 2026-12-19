@@ -269,17 +269,16 @@ export class PlatformEnforcementService {
   }
 
   private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
-    const tombstone = await this.prisma.deletedProviderSub.findFirst({
-      where: { formerUserId },
-      select: { providerSubHash: true, suspendedAt: true },
-    });
-    if (!tombstone) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
-    if (!tombstone.suspendedAt) return;
-
-    await this.prisma.deletedProviderSub.update({
-      where: { providerSubHash: tombstone.providerSubHash },
+    // Written without reading first: a sign-in takes the suspension off the
+    // tombstone, and the reconciler purges old ones, at any moment.
+    const { count } = await this.prisma.deletedProviderSub.updateMany({
+      where: { formerUserId, suspendedAt: { not: null } },
       data: { suspendedAt: null },
     });
+    if (count === 0) {
+      if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) > 0) return;
+      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
+    }
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",
