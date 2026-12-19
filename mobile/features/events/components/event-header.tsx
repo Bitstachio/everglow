@@ -18,6 +18,21 @@ type EventHeaderProps = {
 
 const COVER_HEIGHT = 300;
 
+const Cover = ({ uri, cacheKey, dim }: { uri: string; cacheKey: string; dim: boolean }) => {
+  const { link, onError } = useHeldLink(uri, cacheKey);
+  return link ? (
+    <Photo
+      testID="event-cover-image"
+      source={{ uri: link, cacheKey }}
+      contentFit="cover"
+      contentPosition={{ top: "40%" }}
+      cachePolicy="memory-disk"
+      onError={onError}
+      className={`h-full w-full ${dim ? "opacity-45" : ""}`.trim()}
+    />
+  ) : null;
+};
+
 // Darkens the top for the buttons, then fades into the ground under the name.
 const Fade = () => (
   <View
@@ -32,36 +47,22 @@ const Fade = () => (
 );
 
 /** The top of the roll: its cover, its name over the cover's foot, and the edge print under it. */
-export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => {
-  const cacheKey = uri ? getEventCoverCacheKey(eventId, uri) : null;
-  const { link, onError } = useHeldLink(uri, cacheKey);
-  return (
-    <View>
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        className="absolute left-0 right-0 top-0 bg-viewer"
-        style={{ height: COVER_HEIGHT }}
-      >
-        {link && cacheKey ? (
-          <Photo
-            testID="event-cover-image"
-            source={{ uri: link, cacheKey }}
-            contentFit="cover"
-            contentPosition={{ top: "40%" }}
-            cachePolicy="memory-disk"
-            onError={onError}
-            className={`h-full w-full ${dim ? "opacity-45" : ""}`.trim()}
-          />
-        ) : null}
-        <Fade />
-      </View>
-      <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
-        <Display variant="event">{title}</Display>
-        <EdgePrint className="mt-2.5" numberOfLines={1}>
-          {sub}
-        </EdgePrint>
-      </View>
+export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => (
+  <View>
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="absolute left-0 right-0 top-0 bg-viewer"
+      style={{ height: COVER_HEIGHT }}
+    >
+      {uri ? <Cover uri={uri} cacheKey={getEventCoverCacheKey(eventId, uri)} dim={dim} /> : null}
+      <Fade />
     </View>
-  );
-};
+    <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
+      <Display variant="event">{title}</Display>
+      <EdgePrint className="mt-2.5" numberOfLines={1}>
+        {sub}
+      </EdgePrint>
+    </View>
+  </View>
+);
