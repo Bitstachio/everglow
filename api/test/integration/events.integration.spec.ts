@@ -2206,6 +2206,32 @@ describe("EventsController (integration)", () => {
       expect(body.data.id).toBe(TEST_OTHER_EVENT_ID);
     });
 
+    it.each([AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT])(
+      "sends an %s no invite link once the event has closed, on GET /events/:eventId and GET /events",
+      async (accessLevel) => {
+        const closed = buildOtherUserEvent({ galleryClosesAt: new Date(Date.now() - 60_000) });
+        const access = buildParticipantAccess({ eventId: TEST_OTHER_EVENT_ID, accessLevel });
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(closed, [access]));
+        mockCallerRole(access);
+
+        const single = await request(httpServer)
+          .get(`${EVENTS_BASE_PATH}/${TEST_OTHER_EVENT_ID}`)
+          .set(authHeader())
+          .expect(200);
+
+        prisma.event.findMany.mockResolvedValueOnce([closed]);
+        mockMemberRoles({ [TEST_OTHER_EVENT_ID]: accessLevel });
+
+        const list = await request(httpServer).get(EVENTS_BASE_PATH).set(authHeader()).expect(200);
+
+        const withoutLinks = { accessLevel, galleryState: "CLOSED", invitationUrl: null, invites: [] };
+        expect((single.body as WrappedResponse<EventResponseBody>).data).toMatchObject(withoutLinks);
+        expect((list.body as WrappedResponse<EventResponseBody[]>).data).toEqual([
+          expect.objectContaining(withoutLinks),
+        ]);
+      },
+    );
+
     describe("a viewer and the participant link", () => {
       const event = buildOtherUserEvent();
       const viewerAccess = buildViewerAccess({ eventId: TEST_OTHER_EVENT_ID });
