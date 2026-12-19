@@ -107,6 +107,7 @@ const EventDetailScreen = () => {
   }
 
   const showsSheet = stage === "open" || stage === "underReview";
+  const filterFailed = screen.filterActive && screen.galleryFailure !== null;
 
   const sheetItems: GridItem[] = showsSheet
     ? [
@@ -152,7 +153,7 @@ const EventDetailScreen = () => {
           >
             {stage === "empty" || showsSheet ? (
               <GallerySectionHeader
-                count={screen.galleryCount}
+                count={filterFailed ? null : screen.galleryCount}
                 counting={screen.filtering}
                 filterActive={screen.filterActive}
                 showFilter={count > 0}
@@ -172,7 +173,7 @@ const EventDetailScreen = () => {
                 <View className="flex-1">
                   <Button title={t("gallery.filter.clear")} variant="secondary" onPress={screen.onClearFilters} />
                 </View>
-                {/* Retrying only helps when the filtered fetch failed; an empty match stays empty. */}
+                {/* Retrying only helps when a refresh failed; an empty match stays empty. */}
                 {screen.galleryError ? (
                   <View className="flex-1">
                     <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRetryGallery} />
@@ -187,15 +188,18 @@ const EventDetailScreen = () => {
           screen.loadingMore ? (
             <Spinner label={t("common:actions.loading")} />
           ) : screen.galleryFailure ? (
-            <View className="px-5">
+            <View className="gap-3 px-5">
               <ScreenState
                 inline
                 state="error"
-                message={screen.galleryFailure.message}
+                message={filterFailed ? t("gallery.loadFailed") : screen.galleryFailure.message}
                 offline={screen.galleryFailure.offline}
                 onRetry={screen.onRetryGallery}
                 retrying={screen.retryingGallery}
               />
+              {filterFailed ? (
+                <Button title={t("gallery.filter.clear")} variant="ghost" onPress={screen.onClearFilters} />
+              ) : null}
             </View>
           ) : screen.galleryError && !screen.filterEmpty ? (
             <View className="px-5">

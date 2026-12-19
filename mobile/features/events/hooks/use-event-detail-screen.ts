@@ -233,7 +233,7 @@ export const useEventDetailScreen = () => {
   // roll already on screen (a refresh) is only a notice.
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
   // The first page of photos failing, with none on screen, is a failed load in the gallery's place.
-  // A failed next page keeps the photos above it, and a filtered fetch has its own empty state.
+  // A failed next page keeps the photos above it.
   const galleryFailure = useLoadFailure(
     {
       isPending: photosQuery.isPending || filterOffline,
@@ -241,7 +241,7 @@ export const useEventDetailScreen = () => {
       error: photosQuery.error,
       fetchStatus: photosQuery.fetchStatus,
     },
-    !hasPhotos || photosRevoked || leavingEventPreview || (filtersActive && !filterOffline) || pages.length > 0,
+    !hasPhotos || photosRevoked || leavingEventPreview || pages.length > 0,
   );
 
   const showNotice = (message: string) => {
@@ -375,10 +375,10 @@ export const useEventDetailScreen = () => {
     showNotice,
   });
 
-  // No frames for the applied filter (empty page or a failed fetch while filtered).
+  // The applied filter was answered, and nothing matches it.
   const filterEmpty =
     filtersActive &&
-    !filterOffline &&
+    !galleryFailure &&
     hasPhotos &&
     !photosQuery.isLoading &&
     !photosQuery.isFetching &&
