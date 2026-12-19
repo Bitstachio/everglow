@@ -4,7 +4,7 @@ import "@/testing/photo-cropper-mock";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
-import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { router, Stack, usePathname } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 // Observe the native alert boundary without replacing screen hooks.
@@ -19,6 +19,7 @@ import NewEventScreen from "./new-event-screen";
 const mockCreate = jest.fn();
 const mockFindAll = jest.fn();
 const mockConfirmCover = jest.fn();
+let mockActiveEvents = 0;
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
   eventsControllerCreate: (...args: unknown[]) => mockCreate(...args),
@@ -31,7 +32,7 @@ jest.mock("@/lib/api/generated", () => ({
         data: {
           plan: "FREE",
           limits: { activeEvents: 2 },
-          usage: { activeEvents: 0 },
+          usage: { activeEvents: mockActiveEvents },
           nextClosingEvent: null,
           newEvent: {
             plan: "FREE",
@@ -80,8 +81,8 @@ const pathname = () => screen.getByTestId("path").props.children as string;
 
 const created = buildEvent({ id: "roll-1", title: "Nadia turns 30" });
 
-/** The new event form over Home, on the real router, with an event on its way to the API. */
-const renderCreating = async ({ withCover = false } = {}) => {
+/** The new event form over Home, on the real router. */
+const renderForm = async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const Layout = () => (
     <I18nProvider>
@@ -104,6 +105,11 @@ const renderCreating = async ({ withCover = false } = {}) => {
   // renderRouter turns fake timers on; userEvent and React Query need the real ones.
   jest.useRealTimers();
   await act(async () => router.push("/events/create"));
+};
+
+/** The form with an event on its way to the API. */
+const renderCreating = async ({ withCover = false } = {}) => {
+  await renderForm();
   await screen.findByText("Duration");
   const user = userEvent.setup();
   if (withCover) {
@@ -132,6 +138,7 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50))
 
 beforeEach(() => {
   alert.mockClear();
+  mockActiveEvents = 0;
   mockCreate.mockReset();
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
   mockConfirmCover.mockReset().mockResolvedValue({ data: { data: created } });
@@ -190,4 +197,25 @@ test("still adds the cover after the form was left, and says nothing when that f
   await settle();
   expect(alert).not.toHaveBeenCalled();
   expect(pathname()).toBe("/events");
+});
+
+test("at the limit, two quick taps on an open event open it once", async () => {
+  mockActiveEvents = 2;
+  mockFindAll.mockResolvedValue({
+    data: { data: [buildEvent({ id: "party", title: "Party", galleryState: "OPEN" })] },
+  });
+  await renderForm();
+  const card = await screen.findByRole("button", { name: /^Party/ });
+
+  // Both taps land before React draws the first one, as on a busy phone.
+  await act(async () => {
+    void fireEvent.press(card);
+    void fireEvent.press(card);
+  });
+  await settle();
+  expect(pathname()).toBe("/events/party");
+
+  await act(async () => router.back());
+  await settle();
+  expect(pathname()).toBe("/events/create");
 });

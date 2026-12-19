@@ -221,7 +221,7 @@ export const useNewEventScreen = () => {
       onThrowAway: leave.onThrowAway,
     },
     onBackToEvents: () => router.back(),
-    onOpenEvent: (event: { id: string }) => router.push(`/events/${event.id}`),
+    onOpenEvent: (event: { id: string }) => router.navigate(`/events/${event.id}`),
     onClose: () => router.back(),
   };
 };
