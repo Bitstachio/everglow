@@ -17,12 +17,20 @@ A moderator can't be suspended, by themselves or by another moderator (403 `CANN
 
 **Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about or that has one about you, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If no other moderator can, because they are part of the case too or there are none, it goes through and the log line carries `ownCase: true`. Revoke the role of a moderator who has left, or your cases keep waiting for them ([moderation.md §8](../../docs/moderation.md)).
 
+**A report about you stays shut to you** while another moderator can act, even one who filed it: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
+
+**When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Keep more than one moderator in `alert_emails`, so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
+
+1. Reach the other moderator by phone, with the report id.
+2. If you can't, the owner gives someone else the role (the SQL above). They can act at once.
+3. If there is nobody to give it to, the owner revokes the role of the moderator who can't be reached. With nobody else left, the report opens to you (`waitsForAnotherModerator: false`), and everything you do on it is logged with `ownCase: true`.
+
 ## The tools
 
 | Endpoint                                        | Does                                                                                                      |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=ORGANIZERS`, `?status=`, `?eventId=` to look elsewhere |
-| `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt` |
+| `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=ORGANIZERS`, `?status=`, `?eventId=` to look elsewhere. Reports about you come apart, under `aboutCaller` |
+| `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt`. Logged with your id (`report.viewed`) |
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |
 | `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target     |
 | `PUT /admin/reports/:reportId/hold`             | `{ until, reason }`: keep the report and its evidence past the retention window. `until` in the future, at most 3 years away |
@@ -77,7 +85,7 @@ A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held f
 
 ## Intimate image shared without consent (`intimate_image`): pages, 48 hours
 
-The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S.C. §223a). The report hides the image from everyone at once; the deadline is the report's `removalDueAt`, 48 hours after filing. `report.removal_due_soon` pages at 36 hours and `report.removal_overdue` at 48 if it is still OPEN.
+The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S.C. §223a). The report hides the image from everyone at once; the deadline is the report's `removalDueAt`, 48 hours after filing. `report.removal_due_soon` pages at 36 hours and `report.removal_overdue` at 48 if it is still OPEN. If it is about you, hand it on at once: "A report about you stays shut to you", above.
 
 1. Check it is plausibly the person shown asking. A request by the person shown is enough. You don't have to prove it.
 2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes its evidence copy and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. On an event's cover it removes the cover. Either way every identical photo in any event goes too, for good, so judge the image first.
