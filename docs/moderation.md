@@ -474,7 +474,7 @@ Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … 
 
 Existing memberships are not changed when a block happens later; an organizer who wants a blocked member out uses remove-member.
 
-The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear.app/mehrshadfb/issue/EV-77)) answers the same way before anyone joins. Its `state` is the code join would refuse with, so `ORGANIZER_BLOCKED_BY_CALLER` comes with the organizer the caller blocked (`host`), for the app to offer to unblock them. An organizer's block on a non-member is the unknown-link 404, checked before anything about the event is returned.
+The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear.app/mehrshadfb/issue/EV-77)) answers the same way before anyone joins. Its `state` is the code join would refuse with, so `ORGANIZER_BLOCKED_BY_CALLER` comes with the organizer the caller blocked (`host`), for the app to offer to unblock them. Otherwise the host it names is an organizer who can run the event (`WORKING_ORGANIZER`), so never one who is suspended. An organizer's block on a non-member is the unknown-link 404, checked before anything about the event is returned.
 
 ### Removing a member and bans
 
@@ -671,7 +671,7 @@ A new report is saved together with what it tips over (the hide threshold, the e
 | `child_safety`             | The reason is `CHILD_SAFETY` (§7). Pages.                                                                                                |
 | `intimate_image`           | The reason is `NON_CONSENSUAL_INTIMATE_IMAGE` (§7). Pages; the 48-hour clock runs.                                                       |
 | `target_is_organizer`      | The reported member, or the uploader of the reported photo, organizes the event and cannot judge it themselves.                          |
-| `target_is_sole_organizer` | Added to `target_is_organizer` when they are the event's only organizer.                                                                 |
+| `target_is_sole_organizer` | Added to `target_is_organizer` when no other organizer can act: there is none, or they are suspended or deleting their accounts.         |
 | `target_is_event`          | Every report about the event itself (§4).                                                                                                |
 | `hide_threshold_reached`   | This report is the one that hid the photo from the event.                                                                                |
 | `event_under_review`       | This report put the event under review (§4): joins and new photos are refused until the platform lifts it. Urgent.                       |
