@@ -4,7 +4,7 @@ import { mockSharePhotos } from "../testing/native-mocks";
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
-import { Alert, Dimensions } from "react-native";
+import { AccessibilityInfo, Alert, Dimensions } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import EventDetailScreen from "./event-detail-screen";
@@ -143,14 +143,21 @@ jest.mock("@react-native-community/netinfo", () => ({
   },
   fetch: async () => ({ isConnected: true, isInternetReachable: true }),
 }));
-// Every time a tile in the grid renders, by its label.
+// Every time a tile in the grid renders or is built anew, by its label.
 const mockTileRenders: string[] = [];
+const mockTileMounts: string[] = [];
+const mockTick = jest.fn(() => Promise.resolve());
+jest.mock("expo-haptics", () => ({ selectionAsync: () => mockTick() }));
 jest.mock("@/components/ui/photo-tile", () => {
   const actual = jest.requireActual<typeof import("@/components/ui/photo-tile")>("@/components/ui/photo-tile");
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
   return {
     ...actual,
     PhotoTile: (props: import("react").ComponentProps<typeof actual.PhotoTile>) => {
       mockTileRenders.push(props.accessibilityLabel);
+      // Once per mount, with the label it had then.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      useEffect(() => void mockTileMounts.push(props.accessibilityLabel), []);
       return <actual.PhotoTile {...props} />;
     },
   };
@@ -805,7 +812,7 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
     await fireEvent(screen.getByTestId("event-gallery"), "endReached");
     expect(await screen.findByLabelText("Photo 3, by You")).toBeOnTheScreen();
-    expect(mockListPhotos).toHaveBeenLastCalledWith(expect.objectContaining({ query: { limit: 60, cursor: "next" } }));
+    expect(mockListPhotos).toHaveBeenLastCalledWith(expect.objectContaining({ query: { limit: 100, cursor: "next" } }));
   });
 });
 
@@ -2408,7 +2415,7 @@ describe("opening an event Home already lists", () => {
     expect(mockGetParticipants).toHaveBeenCalledTimes(1);
 
     await act(async () => photos.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
-    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(await screen.findByLabelText(/^Photo 5/)).toBeOnTheScreen();
     expect(screen.queryByTestId("gallery-waiting")).not.toBeOnTheScreen();
   });
 
@@ -2655,6 +2662,89 @@ describe("a still grid", () => {
     mockTileRenders.length = 0;
     await user.press(screen.getByTestId("event-menu-button"));
     expect(mockTileRenders).toEqual([]);
+  });
+
+  test("starting to mark renders only the photo held, and it ticks under the finger", async () => {
+    await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    const held = await screen.findByLabelText("Photo 9, by You");
+    mockTileRenders.length = 0;
+    mockTick.mockClear();
+    await userEvent.setup().longPress(held);
+    expect(screen.getByLabelText("Photo 9, by You")).toBeSelected();
+    expect(new Set(mockTileRenders)).toEqual(new Set(["Photo 9, by You"]));
+    expect(mockTick).toHaveBeenCalledTimes(1);
+  });
+
+  /** The list read again, with every link signed anew, as the server does. */
+  const readAgain = async (client: QueryClient, items: ReturnType<typeof buildPhoto>[], photoCount = items.length) => {
+    mockFindOne.mockResolvedValue({ data: { data: openEvent({ photoCount }) } });
+    mockListPhotos.mockResolvedValue({
+      data: {
+        data: {
+          items: items.map((photo) => ({
+            ...photo,
+            url: `${photo.url}?again`,
+            thumbnailUrl: `${photo.thumbnailUrl}?again`,
+          })),
+          nextCursor: null,
+        },
+      },
+    });
+    mockTileRenders.length = 0;
+    mockTileMounts.length = 0;
+    await act(async () => {
+      await client.invalidateQueries();
+      await new Promise((drawn) => setTimeout(drawn, 20));
+    });
+  };
+
+  test("reading the list again renders no tile when nothing changed", async () => {
+    const client = await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    await screen.findByLabelText("Photo 9, by You");
+    await readAgain(client, photos);
+    expect(mockListPhotos).toHaveBeenCalledTimes(2);
+    expect(mockTileRenders).toEqual([]);
+  });
+
+  test("a photo that arrives is the only one drawn, and the others keep their numbers", async () => {
+    const client = await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    await screen.findByLabelText("Photo 9, by You");
+    await readAgain(client, [buildPhoto({ id: "photo-new", createdAt: fromNow(-1000) }), ...photos]);
+    expect(await screen.findByLabelText("Photo 10, by You")).toBeOnTheScreen();
+    expect(mockTileMounts).toEqual(["Photo 10, by You"]);
+    expect(new Set(mockTileRenders)).toEqual(new Set(["Photo 10, by You"]));
+  });
+
+  test("a photo that goes leaves the others where they were built", async () => {
+    const client = await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    await screen.findByLabelText("Photo 9, by You");
+    await readAgain(client, photos.slice(1));
+    await waitFor(() => expect(screen.queryByLabelText("Photo 9, by You")).not.toBeOnTheScreen());
+    expect(mockTileMounts).toEqual([]);
+  });
+
+  test("the next page renders none of the photos above it", async () => {
+    const older = buildPhoto({ id: "photo-old", createdAt: fromNow(-2 * DAY) });
+    const client = await renderScreen({ event: openEvent({ photoCount: photos.length + 1 }), photos });
+    await screen.findByLabelText("Photo 10, by You");
+    mockListPhotos.mockResolvedValueOnce({ data: { data: { items: photos, nextCursor: "next" } } });
+    await act(async () => {
+      await client.refetchQueries();
+    });
+    mockListPhotos.mockResolvedValueOnce({ data: { data: { items: [older], nextCursor: null } } });
+    mockTileRenders.length = 0;
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
+    expect(new Set(mockTileRenders)).toEqual(new Set(["Photo 1, by You"]));
+  });
+
+  test("a spoken hint says how to mark, until marking starts", async () => {
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
+    await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
+    const held = await screen.findByLabelText("Photo 9, by You");
+    expect(held).toHaveProp("accessibilityHint", "Use actions to mark it.");
+    await userEvent.setup().longPress(held);
+    await waitFor(() => expect(screen.getByLabelText("Photo 5, by You").props.accessibilityHint).toBeUndefined());
   });
 
   test("upload progress renders only the tile that is uploading", async () => {

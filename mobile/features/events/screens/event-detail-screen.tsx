@@ -13,19 +13,20 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { useScreenReader } from "@/hooks/use-screen-reader";
 import { formatDate, formatDateRange } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { FlatList, RefreshControl, ScrollView, Text, View, type ViewStyle } from "react-native";
+import { RefreshControl, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
-import { GalleryTile } from "../components/gallery-tile";
+import { GalleryGrid, type GridItem } from "../components/gallery-grid";
 import { GalleryWaiting } from "../components/gallery-waiting";
 import { EventStatsBar } from "../components/event-stats-bar";
 import { EventHeader } from "../components/event-header";
@@ -36,27 +37,14 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
-import { UploadingTile } from "../components/uploading-tile";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { closedOn } from "../lib/invite-status";
-import {
-  bandStock,
-  bandTime,
-  pickFirstShotNote,
-  organizerName,
-  storagePair,
-  type Duration,
-  type GalleryPhoto,
-} from "../lib/event-page";
+import { bandStock, bandTime, pickFirstShotNote, organizerName, storagePair, type Duration } from "../lib/event-page";
 import { eventPhotoCount } from "../lib/events";
-import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
-
-/** A frame on the sheet: one on the roll, or one still uploading from the queue. */
-type SheetItem = { kind: "photo"; frame: GalleryPhoto } | { kind: "uploading"; frame: UploadingPhoto };
 
 const value = <EdgeValue>{null}</EdgeValue>;
 
@@ -79,9 +67,10 @@ const EventDetailScreen = () => {
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
   const { event, frames, role, stage, now, lastDay } = screen;
-  // Every tile drops its "how to mark" hint while marking. That can follow a
-  // moment later: the tile that was pressed and the bars answer first.
-  const hidesMarkHints = useDeferredValue(screen.selecting);
+  // Every tile drops its spoken "how to mark" hint while marking, which only a
+  // screen reader says. It can follow a moment later: the bars answer first.
+  const screenReader = useScreenReader();
+  const hidesMarkHints = useDeferredValue(screen.selecting && screenReader);
 
   if (screen.loadFailure) {
     return (
@@ -311,28 +300,7 @@ const EventDetailScreen = () => {
     </View>
   );
 
-  const renderFrame = ({ item }: { item: SheetItem }) =>
-    item.kind === "photo" ? (
-      <GalleryTile
-        frame={item.frame}
-        placeholderUri={screen.localFileFor(item.frame.photo.id)}
-        selected={screen.selectedIds.has(item.frame.photo.id)}
-        hidesMarkHint={hidesMarkHints}
-        onOpen={screen.onOpenFrame}
-        onSelect={screen.onSelectFrame}
-        onPreviewReady={screen.onPreviewReady}
-      />
-    ) : (
-      <UploadingTile
-        eventId={event.id}
-        item={item.frame.item}
-        number={item.frame.number}
-        crossed={item.frame.crossed}
-        onPress={screen.onOpenUploads}
-      />
-    );
-
-  const sheetItems: SheetItem[] = showsSheet
+  const sheetItems: GridItem[] = showsSheet
     ? [
         ...screen.uploading.map((frame) => ({ kind: "uploading" as const, frame })),
         ...frames.map((frame) => ({ kind: "photo" as const, frame })),
@@ -388,15 +356,19 @@ const EventDetailScreen = () => {
 
   return (
     <View className="flex-1 bg-ground">
-      <FlatList
-        testID="event-gallery"
-        data={sheetItems}
-        keyExtractor={(item) => (item.kind === "photo" ? item.frame.photo.id : item.frame.item.key)}
-        numColumns={3}
-        renderItem={renderFrame}
+      <GalleryGrid
+        eventId={event.id}
+        items={sheetItems}
+        selectedIds={screen.selectedIds}
+        hidesMarkHints={hidesMarkHints}
+        localFileFor={screen.localFileFor}
+        onOpen={screen.onOpenFrame}
+        onSelect={screen.onSelectFrame}
+        onPreviewReady={screen.onPreviewReady}
+        onOpenUploads={screen.onOpenUploads}
         // Selection only swaps overlay controls; keep the content height and scroll position unchanged.
-        ListHeaderComponent={header}
-        ListEmptyComponent={
+        header={header}
+        empty={
           screen.photosWaiting && showsSheet ? (
             <GalleryWaiting count={screen.galleryCount} />
           ) : screen.filterEmpty ? (
@@ -418,8 +390,7 @@ const EventDetailScreen = () => {
           ) : null
         }
         onEndReached={screen.loadMore}
-        onEndReachedThreshold={0.5}
-        ListFooterComponent={
+        footer={
           screen.loadingMore ? (
             <Spinner label={t("common:actions.loading")} />
           ) : screen.galleryFailure ? (
@@ -439,8 +410,7 @@ const EventDetailScreen = () => {
             </View>
           ) : null
         }
-        columnWrapperClassName="px-0.5"
-        contentContainerStyle={{ paddingBottom: FOOT_SPACE + insets.bottom }}
+        bottomSpace={FOOT_SPACE + insets.bottom}
         refreshControl={
           <RefreshControl testID="event-detail-refresh" refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
         }
