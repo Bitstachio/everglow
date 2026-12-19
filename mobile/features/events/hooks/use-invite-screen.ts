@@ -27,8 +27,8 @@ export const useInviteScreen = () => {
   const router = useRouter();
   const { id, ready } = useLocalSearchParams<{ id: string; ready?: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
-  // Opened straight after loading a new roll (04.5): stamped Ready, and closing goes on to the roll.
-  const justLoaded = ready === "1";
+  // Opened straight after creating an event: closing goes on to the event, not back to the form.
+  const justCreated = ready === "1";
   const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
@@ -108,7 +108,6 @@ export const useInviteScreen = () => {
   return {
     edge: event ? t("edge", { title: event.title }) : null,
     invite,
-    readyStamp: justLoaded && state === "open" ? t("ready") : null,
     invitationUrl,
     state,
     shut,
@@ -140,7 +139,7 @@ export const useInviteScreen = () => {
     onConfirmReset,
     onRetry: () => void eventQuery.refetch(),
     onClose: () => {
-      if (justLoaded && eventId) router.replace(`/events/${eventId}`);
+      if (justCreated && eventId) router.replace(`/events/${eventId}`);
       else if (router.canGoBack()) router.back();
       else if (eventId) router.replace(`/events/${eventId}`);
     },

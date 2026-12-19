@@ -115,6 +115,16 @@ describe("PhotoVisibilityService", () => {
       });
     });
 
+    it("shows an organizer no photo of a suspended event, and asks the database nothing", async () => {
+      const event = { ...eventFor(AccessLevel.ORGANIZER), suspendedAt: now };
+
+      await expect(service.whereVisibleTo(callerId, event)).resolves.toEqual({ id: { in: [] } });
+
+      expect(prisma.report.groupBy).not.toHaveBeenCalled();
+      expect(prisma.event.findMany).not.toHaveBeenCalled();
+      expect(prisma.photo.count).not.toHaveBeenCalled();
+    });
+
     it("hides only what the platform alone looks at from an organizer, and asks the database nothing", async () => {
       const where = await service.whereVisibleTo(callerId, eventFor(AccessLevel.ORGANIZER));
 

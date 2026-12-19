@@ -89,7 +89,7 @@ Drawing chapter: _Send the envelope_. Organizer only.
 | ENV-06 | P2  | Closed roll                  | Envelope of a closed roll                            | Dimmed paper stamped Closed · No new guests; no QR                                                                                | Not run on the envelope screen (join side: JOIN-06 Pass)          |
 | ENV-07 | P2  | Under review / suspended     | Envelope of a held roll                              | Stamped On hold / Suspended; no QR                                                                                                | Not run on the envelope screen (join side: JOIN-07, JOIN-08 Pass) |
 | ENV-08 | P1  | Non-organizers can't open it | As a participant, deep-link to `/events/<id>/invite` | Sent back to the roll page                                                                                                        | Not run                                                           |
-| ENV-09 | P3  | Right after loading          | Create a roll → Send the envelope                    | Stamped Ready; closing goes on to the roll                                                                                        | Not run                                                           |
+| ENV-09 | P3  | Right after loading          | Create a roll → Send the envelope                    | No Ready stamp; closing goes on to the roll                                                                                       | Not run                                                           |
 
 ## JOIN · Join a roll
 
