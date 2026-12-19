@@ -66,7 +66,7 @@ few minutes. So that a job does not run twice at once, each one is guarded:
 | Guard                                             | Jobs                                                                                                                                                 |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Job lock, in the scheduler (`JobLockService`)     | Pending photo cleanup, orphaned S3 object reconcile, gallery close, gallery closing reminder, gallery open notify, evidence job, photo hash backfill |
-| Lock in the service (`runExclusively`)            | Notification receipts, notification retention                                                                                                        |
+| Lock in the service (`runExclusively`)            | Notification receipts, notification retention, stale-report check                                                                                    |
 | Row claims (`FOR UPDATE SKIP LOCKED` and a lease) | Account deletion reconcile, notification send: several instances share the work                                                                      |
 
 An instance that finds the lock held does nothing and logs its heartbeat with `ranElsewhere: true` instead of the
