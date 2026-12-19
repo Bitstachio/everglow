@@ -709,7 +709,7 @@ describe("EventsController (integration)", () => {
       galleryClosesAt: string | null;
       memberCount: number;
       memberLimit: number | null;
-      host: { userId: string; name: string | null } | null;
+      host: { userId: string | null; name: string | null } | null;
     };
 
     const setupPreview = (event: Event = buildEvent(), invite = buildEventInvite({ eventId: event.id })) => {
@@ -739,7 +739,7 @@ describe("EventsController (integration)", () => {
       const response = await preview(200);
 
       expect((response.body as WrappedResponse<InvitePreviewBody>).data.host).toEqual({
-        userId: TEST_TARGET_USER_ID,
+        userId: null,
         name: "Target User",
       });
       expect(JSON.stringify(response.body)).not.toContain("Jane Doe");
@@ -764,7 +764,7 @@ describe("EventsController (integration)", () => {
         galleryClosesAt: "2099-11-17T00:00:00.000Z",
         memberCount: 24,
         memberLimit: 30,
-        host: { userId: TEST_USER_ID, name: "Jane Doe" },
+        host: { userId: null, name: "Jane Doe" },
       });
       expect(body.data).not.toHaveProperty("coverUrl");
       expect(body.data).not.toHaveProperty("description");
