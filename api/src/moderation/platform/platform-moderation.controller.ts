@@ -45,6 +45,11 @@ import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
 import { PlatformReportMapper } from "./platform-report.mapper";
 
+/** The own-case rule, for the actions on an event (assertNotOwnEvent). */
+const OWN_EVENT =
+  "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another " +
+  "moderator can decide it.";
+
 /**
  * The platform's moderation tools (docs/moderation.md §8). Platform
  * moderators only: anyone else gets 403 PLATFORM_MODERATOR_ONLY. Every
@@ -127,7 +132,8 @@ export class PlatformModerationController {
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
       "409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer " +
-      "is 422 LAST_ORGANIZER.",
+      "is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator " +
+      "filed, or one about them or an event they organize, and another moderator can decide it.",
   })
   @ApiWrappedResponse(PlatformReportResponseDto, "The resolved report")
   async resolveReport(
@@ -182,7 +188,8 @@ export class PlatformModerationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Lift an event's review (platform moderators)",
-    description: "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately.",
+    description:
+      "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. " + OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Review lifted (empty data envelope at runtime)" })
   async liftReview(
@@ -198,7 +205,8 @@ export class PlatformModerationController {
     summary: "Suspend an event (platform moderators)",
     description:
       "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). " +
-      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent.",
+      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. " +
+      OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event suspended (empty data envelope at runtime)" })
   async suspendEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
@@ -209,7 +217,7 @@ export class PlatformModerationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Restore an event (platform moderators)",
-    description: "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself.",
+    description: "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. " + OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
   async restoreEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
@@ -218,7 +226,10 @@ export class PlatformModerationController {
 
   @Patch("events/:eventId")
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: "Fix a reported event's title or description (platform moderators)" })
+  @ApiOperation({
+    summary: "Fix a reported event's title or description (platform moderators)",
+    description: OWN_EVENT,
+  })
   @ApiNoContentResponse({ description: "Event updated (empty data envelope at runtime)" })
   async editEvent(
     @CurrentUser() user: AuthenticatedUser,
@@ -230,7 +241,7 @@ export class PlatformModerationController {
 
   @Delete("events/:eventId/cover")
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: "Remove a reported event's cover (platform moderators)" })
+  @ApiOperation({ summary: "Remove a reported event's cover (platform moderators)", description: OWN_EVENT })
   @ApiNoContentResponse({ description: "Cover removed (empty data envelope at runtime)" })
   async removeCover(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
     await this.platformEnforcementService.removeCover(eventId, user.id);
@@ -240,7 +251,10 @@ export class PlatformModerationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Delete an event (platform moderators)",
-    description: "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it.",
+    description:
+      "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. " +
+      "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those " +
+      "reports, and another moderator can decide it.",
   })
   @ApiNoContentResponse({ description: "Event deleted (empty data envelope at runtime)" })
   async deleteEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
@@ -254,7 +268,8 @@ export class PlatformModerationController {
     description:
       "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports " +
       "as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
-      "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR).",
+      "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the " +
+      "moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.",
   })
   @ApiNoContentResponse({ description: "Account suspended (empty data envelope at runtime)" })
   async suspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {

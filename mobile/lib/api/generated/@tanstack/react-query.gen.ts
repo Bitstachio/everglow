@@ -1793,7 +1793,7 @@ export const platformModerationControllerGetReportOptions = (
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.
  */
 export const platformModerationControllerResolveReportMutation = (
   options?: Partial<Options<PlatformModerationControllerResolveReportData>>,
@@ -1935,7 +1935,7 @@ export const platformModerationControllerRecordAuthorityReportMutation = (
 /**
  * Lift an event's review (platform moderators)
  *
- * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately.
+ * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerLiftReviewMutation = (
   options?: Partial<Options<PlatformModerationControllerLiftReviewData>>,
@@ -1964,7 +1964,7 @@ export const platformModerationControllerLiftReviewMutation = (
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEventMutation = (
   options?: Partial<Options<PlatformModerationControllerSuspendEventData>>,
@@ -1993,7 +1993,7 @@ export const platformModerationControllerSuspendEventMutation = (
 /**
  * Restore an event (platform moderators)
  *
- * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself.
+ * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRestoreEventMutation = (
   options?: Partial<Options<PlatformModerationControllerRestoreEventData>>,
@@ -2022,7 +2022,7 @@ export const platformModerationControllerRestoreEventMutation = (
 /**
  * Delete an event (platform moderators)
  *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it.
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
  */
 export const platformModerationControllerDeleteEventMutation = (
   options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
@@ -2050,6 +2050,8 @@ export const platformModerationControllerDeleteEventMutation = (
 
 /**
  * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerEditEventMutation = (
   options?: Partial<Options<PlatformModerationControllerEditEventData>>,
@@ -2077,6 +2079,8 @@ export const platformModerationControllerEditEventMutation = (
 
 /**
  * Remove a reported event's cover (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRemoveCoverMutation = (
   options?: Partial<Options<PlatformModerationControllerRemoveCoverData>>,
@@ -2105,7 +2109,7 @@ export const platformModerationControllerRemoveCoverMutation = (
 /**
  * Suspend an account (platform moderators)
  *
- * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR).
+ * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendUserMutation = (
   options?: Partial<Options<PlatformModerationControllerSuspendUserData>>,
