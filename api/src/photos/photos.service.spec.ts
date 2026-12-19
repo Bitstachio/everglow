@@ -1539,6 +1539,47 @@ describe("PhotosService", () => {
       );
     });
 
+    describe("a photo the caller can't see", () => {
+      const othersPhoto = (level: "PARTICIPANT" | "ORGANIZER", overrides: Partial<Photo> = {}) =>
+        photoWithEvent([callerAccess(level)], {
+          addedById: "22222222-2222-2222-2222-222222222222",
+          ...overrides,
+        });
+
+      beforeEach(() => prisma.user.findUnique.mockResolvedValue(callerWithDetails));
+
+      it.each(["PARTICIPANT", "ORGANIZER"] as const)(
+        "reads as unknown to a member (%s) when it is hidden from them, and stays",
+        async (level) => {
+          const photo = othersPhoto(level);
+          prisma.photo.findUnique.mockResolvedValue(photo as never);
+          photoVisibilityService.isVisibleTo.mockResolvedValue(false);
+
+          await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+
+          expect(photoVisibilityService.isVisibleTo).toHaveBeenCalledWith(photoId, callerId, photo.event);
+          expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+          expect(prisma.photo.delete).not.toHaveBeenCalled();
+        },
+      );
+
+      it("reads as unknown to an organizer until its upload is confirmed", async () => {
+        prisma.photo.findUnique.mockResolvedValue(othersPhoto("ORGANIZER", { status: "PENDING" }) as never);
+
+        await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+        expect(prisma.photo.delete).not.toHaveBeenCalled();
+      });
+
+      it("can still be deleted by whoever uploaded it", async () => {
+        prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("PARTICIPANT")]) as never);
+        photoVisibilityService.isVisibleTo.mockResolvedValue(false);
+
+        await service.deletePhoto(photoId, callerId);
+
+        expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
+      });
+    });
+
     it("refuses an organizer when the event was suspended since it was read, deleting nothing", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(
