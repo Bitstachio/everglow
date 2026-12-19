@@ -370,13 +370,18 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
       expect(await open(id)).toBe("CANNOT_HANDLE_OWN_REPORT");
     });
 
-    it("an account's last step and its demotion don't wait for each other", async () => {
+    it("an account's last step and a change of its role don't wait for each other", async () => {
       await newReport();
       await a.user.update({ where: { id: moderatorId }, data: { deletionStartedAt: new Date() } });
 
       await b.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${moderatorId}::uuid FOR UPDATE`;
-        expect(await outcomeOf(demote())).toBe("succeeded");
+        // The write alone: a request that read the member before their deletion started.
+        const demoting = a.eventAccess.updateMany({
+          where: { eventId, userId: moderatorId },
+          data: { accessLevel: AccessLevel.VIEWER },
+        });
+        expect(await outcomeOf(demoting)).toBe("succeeded");
         await tx.user.delete({ where: { id: moderatorId } });
       });
 
