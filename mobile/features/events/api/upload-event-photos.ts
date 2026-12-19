@@ -25,6 +25,12 @@ export type EventPhotoFile = {
   contentType: UploadFileDto["contentType"];
   /** The exact length of the file's bytes: the upload URL is signed for it. */
   sizeBytes: number;
+  /**
+   * Names this file to the API. Asking for its upload link again, because the
+   * answer was lost, then gets the same reservation instead of a second one
+   * (`docs/uploads.md`). A file queued by an older app version has none.
+   */
+  requestKey?: string;
   /** Check this prior reservation before minting another after interruption. */
   resumePhotoId?: string;
 };
@@ -211,7 +217,9 @@ const onPhoneClock = (slots: UploadSlotResponseDto[], serverDate: unknown): Uplo
 /**
  * Mints one slot per file. A reservation conflict means concurrent batches for
  * this gallery kept colliding, so the batch is retried once; a 429 is waited
- * out. Everything else, a full or closed gallery included, is thrown.
+ * out. A key the API has for a photo already on the roll can't get a link, so
+ * the batch goes once more without keys, and confirm finds the copy. Everything
+ * else, a full or closed gallery included, is thrown.
  */
 const mintSlots = async (
   eventId: string,
@@ -221,6 +229,7 @@ const mintSlots = async (
   requestSignal?: AbortSignal,
 ): Promise<UploadSlotResponseDto[]> => {
   let conflictRetried = false;
+  let withKeys = true;
   let rateLimitWaits = 0;
 
   for (;;) {
@@ -229,7 +238,13 @@ const mintSlots = async (
     try {
       const { data, headers } = await photosControllerCreateUploadUrls({
         path: { eventId },
-        body: { files: files.map(({ contentType, sizeBytes }) => ({ contentType, sizeBytes })) },
+        body: {
+          files: files.map(({ contentType, sizeBytes, requestKey }) => ({
+            contentType,
+            sizeBytes,
+            ...(withKeys && requestKey ? { requestKey } : {}),
+          })),
+        },
         signal: requestSignal ?? signal,
         throwOnError: true,
       });
@@ -239,6 +254,10 @@ const mintSlots = async (
       checkAborted(requestSignal);
       if (getErrorCode(error) === "STORAGE_RESERVATION_CONFLICT" && !conflictRetried) {
         conflictRetried = true;
+        continue;
+      }
+      if (getErrorCode(error) === "UPLOAD_REQUEST_KEY_USED" && withKeys) {
+        withKeys = false;
         continue;
       }
       if (isApiError(error) && error.status === 429 && rateLimitWaits < MAX_RATE_LIMIT_WAITS) {
