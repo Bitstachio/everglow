@@ -336,6 +336,7 @@ export type {
   PlatformReportResponseDto,
   RecordAuthorityReportDto,
   RegisterDeviceDto,
+  ReportAboutCallerDto,
   ReportActorRole,
   ReportClosedReason,
   ReportEscalation,

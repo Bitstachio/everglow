@@ -2490,7 +2490,7 @@
     },
     "/api/v2/admin/reports": {
       "get": {
-        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event.",
+        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
         "operationId": "PlatformModerationController_listReports",
         "parameters": [
           {
@@ -2588,6 +2588,7 @@
     },
     "/api/v2/admin/reports/{reportId}": {
       "get": {
+        "description": "Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_getReport",
         "parameters": [
           {
@@ -2711,7 +2712,7 @@
     },
     "/api/v2/admin/reports/{reportId}/evidence": {
       "get": {
-        "description": "Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded.",
+        "description": "Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_evidence",
         "parameters": [
           {
@@ -2758,6 +2759,7 @@
     },
     "/api/v2/admin/reports/{reportId}/hold": {
       "put": {
+        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_setHold",
         "parameters": [
           {
@@ -2823,6 +2825,7 @@
         ]
       },
       "delete": {
+        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_releaseHold",
         "parameters": [
           {
@@ -2880,7 +2883,7 @@
     },
     "/api/v2/admin/reports/{reportId}/authority-report": {
       "put": {
-        "description": "Stores the reference and holds the report and its evidence for a year from the submission.",
+        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_recordAuthorityReport",
         "parameters": [
           {
@@ -5170,6 +5173,43 @@
           "evidence"
         ]
       },
+      "ReportAboutCallerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "removalDueAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "The legal removal deadline, null when it has none."
+          },
+          "waitsForAnotherModerator": {
+            "type": "boolean",
+            "description": "True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "createdAt",
+          "removalDueAt",
+          "waitsForAnotherModerator"
+        ]
+      },
       "PlatformReportListResponseDto": {
         "type": "object",
         "properties": {
@@ -5177,6 +5217,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlatformReportListItemDto"
+            }
+          },
+          "aboutCaller": {
+            "description": "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportAboutCallerDto"
             }
           },
           "nextCursor": {
@@ -5187,6 +5234,7 @@
         },
         "required": [
           "items",
+          "aboutCaller",
           "nextCursor"
         ]
       },
@@ -5472,6 +5520,7 @@
               "CANNOT_BLOCK_SELF",
               "CANNOT_CHANGE_OWN_ROLE",
               "CANNOT_DECIDE_OWN_CASE",
+              "CANNOT_HANDLE_OWN_REPORT",
               "CANNOT_REMOVE_SELF",
               "CANNOT_REPORT_SELF",
               "CANNOT_RESOLVE_OWN_REPORT",
