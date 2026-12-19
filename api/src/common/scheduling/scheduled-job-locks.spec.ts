@@ -1,3 +1,4 @@
+import { GalleryClockRulesScheduler } from "src/events/gallery-clock-rules.scheduler";
 import { GalleryOpenNotifyScheduler } from "src/events/gallery-open-notify.scheduler";
 import { EvidenceScheduler } from "src/moderation/evidence/evidence.scheduler";
 import { GalleryCloseScheduler } from "src/photos/gallery-close.scheduler";
@@ -19,6 +20,10 @@ describe("scheduled jobs that run on one instance at a time", () => {
   const lock = { run: jest.fn() };
 
   const jobs = [
+    {
+      key: "events:gallery-clock-rules",
+      tick: () => new GalleryClockRulesScheduler(service, lock as never, logger as never).handleClockRules(),
+    },
     {
       key: "events:gallery-open-notify",
       tick: () => new GalleryOpenNotifyScheduler(service, lock as never, logger as never).handleOpened(),

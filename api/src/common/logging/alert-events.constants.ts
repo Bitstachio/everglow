@@ -57,6 +57,8 @@ export const ALERT_EVENTS = {
   GALLERY_OPEN_NOTIFY_RUN_FAILED: "event.gallery_open_notify.run_failed",
   GALLERY_CLOSING_REMINDER_RUN_COMPLETED: "event.gallery_closing_reminder.run_completed",
   GALLERY_CLOSING_REMINDER_RUN_FAILED: "event.gallery_closing_reminder.run_failed",
+  GALLERY_CLOCK_RULES_RUN_COMPLETED: "event.gallery_clock_rules.run_completed",
+  GALLERY_CLOCK_RULES_RUN_FAILED: "event.gallery_clock_rules.run_failed",
   REPORT_EVIDENCE_RUN_COMPLETED: "report.evidence_job.run_completed",
   REPORT_EVIDENCE_RUN_FAILED: "report.evidence_job.run_failed",
   PHOTO_HASH_BACKFILL_RUN_COMPLETED: "photo.hash_backfill.run_completed",

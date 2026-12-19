@@ -9,6 +9,8 @@ import { EventCoverOrphanSource } from "./event-cover-orphan-source";
 import { EventCoverService } from "./event-cover.service";
 import { EventsController } from "./events.controller";
 import { EventsService } from "./events.service";
+import { GalleryClockRulesScheduler } from "./gallery-clock-rules.scheduler";
+import { GalleryClockRulesService } from "./gallery-clock-rules.service";
 import { GalleryOpenNotifyScheduler } from "./gallery-open-notify.scheduler";
 import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 
@@ -21,6 +23,8 @@ import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
     EventCoverOrphanSource,
     GalleryOpenNotifyService,
     GalleryOpenNotifyScheduler,
+    GalleryClockRulesService,
+    GalleryClockRulesScheduler,
   ],
   exports: [EventsService],
 })
