@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { ReportEscalation, ReportHoldReason } from "generated/prisma/client";
+import { ReportEscalation, ReportHoldReason, ReportStatus } from "generated/prisma/client";
 import { ReportResponseDto } from "../../dto/report-response.dto";
 
 /** What the report's snapshot recorded (docs/moderation.md §7). Never the object's key or a URL. */
@@ -77,9 +77,42 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
   authorityReference: string | null;
 }
 
+/**
+ * A report about the moderator who lists it: that it exists and whose turn it
+ * is. Who filed it, the reason, the note and the evidence are not here.
+ */
+export class ReportAboutCallerDto {
+  @ApiProperty({ format: "uuid" })
+  id: string;
+
+  @ApiProperty({ enum: ReportStatus, enumName: "ReportStatus" })
+  status: ReportStatus;
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty({ type: Date, nullable: true, description: "The legal removal deadline, null when it has none." })
+  removalDueAt: Date | null;
+
+  @ApiProperty({
+    description:
+      "True while another moderator can act on it: until then its own page, evidence and hold answer 403 " +
+      "CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.",
+  })
+  waitsForAnotherModerator: boolean;
+}
+
 export class PlatformReportListResponseDto {
   @ApiProperty({ type: [PlatformReportListItemDto] })
   items: PlatformReportListItemDto[];
+
+  @ApiProperty({
+    type: [ReportAboutCallerDto],
+    description:
+      "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. " +
+      "They are left out of items, and count towards the limit.",
+  })
+  aboutCaller: ReportAboutCallerDto[];
 
   @ApiProperty({ type: String, nullable: true, description: "Opaque cursor for the next page; null on the last." })
   nextCursor: string | null;
