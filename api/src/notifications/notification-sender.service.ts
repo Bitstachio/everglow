@@ -39,6 +39,7 @@ import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
   DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
   DEFAULT_NOTIFICATION_RETENTION_DAYS,
+  NOTIFICATION_IDLE_LOOK_MS,
   NOTIFICATION_LEASE_MARGIN_SECONDS,
   NOTIFICATION_RECEIPT_MAX_AGE_HOURS,
   NOTIFICATION_RECEIPT_MIN_AGE_MINUTES,
@@ -158,6 +159,18 @@ const ttlLeftSeconds = ({ type, createdAt, data }: ClaimedNotification, now = Da
   return Math.min(ttlSeconds, Math.max(0, Math.ceil(left)));
 };
 
+const noneSent = (): SendRunResult => ({
+  claimed: 0,
+  sent: 0,
+  failed: 0,
+  skipped: 0,
+  retried: 0,
+  deferred: 0,
+  givenUp: 0,
+  invalidatedDevices: 0,
+  leaseLost: 0,
+});
+
 /**
  * Sends the outbox through Expo, checks receipts, and deletes what is past
  * retention (docs/notifications.md §4). Push tokens are never logged.
@@ -173,6 +186,8 @@ export class NotificationSenderService {
   private rerun = false;
   /** Set by a 429: no new batch is claimed before then, so the rest waits in the outbox, unattempted. */
   private pausedUntil = 0;
+  /** When the outbox may next hold something due, as the last run left it; 0 until a run has looked. */
+  private lookAgainAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -209,6 +224,14 @@ export class NotificationSenderService {
     }
   }
 
+  /**
+   * The minute tick: a run when something is due, and nothing otherwise, so
+   * that an idle database can go to sleep (docs/notifications.md §4).
+   */
+  async sendDue(): Promise<SendRunResult> {
+    return Date.now() < this.lookAgainAt ? noneSent() : this.sendPending();
+  }
+
   /** One run at a time per process; a call during a run joins it and asks for another. */
   sendPending(): Promise<SendRunResult> {
     if (this.running) {
@@ -226,26 +249,36 @@ export class NotificationSenderService {
   }
 
   private async runSend(): Promise<SendRunResult> {
-    const result: SendRunResult = {
-      claimed: 0,
-      sent: 0,
-      failed: 0,
-      skipped: 0,
-      retried: 0,
-      deferred: 0,
-      givenUp: 0,
-      invalidatedDevices: 0,
-      leaseLost: 0,
-    };
+    const result = noneSent();
+    // Until this run has seen the outbox empty, a run that fails or stops early is followed by another at the next tick.
+    this.lookAgainAt = 0;
     for (let batch = 0; batch < NOTIFICATION_SEND_MAX_BATCHES_PER_RUN; batch++) {
       if (Date.now() < this.pausedUntil) break;
       const claimed = await claimDueNotifications(this.prisma, NOTIFICATION_SEND_BATCH_SIZE);
-      if (claimed.length === 0) break;
       result.claimed += claimed.length;
-      await this.sendBatch(claimed, result);
-      if (claimed.length < NOTIFICATION_SEND_BATCH_SIZE) break;
+      if (claimed.length > 0) await this.sendBatch(claimed, result);
+      if (claimed.length < NOTIFICATION_SEND_BATCH_SIZE) {
+        this.lookAgainAt = await this.nextLookAt();
+        break;
+      }
     }
     return result;
+  }
+
+  /**
+   * When the earliest unsent notification is due, retries and report pushes
+   * that wait their turn included. What is queued later brings its own kick.
+   * A kick this process never got (another one queued it and died) is made up
+   * for on the quarter hour, when the gallery jobs wake the database anyway.
+   */
+  private async nextLookAt(): Promise<number> {
+    const next = await this.prisma.notification.findFirst({
+      where: { status: NotificationStatus.PENDING },
+      orderBy: { nextAttemptAt: "asc" },
+      select: { nextAttemptAt: true },
+    });
+    const quarterHour = (Math.floor(Date.now() / NOTIFICATION_IDLE_LOOK_MS) + 1) * NOTIFICATION_IDLE_LOOK_MS;
+    return Math.min(next?.nextAttemptAt.getTime() ?? Infinity, quarterHour);
   }
 
   private async sendBatch(claimed: ClaimedNotification[], result: SendRunResult): Promise<void> {
