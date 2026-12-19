@@ -274,6 +274,7 @@ describe("EventMapper", () => {
         state: "JOINABLE",
         eventId: null,
         title: "Summer BBQ",
+        timezone: "UTC",
         date: "2026-09-15",
         invitationUrl: `${EVENT_INVITATION_BASE_URL}/${inviteToken}`,
         accessLevel: AccessLevel.VIEWER,
