@@ -15,7 +15,7 @@ import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { EventForPhotoVisibility, eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
-import { closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
+import { closeReportsOnDeletedPhotos, lockEventReports } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
 import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -564,6 +564,7 @@ export class PhotosService {
     // had looked a moment later, and its report changes roll back.
     const reports = await this.prisma
       .$transaction(async (tx) => {
+        await lockEventReports(tx, photo.eventId);
         const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
           id: callerId,
           role: photo.addedById === callerId ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
