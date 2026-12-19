@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
+import { useState } from "react";
 import { View } from "react-native";
-import { useHeldLink } from "@/hooks/use-held-link";
 
 type EventCoverProps = {
   eventId: string;
@@ -23,9 +23,8 @@ export const getEventCoverCacheKey = (eventId: string, uri: string): string => {
 
 /** The event's cover at the 16:9 it was cropped to; renders nothing without one. */
 export const EventCover = ({ eventId, uri, className = "" }: EventCoverProps) => {
-  const cacheKey = uri ? getEventCoverCacheKey(eventId, uri) : null;
-  const { link, onError } = useHeldLink(uri, cacheKey);
-  if (!link || !cacheKey) return null;
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  if (!uri || uri === failedUri) return null;
 
   return (
     <View
@@ -35,12 +34,12 @@ export const EventCover = ({ eventId, uri, className = "" }: EventCoverProps) =>
     >
       <Image
         testID="event-cover-image"
-        source={{ uri: link, cacheKey }}
+        source={{ uri, cacheKey: getEventCoverCacheKey(eventId, uri) }}
         style={FILL}
         contentFit="cover"
         cachePolicy="memory-disk"
         transition={150}
-        onError={onError}
+        onError={() => setFailedUri(uri)}
       />
     </View>
   );

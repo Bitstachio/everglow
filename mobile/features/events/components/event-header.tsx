@@ -1,6 +1,7 @@
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
+import { useHeldLink } from "@/hooks/use-held-link";
 import { View } from "react-native";
 import { getEventCoverCacheKey } from "./event-cover";
 
@@ -31,31 +32,36 @@ const Fade = () => (
 );
 
 /** The top of the roll: its cover, its name over the cover's foot, and the edge print under it. */
-export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => (
-  <View>
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      className="absolute left-0 right-0 top-0 bg-viewer"
-      style={{ height: COVER_HEIGHT }}
-    >
-      {uri ? (
-        <Photo
-          testID="event-cover-image"
-          source={{ uri, cacheKey: getEventCoverCacheKey(eventId, uri) }}
-          contentFit="cover"
-          contentPosition={{ top: "40%" }}
-          cachePolicy="memory-disk"
-          className={`h-full w-full ${dim ? "opacity-45" : ""}`.trim()}
-        />
-      ) : null}
-      <Fade />
+export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => {
+  const cacheKey = uri ? getEventCoverCacheKey(eventId, uri) : null;
+  const { link, onError } = useHeldLink(uri, cacheKey);
+  return (
+    <View>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="absolute left-0 right-0 top-0 bg-viewer"
+        style={{ height: COVER_HEIGHT }}
+      >
+        {link && cacheKey ? (
+          <Photo
+            testID="event-cover-image"
+            source={{ uri: link, cacheKey }}
+            contentFit="cover"
+            contentPosition={{ top: "40%" }}
+            cachePolicy="memory-disk"
+            onError={onError}
+            className={`h-full w-full ${dim ? "opacity-45" : ""}`.trim()}
+          />
+        ) : null}
+        <Fade />
+      </View>
+      <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
+        <Display variant="event">{title}</Display>
+        <EdgePrint className="mt-2.5" numberOfLines={1}>
+          {sub}
+        </EdgePrint>
+      </View>
     </View>
-    <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
-      <Display variant="event">{title}</Display>
-      <EdgePrint className="mt-2.5" numberOfLines={1}>
-        {sub}
-      </EdgePrint>
-    </View>
-  </View>
-);
+  );
+};

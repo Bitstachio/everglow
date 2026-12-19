@@ -26,13 +26,3 @@ test("hides a cover that fails to load", async () => {
   await fireEvent(screen.getByTestId("event-cover-image", hidden), "error", { nativeEvent: { error: "expired" } });
   expect(screen.queryByTestId("event-cover-image", hidden)).toBeNull();
 });
-
-test("a new link to the same cover isn't loaded until the first one fails", async () => {
-  const shown = () => screen.getByTestId("event-cover-image", hidden).props.source[0].uri;
-  const newer = uri.replace("abc", "def");
-  const view = await render(<EventCover eventId="event-1" uri={uri} />);
-  await view.rerender(<EventCover eventId="event-1" uri={newer} />);
-  expect(shown()).toBe(uri);
-  await fireEvent(screen.getByTestId("event-cover-image", hidden), "error", { nativeEvent: { error: "expired" } });
-  expect(shown()).toBe(newer);
-});
