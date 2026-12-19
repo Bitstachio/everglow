@@ -362,14 +362,33 @@ describe("PlatformEnforcementService", () => {
       );
     });
 
-    it("does nothing for a deleted account whose tombstone carries no suspension", async () => {
+    it("does nothing for a deleted account whose person isn't suspended any more", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
       prisma.deletedProviderSub.count.mockResolvedValue(1);
+      prisma.$queryRaw.mockResolvedValue([]);
 
       await service.unsuspendUser(userId, moderatorId);
 
       expect(logger.info).not.toHaveBeenCalled();
+    });
+
+    it("lifts a suspension that moved to the person's new account, naming both accounts in the audit log", async () => {
+      const successorId = "99999999-9999-4999-8999-999999999999";
+      prisma.user.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ suspendedAt: new Date(), providerSub } as never);
+      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.count.mockResolvedValue(1);
+      prisma.$queryRaw.mockResolvedValue([{ id: successorId, carriedOver: true }]);
+
+      await service.unsuspendUser(userId, moderatorId);
+
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: successorId }, data: { suspendedAt: null } });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "user.unsuspended", userId: successorId, moderatorId, formerUserId: userId, audit: true },
+        expect.any(String),
+      );
     });
 
     it("answers 404 for an id that is neither an account nor a deleted one", async () => {
