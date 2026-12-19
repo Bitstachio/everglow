@@ -135,6 +135,29 @@ export const loadsPhoto = (page: number, index: number) => {
   return Math.abs(page - index) <= PHOTO_RADIUS;
 };
 
+/** Zoomed further than this, a picture made for the screen starts to look soft. */
+const SOFT_SCALE = 1.2;
+
+export const needsOriginal = (scale: number) => {
+  "worklet";
+  return scale > SOFT_SCALE;
+};
+
+/** The most pixels a zoomed photo is drawn with. Android can't draw a bitmap over 100 MB, at 4 bytes each. */
+const MAX_ZOOMED_PIXELS = 24_000_000;
+const MAX_ZOOMED_SIZE = 3;
+
+/**
+ * How many times the screen's size a zoomed original is drawn at. The image
+ * view shrinks a picture to the size it is drawn at, so at the screen's own
+ * size an original would be no sharper than its copy. Whole numbers keep it
+ * on the same pixels as the copy under it.
+ */
+export const zoomedSize = (width: number, height: number, pixelRatio: number) => {
+  const fits = Math.floor(Math.sqrt(MAX_ZOOMED_PIXELS / (width * height * pixelRatio ** 2)));
+  return clamp(fits, 1, MAX_ZOOMED_SIZE);
+};
+
 /** A pinch's scale, with some give past 1× and the maximum. */
 export const pinchScale = (start: number, factor: number) => {
   "worklet";

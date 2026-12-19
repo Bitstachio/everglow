@@ -7,11 +7,13 @@ import { useIsOnline } from "@/hooks/use-is-online";
 import { Spinner } from "@/components/ui/spinner";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { useViewerPhoto, type RenewPhoto } from "./use-viewer-photo";
+import { useZoomedOriginal } from "./use-zoomed-original";
 
 /**
- * One frame in the viewer: its thumbnail underneath, and its photo on top when
- * the pager asks for it. The thumbnail stays mounted the whole time, so the
- * frame is never blank while the photo loads, reloads, stalls or renews. Only the current frame shows loading and failure,
+ * One frame in the viewer: its thumbnail underneath, its photo on top when the
+ * pager asks for it, and over that the original once someone zooms in. Each
+ * stays mounted under the next, so the frame is never blank while one loads,
+ * reloads, stalls or renews. Only the current frame shows loading and failure,
  * and can be retried.
  */
 export const ViewerPhoto = ({
@@ -19,6 +21,7 @@ export const ViewerPhoto = ({
   label,
   active,
   full,
+  zoomedSize,
   fadeMs,
   onRetry,
 }: {
@@ -28,7 +31,9 @@ export const ViewerPhoto = ({
   active: boolean;
   /** Load the photo as well as the thumbnail. */
   full: boolean;
-  /** How long the photo takes to fade in over the thumbnail. */
+  /** How many times the screen's size to draw the original at; null until someone zooms in. */
+  zoomedSize: number | null;
+  /** How long a sharper picture takes to fade in over the one under it. */
   fadeMs: number;
   onRetry: RenewPhoto;
 }) => {
@@ -36,6 +41,11 @@ export const ViewerPhoto = ({
   const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, source, thumbnailUri } = useViewerPhoto({
     photo: frame.photo,
     active,
+    onRetry,
+  });
+  const zoomed = useZoomedOriginal({
+    photo: frame.photo,
+    wanted: zoomedSize !== null && status === "loaded",
     onRetry,
   });
   const isOnline = useIsOnline();
@@ -64,6 +74,31 @@ export const ViewerPhoto = ({
           onDisplay={onDisplay}
           onError={onError}
         />
+      ) : null}
+      {zoomedSize !== null && zoomed.source ? (
+        // Laid out larger and scaled back down to the same place, so it keeps
+        // the detail the zoom shows and moves with the page's own transform.
+        <View
+          pointerEvents="none"
+          className="absolute"
+          style={{
+            width: `${zoomedSize * 100}%`,
+            height: `${zoomedSize * 100}%`,
+            left: `${(1 - zoomedSize) * 50}%`,
+            top: `${(1 - zoomedSize) * 50}%`,
+            transform: [{ scale: 1 / zoomedSize }],
+          }}
+        >
+          <Photo
+            key={zoomed.source.uri}
+            testID="photo-viewer-zoomed"
+            source={zoomed.source}
+            transition={{ duration: fadeMs, effect: "cross-dissolve" }}
+            contentFit="contain"
+            className="h-full w-full"
+            onError={zoomed.onError}
+          />
+        </View>
       ) : null}
       {active && status === "loading" ? (
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
