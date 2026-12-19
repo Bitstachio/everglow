@@ -241,6 +241,7 @@ describe("EventCoverService", () => {
 
     it("tells the loser of two racing confirms to retry instead of orphaning the winner's object", async () => {
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
+      prisma.event.findUnique.mockResolvedValue({ coverS3Key: "events/other" } as never);
 
       await expect(service.confirmUpload(eventId, callerId, uploadId)).rejects.toThrow(
         new ApiException("COVER_CHANGED_CONCURRENTLY"),
