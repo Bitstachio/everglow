@@ -21,16 +21,24 @@ type TopBarProps = {
 
 const inkFor = (tone: ChromeTone) => (tone === "paper" ? colorTokens.paperInk : colorTokens.text);
 
-/** A screen's top bar: back or cancel on the left, the place in edge print, an action on the right. */
+/**
+ * A screen's top bar: back or cancel on the left, the place in edge print, an action on the right.
+ * The sides never get narrower than a round button, so a long event name ends in "…" beside Back, not under it.
+ */
 export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => (
   <View className="h-14 flex-row items-center px-5">
-    <View className="flex-1 flex-row justify-start">{left}</View>
+    <View className="min-w-10 flex-1 flex-row justify-start">{left}</View>
     {title ? (
-      <EdgePrint accessibilityRole="header" numberOfLines={1} tone={tone === "paper" ? "paper" : "edge"}>
+      <EdgePrint
+        accessibilityRole="header"
+        numberOfLines={1}
+        tone={tone === "paper" ? "paper" : "edge"}
+        className="mx-2 shrink"
+      >
         {title}
       </EdgePrint>
     ) : null}
-    <View className="flex-1 flex-row justify-end">{right}</View>
+    <View className="min-w-10 flex-1 flex-row justify-end">{right}</View>
   </View>
 );
 

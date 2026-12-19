@@ -9,6 +9,19 @@ test("names the place as a header and keeps both sides", async () => {
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
+test("a long event name makes room for the buttons", async () => {
+  const title = "Invite · Nadia and Theo’s engagement party by the lake";
+  await render(<TopBar title={title} left={<BackButton accessibilityLabel="Back" onPress={jest.fn()} />} />);
+  const name = screen.getByRole("header", { name: title });
+  // The name gives way, and each side keeps the width of a round button.
+  expect(name).toHaveProp("className", expect.stringMatching(/\bshrink\b/));
+  expect(name).toHaveProp("numberOfLines", 1);
+  expect(screen.getByRole("button", { name: "Back" }).parent).toHaveProp(
+    "className",
+    expect.stringMatching(/\bmin-w-10\b/),
+  );
+});
+
 test("close on paper uses the shared chrome tone", async () => {
   const onClose = jest.fn();
   await render(
