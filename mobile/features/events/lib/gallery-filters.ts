@@ -1,4 +1,6 @@
+import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { parseFilterDay } from "../utils";
+import { eventPhotoCount } from "./events";
 
 /** Draft / applied filters for the event gallery Filter sheet. */
 export type GalleryFilters = {
@@ -18,6 +20,26 @@ export const DEFAULT_GALLERY_FILTERS: GalleryFilters = {
 /** Active means any narrowing filter. */
 export const hasActiveGalleryFilters = (filters: GalleryFilters) =>
   filters.addedByIds.length > 0 || filters.uploadedFrom !== null || filters.uploadedTo !== null;
+
+/**
+ * How many photos the gallery holds under these filters, loaded or not.
+ * Narrowed to some people, their own counts add up. Narrowed by day, nothing
+ * says how many there are, so it is what has loaded.
+ */
+export const filteredPhotoCount = (
+  filters: GalleryFilters,
+  loaded: number,
+  event: Pick<EventResponseDto, "photoCount"> | null,
+  participants: Pick<EventParticipantResponseDto, "userId" | "photoCount">[],
+): number => {
+  if (filters.uploadedFrom !== null || filters.uploadedTo !== null) return loaded;
+  if (filters.addedByIds.length === 0) return eventPhotoCount(loaded, event?.photoCount);
+  const theirs = participants.filter((participant) => filters.addedByIds.includes(participant.userId));
+  return Math.max(
+    loaded,
+    theirs.reduce((sum, participant) => sum + participant.photoCount, 0),
+  );
+};
 
 /** Stable key segment for gallery query caches. */
 export const galleryFilterKey = (filters: GalleryFilters) => {
