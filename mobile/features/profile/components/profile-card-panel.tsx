@@ -23,6 +23,8 @@ type ProfileCardPanelProps = {
   usernameForm: UseFormReturn<EditUsernameValues>;
   username: string;
   usernameView: UsernameView;
+  fieldError?: string;
+  saveError?: string;
   onSaveUsername: () => void;
 };
 
@@ -35,6 +37,8 @@ export const ProfileCardPanel = ({
   usernameForm,
   username,
   usernameView,
+  fieldError,
+  saveError,
   onSaveUsername,
 }: ProfileCardPanelProps) => {
   const { t } = useTranslation("you");
@@ -76,12 +80,7 @@ export const ProfileCardPanel = ({
 
       {editing === "username" && !usernameLocked ? (
         <View className="mt-8">
-          <EditUsernameForm
-            username={username}
-            view={usernameView}
-            fieldError={usernameForm.formState.errors.username?.message}
-            error={usernameForm.formState.errors.root?.server?.message}
-          />
+          <EditUsernameForm username={username} view={usernameView} fieldError={fieldError} error={saveError} />
         </View>
       ) : null}
     </View>

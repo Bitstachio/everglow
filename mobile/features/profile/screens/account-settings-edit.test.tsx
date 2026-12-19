@@ -1,4 +1,5 @@
 import "@/testing/photo-cropper-mock";
+import { createApiError } from "@/lib/api/errors";
 import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -66,6 +67,17 @@ jest.mock("../hooks/use-username-availability", () => ({
     };
   },
 }));
+
+// In the app React Compiler draws the panel again only when it is given something new, and a form is always
+// the same object. Tests run without the compiler, so here the form is left out of what counts as new.
+jest.mock("../components/profile-card-panel", () => {
+  const { memo } = jest.requireActual<typeof import("react")>("react");
+  const { ProfileCardPanel } = jest.requireActual<typeof import("../components/profile-card-panel")>(
+    "../components/profile-card-panel",
+  );
+  const given = ({ usernameForm: _form, ...props }: Parameters<typeof ProfileCardPanel>[0]) => JSON.stringify(props);
+  return { ProfileCardPanel: memo(ProfileCardPanel, (before, after) => given(before) === given(after)) };
+});
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -150,6 +162,21 @@ test("username edits on the card and submits only that change", async () => {
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith({ username: "ada.l" }));
   expect(mockSave).not.toHaveBeenCalledWith(expect.objectContaining({ name: expect.anything() }));
   expect(await screen.findByRole("header", { name: "You" })).toBeOnTheScreen();
+});
+
+test.each([
+  ["taken meanwhile", { status: 409, code: "USERNAME_TAKEN" }, "This username is taken"],
+  ["the server failed", { status: 500 }, "Something went wrong. Try again."],
+])("a refused username change says why at once: %s", async (_why, answer, says) => {
+  mockSave.mockRejectedValue(createApiError("This username is taken", answer));
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  await actor.type(screen.getByLabelText("Username"), ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText(says)).toBeOnTheScreen();
 });
 
 test("the button that changes the username stays above the keyboard", async () => {

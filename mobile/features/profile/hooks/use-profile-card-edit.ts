@@ -66,6 +66,8 @@ export const useProfileCardEdit = () => {
     usernameForm: username.form,
     username: username.username,
     usernameView: username.view,
+    usernameFieldError: username.fieldError,
+    usernameSaveError: username.saveError,
     onSaveUsername: username.onSubmit,
     availability: username.availability,
     hasAvatar: avatar.hasAvatar,

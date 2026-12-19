@@ -98,6 +98,8 @@ const AccountSettingsScreen = () => {
               usernameForm={edit.usernameForm}
               username={edit.username}
               usernameView={edit.usernameView}
+              fieldError={edit.usernameFieldError}
+              saveError={edit.usernameSaveError}
               onSaveUsername={edit.onSaveUsername}
             />
           ) : (

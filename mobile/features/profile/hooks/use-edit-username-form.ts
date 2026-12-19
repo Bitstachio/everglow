@@ -71,5 +71,16 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       }
     })();
 
-  return { form, username: username ?? "", view, onSubmit, availability };
+  // Read here, where the form lives. A component that is only handed the form isn't redrawn when its
+  // state changes: the form stays the same object.
+  const { errors } = form.formState;
+  return {
+    form,
+    username: username ?? "",
+    view,
+    fieldError: errors.username?.message,
+    saveError: errors.root?.server?.message,
+    onSubmit,
+    availability,
+  };
 };
