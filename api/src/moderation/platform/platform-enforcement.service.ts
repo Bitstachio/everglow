@@ -20,7 +20,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
-import { findReportedEventIds, lockAccountEvents, lockEventReports } from "../report-closure";
+import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -208,7 +208,7 @@ export class PlatformEnforcementService {
       // Every event they are in, whatever their role: an organizer's account
       // deletion may be handing one to them right now.
       const memberships = await tx.eventAccess.findMany({ where: { userId }, select: { eventId: true } });
-      await lockAccountEvents(tx, {
+      await lockEvents(tx, {
         organizers: memberships.map((access) => access.eventId),
         reports: await findReportedEventIds(tx, aboutMember),
       });
@@ -269,17 +269,16 @@ export class PlatformEnforcementService {
   }
 
   private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
-    const tombstone = await this.prisma.deletedProviderSub.findFirst({
-      where: { formerUserId },
-      select: { providerSubHash: true, suspendedAt: true },
-    });
-    if (!tombstone) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
-    if (!tombstone.suspendedAt) return;
-
-    await this.prisma.deletedProviderSub.update({
-      where: { providerSubHash: tombstone.providerSubHash },
+    // Written without reading first: a sign-in takes the suspension off the
+    // tombstone, and the reconciler purges old ones, at any moment.
+    const { count } = await this.prisma.deletedProviderSub.updateMany({
+      where: { formerUserId, suspendedAt: { not: null } },
       data: { suspendedAt: null },
     });
+    if (count === 0) {
+      if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) > 0) return;
+      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
+    }
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",

@@ -28,13 +28,6 @@ type TombstoneWithBans = Prisma.DeletedProviderSubGetPayload<{
   include: { bans: { select: { eventId: true; bannedAt: true } } };
 }>;
 
-/** What a sign-in took over from the tombstone of the identity's deleted account. */
-interface CarriedSanctions {
-  formerUserId: string;
-  suspendedAt: Date | null;
-  eventIds: string[];
-}
-
 @Injectable()
 export class UsersService {
   constructor(
@@ -454,11 +447,14 @@ export class UsersService {
           this.rejectTombstoned(tombstone.formerUserId);
         }
 
+        const suspendedAt = tombstone && (await this.takeSuspension(tx, tombstone));
         const user = await tx.user.create({
-          data: { providerSub: sub, ...(tombstone?.suspendedAt && { suspendedAt: tombstone.suspendedAt }) },
+          data: { providerSub: sub, ...(suspendedAt && { suspendedAt }) },
           include: userWithDetailsInclude,
         });
-        return { created: user, carried: tombstone ? await this.carrySanctionsOver(tx, tombstone, user.id) : null };
+        if (!tombstone) return { created: user, carried: null };
+        const eventIds = await this.carryBansOver(tx, tombstone, user.id);
+        return { created: user, carried: { formerUserId: tombstone.formerUserId, suspendedAt, eventIds } };
       });
 
       this.logger.info({ event: "user.provisioned", userId: created.id }, "Provisioned new user on first login");
@@ -498,30 +494,36 @@ export class UsersService {
   }
 
   /**
-   * Moves a deleted account's suspension and event bans onto the account just
-   * created for the same identity, in the caller's transaction. Bans only
-   * exist here for events that still exist: they cascade with the event.
+   * Takes a deleted account's suspension off its tombstone, for the account
+   * about to be created for the same identity. Null when there is none any
+   * more: a moderator may have lifted it since the tombstone was read.
    */
-  private async carrySanctionsOver(
+  private async takeSuspension(tx: Prisma.TransactionClient, tombstone: TombstoneWithBans): Promise<Date | null> {
+    if (!tombstone.suspendedAt) return null;
+    const { count } = await tx.deletedProviderSub.updateMany({
+      where: { providerSubHash: tombstone.providerSubHash, suspendedAt: { not: null } },
+      data: { suspendedAt: null },
+    });
+    return count > 0 ? tombstone.suspendedAt : null;
+  }
+
+  /**
+   * Moves a deleted account's event bans onto the account just created for the
+   * same identity, in the caller's transaction, and returns their events. Bans
+   * only exist here for events that still exist: they cascade with the event.
+   */
+  private async carryBansOver(
     tx: Prisma.TransactionClient,
-    tombstone: TombstoneWithBans,
+    { providerSubHash, bans }: TombstoneWithBans,
     userId: string,
-  ): Promise<CarriedSanctions> {
-    const { providerSubHash, formerUserId, suspendedAt, bans } = tombstone;
-    if (!suspendedAt && bans.length === 0) return { formerUserId, suspendedAt: null, eventIds: [] };
-
-    if (bans.length > 0) {
-      await tx.eventBan.createMany({
-        data: bans.map((ban) => ({ eventId: ban.eventId, userId, createdAt: ban.bannedAt })),
-        skipDuplicates: true,
-      });
-      await tx.carriedBan.deleteMany({ where: { providerSubHash } });
-    }
-    if (suspendedAt) {
-      await tx.deletedProviderSub.update({ where: { providerSubHash }, data: { suspendedAt: null } });
-    }
-
-    return { formerUserId, suspendedAt, eventIds: bans.map((ban) => ban.eventId) };
+  ): Promise<string[]> {
+    if (bans.length === 0) return [];
+    await tx.eventBan.createMany({
+      data: bans.map((ban) => ({ eventId: ban.eventId, userId, createdAt: ban.bannedAt })),
+      skipDuplicates: true,
+    });
+    await tx.carriedBan.deleteMany({ where: { providerSubHash } });
+    return bans.map((ban) => ban.eventId);
   }
 
   private async resolveAfterProvisionRace(sub: string, issuedAt?: number): Promise<UserWithDetails> {
