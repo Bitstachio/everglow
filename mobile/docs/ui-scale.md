@@ -280,6 +280,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
+| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | Reporting                   | `ChecklistCard`                                                            |
