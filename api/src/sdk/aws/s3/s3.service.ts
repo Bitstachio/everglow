@@ -13,9 +13,10 @@ import {
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Injectable, InternalServerErrorException, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, InternalServerErrorException, OnApplicationShutdown } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PinoLogger } from "nestjs-pino";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 
 export interface PutObjectInput {
@@ -87,7 +88,7 @@ export const presignedUrlExpiresAt = (expiresInSeconds: number, now = Date.now()
   new Date(now + expiresInSeconds * 1000);
 
 @Injectable()
-export class S3Service implements OnModuleDestroy {
+export class S3Service implements OnApplicationShutdown {
   private readonly client: S3Client;
   private readonly bucket: string;
 
@@ -115,7 +116,8 @@ export class S3Service implements OnModuleDestroy {
     });
   }
 
-  onModuleDestroy(): void {
+  async onApplicationShutdown(): Promise<void> {
+    await backgroundWorkDone();
     this.client.destroy();
   }
 

@@ -1,7 +1,8 @@
-import { Injectable, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, OnApplicationShutdown } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "generated/prisma/client";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { runExclusively } from "./advisory-lock";
 
 /** A run's result, or that another instance held the job's lock, so this one did nothing. */
@@ -19,7 +20,7 @@ export type JobRun<T extends object> = T | { ranElsewhere: true };
  * and close seconds after it ends.
  */
 @Injectable()
-export class JobLockService implements OnModuleDestroy {
+export class JobLockService implements OnApplicationShutdown {
   private readonly client: PrismaClient;
 
   constructor(configService: ConfigService) {
@@ -27,7 +28,9 @@ export class JobLockService implements OnModuleDestroy {
     this.client = new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 10 }) });
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** A running job keeps its lock until it ends. */
+  async onApplicationShutdown(): Promise<void> {
+    await backgroundWorkDone();
     await this.client.$disconnect();
   }
 
