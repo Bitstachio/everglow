@@ -24,14 +24,16 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
+/** The caller's role, from the people list, or from the event itself until that has loaded. */
 export const memberRole = (
-  event: Pick<EventResponseDto, "creatorId">,
+  event: Pick<EventResponseDto, "accessLevel">,
   participants: EventParticipantResponseDto[],
   userId: string | undefined,
 ): MemberRole => {
   if (!userId) return "viewer";
-  const accessLevel = participants.find((participant) => participant.userId === userId)?.accessLevel;
-  if (accessLevel === "ORGANIZER" || (accessLevel === undefined && event.creatorId === userId)) return "organizer";
+  const accessLevel =
+    participants.find((participant) => participant.userId === userId)?.accessLevel ?? event.accessLevel;
+  if (accessLevel === "ORGANIZER") return "organizer";
   return accessLevel === "VIEWER" ? "viewer" : "participant";
 };
 
