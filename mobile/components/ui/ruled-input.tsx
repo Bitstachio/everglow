@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 import { colorTokens } from "@/theme/tokens";
 import { forwardRef, type ReactNode } from "react";
-import { Text, TextInput, View, type TextInputProps } from "react-native";
+import { Text, TextInput, useWindowDimensions, View, type TextInputProps } from "react-native";
 
 type RuledInputSize = "name" | "handle" | "title" | "link" | "line";
 
@@ -21,7 +21,8 @@ type RuledInputProps = Omit<TextInputProps, "className" | "style"> & {
 
 // Heights are fixed and in points: the sizes have no line height, so the field
 // never re-measures when the placeholder gives way to text, and h-* classes
-// render smaller than their name (EV-165), short of the descenders.
+// render smaller than their name (EV-165), short of the descenders. They grow
+// with the phone's text size, or large text would be cut off.
 const SIZES: Record<RuledInputSize, { text: string; height: number; rule: string }> = {
   name: { text: "text-input-name", height: 42, rule: "pb-2" },
   handle: { text: "text-input-handle", height: 31.5, rule: "pb-2" },
@@ -37,6 +38,7 @@ const SIZES: Record<RuledInputSize, { text: string; height: number; rule: string
 export const RuledInput = forwardRef<TextInput, RuledInputProps>(
   ({ size, prefix, status, saving = false, value, onChangeText, ...props }, ref) => {
     const { text, height, rule } = SIZES[size];
+    const { fontScale } = useWindowDimensions();
     return (
       <View
         className={cn("flex-row items-center gap-2 border-b-2", rule, value ? "border-text" : "border-outline-soft")}
@@ -51,7 +53,7 @@ export const RuledInput = forwardRef<TextInput, RuledInputProps>(
           selectionColor={colorTokens.pencil}
           cursorColor={colorTokens.pencil}
           className={cn("flex-1 p-0 font-display text-text", text)}
-          style={{ height }}
+          style={{ height: height * Math.max(1, fontScale) }}
           {...props}
         />
         {status}
