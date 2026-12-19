@@ -1,7 +1,7 @@
 /**
  * Stopping the API while a scheduled job runs, against a real Postgres: the
  * job must end with its lock and its connections intact, because what it uses
- * closes after it. Opt-in, and not in CI:
+ * closes after it. Opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  */
