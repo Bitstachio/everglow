@@ -133,9 +133,7 @@ describe("GalleryOpenNotifyService", () => {
     expect(notifications.kick).not.toHaveBeenCalled();
   });
 
-  // Known bug (AE-9): the query has no close-time filter, so a gallery whose close time
-  // passed before the hourly close job set galleryClosedAt still gets "gallery opened".
-  it.failing("skips a gallery whose close time passed before the pass ran", async () => {
+  it("skips a gallery whose close time passed before the pass ran", async () => {
     prisma.event.findMany.mockResolvedValue([
       // A one-day gallery that opened 23 hours ago and reached its close time an hour ago.
       {

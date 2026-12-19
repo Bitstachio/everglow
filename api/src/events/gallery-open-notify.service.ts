@@ -1,13 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import { NotificationType, Prisma } from "generated/prisma/client";
 import { NotificationsService } from "src/notifications/notifications.service";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 
 /** What one open-notify pass queued. */
 export interface GalleryOpenNotifyResult {
   /** New `GALLERY_OPENED` outbox rows. */
   notified: number;
-  /** Galleries whose open time fell in the lookback window. */
+  /** Galleries still open whose open time fell in the lookback window. */
   events: number;
 }
 
@@ -37,17 +38,20 @@ export class GalleryOpenNotifyService {
         suspendedAt: null,
         underReviewAt: null,
       },
-      select: { id: true, galleryOpensAt: true },
+      select: { id: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
     });
+    // A gallery past its close time is closed even before the close job sets
+    // galleryClosedAt, so it gets no "gallery opened" push.
+    const open = events.filter((event) => galleryStateOf(event, now) === GALLERY_STATES.OPEN);
 
     let notified = 0;
-    for (const event of events) {
+    for (const event of open) {
       notified += await this.notifyMembers(event.id, event.galleryOpensAt);
     }
 
     if (notified > 0) this.notifications.kick();
 
-    return { notified, events: events.length };
+    return { notified, events: open.length };
   }
 
   private async notifyMembers(eventId: string, galleryOpensAt: Date): Promise<number> {
