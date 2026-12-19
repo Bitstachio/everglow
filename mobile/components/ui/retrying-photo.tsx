@@ -46,6 +46,31 @@ const SETTLED_RETRIES = 1;
  */
 const failedLoads = new Map<string, number>();
 
+/** Images shown this session. They come back from the cache at once, so they fade in only the first time. */
+const shown = new Set<string>();
+
+type AttemptProps = Omit<ComponentProps<typeof Photo>, "source" | "recyclingKey"> & {
+  uri: string;
+  cacheKey?: string;
+  imageKey: string;
+};
+
+/**
+ * One try at an image, with the link it started with. A list signs its links
+ * anew on every fetch; the image behind them is the same, and handing over the
+ * new link would load it again and make it blink. The next try takes the
+ * newest link.
+ */
+const Attempt = ({ uri, cacheKey, imageKey, transition, onDisplay, ...props }: AttemptProps) => {
+  const [source] = useState({ uri, cacheKey });
+  const [fade] = useState(shown.has(imageKey) ? undefined : transition);
+  const onShown = () => {
+    shown.add(imageKey);
+    onDisplay?.();
+  };
+  return <Photo {...props} source={source} recyclingKey={imageKey} transition={fade} onDisplay={onShown} />;
+};
+
 type RemotePhotoProps = Omit<RetryingPhotoProps, "uri" | "mayBeLate"> & {
   uri: string;
   retryKey: string;
@@ -122,7 +147,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
 
   if (failures >= GAVE_UP) return fallback ? <FallbackPhoto {...props} fallback={fallback} /> : null;
   if (waiting || offline) return null;
-  return <Photo {...props} key={failures} source={{ uri, cacheKey }} recyclingKey={retryKey} onError={onError} />;
+  return <Attempt {...props} key={failures} uri={uri} cacheKey={cacheKey} imageKey={retryKey} onError={onError} />;
 };
 
 /**
