@@ -55,7 +55,7 @@ const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: mockReplace, push: mockPush, back: mockBack }),
-  useNavigation: () => ({ dispatch: mockDispatch }),
+  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
