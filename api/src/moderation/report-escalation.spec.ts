@@ -1,5 +1,7 @@
+import { PrismaClient } from "generated/prisma/client";
+import { mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
-import { escalationAlertFields, escalationSeverity, logEscalations } from "./report-escalation";
+import { escalateToPlatform, escalationAlertFields, escalationSeverity, logEscalations } from "./report-escalation";
 
 describe("report escalation", () => {
   const moved = {
@@ -18,6 +20,14 @@ describe("report escalation", () => {
     [["target_is_event", "event_under_review"], "ticket"],
   ])("grades %j as a %s", (reasons, severity) => {
     expect(escalationSeverity(reasons)).toBe(severity);
+  });
+
+  it("asks the database nothing when there is no report to move", async () => {
+    const prisma = mockDeep<PrismaClient>();
+
+    await expect(escalateToPlatform(prisma, [], "ORGANIZER_TIMEOUT")).resolves.toEqual([]);
+
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it("builds an alert line that names the report and no person", () => {

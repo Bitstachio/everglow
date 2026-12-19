@@ -29,7 +29,10 @@ describe("EvidenceService.scrubDeletedSubjectUsernames", () => {
       { deleteObjects: jest.fn() } as unknown as S3Service,
       config as unknown as ConfigService,
       logger as unknown as PinoLogger,
-      { removeCopies: jest.fn() } as unknown as IdenticalCopiesService,
+      {
+        removeCopies: jest.fn(),
+        findReportsWithCopiesLeft: jest.fn().mockResolvedValue([]),
+      } as unknown as IdenticalCopiesService,
     );
     prisma.reportEvidence.findMany.mockResolvedValue([]);
     prisma.report.findMany.mockResolvedValue([]);

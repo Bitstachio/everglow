@@ -5,6 +5,7 @@ import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { openLegalPage } from "@/lib/website";
 import * as ImagePicker from "expo-image-picker";
@@ -150,9 +151,6 @@ type ReportReturn = { reported?: (typeof REPORTED)[number]; resume?: string };
 /** 08.6: picked photos that don't all fit, waiting on Send or Pick again. */
 type RoomCheck = RoomShortfall & { items: UploadItem[]; leftBytes: number };
 
-/** How long a result stays in the footer. */
-const NOTICE_MS = 4000;
-
 /** How recently a roll closed for it to say "Closed just now". */
 const JUST_NOW_MS = 60 * 1000;
 
@@ -212,8 +210,7 @@ export const useEventDetailScreen = () => {
   // copies every selected photo into the app first, which takes a while.
   const [preparing, setPreparing] = useState(false);
   const [roomCheck, setRoomCheck] = useState<RoomCheck | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { notice, showNotice } = useNotice();
 
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
@@ -314,13 +311,6 @@ export const useEventDetailScreen = () => {
     if (turned) void refetchEvent({ cancelRefetch: false });
   }, [turned, refetchEvent]);
 
-  useEffect(
-    () => () => {
-      if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    },
-    [],
-  );
-
   // A failed load with nothing to show is the screen's error state; one behind a
   // roll already on screen (a refresh) is only a notice.
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
@@ -335,12 +325,6 @@ export const useEventDetailScreen = () => {
     },
     !hasPhotos || photosRevoked || leavingEventPreview || (filtersActive && !filterOffline) || pages.length > 0,
   );
-
-  const showNotice = (message: string) => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    setNotice(message);
-    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
-  };
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());

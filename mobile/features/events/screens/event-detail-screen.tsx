@@ -8,18 +8,19 @@ import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IconButton } from "@/components/ui/icon-button";
 import { IndexRow } from "@/components/ui/index-row";
+import { Notice } from "@/components/ui/notice";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useScreenReader } from "@/hooks/use-screen-reader";
-import { formatDate, formatDateRange } from "@/lib/format-date";
+import { formatDate, formatDateRange, formatDateTime } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, Text, View, type ViewStyle } from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
@@ -47,15 +48,6 @@ import { formatEventStorage, formatStorageBytes } from "../utils";
 const FOOT_SPACE = 190;
 
 const value = <EdgeValue>{null}</EdgeValue>;
-
-/** The result of an action, for a few seconds over the foot of the roll. */
-const Notice = ({ message, className = "", style }: { message: string; className?: string; style?: ViewStyle }) => (
-  <View pointerEvents="none" className={`absolute left-5 right-5 items-center ${className}`.trim()} style={style}>
-    <EdgePrint accessibilityLiveRegion="polite" tone="text" className="bg-sheet px-3 py-2 text-center">
-      {message}
-    </EdgePrint>
-  </View>
-);
 
 /** A round button over the cover, darkened so it reads on any photo. */
 const CoverButton = ({ children }: { children: ReactNode }) => (
@@ -172,13 +164,7 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  const sub =
-    event.galleryClosesAt && event.galleryWindowDays
-      ? t("sub.schedule", {
-          range: formatDateRange(event.galleryOpensAt, event.galleryClosesAt),
-          duration: t("duration.days", { count: event.galleryWindowDays }),
-        })
-      : t("sub.scheduleOpenEnded", { when: formatDate(event.galleryOpensAt) });
+  const sub = event.galleryClosesAt ? t("sub.until", { when: formatDateTime(event.galleryClosesAt) }) : null;
 
   const save: FooterAction = {
     title:
@@ -211,7 +197,7 @@ const EventDetailScreen = () => {
         if (role === "viewer") return { kind: "none" };
         return {
           kind: "locked",
-          // Subtitle / band already say when it opens; keep the date only for a11y.
+          // The band already says when it opens; keep the date only for a11y.
           accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
           right: organizerRight,
         };

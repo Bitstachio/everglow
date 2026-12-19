@@ -3,6 +3,12 @@ import type { ApiErrorDefinition } from "src/common/errors/api-error.types";
 import { USERNAME_CHANGE_LIMIT, USERNAME_CHANGE_WINDOW_DAYS } from "./users.constants";
 
 export const USER_API_ERRORS = {
+  // 401 for the same reason as below. The one answer that proves a deletion
+  // finished: only a token Auth0 signed for that identity gets it.
+  ACCOUNT_DELETED: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: "This account was deleted",
+  },
   // 401, the status the auth guard uses, so a client that knows nothing of it
   // still signs out; the code lets the app say why (docs/account-deletion.md §4).
   ACCOUNT_DELETION_IN_PROGRESS: {

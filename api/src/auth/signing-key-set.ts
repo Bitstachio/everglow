@@ -29,8 +29,10 @@ export type SigningKeySource = Pick<JwksClient, "getSigningKeys">;
  * reach Auth0 more than twice a minute.
  *
  * Fetches are single-flight: concurrent callers share one. A refresh that
- * fails keeps the set already loaded. Only when no set has ever loaded is a
- * token uncheckable, which is `SigningKeysUnavailableError` and a 503.
+ * fails keeps the set already loaded, and a set with no usable key counts as
+ * a failed fetch: taking it would sign everyone out. Only when no set has ever
+ * loaded is a token uncheckable, which is `SigningKeysUnavailableError` and a
+ * 503.
  */
 @Injectable()
 export class SigningKeySet implements OnApplicationBootstrap {
@@ -105,9 +107,12 @@ export class SigningKeySet implements OnApplicationBootstrap {
   }
 
   private async fetch(): Promise<void> {
-    let signingKeys: Awaited<ReturnType<SigningKeySource["getSigningKeys"]>>;
+    const keys = new Map<string, string>();
     try {
-      signingKeys = await this.source.getSigningKeys();
+      for (const key of await this.source.getSigningKeys()) {
+        if (key.kid) keys.set(key.kid, key.getPublicKey());
+      }
+      if (keys.size === 0) throw new Error("The key set has no key with an id (kid)");
     } catch (error) {
       // Duck-typed: a Node network error isn't always `instanceof Error` here (Jest runs code in another realm).
       const failure = typeof (error as Error)?.message === "string" ? (error as Error) : new Error(String(error));
@@ -119,11 +124,6 @@ export class SigningKeySet implements OnApplicationBootstrap {
           : "Couldn't fetch Auth0's signing keys",
       );
       throw new SigningKeysUnavailableError(failure);
-    }
-
-    const keys = new Map<string, string>();
-    for (const key of signingKeys) {
-      if (key.kid) keys.set(key.kid, key.getPublicKey());
     }
 
     const previous = this.keys ? [...this.keys.keys()].sort().join(" ") : undefined;

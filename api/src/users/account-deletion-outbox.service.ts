@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { AccountDeletionOutboxAction, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
@@ -7,7 +8,11 @@ import { buildPhotoDerivativeS3Keys, buildPhotoS3Key, withPhotoDerivativeS3Keys 
 import { isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
-import { ACCOUNT_DELETION_OUTBOX_BATCH_SIZE, ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS } from "./users.constants";
+import {
+  ACCOUNT_DELETION_OUTBOX_BATCH_SIZE,
+  ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS,
+  ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS,
+} from "./users.constants";
 
 export interface OutboxDrainResult {
   /** Entries whose work is done (or kept for evidence, which the evidence job owns now). */
@@ -29,6 +34,11 @@ export type OutboxScope = { userId: string } | { createdBefore: Date };
  * already lost nothing: its own drain ran, and a resumed saga or the
  * reconciler drains whatever is left.
  *
+ * Moving kept photos takes several S3 calls each, so a large account's drain
+ * can outlive the request that runs it. Where the reconciler is on, a pass
+ * stops after ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS and leaves the rest to it;
+ * where it is off nobody else would finish, so the pass drains everything.
+ *
  * Every action is safe to repeat, so two drains that overlap (a request and
  * the reconciler) do the same work twice at worst, never the wrong work.
  * Never throws: S3 failures stay queued, a database failure is logged and
@@ -40,6 +50,7 @@ export class AccountDeletionOutboxService {
     private readonly prisma: PrismaService,
     private readonly photoPurge: PhotoPurgeService,
     private readonly s3Service: S3Service,
+    private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -79,9 +90,16 @@ export class AccountDeletionOutboxService {
 
   async drain(scope: OutboxScope): Promise<OutboxDrainResult> {
     const result: OutboxDrainResult = { done: 0, failed: 0, givenUp: 0 };
+    const stopAt = this.stopAtFor(scope);
     try {
-      await this.drainPurges(scope, result);
-      await this.drainRekeys(scope, result);
+      const reachedEnd =
+        (await this.drainPurges(scope, stopAt, result)) && (await this.drainRekeys(scope, stopAt, result));
+      if (!reachedEnd) {
+        this.logger.info(
+          { event: "user.account.deletion_outbox.left_for_reconciler", ...scope, ...result, audit: true },
+          "Account deletion pass used up its time for S3 work; the reconciler drains the rest",
+        );
+      }
     } catch (error) {
       this.logger.error(
         { err: error as Error, event: "user.account.deletion_outbox.drain_failed", ...scope },
@@ -91,7 +109,18 @@ export class AccountDeletionOutboxService {
     return result;
   }
 
-  private async drainPurges(scope: OutboxScope, result: OutboxDrainResult): Promise<void> {
+  /**
+   * When a drain takes no more work. A pass of the saga has a budget only if
+   * the reconciler is on to finish after it; the reconciler's own drain of
+   * what was left behind has none.
+   */
+  private stopAtFor(scope: OutboxScope): number {
+    const capped = "userId" in scope && this.configService.get<boolean>("users.accountDeletionReconcilerEnabled");
+    return capped ? Date.now() + ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS : Number.POSITIVE_INFINITY;
+  }
+
+  /** False when it stopped at `stopAt` with entries left. */
+  private async drainPurges(scope: OutboxScope, stopAt: number, result: OutboxDrainResult): Promise<boolean> {
     const where = whereFor(AccountDeletionOutboxAction.PURGE, scope);
     // Keyset pages over the ids, so entries that stay queued after a failure
     // are not read again in the same drain.
@@ -103,7 +132,8 @@ export class AccountDeletionOutboxService {
         take: ACCOUNT_DELETION_OUTBOX_BATCH_SIZE,
         select: { id: true, userId: true, s3Key: true, attempts: true },
       });
-      if (entries.length === 0) return;
+      if (entries.length === 0) return true;
+      if (Date.now() >= stopAt) return false;
       cursor = entries[entries.length - 1].id;
 
       const purge = await this.photoPurge.purgeObjects(
@@ -115,7 +145,7 @@ export class AccountDeletionOutboxService {
       const settled = entries.filter((entry) => !failedKeys.has(entry.s3Key));
 
       await this.settle(settled, failed, result);
-      if (entries.length < ACCOUNT_DELETION_OUTBOX_BATCH_SIZE) return;
+      if (entries.length < ACCOUNT_DELETION_OUTBOX_BATCH_SIZE) return true;
     }
   }
 
@@ -132,8 +162,11 @@ export class AccountDeletionOutboxService {
    *
    * The row only ever names an object that exists, so the photo stays
    * viewable throughout. A photo deleted meanwhile takes its copies with it.
+   *
+   * False when it stopped at `stopAt` with entries left, which is checked
+   * before each photo: those stay queued as they were, not counted as failed.
    */
-  private async drainRekeys(scope: OutboxScope, result: OutboxDrainResult): Promise<void> {
+  private async drainRekeys(scope: OutboxScope, stopAt: number, result: OutboxDrainResult): Promise<boolean> {
     const where = whereFor(AccountDeletionOutboxAction.REKEY, scope);
     let cursor: string | undefined;
     for (;;) {
@@ -143,12 +176,15 @@ export class AccountDeletionOutboxService {
         take: ACCOUNT_DELETION_OUTBOX_BATCH_SIZE,
         select: { id: true, userId: true, s3Key: true, photoId: true, targetS3Key: true, attempts: true },
       });
-      if (entries.length === 0) return;
+      if (entries.length === 0) return true;
       cursor = entries[entries.length - 1].id;
 
       const settled: typeof entries = [];
       const failed: typeof entries = [];
+      let outOfTime = false;
       for (const entry of entries) {
+        outOfTime = Date.now() >= stopAt;
+        if (outOfTime) break;
         try {
           await this.rekey(entry);
           settled.push(entry);
@@ -161,7 +197,8 @@ export class AccountDeletionOutboxService {
         }
       }
       await this.settle(settled, failed, result);
-      if (entries.length < ACCOUNT_DELETION_OUTBOX_BATCH_SIZE) return;
+      if (outOfTime) return false;
+      if (entries.length < ACCOUNT_DELETION_OUTBOX_BATCH_SIZE) return true;
     }
   }
 

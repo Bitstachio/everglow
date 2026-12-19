@@ -156,16 +156,15 @@ test("closing goes back", async () => {
   await renderScreen();
   await userEvent.setup().press(await screen.findByRole("button", { name: "Close the invite" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText("Ready", { includeHiddenElements: true })).not.toBeOnTheScreen();
 });
 
-test("straight after loading a roll, the envelope is stamped Ready and closing goes on to the roll", async () => {
+test("straight after creating an event, closing goes on to the event, with no Ready stamp", async () => {
   mockParams = { id: "event-1", ready: "1" };
   try {
     await renderScreen();
 
-    expect(await screen.findByText("Ready", { includeHiddenElements: true })).toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Close the invite" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Close the invite" }));
+    expect(screen.queryByText("Ready", { includeHiddenElements: true })).not.toBeOnTheScreen();
     expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
     expect(mockBack).not.toHaveBeenCalled();
   } finally {
