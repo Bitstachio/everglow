@@ -203,6 +203,10 @@ describe("GalleryOpenNotifyService", () => {
   describe("kick, after an event was moved to today", () => {
     const settled = () => new Promise((resolve) => setImmediate(resolve));
 
+    // `kick` takes the time from the clock, and at night it would rightly send nothing.
+    beforeEach(() => jest.useFakeTimers({ now, doNotFake: ["setImmediate"] }));
+    afterEach(() => jest.useRealTimers());
+
     it("announces that gallery without waiting for the next pass, and reads no other", async () => {
       service.kick("e1");
       await settled();
