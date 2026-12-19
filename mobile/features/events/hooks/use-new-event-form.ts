@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { randomUuid } from "@/lib/uuid";
 import type { TFunction } from "i18next";
 import { useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -34,6 +35,9 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
   const { t } = useTranslation("create");
   const mutation = useCreateEventMutation();
   const submitting = useRef(false);
+  // A create can succeed and its answer get lost. Trying again with the same details repeats its key, so the
+  // API answers with the event it already made (docs/event-quotas.md). Other details are another event.
+  const requestKeys = useRef(new Map<string, string>());
   const schema = useMemo(() => makeNewEventSchema(t), [t]);
   const [defaultValues] = useState<NewEventValues>(() => ({
     title: "",
@@ -50,21 +54,25 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
       if (submitting.current) return;
       submitting.current = true;
       form.clearErrors("root");
-      const galleryWindowDays = film(picked);
       try {
-        const event = await mutation
-          .mutateAsync({
-            title,
-            ...(description ? { description } : {}),
-            date: calendarDateString(date),
-            timezone: deviceTimeZone(),
-            ...(galleryWindowDays === null ? {} : { galleryWindowDays }),
-          })
-          .catch((error: unknown) => {
-            form.setError("root.server", { message: getErrorMessage(error, t("failed")) });
-            if (getErrorCode(error) === "ACTIVE_EVENT_LIMIT_REACHED") onLimitReached?.();
-            return null;
-          });
+        const galleryWindowDays = film(picked);
+        const body = {
+          title,
+          ...(description ? { description } : {}),
+          date: calendarDateString(date),
+          timezone: deviceTimeZone(),
+          ...(galleryWindowDays === null ? {} : { galleryWindowDays }),
+        };
+        const details = JSON.stringify(body);
+        const requestKey = requestKeys.current.get(details) ?? randomUuid();
+        requestKeys.current.set(details, requestKey);
+        const event = await mutation.mutateAsync({ ...body, requestKey }).catch((error: unknown) => {
+          // The event it made is gone, so the next try is for a new one.
+          if (getErrorCode(error) === "EVENT_REQUEST_KEY_USED") requestKeys.current.delete(details);
+          form.setError("root.server", { message: getErrorMessage(error, t("failed")) });
+          if (getErrorCode(error) === "ACTIVE_EVENT_LIMIT_REACHED") onLimitReached?.();
+          return null;
+        });
         if (event) await onCreated(event);
       } finally {
         submitting.current = false;
