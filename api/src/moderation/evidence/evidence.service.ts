@@ -29,6 +29,14 @@ import { buildEvidenceS3Key } from "./evidence.constants";
 import { SUBJECT_USERNAME_HOLD_REASONS } from "./subject-username";
 import { IdenticalCopiesService } from "./identical-copies.service";
 
+// Long enough for S3 to delete a batch of objects while the reports they belong to are locked.
+const LOCKED_DELETE_TIMEOUT_MS = 60_000;
+
+/** Locks the reports until the transaction ends, so a hold can't be set on one while its evidence is deleted. */
+const lockReports = async (tx: Prisma.TransactionClient, reportIds: string[]): Promise<void> => {
+  await tx.$queryRaw`SELECT 1 FROM "Report" WHERE "id" = ANY(${reportIds}::uuid[]) ORDER BY "id" FOR UPDATE`;
+};
+
 /** What a new report was about, as written to its ReportEvidence row. */
 export interface EvidenceSnapshot {
   objectS3Key?: string | null;
@@ -157,27 +165,35 @@ export class EvidenceService {
     // Identical copies go too, each under a linked report whose evidence is discarded below (EV-201).
     reportIds = [...reportIds, ...(await this.identicalCopiesService.removeCopies(reportIds, now))];
 
+    const discardable: Prisma.ReportWhereInput = {
+      reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+      status: ReportStatus.ACTIONED,
+      OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
+    };
     const rows = await this.prisma.reportEvidence.findMany({
-      where: {
-        reportId: { in: reportIds },
-        report: {
-          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
-          status: ReportStatus.ACTIONED,
-          OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
-        },
-      },
+      where: { reportId: { in: reportIds }, report: discardable },
       select: { id: true, reportId: true, evidenceS3Key: true, objectS3Key: true, sha256: true },
     });
     for (const row of rows) {
       try {
         if (await this.isWaitingForItsHash(row, now)) continue;
-        if (row.evidenceS3Key) await this.s3Service.deleteObject(row.evidenceS3Key);
-        // Without its key the original no longer counts as needed, so a copy
-        // that failed is never retried and the reconciler may take the object.
-        await this.prisma.reportEvidence.update({
-          where: { id: row.id },
-          data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
-        });
+        const discarded = await this.prisma.$transaction(
+          async (tx) => {
+            // A hold set since the read above keeps the copy; one that comes now waits and sees it gone.
+            await lockReports(tx, [row.reportId]);
+            if ((await tx.report.count({ where: { AND: [{ id: row.reportId }, discardable] } })) === 0) return false;
+            if (row.evidenceS3Key) await this.s3Service.deleteObject(row.evidenceS3Key);
+            // Without its key the original no longer counts as needed, so a copy
+            // that failed is never retried and the reconciler may take the object.
+            await tx.reportEvidence.update({
+              where: { id: row.id },
+              data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
+            });
+            return true;
+          },
+          { timeout: LOCKED_DELETE_TIMEOUT_MS },
+        );
+        if (!discarded) continue;
         this.logger.info(
           { event: "report.evidence.discarded", reportId: row.reportId, audit: true },
           "Intimate image's evidence copy deleted; its hash is kept",
@@ -503,45 +519,62 @@ export class EvidenceService {
    * Deletes closed reports whose retention window has passed, with their
    * evidence objects, unless the platform holds them. Objects go first: a
    * report whose objects could not be deleted stays, and the next run tries
-   * again, so no evidence object is ever left without its row.
+   * again, so no evidence object is ever left without its row. The reports
+   * stay locked meanwhile: a hold is either seen here, or waits and finds the
+   * report gone, so nobody is told that something purged is held.
    */
   private async purgeExpired(now: Date, batchSize: number, result: EvidenceJobResult): Promise<void> {
     const retentionDays = this.configService.getOrThrow<number>("moderation.reportRetentionDays");
     const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000);
 
-    const expired = await this.prisma.report.findMany({
-      where: {
-        status: { not: ReportStatus.OPEN },
-        resolvedAt: { lt: cutoff },
-        OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
-      },
+    const expired: Prisma.ReportWhereInput = {
+      status: { not: ReportStatus.OPEN },
+      resolvedAt: { lt: cutoff },
+      OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
+    };
+    const due = await this.prisma.report.findMany({
+      where: expired,
       orderBy: { resolvedAt: "asc" },
       take: batchSize,
-      select: { id: true, evidence: { select: { evidenceS3Key: true } } },
+      select: { id: true },
     });
-    if (expired.length === 0) return;
+    if (due.length === 0) return;
 
-    const keys = expired.flatMap((report) => (report.evidence?.evidenceS3Key ? [report.evidence.evidenceS3Key] : []));
-    let failedKeys = new Set<string>();
-    if (keys.length > 0) {
-      try {
-        const outcome = await this.s3Service.deleteObjects(keys);
-        failedKeys = new Set(outcome.failed.map((failure) => failure.key));
-        result.purgedObjects += outcome.deleted.length;
-      } catch {
-        failedKeys = new Set(keys);
-      }
-    }
+    const count = await this.prisma.$transaction(
+      async (tx) => {
+        const ids = due.map((report) => report.id);
+        await lockReports(tx, ids);
+        const locked = await tx.report.findMany({
+          where: { AND: [{ id: { in: ids } }, expired] },
+          select: { id: true, evidence: { select: { evidenceS3Key: true } } },
+        });
 
-    const purgeable = expired.filter(
-      (report) => !report.evidence?.evidenceS3Key || !failedKeys.has(report.evidence.evidenceS3Key),
+        const keys = locked.flatMap((report) =>
+          report.evidence?.evidenceS3Key ? [report.evidence.evidenceS3Key] : [],
+        );
+        let failedKeys = new Set<string>();
+        if (keys.length > 0) {
+          try {
+            const outcome = await this.s3Service.deleteObjects(keys);
+            failedKeys = new Set(outcome.failed.map((failure) => failure.key));
+            result.purgedObjects += outcome.deleted.length;
+          } catch {
+            failedKeys = new Set(keys);
+          }
+        }
+
+        const purgeable = locked.filter(
+          (report) => !report.evidence?.evidenceS3Key || !failedKeys.has(report.evidence.evidenceS3Key),
+        );
+        result.purgeFailed += locked.length - purgeable.length;
+        if (purgeable.length === 0) return 0;
+
+        const purged = await tx.report.deleteMany({ where: { id: { in: purgeable.map((report) => report.id) } } });
+        return purged.count;
+      },
+      { timeout: LOCKED_DELETE_TIMEOUT_MS },
     );
-    result.purgeFailed += expired.length - purgeable.length;
-    if (purgeable.length === 0) return;
-
-    const { count } = await this.prisma.report.deleteMany({
-      where: { id: { in: purgeable.map((report) => report.id) } },
-    });
+    if (count === 0) return;
     result.purgedReports += count;
     this.logger.info(
       { event: "report.retention.purged", reports: count, objects: result.purgedObjects, cutoff, audit: true },
