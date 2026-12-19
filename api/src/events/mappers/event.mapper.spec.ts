@@ -1,4 +1,5 @@
 import { AccessLevel, Event } from "generated/prisma/client";
+import { INVITE_PREVIEW_STATES } from "../events.constants";
 import { EVENT_INVITATION_BASE_URL } from "../events.invitation";
 import { EventBanWithUser, EventParticipant, InvitePreview } from "../events.types";
 import { EventMapper } from "./event.mapper";
@@ -282,8 +283,17 @@ describe("EventMapper", () => {
         galleryClosesAt: null,
         memberCount: 24,
         memberLimit: 30,
-        host: { userId: "55555555-5555-5555-5555-555555555555", name: "Sam" },
+        host: { userId: null, name: "Sam" },
       });
+    });
+
+    it("gives the host's id only to someone who blocked them, to unblock them with", () => {
+      const hostIdIn = (state: InvitePreview["state"]) =>
+        EventMapper.toInvitePreviewResponseDto({ ...preview, state }).host?.userId;
+
+      for (const state of Object.values(INVITE_PREVIEW_STATES)) {
+        expect(hostIdIn(state)).toBe(state === "ORGANIZER_BLOCKED_BY_CALLER" ? preview.host?.userId : null);
+      }
     });
 
     it("gives the event's id only to someone already on it", () => {

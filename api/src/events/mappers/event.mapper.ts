@@ -66,9 +66,14 @@ export class EventMapper {
     };
   }
 
-  /** No cover, description or invites: the caller isn't a member yet. */
+  /**
+   * No cover, description or invites: the caller isn't a member yet. Ids only
+   * where there is something to do with them: the event to open, the organizer
+   * to unblock.
+   */
   static toInvitePreviewResponseDto(preview: InvitePreview): InvitePreviewResponseDto {
-    const { event } = preview;
+    const { event, host } = preview;
+    const canUnblockHost = preview.state === INVITE_PREVIEW_STATES.ORGANIZER_BLOCKED_BY_CALLER;
     return {
       state: preview.state,
       eventId: preview.state === INVITE_PREVIEW_STATES.ALREADY_A_MEMBER ? event.id : null,
@@ -81,7 +86,7 @@ export class EventMapper {
       galleryClosesAt: event.galleryClosesAt,
       memberCount: preview.memberCount,
       memberLimit: preview.memberLimit,
-      host: preview.host ? { userId: preview.host.userId, name: preview.host.name } : null,
+      host: host ? { userId: canUnblockHost ? host.userId : null, name: host.name } : null,
     };
   }
 
