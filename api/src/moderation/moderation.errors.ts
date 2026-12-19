@@ -1,5 +1,6 @@
 import { HttpStatus } from "@nestjs/common";
 import type { ApiErrorDefinition } from "src/common/errors/api-error.types";
+import { REPORT_DAILY_LIMIT_WINDOW_HOURS } from "./moderation.constants";
 
 /** Reports and blocks (docs/moderation.md). */
 export const MODERATION_API_ERRORS = {
@@ -39,6 +40,11 @@ export const MODERATION_API_ERRORS = {
   REPORT_CHANGED_CONCURRENTLY: {
     status: HttpStatus.CONFLICT,
     message: "The caller's open report on this target was resolved while a new one was being filed",
+  },
+  REPORT_DAILY_LIMIT_REACHED: {
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: ({ limit }: { limit: number }) =>
+      `Daily report limit reached (${limit} per event in ${REPORT_DAILY_LIMIT_WINDOW_HOURS} hours)`,
   },
   REPORT_RECENTLY_DISMISSED: {
     status: HttpStatus.CONFLICT,

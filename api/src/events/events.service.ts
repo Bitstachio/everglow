@@ -22,7 +22,7 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
-import { assertNotLastOrganizer } from "./last-organizer";
+import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
   EventInviteAccessLevel,
@@ -293,11 +293,11 @@ export class EventsService {
       this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId: callerId, eventId: event.id } } }),
       this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
       this.findBlocksWithOrganizers(event.id, callerId),
-      // An organizer whose account is being deleted is not shown as the host:
-      // they are leaving, and an abandoned deletion must not keep a name on
-      // the invite indefinitely (docs/account-deletion.md §4).
+      // Only an organizer who can run the event is shown as the host. One whose
+      // account is being deleted is leaving, and an abandoned deletion must not
+      // keep a name on the invite indefinitely (docs/account-deletion.md §4).
       this.prisma.eventAccess.findMany({
-        where: { eventId: event.id, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+        where: { ...WORKING_ORGANIZER, eventId: event.id },
         orderBy: { createdAt: "asc" },
         select: { userId: true, user: { select: { details: { select: { name: true } } } } },
       }),

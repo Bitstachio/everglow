@@ -492,7 +492,7 @@ export const photosControllerFindOne = <ThrowOnError extends boolean = false>(
 /**
  * Report a photo
  *
- * Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.
+ * Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportPhoto = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportPhotoData, ThrowOnError>,
@@ -514,7 +514,7 @@ export const reportsControllerReportPhoto = <ThrowOnError extends boolean = fals
 /**
  * Report a member of an event
  *
- * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed.
+ * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportMember = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportMemberData, ThrowOnError>,
@@ -554,7 +554,7 @@ export const reportsControllerListReports = <ThrowOnError extends boolean = fals
 /**
  * Report an event
  *
- * Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.
+ * Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportEvent = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportEventData, ThrowOnError>,
@@ -1262,6 +1262,8 @@ export const platformModerationControllerSuspendUser = <ThrowOnError extends boo
 
 /**
  * Lift an account's suspension (platform moderators)
+ *
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
  */
 export const platformModerationControllerUnsuspendUser = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerUnsuspendUserData, ThrowOnError>,

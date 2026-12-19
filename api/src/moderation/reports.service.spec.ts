@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import {
   AccessLevel,
@@ -25,6 +26,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { UserWithDetails } from "src/users/users.types";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import {
+  DEFAULT_REPORT_DAILY_LIMIT,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
   REPORT_HIDE_THRESHOLD,
   SMALL_EVENT_REPORT_HIDE_THRESHOLD,
@@ -242,6 +244,7 @@ describe("ReportsService", () => {
         { provide: EvidenceService, useValue: evidenceService },
         { provide: PhotoPurgeService, useValue: photoPurgeService },
         { provide: NotificationsService, useValue: notifications },
+        { provide: ConfigService, useValue: { getOrThrow: () => DEFAULT_REPORT_DAILY_LIMIT } },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
@@ -494,6 +497,70 @@ describe("ReportsService", () => {
       );
     });
 
+    describe("the daily limit", () => {
+      /** Reports the caller has filed in the event today, the new one included. */
+      const filedToday = (count: number) => prisma.report.count.mockResolvedValue(count);
+
+      beforeEach(() => {
+        prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
+        prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
+      });
+
+      it("takes the report that reaches it and refuses the next with 429", async () => {
+        filedToday(DEFAULT_REPORT_DAILY_LIMIT);
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toBeDefined();
+
+        filedToday(DEFAULT_REPORT_DAILY_LIMIT + 1);
+        logger.info.mockClear();
+        await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toMatchObject({
+          status: 429,
+          response: {
+            code: "REPORT_DAILY_LIMIT_REACHED",
+            message: resolveApiErrorMessage("REPORT_DAILY_LIMIT_REACHED", { limit: DEFAULT_REPORT_DAILY_LIMIT }),
+          },
+        });
+        expect(logger.info).not.toHaveBeenCalled();
+        expect(notifications.kick).not.toHaveBeenCalled();
+      });
+
+      it("counts the caller's reports in this event in the last 24 hours, without the platform-only reasons", async () => {
+        jest.useFakeTimers({ now: new Date("2026-11-01T12:00:00.000Z"), doNotFake: ["nextTick", "setImmediate"] });
+        try {
+          await service.reportPhoto(photoId, callerId, dto);
+
+          expect(prisma.report.count).toHaveBeenCalledWith({
+            where: {
+              reporterId: callerId,
+              eventId,
+              createdAt: { gt: new Date("2026-10-31T12:00:00.000Z") },
+              reason: { notIn: [ReportReason.CHILD_SAFETY, ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE] },
+            },
+          });
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it("gives a repeat the OPEN report back, however many the caller filed", async () => {
+        const open = buildReport();
+        filedToday(DEFAULT_REPORT_DAILY_LIMIT + 1);
+        prisma.report.createManyAndReturn.mockResolvedValue([]);
+        prisma.report.findFirst.mockResolvedValue(open);
+
+        await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(open);
+      });
+
+      it.each([ReportReason.CHILD_SAFETY, ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE])(
+        "never refuses a %s report",
+        async (reason) => {
+          filedToday(DEFAULT_REPORT_DAILY_LIMIT + 1);
+          prisma.report.createManyAndReturn.mockResolvedValue([buildReport({ reason, queue: "PLATFORM" })]);
+
+          await expect(service.reportPhoto(photoId, callerId, { reason })).resolves.toBeDefined();
+        },
+      );
+    });
+
     it("treats a photo the caller cannot see (blocked, or already hidden) as not found", async () => {
       const photo = photoFor(AccessLevel.PARTICIPANT);
       prisma.photo.findUnique.mockResolvedValue(photo as never);
@@ -569,6 +636,7 @@ describe("ReportsService", () => {
 
       it("escalates a report of an organizer's photo", async () => {
         prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
+        prisma.eventAccess.count.mockResolvedValue(1);
         prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
 
         await service.reportPhoto(photoId, callerId, dto);
@@ -582,15 +650,23 @@ describe("ReportsService", () => {
         );
       });
 
-      it("also flags a report about an event's only organizer, whom nobody in the event can judge", async () => {
+      it("also flags a report about an organizer when no other one can act, so nobody in the event can judge it", async () => {
         prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
         prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
-        prisma.eventAccess.count.mockResolvedValue(1);
+        prisma.eventAccess.count.mockResolvedValue(0);
         prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
 
         await service.reportPhoto(photoId, callerId, { reason: ReportReason.SPAM });
 
-        expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, accessLevel: "ORGANIZER" } });
+        // A suspended organizer, or one whose account is being deleted, can't judge it either.
+        expect(prisma.eventAccess.count).toHaveBeenCalledWith({
+          where: {
+            eventId,
+            accessLevel: "ORGANIZER",
+            user: { suspendedAt: null, deletionStartedAt: null },
+            userId: { not: uploaderId },
+          },
+        });
         expect(logger.warn).toHaveBeenCalledWith(
           expect.objectContaining({ escalationReasons: ["target_is_organizer", "target_is_sole_organizer"] }),
           expect.any(String),
@@ -775,8 +851,10 @@ describe("ReportsService", () => {
       it("takes the target's lock before the insert, so reports on one photo count one after the other", async () => {
         await service.reportPhoto(photoId, callerId, dto);
 
-        expect(prisma.$executeRaw.mock.calls[0]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
-        expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        // The caller's own turn for the daily limit comes first, always in this order.
+        expect(prisma.$executeRaw.mock.calls[0]).toContain(`report-limit:${eventId}:${callerId}`);
+        expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
+        expect(prisma.$executeRaw.mock.invocationCallOrder[1]).toBeLessThan(
           prisma.report.createManyAndReturn.mock.invocationCallOrder[0],
         );
       });
@@ -1128,8 +1206,8 @@ describe("ReportsService", () => {
         ],
         skipDuplicates: true,
       });
-      // No photo involved, so no threshold to count towards.
-      expect(prisma.report.count).not.toHaveBeenCalled();
+      // No photo involved, so no threshold to count towards: only the daily limit counts.
+      expect(prisma.report.count).toHaveBeenCalledTimes(1);
     });
 
     it("tells the event's organizers about an organizer-queue member report", async () => {
