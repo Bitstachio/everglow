@@ -11,6 +11,7 @@
  */
 import { NotFoundException } from "@nestjs/common";
 import {
+  AccountDeletionPhotoPolicy,
   AccessLevel,
   Prisma,
   PrismaClient,
@@ -30,6 +31,8 @@ import {
 } from "src/moderation/platform/platform-moderation.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { PhotosService } from "src/photos/photos.service";
+import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
+import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import {
   addMember,
   changedAfter,
@@ -252,10 +255,21 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         quietLogger() as never,
       );
 
+    const deleteAccount = async () => {
+      await b.user.update({ where: { id: memberId }, data: { deletionStartedAt: new Date() } });
+      const prep = new AccountDeletionPrepService(
+        b as never,
+        new AccountDeletionOutboxService(b as never, {} as never, {} as never, {} as never, quietLogger() as never),
+        quietLogger() as never,
+      );
+      await prep.prepareRelatedData(memberId, AccountDeletionPhotoPolicy.DELETE);
+    };
+
     it.each<[string, (photoId: string) => Promise<unknown>]>([
       ["the photo being deleted", (photoId) => photosOn(b).deletePhoto(photoId, organizerId)],
       ["its uploader being removed", () => eventsOn(b).removeUserFromEvent(eventId, organizerId, memberId, "DELETE")],
       ["its uploader leaving with their photos", () => eventsOn(b).leaveEvent(eventId, memberId, "DELETE")],
+      ["its uploader's account being deleted with their photos", () => deleteAccount()],
       ["the platform deleting the event", () => enforcementOn(b).deleteEvent(eventId, organizerId)],
     ])("ends without an error next to %s", async (_, change) => {
       const photoId = await createPhoto(a, eventId, memberId);

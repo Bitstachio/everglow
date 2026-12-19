@@ -15,6 +15,7 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { EventsService } from "src/events/events.service";
 import { EventPlanService } from "src/plans/event-plan.service";
+import { galleryStateOf } from "src/plans/plans.constants";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -133,6 +134,21 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     );
 
     expect(await failureOf(act(late, eventId, second))).toBeInstanceOf(NotFoundException);
+  });
+
+  it("keeps an upcoming event closed when it is deactivated while another organizer moves its date", async () => {
+    const [first, second] = [await newUser(), await newUser()];
+    const eventId = await newEvent([first, second]);
+    await a.event.update({ where: { id: eventId }, data: { galleryOpensAt: new Date(Date.now() + 24 * HOUR_MS) } });
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => serviceOn(b).deactivate(eventId, first)),
+    );
+    const date = new Date(Date.now() + 10 * 24 * HOUR_MS).toISOString().slice(0, 10);
+
+    expect(await failureOf(late.update(eventId, second, { date }))).toBe("EVENT_SCHEDULE_LOCKED");
+    const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+    expect(galleryStateOf(event)).toBe("CLOSED");
   });
 
   it("answers 404 to a new invite link for an event that was deleted first", async () => {
