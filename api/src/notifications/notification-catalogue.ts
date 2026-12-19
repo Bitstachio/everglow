@@ -166,10 +166,11 @@ const PHOTO_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification, 
   en: { title: "A photo was removed", body: "One of your photos was removed from an event." },
 };
 
+/** Names nobody: an organizer or an Everglow moderator can have done it. Only organizers lift a ban, whoever made it. */
 const MEMBER_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
   en: {
-    title: "Removed from an event",
-    body: "An organizer removed you. Only an organizer can let you back in.",
+    title: "You were removed from an event",
+    body: "Only an organizer can let you back in.",
   },
 };
 

@@ -147,6 +147,16 @@ describe("NOTIFICATION_CATALOGUE", () => {
     },
   );
 
+  it("tells someone they were removed without saying an organizer did it, since a moderator can have", () => {
+    const { render } = NOTIFICATION_CATALOGUE.MEMBER_REMOVED;
+
+    expect(render({ eventId: "e1", reportId: "r1" }, "en", null)).toEqual({
+      title: "You were removed from an event",
+      body: "Only an organizer can let you back in.",
+      url: "/",
+    });
+  });
+
   it("names the day a gallery closes, and gives nobody both the day-before and the last-day reminder", () => {
     const { render, dedupeKey } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING;
     const eventId = "e1";
