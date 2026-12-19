@@ -4,6 +4,7 @@ import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -129,7 +130,7 @@ export const useEventSettingsScreen = () => {
       ? {
           value: t("event:settings.deleteReports", { count: openReports }),
           onPress: () => {
-            if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
+            if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
           },
         }
       : event?.status === "UNDER_REVIEW"
@@ -213,6 +214,7 @@ export const useEventSettingsScreen = () => {
   const [filmDraft, setFilmDraft] = useState<number | null>(filmDays);
   const [filmError, setFilmError] = useState<string | null>(null);
   const [filmSaving, setFilmSaving] = useState(false);
+  const durationSave = useOneAtATime();
 
   const openFilm = () => {
     if (!event || scheduleLocked) return;
@@ -317,7 +319,7 @@ export const useEventSettingsScreen = () => {
     onEnd: isClosed
       ? undefined
       : () => {
-          if (eventId) router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+          if (eventId) router.navigate({ pathname: "/events/[id]/end-early", params: { id: eventId } });
         },
     deleteRow,
     deleteEvent: {
@@ -388,7 +390,9 @@ export const useEventSettingsScreen = () => {
       closes: filmPreview.closesAt ? formatDate(filmPreview.closesAt) : null,
       error: filmError,
       saveLabel: t("common:actions.save"),
-      onSave: () => void saveFilm(),
+      onSave: () => {
+        if (durationSave.start()) void saveFilm().finally(durationSave.finish);
+      },
       isSaving: filmSaving,
       canSave: filmDraft != null,
     },
