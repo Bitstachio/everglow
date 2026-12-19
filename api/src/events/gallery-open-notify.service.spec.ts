@@ -141,11 +141,11 @@ describe("GalleryOpenNotifyService", () => {
       expect.any(String),
     );
 
-    // Five minutes later: the dedupe key makes e1 and e3 no-ops, and e2 goes out.
+    // The next pass: the dedupe key makes e1 and e3 no-ops, and e2 goes out.
     notifications.notify.mockClear();
     notifications.notify.mockResolvedValueOnce(0).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
 
-    await expect(service.notifyOpenedGalleries(new Date(now.getTime() + 5 * 60_000))).resolves.toEqual({
+    await expect(service.notifyOpenedGalleries(new Date(now.getTime() + 15 * 60_000))).resolves.toEqual({
       notified: 1,
       events: 3,
     });
@@ -197,6 +197,32 @@ describe("GalleryOpenNotifyService", () => {
     expect(notifications.notify).toHaveBeenCalledTimes(1);
     expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), NotificationType.GALLERY_OPENED, ["u1"], {
       eventId: "e1",
+    });
+  });
+
+  describe("kick, after an event was moved to today", () => {
+    const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+    it("announces that gallery without waiting for the next pass, and reads no other", async () => {
+      service.kick("e1");
+      await settled();
+
+      const [query] = prisma.event.findMany.mock.calls[0] as [{ where: unknown }];
+      expect(query.where).toMatchObject({ id: "e1", galleryClosedAt: null, suspendedAt: null, underReviewAt: null });
+      expect(notifications.kick).toHaveBeenCalledTimes(1);
+    });
+
+    it("logs a failure instead of throwing: the next pass finds the gallery again", async () => {
+      const failure = new Error("db down");
+      prisma.event.findMany.mockRejectedValue(failure);
+
+      expect(() => service.kick("e1")).not.toThrow();
+      await settled();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        { err: failure, event: "event.gallery_open_notify.failed", eventId: "e1" },
+        expect.any(String),
+      );
     });
   });
 });
