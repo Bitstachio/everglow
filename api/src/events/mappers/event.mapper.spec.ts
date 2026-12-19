@@ -220,6 +220,29 @@ describe("EventMapper", () => {
       expect(JSON.stringify(result)).not.toContain(coverS3Key);
     });
 
+    describe("the participant link", () => {
+      const linkFor = (accessLevel: AccessLevel | undefined, changes: Partial<typeof event> = {}) =>
+        EventMapper.toResponseDto({ ...event, ...changes }, null, limits, usage, 0, accessLevel as AccessLevel)
+          .invitationUrl;
+      const link = `${EVENT_INVITATION_BASE_URL}/${inviteToken}`;
+      const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+
+      it("goes to organizers and participants only, and to nobody whose role isn't known", () => {
+        expect(linkFor(AccessLevel.ORGANIZER)).toBe(link);
+        expect(linkFor(AccessLevel.PARTICIPANT)).toBe(link);
+        expect(linkFor(AccessLevel.VIEWER)).toBeNull();
+        expect(linkFor(undefined)).toBeNull();
+      });
+
+      it.each([
+        ["closed on schedule", { galleryClosesAt: hourAgo }],
+        ["was deactivated", { galleryClosesAt: hourAgo, deactivatedAt: hourAgo }],
+      ])("goes to nobody once the event %s", (_, closed) => {
+        expect(linkFor(AccessLevel.ORGANIZER, closed)).toBeNull();
+        expect(linkFor(AccessLevel.PARTICIPANT, closed)).toBeNull();
+      });
+    });
+
     it("does not expose the raw invite token as the response invitationUrl", () => {
       const result = EventMapper.toResponseDto(event, null, limits, usage, 0, AccessLevel.ORGANIZER);
 
