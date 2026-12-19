@@ -10,13 +10,24 @@
  * notifications and the logger are stubs.
  */
 import { NotFoundException } from "@nestjs/common";
-import { AccessLevel, Prisma, PrismaClient, ReportReason, ReportStatus } from "generated/prisma/client";
+import {
+  AccessLevel,
+  Prisma,
+  PrismaClient,
+  ReportHoldReason,
+  ReportReason,
+  ReportStatus,
+} from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EventsService } from "src/events/events.service";
 import { BlocksService } from "src/moderation/blocks.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import {
+  authorityPreservedUntil,
+  PlatformModerationService,
+} from "src/moderation/platform/platform-moderation.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { PhotosService } from "src/photos/photos.service";
 import {
@@ -34,6 +45,7 @@ import {
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|modraces|";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 describeDbSuite("moderation races")("moderation races against Postgres", () => {
   const a = newClient();
@@ -71,6 +83,8 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       } as never,
       quietLogger() as never,
     );
+  const platformOn = (prisma: unknown) =>
+    new PlatformModerationService(prisma as never, s3 as never, evidenceOn(prisma) as never, quietLogger() as never);
   const enforcementOn = (prisma: unknown) =>
     new PlatformEnforcementService(
       prisma as never,
@@ -101,6 +115,17 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     reportIds.push(id);
     return id;
   };
+
+  /** A report the platform closed, long enough ago for the retention purge. */
+  const newExpiredReport = (data: Partial<Prisma.ReportUncheckedCreateInput> = {}) =>
+    newReport({
+      status: ReportStatus.ACTIONED,
+      closedReason: "MEMBER_REMOVED",
+      closedByRole: "PLATFORM",
+      queue: "PLATFORM",
+      resolvedAt: new Date(Date.now() - 400 * DAY_MS),
+      ...data,
+    });
 
   const reset = async () => {
     await a.report.deleteMany({ where: { id: { in: reportIds.splice(0) } } });
@@ -322,6 +347,26 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     });
   });
 
+  describe("lifting a review", () => {
+    const review = (underReviewAt: Date | null) => b.event.update({ where: { id: eventId }, data: { underReviewAt } });
+
+    it("answers 404 when the event was just deleted", async () => {
+      await review(new Date());
+      const late = platformOn(changedAfter(a, "Event", "findUnique", () => b.event.delete({ where: { id: eventId } })));
+
+      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBeInstanceOf(NotFoundException);
+    });
+
+    it("leaves a review that started after the moderator looked", async () => {
+      await review(new Date(Date.now() - DAY_MS));
+      const newer = new Date();
+      const late = platformOn(changedAfter(a, "Event", "findUnique", () => review(newer)));
+
+      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBe("succeeded");
+      expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt).toEqual(newer);
+    });
+  });
+
   describe("suspending an account that was just deleted", () => {
     const deletedAfterRead = () =>
       enforcementOn(changedAfter(a, "User", "findUnique", () => b.user.delete({ where: { id: memberId } })));
@@ -351,6 +396,107 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       } finally {
         await a.deletedProviderSub.deleteMany({ where: { providerSubHash } });
       }
+    });
+  });
+
+  describe("holds", () => {
+    /** Runs `change` and gives it up to 200 ms: it may have to wait for a lock the request under test holds. */
+    const meanwhile = (change: () => Promise<unknown>, started: Promise<unknown>[]) => () => {
+      const running = outcomeOf(change());
+      started.push(running);
+      return Promise.race([running, new Promise((resolve) => setTimeout(resolve, 200))]);
+    };
+    const holdOf = async (id: string) => (await a.report.findUniqueOrThrow({ where: { id } })).holdUntil;
+
+    it.each<[string, (service: PlatformModerationService, reportId: string) => Promise<unknown>]>([
+      [
+        "shorter hold set",
+        (service, id) => service.setHold(id, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL),
+      ],
+      ["hold released", (service, id) => service.releaseHold(id, organizerId)],
+    ])("keeps a year from a report to the authorities when a %s at the same time", async (_, act) => {
+      const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
+      const submittedAt = new Date();
+      const started: Promise<unknown>[] = [];
+      const record = () => platformOn(b).recordAuthorityReport(reportId, organizerId, "case", submittedAt);
+      const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(record, started)));
+
+      expect(await outcomeOf(act(late, reportId))).toBe("succeeded");
+      expect(await started[0]).toBe("succeeded");
+      expect((await holdOf(reportId))?.getTime()).toBeGreaterThanOrEqual(
+        authorityPreservedUntil(submittedAt).getTime(),
+      );
+    });
+
+    it("keeps a longer hold set while a report to the authorities is recorded", async () => {
+      const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
+      const until = new Date(Date.now() + 900 * DAY_MS);
+      const started: Promise<unknown>[] = [];
+      const hold = () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL);
+      const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(hold, started)));
+
+      expect(await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case"))).toBe("succeeded");
+      expect(await started[0]).toBe("succeeded");
+      expect(await holdOf(reportId)).toEqual(until);
+    });
+
+    it("keeps a report that is held just before the purge takes it", async () => {
+      const reportId = await newExpiredReport();
+      await a.reportEvidence.create({ data: { reportId, evidenceS3Key: `evidence/${reportId}/photo` } });
+      const until = new Date(Date.now() + DAY_MS);
+      const purging = changedAfter(
+        a,
+        "Report",
+        "findMany",
+        () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL),
+        // The purge's own list; the job reads others before it.
+        ({ where }) => !!where && "resolvedAt" in where,
+      );
+
+      await evidenceOn(purging).runEvidenceJob();
+
+      expect(await holdOf(reportId)).toEqual(until);
+      expect(s3.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 to a hold on a report that is being purged, instead of confirming it", async () => {
+      const reportId = await newExpiredReport();
+      await a.reportEvidence.create({ data: { reportId, evidenceS3Key: `evidence/${reportId}/photo` } });
+      const started: Promise<unknown>[] = [];
+      const until = new Date(Date.now() + DAY_MS);
+      s3.deleteObjects.mockImplementationOnce(async (keys) => {
+        await meanwhile(() => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL), started)();
+        return { deleted: keys, failed: [] };
+      });
+
+      await evidenceOn(a).runEvidenceJob();
+
+      expect(started).toHaveLength(1);
+      expect(await started[0]).toBeInstanceOf(NotFoundException);
+      expect(await a.report.count({ where: { id: reportId } })).toBe(0);
+    });
+
+    it("never tells a moderator an intimate image's copy is held after deleting it", async () => {
+      const reportId = await newReport({
+        reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+        status: ReportStatus.ACTIONED,
+        closedReason: "PHOTO_REMOVED",
+        closedByRole: "PLATFORM",
+        queue: "PLATFORM",
+        resolvedAt: new Date(),
+      });
+      await a.reportEvidence.create({
+        data: { reportId, evidenceS3Key: `evidence/${reportId}/photo`, sha256: "a".repeat(64) },
+      });
+      let held: Promise<{ evidence: { evidenceS3Key: string | null } | null }> | undefined;
+      s3.deleteObject.mockImplementationOnce(async () => {
+        held = platformOn(b).setHold(reportId, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL);
+        await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 200))]);
+      });
+
+      await evidenceOn(a).discardImages([reportId]);
+
+      expect((await held)?.evidence?.evidenceS3Key).toBeNull();
     });
   });
 });
