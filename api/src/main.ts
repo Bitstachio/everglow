@@ -10,7 +10,7 @@ const bootstrap = async () => {
   app.useLogger(app.get(Logger));
   configureApp(app);
   app.enableCors();
-  const swagger = servesSwagger(process.env.NODE_ENV);
+  const swagger = servesSwagger(process.env);
   if (swagger) setupSwagger(app);
   const port = process.env.PORT || 3000;
   await app.listen(port, "0.0.0.0");
