@@ -76,9 +76,11 @@ export interface NotificationDefinition<TData> {
   /** The Android channel it is posted to (Expo's channelId). */
   channel: NotificationChannel;
   /**
-   * How long Apple and Google keep trying to reach a phone that is off, as
-   * Expo's `ttl`. Set it for notices that are pointless late ("closes
-   * tomorrow"); unset, the platforms' default applies (up to about 4 weeks).
+   * How long after it was queued it may still arrive. The sender skips it
+   * after that, and passes on what is left as Expo's `ttl`, for a phone that
+   * is off. Set it for notices that are pointless late ("closes tomorrow");
+   * unset, the sender never skips it and the platforms' default applies (up to
+   * about 4 weeks).
    */
   ttlSeconds?: number;
   /**
