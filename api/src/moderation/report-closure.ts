@@ -8,6 +8,7 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
+import { lockForTransaction } from "src/prisma/advisory-lock";
 import { SEVERE_REPORT_REASONS } from "./moderation.constants";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
 
@@ -31,6 +32,35 @@ type OpenReport = {
   reason: ReportReason;
   reporterId: string | null;
   reportedUserId: string | null;
+};
+
+/**
+ * Makes the requests that settle an event's reports take turns. Each writes
+ * several report rows, so two at once could each hold a row the other needs,
+ * and Postgres would end one of them with a deadlock. Take it before the first
+ * row the transaction writes, and after assertNotLastOrganizer when both run.
+ */
+export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: string | null): Promise<void> => {
+  // A report whose event is gone has no id to lock on; those few share one lock.
+  await lockForTransaction(tx, `event-reports:${eventId ?? "gone"}`);
+};
+
+/**
+ * The events whose OPEN reports match, in the order to lock them in: a
+ * transaction that locks several takes them all in this order, so two of them
+ * never wait for each other.
+ */
+export const findReportedEventIds = async (
+  tx: Prisma.TransactionClient,
+  reports: Prisma.ReportWhereInput,
+): Promise<Array<string | null>> => {
+  const found = await tx.report.findMany({
+    where: { AND: [{ status: ReportStatus.OPEN }, reports] },
+    distinct: ["eventId"],
+    select: { eventId: true },
+    orderBy: { eventId: "asc" },
+  });
+  return found.map((report) => report.eventId);
 };
 
 const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_REASONS.includes(report.reason);

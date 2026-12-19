@@ -13,6 +13,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isForeignKeyViolation, isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
@@ -626,6 +627,7 @@ export class EventsService {
 
     const deleted = await this.prisma.$transaction(async (tx) => {
       if (callerAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, callerId);
+      if (deletesPhotos) await lockEventReports(tx, eventId);
       await tx.eventAccess
         .delete({ where: { userId_eventId: { userId: callerId, eventId } } })
         .catch((error: unknown) => {
@@ -793,6 +795,7 @@ export class EventsService {
     const removed = await this.prisma
       .$transaction(async (tx) => {
         if (targetAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, targetUserId);
+        await lockEventReports(tx, eventId);
         return removeMemberInTransaction(tx, {
           eventId,
           userId: targetUserId,

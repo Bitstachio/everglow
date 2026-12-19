@@ -744,13 +744,14 @@ describe("Platform moderation (integration)", () => {
       prisma.user.findUnique
         .mockResolvedValueOnce(moderator())
         .mockResolvedValueOnce({ suspendedAt: new Date(), providerSub: "google-oauth2|77" } as never);
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
         .expect(204);
 
-      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: targetId }, data: { suspendedAt: null } });
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: targetId }, data: { suspendedAt: null } });
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
         where: { providerSubHash: hashProviderSub("google-oauth2|77"), suspendedAt: { not: null } },
         data: { suspendedAt: null },
