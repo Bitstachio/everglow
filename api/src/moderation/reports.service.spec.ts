@@ -256,6 +256,7 @@ describe("ReportsService", () => {
     prisma.report.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.PARTICIPANT));
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     // Interactive transactions run their callback against the same mock client.
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
   });
@@ -882,6 +883,16 @@ describe("ReportsService", () => {
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
+    });
+
+    it("takes turns with the event's organizers leaving it, before any other lock", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.VIEWER) as never);
+      prisma.report.createManyAndReturn.mockResolvedValue([eventReport()] as never);
+
+      await service.reportEvent(eventId, callerId, dto);
+
+      expect(prisma.$executeRaw.mock.calls[0]).toContain(`event-organizers:${eventId}`);
+      expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
     it("lets any member report the event itself, naming no photo and no member", async () => {

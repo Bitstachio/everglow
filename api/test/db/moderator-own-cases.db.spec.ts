@@ -203,6 +203,14 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         return verdict(await newReport(), "REMOVE_MEMBER");
       },
     ],
+    [
+      "the removal of a member who reported an event they organize",
+      async () => {
+        await organize(moderatorId);
+        await newReport({ ...aboutEvent(), reporterId: memberId });
+        return verdict(await newReport(), "REMOVE_MEMBER");
+      },
+    ],
   ];
   const ownCases: [string, OwnCase][] = [
     ...eventDecisions.flatMap(([decision, decide]): [string, OwnCase][] => [
@@ -232,6 +240,14 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       "suspending an account they have an open report about",
       async () => {
         await newReport({ reporterId: moderatorId });
+        return (callerId) => enforcement.suspendUser(memberId, callerId);
+      },
+    ],
+    [
+      "suspending an account with an open report about an event they organize",
+      async () => {
+        await organize(moderatorId);
+        await newReport({ ...aboutEvent(), reporterId: memberId });
         return (callerId) => enforcement.suspendUser(memberId, callerId);
       },
     ],
