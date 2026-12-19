@@ -1,4 +1,5 @@
 import { NotificationType } from "generated/prisma/client";
+import { PinoLogger } from "nestjs-pino";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
@@ -13,6 +14,7 @@ describe("GalleryOpenNotifyService", () => {
     $transaction: jest.Mock;
   };
   let notifications: { notify: jest.Mock; kick: jest.Mock };
+  let logger: { setContext: jest.Mock; error: jest.Mock };
   let service: GalleryOpenNotifyService;
 
   beforeEach(() => {
@@ -22,9 +24,11 @@ describe("GalleryOpenNotifyService", () => {
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<number>) => fn({})),
     };
     notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
+    logger = { setContext: jest.fn(), error: jest.fn() };
     service = new GalleryOpenNotifyService(
       prisma as unknown as PrismaService,
       notifications as unknown as NotificationsService,
+      logger as unknown as PinoLogger,
     );
   });
 
@@ -114,23 +118,54 @@ describe("GalleryOpenNotifyService", () => {
     expect(notifications.kick).not.toHaveBeenCalled();
   });
 
-  it("lets a failed notify fail the pass, leaving the remaining events to the next run", async () => {
+  it("keeps notifying the other galleries when one fails, and tries that one again on the next pass", async () => {
+    const failure = new Error("db down");
     prisma.event.findMany.mockResolvedValue([
       { id: "e1", galleryOpensAt: opensAt },
       { id: "e2", galleryOpensAt: opensAt },
       { id: "e3", galleryOpensAt: opensAt },
     ]);
-    notifications.notify.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("db down"));
+    notifications.notify.mockResolvedValueOnce(1).mockRejectedValueOnce(failure).mockResolvedValueOnce(1);
+    const notifiedEvents = () =>
+      notifications.notify.mock.calls.map(([, , , params]) => (params as { eventId: string }).eventId);
+
+    await expect(service.notifyOpenedGalleries(now)).resolves.toEqual({ notified: 2, events: 3 });
+
+    expect(notifiedEvents()).toEqual(["e1", "e2", "e3"]);
+    expect(notifications.kick).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: failure, event: "event.gallery_open_notify.failed", eventId: "e2" },
+      expect.any(String),
+    );
+
+    // Five minutes later: the dedupe key makes e1 and e3 no-ops, and e2 goes out.
+    notifications.notify.mockClear();
+    notifications.notify.mockResolvedValueOnce(0).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+
+    await expect(service.notifyOpenedGalleries(new Date(now.getTime() + 5 * 60_000))).resolves.toEqual({
+      notified: 1,
+      events: 3,
+    });
+    expect(notifiedEvents()).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("carries on when reading one gallery's members fails", async () => {
+    prisma.event.findMany.mockResolvedValue([
+      { id: "e1", galleryOpensAt: opensAt },
+      { id: "e2", galleryOpensAt: opensAt },
+    ]);
+    prisma.eventAccess.findMany.mockRejectedValueOnce(new Error("db down"));
+
+    await expect(service.notifyOpenedGalleries(now)).resolves.toEqual({ notified: 1, events: 2 });
+
+    expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ eventId: "e1" }), expect.any(String));
+  });
+
+  it("still fails the run when the galleries can't be read at all", async () => {
+    prisma.event.findMany.mockRejectedValue(new Error("db down"));
 
     await expect(service.notifyOpenedGalleries(now)).rejects.toThrow("db down");
-
-    expect(notifications.notify).toHaveBeenCalledTimes(2);
-    const rollsRead = prisma.eventAccess.findMany.mock.calls.map(
-      ([args]) => (args as { where: { eventId: string } }).where.eventId,
-    );
-    expect(rollsRead).toEqual(["e1", "e2"]);
-    // e1's notices are committed; the sender's own tick sends them.
-    expect(notifications.kick).not.toHaveBeenCalled();
   });
 
   it("skips a gallery whose close time passed before the pass ran", async () => {
