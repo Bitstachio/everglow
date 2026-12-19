@@ -120,6 +120,47 @@ jobs:
           "Unit suite only; controllers are exercised by the integration suite."
           "Unit=coverage/coverage-summary.json"
 
+  # The locks, claims and raw SQL the other suites mock, on a real Postgres.
+  # Its own job: it needs a database, and it would slow the API job down.
+  api-database:
+    name: API database tests
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: everglow_dbtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d everglow_dbtest"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/everglow_dbtest
+      DB_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/everglow_dbtest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma migrate deploy
+      - run: pnpm run test:db
+
   mobile:
     name: Mobile
     needs: changes
@@ -203,7 +244,7 @@ jobs:
 
   ci-success:
     name: CI
-    needs: [changes, api, mobile, functions]
+    needs: [changes, api, api-database, mobile, functions]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -222,6 +263,7 @@ jobs:
           # not read as a pass, or a PR can merge with nothing tested.
           check_job "Detect changes" "${{ needs.changes.result }}"
           check_job "API" "${{ needs.api.result }}"
+          check_job "API database tests" "${{ needs.api-database.result }}"
           check_job "Mobile" "${{ needs.mobile.result }}"
           check_job "Functions" "${{ needs.functions.result }}"
           if [ "$FAILED" = "1" ]; then

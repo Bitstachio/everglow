@@ -13,7 +13,7 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { formatDate, formatDateRange } from "@/lib/format-date";
+import { formatDate, formatDateRange, formatDateTime } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
@@ -182,13 +182,7 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  const sub =
-    event.galleryClosesAt && event.galleryWindowDays
-      ? t("sub.schedule", {
-          range: formatDateRange(event.galleryOpensAt, event.galleryClosesAt),
-          duration: t("duration.days", { count: event.galleryWindowDays }),
-        })
-      : t("sub.scheduleOpenEnded", { when: formatDate(event.galleryOpensAt) });
+  const sub = event.galleryClosesAt ? t("sub.until", { when: formatDateTime(event.galleryClosesAt) }) : null;
 
   const save: FooterAction = {
     title:
@@ -221,7 +215,7 @@ const EventDetailScreen = () => {
         if (role === "viewer") return { kind: "none" };
         return {
           kind: "locked",
-          // Subtitle / band already say when it opens; keep the date only for a11y.
+          // The band already says when it opens; keep the date only for a11y.
           accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
           right: organizerRight,
         };

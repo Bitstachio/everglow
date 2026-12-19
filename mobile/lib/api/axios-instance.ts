@@ -11,8 +11,9 @@ let onUnauthorized: ((code: string | undefined) => void) | null = null;
 let onSuspended: (() => void) | null = null;
 
 /**
- * Called on any 401 with the API's code: UNAUTHORIZED for a refused token, or
- * ACCOUNT_DELETION_IN_PROGRESS for an account whose deletion has started.
+ * Called on any 401 with the API's code: UNAUTHORIZED for a refused token,
+ * ACCOUNT_DELETION_IN_PROGRESS for an account whose deletion has started, or
+ * ACCOUNT_DELETED once it has finished.
  */
 export const setUnauthorizedHandler = (handler: ((code: string | undefined) => void) | null): void => {
   onUnauthorized = handler;
