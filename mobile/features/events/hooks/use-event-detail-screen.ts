@@ -328,7 +328,7 @@ export const useEventDetailScreen = () => {
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
   const openUploads = useCallback(() => {
-    if (eventId) router.push(`/events/${eventId}/uploads`);
+    if (eventId) router.navigate(`/events/${eventId}/uploads`);
   }, [eventId, router]);
 
   /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
@@ -444,7 +444,7 @@ export const useEventDetailScreen = () => {
   // Cut the roll is a screen of its own over the roll; it can't open over a closing sheet.
   const onCut = () => {
     if (!eventId) return;
-    const openCut = () => router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+    const openCut = () => router.navigate({ pathname: "/events/[id]/end-early", params: { id: eventId } });
     if (sheet === null) {
       openCut();
       return;
@@ -548,7 +548,7 @@ export const useEventDetailScreen = () => {
   }, [resume, router]);
 
   const openReport = (params: { photoId?: string; userId?: string; number?: string }) => {
-    if (eventId) router.push({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
+    if (eventId) router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
   };
 
   /** After the sheet has gone: the report opens over the roll, and iOS drops it over a closing sheet. */
@@ -716,16 +716,16 @@ export const useEventDetailScreen = () => {
     onSheetClosed,
     onOpenPeople: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/people`);
+      if (eventId) router.navigate(`/events/${eventId}/people`);
     },
     // Organizer invite screen: from Send the invite and Invite on the roll.
     onOpenInvite: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/invite`);
+      if (eventId) router.navigate(`/events/${eventId}/invite`);
     },
     onOpenSettings: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/settings`);
+      if (eventId) router.navigate(`/events/${eventId}/settings`);
     },
     onLeave: () => {
       if (leaveState === "needOrganizer") {
@@ -751,7 +751,7 @@ export const useEventDetailScreen = () => {
     reportsToCheck,
     onOpenReports: () => {
       closeSheet();
-      if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
+      if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
     },
     // 10.6: anyone but an organizer can report the roll from its menu.
     onReportEvent: () => reportAfterSheet({}),
