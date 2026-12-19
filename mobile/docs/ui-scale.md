@@ -75,7 +75,7 @@ Bottom inset depends on chrome:
 
 - Content is full width of the phone. Do not add `max-w-*` on portrait screens.
 - Native stack headers already inset the title. Do not wrap the screen in a second header-sized spacer.
-- Scroll views that contain forms use `keyboardShouldPersistTaps="handled"`. Wrap the **column** (scroll view + footer) in `KeyboardAvoidingView` (`padding` on iOS, `height` on Android) so the footer rides above the keyboard.
+- Scroll views that contain forms use `keyboardShouldPersistTaps="handled"`. Use `FormColumn` for the body: it scrolls the fields, pins the button under them, and keeps both above the keyboard.
 
 ### Form
 
@@ -190,7 +190,7 @@ Layout structure: a `flex-1` column. The scroll view is `flex-1`. The footer is 
 
 **Tab bars.** Do not pin a page footer on top of a tab bar. Tab-root screens either have no page-level CTA or place the action in the header / a row. Stack screens pushed from a tab (create event, edit profile) pin as usual; the tab bar is hidden behind the stack.
 
-**Keyboard.** The avoiding view wraps scroll + footer together so Save stays visible while typing.
+**Keyboard.** `FormColumn` (`components/ui/form-column.tsx`) lifts the fields and the footer together, so Save stays visible while typing, and scrolls the field being typed in into view. Put it directly under the top bar. Do not write another `KeyboardAvoidingView` in a screen.
 
 **Completion / success screens.** Hero (icon, title, share link, QR) sits in the scroll region, top or optically upper-middle with `pt-8` above a large icon. Actions still pin. Do not vertically center the hero _and_ the buttons as one group.
 
@@ -414,22 +414,22 @@ Screen with a native header, a filter row, and a list:
 Form screen with pinned Save (keyboard-avoiding column):
 
 ```tsx
-<KeyboardAvoidingView className="flex-1 bg-ground" behavior={Platform.OS === "ios" ? "padding" : "height"}>
-  <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
-    <View className="px-4 pt-4 pb-6">
-      <View className="gap-2">
-        <FormField control={control} name="username" label="Username" />
-        <Text className="font-sans text-body text-text-2">You can edit your username up to 5 times in 30 minutes.</Text>
+<SafeAreaView className="flex-1 bg-ground">
+  <TopBar title="Username" left={<BackButton accessibilityLabel="Back" onPress={onBack} />} />
+  <FormColumn
+    contentClassName="px-5 pb-4 pt-4"
+    footer={
+      <View className="px-5 pb-1 pt-3">
+        <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
       </View>
-    </View>
-  </ScrollView>
-  <View className="px-4 pt-3 pb-4">
-    <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
-  </View>
-</KeyboardAvoidingView>
+    }
+  >
+    {/* fields */}
+  </FormColumn>
+</SafeAreaView>
 ```
 
-Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed class). Form in a sheet, with `gap-6` before the actions:
+Form in a sheet, with `gap-6` before the actions:
 
 ```tsx
 <View className="gap-6">
