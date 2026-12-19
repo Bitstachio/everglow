@@ -91,7 +91,6 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       {} as never,
       new EvidenceService(client as never, {} as never, {} as never, quietLogger() as never, {} as never),
       new NotificationsService(client as never, preferences, { kick: jest.fn() } as never, config),
-      { getOrThrow: () => 1000 } as never,
       quietLogger() as never,
     );
     const sender = new NotificationSenderService(client as never, expo as never, config, quietLogger() as never);
