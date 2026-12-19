@@ -428,6 +428,52 @@ test("asks before throwing away a roll with anything filled in", async () => {
   expect(mockDispatch).toHaveBeenCalledWith(back);
 });
 
+const NOTHING_CREATED = "Nothing has been created. You can start again any time.";
+const MAY_EXIST = "The event may have been created. Check your events before you create it again.";
+
+test.each([
+  ["no answer", createApiError("Network unavailable", { cause: { request: {} } })],
+  ["a gateway timeout", createApiError("Something went wrong", { status: 504 })],
+])("after %s, closing says the event may have been created", async (_, error) => {
+  mockCreate.mockRejectedValueOnce(error);
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await screen.findByRole("alert");
+
+  await leaveScreen();
+  expect(await screen.findByText("Leave this page?")).toBeOnTheScreen();
+  expect(screen.getByText(MAY_EXIST)).toBeOnTheScreen();
+  expect(screen.queryByText(NOTHING_CREATED)).not.toBeOnTheScreen();
+
+  await user.press(screen.getByRole("button", { name: "Leave" }));
+  expect(mockDispatch).toHaveBeenCalledWith(back);
+});
+
+test("while the event is being created, closing says it may have been", async () => {
+  mockCreate.mockReturnValueOnce(deferred<unknown>().promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await leaveScreen();
+  expect(await screen.findByText(MAY_EXIST)).toBeOnTheScreen();
+});
+
+test("after a refusal, closing says nothing has been created", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Too many requests", { status: 429 }));
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "A picnic");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await screen.findByRole("alert");
+
+  await leaveScreen();
+  expect(await screen.findByText(NOTHING_CREATED)).toBeOnTheScreen();
+});
+
 test("counts a first frame as something to lose", async () => {
   await renderScreen();
   await chooseCover();
