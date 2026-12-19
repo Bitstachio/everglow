@@ -4,12 +4,17 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { JobLockService } from "src/prisma/job-lock.service";
 import { S3OrphanReconcilerService } from "./s3-orphan-reconciler.service";
+
+const LOCK_KEY = "storage:orphan-reconcile";
+const LOCK_TIMEOUT_MS = 12 * 60 * 60_000;
 
 @Injectable()
 export class S3OrphanReconcilerScheduler {
   constructor(
     private readonly reconcilerService: S3OrphanReconcilerService,
+    private readonly jobLock: JobLockService,
     private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
@@ -25,7 +30,7 @@ export class S3OrphanReconcilerScheduler {
       enabled: this.configService.get<boolean>("storage.orphanReconcilerEnabled"),
       completedEvent: ALERT_EVENTS.S3_ORPHAN_RECONCILE_RUN_COMPLETED,
       failedEvent: ALERT_EVENTS.S3_ORPHAN_RECONCILE_RUN_FAILED,
-      run: () => this.reconcilerService.reconcileOrphanedObjects(),
+      run: () => this.jobLock.run(LOCK_KEY, LOCK_TIMEOUT_MS, () => this.reconcilerService.reconcileOrphanedObjects()),
     });
   }
 }

@@ -421,11 +421,9 @@ export class UsersService {
       { event: "user.resolve.rejected_tombstone", formerUserId, audit: true },
       "Rejected JIT provisioning for tombstoned providerSub",
     );
-    // The client gets the generic 401, never told the account was deleted; the
-    // reason only reaches the log line.
-    throw new UnauthorizedException(
-      RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-    );
+    // Said with a code of its own, so the app never has to guess from a bare
+    // 401 whether a deletion went through (docs/account-deletion.md §4).
+    throw new ApiException("ACCOUNT_DELETED");
   }
 
   /**
@@ -490,8 +488,6 @@ export class UsersService {
       }
       return created;
     } catch (error) {
-      if (error instanceof UnauthorizedException) throw error;
-
       // Lost race with another JIT create (or a delete that already tombstoned).
       if (isUniqueConstraintViolation(error)) {
         return this.resolveAfterProvisionRace(sub, issuedAt);

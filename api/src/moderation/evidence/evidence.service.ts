@@ -4,6 +4,7 @@ import {
   Prisma,
   ReportActorRole,
   ReportClosedReason,
+  ReportEvidence,
   ReportReason,
   ReportStatus,
   ReportTargetType,
@@ -147,7 +148,9 @@ export class EvidenceService {
    * hash and the metadata. Keeping a copy would undo the removal the person
    * asked for (docs/moderation.md §7). Reports for any other reason, and
    * reports under a hold, keep their evidence. A copy that can't be deleted
-   * stays referenced, and goes with the report's purge.
+   * stays referenced, and the daily evidence job tries again. So does an image
+   * with no hash yet (S3 was down at the verdict): the hash is what finds its
+   * identical copies and refuses the same bytes later, so it comes first.
    */
   async discardImages(reportIds: string[], now: Date = new Date()): Promise<void> {
     if (reportIds.length === 0) return;
@@ -163,10 +166,11 @@ export class EvidenceService {
           OR: [{ holdUntil: null }, { holdUntil: { lt: now } }],
         },
       },
-      select: { id: true, reportId: true, evidenceS3Key: true },
+      select: { id: true, reportId: true, evidenceS3Key: true, objectS3Key: true, sha256: true },
     });
     for (const row of rows) {
       try {
+        if (await this.isWaitingForItsHash(row, now)) continue;
         if (row.evidenceS3Key) await this.s3Service.deleteObject(row.evidenceS3Key);
         // Without its key the original no longer counts as needed, so a copy
         // that failed is never retried and the reconciler may take the object.
@@ -188,6 +192,37 @@ export class EvidenceService {
   }
 
   /**
+   * Whether a removed image is stored but has no hash, after removeCopies just
+   * tried to read it. An original without a copy is marked for the job's copy
+   * retry, which records the hash. An image that is gone for good has nothing
+   * left to hash, so it waits for nothing.
+   */
+  private async isWaitingForItsHash(
+    row: Pick<ReportEvidence, "id" | "reportId" | "evidenceS3Key" | "objectS3Key" | "sha256">,
+    now: Date,
+  ): Promise<boolean> {
+    const storedKey = row.evidenceS3Key ?? row.objectS3Key;
+    if (row.sha256 || !storedKey) return false;
+
+    const { exists } = await this.s3Service.headObject(storedKey).catch(() => ({ exists: true }));
+    if (!exists) {
+      this.logger.warn(
+        { event: "report.evidence.hash_lost", reportId: row.reportId, audit: true },
+        "Removed intimate image is gone from storage and was never hashed; its identical copies can't be found",
+      );
+      return false;
+    }
+    if (!row.evidenceS3Key) {
+      await this.prisma.reportEvidence.update({ where: { id: row.id }, data: { quarantineFailedAt: now } });
+    }
+    this.logger.error(
+      { event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId: row.reportId },
+      "Removed intimate image has no hash yet; keeping it until the daily evidence job can hash it",
+    );
+    return true;
+  }
+
+  /**
    * The subset of `keys` that a report's evidence still needs as the
    * original: its copy failed, or hasn't been made yet. For the orphan
    * sources, so the reconciler never deletes an object that is all a report
@@ -203,7 +238,10 @@ export class EvidenceService {
     return rows.flatMap((row) => (row.objectS3Key ? [row.objectS3Key] : []));
   }
 
-  /** The daily evidence job: retry failed copies, then purge what is past the retention window. */
+  /**
+   * The daily evidence job: retry failed copies, remove identical copies that
+   * were missed, then purge what is past the retention window.
+   */
   async runEvidenceJob(now: Date = new Date()): Promise<EvidenceJobResult> {
     const batchSize = this.configService.getOrThrow<number>("moderation.evidenceJobBatchSize");
     const result: EvidenceJobResult = {
@@ -218,6 +256,7 @@ export class EvidenceService {
     };
 
     await this.retryFailedCopies(batchSize, result);
+    await this.removeMissedCopies(now);
     result.holdsLapsed = await this.reportLapsedHolds(now);
     result.closedTargetGone = await this.closeAbandonedOpenReports(now, batchSize);
     await this.purgeExpired(now, batchSize, result);
@@ -234,31 +273,57 @@ export class EvidenceService {
    * announced in one `report.hold.lapsed` line, so someone decides whether to
    * renew them before the purge takes the report. An actioned intimate-image
    * report among them loses its evidence copy now, as it would have at the
-   * verdict without the hold.
+   * verdict without the hold. So does any other that should have lost it
+   * before and still has a key, unannounced: its hold ran out earlier (a
+   * skipped run), or the discard failed, at the verdict or since.
+   *
+   * Runs after retryFailedCopies, so an image whose copy had failed is copied
+   * first: that records its hash and deletes the original.
    */
   private async reportLapsedHolds(now: Date): Promise<number> {
-    const lapsed = await this.prisma.report.findMany({
-      where: { holdUntil: { gte: new Date(now.getTime() - DAY_MS), lte: now } },
-      orderBy: { holdUntil: "asc" },
-      select: { id: true, eventId: true, holdReason: true },
-    });
-    if (lapsed.length === 0) return 0;
-
-    this.logger.warn(
-      {
-        event: ALERT_EVENTS.REPORT_HOLD_LAPSED,
-        lapsed: lapsed.length,
-        reportIds: lapsed.slice(0, STALE_REPORT_SAMPLE_SIZE).map((report) => report.id),
-        holdReasons: [...new Set(lapsed.map((report) => report.holdReason))],
-        severity: ALERT_SEVERITY.TICKET,
-        audit: true,
+    const dayAgo = new Date(now.getTime() - DAY_MS);
+    const rows = await this.prisma.report.findMany({
+      where: {
+        OR: [
+          { holdUntil: { gte: dayAgo, lte: now } },
+          // A discard clears both keys, so this finds only what one missed. No
+          // limit: copies that keep failing would hide the ones behind them.
+          {
+            reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+            status: ReportStatus.ACTIONED,
+            OR: [{ holdUntil: null }, { holdUntil: { lte: now } }],
+            evidence: { is: { OR: [{ evidenceS3Key: { not: null } }, { objectS3Key: { not: null } }] } },
+          },
+        ],
       },
-      "Report holds lapsed; renew them or let the retention purge take the reports",
-    );
-    await this.discardImages(
-      lapsed.map((report) => report.id),
-      now,
-    );
+      orderBy: { holdUntil: "asc" },
+      select: { id: true, eventId: true, holdReason: true, holdUntil: true },
+    });
+    const lapsed = rows.filter((report) => report.holdUntil && report.holdUntil >= dayAgo);
+    if (lapsed.length > 0) {
+      this.logger.warn(
+        {
+          event: ALERT_EVENTS.REPORT_HOLD_LAPSED,
+          lapsed: lapsed.length,
+          reportIds: lapsed.slice(0, STALE_REPORT_SAMPLE_SIZE).map((report) => report.id),
+          holdReasons: [...new Set(lapsed.map((report) => report.holdReason))],
+          severity: ALERT_SEVERITY.TICKET,
+          audit: true,
+        },
+        "Report holds lapsed; renew them or let the retention purge take the reports",
+      );
+    }
+    for (const { id: reportId } of rows) {
+      try {
+        await this.discardImages([reportId], now);
+      } catch (error) {
+        // The next run finds it again. Thrown, it would stop the retention purge on every run.
+        this.logger.error(
+          { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
+          "Intimate image's evidence could not be discarded; the next run tries again",
+        );
+      }
+    }
     return lapsed.length;
   }
 
@@ -366,6 +431,7 @@ export class EvidenceService {
       result.retried += 1;
       if (!(await this.quarantine(candidate))) continue;
       result.quarantined += 1;
+      await this.finishRemoval(candidate.reportId);
 
       const key = candidate.objectS3Key!;
       if (await this.isStillReferenced(key)) continue;
@@ -374,6 +440,51 @@ export class EvidenceService {
         await deleteObjectWithDerivatives(this.s3Service, key);
       } catch {
         // An orphan for the reconciler now: its copy exists, so nothing protects it any more.
+      }
+    }
+  }
+
+  /**
+   * The copy just made recorded the image's hash, which may have been unknown
+   * at the verdict: its identical copies are looked for now, and an intimate
+   * image's evidence is discarded. Does nothing for a report that removed
+   * nothing. A failure is found again by reportLapsedHolds for an intimate
+   * image; thrown, it would stop the purge.
+   */
+  private async finishRemoval(reportId: string): Promise<void> {
+    try {
+      await this.discardImages([reportId]);
+    } catch (error) {
+      this.logger.error(
+        { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
+        "Removed image's identical copies could not be looked for after its copy was made",
+      );
+    }
+  }
+
+  /** Removes identical copies of removed images that are still up, because the removal that found them failed. */
+  private async removeMissedCopies(now: Date): Promise<void> {
+    const reportIds = await this.identicalCopiesService.findReportsWithCopiesLeft(now);
+    if (reportIds.length === 0) return;
+
+    this.logger.warn(
+      {
+        event: "report.identical_copies.found_late",
+        images: reportIds.length,
+        reportIds: reportIds.slice(0, STALE_REPORT_SAMPLE_SIZE),
+        audit: true,
+      },
+      "Copies of removed images were still up; removing them now",
+    );
+    for (const reportId of reportIds) {
+      try {
+        await this.discardImages([reportId], now);
+      } catch (error) {
+        // The next run finds it again. Thrown, it would stop the retention purge on every run.
+        this.logger.error(
+          { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId },
+          "Identical copies of a removed image are still up; the next run tries again",
+        );
       }
     }
   }
@@ -446,7 +557,8 @@ export class EvidenceService {
       const { sha256 } = await this.s3Service.copyObject(candidate.objectS3Key, evidenceS3Key);
       await this.prisma.reportEvidence.update({
         where: { id: candidate.id },
-        data: { evidenceS3Key, sha256, quarantinedAt: new Date(), quarantineFailedAt: null },
+        // S3 may return no hash; one already known stays.
+        data: { evidenceS3Key, sha256: sha256 ?? undefined, quarantinedAt: new Date(), quarantineFailedAt: null },
       });
       this.logger.info(
         { event: "report.evidence.quarantined", reportId: candidate.reportId, audit: true },

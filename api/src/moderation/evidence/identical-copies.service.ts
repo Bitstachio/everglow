@@ -24,6 +24,9 @@ import { EvidenceService } from "./evidence.service";
 /** Copies removed per transaction: one linked report each, then one photo delete and one S3 batch. */
 export const IDENTICAL_COPIES_CHUNK_SIZE = 100;
 
+/** Removed images checked per query when looking for copies that were missed. */
+const REMOVED_IMAGES_CHUNK_SIZE = 500;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -61,7 +64,7 @@ interface RemovedImage {
   resolvedById: string | null;
   holdUntil: Date | null;
   holdReason: ReportHoldReason | null;
-  evidence: { id: string; sha256: string | null; objectS3Key: string | null } | null;
+  evidence: { id: string; sha256: string | null; evidenceS3Key: string | null; objectS3Key: string | null } | null;
 }
 
 /** A copy's linked report, as its alert names it. */
@@ -126,21 +129,54 @@ export class IdenticalCopiesService {
     const unique = [...new Set(hashes)];
     if (unique.length === 0) return new Map();
 
-    const retentionDays = this.configService.getOrThrow<number>("moderation.reportRetentionDays");
-    const cutoff = new Date(now.getTime() - retentionDays * DAY_MS);
     const rows = await this.prisma.reportEvidence.findMany({
-      where: {
-        sha256: { in: unique },
-        report: {
-          AND: [REMOVED_IMAGE_REPORTS, { OR: [{ resolvedAt: { gte: cutoff } }, { holdUntil: { gt: now } }] }],
-        },
-      },
+      where: { sha256: { in: unique }, report: this.stillRemoved(now) },
       select: { sha256: true, reportId: true },
     });
 
     const removed = new Map<string, string>();
     for (const row of rows) if (row.sha256 && !removed.has(row.sha256)) removed.set(row.sha256, row.reportId);
     return removed;
+  }
+
+  /** Reports of a removed image closed within the retention window, or still held. */
+  private stillRemoved(now: Date): Prisma.ReportWhereInput {
+    const retentionDays = this.configService.getOrThrow<number>("moderation.reportRetentionDays");
+    const cutoff = new Date(now.getTime() - retentionDays * DAY_MS);
+    return { AND: [REMOVED_IMAGE_REPORTS, { OR: [{ resolvedAt: { gte: cutoff } }, { holdUntil: { gt: now } }] }] };
+  }
+
+  /**
+   * The removed images that still have a READY copy, each by one report of
+   * it. There should be none: a verdict, confirm and the hash backfill each
+   * remove copies as they find them. But each tries once, so a removal that
+   * failed there would leave the copy up for good. The daily evidence job
+   * asks here and removes what is left.
+   */
+  async findReportsWithCopiesLeft(now: Date = new Date()): Promise<string[]> {
+    const reportIds = new Map<string, string>();
+    let after: string | undefined;
+    for (;;) {
+      const removed = await this.prisma.reportEvidence.findMany({
+        where: { sha256: { not: null }, report: this.stillRemoved(now), ...(after ? { id: { gt: after } } : {}) },
+        orderBy: { id: "asc" },
+        take: REMOVED_IMAGES_CHUNK_SIZE,
+        select: { id: true, sha256: true, reportId: true },
+      });
+      if (removed.length > 0) {
+        const copies = await this.prisma.photo.findMany({
+          where: { sha256: { in: [...new Set(removed.map((row) => row.sha256!))] }, status: PhotoStatus.READY },
+          distinct: ["sha256"],
+          select: { sha256: true },
+        });
+        const left = new Set(copies.map((copy) => copy.sha256));
+        for (const row of removed) {
+          if (left.has(row.sha256) && !reportIds.has(row.sha256!)) reportIds.set(row.sha256!, row.reportId);
+        }
+      }
+      if (removed.length < REMOVED_IMAGES_CHUNK_SIZE) return [...reportIds.values()];
+      after = removed[removed.length - 1].id;
+    }
   }
 
   /**
@@ -163,7 +199,7 @@ export class IdenticalCopiesService {
         resolvedById: true,
         holdUntil: true,
         holdReason: true,
-        evidence: { select: { id: true, sha256: true, objectS3Key: true } },
+        evidence: { select: { id: true, sha256: true, evidenceS3Key: true, objectS3Key: true } },
       },
     });
 
@@ -177,17 +213,19 @@ export class IdenticalCopiesService {
   }
 
   /**
-   * The hash S3 computed while quarantining the image, or, when that copy
-   * failed and the original was kept for the evidence job, the original's,
-   * recorded on the snapshot so confirm can refuse it too.
+   * The hash S3 computed while quarantining the image. Without one it is read
+   * from the copy, or, when that copy failed and the original was kept for the
+   * evidence job, from the original, and recorded on the snapshot so confirm
+   * can refuse it too.
    */
   private async hashOf(removedImage: RemovedImage): Promise<string | null> {
     const { evidence } = removedImage;
     if (evidence?.sha256) return evidence.sha256;
-    if (!evidence?.objectS3Key) return null;
+    const storedKey = evidence?.evidenceS3Key ?? evidence?.objectS3Key;
+    if (!evidence || !storedKey) return null;
 
     try {
-      const sha256 = await this.s3Service.sha256OfObject(evidence.objectS3Key, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
+      const sha256 = await this.s3Service.sha256OfObject(storedKey, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
       await this.prisma.reportEvidence.update({ where: { id: evidence.id }, data: { sha256 } });
       return sha256;
     } catch (error) {
@@ -205,7 +243,7 @@ export class IdenticalCopiesService {
 
     // Each round deletes the rows it found, so the next finds the rest.
     for (;;) {
-      const copies: Copy[] = await this.prisma.photo.findMany({
+      const found: Copy[] = await this.prisma.photo.findMany({
         where: { sha256, status: PhotoStatus.READY },
         orderBy: { id: "asc" },
         take: IDENTICAL_COPIES_CHUNK_SIZE,
@@ -219,16 +257,16 @@ export class IdenticalCopiesService {
           event: { select: { title: true } },
         },
       });
-      if (copies.length === 0) break;
+      if (found.length === 0) break;
 
-      const { linked, settled } = await this.prisma.$transaction((tx) =>
-        this.removeRows(tx, removedImage, copies, sha256, now),
+      const { copies, linked, settled } = await this.prisma.$transaction((tx) =>
+        this.removeRows(tx, removedImage, found, sha256, now),
       );
       closed.push(...linked.map((report) => report.id), ...settled);
       this.alertOnChildSafetyCopies(removedImage, linked);
-      await this.deleteObjects(copies, removedImage.id);
+      if (copies.length > 0) await this.deleteObjects(copies, removedImage.id);
       count += copies.length;
-      if (copies.length < IDENTICAL_COPIES_CHUNK_SIZE) break;
+      if (found.length < IDENTICAL_COPIES_CHUNK_SIZE) break;
     }
 
     this.logger.info(
@@ -247,15 +285,27 @@ export class IdenticalCopiesService {
   /**
    * One linked, already-actioned report per copy, with its snapshot; the
    * copies' OPEN reports close as the platform's verdict; then the rows go,
-   * which hides every copy at once.
+   * which hides every copy at once. The photo rows are locked first, in id
+   * order: two removals of the same image (a verdict, confirm, the backfill,
+   * the evidence job) would otherwise deadlock, or write a report for a photo
+   * the other just deleted. The second one finds them gone and does nothing.
    */
   private async removeRows(
     tx: Prisma.TransactionClient,
     removedImage: RemovedImage,
-    copies: Copy[],
+    found: Copy[],
     sha256: string,
     now: Date,
-  ): Promise<{ linked: LinkedReport[]; settled: string[] }> {
+  ): Promise<{ copies: Copy[]; linked: LinkedReport[]; settled: string[] }> {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Photo"
+      WHERE "id" IN (${Prisma.join(found.map((copy) => Prisma.sql`${copy.id}::uuid`))})
+      ORDER BY "id"
+      FOR UPDATE`;
+    const present = new Set(locked.map((row) => row.id));
+    const copies = found.filter((copy) => present.has(copy.id));
+    if (copies.length === 0) return { copies, linked: [], settled: [] };
+
     const closedBy = {
       closedByRole: ReportActorRole.PLATFORM,
       resolvedById: removedImage.resolvedById,
@@ -302,7 +352,7 @@ export class IdenticalCopiesService {
     });
     await tx.photo.deleteMany({ where: { id: { in: copyIds } } });
 
-    return { linked, settled: settled.map((report) => report.id) };
+    return { copies, linked, settled: settled.map((report) => report.id) };
   }
 
   /**
