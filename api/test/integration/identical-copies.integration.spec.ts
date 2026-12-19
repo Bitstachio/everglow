@@ -1,5 +1,5 @@
 import { INestApplication } from "@nestjs/common";
-import { PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
@@ -82,6 +82,9 @@ describe("Identical copies of a removed image (integration)", () => {
     mockReset(prisma);
     for (const mock of Object.values(s3Service)) mock.mockReset();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
+    // The copies' rows are locked before they are removed; none is gone yet.
+    prisma.$queryRaw.mockImplementation(((_sql: TemplateStringsArray, ids?: Prisma.Sql) =>
+      Promise.resolve(ids?.values?.map((id) => ({ id })) ?? [])) as never);
     prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
     prisma.userDetails.findUnique.mockResolvedValue({ username: "copier" } as never);
     s3Service.copyObject.mockResolvedValue({ sha256 });
@@ -135,6 +138,7 @@ describe("Identical copies of a removed image (integration)", () => {
           id: `ev-${reportId}`,
           reportId,
           evidenceS3Key: evidenceKey(reportId, reportId === LINKED_REPORT_ID ? copyKey : originalKey),
+          sha256,
         })),
       );
     }) as never);
