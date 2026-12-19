@@ -27,7 +27,7 @@ resource "aws_sqs_queue" "photo_uploads" {
 }
 
 # Anything in the DLQ is a photo that failed 5 times with an error that looked
-# temporary. Undecodable photos (HEIC until EV-5, corrupt, too large) are
+# temporary. Undecodable photos (corrupt, too large, too slow) are
 # acknowledged and logged as photo.derivatives.undecodable instead, so they do
 # not land here. The photo.derivatives.failed log names the bucket and key.
 #
