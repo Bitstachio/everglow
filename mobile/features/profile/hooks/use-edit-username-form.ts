@@ -29,7 +29,7 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
   const { reset, control } = form;
   const username = useWatch({ control, name: "username" });
   const availability = useUsernameAvailability(username ?? "", { currentUsername: initialUsername });
-  const typedView = useUsernameView(username ?? "", availability);
+  const { view: typedView, onLeaveField, onTaken } = useUsernameView(username ?? "", availability);
   const view: UsernameView = form.formState.isDirty ? typedView : { kind: "idle" };
 
   useEffect(() => {
@@ -48,7 +48,6 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
 
       submitting.current = true;
       form.clearErrors("root");
-      form.clearErrors("username");
       try {
         await mutation.mutateAsync({ username });
         reset({ username });
@@ -56,7 +55,7 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       } catch (error) {
         const code = getErrorCode(error);
         if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
-          form.setError("username", { message: getErrorMessage(error) });
+          onTaken();
           return;
         }
         if (code === "USERNAME_CHANGE_LIMITED" && onLimited) {
@@ -71,15 +70,14 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       }
     })();
 
-  // Read here, where the form lives. A component that is only handed the form isn't redrawn when its
-  // state changes: the form stays the same object.
-  const { errors } = form.formState;
+  // The save error is read here, where the form lives. A component that is only handed the form isn't
+  // redrawn when its state changes: the form stays the same object.
   return {
     form,
     username: username ?? "",
     view,
-    fieldError: errors.username?.message,
-    saveError: errors.root?.server?.message,
+    onLeaveField,
+    saveError: form.formState.errors.root?.server?.message,
     onSubmit,
     availability,
   };

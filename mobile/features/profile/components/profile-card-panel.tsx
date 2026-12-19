@@ -23,7 +23,7 @@ type ProfileCardPanelProps = {
   usernameForm: UseFormReturn<EditUsernameValues>;
   username: string;
   usernameView: UsernameView;
-  fieldError?: string;
+  onLeaveUsername: () => void;
   saveError?: string;
   onSaveUsername: () => void;
 };
@@ -37,7 +37,7 @@ export const ProfileCardPanel = ({
   usernameForm,
   username,
   usernameView,
-  fieldError,
+  onLeaveUsername,
   saveError,
   onSaveUsername,
 }: ProfileCardPanelProps) => {
@@ -50,7 +50,7 @@ export const ProfileCardPanel = ({
         ...field,
         showEdit: false,
         onEdit: undefined,
-        editor: <UsernameEditor form={usernameForm} onSave={onSaveUsername} />,
+        editor: <UsernameEditor form={usernameForm} onLeave={onLeaveUsername} onSave={onSaveUsername} />,
       };
     }
     if (editing === "username" && field.id === "name") {
@@ -80,14 +80,16 @@ export const ProfileCardPanel = ({
 
       {editing === "username" && !usernameLocked ? (
         <View className="mt-8">
-          <EditUsernameForm username={username} view={usernameView} fieldError={fieldError} error={saveError} />
+          <EditUsernameForm username={username} view={usernameView} error={saveError} />
         </View>
       ) : null}
     </View>
   );
 };
 
-const UsernameEditor = ({ form, onSave }: { form: UseFormReturn<EditUsernameValues>; onSave: () => void }) => {
+type UsernameEditorProps = { form: UseFormReturn<EditUsernameValues>; onLeave: () => void; onSave: () => void };
+
+const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
   const { t } = useTranslation("you");
   return (
     <Controller
@@ -102,7 +104,10 @@ const UsernameEditor = ({ form, onSave }: { form: UseFormReturn<EditUsernameValu
             onChangeText={(typed) => {
               if (!form.formState.isSubmitting) field.onChange(typed.toLowerCase());
             }}
-            onBlur={field.onBlur}
+            onBlur={() => {
+              field.onBlur();
+              onLeave();
+            }}
             onSubmitEditing={onSave}
             accessibilityLabel={t("username.fieldA11y")}
             autoFocus

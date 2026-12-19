@@ -7,7 +7,6 @@ import type { UsernameView } from "../lib/username";
 type EditUsernameFormProps = {
   username: string;
   view: UsernameView;
-  fieldError?: string;
   error?: string;
 };
 
@@ -16,17 +15,16 @@ type EditUsernameFormProps = {
  * itself is edited on the card, and the button that changes it is pinned to
  * the screen.
  */
-export const EditUsernameForm = ({ username, view, fieldError, error }: EditUsernameFormProps) => {
+export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProps) => {
   const { t } = useTranslation(["you", "onboarding"]);
   const problem =
-    fieldError ??
-    (view.kind === "taken"
+    view.kind === "taken"
       ? t("onboarding:username.takenTryAnother", { username })
       : view.kind === "rule"
         ? t("onboarding:username.ruleSentence")
         : view.kind === "notAllowed" || view.kind === "notice"
           ? view.message
-          : null);
+          : null;
 
   return (
     <View className="px-2">

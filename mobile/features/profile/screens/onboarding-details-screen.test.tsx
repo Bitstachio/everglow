@@ -1,6 +1,6 @@
 import { createApiError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -126,6 +126,20 @@ test("says nothing while a short name is still being typed", async () => {
   await renderStep("ma");
   expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
   expect(screen.queryByText("At least 3 characters")).not.toBeOnTheScreen();
+});
+
+test("a short username says so when the field is left, in the place kept for messages", async () => {
+  await renderStep();
+  const field = screen.getByLabelText("Username");
+  const tooShort = () => screen.queryByText("At least 3 characters");
+  await fireEvent.changeText(field, "ma");
+  expect(tooShort()).not.toBeOnTheScreen();
+
+  await fireEvent(field, "blur");
+  expect(tooShort()!.parent).toHaveStyle({ minHeight: 34 });
+
+  await fireEvent.changeText(field, "m");
+  expect(tooShort()).not.toBeOnTheScreen();
 });
 
 test("the terms stay once they have shown, while the next letter is checked", async () => {
