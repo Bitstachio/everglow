@@ -27,30 +27,9 @@ export interface PlatformCase {
   eventId?: string | null;
 }
 
-/** The moderators and members a case belongs to. */
-interface CaseParties {
-  /** Whoever it is about: they come after everyone else who could act. */
-  about: Set<string | null>;
-  filedBy: Set<string | null>;
-}
-
-/**
- * Who has a stake in the case: whoever filed one of its OPEN reports or is
- * reported in it, and the event's organizers when it is about the event.
- */
-const findParties = async (tx: Prisma.TransactionClient, { reports, eventId }: PlatformCase): Promise<CaseParties> => {
-  const open = await tx.report.findMany({
-    where: { AND: [{ status: ReportStatus.OPEN }, reports] },
-    select: { reporterId: true, reportedUserId: true, evidence: { select: { subjectUserId: true } } },
-  });
-  const organizers = eventId ? await findOrganizers(tx, [eventId]) : [];
-  return {
-    about: new Set([
-      ...open.flatMap((report) => [report.reportedUserId, report.evidence?.subjectUserId ?? null]),
-      ...organizers.map((organizer) => organizer.userId),
-    ]),
-    filedBy: new Set(open.map((report) => report.reporterId)),
-  };
+/** What tells whom a report is about. */
+export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "reportedUserId"> & {
+  evidence: Pick<ReportEvidence, "subjectUserId"> | null;
 };
 
 const findOrganizers = (
@@ -61,6 +40,79 @@ const findOrganizers = (
     where: { eventId: { in: eventIds }, accessLevel: AccessLevel.ORGANIZER },
     select: { eventId: true, userId: true },
   });
+
+/**
+ * Who organized the event while there was a report about it, and has left, was
+ * removed or demoted since, or lost the event itself. Read it after
+ * findOrganizers: someone who leaves between the two is then in the first.
+ */
+const findFormerOrganizers = (
+  tx: Prisma.TransactionClient,
+  report: Prisma.ReportWhereInput,
+): Promise<{ reportId: string; userId: string }[]> =>
+  tx.reportFormerOrganizer.findMany({ where: { report }, select: { reportId: true, userId: true } });
+
+/**
+ * Everyone each report is about: whoever it names, whose photo or cover it
+ * reports, and for a report about the event everyone who has organized it
+ * since the report was filed. Leaving the event or deleting it changes
+ * nothing. Both rules below read it from here.
+ */
+const findSubjects = async (
+  tx: Prisma.TransactionClient,
+  reports: ReportSubject[],
+): Promise<Map<string, Set<string | null>>> => {
+  const subjects = new Map(
+    reports.map((report) => [report.id, new Set([report.reportedUserId, report.evidence?.subjectUserId ?? null])]),
+  );
+  const aboutEvents = reports.filter((report) => report.targetType === ReportTargetType.EVENT);
+  if (aboutEvents.length === 0) return subjects;
+
+  const eventIds = new Set(aboutEvents.map((report) => report.eventId).filter((eventId) => eventId !== null));
+  const organizers = await findOrganizers(tx, [...eventIds]);
+  const former = await findFormerOrganizers(tx, { id: { in: aboutEvents.map((report) => report.id) } });
+  for (const report of aboutEvents) {
+    for (const { eventId, userId } of organizers) if (eventId === report.eventId) subjects.get(report.id)?.add(userId);
+  }
+  for (const { reportId, userId } of former) subjects.get(reportId)?.add(userId);
+  return subjects;
+};
+
+/** The moderators and members a case belongs to. */
+interface CaseParties {
+  /** Whoever it is about: they come after everyone else who could act. */
+  about: Set<string | null>;
+  filedBy: Set<string | null>;
+}
+
+/**
+ * Who has a stake in the case: whoever filed one of its OPEN reports or is
+ * the subject of one, and the event's organizers when it is about the event,
+ * with those who stopped organizing it after a report about it.
+ */
+const findParties = async (tx: Prisma.TransactionClient, { reports, eventId }: PlatformCase): Promise<CaseParties> => {
+  const open = await tx.report.findMany({
+    where: { AND: [{ status: ReportStatus.OPEN }, reports] },
+    select: {
+      id: true,
+      targetType: true,
+      eventId: true,
+      reporterId: true,
+      reportedUserId: true,
+      evidence: { select: { subjectUserId: true } },
+    },
+  });
+  const subjects = await findSubjects(tx, open);
+  const organizers = eventId ? await findOrganizers(tx, [eventId]) : [];
+  const former = eventId ? await findFormerOrganizers(tx, { eventId }) : [];
+  return {
+    about: new Set([
+      ...[...subjects.values()].flatMap((users) => [...users]),
+      ...[...organizers, ...former].map(({ userId }) => userId),
+    ]),
+    filedBy: new Set(open.map((report) => report.reporterId)),
+  };
+};
 
 const findWorkingModerators = (tx: Prisma.TransactionClient): Promise<{ id: string }[]> =>
   tx.user.findMany({ where: WORKING_MODERATOR, select: { id: true } });
@@ -104,28 +156,19 @@ export const assertNotOwnEvent = (
   reports: Prisma.ReportWhereInput = { eventId, targetType: ReportTargetType.EVENT },
 ): Promise<boolean> => assertNotOwnCase(tx, moderatorId, { reports, eventId });
 
-/** What tells whom a report is about. */
-export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "reportedUserId"> & {
-  evidence: Pick<ReportEvidence, "subjectUserId"> | null;
-};
-
 /**
  * Which of the reports are about the moderator, OPEN or closed: about them,
- * their photo, a cover they set, or an event they organize. Each comes with
- * whether it waits for another moderator: a WORKING_MODERATOR it is not about.
+ * their photo, a cover they set, or an event they organize or organized then
+ * (findSubjects). Each comes with whether it waits for another moderator: a
+ * WORKING_MODERATOR it is not about.
  */
 export const findReportsAbout = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   reports: ReportSubject[],
 ): Promise<Map<string, boolean>> => {
-  const eventOf = (report: ReportSubject) => (report.targetType === ReportTargetType.EVENT ? report.eventId : null);
-  const eventIds = [...new Set(reports.map(eventOf))].filter((eventId) => eventId !== null);
-  const organizers = eventIds.length > 0 ? await findOrganizers(tx, eventIds) : [];
-  const isAbout = (report: ReportSubject, userId: string): boolean =>
-    report.reportedUserId === userId ||
-    report.evidence?.subjectUserId === userId ||
-    organizers.some((organizer) => organizer.eventId === eventOf(report) && organizer.userId === userId);
+  const subjects = await findSubjects(tx, reports);
+  const isAbout = (report: ReportSubject, userId: string): boolean => subjects.get(report.id)?.has(userId) ?? false;
 
   const aboutThem = reports.filter((report) => isAbout(report, moderatorId));
   if (aboutThem.length === 0) return new Map();
