@@ -61,7 +61,6 @@ describe("Devices (integration)", () => {
         id: TEST_DEVICE_ID,
         platform: "IOS",
         locale: "en-CA",
-        lastSeenAt: TEST_NOW.toISOString(),
       });
       expect(JSON.stringify(body)).not.toContain(TEST_PUSH_TOKEN);
       expect(prisma.userDevice.upsert).toHaveBeenCalledWith(

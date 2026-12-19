@@ -210,7 +210,6 @@ export const expectedEventResponse = (
   galleryWindowDays: event.galleryWindowDays,
   galleryWindowOptions: [3, 7, 14, 30],
   deactivatedAt: event.deactivatedAt?.toISOString() ?? null,
-  deactivatedById: event.deactivatedById,
   limits: { members: 30, storageBytes: "3221225472" },
   usage: { members: 0, storageBytes: "0" },
   photoCount: 0,
