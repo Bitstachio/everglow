@@ -1,8 +1,8 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
+import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
-import { formatDateTime } from "@/lib/format-date";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +23,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  */
 export const useReportCheckScreen = () => {
   const { t } = useTranslation("report");
+  const { t: tEvent } = useTranslation("event");
   const { user } = useAuth();
   const params = useLocalSearchParams<Params>();
   const eventId = first(params.id) ?? "";
@@ -77,7 +78,7 @@ export const useReportCheckScreen = () => {
             : t("decide.topPhotoNoNumber", { count })
           : t("decide.topPerson", { name, count });
 
-  const addedAt = photo ? formatDateTime(photo.createdAt) : null;
+  const addedAt = photo && eventQuery.data ? formatEventMoment(tEvent, eventQuery.data, photo.createdAt) : null;
 
   const onBack = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });

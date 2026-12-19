@@ -1,5 +1,4 @@
 import { Modal, View, FlatList, Pressable, useWindowDimensions } from "react-native";
-import { formatDateTime } from "@/lib/format-date";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -16,6 +15,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
 import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
 import { PhotoPager } from "./photo-pager";
+import { formatEventMoment } from "../../lib/event-clock";
 import { usePhotoViewer } from "./use-photo-viewer";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
@@ -25,6 +25,8 @@ import type { PhotoResponseDto } from "../../types";
 type Props = {
   frame: GalleryPhoto | null;
   frames: GalleryPhoto[];
+  /** The event's: when a photo was added is told on its clock. */
+  timeZone: string;
   canDelete: boolean;
   isOwn: boolean;
   busy: boolean;
@@ -101,7 +103,7 @@ export const PhotoViewer = (props: Props) => {
   const uploader = frame?.uploader;
   const name =
     uploader?.name ?? frame?.by ?? (frame?.deleted ? t("photo.deletedAccount") : t("gallery.unknownUploader"));
-  const time = frame ? formatDateTime(frame.photo.createdAt) : "";
+  const time = frame ? formatEventMoment(t, { timezone: props.timeZone }, frame.photo.createdAt) : "";
   // Access changes clear the viewer immediately; ordinary closes retain its
   // contents until the native fade completes and invokes onDismiss.
   if (!frame) return null;
