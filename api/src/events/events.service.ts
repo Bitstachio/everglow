@@ -21,6 +21,7 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
+import { claimCreateRequest, eventCreatedBy } from "./event-create-request";
 import { assertNotLastOrganizer } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
@@ -87,9 +88,15 @@ export class EventsService {
 
     // The active-event check and the insert share a transaction, so two
     // creates by the same person can't both pass it (docs/event-quotas.md).
-    const event = await this.prisma.$transaction(async (tx) => {
+    const { event, repeated } = await this.prisma.$transaction(async (tx) => {
+      const request = dto.requestKey ? { creatorId, requestKey: dto.requestKey } : null;
+      // Before the limit, which the event this request already made may have filled.
+      if (request && !(await claimCreateRequest(tx, request, { ...dto, date, timezone }))) {
+        return { event: await eventCreatedBy(tx, request, { ...dto, date, timezone }), repeated: true };
+      }
+
       await this.eventPlanService.assertCanCreateEvent(tx, creatorId);
-      return tx.event.create({
+      const created = await tx.event.create({
         data: {
           title: dto.title,
           date: new Date(`${date}T00:00:00.000Z`),
@@ -112,9 +119,16 @@ export class EventsService {
               { token: randomUUID(), accessLevel: AccessLevel.VIEWER },
             ],
           },
+          ...(request && { createRequest: { connect: { creatorId_requestKey: request } } }),
         },
       });
+      return { event: created, repeated: false };
     });
+
+    if (repeated) {
+      this.logger.info({ event: "event.create_repeated", eventId: event.id, creatorId }, "Event create repeated");
+      return event;
+    }
 
     this.logger.info(
       { event: "event.created", eventId: event.id, creatorId, galleryWindowDays, galleryOpensAt: event.galleryOpensAt },

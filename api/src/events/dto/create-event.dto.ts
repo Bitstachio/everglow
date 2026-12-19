@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, Min } from "class-validator";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
 
 export class CreateEventDto {
@@ -48,4 +48,15 @@ export class CreateEventDto {
   @IsInt()
   @Min(1)
   galleryWindowDays?: number;
+
+  @ApiPropertyOptional({
+    format: "uuid",
+    description:
+      "Names this create request, so it is safe to send again when the answer was lost. Make a new UUID for each " +
+      "event and repeat it only with the same details: the answer is then the event already created. " +
+      "409 EVENT_REQUEST_KEY_USED when the details differ, or when that event was deleted or the caller left it.",
+  })
+  @IsOptional()
+  @IsUUID()
+  requestKey?: string;
 }

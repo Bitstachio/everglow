@@ -583,6 +583,90 @@ describe("EventsService", () => {
       );
     });
 
+    describe("with a request key", () => {
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const creatorAccess = { userId: creatorId, accessLevel: AccessLevel.ORGANIZER };
+
+      /** The request that made the event, as the database would return it. */
+      const earlierRequest = async (event: unknown) => {
+        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+        await service.create(creatorId, { ...createEventDto, requestKey });
+        const [claim] = prisma.eventCreateRequest.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+
+        prisma.event.create.mockClear();
+        logger.info.mockClear();
+        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 0 });
+        prisma.eventCreateRequest.findUniqueOrThrow.mockResolvedValue({ ...claim, event } as never);
+      };
+
+      it("ties the key to the event it creates", async () => {
+        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(prisma.eventCreateRequest.createMany).toHaveBeenCalledWith({
+          data: [{ creatorId, requestKey, detailsHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string }],
+          skipDuplicates: true,
+        });
+        expect(prisma.event.create.mock.calls[0][0].data.createRequest).toEqual({
+          connect: { creatorId_requestKey: { creatorId, requestKey } },
+        });
+      });
+
+      it("answers a repeat with the first event, past the limit it filled and without a second creation log", async () => {
+        await earlierRequest({ ...createdEvent, title: "Renamed since", eventAccesses: [creatorAccess] });
+        prisma.event.count.mockResolvedValue(2);
+
+        const repeated = await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(repeated).toEqual({ ...createdEvent, title: "Renamed since" });
+        expect(prisma.event.create).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledTimes(1);
+        expect(logger.info).toHaveBeenCalledWith(
+          { event: "event.create_repeated", eventId: createdEvent.id, creatorId },
+          "Event create repeated",
+        );
+      });
+
+      it.each<[string, Partial<CreateEventDto>]>([
+        ["title", { title: "Winter BBQ" }],
+        ["description", { description: "Bring a dish" }],
+        ["date", { date: "2026-08-16" }],
+        ["timezone", { timezone: "Europe/Berlin" }],
+        ["gallery length", { galleryWindowDays: 7 }],
+      ])("refuses the key with another %s", async (_, change) => {
+        await earlierRequest({ ...createdEvent, eventAccesses: [creatorAccess] });
+
+        await expect(service.create(creatorId, { ...createEventDto, ...change, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, unknown]>([
+        ["was deleted", null],
+        ["no longer has the creator in it", { ...createdEvent, eventAccesses: [] }],
+      ])("refuses the key once the event %s", async (_, event) => {
+        await earlierRequest(event);
+
+        await expect(service.create(creatorId, { ...createEventDto, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it("keeps no request for a create without a key", async () => {
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, createEventDto);
+
+        expect(prisma.eventCreateRequest.createMany).not.toHaveBeenCalled();
+        expect(prisma.event.create.mock.calls[0][0].data).not.toHaveProperty("createRequest");
+      });
+    });
+
     it("grants the creator organizer access when the event is created", async () => {
       prisma.user.findUnique.mockResolvedValue(userWithDetails);
       prisma.event.create.mockResolvedValue(createdEvent);
