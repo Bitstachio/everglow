@@ -1,8 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { DevicePlatform, NotificationDeliveryStatus, NotificationStatus, Prisma } from "generated/prisma/client";
+import {
+  AccessLevel,
+  DevicePlatform,
+  Event,
+  NotificationDeliveryStatus,
+  NotificationStatus,
+  Prisma,
+} from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { runExclusively } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
 import {
@@ -231,12 +239,26 @@ export class NotificationSenderService {
 
   private async sendBatch(claimed: ClaimedNotification[], result: SendRunResult): Promise<void> {
     const maxAttempts = this.maxAttempts();
+    const eventIds = [...new Set(claimed.map(eventIdOf).filter((eventId): eventId is string => eventId !== null))];
     const users = await this.prisma.user.findMany({
       where: { id: { in: [...new Set(claimed.map((claim) => claim.userId))] } },
       select: {
         id: true,
         deletionStartedAt: true,
+        suspendedAt: true,
         devices: { select: { id: true, token: true, platform: true, locale: true } },
+        // Only the events this batch is about: enough to tell whether each recipient is still in theirs, as what,
+        // and whether the event is still live.
+        eventAccesses: {
+          where: { eventId: { in: eventIds } },
+          select: {
+            eventId: true,
+            accessLevel: true,
+            event: {
+              select: { suspendedAt: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+            },
+          },
+        },
       },
     });
     const usersById = new Map(users.map((user) => [user.id, user]));
@@ -245,6 +267,9 @@ export class NotificationSenderService {
     const settled: Outcome[] = [];
     for (const claim of claimed) {
       const user = usersById.get(claim.userId);
+      const eventId = eventIdOf(claim);
+      const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
+      const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(access.event) : null;
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
         settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
@@ -253,6 +278,18 @@ export class NotificationSenderService {
         settled.push({ claim, kind: "skipped", reason: "expired" });
       } else if (!user || user.deletionStartedAt) {
         settled.push({ claim, kind: "skipped", reason: "account_deleting" });
+      } else if (eventId !== null && user.suspendedAt) {
+        // Only account notices reach a suspended account (docs/notifications.md §4).
+        settled.push({ claim, kind: "skipped", reason: "account_suspended" });
+      } else if (eventId !== null && !access) {
+        // Queued before they left or were removed: the event is no longer theirs to hear about.
+        settled.push({ claim, kind: "skipped", reason: "not_a_member" });
+      } else if (access && isForOrganizers(claim) && access.accessLevel !== AccessLevel.ORGANIZER) {
+        // Queued before they were demoted: they can no longer open the reports the push is about.
+        settled.push({ claim, kind: "skipped", reason: "not_an_organizer" });
+      } else if (over) {
+        // Queued before the event was suspended or closed: what it says is no longer true, or can't be acted on.
+        settled.push({ claim, kind: "skipped", reason: over });
       } else if (user.devices.length === 0) {
         settled.push({ claim, kind: "skipped", reason: "no_devices" });
       } else {
@@ -628,7 +665,7 @@ export class NotificationSenderService {
         },
         orderBy: { ticketId: "asc" },
         take: EXPO_MAX_RECEIPT_IDS_PER_REQUEST,
-        select: { id: true, ticketId: true, deviceId: true },
+        select: { id: true, ticketId: true, deviceId: true, createdAt: true },
       });
       if (deliveries.length === 0) break;
       cursor = deliveries[deliveries.length - 1].ticketId ?? undefined;
@@ -636,7 +673,7 @@ export class NotificationSenderService {
       const receipts = await this.expo.getReceipts(deliveries.map((delivery) => delivery.ticketId as string));
       const delivered: string[] = [];
       const failedByCode = new Map<string, string[]>();
-      const invalidDeviceIds: string[] = [];
+      const gone: { id: string; lastSeenAt: { lt: Date } }[] = [];
       const credentialErrors: { code: string; platform: null }[] = [];
       for (const delivery of deliveries) {
         const receipt = receipts[delivery.ticketId as string];
@@ -648,7 +685,11 @@ export class NotificationSenderService {
         }
         const code = errorCode(receipt);
         failedByCode.set(code, [...(failedByCode.get(code) ?? []), delivery.id]);
-        if (code === EXPO_DEVICE_NOT_REGISTERED) invalidDeviceIds.push(delivery.deviceId);
+        // The receipt is about the registration the ticket went to. A phone that registered the same token
+        // again since (a reinstall bumps lastSeenAt on the same row) is a new registration, and stays.
+        if (code === EXPO_DEVICE_NOT_REGISTERED) {
+          gone.push({ id: delivery.deviceId, lastSeenAt: { lt: delivery.createdAt } });
+        }
         if (EXPO_CREDENTIAL_ERRORS.includes(code)) credentialErrors.push({ code, platform: null });
       }
       this.alertCredentials("receipt", credentialErrors);
@@ -682,12 +723,26 @@ export class NotificationSenderService {
         );
         result.failed += ids.length;
       }
-      if (invalidDeviceIds.length > 0) {
-        operations.push(this.prisma.userDevice.deleteMany({ where: { id: { in: invalidDeviceIds } } }));
-        result.invalidatedDevices += invalidDeviceIds.length;
-        this.logInvalidated(invalidDeviceIds);
+      if (gone.length > 0) {
+        operations.push(this.prisma.userDevice.deleteMany({ where: { OR: gone } }));
       }
-      if (operations.length > 0) await this.prisma.$transaction(operations);
+      if (operations.length > 0) {
+        const written = await this.prisma.$transaction(operations);
+        if (gone.length > 0) {
+          const { count } = written[written.length - 1] as Prisma.BatchPayload;
+          if (count > 0) {
+            result.invalidatedDevices += count;
+            this.logger.info(
+              {
+                event: "notification.device.invalidated",
+                deviceIds: [...new Set(gone.map(({ id }) => id))],
+                unregistered: count,
+              },
+              "Expo says these phones no longer take pushes; those not registered again since the send were unregistered",
+            );
+          }
+        }
+      }
       result.delivered += delivered.length;
 
       if (deliveries.length < EXPO_MAX_RECEIPT_IDS_PER_REQUEST) break;
@@ -732,6 +787,32 @@ export class NotificationSenderService {
     return this.configService.get<number>("notifications.maxAttempts") ?? DEFAULT_NOTIFICATION_MAX_ATTEMPTS;
   }
 }
+
+/**
+ * The event a member push is about, or null for an account notice. Account
+ * notices (the `account` channel: removals, TEST) go to anyone whose deletion
+ * has not started, suspended or not, member or not: MEMBER_REMOVED is for
+ * someone who just left the event. Every other type is about an event the
+ * recipient must still be in, and is not sent to a suspended account.
+ */
+const eventIdOf = (claim: ClaimedNotification): string | null => {
+  if (notificationDefinitionOf(claim.type).channel === "account") return null;
+  const { data } = claim;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  return typeof data.eventId === "string" ? data.eventId : null;
+};
+
+/** Whether only an organizer of the event may get it: the `reports` channel is about the event's report queue. */
+const isForOrganizers = (claim: ClaimedNotification): boolean =>
+  notificationDefinitionOf(claim.type).channel === "reports";
+
+/** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
+const whyOver = (
+  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt">,
+): "event_suspended" | "gallery_closed" | null => {
+  if (event.suspendedAt) return "event_suspended";
+  return galleryStateOf(event) === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
+};
 
 /** The status write for an outcome. Every outcome releases the lease. */
 const settledData = (outcome: Outcome, now: Date): Prisma.NotificationUpdateManyMutationInput => {
