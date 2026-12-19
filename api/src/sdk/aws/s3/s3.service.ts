@@ -14,9 +14,9 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, InternalServerErrorException, OnApplicationShutdown } from "@nestjs/common";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { ConfigService } from "@nestjs/config";
 import { PinoLogger } from "nestjs-pino";
-import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 
 export interface PutObjectInput {
