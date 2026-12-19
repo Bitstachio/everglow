@@ -30,7 +30,7 @@ import {
   isInviteAccessLevel,
 } from "./events.invitation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
-import { lockPendingModeration } from "src/moderation/pending-moderation";
+import { assertNotHeldByPlatform, lockEventState, lockPendingModeration } from "src/moderation/pending-moderation";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EVENT_ACTIONS, EVENT_SUBJECT } from "./events.abilities";
 import {
@@ -182,12 +182,7 @@ export class EventsService {
 
     // Suspended or under review: members keep access, but no one new comes in
     // until the platform has decided (docs/moderation.md).
-    if (event.suspendedAt) {
-      throw new ApiException("EVENT_SUSPENDED");
-    }
-    if (event.underReviewAt) {
-      throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    assertNotHeldByPlatform(event);
 
     // The joiner made this block, so explaining it reveals nothing, and the
     // client can offer to unblock (docs/moderation.md §6).
@@ -199,6 +194,9 @@ export class EventsService {
     // nearly full event can't both pass it (docs/event-quotas.md).
     await this.prisma
       .$transaction(async (tx) => {
+        // Again under a lock on the event: the platform may have acted since the read above.
+        const held = await lockEventState(tx, event.id);
+        if (held) assertNotHeldByPlatform(held);
         await this.eventPlanService.assertCanJoin(tx, event, callerId);
         await tx.eventAccess
           .create({

@@ -1,6 +1,7 @@
 import { subject } from "@casl/ability";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   AccessLevel,
   Event,
@@ -46,6 +47,7 @@ import {
   ReportResolutionAction,
   CHILD_SAFETY_HOLD_DAYS,
   PLATFORM_ONLY_REPORT_REASONS,
+  REPORT_DAILY_LIMIT_WINDOW_HOURS,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
   SEVERE_REPORT_REASONS,
   STALE_REPORT_AFTER_HOURS,
@@ -55,8 +57,14 @@ import {
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { lockEventReports } from "./report-closure";
-import { ageInDays, alertRemovalDeadlines, remindLongOpenReports, removalDueAtFor } from "./report-deadlines";
+import { lockEventReports, writeFreeReports } from "./report-closure";
+import {
+  ageInDays,
+  alertRemovalDeadlines,
+  markReports,
+  remindLongOpenReports,
+  removalDueAtFor,
+} from "./report-deadlines";
 import {
   PLATFORM_ESCALATIONS,
   escalateToPlatform,
@@ -134,6 +142,7 @@ export class ReportsService {
     private readonly photoPurgeService: PhotoPurgeService,
     private readonly evidenceService: EvidenceService,
     private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -594,14 +603,10 @@ export class ReportsService {
   private async reportStaleReportsNow(now: Date): Promise<StaleReportCheckResult> {
     const cutoff = new Date(now.getTime() - STALE_REPORT_AFTER_HOURS * 60 * 60 * 1000);
 
-    const timedOut = await this.prisma.report.findMany({
-      where: { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
-      select: { id: true },
-    });
-    const moved = await escalateToPlatform(
+    const moved = await writeFreeReports(
       this.prisma,
-      timedOut.map((report) => report.id),
-      ReportEscalation.ORGANIZER_TIMEOUT,
+      { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
+      (tx, reportIds) => escalateToPlatform(tx, reportIds, ReportEscalation.ORGANIZER_TIMEOUT),
     );
     logEscalations(this.logger, moved, ReportEscalation.ORGANIZER_TIMEOUT);
 
@@ -636,7 +641,7 @@ export class ReportsService {
         },
         "Platform reports have waited longer than the response window",
       );
-      await this.prisma.report.updateMany({ where: overdue, data: { overdueAlertedAt: now } });
+      await markReports(this.prisma, overdue, { overdueAlertedAt: now });
     }
 
     const deadlines = await alertRemovalDeadlines(this.prisma, this.logger, now);
@@ -1019,6 +1024,26 @@ export class ReportsService {
   }
 
   /**
+   * Refuses the caller's new report when it is one more than REPORT_DAILY_LIMIT
+   * in the event in the last REPORT_DAILY_LIMIT_WINDOW_HOURS. Call it in the
+   * report's transaction, after the insert: a repeat inserts nothing, so it
+   * never gets here, and a refusal takes the new row back with it.
+   */
+  private async assertWithinDailyLimit(tx: Prisma.TransactionClient, callerId: string, eventId: string): Promise<void> {
+    const limit = this.configService.getOrThrow<number>("moderation.reportDailyLimit");
+    const since = new Date(Date.now() - REPORT_DAILY_LIMIT_WINDOW_HOURS * 60 * 60 * 1000);
+    const filed = await tx.report.count({
+      where: {
+        reporterId: callerId,
+        eventId,
+        createdAt: { gt: since },
+        reason: { notIn: [...PLATFORM_ONLY_REPORT_REASONS] },
+      },
+    });
+    if (filed > limit) throw new ApiException("REPORT_DAILY_LIMIT_REACHED", { limit });
+  }
+
+  /**
    * Saves the report. When something it points at was deleted since the caller
    * read it (the photo, its uploader, the member, the event), files it again:
    * that reads what is left, and answers as if it had come a moment later.
@@ -1069,8 +1094,11 @@ export class ReportsService {
     //
     // What the report tips over and the pushes about it are written with it
     // too: all of it is saved or none, and a caller who gets a 500 can retry.
-    // Reports on one target take turns, so each counts every one before it.
+    // Reports on one target take turns, so each counts every one before it. So
+    // do one member's in an event, for the daily limit.
+    const isLimited = !PLATFORM_ONLY_REPORT_REASONS.includes(dto.reason);
     const saved = await this.prisma.$transaction(async (tx) => {
+      if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
       const [row] = await tx.report.createManyAndReturn({
         data: [
@@ -1095,6 +1123,7 @@ export class ReportsService {
         skipDuplicates: true,
       });
       if (!row) return null;
+      if (isLimited) await this.assertWithinDailyLimit(tx, callerId, target.eventId);
       await this.evidenceService.writeSnapshot(tx, row.id, snapshot);
 
       // What this report did once it was counted: tipped a photo over its hide

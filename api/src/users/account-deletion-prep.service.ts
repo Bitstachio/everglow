@@ -15,7 +15,7 @@ import {
   closeMemberReportsOnDeletedAccount,
   closeReportsOnDeletedPhotos,
   findReportedEventIds,
-  lockAccountEvents,
+  lockEvents,
 } from "src/moderation/report-closure";
 import { uploaderIdInPhotoS3Key } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -185,7 +185,7 @@ export class AccountDeletionPrepService {
     const reportedIds = await findReportedEventIds(tx, {
       OR: [{ reportedUserId: userId }, { photo: { addedById: userId } }],
     });
-    await lockAccountEvents(tx, { organizers: organizedIds, reports: [...organizedIds, ...reportedIds] });
+    await lockEvents(tx, { organizers: organizedIds, reports: [...organizedIds, ...reportedIds] });
     for (const { eventId, event } of organized) {
       const fate = (outcome: OrganizedEventOutcome) =>
         fates.set(eventId, { eventId, title: event?.title ?? "", outcome });
