@@ -289,6 +289,8 @@ Two things fix it, and both are needed.
 
 Skipping them fixes both orderings, because the deletion flag is stamped in its own committed step _before_ prep runs. Either a concurrent deletion is already visible, in which case that candidate is skipped, or it has not started yet, in which case its own prep runs later and finds the organizer role it has just been handed. Isolation level does not help here: "the other member's prep ran first" is a perfectly valid serial order, so there is no conflict for the database to abort. The rule has to be in the query.
 
+An organizer who is _leaving_ the event at the same moment has no flag to see, so prep also takes the lock that leaves, removals and role changes take (`lockOrganizers`): they are either gone before prep counts, or wait and are then refused as the last organizer.
+
 The event delete uses `deleteMany`, so a concurrent deletion that already removed the event is the outcome we wanted rather than an error.
 
 The reconciler stays the **safety net** for crashes and for relations someone adds later. A schema or CI check — every new `User` relation is either cascading or explicitly handled in prep — is still worth adding.
