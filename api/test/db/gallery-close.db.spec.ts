@@ -1,7 +1,7 @@
 /**
  * The gallery close job against a real Postgres: the "photos no OPEN report
  * needs" filter and the under-review rule, which the unit suite only checks as
- * written. S3 is a stub. Opt-in, and not in CI:
+ * written. S3 is a stub. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -21,6 +21,7 @@ import { GalleryCloseService } from "src/photos/gallery-close.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import {
   addMember,
+  changedAfter,
   cleanUp,
   createEvent,
   createPhoto,
@@ -37,6 +38,7 @@ const describeDb = describeDbSuite("gallery close");
 
 describeDb("gallery close against Postgres", () => {
   const a = newClient();
+  const b = newClient();
   const eventIds: string[] = [];
   let uploaderId: string;
   let reporterId: string;
@@ -92,7 +94,7 @@ describeDb("gallery close against Postgres", () => {
 
   afterAll(async () => {
     await cleanUp(a, eventIds, SUB_PREFIX);
-    await a.$disconnect();
+    await Promise.all([a.$disconnect(), b.$disconnect()]);
   });
 
   it("keeps a photo with an OPEN report and removes PENDING and READY photos without one, against real SQL", async () => {
@@ -142,5 +144,39 @@ describeDb("gallery close against Postgres", () => {
     await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
     await service.closeDueGalleries(new Date());
     expect(await photosLeft(eventId)).toEqual([]);
+  });
+
+  describe("while something else happens in the event", () => {
+    const serviceOn = (prisma: unknown) =>
+      new GalleryCloseService(
+        prisma as never,
+        purge as never,
+        new EventPlanService(a as never),
+        { getOrThrow: () => 100 } as never,
+        quietLogger() as never,
+      );
+    /** The job, with `change` made right after it picked the photos to remove. */
+    const closeWith = (change: () => Promise<unknown>) =>
+      serviceOn(changedAfter(a, "Photo", "findMany", change)).closeDueGalleries(new Date());
+
+    it("keeps a photo that is reported just before its row goes", async () => {
+      const eventId = await closedGallery();
+      const reported = await createPhoto(a, eventId, uploaderId);
+      await createPhoto(a, eventId, uploaderId);
+
+      await closeWith(() => report(eventId, reported, ReportStatus.OPEN));
+
+      expect(await photosLeft(eventId)).toEqual([reported]);
+      expect(await a.report.count({ where: { eventId, photoId: reported, status: ReportStatus.OPEN } })).toBe(1);
+    });
+
+    it("keeps every photo of an event that is put under review just before they go", async () => {
+      const eventId = await closedGallery();
+      const photo = await createPhoto(a, eventId, uploaderId);
+
+      await closeWith(() => b.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } }));
+
+      expect(await photosLeft(eventId)).toEqual([photo]);
+    });
   });
 });
