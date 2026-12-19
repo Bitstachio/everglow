@@ -670,7 +670,11 @@ describe("ReportsService", () => {
           select: { userId: true },
         });
         expect(notifications.notifyNow.mock.calls).toEqual([
-          [NotificationType.REPORT_TO_CHECK, [organizerA, organizerB], { eventId, targetKey: `photo:${photoId}` }],
+          [
+            NotificationType.REPORT_TO_CHECK,
+            [organizerA, organizerB],
+            { eventId, targetKey: `photo:${photoId}:${reportId}` },
+          ],
         ]);
       });
 
@@ -701,6 +705,7 @@ describe("ReportsService", () => {
         expect(notifications.notifyNow).toHaveBeenCalledWith(NotificationType.PHOTO_HIDDEN, [organizerA, organizerB], {
           eventId,
           photoId,
+          firstReportId: reportId,
         });
       });
 
@@ -794,31 +799,54 @@ describe("ReportsService", () => {
           };
         };
 
-        // Known bug backlog BUG-011: REPORT_TO_CHECK's dedupe key is only the event and the photo, so a report after an earlier one was settled is skipped as a repeat. Flip to it() when fixed.
-        it.failing(
-          "notifies the organizers about a new report on the same photo after the earlier one was settled",
-          async () => {
-            const queued = queueByDedupeKey();
-            organizersAre(organizerA);
-            prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+        /** The photo's oldest OPEN report, the one lookup that sorts; the others find nothing. */
+        const oldestOpenReportIs = (id: string) =>
+          prisma.report.findFirst.mockImplementation(((args: Prisma.ReportFindFirstArgs) =>
+            Promise.resolve(args.orderBy ? { id } : null)) as never);
 
-            await service.reportPhoto(photoId, callerId, dto);
-            // An organizer dismisses that report. Later, another member reports the same photo.
-            prisma.report.createManyAndReturn.mockResolvedValue([
-              buildReport({
-                id: laterReportId,
-                reporterId: laterReporterId,
-                createdAt: new Date("2026-06-17T12:00:00.000Z"),
-              }),
-            ]);
-            await service.reportPhoto(photoId, laterReporterId, dto);
+        const laterReport = () =>
+          buildReport({
+            id: laterReportId,
+            reporterId: laterReporterId,
+            createdAt: new Date("2026-06-17T12:00:00.000Z"),
+          });
 
-            expect(queued).toEqual([
-              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
-              { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
-            ]);
-          },
-        );
+        it("notifies the organizers about a new report on the same photo after the earlier one was settled", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+
+          prisma.report.findFirst.mockResolvedValue(buildReport());
+          await service.reportPhoto(photoId, callerId, dto);
+          // An organizer dismisses that report. Later, another member reports the same photo.
+          prisma.report.createManyAndReturn.mockResolvedValue([laterReport()]);
+          prisma.report.findFirst.mockResolvedValue(laterReport());
+          await service.reportPhoto(photoId, laterReporterId, dto);
+
+          expect(queued).toEqual([
+            { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+            { type: NotificationType.REPORT_TO_CHECK, userId: organizerA },
+          ]);
+        });
+
+        it("notifies the organizers once while the earlier report on the photo still waits for them", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+          prisma.report.findFirst.mockResolvedValue(buildReport());
+
+          await service.reportPhoto(photoId, callerId, dto);
+          prisma.report.createManyAndReturn.mockResolvedValue([laterReport()]);
+          await service.reportPhoto(photoId, laterReporterId, dto);
+
+          expect(queued).toEqual([{ type: NotificationType.REPORT_TO_CHECK, userId: organizerA }]);
+          // Only reports the organizers have to check hold the next push back, oldest first.
+          expect(prisma.report.findFirst).toHaveBeenCalledWith({
+            where: { eventId, targetType: "PHOTO", photoId, queue: "ORGANIZERS", status: "OPEN" },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: { id: true },
+          });
+        });
 
         it("does not push photo hidden to organizers when the hiding reports are all platform-only reasons", async () => {
           organizersAre(organizerA);
@@ -858,6 +886,7 @@ describe("ReportsService", () => {
             .mockResolvedValueOnce([buildReport({ id: laterReportId, reporterId: laterReporterId })]);
           // The third and fourth reports both commit before either counts: each sees four OPEN reports.
           prisma.report.count.mockResolvedValue(4);
+          oldestOpenReportIs(thirdReportId);
 
           await Promise.all([
             service.reportPhoto(photoId, callerId, dto),
@@ -867,6 +896,22 @@ describe("ReportsService", () => {
           expect(queued.filter(({ type }) => type === NotificationType.PHOTO_HIDDEN)).toEqual([
             { type: NotificationType.PHOTO_HIDDEN, userId: organizerA },
           ]);
+        });
+
+        it("says the photo is hidden again when new reports hide it after the earlier ones were settled", async () => {
+          const queued = queueByDedupeKey();
+          organizersAre(organizerA);
+          prisma.photo.findUnique.mockResolvedValue(photoReportableByBoth() as never);
+          prisma.report.count.mockResolvedValue(3);
+
+          oldestOpenReportIs(thirdReportId);
+          await service.reportPhoto(photoId, callerId, dto);
+          // An organizer dismisses them all, then three more members report the photo.
+          prisma.report.createManyAndReturn.mockResolvedValue([laterReport()]);
+          oldestOpenReportIs(laterReportId);
+          await service.reportPhoto(photoId, laterReporterId, dto);
+
+          expect(queued.filter(({ type }) => type === NotificationType.PHOTO_HIDDEN)).toHaveLength(2);
         });
       });
     });
@@ -1229,7 +1274,7 @@ describe("ReportsService", () => {
       await service.reportMember(eventId, targetUserId, callerId, dto);
 
       expect(notifications.notifyNow.mock.calls).toEqual([
-        [NotificationType.REPORT_TO_CHECK, [organizerA], { eventId, targetKey: `member:${targetUserId}` }],
+        [NotificationType.REPORT_TO_CHECK, [organizerA], { eventId, targetKey: `member:${targetUserId}:${reportId}` }],
       ]);
     });
 
@@ -2226,26 +2271,55 @@ describe("ReportsService", () => {
       expect(evidenceService.discardImages).not.toHaveBeenCalled();
     });
 
-    // Known bug backlog BUG-013 (product decision pending, documented behavior today): a platform DISMISS closes every OPEN report on the photo, so a separate intimate-image takedown request closes with no decision and its removal deadline alerts stop. Flip to it() if the product call keeps such reports open.
-    it.failing(
-      "leaves an open intimate-image report on the same photo open when the platform dismisses a different reason",
-      async () => {
-        const intimateImageReport = buildReport({
-          id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-          reporterId: organizerA,
-          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
-          queue: "PLATFORM",
-        });
-        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
-        prisma.report.updateManyAndReturn.mockResolvedValueOnce([buildReport({ status: ReportStatus.DISMISSED })]);
+    describe("other reports on the photo", () => {
+      const other = (overrides: Partial<Report>) =>
+        buildReport({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", reporterId: organizerA, ...overrides });
 
-        await service.resolveAsPlatform(reportId, moderatorId, "DISMISS");
+      /** Whether a verdict on a report filed for `actedOn` closes the other OPEN report too. */
+      const closes = async (action: "DISMISS" | "REMOVE_PHOTO", actedOn: ReportReason, row: Report) => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport({ reason: actedOn }) as never);
+        prisma.report.updateManyAndReturn.mockResolvedValueOnce([
+          buildReport({ status: action === "DISMISS" ? ReportStatus.DISMISSED : ReportStatus.ACTIONED }),
+        ]);
 
-        // Every write after the dismissed report itself is a sweep of the other OPEN reports on the photo.
+        await service.resolveAsPlatform(reportId, moderatorId, action);
+
+        // Every write after the report acted on is a sweep of the other OPEN reports on the photo.
         const sweeps = prisma.report.updateManyAndReturn.mock.calls.slice(1).map(([args]) => args.where ?? {});
-        expect(sweeps.filter((where) => selects(intimateImageReport, where))).toEqual([]);
-      },
-    );
+        return sweeps.some((where) => selects(row, where));
+      };
+
+      it.each([ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, ReportReason.CHILD_SAFETY])(
+        "leaves an open %s report open when the platform dismisses a different reason",
+        async (reason) => {
+          await expect(closes("DISMISS", ReportReason.SPAM, other({ reason, queue: "PLATFORM" }))).resolves.toBe(false);
+        },
+      );
+
+      it("leaves a child-safety report open when the platform dismisses an intimate-image one", async () => {
+        const childSafety = other({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+
+        await expect(closes("DISMISS", ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, childSafety)).resolves.toBe(false);
+      });
+
+      it("closes another intimate-image report when the platform dismisses one", async () => {
+        const intimateImage = other({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, queue: "PLATFORM" });
+
+        await expect(closes("DISMISS", ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, intimateImage)).resolves.toBe(true);
+      });
+
+      it("closes a report for any other reason with a dismissal", async () => {
+        await expect(closes("DISMISS", ReportReason.SPAM, other({ reason: ReportReason.VIOLENCE }))).resolves.toBe(
+          true,
+        );
+      });
+
+      it("closes an intimate-image report when the platform removes the photo for a different reason", async () => {
+        const intimateImage = other({ reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, queue: "PLATFORM" });
+
+        await expect(closes("REMOVE_PHOTO", ReportReason.SPAM, intimateImage)).resolves.toBe(true);
+      });
+    });
 
     it.each(["REMOVE_PHOTO", "REMOVE_MEMBER"] as const)(
       "refuses %s on a report about the event itself with 400",

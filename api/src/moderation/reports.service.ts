@@ -655,11 +655,14 @@ export class ReportsService {
   /**
    * A platform moderator's verdict (docs/moderation.md §8): the organizer
    * verdicts, on any OPEN report in either queue. It closes every OPEN report
-   * on the same target, whoever filed it and in whichever queue. On a photo
-   * that is already gone, REMOVE_PHOTO upholds the reports. A report about the
-   * event itself takes DISMISS, or REMOVE_PHOTO when it is an intimate-image
-   * one: its image is the event's cover, and this is the verdict on it. Removing an intimate image also deletes
-   * its evidence copy: only the hash is kept (§7).
+   * on the same target, whoever filed it and in whichever queue, except that a
+   * DISMISS leaves open the child-safety and intimate-image reports filed for
+   * another reason than the one dismissed: each is its own request, and gets
+   * its own decision. On a photo that is already gone, REMOVE_PHOTO upholds the
+   * reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO
+   * when it is an intimate-image one: its image is the event's cover, and this
+   * is the verdict on it. Removing an intimate image also deletes its evidence
+   * copy: only the hash is kept (§7).
    */
   async resolveAsPlatform(
     reportId: string,
@@ -747,6 +750,8 @@ export class ReportsService {
       resolvedAt: new Date(),
     };
 
+    const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => reason !== loaded.reason);
+
     let reviewLiftedFrom: Date | null = null;
     const { resolved, closedIds, removedMember, coverRemoved } = await this.prisma.$transaction(async (tx) => {
       const [acted] = await tx.report.updateManyAndReturn({
@@ -757,7 +762,14 @@ export class ReportsService {
 
       const others = sameTarget
         ? await tx.report.updateManyAndReturn({
-            where: { AND: [{ id: { not: reportId } }, { status: ReportStatus.OPEN }, sameTarget] },
+            where: {
+              AND: [
+                { id: { not: reportId } },
+                { status: ReportStatus.OPEN },
+                sameTarget,
+                ...(removes ? [] : [{ reason: { notIn: judgedOnTheirOwn } }]),
+              ],
+            },
             data: resolution,
             select: { id: true },
           })
@@ -1156,11 +1168,14 @@ export class ReportsService {
       !PLATFORM_ONLY_REPORT_REASONS.includes(report.reason) &&
       organizers.length > 0
     ) {
-      const targetKey = report.photoId
+      const target = report.photoId
         ? `photo:${report.photoId}`
         : report.reportedUserId
           ? `member:${report.reportedUserId}`
           : `event:${report.eventId}`;
+      // Reports batch into one push while an earlier one is still waiting for
+      // the organizers; the first one after those were settled pushes again.
+      const targetKey = `${target}:${await this.oldestOpenReportId(report, { queue: ReportQueue.ORGANIZERS })}`;
       queued += await this.notifications.notifyNow(NotificationType.REPORT_TO_CHECK, organizers, {
         eventId: report.eventId,
         targetKey,
@@ -1178,10 +1193,31 @@ export class ReportsService {
       queued += await this.notifications.notifyNow(NotificationType.PHOTO_HIDDEN, organizers, {
         eventId: report.eventId,
         photoId: report.photoId,
+        firstReportId: await this.oldestOpenReportId(report),
       });
     }
 
     void queued;
+  }
+
+  /**
+   * The oldest OPEN report on this report's target, itself when there is no
+   * other. It names the round of reports a push belongs to: the same until
+   * all of them are settled, then a new one.
+   */
+  private async oldestOpenReportId(report: Report, filter: Prisma.ReportWhereInput = {}): Promise<string> {
+    const oldest = await this.prisma.report.findFirst({
+      where: {
+        eventId: report.eventId,
+        targetType: report.targetType,
+        ...(report.photoId ? { photoId: report.photoId } : { reportedUserId: report.reportedUserId }),
+        status: ReportStatus.OPEN,
+        ...filter,
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true },
+    });
+    return oldest?.id ?? report.id;
   }
 
   private async hasOpenPlatformOnlyReport(photoId: string): Promise<boolean> {
