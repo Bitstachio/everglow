@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useRegenerateInviteMutation } from "../api/mutations";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventQuery } from "../api/queries";
 import {
   closedOn,
   ENVELOPE_KINDS,
@@ -32,7 +32,6 @@ export const useInviteScreen = () => {
   const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
-  const participantsQuery = useEventParticipantsQuery(eventId);
   const regenerate = useRegenerateInviteMutation(eventId ?? "");
   const [kind, setKind] = useState<InviteKind>("participant");
   const [resetVisible, setResetVisible] = useState(false);
@@ -40,13 +39,12 @@ export const useInviteScreen = () => {
   const [resetKind, setResetKind] = useState<InviteKind>("participant");
 
   const event = eventQuery.data;
-  const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const loadFailure = useLoadFailure([eventQuery, participantsQuery], !!event && !!participantsQuery.data);
+  const isLoading = eventQuery.isLoading;
+  const loadFailure = useLoadFailure(eventQuery, !!event);
 
   // Only organizers hold the invites; the API lists invites for no one else.
-  const role = participantsQuery.data?.find((participant) => participant.userId === user?.id)?.accessLevel;
-  const isOrganizer = role === "ORGANIZER";
-  const notOrganizer = participantsQuery.isSuccess && !isOrganizer;
+  const isOrganizer = event?.accessLevel === "ORGANIZER";
+  const notOrganizer = event !== undefined && !isOrganizer;
   useEffect(() => {
     if (notOrganizer && eventId) router.replace(`/events/${eventId}`);
   }, [notOrganizer, eventId, router]);
@@ -117,7 +115,7 @@ export const useInviteScreen = () => {
     kind,
     isLoading,
     loadFailure,
-    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    retryingLoad: eventQuery.isFetching,
     reset: {
       visible: resetVisible,
       choice: resetKind,
@@ -140,10 +138,7 @@ export const useInviteScreen = () => {
       if (!regenerate.isPending) setResetVisible(false);
     },
     onConfirmReset,
-    onRetry: () => {
-      void eventQuery.refetch();
-      void participantsQuery.refetch();
-    },
+    onRetry: () => void eventQuery.refetch(),
     onClose: () => {
       if (justLoaded && eventId) router.replace(`/events/${eventId}`);
       else if (router.canGoBack()) router.back();

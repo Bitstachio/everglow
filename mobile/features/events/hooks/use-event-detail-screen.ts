@@ -248,7 +248,7 @@ export const useEventDetailScreen = () => {
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
   const participants = leftEvent?.participants ?? participantsQuery.data ?? NO_PARTICIPANTS;
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event) : "viewer";
   const you = t("photo.you");
   const frames = useMemo(
     () => galleryPhotos(photos, participants, user?.id, lastVisit, you),

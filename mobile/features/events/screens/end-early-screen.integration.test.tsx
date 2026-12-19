@@ -147,12 +147,16 @@ test("a suspended roll's photos are hidden, and still go", async () => {
 });
 
 test("sends anyone but an organizer back", async () => {
-  mockUser = { id: "user-2" };
-  await renderScreen({
-    participants: [buildParticipant(), buildParticipant({ userId: "user-2", accessLevel: "PARTICIPANT" })],
-  });
+  await renderScreen({ event: openEvent({ accessLevel: "PARTICIPANT" }) });
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
   expect(screen.queryByRole("button", { name: /^Cut it/ })).toBeNull();
+});
+
+test("opens on the event alone, without loading its people", async () => {
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  expect(await screen.findByRole("button", { name: /148/ })).toBeOnTheScreen();
+  expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
 test("a roll that has already closed goes back", async () => {

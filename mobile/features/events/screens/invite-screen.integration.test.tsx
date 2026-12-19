@@ -144,12 +144,18 @@ test("offline, the invite says you're offline, and Back closes it", async () => 
 });
 
 test("a non-organizer is sent back to the roll", async () => {
-  await renderScreen(buildEvent({ invites: [] }), [buildParticipant({ accessLevel: "VIEWER" })]);
+  await renderScreen(buildEvent({ invites: [], accessLevel: "VIEWER" }));
 
   await screen.findByTestId("invite-loading");
   await screen.findByRole("header", { name: "Invite · Weekend meetup" });
   expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+});
+
+test("shows the invite on the event alone, without loading its people", async () => {
+  await renderScreen();
+  expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+  expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
 test("closing goes back", async () => {

@@ -2953,3 +2953,17 @@ test("an expired session stops an in-flight save before the library write", asyn
   expect(mockCreateAsset).not.toHaveBeenCalled();
   expect(mockDeleteDownload).toHaveBeenCalledTimes(1);
 });
+
+test("a role changed meanwhile shows on the next refresh, before the people list answers", async () => {
+  await renderScreen({ participants: [organizer], photos: oneFrame });
+  expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
+
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  mockFindOne.mockResolvedValue({ data: { data: openEvent({ accessLevel: "PARTICIPANT" }) } });
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen());
+
+  mockFindOne.mockResolvedValue({ data: { data: openEvent({ accessLevel: "ORGANIZER" }) } });
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
+});

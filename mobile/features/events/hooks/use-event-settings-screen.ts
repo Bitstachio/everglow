@@ -1,4 +1,3 @@
-import { useAuth } from "@/context/auth-context";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
 import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
@@ -9,7 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventQuery } from "../api/queries";
 import {
   addMonths,
   calendarDateString,
@@ -42,10 +41,8 @@ export const useEventSettingsScreen = () => {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
-  const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
-  const participantsQuery = useEventParticipantsQuery(eventId);
   const limitsQuery = useMyLimitsQuery();
   const updateMutation = useUpdateEventMutation(eventId ?? "");
 
@@ -54,17 +51,12 @@ export const useEventSettingsScreen = () => {
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
   const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
-  const participants = participantsQuery.data ?? [];
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
-  const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
+  const isLoading = eventQuery.isLoading;
   const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
 
-  // The role comes from the member list, so a failed list is a failed load too.
-  const loadFailure = useLoadFailure(
-    [eventQuery, participantsQuery],
-    (event !== null && participantsQuery.data !== undefined) || isEventDeleted(),
-  );
+  const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -152,7 +144,7 @@ export const useEventSettingsScreen = () => {
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
   // Everyone else on the roll: the organizer moving it knows already.
-  const othersOnEvent = participants.filter((participant) => participant.userId !== user?.id).length;
+  const othersOnEvent = event ? event.usage.members - 1 : 0;
 
   const openWhen = () => {
     if (!event || !canOpenWhen) return;
@@ -293,8 +285,8 @@ export const useEventSettingsScreen = () => {
     event,
     isLoading: isLoading || !event || !isOrganizer,
     loadFailure,
-    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
-    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     scheduleLocked,
     title: event?.title ?? "",
     subtitle,

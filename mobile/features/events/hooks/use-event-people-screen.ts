@@ -37,7 +37,7 @@ export const useEventPeopleScreen = () => {
 
   const event = eventQuery.data ?? null;
   const participants = participantsQuery.data ?? [];
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
