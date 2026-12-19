@@ -240,15 +240,12 @@ describe("S3Service", () => {
       const result = await service.deleteObjects(keys);
 
       expect(sendSpy).toHaveBeenCalledTimes(1);
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(DeleteObjectsCommand));
-      expect(sendSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          input: {
-            Bucket: bucket,
-            Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-          },
-        }),
-      );
+      const [command] = sendSpy.mock.calls[0] as [DeleteObjectsCommand];
+      expect(command).toBeInstanceOf(DeleteObjectsCommand);
+      expect(command.input).toEqual({
+        Bucket: bucket,
+        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+      });
       expect(result).toEqual({ deleted: keys, failed: [] });
     });
 

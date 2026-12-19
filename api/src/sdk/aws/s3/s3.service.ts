@@ -12,6 +12,12 @@ import {
 } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
+import {
+  S3_BULK_DELETE_KEYS,
+  S3_BULK_REQUEST_TIMEOUT_MS,
+  S3_CONNECT_TIMEOUT_MS,
+  S3_REQUEST_TIMEOUT_MS,
+} from "./s3.timeouts";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, InternalServerErrorException, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -111,6 +117,11 @@ export class S3Service implements OnModuleDestroy {
 
     this.client = new S3Client({
       region,
+      requestHandler: {
+        connectionTimeout: S3_CONNECT_TIMEOUT_MS,
+        requestTimeout: S3_REQUEST_TIMEOUT_MS,
+        throwOnRequestTimeout: true,
+      },
       ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
     });
   }
@@ -153,6 +164,7 @@ export class S3Service implements OnModuleDestroy {
           Key: destinationKey,
           ChecksumAlgorithm: "SHA256",
         }),
+        { requestTimeout: S3_BULK_REQUEST_TIMEOUT_MS },
       );
       const checksum = response.CopyObjectResult?.ChecksumSHA256;
       return { sha256: checksum ? Buffer.from(checksum, "base64").toString("hex") : null };
@@ -209,6 +221,7 @@ export class S3Service implements OnModuleDestroy {
             // Quiet: the response lists only the keys that failed.
             Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
           }),
+          { requestTimeout: batch.length > S3_BULK_DELETE_KEYS ? S3_BULK_REQUEST_TIMEOUT_MS : S3_REQUEST_TIMEOUT_MS },
         );
         const errors = (response.Errors ?? []).flatMap((error) =>
           error.Key ? [{ key: error.Key, code: error.Code, message: error.Message }] : [],
