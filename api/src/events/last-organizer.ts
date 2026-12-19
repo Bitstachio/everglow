@@ -3,6 +3,14 @@ import { ApiException } from "src/common/errors/api.exception";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 
 /**
+ * Makes the changes to who organizes an event take turns, until the
+ * transaction ends. Account deletion takes it too, before it looks for an
+ * organizer who stays.
+ */
+export const lockOrganizers = (tx: Prisma.TransactionClient, eventId: string): Promise<void> =>
+  lockForTransaction(tx, `event-organizers:${eventId}`);
+
+/**
  * Refuses a change that would leave the event without an organizer, once
  * `departingId` no longer is one. Run it in the transaction that makes the
  * change: the per-event lock makes two such changes count one after the
@@ -20,7 +28,7 @@ export const assertNotLastOrganizer = async (
   eventId: string,
   departingId: string,
 ): Promise<void> => {
-  await lockForTransaction(tx, `event-organizers:${eventId}`);
+  await lockOrganizers(tx, eventId);
   const departing = await tx.eventAccess.findUnique({
     where: { userId_eventId: { userId: departingId, eventId } },
     select: { accessLevel: true },
