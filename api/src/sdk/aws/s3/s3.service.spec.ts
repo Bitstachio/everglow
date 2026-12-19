@@ -17,7 +17,8 @@ import { InternalServerErrorException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
-import { MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
+import { DownloadUrlSigner } from "./download-url-signer";
+import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 import { S3Service, presignedUrlExpiresAt } from "./s3.service";
 
 jest.mock("@aws-sdk/s3-request-presigner");
@@ -486,12 +487,13 @@ describe("S3Service", () => {
     });
 
     it("generates a presigned GET URL", async () => {
-      getSignedUrlMock.mockResolvedValue("https://signed-get");
+      const sign = jest.spyOn(DownloadUrlSigner.prototype, "sign").mockResolvedValue("https://signed-get");
 
       const url = await service.getPresignedDownloadUrl({ key: "a/b.jpg" });
 
       expect(url).toBe("https://signed-get");
-      expect(getSignedUrlMock).toHaveBeenCalledTimes(1);
+      expect(sign).toHaveBeenCalledWith("a/b.jpg", DEFAULT_PRESIGNED_URL_TTL_SECONDS);
+      sign.mockRestore();
     });
 
     it("wraps presigner errors in InternalServerErrorException", async () => {
@@ -499,6 +501,9 @@ describe("S3Service", () => {
 
       await expect(service.getPresignedUploadUrl({ key: "a/b.jpg" })).rejects.toBeInstanceOf(
         InternalServerErrorException,
+      );
+      await expect(service.getPresignedDownloadUrl({ key: "a/b.jpg" })).rejects.toThrow(
+        S3_SERVICE_ERRORS.PRESIGN_FAILED("a/b.jpg"),
       );
     });
   });

@@ -16,6 +16,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, InternalServerErrorException, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PinoLogger } from "nestjs-pino";
+import { DownloadUrlSigner } from "./download-url-signer";
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 
 export interface PutObjectInput {
@@ -90,6 +91,7 @@ export const presignedUrlExpiresAt = (expiresInSeconds: number, now = Date.now()
 export class S3Service implements OnModuleDestroy {
   private readonly client: S3Client;
   private readonly bucket: string;
+  private readonly downloadUrls: DownloadUrlSigner;
 
   constructor(
     configService: ConfigService,
@@ -113,6 +115,7 @@ export class S3Service implements OnModuleDestroy {
       region,
       ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
     });
+    this.downloadUrls = new DownloadUrlSigner(this.client, bucket);
   }
 
   onModuleDestroy(): void {
@@ -314,9 +317,7 @@ export class S3Service implements OnModuleDestroy {
     expiresInSeconds = DEFAULT_PRESIGNED_URL_TTL_SECONDS,
   }: PresignedDownloadInput): Promise<string> {
     try {
-      return await getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
-        expiresIn: expiresInSeconds,
-      });
+      return await this.downloadUrls.sign(key, expiresInSeconds);
     } catch (error) {
       this.logger.error({ err: error as Error, key }, "s3 getPresignedDownloadUrl failed");
       throw new InternalServerErrorException(S3_SERVICE_ERRORS.PRESIGN_FAILED(key));
