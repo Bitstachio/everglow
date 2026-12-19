@@ -1,10 +1,24 @@
-import { daysUntilLastGalleryDay, endOfLocalDay, isGalleryNoticeTime } from "./gallery-notice-hours";
+import { DateTime } from "luxon";
+import { daysUntilLastGalleryDay, endOfLocalDay, isGalleryNoticeTime, membersToNotify } from "./gallery-notice-hours";
 import { gallerySchedule } from "./gallery-schedule";
 
 const TORONTO = "America/Toronto";
+const VANCOUVER = "America/Vancouver";
+const HALIFAX = "America/Halifax";
+const ST_JOHNS = "America/St_Johns";
+
+const at = (local: string, timezone: string): Date => DateTime.fromISO(local, { zone: timezone }).toJSDate();
 
 describe("isGalleryNoticeTime", () => {
-  const never = { timezone: TORONTO, galleryClosesAt: null };
+  const isTime = (now: string, closesAt: string | null = null) =>
+    isGalleryNoticeTime(
+      {
+        timezone: TORONTO,
+        dayStart: DateTime.fromISO(now, { zone: TORONTO }).startOf("day").toJSDate(),
+        galleryClosesAt: closesAt === null ? null : new Date(closesAt),
+      },
+      new Date(now),
+    );
 
   it.each([
     ["at midnight", "2026-07-01T04:00:00.000Z", false],
@@ -19,25 +33,76 @@ describe("isGalleryNoticeTime", () => {
     ["at 09:00 on the day clocks go back", "2026-11-01T14:00:00.000Z", true],
     ["just before it that day", "2026-11-01T13:59:59.999Z", false],
   ])("%s: %s", (_, now, expected) => {
-    expect(isGalleryNoticeTime(never, new Date(now))).toBe(expected);
+    expect(isTime(now)).toBe(expected);
   });
 
   it("goes out late in the evening only when the gallery closes before the next morning", () => {
-    const at23 = new Date("2026-07-02T03:00:00.000Z");
+    const at23 = "2026-07-02T03:00:00.000Z";
+
+    expect(isTime(at23, "2026-07-02T03:59:59.999Z")).toBe(true);
+    expect(isTime(at23, "2026-07-03T03:59:59.999Z")).toBe(false);
+  });
+
+  it("never goes out between midnight and 09:00, even when the gallery closes before then", () => {
+    // 23:00 on the last day in Vancouver is 03:00 in Halifax.
+    const now = at("2026-07-03T23:00", VANCOUVER);
+    const galleryClosesAt = at("2026-07-03T23:59:59.999", VANCOUVER);
 
     expect(
-      isGalleryNoticeTime({ timezone: TORONTO, galleryClosesAt: new Date("2026-07-02T03:59:59.999Z") }, at23),
-    ).toBe(true);
-    expect(
-      isGalleryNoticeTime({ timezone: TORONTO, galleryClosesAt: new Date("2026-07-03T03:59:59.999Z") }, at23),
+      isGalleryNoticeTime({ timezone: HALIFAX, dayStart: at("2026-07-03T00:00", VANCOUVER), galleryClosesAt }, now),
     ).toBe(false);
   });
 
   it("still waits for the morning in the first hours of a gallery's only day", () => {
     const { galleryClosesAt } = gallerySchedule("2026-07-01", TORONTO, 1, new Date("2026-06-01T00:00:00.000Z"));
 
-    expect(isGalleryNoticeTime({ timezone: TORONTO, galleryClosesAt }, new Date("2026-07-01T04:05:00.000Z"))).toBe(
-      false,
+    expect(isTime("2026-07-01T04:05:00.000Z", galleryClosesAt?.toISOString())).toBe(false);
+  });
+
+  it.each<[string, string, string, string]>([
+    ["Vancouver", "Halifax", "2026-07-01", "2026-07-01T09:00"],
+    ["Vancouver", "St_Johns", "2026-07-01", "2026-07-01T09:00"],
+    ["Halifax", "Vancouver", "2026-07-01", "2026-07-01T09:00"],
+    ["St_Johns", "Vancouver", "2026-07-01", "2026-07-01T09:00"],
+    ["Toronto", "Halifax", "2026-03-08", "2026-03-08T09:00"],
+    ["Halifax", "Toronto", "2026-11-01", "2026-11-01T09:00"],
+  ])("an event day in %s starts for someone in %s at their own 09:00: %s", (event, person, date, morning) => {
+    const dayStart = at(date, `America/${event}`);
+    const timezone = `America/${person}`;
+    const first = at(morning, timezone).getTime();
+
+    // Every quarter of an hour from the start of the event's day until their 09:00.
+    for (let time = dayStart.getTime(); time < first; time += 15 * 60_000) {
+      expect(isGalleryNoticeTime({ timezone, dayStart, galleryClosesAt: null }, new Date(time))).toBe(false);
+    }
+    expect(isGalleryNoticeTime({ timezone, dayStart, galleryClosesAt: null }, new Date(first))).toBe(true);
+  });
+});
+
+describe("membersToNotify", () => {
+  const member = (userId: string, timezone?: string) => ({
+    userId,
+    user: { devices: timezone ? [{ timezone }] : [] },
+  });
+  const members = [
+    member("halifax", HALIFAX),
+    member("newfoundland", ST_JOHNS),
+    member("toronto", TORONTO),
+    member("vancouver", VANCOUVER),
+    member("unknown"),
+  ];
+  const day = at("2026-07-01T00:00", TORONTO);
+
+  it.each<[string, string[]]>([
+    ["2026-07-01T07:15", []],
+    ["2026-07-01T07:30", ["newfoundland"]],
+    ["2026-07-01T08:00", ["halifax", "newfoundland"]],
+    ["2026-07-01T09:00", ["halifax", "newfoundland", "toronto", "unknown"]],
+    ["2026-07-01T12:00", ["halifax", "newfoundland", "toronto", "vancouver", "unknown"]],
+    ["2026-07-01T22:00", ["vancouver"]],
+  ])("at %s at an event in Toronto: %j", (now, expected) => {
+    expect(membersToNotify(members, { timezone: TORONTO, galleryClosesAt: null }, day, at(now, TORONTO))).toEqual(
+      expected,
     );
   });
 });
