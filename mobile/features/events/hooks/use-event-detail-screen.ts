@@ -220,7 +220,9 @@ export const useEventDetailScreen = () => {
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
-  const pages = (hasPhotos && !photosRevoked && photosQuery.data?.pages) || NO_PAGES;
+  // Offline, another filter's photos can't come: say so instead of showing the last filter's as if they matched.
+  const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
+  const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
   // The grid's photos stay the same objects until the event's data changes, so
   // a tap or a clock tick doesn't render hundreds of tiles again. The compiler
   // skips this hook (it has try/finally), so that is held by hand.
@@ -295,8 +297,13 @@ export const useEventDetailScreen = () => {
   // The first page of photos failing, with none on screen, is a failed load in the gallery's place.
   // A failed next page keeps the photos above it, and a filtered fetch has its own empty state.
   const galleryFailure = useLoadFailure(
-    photosQuery,
-    !hasPhotos || photosRevoked || leavingEventPreview || filtersActive || pages.length > 0,
+    {
+      isPending: photosQuery.isPending || filterOffline,
+      isError: photosQuery.isError,
+      error: photosQuery.error,
+      fetchStatus: photosQuery.fetchStatus,
+    },
+    !hasPhotos || photosRevoked || leavingEventPreview || (filtersActive && !filterOffline) || pages.length > 0,
   );
 
   const showNotice = (message: string) => {
@@ -466,7 +473,9 @@ export const useEventDetailScreen = () => {
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    enabled: hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked,
+    // Nor on the last filter's photos while the next one's load.
+    enabled:
+      hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked && !photosQuery.isPlaceholderData,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,
@@ -486,6 +495,7 @@ export const useEventDetailScreen = () => {
   // No frames for the applied filter (empty page or a failed fetch while filtered).
   const filterEmpty =
     filtersActive &&
+    !filterOffline &&
     hasPhotos &&
     !photosQuery.isLoading &&
     !photosQuery.isFetching &&
@@ -605,6 +615,8 @@ export const useEventDetailScreen = () => {
       if (eventQuery.isError) void eventQuery.refetch();
     },
     photosWaiting,
+    /** Another filter's photos are on their way; the last one's stay until then. */
+    filtering: photosQuery.isPlaceholderData && !filterOffline && !leavingEventPreview,
     event,
     participants,
     frames: gallery.visibleFrames,

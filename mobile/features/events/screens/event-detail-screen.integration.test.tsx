@@ -615,6 +615,61 @@ describe("open (07.4–07.8)", () => {
     });
   });
 
+  const filterByGrace = async () => {
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("button", { name: /Added by/ }));
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper/ }));
+    await user.press(screen.getByRole("button", { name: "Done" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
+    return user;
+  };
+
+  const bothPhotos = [
+    buildPhoto({ id: "photo-ada", addedById: "user-1" }),
+    buildPhoto({ id: "photo-grace", addedById: "user-2" }),
+  ];
+  const bothPeople = [
+    { ...organizer, photoCount: 1 },
+    { ...participant, photoCount: 1 },
+  ];
+
+  test("the photos stay while a filter's own load, but a tap on one that may go does nothing", async () => {
+    await renderScreen({ participants: bothPeople, photos: bothPhotos });
+    await screen.findByLabelText("Photo 2, by You");
+    const filtered = deferred<unknown>();
+    mockListPhotos.mockReturnValue(filtered.promise);
+    const user = await filterByGrace();
+
+    expect(screen.getByLabelText("Photo 2, by You")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+    expect(screen.queryByTestId("screen-state-loading")).not.toBeOnTheScreen();
+    expect(within(screen.getByTestId("gallery-section-header")).getByLabelText("Loading")).toBeOnTheScreen();
+    await user.press(screen.getByLabelText("Photo 2, by You"));
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+
+    await act(async () => filtered.resolve({ data: { data: { items: [bothPhotos[1]], nextCursor: null } } }));
+    await waitFor(() => expect(screen.queryByLabelText(/by You/)).not.toBeOnTheScreen());
+    expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+  });
+
+  test("a filter applied offline says so instead of showing photos that may not match", async () => {
+    await renderScreen({ participants: bothPeople, photos: bothPhotos });
+    await screen.findByLabelText("Photo 2, by You");
+    await act(async () => onlineManager.setOnline(false));
+    try {
+      await filterByGrace();
+      expect(await screen.findByText("No connection")).toBeOnTheScreen();
+      expect(screen.queryByLabelText(/by You/)).not.toBeOnTheScreen();
+      expect(screen.queryByText("No matching photos.")).not.toBeOnTheScreen();
+    } finally {
+      mockListPhotos.mockResolvedValue({ data: { data: { items: [bothPhotos[1]], nextCursor: null } } });
+      await act(async () => onlineManager.setOnline(true));
+    }
+    expect(await screen.findByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
+  });
+
   test("an empty person filter shows a clear empty state", async () => {
     await renderScreen({
       event: openEvent({ photoCount: 1 }),

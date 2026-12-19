@@ -302,6 +302,7 @@ const EventDetailScreen = () => {
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
           count={screen.galleryCount}
+          counting={screen.filtering}
           filterActive={screen.filterActive}
           showFilter={count > 0}
           onFilterPress={screen.onOpenFilters}
