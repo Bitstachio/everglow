@@ -1,5 +1,6 @@
 import { INestApplication, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { SchedulerRegistry } from "@nestjs/schedule";
 import { Server } from "http";
 import request from "supertest";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
@@ -48,6 +49,13 @@ describe("AppController (integration)", () => {
       .map((source) => source.prefix);
 
     expect([...prefixes].sort()).toEqual(["avatars/", "derived/photos/", "event-covers/", "evidence/", "photos/"]);
+  });
+
+  it("registers the scheduled jobs but leaves them stopped, so none fires during a test", () => {
+    const jobs = [...app.get(SchedulerRegistry).getCronJobs().values()];
+
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((job) => job.isActive)).toEqual([]);
   });
 
   it(`GET /${API_GLOBAL_PREFIX} returns Hello World`, async () => {

@@ -1228,9 +1228,10 @@ describe("UsersService", () => {
           tombstone({ deletedAt, suspendedAt, bans: [{ eventId, bannedAt }] }),
         );
 
-        await expect(service.resolveByProviderSub(providerSub, afterDeletion - 600)).rejects.toThrow(
-          UnauthorizedException,
-        );
+        await expect(service.resolveByProviderSub(providerSub, afterDeletion - 600)).rejects.toMatchObject({
+          status: 401,
+          response: { code: "ACCOUNT_DELETED" },
+        });
         expect(prisma.user.create).not.toHaveBeenCalled();
         expect(prisma.eventBan.createMany).not.toHaveBeenCalled();
       });
@@ -1242,9 +1243,9 @@ describe("UsersService", () => {
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.deletedProviderSub.findUnique.mockResolvedValue(tombstone({ deletedAt }));
 
-      await expect(service.resolveByProviderSub(providerSub, deletedAt.getTime() / 1000 + 120)).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(service.resolveByProviderSub(providerSub, deletedAt.getTime() / 1000 + 120)).rejects.toMatchObject({
+        response: { code: "ACCOUNT_DELETED" },
+      });
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
@@ -1253,11 +1254,10 @@ describe("UsersService", () => {
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.deletedProviderSub.findUnique.mockResolvedValue(tombstone({ deletedAt }));
 
-      await expect(service.resolveByProviderSub(providerSub, deletedAt.getTime() / 1000 - 60)).rejects.toThrow(
-        new UnauthorizedException(
-          RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-        ),
-      );
+      await expect(service.resolveByProviderSub(providerSub, deletedAt.getTime() / 1000 - 60)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
 
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
@@ -1271,11 +1271,10 @@ describe("UsersService", () => {
         suspendedAt: null,
       });
 
-      await expect(service.resolveByProviderSub(providerSub)).rejects.toThrow(
-        new UnauthorizedException(
-          RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-        ),
-      );
+      await expect(service.resolveByProviderSub(providerSub)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
@@ -1309,11 +1308,10 @@ describe("UsersService", () => {
       });
       prisma.user.create.mockRejectedValue(uniqueConstraintError());
 
-      await expect(service.resolveByProviderSub(providerSub)).rejects.toThrow(
-        new UnauthorizedException(
-          RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-        ),
-      );
+      await expect(service.resolveByProviderSub(providerSub)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
     });
 
     it("rejects when a unique race finds neither user nor tombstone", async () => {

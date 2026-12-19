@@ -49,6 +49,7 @@ A moderator can't be suspended, by themselves or by another moderator (403 `CANN
 4. For a report about the event itself, decide on the event:
    - **Fine:** `POST /admin/events/:eventId/restore` dismisses its event reports and lifts the review. Dismissing the last OPEN event report with `PATCH` lifts the review as well.
    - **Fixable:** fix the title or description, or remove the cover, then restore.
+   - **An intimate-image report on the cover:** decide it on its own with `PATCH /admin/reports/:reportId`, whatever happens to the event. `REMOVE_PHOTO` removes the cover and every identical photo; `DISMISS` keeps it. Suspending or restoring the event leaves this report open.
    - **Not acceptable:** `POST /admin/events/:eventId/suspend`, or `DELETE /admin/events/:eventId`.
 5. **Repeat offenders**, and anyone who targets others across events: `POST /admin/users/:userId/suspend`.
 
@@ -71,7 +72,7 @@ A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held f
 The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S.C. §223a). The report hides the image from everyone at once; the deadline is the report's `removalDueAt`, 48 hours after filing. `report.removal_due_soon` pages at 36 hours and `report.removal_overdue` at 48 if it is still OPEN.
 
 1. Check it is plausibly the person shown asking. A request by the person shown is enough. You don't have to prove it.
-2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes its evidence copy and keeps only the hash, so we don't hold a copy of the image the person asked us to remove.
+2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes its evidence copy and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. On an event's cover it removes the cover. Either way every identical photo in any event goes too, for good, so judge the image first.
 3. Requests from someone who isn't a member arrive through the website form (planned). File them as reports on their behalf.
 
 ## Law enforcement and legal requests
