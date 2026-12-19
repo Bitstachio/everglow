@@ -434,6 +434,10 @@ export type RegisterDeviceDto = {
    * The phone's language as a BCP 47 tag, e.g. en-CA. Kept for translated notifications.
    */
   locale?: string;
+  /**
+   * The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. One the API does not know counts as none. Never returned.
+   */
+  timezone?: string;
 };
 
 /**
