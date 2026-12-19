@@ -1,8 +1,9 @@
-import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { ResponseInterceptor } from "./common/interceptors/response.interceptor";
+import { RequestValidationPipe } from "./common/validation/request-validation.pipe";
 import rateLimitConfig, { type RateLimitConfig } from "./config/rate-limit.config";
 import { API_GLOBAL_PREFIX } from "./swagger/swagger.config";
 
@@ -16,16 +17,7 @@ export const configureApp = (app: INestApplication): void => {
 
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    }),
-  );
+  app.useGlobalPipes(new RequestValidationPipe());
 
   app.setGlobalPrefix(API_GLOBAL_PREFIX);
 
