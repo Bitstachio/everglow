@@ -377,6 +377,7 @@ describe("UsersService", () => {
       // The update runs in one interactive transaction, against the same mock client.
       prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
       prisma.usernameChange.findMany.mockResolvedValue([]);
+      prisma.userDetails.findUniqueOrThrow.mockResolvedValue(userWithDetails.details!);
     });
 
     describe("username change limit", () => {

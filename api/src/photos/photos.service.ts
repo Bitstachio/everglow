@@ -17,7 +17,7 @@ import { EventForPhotoVisibility, eventForPhotoVisibilityInclude } from "src/mod
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { closeReportsOnDeletedPhotos, lockEventReports } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
-import { isRecordNotFound } from "src/prisma/prisma.errors";
+import { isForeignKeyViolation, isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
@@ -113,7 +113,11 @@ export class PhotosService {
     });
     // Quota check and insert run in one serializable transaction, so concurrent
     // batches for the same uploader cannot both slip under the cap.
-    await this.photoStorageService.reserveUploadBytes(event, rows);
+    await this.photoStorageService.reserveUploadBytes(event, rows).catch((error: unknown) => {
+      // The event was deleted since the read above.
+      if (!isForeignKeyViolation(error)) throw error;
+      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
+    });
 
     // Presign only once the reservation has committed: no transaction is held
     // open across S3 calls, and a rejected batch mints no URLs. The URL binds
