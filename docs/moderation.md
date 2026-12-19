@@ -210,6 +210,12 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
 - **The photo must be visible to the reporter.** A photo they cannot see (a blocked uploader, or one already hidden from everyone) is a 404, exactly as `GET /photos/:photoId` would answer. The one exception is a photo hidden by their own OPEN report: that is a repeat, and it gets the report back.
 - **Repeats are idempotent.** While the caller's earlier report on the same target is OPEN, `POST` returns that report with 201 and creates nothing. The reason and note of the first submission stand. Two submissions at the same moment give one row: the partial unique index lets one insert through, and the other gets that report back (§1).
 - **Not again straight after a dismissal.** Once the caller's report on a target is `DISMISSED` (by an organizer, by the platform, or because an organizer removed the caller, §6), reporting the same target again within `REPORT_DISMISSAL_COOLDOWN_DAYS` (7) is a **409** `REPORT_RECENTLY_DISMISSED`, and nothing is created. Without it, a dismissed report could come straight back, hide the photo again, and wait out the organizers' 24 hours to reach the platform, where they can no longer dismiss it. 409 rather than 429: it is about the state of this target, not the caller's request rate, and retrying soon doesn't help. The refusal tells the reporter their report was dismissed, which the photo coming back already shows. `CHILD_SAFETY` and `NON_CONSENSUAL_INTIMATE_IMAGE` reports are never refused: they go to the platform, which is the one judging them anyway. Nor is a caller who also has an OPEN report on that target: as with any repeat, they get that report back with 201.
+- **At most 20 new reports a day in one event.** A member who has filed `REPORT_DAILY_LIMIT` (default 20) new reports in an event in the last 24 hours gets a **429** `REPORT_DAILY_LIMIT_REACHED` for the next one, and nothing is created. Without it, one member could bury the organizers and the platform in reports on every photo of an event.
+  - The 24 hours roll: a report stops counting 24 hours after it was filed. Photo, member and event reports count together, whatever became of them.
+  - `CHILD_SAFETY` and `NON_CONSENSUAL_INTIMATE_IMAGE` reports are never refused and never counted.
+  - A repeat is never refused and never counted: it creates nothing, and returns the OPEN report as above.
+  - One member's reports in an event take turns on a lock, so many sent at once can't pass the limit together.
+  - There is no `Retry-After` header: the wait is up to a day, and the app says to try again tomorrow. Neither the error nor the app mentions the two reasons that still go through. The report screen lists them already, apart from the others, and pointing them out would invite false ones.
 - **The note** is trimmed, must not be empty once trimmed, and may contain newlines but no other control characters (`REPORT_NOTE_PATTERN`); anything else is a 400 before the target is looked up. It is at most 500 characters, counted after trimming.
 - **Reporters are anonymous to organizers.** `ReportResponseDto` has no `reporterId`. In a small event an organizer who learns who reported them can retaliate; the id stays in the database and in the audit log (§9) for the platform.
 - **Organizers see who uploaded a reported photo, never who reported it.** `reportedUserId` is the uploader (or the reported member); there is no reporter field.
@@ -630,7 +636,7 @@ What they can do:
 
 Alerting keys off stable event names in the logs. **The alerts only work once they reach a person**: the log platform and its routing to email and paging are in [alerting.md](../api/docs/alerting.md).
 
-A new report is saved together with what it tips over (the hide threshold, the event's review) and the organizers' pushes about it, and a verdict together with its pushes: one transaction, so a failure saves nothing and the app's retry does all of it again. Reports on the same target take turns on a lock, so each counts every one before it. Verdicts, deletes, suspensions, gallery closes and the removal of identical copies that settle reports take turns per event on another (`lockEventReports`), so two at once never end in a deadlock.
+A new report is saved together with what it tips over (the hide threshold, the event's review) and the organizers' pushes about it, and a verdict together with its pushes: one transaction, so a failure saves nothing and the app's retry does all of it again. Reports on the same target take turns on a lock, so each counts every one before it. Before that one, a report takes the reporter's own lock for the daily limit (§2). Verdicts, deletes, suspensions, gallery closes and the removal of identical copies that settle reports take turns per event on another (`lockEventReports`), so two at once never end in a deadlock.
 
 **One lock order.** Every change that needs more than one of these locks takes them in the same order: the event's organizers (`lockOrganizers`), then its reports (`lockEventReports`), then rows (the event, photos, reports). A change to several events takes the first two for each event, in order of event id (`lockEvents`). The hourly check writes reports of many events at once, so it takes no turn: it skips a report another request is settling right now (`writeFreeReports`), and one that is still OPEN comes round with the next run.
 
@@ -721,6 +727,8 @@ The seven mutations carry `@RateLimit("sensitive")`: 10 a minute per user, on to
 - `PUT /users/me/blocks/:userId`
 - `DELETE /users/me/blocks/:userId`
 - `DELETE /events/:eventId/bans/:userId`
+
+The three report endpoints also have a daily limit per member and event, `REPORT_DAILY_LIMIT` (§2).
 
 The two list endpoints stay on the global default. The platform's endpoints (§8) are admin-only and not rate limited per user, except `GET /admin/reports/:reportId/evidence`, which is on `sensitive` so a moderator's account can't be used to page through evidence. See [rate-limiting.md](./rate-limiting.md).
 
