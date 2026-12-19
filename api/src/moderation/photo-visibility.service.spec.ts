@@ -33,6 +33,7 @@ describe("PhotoVisibilityService", () => {
     galleryOpensAt: now,
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     invitationUrl: "invite-token",

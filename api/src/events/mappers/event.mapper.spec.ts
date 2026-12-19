@@ -25,6 +25,7 @@ describe("EventMapper", () => {
     galleryOpensAt: new Date("2026-09-15T00:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,

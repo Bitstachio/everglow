@@ -71,6 +71,7 @@ describe("EventsController", () => {
       galleryOpensAt: new Date("2026-09-30T00:00:00.000Z"),
       galleryClosesAt: new Date("2026-10-14T00:00:00.000Z"),
       galleryClosedAt: null,
+      galleryEmptiedAt: null,
       deactivatedAt: null,
       deactivatedById: null,
       createdAt: now,
