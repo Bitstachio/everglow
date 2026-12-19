@@ -46,10 +46,24 @@ describe("NotificationSenderService", () => {
   const withUser = (devices: object[] = [phoneA], deletionStartedAt: Date | null = null) =>
     prisma.user.findMany.mockResolvedValue([{ id: userId, deletionStartedAt, devices }] as never);
 
-  /** One person with one phone, in these events. */
-  const withMember = (eventAccesses: { eventId: string; accessLevel: AccessLevel }[]) =>
+  /** An event whose gallery opened an hour ago and closes in an hour. */
+  const liveEvent = {
+    suspendedAt: null as Date | null,
+    galleryOpensAt: new Date(Date.now() - 3_600_000),
+    galleryClosesAt: new Date(Date.now() + 3_600_000) as Date | null,
+    galleryClosedAt: null as Date | null,
+  };
+
+  /** One person with one phone, in these events, which are all live unless `event` says otherwise. */
+  const withMember = (eventAccesses: { eventId: string; accessLevel: AccessLevel }[], event = liveEvent) =>
     prisma.user.findMany.mockResolvedValue([
-      { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses },
+      {
+        id: userId,
+        deletionStartedAt: null,
+        suspendedAt: null,
+        devices: [phoneA],
+        eventAccesses: eventAccesses.map((access) => ({ ...access, event })),
+      },
     ] as never);
 
   const claimOnce = (...claims: ClaimedNotification[]) =>
@@ -547,7 +561,7 @@ describe("NotificationSenderService", () => {
           deletionStartedAt: null,
           suspendedAt: new Date("2026-11-05T11:00:00.000Z"),
           devices: [phoneA],
-          eventAccesses: [{ eventId }],
+          eventAccesses: [{ eventId, event: liveEvent }],
         },
       ] as never);
       expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
@@ -580,9 +594,7 @@ describe("NotificationSenderService", () => {
         claim({ type: NotificationType.GALLERY_OPENED, data: { eventId } }),
         claim({ id: "88888888-8888-4888-8888-888888888888" }),
       );
-      prisma.user.findMany.mockResolvedValue([
-        { id: userId, deletionStartedAt: null, suspendedAt: null, devices: [phoneA], eventAccesses: [{ eventId }] },
-      ] as never);
+      withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }]);
       expo.send.mockResolvedValue([
         { status: "ok", id: "ticket-1" },
         { status: "ok", id: "ticket-2" },
@@ -596,7 +608,7 @@ describe("NotificationSenderService", () => {
             suspendedAt: true,
             eventAccesses: {
               where: { eventId: { in: [eventId] } },
-              select: { eventId: true, accessLevel: true },
+              select: expect.objectContaining({ eventId: true, accessLevel: true }) as object,
             },
           }) as object,
         }),
@@ -650,6 +662,63 @@ describe("NotificationSenderService", () => {
 
       expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
       expect(result).toMatchObject({ sent: 1, skipped: 0 });
+    });
+
+    const suspended = { ...liveEvent, suspendedAt: new Date("2026-11-05T11:00:00.000Z") };
+    const closed = { ...liveEvent, galleryClosedAt: new Date("2026-11-05T11:00:00.000Z") };
+    const pastClosingTime = { ...liveEvent, galleryClosesAt: new Date(Date.now() - 1000) };
+
+    it.each(
+      [
+        [NotificationType.REPORT_TO_CHECK, { targetKey: "photo:1" }] as const,
+        [NotificationType.PHOTO_HIDDEN, { photoId: "pppppppp-pppp-4ppp-8ppp-pppppppppppp" }] as const,
+        [NotificationType.GALLERY_OPENED, {}] as const,
+        [NotificationType.GALLERY_CLOSING, { window: "1d" }] as const,
+      ].flatMap(([type, data]) => [
+        [type, "was suspended", "event_suspended", suspended, data] as const,
+        [type, "was closed", "gallery_closed", closed, data] as const,
+        [type, "is past its closing time, before the close job ran", "gallery_closed", pastClosingTime, data] as const,
+      ]),
+    )("skips a queued %s once the event %s, as %s", async (type, _, reason, event, data) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      // Waiting for a retry since before that.
+      claimOnce(claim({ type, data: { eventId, ...data }, attempts: 2 }));
+      withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], event);
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      const result = await service.sendPending();
+
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: reason });
+      expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    });
+
+    it.each([
+      [NotificationType.PHOTO_REMOVED, { photoId: "pppppppp-pppp-4ppp-8ppp-pppppppppppp" }],
+      [NotificationType.MEMBER_REMOVED, { reportId: "rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrrr" }],
+    ])("still sends a queued %s once the event was suspended and closed", async (type, data) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type, data: { eventId, ...data } }));
+      withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }], { ...suspended, ...closed });
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      const result = await service.sendPending();
+
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
+      expect(result).toMatchObject({ skipped: 0, sent: 1 });
+    });
+
+    it("sends a report push before the gallery opens: members can already be reported", async () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.REPORT_TO_CHECK, data: { eventId, targetKey: "member:1" } }));
+      withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], {
+        ...liveEvent,
+        galleryOpensAt: new Date(Date.now() + 3_600_000),
+        galleryClosesAt: null,
+      });
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      expect(await service.sendPending()).toMatchObject({ skipped: 0, sent: 1 });
     });
 
     it("still sends an account notice to a suspended account that is no longer a member of the event", async () => {
