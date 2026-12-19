@@ -2853,6 +2853,47 @@ describe("chapter 09 gallery", () => {
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
   });
 
+  describe("leaving the page while a photo is being deleted", () => {
+    const leaveWhileDeleting = async () => {
+      const answer = deferred<unknown>();
+      mockRemovePhoto.mockReturnValue(answer.promise);
+      await renderScreen({ photos: mixed, participants: [organizer, participant] });
+      const user = userEvent.setup();
+      await user.longPress(await screen.findByLabelText("Photo 1, by You"));
+      await user.press(screen.getByRole("button", { name: "Delete 1" }));
+      await user.press(screen.getByRole("button", { name: "Delete it" }));
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
+      await screen.unmount();
+      return answer;
+    };
+
+    test("says so when it is refused", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => answer.reject(createApiError("Refused", { status: 403 })));
+
+      await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("One photo couldn’t be deleted. Try again."));
+      expect(Alert.alert).toHaveBeenCalledTimes(1);
+    });
+
+    test("says nothing when it is deleted", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => answer.resolve({}));
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    test("says nothing after signing out", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => runAccountCleared("signedOut"));
+      await act(async () => answer.reject(createApiError("Signed out", { status: 401 })));
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+  });
+
   test("organizer partial deletion keeps failed frames marked for retry", async () => {
     await renderScreen({ photos: mixed, participants: [organizer, participant] });
     const user = userEvent.setup();
