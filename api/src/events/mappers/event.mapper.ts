@@ -69,15 +69,18 @@ export class EventMapper {
   /**
    * No cover, description or invites: the caller isn't a member yet. Ids only
    * where there is something to do with them: the event to open, the organizer
-   * to unblock.
+   * to unblock. A suspended event isn't named to them either, nor is its host,
+   * whatever the state says about the caller (docs/moderation.md §8).
    */
   static toInvitePreviewResponseDto(preview: InvitePreview): InvitePreviewResponseDto {
     const { event, host } = preview;
     const canUnblockHost = preview.state === INVITE_PREVIEW_STATES.ORGANIZER_BLOCKED_BY_CALLER;
+    const isMember = preview.state === INVITE_PREVIEW_STATES.ALREADY_A_MEMBER;
+    const isNamed = isMember || !event.suspendedAt;
     return {
       state: preview.state,
-      eventId: preview.state === INVITE_PREVIEW_STATES.ALREADY_A_MEMBER ? event.id : null,
-      title: event.title,
+      eventId: isMember ? event.id : null,
+      title: isNamed ? event.title : null,
       date: calendarDateOf(event.date),
       invitationUrl: buildInvitationUrl(preview.token),
       accessLevel: preview.accessLevel,
@@ -86,7 +89,7 @@ export class EventMapper {
       galleryClosesAt: event.galleryClosesAt,
       memberCount: preview.memberCount,
       memberLimit: preview.memberLimit,
-      host: host ? { userId: canUnblockHost ? host.userId : null, name: host.name } : null,
+      host: isNamed && host ? { userId: canUnblockHost ? host.userId : null, name: host.name } : null,
     };
   }
 

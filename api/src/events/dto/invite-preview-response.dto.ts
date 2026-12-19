@@ -37,8 +37,13 @@ export class InvitePreviewResponseDto {
   })
   eventId: string | null;
 
-  @ApiProperty({ maxLength: 100 })
-  title: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    maxLength: 100,
+    description: "Null while the event is suspended, for anyone who isn't a member.",
+  })
+  title: string | null;
 
   @ApiProperty({
     format: "date",
@@ -88,7 +93,7 @@ export class InvitePreviewResponseDto {
     description:
       "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, " +
       "so they can be unblocked; otherwise the creator while they organize it, or the longest-standing " +
-      "organizer. Null when no organizer is left.",
+      "organizer. Null when no organizer is left, and wherever the title is.",
   })
   host: InviteHostResponseDto | null;
 }
