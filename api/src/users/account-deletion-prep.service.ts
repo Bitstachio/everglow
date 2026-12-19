@@ -8,14 +8,14 @@ import {
   ReportEscalation,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
-import { lockOrganizers } from "src/events/last-organizer";
+import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { lockPendingModeration } from "src/moderation/pending-moderation";
 import { EscalatedReport, escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import {
   closeMemberReportsOnDeletedAccount,
   closeReportsOnDeletedPhotos,
   findReportedEventIds,
-  lockEventReports,
+  lockAccountEvents,
 } from "src/moderation/report-closure";
 import { uploaderIdInPhotoS3Key } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -27,6 +27,11 @@ export interface AccountDeletionPrepSummary {
   eventsDeleted: number;
   /** Events the account organised alone with other members: the longest-standing member is now an organizer. */
   eventsHandedOver: number;
+  /**
+   * Events left with suspended accounts only: suspended, since nobody in them
+   * can run them until the platform has decided.
+   */
+  eventsSuspended: number;
   /**
    * Events the account organised alone with nobody else in them, kept because
    * they are under review or have OPEN reports: they stay without members for
@@ -91,12 +96,13 @@ const TRANSACTION_TIMEOUT_MS = 30_000;
  * Idempotent: the reconciler re-runs it, and a second pass finds the events
  * already handed over and the photos already settled.
  *
- * Accounts whose own deletion has started are invisible to the organizer rules
- * below. Without that, two members of one event deleting at the same time
- * leave it with no organizer at all: each one counts the other as cover, or
- * promotes someone who is themselves on the way out. The deletion flag is
- * stamped before prep runs, so by the time a prep transaction looks at a
- * candidate, a concurrent deletion of that candidate is already visible.
+ * Accounts that are suspended, or whose own deletion has started, don't count
+ * in the organizer rules below (WORKING_ORGANIZER). Otherwise two members of
+ * one event deleting at the same time would leave it with no organizer at all:
+ * each one counts the other as cover, or promotes someone who is themselves on
+ * the way out. The deletion flag is stamped before prep
+ * runs, so by the time a prep transaction looks at a candidate, a concurrent
+ * deletion of that candidate is already visible.
  */
 @Injectable()
 export class AccountDeletionPrepService {
@@ -159,6 +165,7 @@ export class AccountDeletionPrepService {
     const s3Keys: string[] = [];
     let eventsDeleted = 0;
     let eventsHandedOver = 0;
+    let eventsSuspended = 0;
     const keptForModeration: string[] = [];
     const promoted: EscalatedReport[] = [];
     const fates = new Map<string, OrganizedEventFate>();
@@ -170,22 +177,21 @@ export class AccountDeletionPrepService {
       where: { userId, accessLevel: AccessLevel.ORGANIZER },
       select: { eventId: true, event: { select: { title: true } } },
     });
-    await this.lockEvents(
-      tx,
-      userId,
-      organized.map((access) => access.eventId),
-    );
+    // Waits for anyone changing the organizers or settling the reports of the
+    // events this changes, and makes the next ones wait for it. So an organizer
+    // who is leaving one is either gone before the next organizer is picked, or
+    // finds they are the last one.
+    const organizedIds = organized.map((access) => access.eventId);
+    const reportedIds = await findReportedEventIds(tx, {
+      OR: [{ reportedUserId: userId }, { photo: { addedById: userId } }],
+    });
+    await lockAccountEvents(tx, { organizers: organizedIds, reports: [...organizedIds, ...reportedIds] });
     for (const { eventId, event } of organized) {
       const fate = (outcome: OrganizedEventOutcome) =>
         fates.set(eventId, { eventId, title: event?.title ?? "", outcome });
-      // Another organizer only counts as cover if they are staying.
+      // Another organizer only counts as cover if they can run the event.
       const otherOrganizers = await tx.eventAccess.count({
-        where: {
-          eventId,
-          accessLevel: AccessLevel.ORGANIZER,
-          userId: { not: userId },
-          user: { deletionStartedAt: null },
-        },
+        where: { ...WORKING_ORGANIZER, eventId, userId: { not: userId } },
       });
       if (otherOrganizers > 0) continue;
 
@@ -193,11 +199,27 @@ export class AccountDeletionPrepService {
       // whoever has been a member longest. Deterministic, unlike a random pick.
       // Members on their way out are skipped: handing the event to one of them
       // would lose it again when their own deletion finishes.
-      const successor = await tx.eventAccess.findFirst({
-        where: { eventId, userId: { not: userId }, user: { deletionStartedAt: null } },
-        orderBy: [{ accessLevel: "asc" }, { createdAt: "asc" }],
-        select: { id: true },
-      });
+      const findSuccessor = (account: Prisma.UserWhereInput) =>
+        tx.eventAccess.findFirst({
+          where: { eventId, userId: { not: userId }, user: { deletionStartedAt: null, ...account } },
+          orderBy: [{ accessLevel: "asc" }, { createdAt: "asc" }],
+          select: { id: true, accessLevel: true },
+        });
+      let successor = await findSuccessor({ suspendedAt: null });
+      if (!successor) {
+        // Only suspended accounts stay. A suspension can be lifted, so the
+        // event and its photos are kept for them, but suspended like the
+        // account: meanwhile nobody in it can keep it in order.
+        successor = await findSuccessor({});
+        if (successor) {
+          const { count } = await tx.event.updateMany({
+            where: { id: eventId, suspendedAt: null },
+            data: { suspendedAt: new Date() },
+          });
+          eventsSuspended += count;
+        }
+        if (successor?.accessLevel === AccessLevel.ORGANIZER) continue;
+      }
       if (successor) {
         const access = await tx.eventAccess.update({
           where: { id: successor.id },
@@ -329,6 +351,7 @@ export class AccountDeletionPrepService {
       summary: {
         eventsDeleted,
         eventsHandedOver,
+        eventsSuspended,
         eventsKeptForModeration,
         photosKept,
         photosDeleted,
@@ -342,24 +365,6 @@ export class AccountDeletionPrepService {
       escalated,
       promoted,
     };
-  }
-
-  /**
-   * Waits for anyone changing the organizers or settling the reports of the
-   * events this deletion changes, and makes the next ones wait for it. So an
-   * organizer who is leaving one is either gone before the next organizer is
-   * picked, or finds they are the last one. All at the start and in one
-   * order, so two deletions never wait for each other.
-   */
-  private async lockEvents(tx: Prisma.TransactionClient, userId: string, organizedIds: string[]): Promise<void> {
-    const reported = await findReportedEventIds(tx, {
-      OR: [{ reportedUserId: userId }, { photo: { addedById: userId } }],
-    });
-    const organized = new Set<string | null>(organizedIds);
-    for (const eventId of [...new Set([...organized, ...reported])].sort()) {
-      if (eventId && organized.has(eventId)) await lockOrganizers(tx, eventId);
-      await lockEventReports(tx, eventId);
-    }
   }
 
   /**
