@@ -212,6 +212,17 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await outcomeOf(late.reportMember(eventId, memberId, reporterId, dto))).toBe("TARGET_NOT_A_MEMBER");
     });
 
+    it("answers TARGET_NOT_A_MEMBER for a member whose account is being deleted, and takes a report on their photo", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      await b.user.update({ where: { id: memberId }, data: { deletionStartedAt: new Date() } });
+
+      expect(await outcomeOf(reportsOn(a).reportMember(eventId, memberId, reporterId, dto))).toBe(
+        "TARGET_NOT_A_MEMBER",
+      );
+      expect(await a.report.count({ where: { eventId } })).toBe(0);
+      expect(await outcomeOf(reportsOn(a).reportPhoto(photoId, reporterId, dto))).toBe("succeeded");
+    });
+
     it("answers 404 for an event", async () => {
       const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.event.delete({ where: { id: eventId } })));
 
