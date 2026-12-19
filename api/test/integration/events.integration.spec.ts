@@ -1156,6 +1156,20 @@ describe("EventsController (integration)", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
+    it("returns 403 EVENT_SUSPENDED for a suspended event, closed or not, deleting nothing", async () => {
+      for (const event of [deactivatedEvent(), buildEvent()]) {
+        prisma.event.findUnique.mockResolvedValue(
+          eventWithCallerAccess({ ...event, suspendedAt: new Date() }, [buildOrganizerAccess()]),
+        );
+
+        const response = await request(httpServer).delete(path()).set(authHeader()).expect(403);
+
+        expectApiError(response.body, "EVENT_SUSPENDED");
+      }
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
     it("returns 403 EVENT_STILL_ACTIVE for an event that hasn't closed, deleting nothing", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
 
@@ -1307,7 +1321,7 @@ describe("EventsController (integration)", () => {
 
     it("returns 422 when the sole organizer attempts to leave", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer).post(path()).set(authHeader()).expect(422);
 
@@ -1564,7 +1578,7 @@ describe("EventsController (integration)", () => {
     it("returns 422 when removing the sole organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
       prisma.eventAccess.findUnique.mockResolvedValue(buildOrganizerAccess({ userId: TEST_TARGET_USER_ID }));
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer).delete(path()).set(authHeader()).expect(422);
 
@@ -2082,7 +2096,7 @@ describe("EventsController (integration)", () => {
 
     it("lets a creator who is one of two organizers leave, and then refuses them the event", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.delete.mockResolvedValue(buildOrganizerAccess());
 
       await request(httpServer).post(`${EVENTS_BASE_PATH}/${TEST_EVENT_ID}/leave`).set(authHeader()).expect(204);
@@ -2093,7 +2107,7 @@ describe("EventsController (integration)", () => {
 
     it("still refuses the creator leaving as the sole organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer)
         .post(`${EVENTS_BASE_PATH}/${TEST_EVENT_ID}/leave`)
@@ -2111,7 +2125,7 @@ describe("EventsController (integration)", () => {
         ]),
       );
       prisma.eventAccess.findUnique.mockResolvedValue(buildOrganizerAccess());
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
       // No reports filed by the removed creator.
       prisma.report.updateMany.mockResolvedValue({ count: 0 });

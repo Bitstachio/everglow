@@ -30,7 +30,8 @@ standing in for separate API instances. Run it before changing the notification 
 device registration ([notifications.md](../../docs/notifications.md) §6), how confirm refuses a second copy of a
 photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)), the account-deletion claim
 ([account-deletion.md](../../docs/account-deletion.md) §4), the username change limit, onboarding and first
-sign-in provisioning, or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
+sign-in provisioning, how joins, leaves, role changes and event deletes answer when another request got there
+first, or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due
    notification in it, and refuses to start if it holds any account it did not create.
