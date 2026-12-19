@@ -15,8 +15,9 @@ export const GalleryWaiting = ({ count }: { count: number }) => {
       accessibilityLabel={t("actions.loading")}
       className="flex-row flex-wrap px-0.5"
     >
+      {/* A hair under a third: three exact thirds round past the line's width on some phones, and wrap to two. */}
       {Array.from({ length: Math.min(count, MOST_TILES) }, (_, index) => (
-        <View key={index} className="w-1/3 p-0.5">
+        <View key={index} className="w-[33.33%] p-0.5">
           <View className="aspect-square w-full bg-frame-empty" />
         </View>
       ))}
