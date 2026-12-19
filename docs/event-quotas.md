@@ -65,6 +65,8 @@ A phone that sends `POST /events` and never gets the answer can't tell whether t
 - **A refused create keeps no key**, so it can be sent again once the reason is gone, for example when another event closes.
 - **Keys belong to the person who sent them.** Someone else's equal key makes their own event. Without a key, every request creates an event.
 
+The app makes one key for each set of details it sends and keeps them while the form is open, so trying again repeats the key, and changing the details uses another. Leaving the form drops the keys, but Home reloads its list whenever it is shown, so an event whose answer was lost is there.
+
 The keys are the `EventCreateRequest` table: its primary key (`creatorId`, `requestKey`) is what makes two requests one event, and the row is written in the transaction that creates the event. It keeps a SHA-256 of the details, not the details, and goes with the account. Keys don't expire. `requestKey` is a body field, not an `Idempotency-Key` header, so it is validated and typed for the app like the rest of the request.
 
 ### Two requests at once
