@@ -301,6 +301,7 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         evidence,
         { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+        { getOrThrow: () => 20 } as never,
         quietLogger() as never,
       );
     };
@@ -566,6 +567,7 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         new EvidenceService(gated as never, {} as never, {} as never, quietLogger() as never, {} as never),
         new NotificationsService(gated as never, new NotificationPreferencesService(), { kick } as never),
+        { getOrThrow: () => 20 } as never,
         quietLogger() as never,
       );
       return { service, kick };
@@ -662,6 +664,7 @@ describeDb("moderation against Postgres", () => {
         { purgeObjects: jest.fn() } as never,
         { discardImages: jest.fn() } as never,
         { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+        { getOrThrow: () => 20 } as never,
         quietLogger() as never,
       );
 
@@ -715,6 +718,7 @@ describeDb("moderation against Postgres", () => {
         {} as never,
         {} as never,
         {} as never,
+        { getOrThrow: () => 20 } as never,
         logger as never,
       );
     };
