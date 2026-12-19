@@ -24,7 +24,7 @@ describe("NotificationSenderService", () => {
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock; debug: jest.Mock };
 
   const userId = "11111111-1111-1111-1111-111111111111";
-  const lease = new Date("2026-11-05T12:05:00.000Z");
+  const lease = new Date(Date.now() + 5 * 60_000);
   const phoneA = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", token: "ExponentPushToken[a]", platform: "IOS" };
   const phoneB = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", token: "ExponentPushToken[b]", platform: "ANDROID" };
 
@@ -33,6 +33,7 @@ describe("NotificationSenderService", () => {
     userId,
     type: NotificationType.TEST,
     data: { nonce: "n1" },
+    createdAt: new Date(),
     attempts: 1,
     claimedUntil: lease,
     ...overrides,
@@ -140,6 +141,91 @@ describe("NotificationSenderService", () => {
 
       const [[message]] = expo.send.mock.calls[0] as [Record<string, unknown>[]];
       expect(message.ttl).toBe(3600);
+    });
+
+    it.each([
+      ["sends only what is left of the ttl", 600, 3000],
+      ["sends a ttl no longer than the type's when the clocks disagree", -600, 3600],
+    ])("%s", async (_, ageSeconds, ttl) => {
+      jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, ttlSeconds: 3600 });
+      claimOnce(claim({ createdAt: new Date(Date.now() - ageSeconds * 1000) }));
+      withUser();
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      await service.sendPending();
+
+      const [[message]] = expo.send.mock.calls[0] as [Record<string, unknown>[]];
+      expect(message.ttl).toBe(ttl);
+    });
+
+    it("skips a notification that waited longer than its type's ttl as expired", async () => {
+      jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, ttlSeconds: 3600 });
+      claimOnce(claim({ createdAt: new Date(Date.now() - 3601 * 1000) }));
+      withUser();
+
+      const result = await service.sendPending();
+
+      expect(expo.send).not.toHaveBeenCalled();
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
+      expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    });
+
+    it("sends a request Expo never answered again under the same id, so the phone shows it once", async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([claim()] as never)
+        .mockResolvedValueOnce([claim({ attempts: 2 })] as never);
+      withUser([phoneA, phoneB]);
+      // The first request timed out: Expo may or may not have sent it.
+      expo.send.mockRejectedValueOnce(new ExpoPushRequestError("timeout", null)).mockResolvedValueOnce([
+        { status: "ok", id: "ticket-a" },
+        { status: "ok", id: "ticket-b" },
+      ]);
+
+      await service.sendPending();
+      await service.sendPending();
+
+      const requests = expo.send.mock.calls as [Record<string, unknown>[]][];
+      expect(requests).toHaveLength(2);
+      for (const [[ios, android]] of requests) {
+        expect(ios.collapseId).toBe(claim().id);
+        expect(ios).not.toHaveProperty("tag");
+        expect(android.tag).toBe(claim().id);
+        // FCM holds at most 4 collapse keys for a phone that is off and drops the rest.
+        expect(android).not.toHaveProperty("collapseId");
+      }
+    });
+
+    it("stops splitting a refused request once the lease is about to run out", async () => {
+      const claimedUntil = new Date(Date.now() + 100_000);
+      claimOnce(claim({ claimedUntil }));
+      withUser([phoneA, phoneB]);
+      const now = Date.now();
+      expo.send.mockImplementationOnce(() => {
+        jest.spyOn(Date, "now").mockReturnValue(now + 80_000);
+        return Promise.reject(new ExpoPushRequestError("bad request", 400));
+      });
+
+      const result = await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledTimes(1);
+      expect(settledAs()).toMatchObject({ claimedUntil: null, lastError: "lease_expiring" });
+      expect(result).toMatchObject({ retried: 1, sent: 0 });
+    });
+
+    it("writes the result of a send again when the database fails, without sending twice", async () => {
+      claimOnce(claim());
+      withUser();
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+      prisma.$transaction.mockRejectedValueOnce(new Error("connection lost"));
+
+      const result = await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({ sent: 1 });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "notification.settle_failed", notifications: 1 }),
+        expect.any(String),
+      );
     });
 
     it("renders once per language, falling back to English for a language with no copy", async () => {

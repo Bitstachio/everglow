@@ -78,8 +78,9 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 3. Write `isData` for its data. Rows outlive the code that wrote them: a row whose data no longer passes is
    `FAILED` with `invalid_data` and logged as `notification.render_failed`, never sent with broken copy.
 4. Pick its channel (below). A new kind of notification gets a new channel id.
-5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"): Expo passes it on as `ttl`, so a phone
-   that was off for days does not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
+5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"). It counts from when the notification was
+   queued: the sender skips it after that, and Expo gets what is left as `ttl`, so a phone that was off for days does
+   not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
 6. Add a sample to `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
 8. If the tap should open a screen that needs more than a path, handle it in the app's notification tap handler,
@@ -153,9 +154,17 @@ falls back to Expo's default channel.
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume
   this should not happen; if the warning shows up regularly, that is the time to add them.
-- **Once.** Each notification is sent once, except in one case: if the process dies after Expo accepted a request
-  and before the result is written, the lease runs out and that request is sent again. Expo offers no idempotency
-  key to close this.
+- **Too late.** A notification that waited longer than its type's `ttlSeconds` (the sender was off, or a long outage)
+  is `SKIPPED` as `expired`, so a backlog does not arrive at once when sending starts again. Types without a ttl are
+  still sent.
+- **Once.** Each notification is sent once unless what Expo did with a request is unknown: it did not answer in
+  10 seconds, or the process died, or the database stayed down, before the result was written (a failed write is
+  tried 3 more times). That request is then sent again, and Expo offers no idempotency key to prevent it. So every
+  push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
+  the phone instead of adding to it, though it may sound again. `collapseId` is not sent to Android, where FCM keeps
+  at most 4 such ids for a phone that is off and drops the rest.
+- **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
+  or to the pass that has taken it over.
 
 | Job                       | When         | Enabled by                                     | Replicas               |
 | ------------------------- | ------------ | ---------------------------------------------- | ---------------------- |

@@ -30,12 +30,14 @@ import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
   DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
   DEFAULT_NOTIFICATION_RETENTION_DAYS,
+  NOTIFICATION_LEASE_MARGIN_SECONDS,
   NOTIFICATION_RECEIPT_MAX_AGE_HOURS,
   NOTIFICATION_RECEIPT_MIN_AGE_MINUTES,
   NOTIFICATION_RETRY_BASE_SECONDS,
   NOTIFICATION_RETRY_MAX_SECONDS,
   NOTIFICATION_SEND_BATCH_SIZE,
   NOTIFICATION_SEND_MAX_BATCHES_PER_RUN,
+  NOTIFICATION_SETTLE_RETRY_DELAYS_MS,
 } from "./notifications.constants";
 
 export interface SendRunResult {
@@ -130,14 +132,22 @@ const errorCode = (ticket: { message: string; details?: { error?: string } }): s
 export const retryDelaySeconds = (attempts: number): number =>
   Math.min(NOTIFICATION_RETRY_BASE_SECONDS * 2 ** Math.max(0, attempts - 1), NOTIFICATION_RETRY_MAX_SECONDS);
 
+/** Seconds left of the type's ttl since the notification was queued; 0 when none. Undefined when it has no ttl. */
+const ttlLeftSeconds = ({ type, createdAt }: ClaimedNotification, now = Date.now()): number | undefined => {
+  const { ttlSeconds } = notificationDefinitionOf(type);
+  if (ttlSeconds === undefined) return undefined;
+  const left = Math.ceil(ttlSeconds - (now - createdAt.getTime()) / 1000);
+  return Math.min(ttlSeconds, Math.max(0, left));
+};
+
 /**
  * Sends the outbox through Expo, checks receipts, and deletes what is past
  * retention (docs/notifications.md §4). Push tokens are never logged.
  *
- * Delivery is once per notification in every case but one: if the process
- * dies after Expo accepted a batch and before the result is written, the
- * lease runs out and the batch is sent again. Expo has no idempotency key to
- * close that gap.
+ * Each notification is sent once unless what Expo did with a request is
+ * unknown: no answer came, or the result could not be written. It is then
+ * sent again, since Expo has no idempotency key, and replaces the first copy
+ * on the phone instead of adding a second.
  */
 @Injectable()
 export class NotificationSenderService {
@@ -238,6 +248,9 @@ export class NotificationSenderService {
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
         settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
+      } else if (ttlLeftSeconds(claim) === 0) {
+        // Waited too long, as after the sender was off: "closes tomorrow" is no longer true.
+        settled.push({ claim, kind: "skipped", reason: "expired" });
       } else if (!user || user.deletionStartedAt) {
         settled.push({ claim, kind: "skipped", reason: "account_deleting" });
       } else if (user.devices.length === 0) {
@@ -283,7 +296,7 @@ export class NotificationSenderService {
         claim,
         devices: devices.map((device) => ({ ...device, rendered: copyFor(resolveNotificationLocale(device.locale)) })),
         channel: definition.channel,
-        ttlSeconds: definition.ttlSeconds,
+        ttlSeconds: ttlLeftSeconds(claim),
       };
     } catch (error) {
       this.logger.error(
@@ -302,18 +315,21 @@ export class NotificationSenderService {
 
   private async sendChunk(chunk: Outgoing[], result: SendRunResult): Promise<void> {
     const messages: ExpoPushMessage[] = chunk.flatMap(({ claim, devices, channel, ttlSeconds }) =>
-      devices.map(({ token, rendered }) => ({
+      devices.map(({ token, platform, rendered }) => ({
         to: token,
         title: rendered.title,
         body: rendered.body,
         sound: "default" as const,
         channelId: channel,
         ...(ttlSeconds === undefined ? {} : { ttl: ttlSeconds }),
+        // A copy sent again replaces the first one. Not collapseId on Android: FCM keeps only 4 for a phone that is off.
+        ...(platform === DevicePlatform.IOS ? { collapseId: claim.id } : { tag: claim.id }),
         data: { url: rendered.url, type: claim.type, notificationId: claim.id },
       })),
     );
 
-    const answers = await this.sendMessages(messages);
+    const leaseEnds = Math.min(...chunk.map(({ claim }) => claim.claimedUntil.getTime()));
+    const answers = await this.sendMessages(messages, leaseEnds - NOTIFICATION_LEASE_MARGIN_SECONDS * 1000);
 
     const outcomes: Outcome[] = [];
     const credentialErrors: { code: string; platform: DevicePlatform | null }[] = [];
@@ -381,6 +397,22 @@ export class NotificationSenderService {
       });
     }
     this.alertCredentials("ticket", credentialErrors);
+    await this.settleSent(outcomes, result);
+  }
+
+  /** `settle` after a send, tried again when the database fails: unwritten, the same pushes would go out again. */
+  private async settleSent(outcomes: Outcome[], result: SendRunResult): Promise<void> {
+    for (const delayMs of NOTIFICATION_SETTLE_RETRY_DELAYS_MS) {
+      try {
+        return await this.settle(outcomes, result);
+      } catch (error) {
+        this.logger.warn(
+          { err: error as Error, event: "notification.settle_failed", notifications: outcomes.length },
+          "The result of a push request could not be written; trying again",
+        );
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
     await this.settle(outcomes, result);
   }
 
@@ -390,8 +422,13 @@ export class NotificationSenderService {
    * it is split in halves until the bad one is alone; that one gets an error
    * ticket with Expo's code and the rest go out. A 429, a 5xx or no answer
    * fails the whole request, to be retried; a 429 also pauses claiming.
+   * Past `deadline` nothing more is sent: the lease is about to run out, and
+   * another pass will send these.
    */
-  private async sendMessages(messages: ExpoPushMessage[]): Promise<Answer[]> {
+  private async sendMessages(messages: ExpoPushMessage[], deadline: number): Promise<Answer[]> {
+    if (Date.now() >= deadline) {
+      return messages.map(() => ({ status: "request_failed", reason: "lease_expiring", retryAfterSeconds: 0 }));
+    }
     try {
       return await this.expo.send(messages);
     } catch (error) {
@@ -412,8 +449,8 @@ export class NotificationSenderService {
       if (split) {
         const half = Math.ceil(messages.length / 2);
         return [
-          ...(await this.sendMessages(messages.slice(0, half))),
-          ...(await this.sendMessages(messages.slice(half))),
+          ...(await this.sendMessages(messages.slice(0, half), deadline)),
+          ...(await this.sendMessages(messages.slice(half), deadline)),
         ];
       }
       if (error.status === 400) {
