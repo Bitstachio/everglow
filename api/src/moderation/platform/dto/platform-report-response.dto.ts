@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { ReportEscalation, ReportHoldReason, ReportStatus } from "generated/prisma/client";
+import { ReportEscalation, ReportHoldReason } from "generated/prisma/client";
 import { ReportResponseDto } from "../../dto/report-response.dto";
+import { ReportAboutCallerDto } from "./report-about-caller.dto";
 
 /** What the report's snapshot recorded (docs/moderation.md §7). Never the object's key or a URL. */
 export class ReportEvidenceSummaryDto {
@@ -75,31 +76,6 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
     description: "CyberTipline or police reference. Only on the single report, never on the queue pages.",
   })
   authorityReference: string | null;
-}
-
-/**
- * A report about the moderator who lists it: that it exists and whose turn it
- * is. Who filed it, the reason, the note and the evidence are not here.
- */
-export class ReportAboutCallerDto {
-  @ApiProperty({ format: "uuid" })
-  id: string;
-
-  @ApiProperty({ enum: ReportStatus, enumName: "ReportStatus" })
-  status: ReportStatus;
-
-  @ApiProperty()
-  createdAt: Date;
-
-  @ApiProperty({ type: Date, nullable: true, description: "The legal removal deadline, null when it has none." })
-  removalDueAt: Date | null;
-
-  @ApiProperty({
-    description:
-      "True while another moderator can act on it: until then its own page, evidence and hold answer 403 " +
-      "CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.",
-  })
-  waitsForAnotherModerator: boolean;
 }
 
 export class PlatformReportListResponseDto {

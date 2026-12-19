@@ -5,8 +5,8 @@ import {
   PlatformReportListItemDto,
   PlatformReportListResponseDto,
   PlatformReportResponseDto,
-  ReportAboutCallerDto,
 } from "./dto/platform-report-response.dto";
+import { ReportAboutCallerDto } from "./dto/report-about-caller.dto";
 
 export type ReportWithEvidence = Report & { evidence: ReportEvidence | null };
 
