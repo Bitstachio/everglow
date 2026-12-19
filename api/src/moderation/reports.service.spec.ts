@@ -2650,13 +2650,13 @@ describe("ReportsService", () => {
         await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")).rejects.toMatchObject({
           response: { code: "LAST_ORGANIZER" },
         });
-        // The others, without those whose account is being deleted.
+        // The others, without those whose account is suspended or being deleted.
         expect(prisma.eventAccess.count).toHaveBeenCalledWith({
           where: {
             eventId,
             accessLevel: "ORGANIZER",
             userId: { not: uploaderId },
-            user: { deletionStartedAt: null },
+            user: { suspendedAt: null, deletionStartedAt: null },
           },
         });
         expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
