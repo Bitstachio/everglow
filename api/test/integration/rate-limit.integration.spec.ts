@@ -7,6 +7,7 @@ import request from "supertest";
 import { TEST_OTHER_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
+import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import { buildUserWithDetails } from "./helpers/users.fixtures";
 
 const ROOT_PATH = `/${API_GLOBAL_PREFIX}`;
@@ -80,6 +81,25 @@ describe("Rate limiting (integration)", () => {
     expect(retryAfter).toBeLessThanOrEqual(TTL_SECONDS);
   });
 
+  it("sends no X-RateLimit-* or Retry-After-<tier> header on an allowed request or on a 429", async () => {
+    await boot();
+    const throttlerHeadersOf = (response: request.Response) =>
+      Object.keys(response.headers).filter((name) => name.startsWith("x-ratelimit") || name.startsWith("retry-after-"));
+
+    const allowed = await join();
+    await exhaust(() => join(), SENSITIVE_LIMIT - 1);
+    const rejected = await join().expect(429);
+    const globalAllowed = await request(httpServer).get(ME_PATH).set(authHeader(TEST_OTHER_ACCESS_TOKEN));
+
+    expect(allowed.status).not.toBe(429);
+    expect(throttlerHeadersOf(allowed)).toEqual([]);
+    expect(throttlerHeadersOf(globalAllowed)).toEqual([]);
+    expect(throttlerHeadersOf(rejected)).toEqual([]);
+    // The one rate-limit header clients get is the plain Retry-After, on the 429 only.
+    expect(rejected.headers).toHaveProperty("retry-after");
+    expect(allowed.headers).not.toHaveProperty("retry-after");
+  });
+
   it("keys a tier by authenticated user, so one user's block leaves another on the same IP alone", async () => {
     await boot();
     await exhaust(() => join(), SENSITIVE_LIMIT);
@@ -115,6 +135,28 @@ describe("Rate limiting (integration)", () => {
     const response = await look().expect(429);
 
     expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
+  });
+
+  it("returns 429 RATE_LIMIT_EXCEEDED on a photo report once the sensitive tier is spent, counted per user", async () => {
+    const context = await createTestApp((builder) =>
+      builder.overrideProvider(rateLimitConfig.KEY).useValue(buildConfig()),
+    );
+    app = context.app;
+    httpServer = app.getHttpServer() as Server;
+    context.prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+    // Every counted request reaches the handler and finds no photo.
+    context.prisma.photo.findUnique.mockResolvedValue(null);
+    const report = (token?: string) =>
+      request(httpServer)
+        .post(`/${API_GLOBAL_PREFIX}/photos/${TEST_PHOTO_ID}/reports`)
+        .set(authHeader(token))
+        .send({ reason: "SPAM" });
+    await exhaust(() => report().expect(404), SENSITIVE_LIMIT);
+
+    const response = await report().expect(429);
+
+    expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
+    await report(TEST_OTHER_ACCESS_TOKEN).expect(404);
   });
 
   it("applies the default tier per IP across routes and users, before authentication", async () => {

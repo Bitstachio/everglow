@@ -277,7 +277,6 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A title or action on paper  | `Display` or `Button` with `tone="paper"`, printed in ink                  |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
-| An event on Home            | `FilmStrip` (frames are photos, blank numbered frames, or dimmed)          |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
@@ -312,13 +311,13 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class       | Notes                                                   |
-| ----------------- | ---- | ----------- | ------------------------------------------------------- |
-| Leader (`Button`) | 58   | `h-14.5`    | Full width; `px-5`; label left, optional end mark right |
-| Text button       | 44   | `h-11`      | `Button variant="ghost"`                                |
-| Icon button       | 40   | `size-10`   | Round outline; `hitSlop={8}` makes the hit box 56       |
-| The shutter       | 78   | `size-19.5` | The only other round control                            |
-| List row          | 48+  | `min-h-12`  | Tappable row, not only the trailing icon                |
+| Control           | Size | Class       | Notes                                                         |
+| ----------------- | ---- | ----------- | ------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `h-14.5`    | Full width; `px-5`; centered label, optional ▸ with the group |
+| Text button       | 44   | `h-11`      | `Button variant="ghost"`                                      |
+| Icon button       | 40   | `size-10`   | Round outline; `hitSlop={8}` makes the hit box 56             |
+| The shutter       | 78   | `size-19.5` | The only other round control                                  |
+| List row          | 48+  | `min-h-12`  | Tappable row, not only the trailing icon                      |
 
 Disabled controls keep layout size and use `opacity-50`. Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 

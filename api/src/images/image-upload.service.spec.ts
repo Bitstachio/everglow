@@ -107,6 +107,14 @@ describe("ImageUploadService", () => {
       });
     });
 
+    it("propagates a presign failure from createUpload", async () => {
+      s3Service.getPresignedUploadUrl.mockRejectedValue(new InternalServerErrorException("presign failed"));
+
+      await expect(service.createUpload(target, { contentType: "image/png", sizeBytes: 4096 })).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+
     it("mints a different upload id every time", async () => {
       const first = await service.createUpload(target, { contentType: "image/png", sizeBytes: 1 });
       const second = await service.createUpload(target, { contentType: "image/png", sizeBytes: 1 });
@@ -163,6 +171,18 @@ describe("ImageUploadService", () => {
       expect(calls).toEqual([`delete:${previousKey}`, `save:${key}`]);
     });
 
+    it("keeps the previous object when its evidence copy fails on replace, and still saves the new key", async () => {
+      const slot = slotWith(previousKey);
+      evidenceService.preserveBeforeDelete.mockResolvedValue({ deletable: [], retained: [previousKey] });
+
+      await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
+
+      expect(evidenceService.preserveBeforeDelete).toHaveBeenCalledWith([previousKey]);
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(slot.save).toHaveBeenCalledTimes(1);
+      expect(slot.save).toHaveBeenCalledWith(key);
+    });
+
     it("keeps the row on the previous image when its object cannot be deleted, so the confirm can be retried", async () => {
       const slot = slotWith(previousKey);
       s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
@@ -180,6 +200,34 @@ describe("ImageUploadService", () => {
       expect(s3Service.headObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(slot.save).not.toHaveBeenCalled();
+    });
+
+    it("propagates a failed HEAD on confirm, deleting nothing and leaving the slot alone", async () => {
+      const slot = slotWith(previousKey);
+      s3Service.headObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+
+      await expect(service.confirmUpload(target, uploadId, slot)).rejects.toThrow(InternalServerErrorException);
+
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(evidenceService.preserveBeforeDelete).not.toHaveBeenCalled();
+      expect(slot.save).not.toHaveBeenCalled();
+    });
+
+    it("accepts an object modified just inside the confirm window", async () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-09-23T12:00:00.000Z"));
+      try {
+        const slot = slotWith(null);
+        s3Service.headObject.mockResolvedValue(
+          uploadedObject({ lastModified: new Date(Date.now() - IMAGE_UPLOAD_CONFIRM_WINDOW_SECONDS * 1000 + 1000) }),
+        );
+
+        await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
+
+        expect(slot.save).toHaveBeenCalledWith(key);
+        expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it("reports a missing object as 404 and leaves the slot alone", async () => {

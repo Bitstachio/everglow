@@ -18,8 +18,13 @@ const CORRELATION_ID_HEADER = "x-correlation-id";
 /**
  * Routes that are too chatty to log per-request. Health checks and metrics
  * scrapes run on a tight interval and add only noise to the ingress stream.
+ * `/api/v2` is the load balancer's health check (AppController under the
+ * global prefix; `healthcheck` in copilot/api/manifest.yml).
  */
-const SILENCED_ROUTES = new Set(["/health", "/api/health", "/metrics", "/api/metrics"]);
+const SILENCED_ROUTES = new Set(["/api/v2", "/health", "/api/health", "/metrics", "/api/metrics"]);
+
+/** The path without its query string: a query can carry a person's name (username availability). */
+const pathOf = (url: string): string => url.split("?", 1)[0];
 
 /**
  * Fields that must NEVER reach the log stream in cleartext. Redaction is
@@ -88,7 +93,7 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
         req: (req: { id: string; method: string; url: string }) => ({
           id: req.id,
           method: req.method,
-          url: redactUrl(req.url),
+          url: redactUrl(pathOf(req.url)),
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
       },
@@ -108,7 +113,7 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
       customProps: (_req: IncomingMessage, res: ServerResponse) => errorLogFieldsOf(res) ?? {},
       autoLogging: enableHttpAccessLogs
         ? {
-            ignore: (req: IncomingMessage) => SILENCED_ROUTES.has(req.url ?? ""),
+            ignore: (req: IncomingMessage) => SILENCED_ROUTES.has(pathOf(req.url ?? "")),
           }
         : false,
       // Human-friendly, colorized output for local dev; raw JSON in production

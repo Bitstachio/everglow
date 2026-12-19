@@ -85,6 +85,18 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
 });
 
+test("an organizer can Invite while the gallery is open", async () => {
+  await renderScreen();
+  expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
+});
+
+test("a closed gallery hides Invite on People", async () => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "CLOSED" }) } });
+  await renderScreen();
+  expect(await screen.findByText("Grace Hopper")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
+});
+
 test("People that fail to load say so in place and retry", async () => {
   mockFindOne.mockRejectedValue(createApiError("Server error", { status: 500 }));
   await renderScreen();

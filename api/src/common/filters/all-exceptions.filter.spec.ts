@@ -5,12 +5,17 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { RESPONSE_TEMPLATES } from "../constants/templates.constants";
+import { ApiException } from "../errors/api.exception";
+import { inviteTokenHash } from "../logging/redact-url";
 import { RateLimitExceededException } from "../rate-limit/rate-limit.exception";
 import { HttpAdapterHost } from "@nestjs/core";
 import {
   BAD_REQUEST_CODE,
+  CONFLICT_CODE,
   INTERNAL_ERROR_CODE,
   NOT_FOUND_CODE,
   UNPROCESSABLE_ENTITY_CODE,
@@ -25,6 +30,7 @@ describe("AllExceptionsFilter", () => {
 
   let filter: AllExceptionsFilter;
   let reply: jest.Mock;
+  let getRequestUrl: jest.Mock;
   let errorSpy: jest.SpyInstance;
   let warnSpy: jest.SpyInstance;
   let debugSpy: jest.SpyInstance;
@@ -35,9 +41,10 @@ describe("AllExceptionsFilter", () => {
     reply = jest.fn();
     response = {};
 
+    getRequestUrl = jest.fn().mockReturnValue(path);
     const httpAdapterHost = {
       httpAdapter: {
-        getRequestUrl: jest.fn().mockReturnValue(path),
+        getRequestUrl,
         reply,
       },
     } as unknown as HttpAdapterHost;
@@ -240,6 +247,105 @@ describe("AllExceptionsFilter", () => {
       "Uncoded 5xx HttpException",
     );
     expect(errorLogFieldsOf(response)).toEqual({ errorCode: INTERNAL_ERROR_CODE, errorReason: "Plan missing" });
+  });
+
+  it("answers the status's generic code for an HttpException whose code is not in the registry, and never echoes that code", () => {
+    const unregistered = "SOME_RETIRED_CODE";
+
+    filter.catch(new HttpException({ code: unregistered, message: "Retired thing happened" }, 409), host);
+    const conflict = replyArgs();
+    reply.mockClear();
+    filter.catch(new HttpException({ code: unregistered, message: "Retired thing happened" }, 502), host);
+    const badGateway = replyArgs();
+
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.body).toMatchObject({ code: CONFLICT_CODE, message: resolveApiErrorMessage(CONFLICT_CODE) });
+    expect(badGateway.statusCode).toBe(502);
+    expect(badGateway.body).toMatchObject({
+      code: INTERNAL_ERROR_CODE,
+      message: resolveApiErrorMessage(INTERNAL_ERROR_CODE),
+    });
+    expect(JSON.stringify([conflict.body, badGateway.body])).not.toContain(unregistered);
+    // The recorded code is the one the client got, not the one the exception carried.
+    expect(errorLogFieldsOf(response)?.errorCode).toBe(INTERNAL_ERROR_CODE);
+  });
+
+  it.each(["constructor", "toString", "hasOwnProperty", "__proto__"])(
+    "doesn't take the inherited name %s for a code in the registry",
+    (code) => {
+      filter.catch(new HttpException({ code, message: "whatever" }, 409), host);
+
+      const { body, statusCode } = replyArgs();
+      expect(statusCode).toBe(409);
+      expect(body).toMatchObject({ code: CONFLICT_CODE, message: resolveApiErrorMessage(CONFLICT_CODE) });
+    },
+  );
+
+  it("ignores a non-string code in an HttpException body", () => {
+    // An array of one registered code reads as that code once coerced to a key, so only a type check refuses it.
+    const nonStringCodes = [404, null, true, ["RATE_LIMIT_EXCEEDED"]];
+
+    for (const code of nonStringCodes) {
+      reply.mockClear();
+
+      filter.catch(new HttpException({ code, message: "whatever" }, 409), host);
+
+      const { body, statusCode } = replyArgs();
+      expect(statusCode).toBe(409);
+      expect(body).toMatchObject({ code: CONFLICT_CODE, message: resolveApiErrorMessage(CONFLICT_CODE) });
+    }
+  });
+
+  it("keeps the guard's signing-key 503 as status 503 with INTERNAL_ERROR, and logs it as request.unhandled_error", () => {
+    // Exactly what JwtAuthGuard throws when Auth0's signing keys have never loaded.
+    const exception = new ServiceUnavailableException(
+      RESPONSE_TEMPLATES.SIGNING_KEYS_UNAVAILABLE("connect ETIMEDOUT"),
+      {
+        cause: new Error("connect ETIMEDOUT"),
+      },
+    );
+
+    filter.catch(exception, host);
+
+    const { body, statusCode } = replyArgs();
+    expect(statusCode).toBe(503);
+    expect(body).toEqual({
+      message: resolveApiErrorMessage(INTERNAL_ERROR_CODE),
+      code: INTERNAL_ERROR_CODE,
+      meta: { timestamp: expect.any(String) as string, path },
+    });
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ event: ALERT_EVENTS.REQUEST_UNHANDLED_ERROR, err: exception, statusCode: 503 }),
+      "Uncoded 5xx HttpException",
+    );
+  });
+
+  it("does not log a catalogued 5xx such as 503 ACCOUNT_DELETION_UNAVAILABLE as an unhandled error", () => {
+    filter.catch(new ApiException("ACCOUNT_DELETION_UNAVAILABLE"), host);
+
+    const { body, statusCode } = replyArgs();
+    expect(statusCode).toBe(503);
+    expect(body).toMatchObject({ code: "ACCOUNT_DELETION_UNAVAILABLE" });
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(errorLogFieldsOf(response)).toMatchObject({ errorCode: "ACCOUNT_DELETION_UNAVAILABLE" });
+  });
+
+  it("logs an uncoded 5xx on an invite preview with the token's hash in the path, while the client gets its own path back", () => {
+    const token = "0f8c2f4e-5b1a-4c3d-9e7f-123456789abc";
+    const previewPath = `/api/v2/events/invites/${token}/preview`;
+    getRequestUrl.mockReturnValue(previewPath);
+
+    filter.catch(new InternalServerErrorException("Plan missing"), host);
+
+    const { body } = replyArgs();
+    expect(body.meta.path).toBe(previewPath);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ path: `/api/v2/events/invites/sha256:${inviteTokenHash(token)}/preview` }),
+      "Uncoded 5xx HttpException",
+    );
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(token);
   });
 
   it("logs a single error and returns INTERNAL_ERROR for a non-Error throw", () => {

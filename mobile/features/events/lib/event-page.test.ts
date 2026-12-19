@@ -8,6 +8,7 @@ import {
   memberRole,
   eventStage,
   galleryPhotos,
+  pickFirstShotNote,
   storagePair,
 } from "./event-page";
 
@@ -183,5 +184,30 @@ describe("organizerName", () => {
     expect(organizerName(buildEvent({ creatorId: "sam" }), participants)).toBe("Sam");
     expect(organizerName(buildEvent({ creatorId: null }), participants)).toBe("Maya");
     expect(organizerName(buildEvent({ creatorId: null }), [])).toBeNull();
+  });
+});
+
+describe("pickFirstShotNote", () => {
+  const notes = [
+    "first shot’s yours",
+    "someone gotta start",
+    "first photo’s waiting",
+    "yours to start",
+    "let’s kick it off",
+    "let’s break the ice",
+  ] as const;
+
+  it("returns undefined when there are no notes", () => {
+    expect(pickFirstShotNote([], "event-1")).toBeUndefined();
+  });
+
+  it("picks one note and keeps it for the same event id", () => {
+    expect(notes).toContain(pickFirstShotNote(notes, "event-1"));
+    expect(pickFirstShotNote(notes, "event-1")).toBe(pickFirstShotNote(notes, "event-1"));
+  });
+
+  it("can pick different notes for different events", () => {
+    const seen = new Set(Array.from({ length: 40 }, (_, i) => pickFirstShotNote(notes, `event-${i}`)));
+    expect(seen.size).toBeGreaterThan(1);
   });
 });

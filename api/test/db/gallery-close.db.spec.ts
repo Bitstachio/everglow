@@ -1,0 +1,146 @@
+/**
+ * The gallery close job against a real Postgres: the "photos no OPEN report
+ * needs" filter and the under-review rule, which the unit suite only checks as
+ * written. S3 is a stub. Runs in CI; opt-in locally:
+ *
+ *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
+ *
+ * Point it at a database with every migration applied (prisma migrate deploy).
+ * The job closes every due gallery in the database, so assertions only look at
+ * this suite's events.
+ */
+import {
+  AccessLevel,
+  PhotoStatus,
+  ReportQueue,
+  ReportReason,
+  ReportStatus,
+  ReportTargetType,
+} from "generated/prisma/client";
+import { GalleryCloseService } from "src/photos/gallery-close.service";
+import { EventPlanService } from "src/plans/event-plan.service";
+import {
+  addMember,
+  cleanUp,
+  createEvent,
+  createPhoto,
+  createUser,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+} from "./helpers";
+
+const SUB_PREFIX = "dbtest|gallery-close|";
+const HOUR_MS = 60 * 60 * 1000;
+
+const describeDb = describeDbSuite("gallery close");
+
+describeDb("gallery close against Postgres", () => {
+  const a = newClient();
+  const eventIds: string[] = [];
+  let uploaderId: string;
+  let reporterId: string;
+  let purge: { purgeObjects: jest.Mock };
+  let service: GalleryCloseService;
+
+  /** A gallery that opened two days ago and closed an hour ago, with both users as members. */
+  const closedGallery = async (state: { underReviewAt?: Date } = {}) => {
+    const eventId = await createEvent(a, {
+      galleryOpensAt: new Date(Date.now() - 48 * HOUR_MS),
+      galleryClosesAt: new Date(Date.now() - HOUR_MS),
+      ...state,
+    });
+    eventIds.push(eventId);
+    await addMember(a, eventId, uploaderId, AccessLevel.PARTICIPANT);
+    await addMember(a, eventId, reporterId, AccessLevel.ORGANIZER);
+    return eventId;
+  };
+
+  const report = (eventId: string, photoId: string, status: ReportStatus) =>
+    a.report.create({
+      data: {
+        eventId,
+        eventTitle: "Db test",
+        reporterId,
+        targetType: ReportTargetType.PHOTO,
+        photoId,
+        reportedUserId: uploaderId,
+        reason: ReportReason.SPAM,
+        status,
+        ...(status === ReportStatus.OPEN ? {} : { resolvedAt: new Date() }),
+      },
+    });
+
+  const photosLeft = async (eventId: string) =>
+    (await a.photo.findMany({ where: { eventId }, select: { id: true } })).map((photo) => photo.id).sort();
+
+  beforeAll(async () => {
+    uploaderId = await createUser(a, SUB_PREFIX);
+    reporterId = await createUser(a, SUB_PREFIX);
+  });
+
+  beforeEach(() => {
+    purge = { purgeObjects: jest.fn(() => Promise.resolve({ requested: 0, deleted: 0, failed: 0 })) };
+    service = new GalleryCloseService(
+      a as never,
+      purge as never,
+      new EventPlanService(a as never),
+      { getOrThrow: () => 100 } as never,
+      quietLogger() as never,
+    );
+  });
+
+  afterAll(async () => {
+    await cleanUp(a, eventIds, SUB_PREFIX);
+    await a.$disconnect();
+  });
+
+  it("keeps a photo with an OPEN report and removes PENDING and READY photos without one, against real SQL", async () => {
+    const eventId = await closedGallery();
+    const reported = await createPhoto(a, eventId, uploaderId);
+    const unreported = await createPhoto(a, eventId, uploaderId);
+    const pending = await createPhoto(a, eventId, uploaderId, { status: PhotoStatus.PENDING });
+    const dismissed = await createPhoto(a, eventId, uploaderId);
+    const openReport = await report(eventId, reported, ReportStatus.OPEN);
+    await report(eventId, dismissed, ReportStatus.DISMISSED);
+
+    await service.closeDueGalleries(new Date());
+
+    expect(await photosLeft(eventId)).toEqual([reported]);
+    const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+    expect(event.galleryClosedAt).not.toBeNull();
+    // Nobody in the event can see the kept photo now, so its report moved to the platform.
+    expect(await a.report.findUniqueOrThrow({ where: { id: openReport.id } })).toMatchObject({
+      status: ReportStatus.OPEN,
+      queue: ReportQueue.PLATFORM,
+      escalationReasons: ["GALLERY_CLOSED"],
+    });
+    const purgedKeys = purge.purgeObjects.mock.calls.flatMap(([keys]: [string[]]) => keys);
+    for (const id of [unreported, pending, dismissed]) {
+      expect(purgedKeys.some((key) => key.endsWith(id))).toBe(true);
+    }
+    expect(purgedKeys.some((key) => key.endsWith(reported))).toBe(false);
+  });
+
+  it("removes nothing from a gallery of an event under review, and the sweep skips it until the review is lifted", async () => {
+    const eventId = await closedGallery({ underReviewAt: new Date(Date.now() - 2 * HOUR_MS) });
+    const photos = [
+      await createPhoto(a, eventId, uploaderId),
+      await createPhoto(a, eventId, uploaderId, { status: PhotoStatus.PENDING }),
+    ].sort();
+
+    // The close pass marks the gallery closed but keeps every photo for the review.
+    await service.closeDueGalleries(new Date());
+    expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).galleryClosedAt).not.toBeNull();
+    expect(await photosLeft(eventId)).toEqual(photos);
+
+    // A later run's sweep leaves it alone while the review lasts.
+    await service.closeDueGalleries(new Date());
+    expect(await photosLeft(eventId)).toEqual(photos);
+
+    // Once the platform lifts the review, the next sweep empties it.
+    await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+    await service.closeDueGalleries(new Date());
+    expect(await photosLeft(eventId)).toEqual([]);
+  });
+});

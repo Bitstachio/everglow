@@ -1,17 +1,11 @@
-import { AppIcon } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { FilmStrip, type StripFrame } from "@/components/ui/film-strip";
 import { FilterButton } from "@/components/ui/filter-button";
-import { IconButton } from "@/components/ui/icon-button";
-import { PencilNote } from "@/components/ui/pencil-note";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
-import { colorTokens } from "@/theme/tokens";
-import { QrCode } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -21,11 +15,6 @@ import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet"
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
-
-const UNEXPOSED: StripFrame[] = [1, 2, 3, 4].map((n) => ({ key: String(n), number: n }));
-
-// First run: the first frame is circled for the roll they are about to start.
-const FIRST_ROLL: StripFrame[] = UNEXPOSED.map((frame, i) => (i === 0 ? { ...frame, circled: true } : frame));
 
 // 13.3: the roll you left fades, then the cards below close the gap.
 const LEAVE_FADE = FadeOut.duration(LEAVE_MOTION.fadeMs).easing(Easing.out(Easing.quad));
@@ -79,19 +68,14 @@ const EventsScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <View className="h-11 flex-row items-center justify-between px-5">
         <Wordmark />
-        <View className="flex-row items-center gap-3">
-          <IconButton accessibilityLabel={t("header.scanner")} onPress={onScan}>
-            <AppIcon icon={QrCode} size="sm" color={colorTokens.text} />
-          </IconButton>
-          <Pressable
-            testID="events-profile-button"
-            accessibilityRole="button"
-            accessibilityLabel={t("header.labCard")}
-            onPress={onOpenCard}
-          >
-            <Avatar {...profileAvatar} size="header" />
-          </Pressable>
-        </View>
+        <Pressable
+          testID="events-profile-button"
+          accessibilityRole="button"
+          accessibilityLabel={t("header.labCard")}
+          onPress={onOpenCard}
+        >
+          <Avatar {...profileAvatar} size="header" />
+        </Pressable>
       </View>
 
       {/* With nothing saved, the offline state below says it instead. */}
@@ -137,15 +121,8 @@ const EventsScreen = () => {
             />
           </View>
         ) : showFirstRun ? (
-          <View className="mt-9.5">
-            <FilmStrip frames={FIRST_ROLL} />
-            <View className="-mt-1 ml-34 self-start -rotate-4">
-              <PencilNote>{t("firstRun.note")}</PencilNote>
-            </View>
-            <View className="mt-6 px-5">
-              <EdgePrint className="mb-3">{t("firstRun.edge")}</EdgePrint>
-              <Display dim={t("firstRun.body")}>{t("firstRun.title")}</Display>
-            </View>
+          <View className="mt-9.5 px-5">
+            <Display dim={t("firstRun.body")}>{t("firstRun.title")}</Display>
           </View>
         ) : filtersEmpty ? (
           <View testID="home-filters-empty" className="mt-9.5 px-5">

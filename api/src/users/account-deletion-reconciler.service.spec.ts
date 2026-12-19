@@ -190,6 +190,25 @@ describe("AccountDeletionReconcilerService", () => {
     expect(releaseCalls()).toHaveLength(1);
   });
 
+  it("releases the claim and ends the run when preflight fails with anything but ACCOUNT_DELETION_UNAVAILABLE", async () => {
+    const other = { ...pendingUser, id: "22222222-2222-2222-2222-222222222222" };
+    pendingRows(pendingUser, other);
+    const failure = new Error("Auth0 answered 500");
+    preflight.assertCanFinish.mockRejectedValue(failure);
+
+    await expect(service.reconcilePendingDeletions()).rejects.toBe(failure);
+
+    // The row is given back at once, and the run claims nothing after it.
+    expect(releaseCalls()).toHaveLength(1);
+    expect(releaseCalls()[0]).toContain(pendingUser.id);
+    expect(claimCalls()).toHaveLength(1);
+    expect(usersService.completeAccountDeletion).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    // The outbox drain and the tombstone purge at the end of a run do not happen; the scheduler logs the failure.
+    expect(outbox.drain).not.toHaveBeenCalled();
+    expect(prisma.deletedProviderSub.deleteMany).not.toHaveBeenCalled();
+  });
+
   it("stops at the batch size", async () => {
     pendingRows(
       ...Array.from({ length: 60 }, (_, i) => ({
