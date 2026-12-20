@@ -102,4 +102,22 @@ describe("PlatformReportMapper", () => {
       expect(ReportMapper.toResponseDto(closed)).not.toHaveProperty(field);
     }
   });
+
+  it("gives a moderator only the id, status, age, deadline and turn of a report about them", () => {
+    const page = PlatformReportMapper.toListResponseDto({
+      items: [],
+      aboutCaller: [{ report: report({ note: "Look at this" }), waitsForAnotherModerator: true }],
+      nextCursor: null,
+    });
+
+    expect(page.aboutCaller).toEqual([
+      {
+        id: reportId,
+        status: "OPEN",
+        createdAt: now,
+        removalDueAt: new Date("2026-06-12T12:00:00.000Z"),
+        waitsForAnotherModerator: true,
+      },
+    ]);
+  });
 });

@@ -3,7 +3,7 @@ import { AccessLevel, PrismaClient, ReportReason, ReportStatus, ReportTargetType
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
-import { REPORT_NOTE_MAX_LENGTH } from "src/moderation/moderation.constants";
+import { DEFAULT_REPORT_DAILY_LIMIT, REPORT_NOTE_MAX_LENGTH } from "src/moderation/moderation.constants";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
@@ -167,6 +167,23 @@ describe("Moderation (integration)", () => {
       await request(httpServer).post(photoReportsPath()).set(authHeader()).send(body).expect(400);
 
       expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("returns 429 REPORT_DAILY_LIMIT_REACHED for one report more than the day's limit in the event", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+      prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildViewerAccess()]) as never);
+      prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
+      prisma.report.count.mockResolvedValue(DEFAULT_REPORT_DAILY_LIMIT + 1);
+
+      const response = await request(httpServer)
+        .post(photoReportsPath())
+        .set(authHeader())
+        .send({ reason: ReportReason.SPAM })
+        .expect(429);
+
+      expectApiError(response.body, "REPORT_DAILY_LIMIT_REACHED", { limit: DEFAULT_REPORT_DAILY_LIMIT });
+      // The app would read it as "wait this many seconds"; the limit is a product rule (docs/rate-limiting.md).
+      expect(response.headers["retry-after"]).toBeUndefined();
     });
 
     it("returns 400 when the photo id is not a UUID", async () => {

@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { ReportActorRole, ReportClosedReason, ReportEscalation, ReportHoldReason } from "generated/prisma/client";
 import { ReportResponseDto } from "../../dto/report-response.dto";
+import { ReportAboutCallerDto } from "./report-about-caller.dto";
 
 /** What the report's snapshot recorded (docs/moderation.md §7). Never the object's key or a URL. */
 export class ReportEvidenceSummaryDto {
@@ -111,6 +112,14 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
 export class PlatformReportListResponseDto {
   @ApiProperty({ type: [PlatformReportListItemDto] })
   items: PlatformReportListItemDto[];
+
+  @ApiProperty({
+    type: [ReportAboutCallerDto],
+    description:
+      "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. " +
+      "They are left out of items, and count towards the limit.",
+  })
+  aboutCaller: ReportAboutCallerDto[];
 
   @ApiProperty({ type: String, nullable: true, description: "Opaque cursor for the next page; null on the last." })
   nextCursor: string | null;

@@ -241,6 +241,7 @@ describe("EventCoverService", () => {
 
     it("tells the loser of two racing confirms to retry instead of orphaning the winner's object", async () => {
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
+      prisma.event.findUnique.mockResolvedValue({ coverS3Key: "events/other" } as never);
 
       await expect(service.confirmUpload(eventId, callerId, uploadId)).rejects.toThrow(
         new ApiException("COVER_CHANGED_CONCURRENTLY"),
@@ -288,10 +289,18 @@ describe("EventCoverService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
-    it("tells the loser of two racing removals to retry with 409 COVER_CHANGED_CONCURRENTLY", async () => {
-      // Both removals read the same cover; the other one cleared the column first.
+    it("succeeds when another removal cleared the same cover first", async () => {
       eventsService.getUpdatable.mockResolvedValue(eventWithCover(coverKey));
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
+      prisma.event.findUnique.mockResolvedValue({ coverS3Key: null } as never);
+
+      await expect(service.remove(eventId, callerId)).resolves.toBeUndefined();
+    });
+
+    it("answers 409 COVER_CHANGED_CONCURRENTLY when another organizer set a new cover meanwhile", async () => {
+      eventsService.getUpdatable.mockResolvedValue(eventWithCover(coverKey));
+      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+      prisma.event.findUnique.mockResolvedValue({ coverS3Key: "events/other" } as never);
 
       await expect(service.remove(eventId, callerId)).rejects.toThrow(new ApiException("COVER_CHANGED_CONCURRENTLY"));
 

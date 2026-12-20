@@ -1,4 +1,4 @@
-import { INestApplication, InternalServerErrorException } from "@nestjs/common";
+import { INestApplication, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountDeletionPhotoPolicy, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockDeep, mockReset } from "jest-mock-extended";
@@ -990,6 +990,10 @@ describe("UsersController (integration)", () => {
     describe("username change limit", () => {
       const day = 24 * 60 * 60 * 1000;
 
+      beforeEach(() => {
+        prisma.userDetails.findUniqueOrThrow.mockResolvedValue(buildUserWithDetails().details!);
+      });
+
       it("returns 429 USERNAME_CHANGE_LIMITED on a third change within 14 days, and changes nothing", async () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
         prisma.usernameChange.findMany.mockResolvedValue([
@@ -1259,10 +1263,12 @@ describe("UsersController (integration)", () => {
       prisma.photo.findMany.mockImplementation(((args: { where: { status?: PhotoStatus } }) =>
         Promise.resolve(
           args.where.status === PhotoStatus.PENDING
-            ? [{ s3Key: "photos/u/e/pending" }]
+            ? [{ id: "pending", s3Key: "photos/u/e/pending" }]
             : [{ id: TEST_PHOTO_ID, s3Key: "photos/u/e/ready" }],
         )) as never);
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([
         {
           id: "r-1",
@@ -2114,6 +2120,7 @@ describe("UsersController (integration)", () => {
 
       it("creates the new account already suspended, and moves the suspension off the tombstone", async () => {
         prisma.deletedProviderSub.findUnique.mockResolvedValue(sanctionedTombstone({ suspendedAt }));
+        prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
         prisma.user.create.mockResolvedValue(buildUserWithoutDetails({ id: newUserId, suspendedAt }));
 
         const user = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB, afterDeletion);
@@ -2125,8 +2132,8 @@ describe("UsersController (integration)", () => {
           data: { providerSub: TEST_PROVIDER_SUB, suspendedAt },
           include: userWithDetailsInclude,
         });
-        expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-          where: { providerSubHash },
+        expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+          where: { providerSubHash, suspendedAt: { not: null } },
           data: { suspendedAt: null },
         });
       });
@@ -2209,6 +2216,16 @@ describe("UsersController (integration)", () => {
       auth0Management.createPasswordChangeTicket.mockRejectedValue(new InternalServerErrorException("ticket failed"));
 
       await request(httpServer).post(path).set(authHeader()).expect(500);
+    });
+
+    it("returns 503 without naming Auth0 when Auth0 does not answer", async () => {
+      auth0Management.createPasswordChangeTicket.mockRejectedValue(
+        new ServiceUnavailableException("Auth0 did not answer"),
+      );
+
+      const response = await request(httpServer).post(path).set(authHeader()).expect(503);
+
+      expectApiError(response.body, "INTERNAL_ERROR");
     });
   });
 });

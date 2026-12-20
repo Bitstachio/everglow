@@ -399,6 +399,10 @@ export type RegisterDeviceDto = {
    * The phone's language as a BCP 47 tag, e.g. en-CA. Kept for translated notifications.
    */
   locale?: string;
+  /**
+   * The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. One the API does not know counts as none. Never returned.
+   */
+  timezone?: string;
 };
 
 /**
@@ -812,8 +816,26 @@ export type PlatformReportListItemDto = {
   evidence: ReportEvidenceSummaryDto | null;
 };
 
+export type ReportAboutCallerDto = {
+  id: string;
+  status: ReportStatus;
+  createdAt: string;
+  /**
+   * The legal removal deadline, null when it has none.
+   */
+  removalDueAt: string | null;
+  /**
+   * True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.
+   */
+  waitsForAnotherModerator: boolean;
+};
+
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
+  /**
+   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   */
+  aboutCaller: Array<ReportAboutCallerDto>;
   /**
    * Opaque cursor for the next page; null on the last.
    */
@@ -946,6 +968,8 @@ export type ApiErrorDto = {
     | "BAD_REQUEST"
     | "CANNOT_BLOCK_SELF"
     | "CANNOT_CHANGE_OWN_ROLE"
+    | "CANNOT_DECIDE_OWN_CASE"
+    | "CANNOT_HANDLE_OWN_REPORT"
     | "CANNOT_REMOVE_SELF"
     | "CANNOT_REPORT_SELF"
     | "CANNOT_RESOLVE_OWN_REPORT"
@@ -986,6 +1010,7 @@ export type ApiErrorDto = {
     | "REPORTED_PHOTO_GONE"
     | "REPORT_ALREADY_RESOLVED"
     | "REPORT_CHANGED_CONCURRENTLY"
+    | "REPORT_DAILY_LIMIT_REACHED"
     | "REPORT_ESCALATED"
     | "REPORT_RECENTLY_DISMISSED"
     | "STORAGE_RESERVATION_CONFLICT"

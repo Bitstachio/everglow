@@ -37,7 +37,9 @@ export const ChecklistCard = ({ title, number, options, divider, footer, writeIn
           accessibilityState={{ checked: option.checked }}
           accessibilityLabel={option.label}
           onPress={option.onPress}
-          className="min-h-11 flex-row items-center gap-2.5 border-b border-paper-rule py-2.5"
+          // In points: the rows touch, so each needs its own 44, and min-h-11 renders at 38.5 (EV-165).
+          style={{ minHeight: 44 }}
+          className="flex-row items-center gap-2.5 border-b border-paper-rule py-2.5 active:bg-paper-flap"
         >
           <View className="size-3.5 border-2 border-paper-ink">
             {option.checked ? (
