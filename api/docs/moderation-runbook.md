@@ -15,6 +15,8 @@ The role is checked on every request (`PlatformModeratorGuard`), so revoking it 
 
 A moderator can't be suspended, by themselves or by another moderator (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
+**Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about or that has one about you, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If no other moderator can, because they are part of the case too or there are none, it goes through and the log line carries `ownCase: true`. Revoke the role of a moderator who has left, or your cases keep waiting for them ([moderation.md §8](../../docs/moderation.md)).
+
 ## The tools
 
 | Endpoint                                        | Does                                                                                                      |
@@ -33,7 +35,7 @@ A moderator can't be suspended, by themselves or by another moderator (403 `CANN
 | `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
-| `POST /admin/users/:userId/unsuspend`           | Lift an account's suspension (its events stay suspended until restored)                                   |
+| `POST /admin/users/:userId/unsuspend`           | Lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
 
 **Look only as far as you need.** Open the evidence only to decide, and never save, copy or forward it. Every look is logged and alerted under your id, and so is every read of the bucket by anyone but the API ([photo-privacy.md](../../docs/photo-privacy.md)).
 
@@ -52,6 +54,12 @@ A moderator can't be suspended, by themselves or by another moderator (403 `CANN
    - **An intimate-image report on the cover:** decide it on its own with `PATCH /admin/reports/:reportId`, whatever happens to the event. `REMOVE_PHOTO` removes the cover and every identical photo; `DISMISS` keeps it. Suspending or restoring the event leaves this report open.
    - **Not acceptable:** `POST /admin/events/:eventId/suspend`, or `DELETE /admin/events/:eventId`.
 5. **Repeat offenders**, and anyone who targets others across events: `POST /admin/users/:userId/suspend`.
+
+## Lifting a suspension
+
+`POST /admin/users/:userId/unsuspend`, then restore the account's events one by one. 204 means the person isn't suspended any more.
+
+An old report may name an account that has since been deleted. Use that id: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
 
 ## Child safety (`child_safety`): pages, act now
 

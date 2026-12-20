@@ -492,7 +492,7 @@ export const photosControllerFindOne = <ThrowOnError extends boolean = false>(
 /**
  * Report a photo
  *
- * Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.
+ * Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportPhoto = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportPhotoData, ThrowOnError>,
@@ -514,7 +514,7 @@ export const reportsControllerReportPhoto = <ThrowOnError extends boolean = fals
 /**
  * Report a member of an event
  *
- * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed.
+ * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportMember = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportMemberData, ThrowOnError>,
@@ -554,7 +554,7 @@ export const reportsControllerListReports = <ThrowOnError extends boolean = fals
 /**
  * Report an event
  *
- * Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.
+ * Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportEvent = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportEventData, ThrowOnError>,
@@ -1016,7 +1016,7 @@ export const platformModerationControllerGetReport = <ThrowOnError extends boole
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.
  */
 export const platformModerationControllerResolveReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerResolveReportData, ThrowOnError>,
@@ -1134,7 +1134,7 @@ export const platformModerationControllerRecordAuthorityReport = <ThrowOnError e
 /**
  * Lift an event's review (platform moderators)
  *
- * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately.
+ * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerLiftReview = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerLiftReviewData, ThrowOnError>,
@@ -1152,7 +1152,7 @@ export const platformModerationControllerLiftReview = <ThrowOnError extends bool
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSuspendEventData, ThrowOnError>,
@@ -1170,7 +1170,7 @@ export const platformModerationControllerSuspendEvent = <ThrowOnError extends bo
 /**
  * Restore an event (platform moderators)
  *
- * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself.
+ * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRestoreEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRestoreEventData, ThrowOnError>,
@@ -1188,7 +1188,7 @@ export const platformModerationControllerRestoreEvent = <ThrowOnError extends bo
 /**
  * Delete an event (platform moderators)
  *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it.
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
  */
 export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
@@ -1205,6 +1205,8 @@ export const platformModerationControllerDeleteEvent = <ThrowOnError extends boo
 
 /**
  * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
@@ -1228,6 +1230,8 @@ export const platformModerationControllerEditEvent = <ThrowOnError extends boole
 
 /**
  * Remove a reported event's cover (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRemoveCover = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRemoveCoverData, ThrowOnError>,
@@ -1245,7 +1249,7 @@ export const platformModerationControllerRemoveCover = <ThrowOnError extends boo
 /**
  * Suspend an account (platform moderators)
  *
- * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR).
+ * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendUser = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSuspendUserData, ThrowOnError>,
@@ -1262,6 +1266,8 @@ export const platformModerationControllerSuspendUser = <ThrowOnError extends boo
 
 /**
  * Lift an account's suspension (platform moderators)
+ *
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
  */
 export const platformModerationControllerUnsuspendUser = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerUnsuspendUserData, ThrowOnError>,
