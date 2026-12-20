@@ -28,7 +28,7 @@ import {
   expectedReportResponse,
 } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID, buildPhoto, withPhotoDerivatives } from "./helpers/photos.fixtures";
-import { TEST_NOW, TEST_USER_ID, buildUserWithDetails, buildUserWithoutDetails } from "./helpers/users.fixtures";
+import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const photoReportsPath = (photoId = TEST_PHOTO_ID) => `/${API_GLOBAL_PREFIX}/photos/${photoId}/reports`;
 const memberReportsPath = (targetUserId = TEST_TARGET_USER_ID, eventId = TEST_EVENT_ID) =>
@@ -204,7 +204,7 @@ describe("Moderation (integration)", () => {
     });
 
     it("returns 403 when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildParticipantAccess()]) as never);
 
       await request(httpServer).post(photoReportsPath()).set(authHeader()).send(payload).expect(403);
