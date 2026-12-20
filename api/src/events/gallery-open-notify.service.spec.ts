@@ -8,6 +8,15 @@ describe("GalleryOpenNotifyService", () => {
   const now = new Date("2026-11-08T12:00:00.000Z");
   const opensAt = new Date("2026-11-08T11:30:00.000Z");
 
+  /** Open since half an hour ago, at noon in its own time zone. */
+  const opened = (id: string) => ({
+    id,
+    timezone: "UTC",
+    galleryOpensAt: opensAt,
+    galleryClosesAt: null as Date | null,
+    galleryClosedAt: null,
+  });
+
   let prisma: {
     event: { findMany: jest.Mock };
     eventAccess: { findMany: jest.Mock };
@@ -19,7 +28,7 @@ describe("GalleryOpenNotifyService", () => {
 
   beforeEach(() => {
     prisma = {
-      event: { findMany: jest.fn().mockResolvedValue([{ id: "e1", galleryOpensAt: opensAt }]) },
+      event: { findMany: jest.fn().mockResolvedValue([opened("e1")]) },
       eventAccess: { findMany: jest.fn().mockResolvedValue([{ userId: "u1" }]) },
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<number>) => fn({})),
     };
@@ -53,12 +62,12 @@ describe("GalleryOpenNotifyService", () => {
     expect(notifications.kick).not.toHaveBeenCalled();
   });
 
-  it("only looks at galleries that opened in the last 24 hours and are not closed, deactivated, suspended or under review", async () => {
+  it("only looks at galleries that opened in the last 36 hours and are not closed, deactivated, suspended or under review", async () => {
     await service.notifyOpenedGalleries(now);
 
     const [query] = prisma.event.findMany.mock.calls[0] as [{ where: unknown }];
     expect(query.where).toEqual({
-      galleryOpensAt: { lte: now, gt: new Date("2026-11-07T12:00:00.000Z") },
+      galleryOpensAt: { lte: now, gt: new Date("2026-11-07T00:00:00.000Z") },
       galleryClosedAt: null,
       deactivatedAt: null,
       suspendedAt: null,
@@ -78,10 +87,7 @@ describe("GalleryOpenNotifyService", () => {
   });
 
   it("adds up notices across events and kicks the sender once", async () => {
-    prisma.event.findMany.mockResolvedValue([
-      { id: "e1", galleryOpensAt: opensAt },
-      { id: "e2", galleryOpensAt: opensAt },
-    ]);
+    prisma.event.findMany.mockResolvedValue([opened("e1"), opened("e2")]);
     prisma.eventAccess.findMany
       .mockResolvedValueOnce([{ userId: "u1" }, { userId: "u2" }])
       .mockResolvedValueOnce([{ userId: "u3" }]);
@@ -120,11 +126,7 @@ describe("GalleryOpenNotifyService", () => {
 
   it("keeps notifying the other galleries when one fails, and tries that one again on the next pass", async () => {
     const failure = new Error("db down");
-    prisma.event.findMany.mockResolvedValue([
-      { id: "e1", galleryOpensAt: opensAt },
-      { id: "e2", galleryOpensAt: opensAt },
-      { id: "e3", galleryOpensAt: opensAt },
-    ]);
+    prisma.event.findMany.mockResolvedValue([opened("e1"), opened("e2"), opened("e3")]);
     notifications.notify.mockResolvedValueOnce(1).mockRejectedValueOnce(failure).mockResolvedValueOnce(1);
     const notifiedEvents = () =>
       notifications.notify.mock.calls.map(([, , , params]) => (params as { eventId: string }).eventId);
@@ -151,10 +153,7 @@ describe("GalleryOpenNotifyService", () => {
   });
 
   it("carries on when reading one gallery's members fails", async () => {
-    prisma.event.findMany.mockResolvedValue([
-      { id: "e1", galleryOpensAt: opensAt },
-      { id: "e2", galleryOpensAt: opensAt },
-    ]);
+    prisma.event.findMany.mockResolvedValue([opened("e1"), opened("e2")]);
     prisma.eventAccess.findMany.mockRejectedValueOnce(new Error("db down"));
 
     await expect(service.notifyOpenedGalleries(now)).resolves.toEqual({ notified: 1, events: 2 });
@@ -172,17 +171,11 @@ describe("GalleryOpenNotifyService", () => {
     prisma.event.findMany.mockResolvedValue([
       // A one-day gallery that opened 23 hours ago and reached its close time an hour ago.
       {
-        id: "closed",
+        ...opened("closed"),
         galleryOpensAt: new Date("2026-11-07T13:00:00.000Z"),
         galleryClosesAt: new Date("2026-11-08T11:00:00.000Z"),
-        galleryClosedAt: null,
       },
-      {
-        id: "e1",
-        galleryOpensAt: opensAt,
-        galleryClosesAt: new Date("2026-11-15T11:30:00.000Z"),
-        galleryClosedAt: null,
-      },
+      { ...opened("e1"), galleryClosesAt: new Date("2026-11-15T11:30:00.000Z") },
     ]);
 
     const result = await service.notifyOpenedGalleries(now);
@@ -190,7 +183,20 @@ describe("GalleryOpenNotifyService", () => {
     expect(notifications.notify).toHaveBeenCalledTimes(1);
     expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), NotificationType.GALLERY_OPENED, ["u1"], {
       eventId: "e1",
+      until: "2026-11-15T11:30:00.000Z",
     });
     expect(result).toEqual({ notified: 1, events: 1 });
+  });
+
+  it("waits for the morning in the event's time zone, without holding back the others", async () => {
+    prisma.event.findMany.mockResolvedValue([{ ...opened("asleep"), timezone: "America/Vancouver" }, opened("e1")]);
+
+    const result = await service.notifyOpenedGalleries(now);
+
+    expect(result).toEqual({ notified: 1, events: 1 });
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
+    expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), NotificationType.GALLERY_OPENED, ["u1"], {
+      eventId: "e1",
+    });
   });
 });
