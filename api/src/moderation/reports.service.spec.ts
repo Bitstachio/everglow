@@ -1196,7 +1196,7 @@ describe("ReportsService", () => {
 
       expect(result.targetType).toBe("MEMBER");
       expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
       });
       expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
         data: [

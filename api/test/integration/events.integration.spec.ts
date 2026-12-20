@@ -91,7 +91,6 @@ type EventResponseBody = {
   galleryWindowDays: number | null;
   galleryWindowOptions: number[];
   deactivatedAt: string | null;
-  deactivatedById: string | null;
   photoCount: number;
   createdAt: string;
   updatedAt: string;
@@ -1254,7 +1253,6 @@ describe("EventsController (integration)", () => {
         galleryState: "CLOSED",
         galleryClosesAt: deactivatedAt.toISOString(),
         deactivatedAt: deactivatedAt.toISOString(),
-        deactivatedById: TEST_USER_ID,
         invites: [],
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
@@ -1775,7 +1773,6 @@ describe("EventsController (integration)", () => {
     const path = `${EVENTS_BASE_PATH}/${TEST_EVENT_ID}/bans`;
 
     it("returns 200 with the bans, newest first, for an organizer", async () => {
-      const bannedAt = new Date("2026-06-10T12:00:00.000Z");
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
       prisma.eventBan.findMany.mockResolvedValue([
         {
@@ -1783,7 +1780,7 @@ describe("EventsController (integration)", () => {
           eventId: TEST_EVENT_ID,
           userId: TEST_TARGET_USER_ID,
           bannedById: TEST_USER_ID,
-          createdAt: bannedAt,
+          createdAt: new Date("2026-06-10T12:00:00.000Z"),
           user: { details: { name: "Sam", username: "sam" } },
         },
       ] as never);
@@ -1791,9 +1788,7 @@ describe("EventsController (integration)", () => {
       const response = await request(httpServer).get(path).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<{ items: unknown[] }>;
-      expect(body.data.items).toEqual([
-        { userId: TEST_TARGET_USER_ID, name: "Sam", username: "sam", bannedAt: bannedAt.toISOString() },
-      ]);
+      expect(body.data.items).toEqual([{ userId: TEST_TARGET_USER_ID, name: "Sam", username: "sam" }]);
     });
 
     it("returns 403 for a participant", async () => {
