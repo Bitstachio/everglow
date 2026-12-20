@@ -29,7 +29,7 @@ const MAX_LIST_HEIGHT = 440;
 
 const TimeZoneList = ({ groups, onSelect, disabled }: TimeZoneListProps) => {
   const { t } = useTranslation("event");
-  // How much height the sheet leaves the list, and where its first row under a heading is.
+  // How much height the sheet leaves the list, and where its second row under a heading is: the first has no line above it.
   const [height, setHeight] = useState(MAX_LIST_HEIGHT);
   const [row, setRow] = useState<LayoutRectangle | null>(null);
 
@@ -58,7 +58,7 @@ const TimeZoneList = ({ groups, onSelect, disabled }: TimeZoneListProps) => {
                 disabled={disabled}
                 className={index === 0 ? "border-t-0" : undefined}
                 onPress={() => onSelect(timeZone)}
-                onLayout={groupIndex === 1 && index === 0 ? ({ nativeEvent }) => setRow(nativeEvent.layout) : undefined}
+                onLayout={groupIndex === 1 && index === 1 ? ({ nativeEvent }) => setRow(nativeEvent.layout) : undefined}
               />
             ))}
           </Fragment>
