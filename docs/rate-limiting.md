@@ -15,9 +15,12 @@ One line on the handler, naming a tier:
 async join(...) {}
 ```
 
-That is the whole change. No numbers in controllers, no module imports (`RateLimitModule` is global), no
+That is the whole code change. No numbers in controllers, no module imports (`RateLimitModule` is global), no
 Swagger decorator (the 429 is documented centrally), no test changes (the integration suite runs with rate
 limiting off).
+
+Then list the route under its tier in the [Tiers](#tiers) table. `route-contract.integration.spec.ts` compares that table
+with the code and fails until they agree, so moving or removing a limit means editing the table too.
 
 To exempt a handler or a whole controller from every limit, the global default included:
 
@@ -27,9 +30,12 @@ To exempt a handler or a whole controller from every limit, the global default i
 getHello() {}
 ```
 
+Name the route in the table's `default` row as well, and in the same spec, which allows only `GET /api/v2` today.
+
 To add a tier, add one entry to `RATE_LIMIT_TIER_DEFAULTS` in
 [`rate-limit.constants.ts`](../api/src/common/rate-limit/rate-limit.constants.ts). The `@RateLimit` argument type,
-the env override names, and the config all derive from that object. Document the new env pair in `api/.env.example`.
+the env override names, and the config all derive from that object. Document the new env pair in `api/.env.example`, and
+add the tier's row to the table, in the same order as the object.
 
 ## Tiers
 
@@ -58,6 +64,10 @@ Changing a username after onboarding is limited to **2 changes per 14 days**, li
 - Each real change is recorded in `UsernameChange` (user, old and new username, time). Choosing the first username at onboarding and saving the same username do not count, and name-only updates are never limited.
 - Inside the update's transaction the user's row is locked (`SELECT … FOR UPDATE`) before counting, so changes sent at the same moment are counted one after another. On real Postgres, five simultaneous changes record exactly two; without the lock all five got through.
 - Over the limit, `PATCH /users/me` answers **429** with `code: USERNAME_CHANGE_LIMITED` and a message naming the time. There is no `Retry-After` header: instead, `GET /users/me` returns `details.usernameChangeAvailableAt` (null when a change is allowed now), so the app can show the date before the user tries.
+
+## Not a tier: the daily report limit
+
+One member may file **20 new reports per event in 24 hours** (`REPORT_DAILY_LIMIT`, an environment variable read in `api/src/config/moderation.config.ts`; anything but a whole number of at least 1 falls back to 20). It is a product rule as well: it counts saved reports, not requests, so a repeat or a refused request uses nothing. It lives in `ReportsService.saveReport`, under a lock per member and event. Over the limit, the three report endpoints answer **429** with `code: REPORT_DAILY_LIMIT_REACHED` and no `Retry-After`. What counts and what doesn't is in [moderation.md](./moderation.md) §2.
 
 ## Keying and guard order
 

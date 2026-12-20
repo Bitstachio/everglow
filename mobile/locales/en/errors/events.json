@@ -6,7 +6,7 @@
   "EVENT_HAS_OPEN_REPORTS": "This event has reports waiting for a decision, so it can't be deleted yet.",
   "EVENT_SUSPENDED": "This event was suspended for breaking our terms, so it can't be changed or joined.",
   "EVENT_UNDER_REVIEW": "This event is on hold while Everglow reviews it. No one can join or add photos until then.",
-  "LAST_ORGANIZER": "Every event needs an organizer. Make someone else an organizer first.",
+  "LAST_ORGANIZER": "Every event needs an organizer. Make one more person an organizer, then try again.",
   "NOT_A_MEMBER": "You're not in this event.",
   "ORGANIZER_BLOCKED_BY_CALLER": "You blocked the organizer of this event. Unblock them to join.",
   "ORGANIZER_ONLY": "Only organizers can do that.",

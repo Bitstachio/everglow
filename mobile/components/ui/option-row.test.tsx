@@ -23,3 +23,8 @@ test("multiple turns the row into a checkbox with body type under the sheet titl
   fireEvent.press(row);
   expect(onPress).toHaveBeenCalledTimes(1);
 });
+
+test("dims while a finger is on it", async () => {
+  await render(<OptionRow title="Keep them" selected={false} onPress={jest.fn()} />);
+  expect(screen.getByRole("radio", { name: "Keep them" })).toHaveProp("className", expect.stringContaining("active:"));
+});
