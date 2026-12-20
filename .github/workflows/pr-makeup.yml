@@ -7,8 +7,10 @@ on:
     # "edited" covers a new base: a stacked pull request then has other changes.
     types: [opened, reopened, synchronize, edited]
 
+# A newer push replaces a run that is still going. An edited title or text gets a
+# group of its own: its run does nothing, and must not cancel one that does.
 concurrency:
-  group: pr-makeup-${{ github.event.pull_request.number }}
+  group: pr-makeup-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || 'comment' }}
   cancel-in-progress: true
 
 permissions:
