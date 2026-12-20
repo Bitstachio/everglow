@@ -429,7 +429,7 @@ test("asks before throwing away a roll with anything filled in", async () => {
 });
 
 const NOTHING_CREATED = "Nothing has been created. You can start again any time.";
-const MAY_EXIST = "The event may have been created. Check your events before you create it again.";
+const MAY_EXIST = "The event may have been created, or may still be. Check your events before you create it again.";
 
 test.each([
   ["no answer", createApiError("Network unavailable", { cause: { request: {} } })],
@@ -460,6 +460,19 @@ test("while the event is being created, closing says it may have been", async ()
 
   await leaveScreen();
   expect(await screen.findByText(MAY_EXIST)).toBeOnTheScreen();
+});
+
+test("after hearing the event was already created, closing doesn't say nothing was", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Request key used", { status: 409, code: "EVENT_REQUEST_KEY_USED" }));
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await screen.findByRole("alert");
+
+  await leaveScreen();
+  expect(await screen.findByText(MAY_EXIST)).toBeOnTheScreen();
+  expect(screen.queryByText(NOTHING_CREATED)).not.toBeOnTheScreen();
 });
 
 test("after a refusal, closing says nothing has been created", async () => {
