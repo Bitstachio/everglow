@@ -471,6 +471,7 @@ Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … 
 - **Nobody is removed from anything.** Both users stay members, both can upload, and third parties see the photos of both. Removing a member is an organizer's decision, not a side effect of a block.
 - **Both still see each other in the members list.** Hiding membership would confuse organizers and would leak anyway through member counts and other members' photos. The row is marked instead (next point), which is how Discord and WhatsApp treat blocked people in shared groups.
 - **The participants list marks who I blocked.** Each row of `GET /events/:eventId/participants` has `isBlockedByCaller`, so the client can offer to unblock. It is loaded in the same query as the roster, and only ever from `blocksReceived WHERE blockerId = caller`: nothing in the API reveals who has blocked the caller.
+- **An invite names the host, not their account.** The invite preview's `host.userId` is null unless the state is `ORGANIZER_BLOCKED_BY_CALLER`, where it is there to unblock them with. Someone deciding whether to join has no other use for it.
 - Reports and blocks are independent. A blocked user can still be reported, and reporting does not block.
 
 ### Joining an event across a block

@@ -561,7 +561,10 @@ export type InvitePreviewState =
 export type InviteAccessLevel = "PARTICIPANT" | "VIEWER";
 
 export type InviteHostResponseDto = {
-  userId: string;
+  /**
+   * The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise.
+   */
+  userId: string | null;
   /**
    * Null once their profile is gone.
    */

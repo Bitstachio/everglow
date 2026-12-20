@@ -78,6 +78,6 @@ export const buildInvitePreview = (overrides: Partial<InvitePreviewResponseDto> 
   galleryClosesAt: new Date(2026, 10, 17, 16, 0).toISOString(),
   memberCount: 24,
   memberLimit: 30,
-  host: { userId: "user-sam", name: "Sam Rivera" },
+  host: { userId: null, name: "Sam Rivera" },
   ...overrides,
 });
