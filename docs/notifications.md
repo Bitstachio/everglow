@@ -103,8 +103,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
-| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 in the event's time zone ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
-| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 in the event's time zone the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
+| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
+| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 
 ### Report pushes are grouped
 
@@ -144,9 +144,17 @@ today; translating means adding the language to `NOTIFICATION_LOCALES` and its c
 ### When the gallery pushes go out
 
 A gallery opens and closes at midnight in the event's time zone ([event-quotas.md](./event-quotas.md)), so its pushes
-wait for the morning: they go out from 09:00 until 21:00 on the event's clock (`GALLERY_NOTICE_FROM_HOUR` and
-`GALLERY_NOTICE_UNTIL_HOUR` in `api/src/plans/gallery-notice-hours.ts`). Days are counted on the event's calendar, so
-the copy is true when it arrives and clock changes do not move it. For an event on 1 July:
+wait for the morning. Two clocks take part, both in `api/src/plans/gallery-notice-hours.ts`:
+
+- **The event's calendar decides the day** a push is about. "Closes tomorrow" is about the same date for everyone.
+- **The receiver's clock decides the hour**: from 09:00 until 21:00 where they are (`GALLERY_NOTICE_FROM_HOUR`,
+  `GALLERY_NOTICE_UNTIL_HOUR`), starting with their first 09:00 in the event's day. Where they are is the `timezone`
+  of the phone they used last (§2); someone whose phone sent none (an older app) gets the event's clock.
+
+So for an event in Vancouver, everyone hears about the opening on 1 July at 09:00: a guest in Halifax four hours
+before one in Vancouver. Every pass asks again who is in their morning, so a guest who travels gets the next push on
+the clock of the place they went to, and the dedupe key keeps it to one. Clock changes move nothing. For an event on
+1 July, on each person's own clock:
 
 | Length  | `GALLERY_OPENED` | "closes in 7 days" | "closes tomorrow" | "closes today"                     | Closes at the end of |
 | ------- | ---------------- | ------------------ | ----------------- | ---------------------------------- | -------------------- |
@@ -157,13 +165,14 @@ the copy is true when it arrives and clock changes do not move it. For an event 
 | 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
 
 - **An event moved to today.** Its gallery opens at once, and the push goes out with the next pass (within 5 minutes).
-  After 21:00 it waits for the next morning.
-- **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead.
+  For people who are past 21:00 it waits for their next morning.
+- **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
+  never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
   next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
-- **Missed passes.** The opening push is sent up to 36 hours after the gallery opens, so a first day without jobs
+- **Missed passes.** The opening push is sent up to 48 hours after the gallery opens, so a first day without jobs
   still leaves the next morning. A reminder is never sent on a day its copy would be wrong.
 - **Expiry.** The data carries `until`, the moment the copy stops being true: the end of the day for a reminder, the
   closing time for `GALLERY_OPENED`. After it the sender skips the push as `expired`, and phones that were off do not
