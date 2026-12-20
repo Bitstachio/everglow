@@ -38,6 +38,7 @@ const OnboardingDetailsScreen = () => {
     isLoading,
     canContinue,
     setUsername,
+    onLeaveUsername,
     pickSuggestion,
     toggleTerms,
     openTerms,
@@ -93,6 +94,7 @@ const OnboardingDetailsScreen = () => {
             accessibilityLabel={t("username.fieldA11y")}
             value={username}
             onChangeText={setUsername}
+            onBlur={onLeaveUsername}
             autoCapitalize="none"
             autoCorrect={false}
             // A new handle: no password-manager bar over the keyboard.
@@ -118,6 +120,7 @@ const OnboardingDetailsScreen = () => {
         {/* Room for two lines (in points), so the terms under it stay put. Only free names to pick need more. */}
         <View accessibilityLiveRegion="polite" className="mt-3 gap-1.5" style={{ minHeight: 34 }}>
           {view.kind === "rule" ? <EdgePrint>{t("username.ruleSentence")}</EdgePrint> : null}
+          {view.kind === "hint" ? <EdgePrint>{view.message}</EdgePrint> : null}
           {view.kind === "available" ? <EdgePrint>{t("username.changeLimit")}</EdgePrint> : null}
           {view.kind === "taken" ? (
             <>

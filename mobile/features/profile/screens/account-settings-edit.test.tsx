@@ -2,7 +2,7 @@ import "@/testing/photo-cropper-mock";
 import { createApiError } from "@/lib/api/errors";
 import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountSettingsScreen from "./account-settings-screen";
@@ -165,7 +165,7 @@ test("username edits on the card and submits only that change", async () => {
 });
 
 test.each([
-  ["taken meanwhile", { status: 409, code: "USERNAME_TAKEN" }, "This username is taken"],
+  ["taken meanwhile", { status: 409, code: "USERNAME_TAKEN" }, "Someone has @ada.l. Try another."],
   ["the server failed", { status: 500 }, "Something went wrong. Try again."],
 ])("a refused username change says why at once: %s", async (_why, answer, says) => {
   mockSave.mockRejectedValue(createApiError("This username is taken", answer));
@@ -177,6 +177,59 @@ test.each([
 
   await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
   expect(await screen.findByText(says)).toBeOnTheScreen();
+});
+
+test("the keyboard's Done doesn't send a username that breaks the rule or isn't free", async () => {
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await fireEvent.changeText(field, "Ada Lovelace");
+  expect(screen.getByText("No spaces")).toBeOnTheScreen();
+  await fireEvent(field, "submitEditing");
+
+  // Too short to be checked, so never known to be free.
+  await fireEvent.changeText(field, "ad");
+  await fireEvent(field, "submitEditing");
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("while a username is saved the button waits and typing is ignored, with the keyboard still up", async () => {
+  let finish = () => {};
+  mockSave.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await actor.type(field, ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  expect(screen.getByRole("button", { name: "Change to @ada.l" })).toBeDisabled();
+  await fireEvent.changeText(field, "grace");
+  expect(field).toHaveDisplayValue("ada.l");
+  expect(field.props.editable).not.toBe(false);
+  await act(async () => finish());
+});
+
+test("a short username is a hint while typing and a mistake when the field is left", async () => {
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  // Nothing else says it in other words, so there is always just one.
+  const tooShort = () => screen.getByText(/at least 3/i);
+  await fireEvent.changeText(field, "ab");
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-edge"));
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent(field, "blur");
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent.changeText(field, "a");
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent.changeText(field, "abc");
+  expect(screen.queryByText(/at least 3/i)).not.toBeOnTheScreen();
 });
 
 test("the button that changes the username stays above the keyboard", async () => {

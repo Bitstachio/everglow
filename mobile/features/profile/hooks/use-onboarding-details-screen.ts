@@ -27,13 +27,11 @@ export const useOnboardingDetailsScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
   const { completeOnboarding, refreshProfile, isLoading } = useAuth();
   const { name, setName, username, setUsername, acceptedTerms, setAcceptedTerms } = useOnboardingDraft();
-  // A name can go between the check and the submit; the API then says USERNAME_TAKEN.
-  const [takenOnSubmit, setTakenOnSubmit] = useState<string | null>(null);
   const trimmedName = name.trim();
   const availability = useUsernameAvailability(username, { name: trimmedName });
   const normalized = normalizeUsername(username);
 
-  const view = useUsernameView(username, availability, takenOnSubmit);
+  const { view, onLeaveField, onTaken } = useUsernameView(username, availability);
 
   // Once shown, the terms stay: typing on must not take them away and bring them back with every check.
   const [termsReached, setTermsReached] = useState(acceptedTerms);
@@ -50,7 +48,7 @@ export const useOnboardingDetailsScreen = () => {
     } catch (err) {
       const code = getErrorCode(err);
       if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
-        setTakenOnSubmit(normalized);
+        onTaken();
         return;
       }
       // Onboarding already went through (an earlier Continue): load that profile and go on.
@@ -74,6 +72,7 @@ export const useOnboardingDetailsScreen = () => {
     isLoading,
     canContinue,
     setUsername: (typed: string) => setUsername(typed.toLowerCase()),
+    onLeaveUsername: onLeaveField,
     pickSuggestion: (suggestion: string) => setUsername(suggestion),
     toggleTerms: () => setAcceptedTerms(!acceptedTerms),
     openTerms: () => void openLegalPage("terms"),

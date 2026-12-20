@@ -50,6 +50,7 @@ test("the button waits while the change is saved", async () => {
 describe("what the checks say", () => {
   const lines: [string, UsernameView, string | null][] = [
     ["nothing yet", { kind: "idle" }, null],
+    ["still short", { kind: "hint", message: "At least 3 characters" }, "At least 3 characters"],
     ["checking", { kind: "checking" }, "Checking…"],
     ["free", { kind: "available" }, "Available"],
     ["taken", { kind: "taken", suggestions: [] }, "Someone has @ada.l. Try another."],
@@ -64,11 +65,5 @@ describe("what the checks say", () => {
     expect(texts).toEqual(line ? [line, BODY] : [BODY]);
     // The line has its own place above the text whether or not it says anything.
     expect(screen.root!.children).toHaveLength(2);
-  });
-
-  test("an error from saving comes before what the check said", async () => {
-    await renderWithI18n(<EditUsernameForm username="ada.l" view={{ kind: "available" }} fieldError="Just taken" />);
-    expect(screen.getByText("Just taken")).toBeOnTheScreen();
-    expect(screen.queryByText("Available")).not.toBeOnTheScreen();
   });
 });
