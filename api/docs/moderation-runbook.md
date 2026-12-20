@@ -15,6 +15,8 @@ The role is checked on every request (`PlatformModeratorGuard`), so revoking it 
 
 A moderator can't be suspended, by themselves or by another moderator (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
+**Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about or that has one about you, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If no other moderator can, because they are part of the case too or there are none, it goes through and the log line carries `ownCase: true`. Revoke the role of a moderator who has left, or your cases keep waiting for them ([moderation.md §8](../../docs/moderation.md)).
+
 ## The tools
 
 | Endpoint                                        | Does                                                                                                      |
