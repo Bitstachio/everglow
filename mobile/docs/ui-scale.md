@@ -24,7 +24,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 2. Use the **allowed steps** below. Do not use arbitrary values (`p-[13px]`, `text-[15px]`, `h-[47px]`) and do not use off-scale steps (`p-7`, `gap-9`, `text-4xl`).
 3. Prefer `gap-*` on a parent over `margin-*` on each child.
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
-5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `Input`, `FormField`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
+5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `RuledInput`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
 7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).
@@ -101,13 +101,13 @@ Between siblings:
 | Last field to in-flow CTA | 24    | `gap-6` (sheets only) |
 | Primary to secondary CTA  | 12    | `gap-3`               |
 
-`Input` owns label, control, and error spacing. Feature forms should wrap fields in `gap-4`, not add extra `mb-*` on each `FormField`.
+`RuledInput` owns its rule and height, and `SettingsTextEdit` the spacing of its label and error. Feature forms should wrap fields in `gap-4`, not add extra `mb-*` on each field.
 
 On **full screens**, do not put `gap-6` before the button in the scroll view. Pin the actions ([Pinned bottom actions](#pinned-bottom-actions)). Helper copy stays with its field (`gap-2` under the input). Empty space between the field block and the footer is flex leftover, not a magic spacer.
 
 On **sheets**, the actions follow the last field with `gap-6`.
 
-Placeholder copy uses `text-edge` (already wired via `placeholderTextColor` on `Input`). Do not restyle placeholders per screen.
+`RuledInput` sets the placeholder's colour. Do not restyle placeholders per screen.
 
 ### Lists and rows
 
@@ -393,7 +393,7 @@ Copy from this list unless a primitive already wraps the choice.
 | Footer `pb-10` to clear the home indicator              | `pb-4` plus the system bottom inset                                                                  |
 | Footer Cancel plus header Back                          | Header Back only                                                                                     |
 | `gap-2` between form fields (too tight)                 | `gap-4` between fields; `gap-2` only for label to input                                              |
-| Extra `mb-2` on a label that `Input` already spaces     | Let `Input` / `FormField` own internal rhythm                                                        |
+| Extra `mb-2` on a label the field already spaces        | Let the shared field own internal rhythm                                                             |
 | `text-3xl` for an in-app screen title                   | `H1` (`text-2xl`)                                                                                    |
 | `font-bold` on body copy                                | `font-normal` body, weight on headings and buttons                                                   |
 | `h-10` primary button                                   | `h-12`                                                                                               |
@@ -439,10 +439,7 @@ Form in a sheet, with `gap-6` before the actions:
 
 ```tsx
 <View className="gap-6">
-  <View className="gap-4">
-    <FormField control={control} name="name" label="Name" />
-    <FormField control={control} name="email" label="Email" />
-  </View>
+  <View className="gap-4">{/* fields */}</View>
   <View className="gap-3">
     <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
     <Button title="Cancel" onPress={onCancel} variant="secondary" />
@@ -501,7 +498,7 @@ If a JS consumer needs a px number (icon `size`, `hitSlop`, a third-party prop),
 - [ ] Screen uses `px-4` gutters and safe-area insets, not guessed top padding
 - [ ] Page-level Save/Create/Done is a pinned footer sibling, not mid-scroll under the last field
 - [ ] Footer uses `pt-3 pb-4` plus bottom inset; no shadow; `border-t` only if content scrolls into it
-- [ ] Form fields are `gap-4` apart; label/error spacing is inside `Input`
+- [ ] Form fields are `gap-4` apart; label/error spacing is inside the shared field
 - [ ] Primary buttons and inputs are `h-12` and `rounded-2xl`
 - [ ] Type is one of the seven roles; no arbitrary font sizes
 - [ ] Headings go through `H1` / `H2` / `H3` (or the same classes)
