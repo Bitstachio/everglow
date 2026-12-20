@@ -2,7 +2,6 @@ import { INestApplication, RequestMethod, Type } from "@nestjs/common";
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants";
 import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
 import { MetadataScanner, ModulesContainer } from "@nestjs/core";
-import { DECORATORS } from "@nestjs/swagger/dist/constants";
 import { readdirSync } from "fs";
 import { join, resolve } from "path";
 import { ALLOW_DELETION_IN_PROGRESS_KEY, ALLOW_SUSPENDED_KEY } from "src/auth/allow-suspended.decorator";
@@ -13,6 +12,9 @@ const SRC_DIR = resolve(__dirname, "../../../src");
 export const RATE_LIMITING_DOC = resolve(__dirname, "../../../../docs/rate-limiting.md");
 
 const GLOBAL_PREFIX_PATH = `/${API_GLOBAL_PREFIX}`;
+
+/** Metadata key ApiBearerAuth writes. @nestjs/swagger does not export it. */
+const SWAGGER_SECURITY_METADATA = "swagger/apiSecurity";
 
 /** A `@Param("name", ...pipes)` binding on a handler. */
 export type RouteParam = { name: string; pipes: unknown[] };
@@ -50,7 +52,7 @@ const guardNames = (target: object): string[] =>
   ((Reflect.getMetadata(GUARDS_METADATA, target) as unknown[] | undefined) ?? []).map(guardName);
 
 const securityNames = (target: object): string[] =>
-  ((Reflect.getMetadata(DECORATORS.API_SECURITY, target) as Record<string, unknown>[] | undefined) ?? []).flatMap(
+  ((Reflect.getMetadata(SWAGGER_SECURITY_METADATA, target) as Record<string, unknown>[] | undefined) ?? []).flatMap(
     (requirement) => Object.keys(requirement),
   );
 
