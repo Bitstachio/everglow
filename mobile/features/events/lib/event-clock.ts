@@ -22,7 +22,7 @@ export const formatEventRange = ({ timezone }: OnAClock, from: DateInput, to: Da
 /**
  * "Tue, 7 Jul, 23:59" at the event. Where the phone's clock shows another time
  * the event's place is named, so nobody reads it as their own:
- * "Tue, 7 Jul, 23:59 Vancouver time". The place and "time" stay on one line.
+ * "Tue, 7 Jul, 23:59 Vancouver time". That name never breaks over two lines.
  */
 export const formatEventMoment = (
   t: TFunction<"event">,
@@ -31,5 +31,6 @@ export const formatEventMoment = (
   now?: Date,
 ): string => {
   const when = formatDateTime(value, now, timezone);
-  return clockDiffers(new Date(value), timezone) ? t("time.elsewhere", { when, place: timeZonePlace(timezone) }) : when;
+  if (!clockDiffers(new Date(value), timezone)) return when;
+  return t("time.elsewhere", { when, place: timeZonePlace(timezone).replaceAll(" ", "\u00a0") });
 };
