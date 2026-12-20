@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { buffer } from "node:stream/consumers";
 import { ConfigService } from "@nestjs/config";
 import { PinoLogger } from "nestjs-pino";
 import { S3Service } from "./s3.service";
@@ -8,6 +9,7 @@ jest.mock("./s3.timeouts", () => ({
   ...jest.requireActual<object>("./s3.timeouts"),
   S3_REQUEST_TIMEOUT_MS: 100,
   S3_BULK_REQUEST_TIMEOUT_MS: 400,
+  S3_STREAM_TIMEOUT_MS: 300,
 }));
 
 /** A local stand-in for S3 that can leave requests without an answer. */
@@ -58,6 +60,13 @@ describe("S3Service when S3 does not answer", () => {
 
     await expect(service.headObject("photos/a")).rejects.toThrow("Failed to fetch object metadata");
     expect(requests).toBe(3);
+  });
+
+  it("stops reading an object that stalls halfway", async () => {
+    answer = (_req, res) => void res.writeHead(200, { "content-length": "10" }).write("half");
+
+    const object = await service.getObjectStream("evidence/a");
+    await expect(buffer(object!.body)).rejects.toThrow();
   });
 
   it("gives a large batch of deletes longer, since S3 answers only when it is done", async () => {

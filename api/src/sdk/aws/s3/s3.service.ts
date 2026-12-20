@@ -17,6 +17,7 @@ import {
   S3_BULK_REQUEST_TIMEOUT_MS,
   S3_CONNECT_TIMEOUT_MS,
   S3_REQUEST_TIMEOUT_MS,
+  S3_STREAM_TIMEOUT_MS,
 } from "./s3.timeouts";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, InternalServerErrorException, OnModuleDestroy } from "@nestjs/common";
@@ -265,11 +266,14 @@ export class S3Service implements OnModuleDestroy {
   /**
    * Opens an object for reading through the API, for the few reads that must
    * be attributable to a person rather than handed out as a URL (moderators
-   * reviewing evidence). Null when the object does not exist.
+   * reviewing evidence). Null when the object does not exist. The stream fails
+   * if it has not ended within `S3_STREAM_TIMEOUT_MS`.
    */
   async getObjectStream(key: string): Promise<ObjectStream | null> {
     try {
-      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+        abortSignal: AbortSignal.timeout(S3_STREAM_TIMEOUT_MS),
+      });
       if (!(response.Body instanceof Readable)) throw new Error("S3 returned a body that isn't a Node stream");
       return { body: response.Body, contentType: response.ContentType, contentLength: response.ContentLength };
     } catch (error) {

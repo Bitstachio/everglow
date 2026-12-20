@@ -346,7 +346,9 @@ describe("S3Service", () => {
 
       const result = await service.getObjectStream("evidence/r/a.jpg");
 
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand));
+      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand), {
+        abortSignal: expect.any(AbortSignal) as AbortSignal,
+      });
       expect(result).toEqual({ body, contentType: "image/jpeg", contentLength: 4 });
     });
 
