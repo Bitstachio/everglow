@@ -39,7 +39,7 @@ describe("JobLockService", () => {
   });
 
   it("closes its connections with the app", async () => {
-    await service.onModuleDestroy();
+    await service.onApplicationShutdown();
 
     expect(ownClient.$disconnect).toHaveBeenCalledTimes(1);
   });
