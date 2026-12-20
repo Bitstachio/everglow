@@ -39,16 +39,16 @@ type ButtonProps = Omit<PressableProps, "children"> & {
 
 const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
   ground: {
-    primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
-    secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-    danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
-    ghost: "h-11 bg-transparent px-2 active:opacity-60",
+    primary: "min-h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
+    secondary: "min-h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
+    danger: "min-h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
+    ghost: "min-h-11 bg-transparent px-2 active:opacity-60",
   },
   paper: {
-    primary: "h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
-    secondary: "h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
-    danger: "h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-flap",
-    ghost: "h-11 bg-transparent px-2 active:opacity-60",
+    primary: "min-h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
+    secondary: "min-h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
+    danger: "min-h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-flap",
+    ghost: "min-h-11 bg-transparent px-2 active:opacity-60",
   },
 };
 
@@ -72,6 +72,8 @@ const ICON_TOKEN: Record<ButtonTone, Record<ButtonVariant, ColorTokenName>> = {
   paper: { primary: "paper", secondary: "paperInk", danger: "paperInk", ghost: "paperInk" },
 };
 
+const GHOST_HIT_SLOP = { top: 3, bottom: 3 };
+
 /** The one button glyph: "▸" for a button that goes somewhere. */
 export const FORWARD_MARK = "▸";
 
@@ -81,7 +83,11 @@ const ForwardMark = ({ labelClass }: { labelClass: string }) => (
   </Text>
 );
 
-/** Full-width action bar, 58pt tall, with a centered mono uppercase label. */
+/**
+ * Full-width action bar with a centered mono uppercase label. It never changes
+ * size while it works: the spinner is drawn over the label's own space. A long
+ * label (a name) or large system text takes a second line, and the bar grows.
+ */
 export const Button = ({
   title,
   variant = "primary",
@@ -108,8 +114,10 @@ export const Button = ({
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       disabled={isDisabled}
+      // A text button is drawn lower than the 44pt a finger needs.
+      hitSlop={variant === "ghost" ? GHOST_HIT_SLOP : undefined}
       className={[
-        "flex-row items-center justify-center",
+        "flex-row items-center justify-center py-2",
         fullWidth ? "w-full" : "self-start",
         VARIANT_CLASSES[tone][variant],
         isDisabled ? "opacity-50" : "",
@@ -119,15 +127,22 @@ export const Button = ({
         .join(" ")}
       {...props}
     >
+      <View
+        className={`shrink flex-row items-center gap-3 ${isLoading ? "opacity-0" : ""}`.trim()}
+        accessibilityElementsHidden={isLoading}
+        importantForAccessibility={isLoading ? "no-hide-descendants" : "auto"}
+      >
+        {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
+        <Text numberOfLines={2} className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}>
+          {title}
+        </Text>
+        {forward ? <ForwardMark labelClass={labelClass} /> : null}
+      </View>
       {isLoading ? (
-        <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
-      ) : (
-        <View className="flex-row items-center gap-3">
-          {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-          <Text className={`font-mono-semibold uppercase ${labelClass}`}>{title}</Text>
-          {forward ? <ForwardMark labelClass={labelClass} /> : null}
+        <View className="absolute inset-0 items-center justify-center">
+          <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
         </View>
-      )}
+      ) : null}
     </Pressable>
   );
 };
