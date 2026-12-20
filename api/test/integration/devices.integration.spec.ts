@@ -20,6 +20,7 @@ const buildDevice = (overrides: Partial<UserDevice> = {}): UserDevice => ({
   token: TEST_PUSH_TOKEN,
   platform: DevicePlatform.IOS,
   locale: "en-CA",
+  timezone: "America/Halifax",
   createdAt: TEST_NOW,
   lastSeenAt: TEST_NOW,
   ...overrides,
@@ -69,6 +70,15 @@ describe("Devices (integration)", () => {
       );
     });
 
+    it("takes the phone's time zone and never echoes it", async () => {
+      const response = await put({ token: TEST_PUSH_TOKEN, platform: "IOS", timezone: "America/Halifax" }).expect(200);
+
+      expect(prisma.userDevice.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ update: expect.objectContaining({ timezone: "America/Halifax" }) as object }),
+      );
+      expect(JSON.stringify(response.body)).not.toContain("America/Halifax");
+    });
+
     it("accepts a registration without a locale", async () => {
       await put({ token: TEST_PUSH_TOKEN, platform: "ANDROID" }).expect(200);
     });
@@ -77,6 +87,7 @@ describe("Devices (integration)", () => {
       ["a raw APNs token", { token: "a1b2c3d4e5f6", platform: "IOS" }],
       ["an unknown platform", { token: TEST_PUSH_TOKEN, platform: "WEB" }],
       ["a malformed locale", { token: TEST_PUSH_TOKEN, platform: "IOS", locale: "english please" }],
+      ["a time zone over 64 characters", { token: TEST_PUSH_TOKEN, platform: "IOS", timezone: "x".repeat(65) }],
       ["no token", { platform: "IOS" }],
     ])("returns 400 for %s", async (_label, body) => {
       await put(body).expect(400);

@@ -2,6 +2,7 @@ import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FormColumn } from "@/components/ui/form-column";
 import { IndexRow } from "@/components/ui/index-row";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
@@ -10,7 +11,8 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler, ScrollView, View } from "react-native";
+import { BackHandler, View } from "react-native";
+import { ChangeUsernameButton } from "../components/change-username-button";
 import { DisplayNameSheet } from "../components/display-name-sheet";
 import { ProfileCardPanel } from "../components/profile-card-panel";
 import { useProfileScreen } from "../hooks/use-profile-screen";
@@ -70,7 +72,22 @@ const AccountSettingsScreen = () => {
         }
       />
 
-      <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4" keyboardShouldPersistTaps="handled">
+      <FormColumn
+        contentClassName="px-5 pb-8 pt-4"
+        footer={
+          edit.editing === "username" && !edit.opensOn ? (
+            <View className="px-5 pb-1 pt-3">
+              <ChangeUsernameButton
+                username={edit.username}
+                isDirty={edit.usernameForm.formState.isDirty}
+                isSubmitting={edit.usernameForm.formState.isSubmitting}
+                availability={edit.availability}
+                onSubmit={edit.onSaveUsername}
+              />
+            </View>
+          ) : null
+        }
+      >
         <View className="px-0.5">
           {edit.editing ? (
             <ProfileCardPanel
@@ -114,7 +131,7 @@ const AccountSettingsScreen = () => {
             <IndexRow muted label={t("index.delete")} onPress={onDeleteAccount} />
           </View>
         )}
-      </ScrollView>
+      </FormColumn>
 
       <FilmGrain />
 

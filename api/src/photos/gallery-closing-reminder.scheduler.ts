@@ -1,27 +1,33 @@
 import { Injectable } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { JobLockService } from "src/prisma/job-lock.service";
 import { GalleryClosingReminderService } from "./gallery-closing-reminder.service";
+
+const LOCK_KEY = "photos:gallery-closing-reminder";
+const LOCK_TIMEOUT_MS = 2 * 60 * 60_000;
 
 @Injectable()
 export class GalleryClosingReminderScheduler {
   constructor(
     private readonly reminders: GalleryClosingReminderService,
+    private readonly jobLock: JobLockService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  // Every time zone is a multiple of 15 minutes from UTC, so one pass falls on 09:00 in each of them.
+  @Cron("*/15 * * * *")
   async handleReminders(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Gallery closing reminder",
       enabled: true,
       completedEvent: ALERT_EVENTS.GALLERY_CLOSING_REMINDER_RUN_COMPLETED,
       failedEvent: ALERT_EVENTS.GALLERY_CLOSING_REMINDER_RUN_FAILED,
-      run: () => this.reminders.remindClosingGalleries(),
+      run: () => this.jobLock.run(LOCK_KEY, LOCK_TIMEOUT_MS, () => this.reminders.remindClosingGalleries()),
     });
   }
 }

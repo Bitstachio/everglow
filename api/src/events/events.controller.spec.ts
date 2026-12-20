@@ -1,6 +1,5 @@
 import { HttpStatus, RequestMethod } from "@nestjs/common";
 import { HTTP_CODE_METADATA, METHOD_METADATA } from "@nestjs/common/constants";
-import { DECORATORS } from "@nestjs/swagger/dist/constants";
 import { AccessLevel, Event, EventInvite, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
@@ -17,6 +16,9 @@ import { EventsService } from "./events.service";
 
 type Handler = keyof EventsController;
 
+/** Where `@ApiResponse` keeps its statuses. Nest's Swagger package no longer exports the constant. */
+const API_RESPONSE_METADATA = "swagger/apiResponse";
+
 /** The status Nest answers with: an explicit `@HttpCode`, else 201 for POST and 200 for the rest. */
 const runtimeStatusOf = (handler: Handler): number => {
   const fn = EventsController.prototype[handler] as (...args: unknown[]) => unknown;
@@ -29,15 +31,13 @@ const runtimeStatusOf = (handler: Handler): number => {
 /** The success statuses OpenAPI lists for a handler, as numbers. */
 const documentedStatusesOf = (handler: Handler): number[] => {
   const fn = EventsController.prototype[handler] as (...args: unknown[]) => unknown;
-  const responses = (Reflect.getMetadata(DECORATORS.API_RESPONSE, fn) ?? {}) as Record<string, unknown>;
+  const responses = (Reflect.getMetadata(API_RESPONSE_METADATA, fn) ?? {}) as Record<string, unknown>;
   return Object.keys(responses).map(Number);
 };
 
 describe("EventsController", () => {
   describe("documented status", () => {
-    // Known bug (AE-7): these POST handlers have no @HttpCode, so they answer 201, but
-    // ApiWrappedResponse defaults to 200, so OpenAPI and the generated client document 200.
-    it.failing("documents 201 for join and both invite regenerations, the status they answer", () => {
+    it("documents 201 for join and both invite regenerations, the status they answer", () => {
       const handlers: Handler[] = ["join", "regenerateInvitationUrl", "regenerateInvite"];
 
       for (const handler of handlers) {
@@ -198,9 +198,7 @@ describe("EventsController", () => {
       ]);
     });
 
-    // Known bug (BUG-034): findAll reads the caller's membership and the invites again for
-    // each event, so the list costs two queries per hosted event.
-    it.failing("reads the invites for the whole event list in one query", async () => {
+    it("reads the invites for the whole event list in one query", async () => {
       const response = await controller.findAll(caller);
 
       expect(response.map((event) => [event.id, event.invites.map((invite) => invite.accessLevel)])).toEqual([

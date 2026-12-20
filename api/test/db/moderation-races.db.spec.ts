@@ -1,0 +1,718 @@
+/**
+ * Moderation requests that lose a race, against a real Postgres. Each test
+ * makes the competing change right after the read the request under test acts
+ * on, or runs two requests at once. Opt-in locally:
+ *
+ *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
+ *
+ * Point it at a database with every migration applied (prisma migrate deploy).
+ * It creates its own users and events and deletes them afterwards. S3, push
+ * notifications and the logger are stubs.
+ */
+import { randomBytes } from "crypto";
+import { NotFoundException } from "@nestjs/common";
+import {
+  AccountDeletionPhotoPolicy,
+  AccessLevel,
+  Prisma,
+  PrismaClient,
+  ReportHoldReason,
+  ReportReason,
+  ReportStatus,
+} from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
+import { EventsService } from "src/events/events.service";
+import { BlocksService } from "src/moderation/blocks.service";
+import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import {
+  authorityPreservedUntil,
+  PlatformModerationService,
+} from "src/moderation/platform/platform-moderation.service";
+import { ReportsService } from "src/moderation/reports.service";
+import { GalleryCloseService } from "src/photos/gallery-close.service";
+import { PhotosService } from "src/photos/photos.service";
+import { EventPlanService } from "src/plans/event-plan.service";
+import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
+import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
+import {
+  addMember,
+  changedAfter,
+  cleanUp,
+  createEvent,
+  createPhoto,
+  createUser,
+  describeDbSuite,
+  newClient,
+  outcomeOf,
+  quietLogger,
+} from "./helpers";
+
+// Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
+const SUB_PREFIX = "dbtest|modraces|";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+describeDbSuite("moderation races")("moderation races against Postgres", () => {
+  const a = newClient();
+  const b = newClient();
+  const eventIds: string[] = [];
+  const reportIds: string[] = [];
+  let eventId: string;
+  let organizerId: string;
+  let reporterId: string;
+  let memberId: string;
+
+  const s3 = {
+    copyObject: jest.fn().mockResolvedValue({ sha256: null }),
+    deleteObject: jest.fn().mockResolvedValue(undefined),
+    deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] as { key: string }[] })),
+    headObject: jest.fn().mockResolvedValue({ exists: true }),
+  };
+  const config = { getOrThrow: (key: string) => (key === "moderation.evidenceJobBatchSize" ? 50 : 365) };
+  const noCopies = { removeCopies: () => Promise.resolve([]), findReportsWithCopiesLeft: () => Promise.resolve([]) };
+
+  const evidenceOn = (prisma: unknown) =>
+    new EvidenceService(prisma as never, s3 as never, config as never, quietLogger() as never, noCopies as never);
+  const reportsOn = (prisma: unknown, settings: object = config) =>
+    new ReportsService(
+      prisma as never,
+      new AbilityFactory(prisma as never),
+      new PhotoVisibilityService(prisma as never),
+      s3 as never,
+      { purgeObjects: jest.fn() } as never,
+      evidenceOn(prisma) as never,
+      {
+        notify: jest.fn().mockResolvedValue(0),
+        notifyReportToCheck: jest.fn().mockResolvedValue(0),
+        kick: jest.fn(),
+      } as never,
+      settings as never,
+      quietLogger() as never,
+    );
+  const photoS3 = { deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })) };
+  const photosOn = (prisma: unknown) =>
+    new PhotosService(
+      prisma as never,
+      new AbilityFactory(prisma as never),
+      photoS3 as never,
+      {} as never,
+      {} as never,
+      { preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }) } as never,
+      {} as never,
+      quietLogger() as never,
+    );
+  /** Removes identical copies, with the evidence service the app wires it to. */
+  const copiesOn = (prisma: unknown) => {
+    const copies = new IdenticalCopiesService(
+      prisma as never,
+      s3 as never,
+      config as never,
+      undefined as never,
+      quietLogger() as never,
+    );
+    Object.assign(copies, {
+      evidenceService: new EvidenceService(
+        prisma as never,
+        s3 as never,
+        config as never,
+        quietLogger() as never,
+        copies,
+      ),
+    });
+    return copies;
+  };
+  const platformOn = (prisma: unknown) =>
+    new PlatformModerationService(prisma as never, s3 as never, evidenceOn(prisma) as never, quietLogger() as never);
+  const enforcementOn = (prisma: unknown) =>
+    new PlatformEnforcementService(
+      prisma as never,
+      s3 as never,
+      evidenceOn(prisma) as never,
+      { purgeObjects: jest.fn() } as never,
+      quietLogger() as never,
+    );
+
+  const newMember = async (accessLevel: AccessLevel) => {
+    const id = await createUser(a, SUB_PREFIX);
+    await addMember(a, eventId, id, accessLevel);
+    return id;
+  };
+
+  const newReport = async (data: Partial<Prisma.ReportUncheckedCreateInput> = {}) => {
+    const { id } = await a.report.create({
+      data: {
+        eventId,
+        eventTitle: "Db test",
+        reporterId,
+        targetType: "MEMBER",
+        reportedUserId: memberId,
+        reason: ReportReason.OTHER,
+        ...data,
+      },
+    });
+    reportIds.push(id);
+    return id;
+  };
+
+  /** A report the platform closed, long enough ago for the retention purge. */
+  const newExpiredReport = (data: Partial<Prisma.ReportUncheckedCreateInput> = {}) =>
+    newReport({
+      status: ReportStatus.ACTIONED,
+      closedReason: "MEMBER_REMOVED",
+      closedByRole: "PLATFORM",
+      queue: "PLATFORM",
+      resolvedAt: new Date(Date.now() - 400 * DAY_MS),
+      ...data,
+    });
+
+  const reset = async () => {
+    await a.report.deleteMany({ where: { id: { in: reportIds.splice(0) } } });
+    await cleanUp(a, eventIds.splice(0), SUB_PREFIX);
+  };
+
+  beforeAll(() => Promise.all([a.$connect(), b.$connect()]));
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    eventId = await createEvent(a);
+    eventIds.push(eventId);
+    organizerId = await newMember(AccessLevel.ORGANIZER);
+    reporterId = await newMember(AccessLevel.PARTICIPANT);
+    memberId = await newMember(AccessLevel.PARTICIPANT);
+  });
+
+  afterEach(reset);
+
+  afterAll(() => Promise.all([a.$disconnect(), b.$disconnect()]));
+
+  describe("reporting something another request just deleted", () => {
+    const dto = { reason: ReportReason.OTHER };
+
+    it("answers 404 for a photo", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.photo.delete({ where: { id: photoId } })));
+
+      expect(await outcomeOf(late.reportPhoto(photoId, reporterId, dto))).toBeInstanceOf(NotFoundException);
+    });
+
+    it("files the report on a kept photo whose uploader's account was deleted", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.user.delete({ where: { id: memberId } })));
+
+      expect(await outcomeOf(late.reportPhoto(photoId, reporterId, dto))).toBe("succeeded");
+      expect(await a.report.findMany({ where: { photoId }, select: { reportedUserId: true } })).toEqual([
+        { reportedUserId: null },
+      ]);
+    });
+
+    it("answers TARGET_NOT_A_MEMBER for a member", async () => {
+      const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.user.delete({ where: { id: memberId } })));
+
+      expect(await outcomeOf(late.reportMember(eventId, memberId, reporterId, dto))).toBe("TARGET_NOT_A_MEMBER");
+    });
+
+    it("answers 404 for an event", async () => {
+      const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.event.delete({ where: { id: eventId } })));
+
+      expect(await outcomeOf(late.reportEvent(eventId, reporterId, dto))).toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("the daily limit on reports", () => {
+    const limit = 3;
+    const limited = { getOrThrow: () => limit };
+    const spam = { reason: ReportReason.SPAM };
+    const newPhotos = (count: number) =>
+      Promise.all(Array.from({ length: count }, () => createPhoto(a, eventId, memberId)));
+    const reportAll = (photoIds: string[], callerId = reporterId) =>
+      Promise.all(
+        photoIds.map((photoId, index) =>
+          outcomeOf(reportsOn(index % 2 ? a : b, limited).reportPhoto(photoId, callerId, spam)),
+        ),
+      );
+    const filed = (callerId = reporterId) => a.report.count({ where: { eventId, reporterId: callerId } });
+
+    it("lets through exactly the limit of many reports sent at once, and saves nothing of the others", async () => {
+      const outcomes = await reportAll(await newPhotos(8));
+
+      expect(outcomes.filter((outcome) => outcome === "succeeded")).toHaveLength(limit);
+      expect(outcomes.filter((outcome) => outcome === "REPORT_DAILY_LIMIT_REACHED")).toHaveLength(8 - limit);
+      expect(await filed()).toBe(limit);
+      expect(await a.reportEvidence.count({ where: { report: { eventId } } })).toBe(limit);
+    });
+
+    it("counts one photo reported many times at once as one report", async () => {
+      const [photoId, ...others] = await newPhotos(limit);
+
+      expect(await reportAll(Array.from({ length: 6 }, () => photoId))).toEqual(Array(6).fill("succeeded"));
+      expect(await reportAll(others)).toEqual(Array(limit - 1).fill("succeeded"));
+      expect(await filed()).toBe(limit);
+    });
+
+    it("still answers a repeat, and takes a child-safety report, once the limit is used up", async () => {
+      const [another, ...photoIds] = await newPhotos(limit + 1);
+      await reportAll(photoIds);
+      const reports = reportsOn(a, limited);
+
+      expect(await reportAll([another])).toEqual(["REPORT_DAILY_LIMIT_REACHED"]);
+      const repeat = await reports.reportEvent(eventId, reporterId, { reason: ReportReason.CHILD_SAFETY });
+      expect(await reports.reportEvent(eventId, reporterId, spam)).toMatchObject({ id: repeat.id });
+      expect(await reportAll(photoIds)).toEqual(Array(limit).fill("succeeded"));
+      expect(await outcomeOf(reports.reportPhoto(another, reporterId, { reason: ReportReason.CHILD_SAFETY }))).toBe(
+        "succeeded",
+      );
+    });
+
+    it("leaves out child-safety reports, reports from over a day ago, other events and other members", async () => {
+      const otherEventId = await createEvent(a);
+      eventIds.push(otherEventId);
+      const old = { createdAt: new Date(Date.now() - DAY_MS - 60_000), status: ReportStatus.OPEN };
+      const photoIds = await newPhotos(limit + 1);
+      for (const photoId of await newPhotos(limit)) {
+        await newReport({ targetType: "PHOTO", photoId, reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+      }
+      for (const photoId of await newPhotos(limit)) await newReport({ targetType: "PHOTO", photoId, ...old });
+      for (let index = 0; index < limit; index++) {
+        await newReport({ eventId: otherEventId, reportedUserId: await createUser(a, SUB_PREFIX) });
+      }
+      const secondReporter = await newMember(AccessLevel.PARTICIPANT);
+
+      expect((await reportAll(photoIds)).filter((outcome) => outcome === "succeeded")).toHaveLength(limit);
+      expect(await reportAll(photoIds.slice(0, 1), secondReporter)).toEqual(["succeeded"]);
+    });
+  });
+
+  describe("two verdicts on one photo at once", () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
+    /** Holds each verdict after it closed its own report, so both hold one the other wants. */
+    const slow = (client: PrismaClient) => changedAfter(client, "Report", "updateManyAndReturn", pause);
+
+    it.each<[string, (first: string, second: string) => Promise<unknown>[]]>([
+      [
+        "by two organizers",
+        (first, second) => [
+          reportsOn(slow(a)).resolveReport(first, organizerId, "REMOVE_PHOTO"),
+          reportsOn(slow(b)).resolveReport(second, organizerId, "REMOVE_PHOTO"),
+        ],
+      ],
+      [
+        "by two moderators",
+        (first, second) => [
+          reportsOn(slow(a)).resolveAsPlatform(first, organizerId, "REMOVE_PHOTO"),
+          reportsOn(slow(b)).resolveAsPlatform(second, organizerId, "REMOVE_PHOTO"),
+        ],
+      ],
+      [
+        "by an organizer and a moderator",
+        (first, second) => [
+          reportsOn(slow(a)).resolveReport(first, organizerId, "REMOVE_PHOTO"),
+          reportsOn(slow(b)).resolveAsPlatform(second, organizerId, "REMOVE_PHOTO"),
+        ],
+      ],
+    ])("%s: one wins, the other hears REPORT_ALREADY_RESOLVED", async (_, verdicts) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const onPhoto = { targetType: "PHOTO" as const, photoId };
+      const first = await newReport(onPhoto);
+      const second = await newReport({ ...onPhoto, reporterId: await newMember(AccessLevel.PARTICIPANT) });
+
+      const outcomes = await Promise.all(verdicts(first, second).map(outcomeOf));
+
+      expect(outcomes.sort()).toEqual(["REPORT_ALREADY_RESOLVED", "succeeded"]);
+    });
+  });
+
+  describe("a verdict at the same time as another change to the same reports", () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
+    const verdictOn = (reportId: string, action: "REMOVE_PHOTO" | "DISMISS") =>
+      outcomeOf(
+        reportsOn(changedAfter(a, "Report", "updateManyAndReturn", pause)).resolveAsPlatform(
+          reportId,
+          organizerId,
+          action,
+        ),
+      );
+    /** Starts once the verdict has closed its own report and is about to close the others. */
+    const meanwhile = async (change: () => Promise<unknown>) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return outcomeOf(change());
+    };
+    const eventsOn = (prisma: unknown) =>
+      new EventsService(
+        prisma as never,
+        new AbilityFactory(prisma as never),
+        { purgeObjects: jest.fn() } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        quietLogger() as never,
+      );
+
+    const deleteAccount = async () => {
+      await b.user.update({ where: { id: memberId }, data: { deletionStartedAt: new Date() } });
+      const prep = new AccountDeletionPrepService(
+        b as never,
+        new AccountDeletionOutboxService(b as never, {} as never, {} as never, {} as never, quietLogger() as never),
+        quietLogger() as never,
+      );
+      await prep.prepareRelatedData(memberId, AccountDeletionPhotoPolicy.DELETE);
+    };
+
+    it.each<[string, (photoId: string) => Promise<unknown>]>([
+      ["the photo being deleted", (photoId) => photosOn(b).deletePhoto(photoId, organizerId)],
+      ["its uploader being removed", () => eventsOn(b).removeUserFromEvent(eventId, organizerId, memberId, "DELETE")],
+      ["its uploader leaving with their photos", () => eventsOn(b).leaveEvent(eventId, memberId, "DELETE")],
+      ["its uploader's account being deleted with their photos", () => deleteAccount()],
+      ["the platform deleting the event", () => enforcementOn(b).deleteEvent(eventId, organizerId)],
+    ])("ends without an error next to %s", async (_, change) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const onPhoto = { targetType: "PHOTO" as const, photoId };
+      await newReport(onPhoto);
+      const second = await newReport({ ...onPhoto, reporterId: await newMember(AccessLevel.PARTICIPANT) });
+
+      const [verdict, other] = await Promise.all([verdictOn(second, "REMOVE_PHOTO"), meanwhile(() => change(photoId))]);
+
+      expect(verdict).toBe("succeeded");
+      // The photo is gone by then: a delete of it says so.
+      if (other !== "succeeded") expect(other).toBeInstanceOf(NotFoundException);
+      expect(await a.report.count({ where: { id: { in: reportIds }, status: ReportStatus.OPEN } })).toBe(0);
+    });
+
+    it("ends without an error next to the reported member's account being suspended", async () => {
+      await newReport({});
+      const second = await newReport({ reporterId: await newMember(AccessLevel.PARTICIPANT) });
+
+      const outcomes = await Promise.all([
+        verdictOn(second, "DISMISS"),
+        meanwhile(() => enforcementOn(b).suspendUser(memberId, organizerId)),
+      ]);
+
+      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+    });
+
+    it("ends without an error next to the photo being removed as an identical copy", async () => {
+      const sha256 = randomBytes(32).toString("hex");
+      const photoId = await createPhoto(a, eventId, memberId, { sha256 });
+      const onPhoto = { targetType: "PHOTO" as const, photoId };
+      await newReport(onPhoto);
+      const second = await newReport({ ...onPhoto, reporterId: await newMember(AccessLevel.PARTICIPANT) });
+      const removedImage = await newReport({
+        targetType: "PHOTO",
+        reportedUserId: null,
+        reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+        queue: "PLATFORM",
+        status: ReportStatus.ACTIONED,
+        closedReason: "PHOTO_REMOVED",
+        closedByRole: "PLATFORM",
+        resolvedAt: new Date(),
+      });
+      await a.reportEvidence.create({ data: { reportId: removedImage, sha256 } });
+
+      const outcomes = await Promise.all([
+        verdictOn(second, "REMOVE_PHOTO"),
+        meanwhile(() => copiesOn(b).removeCopies([removedImage])),
+      ]);
+
+      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+      expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+    });
+
+    it("ends without an error next to the event's gallery closing", async () => {
+      await a.event.update({ where: { id: eventId }, data: { galleryClosesAt: new Date(Date.now() - 1000) } });
+      const photoId = await createPhoto(a, eventId, memberId);
+      const onPhoto = { targetType: "PHOTO" as const, photoId };
+      await newReport(onPhoto);
+      const second = await newReport({ ...onPhoto, reporterId: await newMember(AccessLevel.PARTICIPANT) });
+      const galleryClose = new GalleryCloseService(
+        b as never,
+        { purgeObjects: jest.fn() } as never,
+        new EventPlanService(b as never),
+        { getOrThrow: () => 100 } as never,
+        quietLogger() as never,
+      );
+      const close = async () => {
+        const { failed } = await galleryClose.closeDueGalleries();
+        if (failed > 0) throw new Error("The close failed");
+      };
+
+      const outcomes = await Promise.all([verdictOn(second, "REMOVE_PHOTO"), meanwhile(close)]);
+
+      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+    });
+
+    it.each<[string, Partial<Prisma.ReportUncheckedCreateInput>]>([
+      ["moving timed-out reports", {}],
+      ["announcing overdue reports", { queue: "PLATFORM", escalatedAt: new Date(Date.now() - 2 * DAY_MS) }],
+      [
+        "announcing removal deadlines",
+        { queue: "PLATFORM", escalatedAt: new Date(), removalDueAt: new Date(Date.now() + 60_000) },
+      ],
+    ])("ends without an error next to the hourly check %s", async (_, data) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const due = { targetType: "PHOTO" as const, photoId, createdAt: new Date(Date.now() - 2 * DAY_MS), ...data };
+      await newReport(due);
+      const second = await newReport({ ...due, reporterId: await newMember(AccessLevel.PARTICIPANT) });
+
+      const outcomes = await Promise.all([
+        verdictOn(second, "REMOVE_PHOTO"),
+        meanwhile(() => reportsOn(b).reportStaleReports()),
+      ]);
+
+      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+    });
+
+    it.each<[string, (service: PlatformEnforcementService) => Promise<unknown>]>([
+      ["suspending", (service) => service.suspendEvent(eventId, organizerId)],
+      ["restoring", (service) => service.restoreEvent(eventId, organizerId)],
+    ])("ends without an error next to another moderator %s the event", async (_, change) => {
+      await a.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } });
+      const reportId = await newReport({ targetType: "EVENT", reportedUserId: null, queue: "PLATFORM" });
+
+      const outcomes = await Promise.all([verdictOn(reportId, "DISMISS"), meanwhile(() => change(enforcementOn(b)))]);
+
+      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+    });
+  });
+
+  describe("deleting someone else's photo while the platform steps in", () => {
+    const suspend = () => enforcementOn(b).suspendEvent(eventId, reporterId);
+    const review = () => b.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } });
+
+    it.each<[string, () => Promise<unknown>, string]>([
+      ["suspends the event", suspend, "EVENT_SUSPENDED"],
+      ["reviews the event", review, "EVENT_UNDER_REVIEW"],
+    ])("is refused, with the photo still there, when it %s first", async (_, act, code) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const late = photosOn(changedAfter(a, "Photo", "findUnique", act));
+
+      expect(await outcomeOf(late.deletePhoto(photoId, organizerId))).toBe(code);
+      expect(photoS3.deleteObjects).not.toHaveBeenCalled();
+      expect(await a.photo.count({ where: { id: photoId } })).toBe(1);
+    });
+
+    it("makes a suspension wait until the object is gone", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      let suspended: Promise<unknown> | undefined;
+      let goneFirst = false;
+      photoS3.deleteObjects.mockImplementationOnce(async (keys) => {
+        let answered = false;
+        suspended = suspend().then(() => (answered = true));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        goneFirst = !answered;
+        return { deleted: keys, failed: [] };
+      });
+
+      expect(await outcomeOf(photosOn(a).deletePhoto(photoId, organizerId))).toBe("succeeded");
+      await suspended;
+      expect(goneFirst).toBe(true);
+    });
+
+    it("leaves an uploader free to delete their own photo", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const late = photosOn(changedAfter(a, "Photo", "findUnique", suspend));
+
+      expect(await outcomeOf(late.deletePhoto(photoId, memberId))).toBe("succeeded");
+    });
+  });
+
+  it.each<[string, (service: ReportsService, reportId: string) => Promise<unknown>]>([
+    ["organizer", (service, reportId) => service.resolveReport(reportId, organizerId, "REMOVE_MEMBER")],
+    ["moderator", (service, reportId) => service.resolveAsPlatform(reportId, organizerId, "REMOVE_MEMBER")],
+  ])("answers REPORTED_MEMBER_GONE to the %s removing a member whose account was just deleted", async (_, remove) => {
+    const photoId = await createPhoto(a, eventId, memberId);
+    const reportId = await newReport({ targetType: "PHOTO", photoId });
+    const late = reportsOn(changedAfter(a, "Photo", "findUnique", () => b.user.delete({ where: { id: memberId } })));
+
+    expect(await outcomeOf(remove(late, reportId))).toBe("REPORTED_MEMBER_GONE");
+    expect((await a.report.findUniqueOrThrow({ where: { id: reportId } })).status).toBe(ReportStatus.OPEN);
+  });
+
+  it("lets two organizers remove the same member at once", async () => {
+    const reports = [await newReport(), await newReport({ reporterId: await newMember(AccessLevel.PARTICIPANT) })];
+    const outcomes = await Promise.all([
+      outcomeOf(reportsOn(a).resolveReport(reports[0], organizerId, "REMOVE_MEMBER")),
+      outcomeOf(reportsOn(b).resolveReport(reports[1], organizerId, "REMOVE_MEMBER")),
+    ]);
+
+    expect(outcomes.sort()).toEqual(["REPORT_ALREADY_RESOLVED", "succeeded"]);
+  });
+
+  describe("blocking", () => {
+    it("answers 404 when the account was just deleted", async () => {
+      const late = new BlocksService(
+        changedAfter(a, "EventAccess", "findFirst", () => b.user.delete({ where: { id: memberId } })) as never,
+        quietLogger() as never,
+      );
+
+      expect(await outcomeOf(late.blockUser(reporterId, memberId))).toBeInstanceOf(NotFoundException);
+    });
+
+    it("succeeds when the block is lifted again right after it was made", async () => {
+      const late = new BlocksService(
+        changedAfter(a, "UserBlock", "createMany", () =>
+          Promise.race([
+            b.userBlock.deleteMany({ where: { blockerId: reporterId } }),
+            new Promise((r) => setTimeout(r, 200)),
+          ]),
+        ) as never,
+        quietLogger() as never,
+      );
+
+      expect(await outcomeOf(late.blockUser(reporterId, memberId))).toBe("succeeded");
+    });
+  });
+
+  describe("lifting a review", () => {
+    const review = (underReviewAt: Date | null) => b.event.update({ where: { id: eventId }, data: { underReviewAt } });
+
+    it("answers 404 when the event was just deleted", async () => {
+      await review(new Date());
+      const late = platformOn(changedAfter(a, "Event", "findUnique", () => b.event.delete({ where: { id: eventId } })));
+
+      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBeInstanceOf(NotFoundException);
+    });
+
+    it("leaves a review that started after the moderator looked", async () => {
+      await review(new Date(Date.now() - DAY_MS));
+      const newer = new Date();
+      const late = platformOn(changedAfter(a, "Event", "findUnique", () => review(newer)));
+
+      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBe("succeeded");
+      expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt).toEqual(newer);
+    });
+  });
+
+  describe("suspending an account that was just deleted", () => {
+    const deletedAfterRead = () =>
+      enforcementOn(changedAfter(a, "User", "findUnique", () => b.user.delete({ where: { id: memberId } })));
+
+    it("answers 404", async () => {
+      expect(await outcomeOf(deletedAfterRead().suspendUser(memberId, organizerId))).toBeInstanceOf(NotFoundException);
+    });
+
+    it("lifts the suspension its tombstone carries", async () => {
+      await a.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
+      const providerSubHash = "f".repeat(64);
+      const late = enforcementOn(
+        changedAfter(a, "User", "findUnique", () =>
+          b.$transaction([
+            b.deletedProviderSub.create({
+              data: { providerSubHash, formerUserId: memberId, suspendedAt: new Date() },
+            }),
+            b.user.delete({ where: { id: memberId } }),
+          ]),
+        ),
+      );
+
+      try {
+        expect(await outcomeOf(late.unsuspendUser(memberId, organizerId))).toBe("succeeded");
+        const tombstone = await a.deletedProviderSub.findUniqueOrThrow({ where: { providerSubHash } });
+        expect(tombstone.suspendedAt).toBeNull();
+      } finally {
+        await a.deletedProviderSub.deleteMany({ where: { providerSubHash } });
+      }
+    });
+  });
+
+  describe("holds", () => {
+    /** Runs `change` and gives it up to 200 ms: it may have to wait for a lock the request under test holds. */
+    const meanwhile = (change: () => Promise<unknown>, started: Promise<unknown>[]) => () => {
+      const running = outcomeOf(change());
+      started.push(running);
+      return Promise.race([running, new Promise((resolve) => setTimeout(resolve, 200))]);
+    };
+    const holdOf = async (id: string) => (await a.report.findUniqueOrThrow({ where: { id } })).holdUntil;
+
+    it.each<[string, (service: PlatformModerationService, reportId: string) => Promise<unknown>]>([
+      [
+        "shorter hold set",
+        (service, id) => service.setHold(id, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL),
+      ],
+      ["hold released", (service, id) => service.releaseHold(id, organizerId)],
+    ])("keeps a year from a report to the authorities when a %s at the same time", async (_, act) => {
+      const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
+      const submittedAt = new Date();
+      const started: Promise<unknown>[] = [];
+      const record = () => platformOn(b).recordAuthorityReport(reportId, organizerId, "case", submittedAt);
+      const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(record, started)));
+
+      expect(await outcomeOf(act(late, reportId))).toBe("succeeded");
+      expect(await started[0]).toBe("succeeded");
+      expect((await holdOf(reportId))?.getTime()).toBeGreaterThanOrEqual(
+        authorityPreservedUntil(submittedAt).getTime(),
+      );
+    });
+
+    it("keeps a longer hold set while a report to the authorities is recorded", async () => {
+      const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
+      const until = new Date(Date.now() + 900 * DAY_MS);
+      const started: Promise<unknown>[] = [];
+      const hold = () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL);
+      const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(hold, started)));
+
+      expect(await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case"))).toBe("succeeded");
+      expect(await started[0]).toBe("succeeded");
+      expect(await holdOf(reportId)).toEqual(until);
+    });
+
+    it("keeps a report that is held just before the purge takes it", async () => {
+      const reportId = await newExpiredReport();
+      await a.reportEvidence.create({ data: { reportId, evidenceS3Key: `evidence/${reportId}/photo` } });
+      const until = new Date(Date.now() + DAY_MS);
+      const purging = changedAfter(
+        a,
+        "Report",
+        "findMany",
+        () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL),
+        // The purge's own list; the job reads others before it.
+        ({ where }) => !!where && "resolvedAt" in where,
+      );
+
+      await evidenceOn(purging).runEvidenceJob();
+
+      expect(await holdOf(reportId)).toEqual(until);
+      expect(s3.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 to a hold on a report that is being purged, instead of confirming it", async () => {
+      const reportId = await newExpiredReport();
+      await a.reportEvidence.create({ data: { reportId, evidenceS3Key: `evidence/${reportId}/photo` } });
+      const started: Promise<unknown>[] = [];
+      const until = new Date(Date.now() + DAY_MS);
+      s3.deleteObjects.mockImplementationOnce(async (keys) => {
+        await meanwhile(() => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL), started)();
+        return { deleted: keys, failed: [] };
+      });
+
+      await evidenceOn(a).runEvidenceJob();
+
+      expect(started).toHaveLength(1);
+      expect(await started[0]).toBeInstanceOf(NotFoundException);
+      expect(await a.report.count({ where: { id: reportId } })).toBe(0);
+    });
+
+    it("never tells a moderator an intimate image's copy is held after deleting it", async () => {
+      const reportId = await newReport({
+        reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+        status: ReportStatus.ACTIONED,
+        closedReason: "PHOTO_REMOVED",
+        closedByRole: "PLATFORM",
+        queue: "PLATFORM",
+        resolvedAt: new Date(),
+      });
+      await a.reportEvidence.create({
+        data: { reportId, evidenceS3Key: `evidence/${reportId}/photo`, sha256: "a".repeat(64) },
+      });
+      let held: Promise<{ evidence: { evidenceS3Key: string | null } | null }> | undefined;
+      s3.deleteObject.mockImplementationOnce(async () => {
+        held = platformOn(b).setHold(reportId, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL);
+        await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 200))]);
+      });
+
+      await evidenceOn(a).discardImages([reportId]);
+
+      expect((await held)?.evidence?.evidenceS3Key).toBeNull();
+    });
+  });
+});

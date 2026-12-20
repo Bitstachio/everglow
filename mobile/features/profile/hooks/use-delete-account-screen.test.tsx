@@ -166,6 +166,61 @@ test("a deletion the background job is finishing leaves the sign-out to the auth
   expect(mockLogout).not.toHaveBeenCalled();
 });
 
+const refusedWith = (code: string) => toApiError({ response: { status: 401, data: { code } } });
+const lostAnswer = () => toApiError({ request: {}, message: "timeout of 10000ms exceeded" });
+const failedPartWay = () => toApiError({ response: { status: 500, data: { code: "INTERNAL_ERROR" } } });
+
+test.each([
+  ["the first tap", undefined],
+  ["a tap after one whose answer was lost", lostAnswer()],
+])("%s told the account was deleted lands on Deleted", async (_case, firstAnswer) => {
+  const { result } = await render();
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  if (firstAnswer) {
+    mockDelete.mockRejectedValueOnce(firstAnswer);
+    await act(async () => {
+      result.current.onDelete();
+    });
+  }
+  alert.mockClear();
+
+  mockDelete.mockRejectedValueOnce(refusedWith("ACCOUNT_DELETED"));
+  await act(async () => {
+    result.current.onDelete();
+  });
+  expect(alert).not.toHaveBeenCalled();
+  expect(mockLogout).toHaveBeenCalledTimes(1);
+  expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
+});
+
+// The account may still be there: saying "deleted" could be false, and saying nothing could pass for it.
+test.each([
+  ["the first tap", undefined],
+  ["a tap after one whose answer was lost", lostAnswer()],
+  ["a tap after one that failed part way", failedPartWay()],
+])("a session that ends on %s never says the account was deleted, and says to check", async (_case, firstAnswer) => {
+  const { result } = await render();
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  if (firstAnswer) {
+    mockDelete.mockRejectedValueOnce(firstAnswer);
+    await act(async () => {
+      result.current.onDelete();
+    });
+  }
+  alert.mockClear();
+
+  mockDelete.mockRejectedValueOnce(refusedWith("UNAUTHORIZED"));
+  await act(async () => {
+    result.current.onDelete();
+  });
+  expect(mockLogout).not.toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(alert).toHaveBeenCalledWith(
+    "We couldn’t confirm your account was deleted",
+    "You were signed out first. Sign in again to check. If your account is still there, delete it again.",
+  );
+});
+
 test("a failed delete says so, stays signed in and can be tried again", async () => {
   mockDelete.mockRejectedValueOnce(new Error("Offline"));
   const { result } = await render();

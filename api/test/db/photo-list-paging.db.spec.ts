@@ -2,7 +2,7 @@
  * Paging a gallery against a real Postgres: the (createdAt, id) keyset that the
  * unit and integration suites only check as a where clause. The real
  * PhotosService, AbilityFactory and PhotoVisibilityService run on one client;
- * S3 is a stub. Opt-in, and not in CI:
+ * S3 is a stub. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *

@@ -25,7 +25,7 @@ type ProfileCardPanelProps = {
   availability: UsernameAvailabilityState;
 };
 
-/** The You card with the username open for edit, and the controls that belong under it. */
+/** The You card with the username open for edit, and what belongs under it. */
 export const ProfileCardPanel = ({
   card,
   editing,
@@ -74,15 +74,13 @@ export const ProfileCardPanel = ({
       ) : null}
 
       {editing === "username" && !usernameLocked ? (
-        <View className="mt-8 min-h-64 flex-1">
+        <View className="mt-8">
           <EditUsernameForm
             username={username}
             isDirty={usernameForm.formState.isDirty}
-            isSubmitting={usernameForm.formState.isSubmitting}
             availability={availability}
             fieldError={usernameForm.formState.errors.username?.message}
             error={usernameForm.formState.errors.root?.server?.message}
-            onSubmit={onSaveUsername}
           />
         </View>
       ) : null}

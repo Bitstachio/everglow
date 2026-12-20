@@ -1,9 +1,11 @@
 import { Injectable } from "@nestjs/common";
-import { NotificationType, Prisma } from "generated/prisma/client";
+import { ConfigService } from "@nestjs/config";
+import { NotificationType, Prisma, Report } from "generated/prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { NOTIFICATION_CATALOGUE, NotificationDataByType, NotificationDefinition } from "./notification-catalogue";
 import { NotificationPreferencesService } from "./notification-preferences.service";
 import { NotificationSenderService } from "./notification-sender.service";
+import { planReportPushes, reportPushWaitsFrom } from "./report-push-rounds";
 
 /**
  * The one way a feature sends a notification (docs/notifications.md §3).
@@ -24,14 +26,20 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
     private readonly preferences: NotificationPreferencesService,
     private readonly sender: NotificationSenderService,
+    private readonly configService: ConfigService,
   ) {}
 
-  /** Queues one notification per recipient. Returns how many are new: duplicates and people who opted out are not. */
+  /**
+   * Queues one notification per recipient, to go out at once or not before
+   * `sendAt`. Returns how many are new: duplicates and people who opted out
+   * are not.
+   */
   async notify<T extends NotificationType>(
     tx: Prisma.TransactionClient,
     type: T,
     userIds: string[],
     data: NotificationDataByType[T],
+    { sendAt }: { sendAt?: Date } = {},
   ): Promise<number> {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return 0;
@@ -46,10 +54,41 @@ export class NotificationsService {
         type,
         data: data as Prisma.InputJsonValue,
         dedupeKey: definition.dedupeKey(userId, data),
+        ...(sendAt && { nextAttemptAt: sendAt }),
       })),
       skipDuplicates: true,
     });
     return count;
+  }
+
+  /**
+   * Tells these organizers about a report that was just filed, in its
+   * transaction: at once, or grouped with others into a later push
+   * (report-push-rounds.ts). Returns how many have one due or waiting.
+   */
+  async notifyReportToCheck(
+    tx: Prisma.TransactionClient,
+    organizerIds: string[],
+    report: Pick<Report, "id" | "createdAt"> & { eventId: string },
+  ): Promise<number> {
+    if (organizerIds.length === 0) return 0;
+    const plans = await planReportPushes(tx, organizerIds, report, reportPushWaitsFrom(this.configService));
+    let queued = 0;
+    for (const [organizerId, plan] of plans) {
+      if (plan.joined) {
+        queued += 1;
+        continue;
+      }
+      const { step, sendAt } = plan;
+      queued += await this.notify(
+        tx,
+        NotificationType.REPORT_TO_CHECK,
+        [organizerId],
+        { eventId: report.eventId, targetKey: `report:${report.id}`, since: report.createdAt.toISOString(), step },
+        { sendAt },
+      );
+    }
+    return queued;
   }
 
   /** Outside a transaction: queue, then send at once. */
