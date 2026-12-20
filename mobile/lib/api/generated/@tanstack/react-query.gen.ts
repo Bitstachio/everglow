@@ -2137,6 +2137,8 @@ export const platformModerationControllerSuspendUserMutation = (
 
 /**
  * Lift an account's suspension (platform moderators)
+ *
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
  */
 export const platformModerationControllerUnsuspendUserMutation = (
   options?: Partial<Options<PlatformModerationControllerUnsuspendUserData>>,

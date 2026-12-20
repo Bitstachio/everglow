@@ -260,22 +260,68 @@ describeDbSuite("account races")("account races against Postgres", () => {
     });
   });
 
-  it("keeps a suspension lifted when the person signs in again at the same moment", async () => {
-    const [formerUserId, moderatorId] = [randomUUID(), randomUUID()];
-    const sub = `${SUB_PREFIX}${formerUserId}`;
-    const providerSubHash = hashProviderSub(sub);
-    await a.deletedProviderSub.create({
-      data: { providerSubHash, formerUserId, deletedAt: new Date(Date.now() - 3_600_000), suspendedAt: new Date() },
-    });
-    const lift = () => enforcementOn(b).unsuspendUser(formerUserId, moderatorId);
-    const signIn = usersOn(changedAfter(a, "DeletedProviderSub", "findUnique", lift));
+  describe("lifting a deleted account's suspension by its old id", () => {
+    const moderatorId = randomUUID();
+    let formerUserId: string;
+    let sub: string;
 
-    try {
-      const created = await signIn.resolveByProviderSub(sub, Math.floor(Date.now() / 1000));
+    const signInOn = (prisma: unknown) => usersOn(prisma).resolveByProviderSub(sub, Math.floor(Date.now() / 1000));
+    const lift = () => enforcementOn(b).unsuspendUser(formerUserId, moderatorId);
+    const suspendedAtOf = async (id: string) => (await a.user.findUniqueOrThrow({ where: { id } })).suspendedAt;
+
+    beforeEach(async () => {
+      formerUserId = randomUUID();
+      sub = `${SUB_PREFIX}${formerUserId}`;
+      const deletedAt = new Date(Date.now() - 3_600_000);
+      await a.deletedProviderSub.create({
+        data: { providerSubHash: hashProviderSub(sub), formerUserId, deletedAt, suspendedAt: deletedAt },
+      });
+    });
+    afterEach(() => a.deletedProviderSub.deleteMany({ where: { providerSubHash: hashProviderSub(sub) } }));
+
+    it("keeps it lifted when the person signs in again at the same moment", async () => {
+      const created = await signInOn(changedAfter(a, "DeletedProviderSub", "findUnique", lift));
+
       expect(created.suspendedAt).toBeNull();
-    } finally {
-      await a.deletedProviderSub.deleteMany({ where: { providerSubHash } });
-    }
+    });
+
+    it("lifts it from the new account once the person has signed in again", async () => {
+      const created = await signInOn(a);
+      expect(created.suspendedAt).not.toBeNull();
+
+      await lift();
+      expect(await suspendedAtOf(created.id)).toBeNull();
+
+      // Lifting it twice is fine.
+      expect(await outcomeOf(lift())).toBe("succeeded");
+    });
+
+    it("waits for a sign-in that is moving it, and lifts it from the new account", async () => {
+      const started: Promise<unknown>[] = [];
+      const created = await signInOn(changedAfter(a, "DeletedProviderSub", "updateMany", meanwhile(lift, started)));
+
+      expect(await started[0]).toBe("succeeded");
+      expect(await suspendedAtOf(created.id)).toBeNull();
+    });
+
+    it("answers 404, changing nothing, when the new account was suspended for something else", async () => {
+      const created = await signInOn(a);
+      await lift();
+      await suspend(a, created.id);
+
+      expect(await outcomeOf(lift())).toBeInstanceOf(NotFoundException);
+      expect(await suspendedAtOf(created.id)).not.toBeNull();
+    });
+
+    it("leaves other people's suspensions alone", async () => {
+      const other = await newUser();
+      await suspend(a, other);
+      await signInOn(a);
+
+      await lift();
+
+      expect(await suspendedAtOf(other)).not.toBeNull();
+    });
   });
 
   it("never purges the file of a photo confirmed while its uploader's account is prepared for deletion", async () => {

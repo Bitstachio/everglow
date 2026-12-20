@@ -3229,6 +3229,7 @@
     },
     "/api/v2/admin/users/{userId}/unsuspend": {
       "post": {
+        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
         "operationId": "PlatformModerationController_unsuspendUser",
         "parameters": [
           {
@@ -3338,6 +3339,7 @@
           },
           "details": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/UserDetailsResponseDto"
@@ -3588,6 +3590,7 @@
           "nextClosingEvent": {
             "nullable": true,
             "description": "The caller's active event whose gallery closes first, which frees a place for a new one; null when none of their active events is set to close.",
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ClosingEventResponseDto"
@@ -4758,6 +4761,7 @@
           "host": {
             "nullable": true,
             "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.",
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/InviteHostResponseDto"
@@ -5132,6 +5136,7 @@
           },
           "evidence": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportEvidenceSummaryDto"
@@ -5328,6 +5333,7 @@
           },
           "evidence": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportEvidenceSummaryDto"

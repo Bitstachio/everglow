@@ -173,6 +173,39 @@ describe("buildLoggerConfig", () => {
     });
   });
 
+  // The shape Prisma gives the message; test/db/prisma-errors.db.spec.ts checks the real one.
+  it("drops the query, and the values in it, from an error Prisma made about one", async () => {
+    class PrismaClientValidationError extends Error {}
+    const refused = new PrismaClientValidationError(
+      "\nInvalid `prisma.user.update()` invocation:\n\n" +
+        '{\n  data: {\n    name: "Jane Doe",\n    username: 5\n  }\n}\n\n' +
+        "Argument `username`: Invalid value provided. Expected String, provided Int.",
+    );
+
+    const lines = await logLinesFor((res, req) => {
+      req.log.error({ err: refused }, "Unhandled exception");
+      ok(res);
+    });
+
+    expect(JSON.stringify(lines)).not.toContain("Jane Doe");
+    expect(lines[0].err).toMatchObject({
+      type: "PrismaClientValidationError",
+      message:
+        "Invalid `prisma.user.update()` invocation: " +
+        "Argument `username`: Invalid value provided. Expected String, provided Int.",
+      stack: expect.stringContaining("logging.config.spec.ts") as string,
+    });
+  });
+
+  it("leaves every other error as it is", async () => {
+    const lines = await logLinesFor((res, req) => {
+      req.log.error({ err: new TypeError("one\n\ntwo\n\nthree") }, "Unhandled exception");
+      ok(res);
+    });
+
+    expect(lines[0].err).toMatchObject({ type: "TypeError", message: "one\n\ntwo\n\nthree" });
+  });
+
   describe("the request id", () => {
     const upstreamId = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
