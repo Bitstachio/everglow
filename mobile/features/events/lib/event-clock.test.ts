@@ -36,4 +36,7 @@ test("a time names the event's place only where the phone's clock shows another 
 
   expect(read(phone)).not.toMatch(/ time$/);
   expect(read("Asia/Kathmandu")).toBe("Wed, 8 Jul, 12:44 Kathmandu\u00a0time");
+  // No phone is on the clock of both, and a name of two words stays together.
+  const twoWords = ["America/New_York", "Asia/Hong_Kong"].map(read);
+  expect(twoWords.join()).toMatch(/New\u00a0York\u00a0time|Hong\u00a0Kong\u00a0time/);
 });
