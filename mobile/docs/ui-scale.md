@@ -274,7 +274,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)               |
 | Circle, tick, cross, strike | `GreasePencil`                                                             |
 | Any action                  | `Button` (the leader)                                                      |
-| A title or action on paper  | `Display` or `Button` with `tone="paper"`, printed in ink                  |
+| A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
@@ -282,6 +282,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | The gallery opening         | `PhotoCounter`                                                             |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
+| A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
