@@ -8,7 +8,7 @@ Event photos, profile avatars and event covers all upload the same way. The API 
 2. **Upload.** The client PUTs the bytes to `uploadUrl` with the same `Content-Type` and `Content-Length` it declared, and `If-None-Match: *`. This goes straight to S3. After `expiresAt` the URL is refused and the client mints again.
 3. **Confirm.** The client tells the API the upload is done. The API asks S3 whether the object exists and matches what was declared, then makes it live. For event photos it also reads the object once and records its SHA-256 (below). Confirm is idempotent, so a lost response is safe to retry.
 
-S3 is guaranteed to reject a PUT whose `Content-Type` differs from the signed one. Whether it enforces a signed `Content-Length` on a PUT has not been verified against the bucket, and public reports say it does not, so the API never relies on it: confirm compares the real size and discards a mismatch. The documented way to make S3 itself enforce a size is a presigned POST with a `content-length-range` policy; switching to it would touch only the signing code.
+S3 is guaranteed to reject a PUT whose `Content-Type` differs from the signed one. Whether it enforces a signed `Content-Length` on a PUT has not been verified against the bucket, and public reports say it does not, so the API never relies on it: confirm compares the real size and discards a mismatch. It also discards a file stored with a `Content-Encoding`, which the app never sends. The documented way to make S3 itself enforce a size is a presigned POST with a `content-length-range` policy; switching to it would touch only the signing code.
 
 ### Each key is written once
 
@@ -30,7 +30,8 @@ If any photo in a confirm has the bytes of an intimate image or child-safety ima
 One person can't add the same file to the same event twice ([EV-240](https://linear.app/mehrshadfb/issue/EV-240)). After the removed-image check passes, a verified photo whose hash matches one of the caller's own `READY` photos in the event is not made `READY`. Its verdict is `DUPLICATE`, and `existingPhotoId` names the photo already there. Within one confirm, identical files keep the first by the order of `photoIds`, and later ones point at it. The duplicate's slot is released in the same transaction that makes the others `READY`, so its storage returns at once and no later confirm of that id can make it `READY`; its original and renditions are deleted right after. If that S3 delete fails, the object has no row left: `photo.upload_refused.object_retained` names it, and the orphan reconciler removes it. Once released, its id answers `NOT_FOUND`.
 
 - Only the same uploader counts. Another member's copy of the same file is theirs, and deleting one never touches the other.
-- A photo without a hash (still `PENDING`, or hashing failed at confirm) never counts on either side. The backfill can later give two `READY` photos the same hash; both stay.
+- `existingPhotoId` is there only when the caller can open that photo. When a report hides it from its uploader ([moderation.md §5](./moderation.md#5-hiding-reported-photos)), or the gallery shows no photos, the verdict is `DUPLICATE` alone: the id would lead to a 404, and accepting the copy would bring the hidden image back under an id the report doesn't cover. The answer doesn't say why the id is missing. Visibility is looked up once per confirm, after the lock is released, and only when the confirm found a copy.
+- A photo without a hash (still `PENDING`, or hashing failed at confirm) never counts on either side. The backfill can later give two `READY` photos the same hash. Both stay, since a background job should not delete a photo people have already seen, and `photo.hash_backfill.copies_kept` logs their ids, so we can tell how often it happens.
 - A deleted photo has no row, so the same file can be added again after it is deleted.
 - iOS can export one picture as different bytes on different picks (HEIC to JPEG, edits), so this catches most double-adds, not all. The bytes are already uploaded by the time confirm knows.
 
@@ -68,7 +69,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |
 | `IMAGE_UPLOAD_NOT_FOUND`               | 404    | avatar, cover | confirm before the object landed                                        |
 | `IMAGE_UPLOAD_EXPIRED`                 | 422    | avatar, cover | object older than the confirm window; discarded                         |
-| `IMAGE_UPLOAD_REJECTED`                | 422    | avatar, cover | object of the wrong type or size; discarded                             |
+| `IMAGE_UPLOAD_REJECTED`                | 422    | avatar, cover | object of the wrong type, size or encoding; discarded                   |
 | `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE` | 422    | photos        | the bytes of a removed intimate image; discarded, the rest left pending |
 | `RATE_LIMIT_EXCEEDED`                  | 429    | all           | see [rate-limiting.md](./rate-limiting.md)                              |
 

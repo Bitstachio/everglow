@@ -283,15 +283,16 @@ export class EventPlanService {
   /**
    * Refuses a new member once the event has as many as its plan allows, every
    * role counted. Run it in the transaction that adds the member: the lock
-   * makes two joins to the same event count one after the other.
+   * makes two joins to the same event count one after the other. The joiner is
+   * left out of the count: one who is in already is not refused as one too many.
    */
-  async assertCanJoin(tx: Prisma.TransactionClient, event: PlannedEvent): Promise<void> {
+  async assertCanJoin(tx: Prisma.TransactionClient, event: PlannedEvent, joinerId: string): Promise<void> {
     const { memberLimit } = await this.limitsOf(event);
     if (memberLimit === null) return;
 
     await lockForTransaction(tx, `event-plan:members:${event.id}`);
-    const members = await tx.eventAccess.count({ where: { eventId: event.id } });
-    if (members < memberLimit) return;
+    const others = await tx.eventAccess.count({ where: { eventId: event.id, userId: { not: joinerId } } });
+    if (others < memberLimit) return;
 
     throw new ApiException("EVENT_MEMBER_LIMIT_REACHED", { limit: memberLimit });
   }

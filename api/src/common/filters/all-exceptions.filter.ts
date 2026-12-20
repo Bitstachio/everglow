@@ -3,6 +3,7 @@ import { HttpAdapterHost } from "@nestjs/core";
 import { Request } from "express";
 import { ApiErrorDto } from "src/common/errors/api-error.dto";
 import { API_ERROR_REGISTRY, resolveApiErrorMessage, type ApiErrorCode } from "src/common/errors/api-error-codes";
+import type { ApiErrorDefinition } from "src/common/errors/api-error.types";
 import {
   BAD_REQUEST_CODE,
   HTTP_API_ERRORS,
@@ -22,7 +23,8 @@ const errorCodeOf = (exception: HttpException): ApiErrorCode | undefined => {
 
   const code = response.code;
   if (typeof code !== "string") return undefined;
-  if (!(code in API_ERROR_REGISTRY)) return undefined;
+  // Own keys only: `in` would also take names every object inherits, such as "constructor".
+  if (!Object.hasOwn(API_ERROR_REGISTRY, code)) return undefined;
 
   return code as ApiErrorCode;
 };
@@ -33,15 +35,18 @@ const MAX_REASON_LENGTH = 500;
 /**
  * Why the request failed, in words for our logs and never for the client: a
  * validation failure's field errors, or the exception's own message (the
- * catalogue message of an `ApiException`, a `RESPONSE_TEMPLATES` message, or a
- * bare exception's status text). One line, kept short.
+ * catalogue message of an `ApiException`, or its `logMessage` when the message
+ * names a person; a `RESPONSE_TEMPLATES` message; or a bare exception's status
+ * text). One line, kept short.
  */
 const reasonOf = (exception: unknown): string => {
   let reason: string;
   if (exception instanceof HttpException) {
     const response = exception.getResponse();
     const fieldErrors = typeof response === "object" ? (response as { message?: unknown }).message : undefined;
-    reason = Array.isArray(fieldErrors) ? fieldErrors.map(String).join("; ") : exception.message;
+    const code = errorCodeOf(exception);
+    const { logMessage }: Partial<ApiErrorDefinition> = code ? API_ERROR_REGISTRY[code] : {};
+    reason = Array.isArray(fieldErrors) ? fieldErrors.map(String).join("; ") : (logMessage ?? exception.message);
   } else if (exception instanceof Error) {
     reason = `${exception.name}: ${exception.message}`;
   } else {

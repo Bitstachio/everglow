@@ -221,11 +221,11 @@ export type CreateUploadUrlsDto = {
 export type ConfirmPhotoResultDto = {
   photoId: string;
   /**
-   * READY: the object was verified and the photo is now visible. MISSING: no object was uploaded; the slot has been released, mint a new one. MISMATCHED: the object differs from the declared size or type; it and the slot have been removed, mint a new one. NOT_FOUND: not a pending upload of the caller in this event. DUPLICATE: the caller already has a photo with the same bytes in this event, or an earlier id in this request has them; the upload and its slot have been removed, and existingPhotoId names the photo kept. Not worth retrying.
+   * READY: the object was verified and the photo is now visible. MISSING: no object was uploaded; the slot has been released, mint a new one. MISMATCHED: the object differs from the declared size or type; it and the slot have been removed, mint a new one. NOT_FOUND: not a pending upload of the caller in this event. DUPLICATE: the caller already has a photo with the same bytes in this event, or an earlier id in this request has them; the upload and its slot have been removed, and existingPhotoId names the photo kept when the caller can open it. Not worth retrying.
    */
   status: "READY" | "MISSING" | "MISMATCHED" | "NOT_FOUND" | "DUPLICATE";
   /**
-   * Only with DUPLICATE: the caller's photo in this event that has the same bytes.
+   * Only with DUPLICATE: the caller's photo in this event that has the same bytes. Left out when the caller can't open that photo.
    */
   existingPhotoId?: string;
 };
@@ -434,6 +434,10 @@ export type RegisterDeviceDto = {
    * The phone's language as a BCP 47 tag, e.g. en-CA. Kept for translated notifications.
    */
   locale?: string;
+  /**
+   * The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. One the API does not know counts as none. Never returned.
+   */
+  timezone?: string;
 };
 
 /**
@@ -828,8 +832,26 @@ export type PlatformReportListItemDto = {
   evidence: ReportEvidenceSummaryDto | null;
 };
 
+export type ReportAboutCallerDto = {
+  id: string;
+  status: ReportStatus;
+  createdAt: string;
+  /**
+   * The legal removal deadline, null when it has none.
+   */
+  removalDueAt: string | null;
+  /**
+   * True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.
+   */
+  waitsForAnotherModerator: boolean;
+};
+
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
+  /**
+   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   */
+  aboutCaller: Array<ReportAboutCallerDto>;
   /**
    * Opaque cursor for the next page; null on the last.
    */
@@ -952,6 +974,7 @@ export type ApiErrorDto = {
    * Stable machine-readable error code
    */
   code:
+    | "ACCOUNT_DELETED"
     | "ACCOUNT_DELETION_IN_PROGRESS"
     | "ACCOUNT_DELETION_UNAVAILABLE"
     | "ACCOUNT_SUSPENDED"
@@ -961,6 +984,8 @@ export type ApiErrorDto = {
     | "BAD_REQUEST"
     | "CANNOT_BLOCK_SELF"
     | "CANNOT_CHANGE_OWN_ROLE"
+    | "CANNOT_DECIDE_OWN_CASE"
+    | "CANNOT_HANDLE_OWN_REPORT"
     | "CANNOT_REMOVE_SELF"
     | "CANNOT_REPORT_SELF"
     | "CANNOT_RESOLVE_OWN_REPORT"
@@ -1001,6 +1026,7 @@ export type ApiErrorDto = {
     | "REPORTED_PHOTO_GONE"
     | "REPORT_ALREADY_RESOLVED"
     | "REPORT_CHANGED_CONCURRENTLY"
+    | "REPORT_DAILY_LIMIT_REACHED"
     | "REPORT_ESCALATED"
     | "REPORT_RECENTLY_DISMISSED"
     | "STORAGE_RESERVATION_CONFLICT"
@@ -2047,7 +2073,7 @@ export type EventsControllerJoinResponses = {
   /**
    * Joined event
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
@@ -2470,7 +2496,7 @@ export type EventsControllerRegenerateInvitationUrlResponses = {
   /**
    * Event with new participant invitation URL
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
@@ -2507,7 +2533,7 @@ export type EventsControllerRegenerateInviteResponses = {
   /**
    * Event with the rotated invite
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };

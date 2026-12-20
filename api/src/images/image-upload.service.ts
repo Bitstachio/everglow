@@ -155,7 +155,12 @@ export class ImageUploadService {
       throw new ApiException("IMAGE_UPLOAD_EXPIRED", { uploadId });
     }
 
-    if (!isAllowedImageContentType(head.contentType) || !isAllowedImageSize(head.sizeBytes)) {
+    // The app sends the file as it is, so a stored encoding is not from it.
+    if (
+      !isAllowedImageContentType(head.contentType) ||
+      !isAllowedImageSize(head.sizeBytes) ||
+      head.contentEncoding !== undefined
+    ) {
       await this.discardRejectedObject(key, uploadId);
       throw new ApiException("IMAGE_UPLOAD_REJECTED", { uploadId });
     }

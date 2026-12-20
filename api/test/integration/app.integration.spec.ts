@@ -1,5 +1,6 @@
 import { INestApplication, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { SchedulerRegistry } from "@nestjs/schedule";
 import { Server } from "http";
 import request from "supertest";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
@@ -50,6 +51,17 @@ describe("AppController (integration)", () => {
     expect([...prefixes].sort()).toEqual(["avatars/", "derived/photos/", "event-covers/", "evidence/", "photos/"]);
   });
 
+  it("registers the scheduled jobs but leaves them stopped, so none fires during a test", () => {
+    const jobs = [...app.get(SchedulerRegistry).getCronJobs().values()];
+
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((job) => job.isActive)).toEqual([]);
+  });
+
+  it("listens on 127.0.0.1, where the requests go, so no other program can answer them", () => {
+    expect((app.getHttpServer() as Server).address()).toMatchObject({ address: "127.0.0.1" });
+  });
+
   it(`GET /${API_GLOBAL_PREFIX} returns Hello World`, async () => {
     const response = await request(app.getHttpServer() as Server)
       .get(`/${API_GLOBAL_PREFIX}`)
@@ -67,6 +79,32 @@ describe("AppController (integration)", () => {
       },
     });
     expect(typeof body.meta.timestamp).toBe("string");
+  });
+
+  // Answers hold people's data and links that open it. Without a rule iOS keeps
+  // them in a cache on disk that signing out does not empty.
+  it("tells every client to keep no answer: one that worked, an unknown route, and a body the parser refuses", async () => {
+    const server = app.getHttpServer() as Server;
+    const answers = [
+      await request(server).get(`/${API_GLOBAL_PREFIX}`),
+      await request(server).get("/no-such-route"),
+      await request(server)
+        .post(`/${API_GLOBAL_PREFIX}/events`)
+        .set("Content-Type", "application/json")
+        .send('{"title":'),
+    ];
+
+    expect(answers.map((answer) => answer.status)).toEqual([200, 404, 400]);
+    for (const { headers } of answers) {
+      expect(headers).toMatchObject({
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "frame-ancestors 'none'",
+        "strict-transport-security": "max-age=31536000",
+      });
+      expect(headers).not.toHaveProperty("etag");
+      expect(headers).not.toHaveProperty("x-powered-by");
+    }
   });
 
   // Nest's own 404 for a route that does not exist is a NotFoundException from the

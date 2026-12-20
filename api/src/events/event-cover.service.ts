@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { Event } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
@@ -109,7 +110,12 @@ export class EventCoverService {
           // Who set it goes with it, and is cleared with it.
           data: { coverS3Key: key, coverUpdatedById: key ? callerId : null },
         });
-        if (count === 0) throw new ApiException("COVER_CHANGED_CONCURRENTLY");
+        if (count > 0) return;
+
+        const now = await this.prisma.event.findUnique({ where: { id: event.id }, select: { coverS3Key: true } });
+        if (!now) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", event.id));
+        // The same request sent twice at once: the other one did what this one asks.
+        if (now.coverS3Key !== key) throw new ApiException("COVER_CHANGED_CONCURRENTLY");
       },
     };
   }

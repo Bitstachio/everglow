@@ -411,32 +411,33 @@ describe("info bar roles (open and upcoming)", () => {
   });
 });
 
-describe("cover subtitle", () => {
+describe("under the event's name", () => {
   const windowed = {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
   } as const;
 
-  test("shows the gallery range and duration for organizers and participants", async () => {
+  test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
-    expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
   });
 
-  test("shows the same schedule on an upcoming roll", async () => {
+  test("shows the same close time on an upcoming event", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText("Sat, 14 Nov – Fri, 27 Nov · 14 days")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 
-  test("open-ended galleries show only the open date", async () => {
+  test("an open-ended gallery has no close time under the name", async () => {
     await renderScreen({
       event: openEvent({
         galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
@@ -444,9 +445,9 @@ describe("cover subtitle", () => {
         galleryWindowDays: null,
       }),
     });
-    expect(await screen.findByText("Sat, 14 Nov")).toBeOnTheScreen();
-    expect(screen.queryByText(/14 days/)).not.toBeOnTheScreen();
-    expect(screen.queryByText(/organized by/)).not.toBeOnTheScreen();
+    expect(await screen.findByTestId("event-stats")).toBeOnTheScreen();
+    expect(screen.queryByText(/until /)).not.toBeOnTheScreen();
+    expect(screen.queryByText("Sat, 14 Nov")).not.toBeOnTheScreen();
   });
 });
 
@@ -2209,6 +2210,22 @@ describe("people and the menu", () => {
     expect(await screen.findByRole("header", { name: /Leave / })).toBeOnTheScreen();
     expect(screen.queryByRole("header", { name: "Every event needs an organizer" })).not.toBeOnTheScreen();
     expect(mockLeave).not.toHaveBeenCalled();
+  });
+
+  // The API doesn't count a co-organizer who is suspended, and the app can't say that they are.
+  test("an organizer refused although the event has another is asked to make one more", async () => {
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    mockLeave.mockRejectedValueOnce(createApiError("", { status: 422, code: "LAST_ORGANIZER" }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await screen.findByRole("header", { name: /Leave / });
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+
+    expect(
+      await screen.findByText("Every event needs an organizer. Make one more person an organizer, then try again."),
+    ).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   test("End event now opens the cut screen once the menu has gone", async () => {
