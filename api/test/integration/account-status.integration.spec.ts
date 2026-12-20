@@ -209,6 +209,7 @@ describe("Account status through the guard (integration)", () => {
         token: TEST_PUSH_TOKEN,
         platform: DevicePlatform.IOS,
         locale: null,
+        timezone: null,
         createdAt: TEST_NOW,
         lastSeenAt: TEST_NOW,
       });
