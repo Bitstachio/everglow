@@ -122,24 +122,25 @@ test("labels the field Username and keeps the rule out of the way until it is br
   expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
 });
 
-test("says nothing while a short name is still being typed", async () => {
+test("says only how long a name must be while a short one is still being typed", async () => {
   await renderStep("ma");
   expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
-  expect(screen.queryByText("At least 3 characters")).not.toBeOnTheScreen();
+  expect(screen.getByText("At least 3 characters")).toBeOnTheScreen();
 });
 
-test("a short username says so when the field is left, in the place kept for messages", async () => {
+test("a short username is a mistake when the field is left, in the place kept for messages", async () => {
   await renderStep();
   const field = screen.getByLabelText("Username");
-  const tooShort = () => screen.queryByText("At least 3 characters");
+  const tooShort = () => screen.getByText("At least 3 characters");
   await fireEvent.changeText(field, "ma");
-  expect(tooShort()).not.toBeOnTheScreen();
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
 
   await fireEvent(field, "blur");
-  expect(tooShort()!.parent).toHaveStyle({ minHeight: 34 });
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-pencil"));
+  expect(tooShort().parent).toHaveStyle({ minHeight: 34 });
 
   await fireEvent.changeText(field, "m");
-  expect(tooShort()).not.toBeOnTheScreen();
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
 });
 
 test("the terms stay once they have shown, while the next letter is checked", async () => {

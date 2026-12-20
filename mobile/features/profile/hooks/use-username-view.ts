@@ -11,9 +11,9 @@ import {
 /**
  * Turns the checks on a typed username into the one thing to say about it, the
  * same at sign-up and on You. The rule is checked on the phone first. Too short
- * is still being typed, not a mistake, so it says so only once the person leaves
- * the field (`onLeaveField`), until they type again. A name can go between the
- * check and the save: `onTaken` says so when the API refuses it.
+ * is still being typed, so it is a hint, and a mistake only once the person
+ * leaves the field (`onLeaveField`), until they type again. A name can go
+ * between the check and the save: `onTaken` says so when the API refuses it.
  */
 export const useUsernameView = (
   username: string,
@@ -39,7 +39,7 @@ export const useUsernameView = (
   const look = (): UsernameView => {
     const ruleBreak = usernameRuleBreak(username);
     if (ruleBreak?.kind === "tooShort") {
-      return leftWith === username ? { kind: "notice", message: t("username.tooShort") } : { kind: "idle" };
+      return { kind: leftWith === username ? "notice" : "hint", message: t("username.tooShort") };
     }
     if (ruleBreak) return { kind: "notAllowed", message: notAllowedMessage(ruleBreak) };
     if (takenName && takenName === normalizeUsername(username)) return { kind: "taken", suggestions: [] };

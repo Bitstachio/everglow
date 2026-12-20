@@ -211,21 +211,24 @@ test("while a username is saved the button waits and typing is ignored, with the
   await act(async () => finish());
 });
 
-test("a short username says so when the field is left, never while typing", async () => {
+test("a short username is a hint while typing and a mistake when the field is left", async () => {
   const actor = userEvent.setup();
   await renderScreen();
   await actor.press(screen.getByRole("button", { name: "Edit username" }));
   const field = screen.getByLabelText("Username");
-  const tooShort = () => screen.queryByText("At least 3 characters");
+  // Nothing else says it in other words, so there is always just one.
+  const tooShort = () => screen.getByText(/at least 3/i);
   await fireEvent.changeText(field, "ab");
-  expect(tooShort()).not.toBeOnTheScreen();
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-edge"));
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
 
   await fireEvent(field, "blur");
-  expect(tooShort()).toBeOnTheScreen();
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-pencil"));
 
   await fireEvent.changeText(field, "a");
-  expect(tooShort()).not.toBeOnTheScreen();
-  // Nothing else says it in other words.
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent.changeText(field, "abc");
   expect(screen.queryByText(/at least 3/i)).not.toBeOnTheScreen();
 });
 

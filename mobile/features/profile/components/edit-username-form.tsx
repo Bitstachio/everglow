@@ -34,6 +34,8 @@ export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProp
           <EdgePrint tone="pencil" className="flex-1">
             {problem}
           </EdgePrint>
+        ) : view.kind === "hint" ? (
+          <EdgePrint>{view.message}</EdgePrint>
         ) : view.kind === "checking" ? (
           <EdgePrint>{t("username.checking")}</EdgePrint>
         ) : view.kind === "available" ? (
