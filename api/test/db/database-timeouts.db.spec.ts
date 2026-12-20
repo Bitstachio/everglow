@@ -7,6 +7,9 @@
  */
 import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
 import { ConfigService } from "@nestjs/config";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "generated/prisma/client";
+import { databasePool } from "src/prisma/database-pool";
 import { DATABASE_CONNECT_TIMEOUT_MS, DATABASE_QUERY_TIMEOUT_MS } from "src/prisma/database-pool.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { dbUrl, describeDbSuite } from "./helpers";
@@ -81,6 +84,90 @@ describeDbSuite("database timeouts")("a database that stops answering", () => {
     expect(stuck.ms).toBeLessThan(DATABASE_QUERY_TIMEOUT_MS + SLACK_MS);
 
     await expect(prisma.$queryRaw`SELECT 1 AS one`).resolves.toEqual([{ one: 1 }]);
+  });
+
+  it("never hands a request the connection of a transaction that may still be open", async () => {
+    const one = new PrismaClient({ adapter: new PrismaPg({ ...databasePool(dbUrl as string), max: 1 }) });
+    const lock = "SELECT pg_advisory_xact_lock(742001)";
+    await prisma.$executeRaw`CREATE TABLE "timeout_probe" ("who" text)`;
+    try {
+      let release = () => undefined as void;
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRawUnsafe(lock);
+          await new Promise<void>((resolve) => (release = resolve));
+        },
+        { timeout: 60_000 },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      // Waits for the lock past the query limit, and runs out of time itself before that.
+      const stuck = await timed(
+        one.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`INSERT INTO "timeout_probe" VALUES ('stuck')`;
+            await tx.$executeRawUnsafe(lock);
+          },
+          { timeout: 500 },
+        ),
+      );
+      expect(stuck.error).not.toBeNull();
+      release();
+      await holder;
+
+      await one.$executeRaw`INSERT INTO "timeout_probe" VALUES ('next')`;
+      await expect(prisma.$queryRaw`SELECT "who" FROM "timeout_probe"`).resolves.toEqual([{ who: "next" }]);
+    } finally {
+      await one.$disconnect();
+      await prisma.$executeRaw`DROP TABLE "timeout_probe"`;
+    }
+  });
+
+  it("survives losing the connection of a transaction that then runs out of time", async () => {
+    const unhandled = jest.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const cut = prisma.$transaction(
+        async (tx) => {
+          const [row] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          await prisma.$queryRaw`SELECT pg_terminate_backend(${row.pid}::int)::text`;
+          await new Promise((resolve) => setTimeout(resolve, 600));
+        },
+        { timeout: 300 },
+      );
+      await expect(cut).rejects.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(unhandled).not.toHaveBeenCalled();
+      await expect(prisma.$queryRaw`SELECT 1 AS one`).resolves.toEqual([{ one: 1 }]);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
+  it("survives a database that goes silent while transactions run and start", async () => {
+    const unhandled = jest.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const running = prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1`;
+          wire.silence();
+          await tx.$queryRaw`SELECT 1`;
+        },
+        { timeout: 500 },
+      );
+      const starting = prisma.$queryRaw`SELECT 1`.then(() =>
+        prisma.$transaction((tx) => tx.$queryRaw`SELECT 1`, { maxWait: 300, timeout: 500 }),
+      );
+      const [first] = await Promise.all([timed(running), timed(starting)]);
+      expect(first.error).not.toBeNull();
+      expect(first.ms).toBeLessThan(DATABASE_QUERY_TIMEOUT_MS + SLACK_MS);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(unhandled).not.toHaveBeenCalled();
+      await expect(prisma.$queryRaw`SELECT 1 AS one`).resolves.toEqual([{ one: 1 }]);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 
   it("fails a request that gets no connection, instead of letting it wait without end", async () => {

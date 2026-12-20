@@ -1,4 +1,5 @@
 import type { PrismaPg } from "@prisma/adapter-pg";
+import { DatabaseClient } from "./database-client";
 import { DATABASE_CONNECT_TIMEOUT_MS, DATABASE_QUERY_TIMEOUT_MS } from "./database-pool.constants";
 
 /**
@@ -9,6 +10,7 @@ import { DATABASE_CONNECT_TIMEOUT_MS, DATABASE_QUERY_TIMEOUT_MS } from "./databa
 export const databasePool = (connectionString: string) =>
   ({
     connectionString,
+    Client: DatabaseClient,
     max: 10,
     connectionTimeoutMillis: DATABASE_CONNECT_TIMEOUT_MS,
     query_timeout: DATABASE_QUERY_TIMEOUT_MS,
