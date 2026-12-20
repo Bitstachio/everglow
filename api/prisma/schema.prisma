@@ -143,6 +143,9 @@ model User {
   devices           UserDevice[]
   notifications     Notification[]
 
+  // Reports about events the account no longer organizes. Cascade as well.
+  formerlyOrganized ReportFormerOrganizer[]
+
   // Reconciler looks up users mid-deletion; only those rows are indexed.
   @@index([deletionStartedAt], where: { deletionStartedAt: { not: null } })
 }
@@ -475,6 +478,8 @@ model Report {
   resolvedBy   User?           @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
   evidence     ReportEvidence?
 
+  formerOrganizers ReportFormerOrganizer[]
+
   // One OPEN report per reporter and target, enforced by the database so two
   // concurrent submissions cannot both insert. Resolved reports are outside
   // the indexes, which is what lets a target be reported again later. The
@@ -605,6 +610,23 @@ model ReportEvidence {
   @@index([sha256])
 }
 
+// Someone who organized the event of a report about it, and no longer does, or
+// whose event is gone: the report stays a moderator's own case all the same
+// (docs/moderation.md §8). Written only by database triggers
+// (keep_departed_organizer, keep_organizers_of_deleted_event), read only by
+// api/src/moderation/own-case.ts. Goes with the report and with the account.
+model ReportFormerOrganizer {
+  reportId String @db.Uuid
+  userId   String @db.Uuid
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, userId])
+  // The cascade.
+  @@index([userId])
+}
+
 // Who handles a report (docs/moderation.md §3).
 enum ReportQueue {
   ORGANIZERS
@@ -651,6 +673,10 @@ model UserDevice {
   platform   DevicePlatform
   // The phone's language as a BCP 47 tag (en-CA), for translated copy later.
   locale     String?        @db.VarChar(35)
+  // The phone's IANA time zone (America/Halifax), so that a morning push comes
+  // in this person's morning. Null when the app sent none, or one the API does
+  // not know. Never returned and never logged.
+  timezone   String?        @db.VarChar(64)
   createdAt  DateTime       @default(now())
   // Set on every registration. A phone registers each time the app opens
   // signed in, so a token not seen for months belongs to a phone that is gone.
@@ -678,10 +704,10 @@ enum NotificationType {
   PHOTO_REMOVED
   // Member: removed from a roll. Required. EV-33.
   MEMBER_REMOVED
-  // Members who were on the roll before galleryOpensAt. EV-141.
+  // Members who were on the roll before galleryOpensAt, in the morning. EV-141.
   GALLERY_OPENED
-  // Members of a roll with photos, 1 day before galleryClosesAt
-  // (and 7 days before when galleryWindowDays >= 14). EV-72.
+  // Members of a roll with photos, the morning before its last day
+  // (and 7 days before it when galleryWindowDays >= 14). EV-72.
   GALLERY_CLOSING
 }
 
