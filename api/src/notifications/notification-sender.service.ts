@@ -146,12 +146,17 @@ const errorCode = (ticket: { message: string; details?: { error?: string } }): s
 export const retryDelaySeconds = (attempts: number): number =>
   Math.min(NOTIFICATION_RETRY_BASE_SECONDS * 2 ** Math.max(0, attempts - 1), NOTIFICATION_RETRY_MAX_SECONDS);
 
-/** Seconds left of the type's ttl since the notification was queued; 0 when none. Undefined when it has no ttl. */
-const ttlLeftSeconds = ({ type, createdAt }: ClaimedNotification, now = Date.now()): number | undefined => {
-  const { ttlSeconds } = notificationDefinitionOf(type);
+/**
+ * Seconds left of the type's ttl since the notification was queued, or until
+ * its copy stops being true when that comes first; 0 when none. Undefined when
+ * it has no ttl.
+ */
+const ttlLeftSeconds = ({ type, createdAt, data }: ClaimedNotification, now = Date.now()): number | undefined => {
+  const { ttlSeconds, validUntil, isData } = notificationDefinitionOf(type);
   if (ttlSeconds === undefined) return undefined;
-  const left = Math.ceil(ttlSeconds - (now - createdAt.getTime()) / 1000);
-  return Math.min(ttlSeconds, Math.max(0, left));
+  const until = isData(data) ? validUntil?.(data)?.getTime() : undefined;
+  const left = Math.min(ttlSeconds - (now - createdAt.getTime()) / 1000, ((until ?? Infinity) - now) / 1000);
+  return Math.min(ttlSeconds, Math.max(0, Math.ceil(left)));
 };
 
 /**

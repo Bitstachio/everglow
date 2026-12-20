@@ -4,6 +4,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "generated/prisma/client";
 import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { runExclusively } from "./advisory-lock";
+import { databasePool } from "./database-pool";
 
 /** A run's result, or that another instance held the job's lock, so this one did nothing. */
 export type JobRun<T extends object> = T | { ranElsewhere: true };
@@ -25,7 +26,7 @@ export class JobLockService implements OnApplicationShutdown {
 
   constructor(configService: ConfigService) {
     const connectionString = configService.getOrThrow<string>("DATABASE_URL");
-    this.client = new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 10 }) });
+    this.client = new PrismaClient({ adapter: new PrismaPg(databasePool(connectionString)) });
   }
 
   /** A running job keeps its lock until it ends. */

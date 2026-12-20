@@ -75,7 +75,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
   const evidenceOn = (prisma: unknown) =>
     new EvidenceService(prisma as never, s3 as never, config as never, quietLogger() as never, noCopies as never);
-  const reportsOn = (prisma: unknown) =>
+  const reportsOn = (prisma: unknown, settings: object = config) =>
     new ReportsService(
       prisma as never,
       new AbilityFactory(prisma as never),
@@ -88,6 +88,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         notifyReportToCheck: jest.fn().mockResolvedValue(0),
         kick: jest.fn(),
       } as never,
+      settings as never,
       quietLogger() as never,
     );
   const photoS3 = { deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })) };
@@ -212,10 +213,85 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await outcomeOf(late.reportMember(eventId, memberId, reporterId, dto))).toBe("TARGET_NOT_A_MEMBER");
     });
 
+    it("answers TARGET_NOT_A_MEMBER for a member whose account is being deleted, and takes a report on their photo", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      await b.user.update({ where: { id: memberId }, data: { deletionStartedAt: new Date() } });
+
+      expect(await outcomeOf(reportsOn(a).reportMember(eventId, memberId, reporterId, dto))).toBe(
+        "TARGET_NOT_A_MEMBER",
+      );
+      expect(await a.report.count({ where: { eventId } })).toBe(0);
+      expect(await outcomeOf(reportsOn(a).reportPhoto(photoId, reporterId, dto))).toBe("succeeded");
+    });
+
     it("answers 404 for an event", async () => {
       const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.event.delete({ where: { id: eventId } })));
 
       expect(await outcomeOf(late.reportEvent(eventId, reporterId, dto))).toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("the daily limit on reports", () => {
+    const limit = 3;
+    const limited = { getOrThrow: () => limit };
+    const spam = { reason: ReportReason.SPAM };
+    const newPhotos = (count: number) =>
+      Promise.all(Array.from({ length: count }, () => createPhoto(a, eventId, memberId)));
+    const reportAll = (photoIds: string[], callerId = reporterId) =>
+      Promise.all(
+        photoIds.map((photoId, index) =>
+          outcomeOf(reportsOn(index % 2 ? a : b, limited).reportPhoto(photoId, callerId, spam)),
+        ),
+      );
+    const filed = (callerId = reporterId) => a.report.count({ where: { eventId, reporterId: callerId } });
+
+    it("lets through exactly the limit of many reports sent at once, and saves nothing of the others", async () => {
+      const outcomes = await reportAll(await newPhotos(8));
+
+      expect(outcomes.filter((outcome) => outcome === "succeeded")).toHaveLength(limit);
+      expect(outcomes.filter((outcome) => outcome === "REPORT_DAILY_LIMIT_REACHED")).toHaveLength(8 - limit);
+      expect(await filed()).toBe(limit);
+      expect(await a.reportEvidence.count({ where: { report: { eventId } } })).toBe(limit);
+    });
+
+    it("counts one photo reported many times at once as one report", async () => {
+      const [photoId, ...others] = await newPhotos(limit);
+
+      expect(await reportAll(Array.from({ length: 6 }, () => photoId))).toEqual(Array(6).fill("succeeded"));
+      expect(await reportAll(others)).toEqual(Array(limit - 1).fill("succeeded"));
+      expect(await filed()).toBe(limit);
+    });
+
+    it("still answers a repeat, and takes a child-safety report, once the limit is used up", async () => {
+      const [another, ...photoIds] = await newPhotos(limit + 1);
+      await reportAll(photoIds);
+      const reports = reportsOn(a, limited);
+
+      expect(await reportAll([another])).toEqual(["REPORT_DAILY_LIMIT_REACHED"]);
+      const repeat = await reports.reportEvent(eventId, reporterId, { reason: ReportReason.CHILD_SAFETY });
+      expect(await reports.reportEvent(eventId, reporterId, spam)).toMatchObject({ id: repeat.id });
+      expect(await reportAll(photoIds)).toEqual(Array(limit).fill("succeeded"));
+      expect(await outcomeOf(reports.reportPhoto(another, reporterId, { reason: ReportReason.CHILD_SAFETY }))).toBe(
+        "succeeded",
+      );
+    });
+
+    it("leaves out child-safety reports, reports from over a day ago, other events and other members", async () => {
+      const otherEventId = await createEvent(a);
+      eventIds.push(otherEventId);
+      const old = { createdAt: new Date(Date.now() - DAY_MS - 60_000), status: ReportStatus.OPEN };
+      const photoIds = await newPhotos(limit + 1);
+      for (const photoId of await newPhotos(limit)) {
+        await newReport({ targetType: "PHOTO", photoId, reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+      }
+      for (const photoId of await newPhotos(limit)) await newReport({ targetType: "PHOTO", photoId, ...old });
+      for (let index = 0; index < limit; index++) {
+        await newReport({ eventId: otherEventId, reportedUserId: await createUser(a, SUB_PREFIX) });
+      }
+      const secondReporter = await newMember(AccessLevel.PARTICIPANT);
+
+      expect((await reportAll(photoIds)).filter((outcome) => outcome === "succeeded")).toHaveLength(limit);
+      expect(await reportAll(photoIds.slice(0, 1), secondReporter)).toEqual(["succeeded"]);
     });
   });
 
