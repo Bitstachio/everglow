@@ -27,7 +27,10 @@ export class PlatformReportMapper {
     const { evidence } = report;
     return {
       ...ReportMapper.toResponseDto(report),
+      eventTitle: report.eventTitle,
       reporterId: report.reporterId,
+      closedReason: report.closedReason,
+      closedByRole: report.closedByRole,
       resolvedById: report.resolvedById,
       escalationReasons: report.escalationReasons,
       escalatedAt: report.escalatedAt,

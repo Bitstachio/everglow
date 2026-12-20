@@ -439,6 +439,27 @@ describe("Moderation (integration)", () => {
   });
 
   describe("GET /events/:eventId/reports", () => {
+    it("tells organizers that a report closed, not why or by whom", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]));
+      prisma.report.findMany.mockResolvedValue([
+        buildReport({
+          status: ReportStatus.DISMISSED,
+          closedReason: "REPORTER_REMOVED",
+          closedByRole: "ORGANIZER",
+          resolvedById: TEST_USER_ID,
+          resolvedAt: TEST_NOW,
+        }),
+      ]);
+
+      const response = await request(httpServer).get(eventReportsPath()).set(authHeader()).expect(200);
+
+      const [item] = (response.body as WrappedResponse<ReportListBody>).data.items;
+      expect(item).toMatchObject({ status: "DISMISSED", resolvedAt: TEST_NOW.toISOString() });
+      for (const field of ["reporterId", "closedReason", "closedByRole", "resolvedById"]) {
+        expect(item).not.toHaveProperty(field);
+      }
+    });
+
     it("returns 200 with a page of reports for an organizer", async () => {
       const first = buildReport();
       const second = buildMemberReport({ id: "dddddddd-2222-4222-8333-dddddddddddd" });

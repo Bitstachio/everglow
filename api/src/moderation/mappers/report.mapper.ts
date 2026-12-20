@@ -1,4 +1,4 @@
-import { Report, ReportActorRole } from "generated/prisma/client";
+import { Report } from "generated/prisma/client";
 import { KeysetPage } from "src/common/pagination/keyset-cursor";
 import { ReportListResponseDto } from "../dto/report-list-response.dto";
 import { ReportReceiptResponseDto } from "../dto/report-receipt-response.dto";
@@ -18,12 +18,11 @@ export class ReportMapper {
     };
   }
 
-  // reporterId stays behind on purpose: see ReportResponseDto.
+  // Who filed it, and why or by whom it was closed, stay behind on purpose: see ReportResponseDto.
   static toResponseDto(report: Report): ReportResponseDto {
     return {
       id: report.id,
       eventId: report.eventId,
-      eventTitle: report.eventTitle,
       targetType: report.targetType,
       photoId: report.photoId,
       reportedUserId: report.reportedUserId,
@@ -31,10 +30,6 @@ export class ReportMapper {
       note: report.note,
       status: report.status,
       queue: report.queue,
-      closedReason: report.closedReason,
-      closedByRole: report.closedByRole,
-      // Who at Everglow closed it is not the organizers' to know.
-      resolvedById: report.closedByRole === ReportActorRole.PLATFORM ? null : report.resolvedById,
       resolvedAt: report.resolvedAt,
       createdAt: report.createdAt,
     };
