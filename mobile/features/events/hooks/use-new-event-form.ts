@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useCreateEventMutation } from "../api/mutations";
 import { calendarDateString, defaultEventDate, deviceTimeZone } from "../lib/new-event";
-import { createAnswered, createSent, isRefusal, unansweredKey } from "../lib/unanswered-creates";
+import { createAnswered, createRefused, createSent, isRefusal, unansweredKey } from "../lib/unanswered-creates";
 import type { EventResponseDto, NewEventResponseDto } from "../types";
 
 const makeNewEventSchema = (t: TFunction<"create">) =>
@@ -40,6 +40,7 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
   // API answers with the event it already made (docs/event-quotas.md). Other details are another event.
   const requestKeys = useRef(new Map<string, string>());
   const [mayExist, setMayExist] = useState(false);
+  const madeEarlier = useRef(false);
   const schema = useMemo(() => makeNewEventSchema(t), [t]);
   const [defaultValues] = useState<NewEventValues>(() => ({
     title: "",
@@ -66,8 +67,7 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
           ...(galleryWindowDays === null ? {} : { galleryWindowDays }),
         };
         const details = JSON.stringify(body);
-        const earlierKey = unansweredKey(details);
-        const requestKey = requestKeys.current.get(details) ?? earlierKey ?? randomUuid();
+        const requestKey = requestKeys.current.get(details) ?? unansweredKey(details) ?? randomUuid();
         requestKeys.current.set(details, requestKey);
         createSent(details, requestKey);
         setMayExist(true);
@@ -76,11 +76,12 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
             // The event it made is gone, so the next try is for a new one.
             requestKeys.current.delete(details);
             createAnswered(details);
-          } else if (isRefusal(error) && !earlierKey) {
-            // This try made nothing. An earlier one without an answer still may have.
-            createAnswered(details);
+            madeEarlier.current = true;
+          } else if (isRefusal(error)) {
+            createRefused(details);
           }
-          setMayExist([...requestKeys.current.keys()].some((sent) => unansweredKey(sent) !== undefined));
+          const unanswered = [...requestKeys.current.keys()].some((sent) => unansweredKey(sent) !== undefined);
+          setMayExist(unanswered || madeEarlier.current);
           form.setError("root.server", { message: getErrorMessage(error, t("failed")) });
           if (getErrorCode(error) === "ACTIVE_EVENT_LIMIT_REACHED") onLimitReached?.();
           return null;
@@ -98,7 +99,7 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
     form,
     onSubmit,
     film,
-    /** A try from this form has had no answer, so its event may exist. */
+    /** A try from this form has had no answer, or its event was already made: it can't say nothing was created. */
     mayExist,
   };
 };

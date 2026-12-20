@@ -62,9 +62,9 @@
     "keep": "Keep editing",
     "throwAway": "Throw it away",
     "unanswered": {
-      "edge": "No answer yet",
+      "edge": "It may already exist",
       "title": "Leave this page?",
-      "body": "The event may have been created. Check your events before you create it again.",
+      "body": "The event may have been created, or may still be. Check your events before you create it again.",
       "confirm": "Leave"
     }
   },
