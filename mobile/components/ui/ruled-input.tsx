@@ -10,7 +10,7 @@ type RuledInputProps = Omit<TextInputProps, "className" | "style"> & {
   size: RuledInputSize;
   /** Printed before the value, dimmed: "@". */
   prefix?: string;
-  /** Right of the value: Checking…, Available, Taken. */
+  /** Right of the value: Checking…, Available, Taken. Pass null while there is none, to keep its place free. */
   status?: ReactNode;
   /**
    * The value is being saved: typing is ignored. The field stays editable,
@@ -31,6 +31,10 @@ const SIZES: Record<RuledInputSize, { text: string; height: number; rule: string
   line: { text: "text-input-line", height: 24, rule: "pb-2 pt-2.5" },
 };
 
+// Nine letters of edge print, "Checking…" and "Available", in points. Kept free from the start: a field that
+// gets narrower when the status comes moves a long value while it is being typed.
+const STATUS_WIDTH = 69;
+
 /**
  * One value on a ruled line, typed in Funnel Display with a pencil caret. The
  * rule and placeholder stay dim until something is typed.
@@ -39,6 +43,7 @@ export const RuledInput = forwardRef<TextInput, RuledInputProps>(
   ({ size, prefix, status, saving = false, value, onChangeText, ...props }, ref) => {
     const { text, height, rule } = SIZES[size];
     const { fontScale } = useWindowDimensions();
+    const textScale = Math.max(1, fontScale);
     return (
       <View
         className={cn("flex-row items-center gap-2 border-b-2", rule, value ? "border-text" : "border-outline-soft")}
@@ -53,10 +58,14 @@ export const RuledInput = forwardRef<TextInput, RuledInputProps>(
           selectionColor={colorTokens.pencil}
           cursorColor={colorTokens.pencil}
           className={cn("flex-1 p-0 font-display text-text", text)}
-          style={{ height: height * Math.max(1, fontScale) }}
+          style={{ height: height * textScale }}
           {...props}
         />
-        {status}
+        {status === undefined ? null : (
+          <View className="items-end" style={{ minWidth: STATUS_WIDTH * textScale }}>
+            {status}
+          </View>
+        )}
       </View>
     );
   },

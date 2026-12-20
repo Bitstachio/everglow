@@ -192,7 +192,7 @@ Layout structure: a `flex-1` column. The scroll view is `flex-1`. The footer is 
 
 **Keyboard.** `FormColumn` (`components/ui/form-column.tsx`) lifts the fields and the footer together, so Save stays visible while typing, and scrolls the field being typed in into view. Put it directly under the top bar. Do not write another `KeyboardAvoidingView` in a screen.
 
-**Fields.** Text on a ruled line is `RuledInput` (`components/ui/ruled-input.tsx`). While a value is being saved pass `saving`, not `editable={false}`: a field that stops being editable closes the keyboard.
+**Fields.** Text on a ruled line is `RuledInput` (`components/ui/ruled-input.tsx`). While a value is being saved pass `saving`, not `editable={false}`: a field that stops being editable closes the keyboard. A field that can show a `status` passes `null` while there is none, so its place is kept and the field never changes width.
 
 **Messages.** An error, a check or a hint that comes and goes gets a place with a fixed `minHeight`, so nothing under it moves. Say one thing at a time, and nothing while the value is only unfinished.
 
