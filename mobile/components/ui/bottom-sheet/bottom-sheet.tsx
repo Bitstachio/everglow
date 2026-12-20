@@ -2,8 +2,9 @@ import { IconButton } from "@/components/ui/icon-button";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft } from "phosphor-react-native";
-import { type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheetShell } from "./bottom-sheet-shell";
 
 type SharedSheetProps = {
@@ -30,6 +31,12 @@ type TaskSheetProps = SharedSheetProps & {
    */
   onBack?: () => void;
   backAccessibilityLabel?: string;
+  /**
+   * The body has a long list in a `ScrollView` of its own. That list gets
+   * shorter (give it `shrink`) so that the handle, the title and the actions
+   * stay in view on every screen.
+   */
+  hasList?: boolean;
 };
 
 type ConfirmSheetProps = SharedSheetProps & {
@@ -70,19 +77,44 @@ const TaskHeader = ({ title, onBack, backAccessibilityLabel, dismissible }: Task
   </View>
 );
 
+/** The share of the screen a sheet may take (docs/bottom-sheets.md). */
+const MAX_SHARE = 0.9;
+/** What a task sheet draws around its title and body: the handle, the gaps and the space under the actions. */
+const CHROME_HEIGHT = 84;
+
+/** The body of a task sheet with a list: never so tall that the sheet outgrows the screen. */
+const ListBody = ({ headerHeight, children }: { headerHeight: number; children: ReactNode }) => {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      testID="sheet-list-body"
+      className="gap-6"
+      style={{ maxHeight: Math.floor(height * MAX_SHARE) - CHROME_HEIGHT - headerHeight - insets.bottom }}
+    >
+      {children}
+    </View>
+  );
+};
+
 export const BottomSheet = (props: BottomSheetProps) => {
   const { visible, onClose, onClosed, children, testID, dismissAccessibilityLabel, kind } = props;
   const dismissible = props.dismissible !== false;
   const onBack = kind === "task" ? props.onBack : undefined;
+  const hasList = kind === "task" && props.hasList === true;
+  // One line of the title until it is measured: large text can need two.
+  const [headerHeight, setHeaderHeight] = useState(28);
   const accessibilityLabel = kind === "task" ? props.title : props.accessibilityLabel;
   const header =
     kind === "task" ? (
-      <TaskHeader
-        title={props.title}
-        onBack={onBack}
-        backAccessibilityLabel={props.backAccessibilityLabel}
-        dismissible={dismissible}
-      />
+      <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
+        <TaskHeader
+          title={props.title}
+          onBack={onBack}
+          backAccessibilityLabel={props.backAccessibilityLabel}
+          dismissible={dismissible}
+        />
+      </View>
     ) : null;
 
   return (
@@ -90,14 +122,16 @@ export const BottomSheet = (props: BottomSheetProps) => {
       visible={visible}
       onClose={onClose}
       onClosed={onClosed}
-      onBack={onBack}
+      // Back closes a sheet with a list, as without it. To the shell `onBack` also means
+      // that the body scrolls by itself, so a finger on the list never drags the sheet.
+      onBack={onBack ?? (hasList ? onClose : undefined)}
       testID={testID}
       dismissAccessibilityLabel={dismissAccessibilityLabel}
       accessibilityLabel={accessibilityLabel}
       dismissible={dismissible}
       header={header}
     >
-      {children}
+      {hasList ? <ListBody headerHeight={headerHeight}>{children}</ListBody> : children}
     </BottomSheetShell>
   );
 };

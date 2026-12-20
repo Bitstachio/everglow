@@ -255,6 +255,7 @@ Shared on every kind:
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
 - On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.
+- `hasList` on a task sheet is for a body with a long list, such as the time zones. Put the list in a `ScrollView` with `shrink`; it gives way so that the handle, the title and the actions stay in view on a small phone, also with an error. Start such a list with what most people pick, and put a heading over each group.
 - Spacing and the grabber follow [UI scale](./ui-scale.md#sheets-and-modal-panels). With reduced motion the sheet fades instead of sliding.
 - Do not mount a second `BottomSheet` over an open one. Swap `children` (a menu becoming a confirm, a task opening its one nested step).
 
