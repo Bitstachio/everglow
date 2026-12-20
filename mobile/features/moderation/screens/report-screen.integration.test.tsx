@@ -129,6 +129,21 @@ describe("a frame (10.1–10.4)", () => {
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
 
+  test("someone at the day's limit hears when they can report again, and keeps the ticket", async () => {
+    mockReportPhoto.mockRejectedValue(createApiError("Too many", { status: 429, code: "REPORT_DAILY_LIMIT_REACHED" }));
+    await renderScreen();
+    await user().press(screen.getByRole("checkbox", { name: "Spam" }));
+    await user().press(screen.getByRole("button", { name: "Send report" }));
+
+    expect(
+      await screen.findByText(
+        "You've sent all the reports you can in this event today. Try again tomorrow. You can still report a child at risk or an intimate image.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
   test("an organizer goes on seeing a frame they report, and the ticket doesn't promise otherwise", async () => {
     mockUserId = "u-organizer";
     await renderScreen();
