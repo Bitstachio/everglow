@@ -2,7 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { PaperButton } from "@/components/ui/lab-paper";
-import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { PaperScreen } from "@/components/ui/paper-screen";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
@@ -20,7 +20,6 @@ const InviteScreen = () => {
   const {
     edge,
     invite,
-    readyStamp,
     invitationUrl,
     shut,
     isLoading,
@@ -53,7 +52,7 @@ const InviteScreen = () => {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper">
+    <PaperScreen>
       <TopBar
         tone="paper"
         title={edge ?? undefined}
@@ -84,11 +83,10 @@ const InviteScreen = () => {
           <EventInvite
             {...invite}
             onSelect={onSelectKind}
-            stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
             action={
               invitationUrl ? (
                 // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
-                <View className="items-start">
+                <View className="items-center">
                   <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
                   <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
                 </View>
@@ -132,7 +130,7 @@ const InviteScreen = () => {
           <Button title={t("reset.cancel")} variant="secondary" disabled={reset.isResetting} onPress={onCloseReset} />
         </DialogCard>
       </BottomSheet>
-    </SafeAreaView>
+    </PaperScreen>
   );
 };
 
