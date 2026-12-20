@@ -51,7 +51,7 @@ type ErrorResponse = {
 type ReportBody = ReturnType<typeof expectedReportResponse>;
 type ReceiptBody = ReturnType<typeof expectedReportReceipt>;
 type ReportListBody = { items: ReportBody[]; nextCursor: string | null };
-type BlockedUserBody = { userId: string; name: string | null; username: string | null; blockedAt: string };
+type BlockedUserBody = { userId: string; name: string | null; username: string | null };
 
 describe("Moderation (integration)", () => {
   let app: INestApplication;
@@ -439,6 +439,27 @@ describe("Moderation (integration)", () => {
   });
 
   describe("GET /events/:eventId/reports", () => {
+    it("tells organizers that a report closed, not why or by whom", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]));
+      prisma.report.findMany.mockResolvedValue([
+        buildReport({
+          status: ReportStatus.DISMISSED,
+          closedReason: "REPORTER_REMOVED",
+          closedByRole: "ORGANIZER",
+          resolvedById: TEST_USER_ID,
+          resolvedAt: TEST_NOW,
+        }),
+      ]);
+
+      const response = await request(httpServer).get(eventReportsPath()).set(authHeader()).expect(200);
+
+      const [item] = (response.body as WrappedResponse<ReportListBody>).data.items;
+      expect(item).toMatchObject({ status: "DISMISSED", resolvedAt: TEST_NOW.toISOString() });
+      for (const field of ["reporterId", "closedReason", "closedByRole", "resolvedById"]) {
+        expect(item).not.toHaveProperty(field);
+      }
+    });
+
     it("returns 200 with a page of reports for an organizer", async () => {
       const first = buildReport();
       const second = buildMemberReport({ id: "dddddddd-2222-4222-8333-dddddddddddd" });
@@ -816,7 +837,6 @@ describe("Moderation (integration)", () => {
         userId: TEST_TARGET_USER_ID,
         name: "Target User",
         username: "target",
-        blockedAt: TEST_NOW.toISOString(),
       });
       expect(prisma.userBlock.createMany).toHaveBeenCalledWith({
         data: [{ blockerId: TEST_USER_ID, blockedId: TEST_TARGET_USER_ID }],
@@ -863,9 +883,7 @@ describe("Moderation (integration)", () => {
       const response = await request(httpServer).get(blocksPath).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<{ items: BlockedUserBody[] }>;
-      expect(body.data.items).toEqual([
-        { userId: TEST_TARGET_USER_ID, name: "Target User", username: "target", blockedAt: TEST_NOW.toISOString() },
-      ]);
+      expect(body.data.items).toEqual([{ userId: TEST_TARGET_USER_ID, name: "Target User", username: "target" }]);
       expect(prisma.userBlock.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { blockerId: TEST_USER_ID } }),
       );

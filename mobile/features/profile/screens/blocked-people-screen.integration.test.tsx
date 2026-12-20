@@ -28,8 +28,8 @@ const initialMetrics = {
 };
 
 const blocks = [
-  { userId: "u-leila", name: "Leila Haddad", username: "leila.h", blockedAt: "2026-10-10T00:00:00.000Z" },
-  { userId: "u-gone", name: null, username: null, blockedAt: "2026-10-09T00:00:00.000Z" },
+  { userId: "u-leila", name: "Leila Haddad", username: "leila.h" },
+  { userId: "u-gone", name: null, username: null },
 ];
 const listed = (items: unknown[]) => Promise.resolve({ data: { data: { items }, meta: {} } });
 
