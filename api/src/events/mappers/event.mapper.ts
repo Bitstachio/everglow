@@ -1,7 +1,7 @@
 import { AccessLevel, Event, EventInvite } from "generated/prisma/client";
 import { EventLimits, EventUsage } from "src/plans/event-plan.service";
 import { calendarDateOf } from "src/plans/gallery-schedule";
-import { galleryStateOf } from "src/plans/plans.constants";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { EventBanListResponseDto } from "../dto/event-ban-list-response.dto";
 import { EventBanResponseDto } from "../dto/event-ban-response.dto";
 import { EventInviteResponseDto } from "../dto/event-invite-response.dto";
@@ -16,6 +16,9 @@ const INVITE_SORT_ORDER: Record<string, number> = {
   PARTICIPANT: 0,
   VIEWER: 1,
 };
+
+/** The roles that are sent the participant link: never one that would gain the right to upload by using it. */
+const ROLES_SENT_PARTICIPANT_LINK: readonly AccessLevel[] = [AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT];
 
 export class EventMapper {
   /**
@@ -33,6 +36,11 @@ export class EventMapper {
     accessLevel: AccessLevel,
     invites: EventInvite[] = [],
   ): EventResponseDto {
+    const galleryState = galleryStateOf(event);
+    // A closed event can't be joined, so like `invites` it has no link to share.
+    const hasParticipantLink =
+      galleryState !== GALLERY_STATES.CLOSED && ROLES_SENT_PARTICIPANT_LINK.includes(accessLevel);
+
     return {
       id: event.id,
       title: event.title,
@@ -42,7 +50,7 @@ export class EventMapper {
       timezone: event.timezone,
       creatorId: event.creatorId,
       accessLevel,
-      invitationUrl: accessLevel === AccessLevel.VIEWER ? null : buildInvitationUrl(event.invitationUrl),
+      invitationUrl: hasParticipantLink ? buildInvitationUrl(event.invitationUrl) : null,
       invites: EventMapper.toInviteResponseDtoList(invites),
       coverUrl,
       status: event.suspendedAt
@@ -51,13 +59,12 @@ export class EventMapper {
           ? EVENT_STATUSES.UNDER_REVIEW
           : EVENT_STATUSES.ACTIVE,
       plan: limits.plan,
-      galleryState: galleryStateOf(event),
+      galleryState,
       galleryOpensAt: event.galleryOpensAt,
       galleryClosesAt: event.galleryClosesAt,
       galleryWindowDays: event.galleryWindowDays,
       galleryWindowOptions: limits.galleryWindowOptions,
       deactivatedAt: event.deactivatedAt,
-      deactivatedById: event.deactivatedById,
       limits: { members: limits.memberLimit, storageBytes: limits.storageLimitBytes?.toString() ?? null },
       usage: { members: usage.members, storageBytes: usage.storageBytes.toString() },
       photoCount,
@@ -124,7 +131,6 @@ export class EventMapper {
       userId: ban.userId,
       name: ban.user.details?.name ?? null,
       username: ban.user.details?.username ?? null,
-      bannedAt: ban.createdAt,
     };
   }
 

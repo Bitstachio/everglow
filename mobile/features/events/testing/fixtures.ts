@@ -23,7 +23,6 @@ export const buildEvent = (overrides: Partial<Event> = {}): Event => ({
   galleryWindowDays: 30,
   galleryWindowOptions: [3, 7, 14, 30],
   deactivatedAt: null,
-  deactivatedById: null,
   limits: { members: 30, storageBytes: "3221225472" },
   usage: { members: 1, storageBytes: "0" },
   photoCount: 0,

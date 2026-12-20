@@ -1,10 +1,10 @@
 import { Display } from "@/components/ui/display";
 import { ProfileCard, type ProfileCardField } from "@/components/ui/profile-card";
 import { colorTokens } from "@/theme/tokens";
-import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
+import { Controller, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
-import type { EditUsernameValues, UsernameAvailabilityState } from "../lib/username";
+import type { EditUsernameValues, UsernameView } from "../lib/username";
 import { EditUsernameForm } from "./edit-username-form";
 
 type CardModel = {
@@ -21,22 +21,27 @@ type ProfileCardPanelProps = {
   opensOn: string | null;
   displayName: string;
   usernameForm: UseFormReturn<EditUsernameValues>;
+  username: string;
+  usernameView: UsernameView;
+  onLeaveUsername: () => void;
+  saveError?: string;
   onSaveUsername: () => void;
-  availability: UsernameAvailabilityState;
 };
 
-/** The You card with the username open for edit, and the controls that belong under it. */
+/** The You card with the username open for edit, and what belongs under it. */
 export const ProfileCardPanel = ({
   card,
   editing,
   opensOn,
   displayName,
   usernameForm,
+  username,
+  usernameView,
+  onLeaveUsername,
+  saveError,
   onSaveUsername,
-  availability,
 }: ProfileCardPanelProps) => {
-  const { t } = useTranslation(["you", "onboarding"]);
-  const username = useWatch({ control: usernameForm.control, name: "username" }) ?? "";
+  const { t } = useTranslation("you");
   const usernameLocked = editing === "username" && Boolean(opensOn);
 
   const fields = card.fields.map((field) => {
@@ -45,7 +50,7 @@ export const ProfileCardPanel = ({
         ...field,
         showEdit: false,
         onEdit: undefined,
-        editor: <UsernameEditor form={usernameForm} onSave={onSaveUsername} />,
+        editor: <UsernameEditor form={usernameForm} onLeave={onLeaveUsername} onSave={onSaveUsername} />,
       };
     }
     if (editing === "username" && field.id === "name") {
@@ -74,23 +79,17 @@ export const ProfileCardPanel = ({
       ) : null}
 
       {editing === "username" && !usernameLocked ? (
-        <View className="mt-8 min-h-64 flex-1">
-          <EditUsernameForm
-            username={username}
-            isDirty={usernameForm.formState.isDirty}
-            isSubmitting={usernameForm.formState.isSubmitting}
-            availability={availability}
-            fieldError={usernameForm.formState.errors.username?.message}
-            error={usernameForm.formState.errors.root?.server?.message}
-            onSubmit={onSaveUsername}
-          />
+        <View className="mt-8">
+          <EditUsernameForm username={username} view={usernameView} error={saveError} />
         </View>
       ) : null}
     </View>
   );
 };
 
-const UsernameEditor = ({ form, onSave }: { form: UseFormReturn<EditUsernameValues>; onSave: () => void }) => {
+type UsernameEditorProps = { form: UseFormReturn<EditUsernameValues>; onLeave: () => void; onSave: () => void };
+
+const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
   const { t } = useTranslation("you");
   return (
     <Controller
@@ -101,10 +100,15 @@ const UsernameEditor = ({ form, onSave }: { form: UseFormReturn<EditUsernameValu
           <Text className="font-hand text-input-card text-ink-blue">@</Text>
           <TextInput
             value={field.value}
-            onChangeText={(typed) => field.onChange(typed.toLowerCase())}
-            onBlur={field.onBlur}
+            // Ignored while it saves. Turning the field off instead would close the keyboard.
+            onChangeText={(typed) => {
+              if (!form.formState.isSubmitting) field.onChange(typed.toLowerCase());
+            }}
+            onBlur={() => {
+              field.onBlur();
+              onLeave();
+            }}
             onSubmitEditing={onSave}
-            editable={!form.formState.isSubmitting}
             accessibilityLabel={t("username.fieldA11y")}
             autoFocus
             autoCapitalize="none"
