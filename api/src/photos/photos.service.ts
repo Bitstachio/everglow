@@ -14,10 +14,11 @@ import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/comm
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { EventForPhotoVisibility, eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
+import { assertNotHeldByPlatform, lockEventState } from "src/moderation/pending-moderation";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { closeReportsOnDeletedPhotos, lockEventReports } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
-import { isRecordNotFound } from "src/prisma/prisma.errors";
+import { isForeignKeyViolation, isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
@@ -34,6 +35,7 @@ import {
   CONFIRM_PHOTO_STATUSES,
   ConfirmPhotoStatus,
   DOWNLOAD_URL_TTL_SECONDS,
+  PHOTO_DELETE_LOCK_TIMEOUT_MS,
   UPLOAD_URL_TTL_SECONDS,
 } from "./photos.constants";
 
@@ -91,12 +93,7 @@ export class PhotosService {
     });
     // No new photos in a suspended event, nor while the platform reviews one.
     // Slots minted before can still be confirmed.
-    if (event.suspendedAt) {
-      throw new ApiException("EVENT_SUSPENDED");
-    }
-    if (event.underReviewAt) {
-      throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    assertNotHeldByPlatform(event);
 
     // Build a PENDING row per file up front: the S3 key embeds the photo id.
     const rows = files.map((file) => {
@@ -113,7 +110,11 @@ export class PhotosService {
     });
     // Quota check and insert run in one serializable transaction, so concurrent
     // batches for the same uploader cannot both slip under the cap.
-    await this.photoStorageService.reserveUploadBytes(event, rows);
+    await this.photoStorageService.reserveUploadBytes(event, rows).catch((error: unknown) => {
+      // The event was deleted since the read above.
+      if (!isForeignKeyViolation(error)) throw error;
+      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
+    });
 
     // Presign only once the reservation has committed: no transaction is held
     // open across S3 calls, and a rejected batch mints no URLs. The URL binds
@@ -208,7 +209,12 @@ export class PhotosService {
           missingIds.push(photoId);
           return { photoId, status: CONFIRM_PHOTO_STATUSES.MISSING };
         }
-        if (head.contentType !== photo.contentType || head.sizeBytes !== photo.sizeBytes) {
+        // The app sends the file as it is, so a stored encoding is not from it.
+        if (
+          head.contentType !== photo.contentType ||
+          head.sizeBytes !== photo.sizeBytes ||
+          head.contentEncoding !== undefined
+        ) {
           mismatched.push(photo);
           return { photoId, status: CONFIRM_PHOTO_STATUSES.MISMATCHED };
         }
@@ -546,17 +552,31 @@ export class PhotosService {
     // or after it suspended it: an unreported photo has no evidence copy, so it
     // would be gone before anyone looked. The uploader can still take back
     // their own (docs/moderation.md §7, §8).
-    if (photo.addedById !== callerId) {
-      if (photo.event.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
-      if (photo.event.underReviewAt) throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    const isOwnPhoto = photo.addedById === callerId;
+    if (!isOwnPhoto) assertNotHeldByPlatform(photo.event);
 
     // S3 first: if it fails the row survives and the delete can be retried. A
     // reported photo is copied to evidence before it goes; if that copy fails
     // the original stays for the evidence job, with its derived copies, and
     // the row goes all the same.
     const { deletable } = await this.evidenceService.preserveBeforeDelete([photo.s3Key]);
-    if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
+    const deleteObject = async () => {
+      if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
+    };
+    if (isOwnPhoto) {
+      await deleteObject();
+    } else {
+      // Checked again with the event locked until the object is gone: once a
+      // suspension or a review has been answered, no photo disappears any more.
+      await this.prisma.$transaction(
+        async (tx) => {
+          const held = await lockEventState(tx, photo.eventId);
+          if (held) assertNotHeldByPlatform(held);
+          await deleteObject();
+        },
+        { timeout: PHOTO_DELETE_LOCK_TIMEOUT_MS },
+      );
+    }
     // The photo's OPEN reports are settled with it: closed, or moved to the
     // platform when this delete isn't a verdict on them (closeReportsOnDeletedPhotos).
     // A concurrent delete of the same photo (a double tap, a retry after a
@@ -567,7 +587,7 @@ export class PhotosService {
         await lockEventReports(tx, photo.eventId);
         const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
           id: callerId,
-          role: photo.addedById === callerId ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
+          role: isOwnPhoto ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
         });
         await tx.photo.delete({ where: { id: photoId } });
         return settled;
