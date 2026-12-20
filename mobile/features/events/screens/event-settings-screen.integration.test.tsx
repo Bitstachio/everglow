@@ -1,7 +1,7 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
@@ -384,6 +384,22 @@ describe("the event's time zone", () => {
     await waitFor(() => expect(screen.queryByTestId("time-zone-sheet")).toBeNull());
   });
 
+  test("lists places nearby before the rest, each group under its heading", async () => {
+    await renderScreen(buildEvent({ ...halifax, galleryState: "UPCOMING" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Time zone, Halifax" }));
+
+    const list = within(await screen.findByTestId("time-zone-list"));
+    const order = list.getAllByText(/^(Halifax|St. John’s|Canada and the United States|Other places|Amsterdam)/);
+    expect(order.map((element) => String([element.props.children].flat()[0]))).toEqual([
+      "Halifax",
+      "Canada and the United States",
+      "St. John’s",
+      "Other places",
+      "Amsterdam",
+    ]);
+    expect(list.getAllByRole("header")).toHaveLength(2);
+  });
+
   test("saving the same place asks the API nothing", async () => {
     await renderScreen(buildEvent({ ...halifax, galleryState: "UPCOMING" }));
     const user = userEvent.setup();
@@ -405,7 +421,9 @@ describe("the event's time zone", () => {
 
     await user.press(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("alert")).toBeOnTheScreen();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The date, time zone and duration can only change before the event opens.",
+    );
     await waitFor(() => expect(mockFindOne.mock.calls.length).toBeGreaterThan(loads));
   });
 
@@ -642,6 +660,8 @@ test("a film change refused because the roll opened says so and reloads the roll
   await user.press(await screen.findByLabelText("Two weeks, 14 days"));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
-  expect(await screen.findByText("The date and duration can only change before the event opens.")).toBeOnTheScreen();
+  expect(
+    await screen.findByText("The date, time zone and duration can only change before the event opens."),
+  ).toBeOnTheScreen();
   await waitFor(() => expect(mockFindOne).toHaveBeenCalledTimes(2));
 });

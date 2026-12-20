@@ -25,6 +25,14 @@ export const useEventTimeZone = (event: EventResponseDto | null, { locked, onFai
 
   const now = new Date();
   const selected = draft ?? event?.timezone ?? null;
+  const zones = event && visible ? eventTimeZones(event.timezone, deviceTimeZone()) : null;
+  const choices = (timeZones: string[] = []) =>
+    timeZones.map((timeZone) => ({
+      timeZone,
+      place: timeZonePlace(timeZone),
+      time: formatTime(now, timeZone),
+      selected: timeZone === selected,
+    }));
 
   const save = async () => {
     if (!event || !selected || isPending) return;
@@ -55,15 +63,12 @@ export const useEventTimeZone = (event: EventResponseDto | null, { locked, onFai
       onClose: () => {
         if (!isPending) setVisible(false);
       },
-      options:
-        event && visible
-          ? eventTimeZones(event.timezone, deviceTimeZone()).map((timeZone) => ({
-              timeZone,
-              place: timeZonePlace(timeZone),
-              time: formatTime(now, timeZone),
-              selected: timeZone === selected,
-            }))
-          : [],
+      groups: [
+        // The event's place and the phone's need no heading.
+        { heading: null, choices: choices(zones?.first) },
+        { heading: t("event:settings.editTimeZone.northAmerica"), choices: choices(zones?.northAmerica) },
+        { heading: t("event:settings.editTimeZone.elsewhere"), choices: choices(zones?.elsewhere) },
+      ],
       onSelect: setDraft,
       onSave: () => void save(),
       isSaving: isPending,

@@ -49,7 +49,7 @@ The API refuses with a 403 and a `code`, and the error carries nothing else. The
 | `EVENT_STORAGE_LIMIT_REACHED` | An upload batch that would take the gallery past its 3 GB (uploads in progress count) |
 | `EVENT_GALLERY_CLOSED`        | Uploading to a gallery whose close time has passed                                    |
 | `EVENT_GALLERY_NOT_OPEN`      | Uploading to an upcoming event, before its gallery opens                              |
-| `EVENT_SCHEDULE_LOCKED`       | Changing the date or the gallery length after the gallery has opened                  |
+| `EVENT_SCHEDULE_LOCKED`       | Changing the date, time zone or gallery length after the gallery has opened           |
 | `EVENT_STILL_ACTIVE`          | Deleting an event that isn't deactivated and whose gallery hasn't closed              |
 | `EVENT_HAS_OPEN_REPORTS`      | Deleting an event while any report about it, its photos or its members is open        |
 

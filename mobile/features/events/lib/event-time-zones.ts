@@ -1,11 +1,10 @@
 import { isKnownTimeZone } from "@/lib/time-zone";
 
-/**
- * Where an event can be: Canada and the United States from east to west, then
- * larger cities elsewhere. A written list, because the app's JavaScript engine
- * cannot list the zones it knows, and nobody wants to read all 400.
- */
-const TIME_ZONES = [
+// Written lists, because the app's JavaScript engine cannot list the zones it
+// knows, and nobody wants to read all 400.
+
+/** Canada and the United States, from east to west. */
+const NORTH_AMERICA = [
   "America/St_Johns",
   "America/Halifax",
   "America/Toronto",
@@ -21,6 +20,10 @@ const TIME_ZONES = [
   "America/Whitehorse",
   "America/Anchorage",
   "Pacific/Honolulu",
+];
+
+/** Larger cities elsewhere, by name. */
+const ELSEWHERE = [
   "Europe/Amsterdam",
   "Europe/Athens",
   "Pacific/Auckland",
@@ -56,8 +59,14 @@ const TIME_ZONES = [
   "Australia/Sydney",
   "Asia/Tehran",
   "Asia/Tokyo",
-] as const;
+];
 
-/** The zones to choose from: the event's own and the phone's first, whether or not they are on the list. */
-export const eventTimeZones = (current: string, phone: string): string[] =>
-  [...new Set([current, phone, ...TIME_ZONES])].filter((zone) => zone === current || isKnownTimeZone(zone));
+/**
+ * The places to choose from, each once. The event's own and the phone's come
+ * first, whether or not they are on a list.
+ */
+export const eventTimeZones = (current: string, phone: string) => {
+  const first = [...new Set([current, phone])].filter((zone) => zone === current || isKnownTimeZone(zone));
+  const rest = (zones: string[]) => zones.filter((zone) => !first.includes(zone) && isKnownTimeZone(zone));
+  return { first, northAmerica: rest(NORTH_AMERICA), elsewhere: rest(ELSEWHERE) };
+};

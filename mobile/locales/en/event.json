@@ -184,6 +184,8 @@
     },
     "editTimeZone": {
       "hint": "The event opens and closes at midnight there.",
+      "northAmerica": "Canada and the United States",
+      "elsewhere": "Other places",
       "failed": "Couldn’t change the time zone. Try again."
     },
     "editDuration": {
