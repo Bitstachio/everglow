@@ -47,6 +47,8 @@ jobs:
               - 'mobile/**'
               - 'api/openapi/**'
               - '.github/workflows/**'
+      - name: Scripts of the workflows work
+        run: node --test .github/scripts/*.test.mjs
 
   api:
     name: API
