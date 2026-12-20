@@ -12,6 +12,7 @@ import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
 import { ImageUploadService } from "src/images/image-upload.service";
 import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
@@ -46,6 +47,7 @@ import {
   eventAccessWithUserInclude,
   eventBanWithUserInclude,
   eventWithCallerAccessInclude,
+  LISTED_MEMBER,
   InviteHost,
   InvitePreview,
 } from "./events.types";
@@ -264,6 +266,9 @@ export class EventsService {
   private async findInvite(
     token: string,
   ): Promise<{ invite: EventInvite & { accessLevel: EventInviteAccessLevel }; event: Event }> {
+    // No invite holds a control character, and Postgres refuses to look one up.
+    if (hasControlCharacters(token)) throw inviteNotFound(token);
+
     const invite = await this.prisma.eventInvite.findUnique({ where: { token } });
     // Organizer links no longer exist; one that slipped through reads as unknown.
     if (!invite || !isInviteAccessLevel(invite.accessLevel)) {
@@ -686,9 +691,8 @@ export class EventsService {
     authorize(ability, EVENT_ACTIONS.READ, subject(EVENT_SUBJECT, loaded));
 
     const [accesses, photoCounts] = await Promise.all([
-      // Members whose account is being deleted are already gone from the roll.
       this.prisma.eventAccess.findMany({
-        where: { eventId, user: { deletionStartedAt: null } },
+        where: { eventId, ...LISTED_MEMBER },
         include: eventAccessWithUserInclude(callerId),
         orderBy: { createdAt: "asc" },
       }),
@@ -716,7 +720,7 @@ export class EventsService {
     if (callerId === targetUserId) throw new ApiException("CANNOT_CHANGE_OWN_ROLE");
 
     const targetAccess = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: targetUserId, eventId } },
+      where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
       include: eventAccessWithUserInclude(callerId),
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
@@ -736,12 +740,12 @@ export class EventsService {
       if (demotesOrganizer) await assertNotLastOrganizer(tx, eventId, targetUserId);
       const access = await tx.eventAccess
         .update({
-          where: { userId_eventId: { userId: targetUserId, eventId } },
+          where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
           data: { accessLevel },
           include: eventAccessWithUserInclude(callerId),
         })
         .catch((error: unknown) => {
-          // The target left, or was removed, since the read above.
+          // The target left, was removed or started deleting their account since the read above.
           if (isRecordNotFound(error)) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
           throw error;
         });

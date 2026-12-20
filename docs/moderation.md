@@ -91,6 +91,12 @@ model ReportEvidence {  // one per report, written when the report is filed
   subjectUsername?
 }
 
+model ReportFormerOrganizer {  // written only by triggers (§8)
+  reportId       // CASCADE
+  userId         // CASCADE
+  @@id([reportId, userId])
+}
+
 model UserBlock {
   blockerId      // CASCADE
   blockedId      // CASCADE
@@ -130,6 +136,8 @@ A report points at a photo, at a member or at the event. They are stored as plai
 | `Report.reportedUserId`   | `SetNull` | A reported account can be deleted like any other. `ReportEvidence` keeps who it was for the retention window (§7).                                                                            |
 | `Report.resolvedById`     | `SetNull` | The verdict outlives the person who gave it; `closedByRole` still says in which capacity.                                                                                                     |
 | `ReportEvidence.reportId` | `Cascade` | Evidence lives exactly as long as its report: both are purged together after the retention window (§7).                                                                                       |
+| `ReportFormerOrganizer.reportId` | `Cascade` | Who used to organize the reported event matters only while the report is kept.                                                                                                                |
+| `ReportFormerOrganizer.userId` | `Cascade` | It only decides what that account may do as a moderator (§8), so nothing of it outlives the account.                                                                                          |
 | `UserBlock.blockerId`     | `Cascade` | A block means nothing once either side is gone.                                                                                                                                               |
 | `UserBlock.blockedId`     | `Cascade` | Same.                                                                                                                                                                                         |
 
@@ -147,6 +155,8 @@ Added by hand in the migrations. Each is written so that a later `SET NULL` stil
 | `Report_closure_matches_status_check`     | OPEN has no `closedReason` and no `closedByRole`; a closed report has both, or neither if it closed before they were recorded  |
 | `Report_user_source_has_reporter_check`   | Planned. `source = 'AUTOMATED' OR reporterId IS NOT NULL` at insert (a trigger, not a CHECK, since `SET NULL` must still pass) |
 | `UserBlock_no_self_block_check`           | `blockerId <> blockedId`                                                                                                       |
+
+Three triggers write `ReportFormerOrganizer`, so no code path has to remember to: `keep_departed_organizer_on_delete` and `keep_departed_organizer_on_demotion` on `EventAccess`, and `keep_organizers_of_deleted_event` on `Event`, which runs before the delete nulls `Report.eventId`. They skip an account that is being deleted and a report that is being purged.
 
 ### One OPEN report per reporter and target
 
@@ -206,7 +216,7 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
 ### Rules
 
 - **Any member may report**, viewers included. Authorization is CASL (`api/src/moderation/reports.abilities.ts`): `create` for members filing in their own name, `read` and `update` for organizers on the reports they may see and close (§3).
-- **Not yourself**, and not your own photo: 403 `CANNOT_REPORT_SELF`. A member report of someone who isn't a member (anymore) is 403 `TARGET_NOT_A_MEMBER`.
+- **Not yourself**, and not your own photo: 403 `CANNOT_REPORT_SELF`. A member report of someone who isn't a member (anymore), or whose account is being deleted, is 403 `TARGET_NOT_A_MEMBER`.
 - **The photo must be visible to the reporter.** A photo they cannot see (a blocked uploader, or one already hidden from everyone) is a 404, exactly as `GET /photos/:photoId` would answer. The one exception is a photo hidden by their own OPEN report: that is a repeat, and it gets the report back.
 - **Repeats are idempotent.** While the caller's earlier report on the same target is OPEN, `POST` returns that report with 201 and creates nothing. The reason and note of the first submission stand. Two submissions at the same moment give one row: the partial unique index lets one insert through, and the other gets that report back (§1).
 - **Not again straight after a dismissal.** Once the caller's report on a target is `DISMISSED` (by an organizer, by the platform, or because an organizer removed the caller, §6), reporting the same target again within `REPORT_DISMISSAL_COOLDOWN_DAYS` (7) is a **409** `REPORT_RECENTLY_DISMISSED`, and nothing is created. Without it, a dismissed report could come straight back, hide the photo again, and wait out the organizers' 24 hours to reach the platform, where they can no longer dismiss it. 409 rather than 429: it is about the state of this target, not the caller's request rate, and retrying soon doesn't help. The refusal tells the reporter their report was dismissed, which the photo coming back already shows. `CHILD_SAFETY` and `NON_CONSENSUAL_INTIMATE_IMAGE` reports are never refused: they go to the platform, which is the one judging them anyway. Nor is a caller who also has an OPEN report on that target: as with any repeat, they get that report back with 201.
@@ -218,17 +228,18 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
   - There is no `Retry-After` header: the wait is up to a day, and the app says to try again tomorrow. The app also says that child-safety and intimate-image reports still go through. That may invite a false one, but someone who thinks they can't report abuse any more is worse.
 - **The note** is trimmed, must not be empty once trimmed, and may contain newlines but no other control characters (`REPORT_NOTE_PATTERN`); anything else is a 400 before the target is looked up. It is at most 500 characters, counted after trimming.
 - **Reporters are anonymous to organizers.** `ReportResponseDto` has no `reporterId`. In a small event an organizer who learns who reported them can retaliate; the id stays in the database and in the audit log (§9) for the platform.
+- **Organizers learn that a report closed and when, not why or by whom.** `closedReason`, `closedByRole` and `resolvedById` are the platform's fields: a reason can be about the reporter or about someone's account (§3), and neither is the organizers' to know.
 - **Organizers see who uploaded a reported photo, never who reported it.** `reportedUserId` is the uploader (or the reported member); there is no reporter field.
 - **An organizer never sees a report about themselves or their own photo** ([EV-196](https://linear.app/mehrshadfb/issue/EV-196)). Its note and time could tell them who filed it. The `read` and `update` rules leave out reports whose `reportedUserId` is the caller, so such a report is not in their list and their `PATCH` is refused (§3). Another organizer of the event still sees it.
 
 ### What each role sees
 
-| Who            | Gets                                                                                                                                 | Never gets                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| The reporter   | `ReportReceiptResponseDto` from the `POST`s, the repeat included: `id`, `targetType`, `reason`, `note`, `status`, `createdAt`        | the queue, the subject, who handles it or how it closed (§13)                           |
-| Organizers     | `ReportResponseDto` in the list and from `PATCH`: the target, the subject, the reason and note, the queue and how it closed          | the reporter; reports about themselves, about the event, or with a platform-only reason |
-| Platform, list | `PlatformReportListItemDto` on `GET /admin/reports`: the organizers' fields plus the reporter, escalation, hold and evidence summary | `authorityReference`                                                                    |
-| Platform, one  | `PlatformReportResponseDto` on `GET /admin/reports/:reportId` and the action responses: the list fields plus `authorityReference`    | the evidence object's key or a URL (§7)                                                 |
+| Who            | Gets                                                                                                                                                                               | Never gets                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| The reporter   | `ReportReceiptResponseDto` from the `POST`s, the repeat included: `id`, `targetType`, `reason`, `note`, `status`, `createdAt`                                                      | the queue, the subject, who handles it or how it closed (§13)                                                      |
+| Organizers     | `ReportResponseDto` in the list and from `PATCH`: the target, the subject, the reason and note, the queue, the status and when it closed                                           | the reporter; why and by whom it closed; reports about themselves, about the event, or with a platform-only reason |
+| Platform, list | `PlatformReportListItemDto` on `GET /admin/reports`: the organizers' fields plus the event's title, the reporter, how and by whom it closed, escalation, hold and evidence summary | `authorityReference`                                                                                               |
+| Platform, one  | `PlatformReportResponseDto` on `GET /admin/reports/:reportId` and the action responses: the list fields plus `authorityReference`                                                  | the evidence object's key or a URL (§7)                                                                            |
 
 - **Reporting is allowed after the gallery closes**, for members and the event. Photos can't be reported then, since none can be seen (§5).
 - The list uses the same keyset pagination as the photo list (`api/src/common/pagination`).
@@ -279,6 +290,7 @@ The gallery-close move happens in the close job, in the same pass that marks the
 
 - **Not the subject.** An organizer cannot see or close a report about themselves or their own photo. The CASL `update` rule leaves it out, so their `PATCH` gets 403 `ORGANIZER_ONLY` before the report is looked at. Such reports start in `PLATFORM` anyway. The rule is the backstop for a report filed before its subject became an organizer, which another organizer can still close.
 - **Not the reporter.** A reporter who is later promoted can't close their own report: 403 `CANNOT_RESOLVE_OWN_REPORT`. Another organizer has to.
+- **The same goes for a platform moderator**, for as long as another one can decide (§8).
 - **A member who isn't an organizer** gets 403 `ORGANIZER_ONLY`, for listing reports too (built).
 - **A `PLATFORM` report** answers 403 `REPORT_ESCALATED` to an organizer's `PATCH`.
 
@@ -446,9 +458,9 @@ Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … 
 
 | Endpoint                          | Result                                                    |
 | --------------------------------- | --------------------------------------------------------- |
-| `PUT /users/me/blocks/:userId`    | 200, `{ userId, name, username, blockedAt }`              |
+| `PUT /users/me/blocks/:userId`    | 200, `{ userId, name, username }`                         |
 | `DELETE /users/me/blocks/:userId` | 204                                                       |
-| `GET /users/me/blocks`            | 200, `{ items: [{ userId, name, username, blockedAt }] }` |
+| `GET /users/me/blocks`            | 200, `{ items: [{ userId, name, username }] }`            |
 
 - **Only someone you share an event with.** Anyone else gets the same 404 as a user id that does not exist, so the endpoint cannot be used to find out which ids are real. Blocking yourself is a 403 `CANNOT_BLOCK_SELF`. Organizers can be blocked like anyone else.
 - **Both writes are idempotent.** Blocking twice returns the existing block (`ON CONFLICT DO NOTHING` on the unique pair, so two requests at once leave one row); unblocking someone who is not blocked is a 204.
@@ -478,7 +490,7 @@ The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear
 
 ### Removing a member and bans
 
-An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`). `DELETE …/participants` and the platform's verdict check that in the same transaction under a per-event lock (`assertNotLastOrganizer`). An organizer whose account is suspended or being deleted does not count as one who stays (`WORKING_ORGANIZER`):
+An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`). `DELETE …/participants` and the platform's verdict check that in the same transaction under a per-event lock (`assertNotLastOrganizer`). An organizer whose account is suspended or being deleted does not count as one who stays (`WORKING_ORGANIZER`). Nothing tells the other members that an account is suspended, so `LAST_ORGANIZER` doesn't say why the organizer they can see isn't enough. The app asks them to make one more person an organizer, which is the way on in every case:
 
 1. The membership is deleted.
 2. An `EventBan` row is recorded (event, member, the organizer who removed them). Removing someone again keeps the first record.
@@ -552,6 +564,7 @@ Deletes waiting for moderation ([EV-106](https://linear.app/mehrshadfb/issue/EV-
 | A removed child-safety image: hash, metadata and evidence copy | 1 year after closure, or while held if longer; the hash blocks identical re-uploads all that time | Purged as above                                                                         |
 | `note`                                        | As its report                                             | Never logged ([logging-conventions.md §3](../api/docs/logging-conventions.md#3-redaction--pii-the-non-negotiable-rule))             |
 | A deleted subject's username on evidence      | Nulled at account deletion; kept only while a `CHILD_SAFETY` or `LAW_ENFORCEMENT` hold runs | Nulled by the daily evidence job once the hold ends                                                                  |
+| Who used to organize a reported event (`ReportFormerOrganizer`) | As its report, or until their account is deleted | Deleted by cascade; nothing is kept |
 | Blocks                                        | Until unblocked, or either account is deleted             | Deleted by cascade; nothing is kept                                                                                                 |
 | Event bans                                    | Until an organizer lifts them, or the event is deleted    | Survive account deletion on the tombstone (`CarriedBan`) and come back on a sign-in with the same identity ([account-deletion.md §6a](./account-deletion.md#6a-what-happens-to-the-accounts-data)) |
 | Account deletion tombstones                   | 30 days; with a suspension or a ban, at least 1 year after the deletion and while any report about the account is kept | Purged by the account-deletion reconciler ([authentication.md §6](./authentication.md#6-tombstones))                     |
@@ -616,7 +629,7 @@ Platform moderators are accounts with `User.platformRole = MODERATOR`, granted o
 
 What they can do:
 
-- **See the platform queue** across events, oldest first, with the escalation reasons, the reporter and the evidence summary (`GET /admin/reports`, `GET /admin/reports/:reportId`). They can also see any event's `ORGANIZERS` reports.
+- **See the platform queue** across events, oldest first, with the escalation reasons, the reporter and the evidence summary (`GET /admin/reports`, `GET /admin/reports/:reportId`). They can also see any event's `ORGANIZERS` reports. Both leave an audit line with the moderator's id and the ids of the reports shown (`report.listed`, `report.viewed`).
 - **Close any report** with the organizer verdicts (`PATCH /admin/reports/:reportId`, `ReportsService.resolveAsPlatform`). The same shared routines run, so there is no second path that deletes photos. On a photo that is already gone, `REMOVE_PHOTO` upholds the reports, found together by their snapshot. A report about the event itself takes `DISMISS`, or `REMOVE_PHOTO` when it is an intimate-image one (§4). Removing an intimate image deletes its evidence copies and keeps the hash (§7). `REMOVE_MEMBER` keeps reports on photos that stay OPEN (§3), settles the removed member's own reports (§6), and refuses the event's last organizer (422 `LAST_ORGANIZER`): suspend or delete the event instead.
 - **Review evidence** (`GET /admin/reports/:reportId/evidence`): the photo while it exists, its quarantined copy after. The API streams the image itself with `Cache-Control: no-store` rather than handing out a link, so nothing can be forwarded and each look is logged with the moderator's id (`report.evidence.viewed`, a page on a child-safety report). It is on the `sensitive` rate limit tier, and a closed report's evidence opens only while the report is held (403 `EVIDENCE_REPORT_CLOSED`).
 - **Suspend an account** (`POST /admin/users/:userId/suspend`, and `/unsuspend`). `User.suspendedAt` makes every request answer 403 `ACCOUNT_SUSPENDED` (`JwtAuthGuard`), except reading and deleting the account (`@AllowSuspended()`), so the person can see why and can still leave. `GET /users/me` returns `suspendedAt`. Suspending closes the account's OPEN member reports as `ACCOUNT_SUSPENDED`. Reports on its photos stay open, since closing them would show the photos again; the platform removes those with its verdicts. Its events keep running for their other organizers. An event left with no organizer who can run it is suspended too, and stays suspended until restored: one the account organized alone, or whose other organizers are suspended or deleting their accounts. The check takes turns with leaves, removals and account deletions (`lockOrganizers`), so two of them at once can't leave an event running with nobody in charge. Lifting an account's suspension makes it count as an organizer again; its events are restored one by one. A suspension outlives the account's deletion, and the deleted account's id still lifts it: from the tombstone, or from the new account once the person has signed in again ([account-deletion.md §6a](./account-deletion.md#6a-what-happens-to-the-accounts-data)). A new account that was suspended for something else stays suspended, and the old id answers 404. A moderator, the caller included, can't be suspended (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. Revoke the role in the database first ([moderation-runbook.md](../api/docs/moderation-runbook.md)).
@@ -628,6 +641,28 @@ What they can do:
 - **Lift a review** (`POST /admin/events/:eventId/lift-review`) and close event reports with `DISMISS`. Dismissing the last OPEN event report lifts the review too (§4).
 - **Set and release holds** (`PUT`/`DELETE /admin/reports/:reportId/hold`), and record a CyberTipline or police reference (`PUT /admin/reports/:reportId/authority-report`). That stores `authorityReportedAt` and holds the report at least a year from the submission (§7). `GET /admin/reports/:reportId` shows both, and an intimate-image report's `removalDueAt`.
 
+**A moderator's own case goes to another moderator.** As with organizers (§3), nobody decides a case they are part of:
+
+- **A report** is the moderator's own when the verdict would close one they filed, one about them or their photo, or one about an event they organize or used to (below). So is the removal of a member whose open report in that event is about them. The verdict answers 403 `CANNOT_RESOLVE_OWN_REPORT`.
+- **An event** is, for every action on it (suspend, restore, fix, remove the cover, delete, lift the review), when they organize it, organized it while there was a report about it, or have an OPEN report about it. For a delete, any OPEN report in the event that they filed or that is about them counts, since the delete closes it.
+- **An account** is, for its suspension, when they have an OPEN report about it, or it has one about them. Event and account actions answer 403 `CANNOT_DECIDE_OWN_CASE`.
+
+This holds only while someone else can decide: another moderator who is not suspended, not deleting their account, and not part of the same case. Between a moderator who filed a report and the one it is about, the one who filed it decides. With nobody left the moderator can go ahead, since a case with a deadline can't wait for good. Every audit line of these decisions carries `ownCase`, true when the moderator decided their own (`assertNotOwnCase`). Lifting an account's suspension settles no report, so it stays open to every moderator.
+
+**A report about a moderator stays shut to them.** It is about them when it names them or their photo, or when it is about a cover they set or an event they organize or used to (below), whether it is OPEN or closed.
+
+- **While another moderator can act**, opening it, looking at its evidence, setting or releasing its hold and recording a police reference answer 403 `CANNOT_HANDLE_OWN_REPORT` (`assertNotAboutModerator`). Any moderator it is not about counts, the one who filed it included.
+- **In `GET /admin/reports`** it comes apart from the others, under `aboutCaller`: its id, status, age and `removalDueAt`, and whether it waits for another moderator. Who filed it, the reason, the note and the evidence are left out.
+- **When nobody else can act**, the moderator may open and handle it, and each line carries `ownCase: true`. The list still keeps it apart, so its details are only ever read through a request that is logged as their own case.
+- **A deadline doesn't open it.** If time alone did, waiting would be enough. An intimate-image report about a moderator pages when it is filed, at 36 hours and at 48, raises a ticket at 24 hours and then every week (§9), like any other. Until the verdict the image stays hidden from everyone, but its identical copies stay up (§7), so the 48 hours still count. When the other moderator doesn't react, the owner gives someone else the role or revokes the role of the one who can't be reached; both take effect at once ([moderation-runbook.md](../api/docs/moderation-runbook.md)).
+
+**Leaving the event changes neither rule.** A report about an event is about everyone who has organized it since the report was filed, whether they left, were removed or made a viewer, or the event was deleted. It doesn't matter that they became an organizer after the report, or a moderator after they left.
+
+- **Both rules read it from one place** (`findSubjects`): the event's organizers now, and `ReportFormerOrganizer` for those who were. Filing a report about an event and an organizer leaving it take turns (`lockOrganizers`), so nobody slips between the two.
+- **Only the database writes the table**, at the moment someone stops organizing the event (§1). No API answer or log line carries it: another moderator never learns from it who organized the event.
+- **It starts with the migration.** Reports filed before it are covered from then on, for everyone who still organized the event. Who had left before it was never recorded, so it is not guessed.
+- **An event without a report about it** leaves nothing to remember: a moderator who left it decides on it like any other.
+
 **The target: act within 24 hours of a report reaching the platform**, and within 48 hours of an intimate-image request. Apple's reviewers expect the 24 hours, and the TAKE IT DOWN Act requires the 48. The overdue alert (§9) is the safety net.
 
 ---
@@ -636,7 +671,7 @@ What they can do:
 
 Alerting keys off stable event names in the logs. **The alerts only work once they reach a person**: the log platform and its routing to email and paging are in [alerting.md](../api/docs/alerting.md).
 
-A new report is saved together with what it tips over (the hide threshold, the event's review) and the organizers' pushes about it, and a verdict together with its pushes: one transaction, so a failure saves nothing and the app's retry does all of it again. Reports on the same target take turns on a lock, so each counts every one before it. Before that one, a report takes the reporter's own lock for the daily limit (§2). Verdicts, deletes, suspensions, gallery closes and the removal of identical copies that settle reports take turns per event on another (`lockEventReports`), so two at once never end in a deadlock.
+A new report is saved together with what it tips over (the hide threshold, the event's review) and the organizers' pushes about it, and a verdict together with its pushes: one transaction, so a failure saves nothing and the app's retry does all of it again. Reports on the same target take turns on a lock, so each counts every one before it. Before that one, a report takes the reporter's own lock for the daily limit (§2), and before both, a report about the event takes `lockOrganizers` (§8). Verdicts, deletes, suspensions, gallery closes and the removal of identical copies that settle reports take turns per event on another (`lockEventReports`), so two at once never end in a deadlock.
 
 **One lock order.** Every change that needs more than one of these locks takes them in the same order: the event's organizers (`lockOrganizers`), then its reports (`lockEventReports`), then rows (the event, photos, reports). A change to several events takes the first two for each event, in order of event id (`lockEvents`). The hourly check writes reports of many events at once, so it takes no turn: it skips a report another request is settling right now (`writeFreeReports`), and one that is still OPEN comes round with the next run.
 
@@ -647,12 +682,14 @@ A new report is saved together with what it tips over (the hide threshold, the e
 | `report.moved_to_platform`                 | `info`  | a report moved to the platform's queue after filing (§3)                                                                          | `reportId`, `eventId`, `targetType`, `photoId`, `reportedUserId`, `reason`, `escalationReasons`, who caused it (`callerId` or `userId`), `audit`                                                                            |
 | `report.removal_due_soon`                  | `warn`  | hourly, once, when an OPEN intimate-image report is 36 hours old                                                                  | `reportId`, `eventId`, `reason`, `queue`, `removalDueAt`, `hoursLeft`, `severity: page`                                                                                                                                     |
 | `report.removal_overdue`                   | `warn`  | hourly, once, when it is past its 48-hour `removalDueAt`                                                                          | the same, with `hoursOverdue`                                                                                                                                                                                               |
-| `report.resolved`                          | `info`  | a verdict                                                                                                                         | `reportId`, `eventId`, `callerId`, `targetType`, `photoId`, `reportedUserId`, `action`, `closedReason`, `closedByRole`, `closedReports`, `removedPhotoId`, `removedMemberId`, `audit`                                       |
+| `report.resolved`                          | `info`  | a verdict                                                                                                                         | `reportId`, `eventId`, `callerId`, `targetType`, `photoId`, `reportedUserId`, `action`, `closedReason`, `closedByRole`, `closedReports`, `removedPhotoId`, `removedMemberId`, `ownCase` (§8), `audit`                       |
 | `report.stale`                             | `warn`  | hourly, once per report that has been in `PLATFORM` over 24 hours, then weekly while it stays OPEN past 7 days (`reminder: true`) | `stale` (the count), `reportIds` and `eventIds` of the 20 oldest, `oldestEscalatedAt`, `ageDays` of the oldest since filing, `severity: ticket`, `audit`                                                                    |
 | `report.evidence.copy_failed`              | `error` | a quarantine copy failed and the original was kept, or deleting an intimate image's copy failed after its verdict (§7)            | `reportId`, `err`; `eventId` and `reportIds` instead of `reportId` when the whole discard after an event's delete fails (§8)                                                                                  |
 | `report.evidence.hash_lost`                | `warn`  | a removed intimate image was gone from storage before it was ever hashed, so its identical copies can't be found (§7)             | `reportId`, `audit`                                                                                                                                                                                           |
 | `report.identical_copies.found_late`       | `warn`  | the daily job found copies of removed images still up, because the removal that should have taken them failed (§7)                | `images`, up to 20 `reportIds`, `audit`                                                                                                                                                                       |
-| `report.evidence.viewed`                   | `warn`  | a moderator opened reported content (§8)                                                                                          | `reportId`, `eventId`, `moderatorId`, `reason`, `status`, `quarantined`, `severity` (`page` for `CHILD_SAFETY`), `audit`                                                                                                    |
+| `report.listed`                            | `info`  | a moderator listed reports (§8); not logged when the page shows none                                                              | `moderatorId`, `reportIds` (those shown with their details), `audit`                                                                                                                                                        |
+| `report.viewed`                            | `info`  | a moderator opened a report (§8)                                                                                                  | `reportId`, `eventId`, `moderatorId`, `ownCase`, `audit`                                                                                                                                                                    |
+| `report.evidence.viewed`                   | `warn`  | a moderator opened reported content (§8)                                                                                          | `reportId`, `eventId`, `moderatorId`, `reason`, `status`, `quarantined`, `severity` (`page` for `CHILD_SAFETY`), `ownCase`, `audit`                                                                                         |
 | `report.hold.lapsed`                       | `warn`  | daily, for holds that ran out in the past day (§7)                                                                                | `lapsed`, up to 20 `reportIds`, `holdReasons`, `severity: ticket`, `audit`                                                                                                                                                  |
 | `user.block.created`, `user.block.removed` | `info`  | the block list changed                                                                                                            | `callerId`, `blockedUserId`, `audit`                                                                                                                                                                                        |
 
@@ -687,14 +724,14 @@ A repeat that returns an existing report logs nothing, so each report is announc
 
 ## 10. Terms acceptance
 
-Guideline 1.2 and Google Play also want users to agree to terms that forbid objectionable content, before they can see or post any. `POST /users/me/onboarding` **requires** `acceptedTerms: true`: onboarding without it, or with any other value, is a 400 and creates nothing. The acceptance time is stored as `User.termsAcceptedAt`, and `GET /users/me` returns it (built).
+Guideline 1.2 and Google Play also want users to agree to terms that forbid objectionable content, before they can see or post any. `POST /users/me/onboarding` **requires** `acceptedTerms: true`: onboarding without it, or with any other value, is a 400 and creates nothing. The acceptance time is stored as `User.termsAcceptedAt` (built). No response carries it: the app has no use for it.
 
 The app's onboarding screen shows an explicit consent control that links to the Terms of Use and Privacy Policy, and Continue stays disabled until it is ticked. Both legal screens are reachable before onboarding.
 
 - **The terms say there is no tolerance for objectionable content or abusive users**, and list what is forbidden, child sexual exploitation included. Apple's rejection notices quote this wording.
 - **No invite link opens a gallery before onboarding**, so nobody sees a photo before accepting.
 - **The minimum age is not decided yet.** 13 is the likely floor (14 in Quebec, where Law 25 asks for a parent's consent below that). It drives the store age ratings and the US state app-store age laws.
-- `termsAcceptedAt` stays nullable in the response. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
+- `termsAcceptedAt` stays nullable in the database. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
 
 ---
 

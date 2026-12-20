@@ -1,4 +1,4 @@
-import { getLocales } from "expo-localization";
+import { getCalendars, getLocales } from "expo-localization";
 import type { DevicePushToken } from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -22,14 +22,15 @@ const DEVICE_ID_KEY = "push.device-id";
  * - `queue` runs registrations one at a time: a token listener that fires
  *   while the launch registration is in flight waits for it, then finds the
  *   token already registered.
- * - `registered` is the account and device token the API last accepted, so
- *   the same token never registers twice in a session.
+ * - `registered` is the account, device token and time zone the API last
+ *   accepted, so the same phone never registers twice in a session, and does
+ *   register again when its person has travelled.
  * - `closing` is set by sign-out: nothing new starts while it waits for the
  *   request in flight.
  */
 let generation = 0;
 let queue: Promise<unknown> = Promise.resolve();
-let registered: { userId: string; deviceToken: string } | null = null;
+let registered: { userId: string; deviceToken: string; timezone: string | undefined } | null = null;
 let closing = false;
 
 const readDeviceId = (): string | null => {
@@ -59,11 +60,15 @@ export const forgetThisDevice = (): void => {
 
 const deviceTokenKey = ({ data }: DevicePushToken): string => (typeof data === "string" ? data : JSON.stringify(data));
 
-const isRegistered = (userId: string, deviceToken: string) =>
-  registered?.userId === userId && registered.deviceToken === deviceToken;
+/** The phone's IANA time zone now: its person's mornings are when pushes may come (docs/notifications.md §3). */
+const phoneTimeZone = (): string | undefined => getCalendars()[0]?.timeZone ?? undefined;
 
-/** Whether this session already registered this phone for the account. */
-export const isThisDeviceRegistered = (userId: string): boolean => registered?.userId === userId;
+/** Whether this session already registered this phone for the account, in the time zone it is in now. */
+export const isThisDeviceRegistered = (userId: string): boolean =>
+  registered?.userId === userId && registered.timezone === phoneTimeZone();
+
+const isRegistered = (userId: string, deviceToken: string) =>
+  isThisDeviceRegistered(userId) && registered?.deviceToken === deviceToken;
 
 const register = async (userId: string, at: number, given?: DevicePushToken): Promise<boolean> => {
   const current = () => at === generation;
@@ -78,18 +83,20 @@ const register = async (userId: string, at: number, given?: DevicePushToken): Pr
 
   const token = await getExpoPushToken(projectId, devicePushToken);
   if (!current()) return false;
+  const timezone = phoneTimeZone();
   const { data } = await devicesControllerRegister({
     body: {
       token,
       platform: Platform.OS === "ios" ? "IOS" : "ANDROID",
       locale: getLocales()[0]?.languageTag,
+      timezone,
     },
     throwOnError: true,
   });
   // Signed out, or another account, while the request was out: the id isn't this session's to keep.
   if (!current()) return false;
   storeDeviceId(unwrapEnvelope(data).id);
-  registered = { userId, deviceToken };
+  registered = { userId, deviceToken, timezone };
   return true;
 };
 

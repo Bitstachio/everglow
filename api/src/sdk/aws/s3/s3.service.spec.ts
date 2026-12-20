@@ -17,7 +17,8 @@ import { InternalServerErrorException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
-import { MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
+import { DownloadUrlSigner } from "./download-url-signer";
+import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 import { S3Service, presignedUrlExpiresAt } from "./s3.service";
 
 jest.mock("@aws-sdk/s3-request-presigner");
@@ -240,15 +241,12 @@ describe("S3Service", () => {
       const result = await service.deleteObjects(keys);
 
       expect(sendSpy).toHaveBeenCalledTimes(1);
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(DeleteObjectsCommand));
-      expect(sendSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          input: {
-            Bucket: bucket,
-            Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-          },
-        }),
-      );
+      const [command] = sendSpy.mock.calls[0] as [DeleteObjectsCommand];
+      expect(command).toBeInstanceOf(DeleteObjectsCommand);
+      expect(command.input).toEqual({
+        Bucket: bucket,
+        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+      });
       expect(result).toEqual({ deleted: keys, failed: [] });
     });
 
@@ -349,7 +347,9 @@ describe("S3Service", () => {
 
       const result = await service.getObjectStream("evidence/r/a.jpg");
 
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand));
+      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand), {
+        abortSignal: expect.any(AbortSignal) as AbortSignal,
+      });
       expect(result).toEqual({ body, contentType: "image/jpeg", contentLength: 4 });
     });
 
@@ -492,12 +492,13 @@ describe("S3Service", () => {
     });
 
     it("generates a presigned GET URL", async () => {
-      getSignedUrlMock.mockResolvedValue("https://signed-get");
+      const sign = jest.spyOn(DownloadUrlSigner.prototype, "sign").mockResolvedValue("https://signed-get");
 
       const url = await service.getPresignedDownloadUrl({ key: "a/b.jpg" });
 
       expect(url).toBe("https://signed-get");
-      expect(getSignedUrlMock).toHaveBeenCalledTimes(1);
+      expect(sign).toHaveBeenCalledWith("a/b.jpg", DEFAULT_PRESIGNED_URL_TTL_SECONDS);
+      sign.mockRestore();
     });
 
     it("wraps presigner errors in InternalServerErrorException", async () => {
@@ -505,6 +506,9 @@ describe("S3Service", () => {
 
       await expect(service.getPresignedUploadUrl({ key: "a/b.jpg" })).rejects.toBeInstanceOf(
         InternalServerErrorException,
+      );
+      await expect(service.getPresignedDownloadUrl({ key: "a/b.jpg" })).rejects.toThrow(
+        S3_SERVICE_ERRORS.PRESIGN_FAILED("a/b.jpg"),
       );
     });
   });
