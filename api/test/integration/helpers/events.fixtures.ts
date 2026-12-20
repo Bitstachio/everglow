@@ -5,6 +5,7 @@ import { UpdateEventDto } from "src/events/dto/update-event.dto";
 import { buildInvitationUrl } from "src/events/events.invitation";
 import { EventAccessWithUser } from "src/events/events.types";
 import { calendarDateOf } from "src/plans/gallery-schedule";
+import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { UserWithDetails } from "src/users/users.types";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./users.fixtures";
 import { TEST_OTHER_USER_ID, TEST_TARGET_USER_ID } from "./auth.fixtures";
@@ -216,3 +217,143 @@ export const expectedEventResponse = (
   createdAt: event.createdAt.toISOString(),
   updatedAt: event.updatedAt.toISOString(),
 });
+
+/** An event the platform suspended: read-only for its organizers. */
+export const buildSuspendedEvent = (overrides: Partial<Event> = {}): Event =>
+  buildEvent({ suspendedAt: new Date("2026-06-01T09:00:00.000Z"), ...overrides });
+
+const EVENTS_PATH = `/${API_GLOBAL_PREFIX}/events`;
+
+/** One events route, for the checks every route shares. */
+export type EventRoute = {
+  label: string;
+  method: "get" | "post" | "patch" | "put" | "delete";
+  /** Routes without an `:eventId` or a user id ignore the argument. */
+  path: (eventId: string, userId: string) => string;
+  /** A body that passes validation, so a refusal comes from the check under test. */
+  body?: object;
+  /** Goes through the organizer gate that refuses a suspended event with 403 EVENT_SUSPENDED. */
+  organizerChange: boolean;
+};
+
+export const EVENT_ROUTES: EventRoute[] = [
+  {
+    label: "POST /events",
+    method: "post",
+    path: () => EVENTS_PATH,
+    body: createEventPayload(),
+    organizerChange: false,
+  },
+  { label: "GET /events", method: "get", path: () => EVENTS_PATH, organizerChange: false },
+  {
+    label: "POST /events/join",
+    method: "post",
+    path: () => `${EVENTS_PATH}/join`,
+    body: { invitationUrl: TEST_INVITE_TOKEN },
+    organizerChange: false,
+  },
+  {
+    label: "GET /events/invites/:token/preview",
+    method: "get",
+    path: () => `${EVENTS_PATH}/invites/${TEST_INVITE_TOKEN}/preview`,
+    organizerChange: false,
+  },
+  {
+    label: "GET /events/:eventId",
+    method: "get",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}`,
+    organizerChange: false,
+  },
+  {
+    label: "PATCH /events/:eventId",
+    method: "patch",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}`,
+    body: updateEventPayload(),
+    organizerChange: true,
+  },
+  // Closing a suspended event is allowed: it frees the host's place.
+  {
+    label: "POST /events/:eventId/deactivate",
+    method: "post",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/deactivate`,
+    organizerChange: false,
+  },
+  // Delete loads the event itself, not through the organizer gate, and does not refuse a suspended event today.
+  // `events.service.spec.ts` pins that as a known bug (AE-8, it.failing).
+  {
+    label: "DELETE /events/:eventId",
+    method: "delete",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}`,
+    organizerChange: false,
+  },
+  {
+    label: "POST /events/:eventId/leave",
+    method: "post",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/leave`,
+    organizerChange: false,
+  },
+  {
+    label: "GET /events/:eventId/participants",
+    method: "get",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/participants`,
+    organizerChange: false,
+  },
+  {
+    label: "PUT /events/:eventId/participants/:targetUserId/access",
+    method: "put",
+    path: (eventId, userId) => `${EVENTS_PATH}/${eventId}/participants/${userId}/access`,
+    body: { accessLevel: AccessLevel.VIEWER },
+    organizerChange: true,
+  },
+  {
+    label: "DELETE /events/:eventId/participants/:targetUserId",
+    method: "delete",
+    path: (eventId, userId) => `${EVENTS_PATH}/${eventId}/participants/${userId}`,
+    organizerChange: true,
+  },
+  // Reading the bans is allowed on a suspended event.
+  {
+    label: "GET /events/:eventId/bans",
+    method: "get",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/bans`,
+    organizerChange: false,
+  },
+  {
+    label: "DELETE /events/:eventId/bans/:userId",
+    method: "delete",
+    path: (eventId, userId) => `${EVENTS_PATH}/${eventId}/bans/${userId}`,
+    organizerChange: true,
+  },
+  {
+    label: "POST /events/:eventId/regenerate-url",
+    method: "post",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/regenerate-url`,
+    organizerChange: true,
+  },
+  {
+    label: "POST /events/:eventId/invites/:accessLevel/regenerate",
+    method: "post",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/invites/${AccessLevel.VIEWER}/regenerate`,
+    organizerChange: true,
+  },
+  {
+    label: "POST /events/:eventId/cover/upload-url",
+    method: "post",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/cover/upload-url`,
+    body: { contentType: "image/jpeg", sizeBytes: 2048 },
+    organizerChange: true,
+  },
+  {
+    label: "PUT /events/:eventId/cover",
+    method: "put",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/cover`,
+    body: { uploadId: "9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f" },
+    organizerChange: true,
+  },
+  {
+    label: "DELETE /events/:eventId/cover",
+    method: "delete",
+    path: (eventId) => `${EVENTS_PATH}/${eventId}/cover`,
+    organizerChange: true,
+  },
+];

@@ -40,7 +40,7 @@ It replaces the personal 5 GB storage limit with limits per event; [photos-archi
 The API refuses with a 403 and a `code`, and the error carries nothing else. The app takes the numbers for its copy from two places, which share one shape: a `plan`, its `limits` (null for no limit), and the `usage` counted the same way.
 
 - **An event** carries its own: `limits.members` and `limits.storageBytes`, with `usage` for both (storage in bytes, as a decimal string).
-- **`GET /users/me/limits`** has the account's: `limits.activeEvents` and `usage.activeEvents`, plus `nextClosingEvent` (`id`, `title`, `galleryClosesAt`), the active event whose gallery closes first and frees a place, or null. Its `newEvent` lists what the create form offers: the plan a new event gets, its gallery lengths, the default, and the latest date it can have.
+- **`GET /users/me/limits`** has the account's: `limits.activeEvents` and `usage.activeEvents`, plus `nextClosingEvent` (`id`, `title`, `galleryClosesAt`), the active event they are still in whose gallery closes first and frees a place, or null. An event its creator left still counts until it closes, but is never named: they can no longer read it. Its `newEvent` lists what the create form offers: the plan a new event gets, its gallery lengths, the default, and the latest date it can have.
 
 | Code                          | When                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ Why per event first: the whole category charges this way (POV, Kululu, GuestPix,
 ## What the first build includes
 
 1. **Limits stored per event, as its plan**, not as constants in code. A paid tier then means a different plan on the event, and the numbers can change without a release.
-2. **A warning before the gallery closes**, 1 day before, and 7 days before for galleries open 14 days or more, with "download all".
+2. **A warning before the gallery closes**, at 09:00 where each member is the day before its last day, and 7 days before its last day for galleries open 14 days or more, with "download all" ([notifications.md](./notifications.md#when-the-gallery-pushes-go-out)).
 3. **Usage tracking:** storage used, members and downloads per event. These set the paid prices.
 4. **Reported photos are kept when a gallery closes**, for the retention window in [EV-61](https://linear.app/mehrshadfb/issue/EV-61), so closing a gallery never destroys evidence.
 
