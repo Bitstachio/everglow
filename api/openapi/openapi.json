@@ -4641,7 +4641,9 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 100
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Null while the event is suspended, for anyone who isn't a member."
           },
           "date": {
             "type": "string",
@@ -4690,7 +4692,7 @@
           },
           "host": {
             "nullable": true,
-            "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.",
+            "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.",
             "type": "object",
             "allOf": [
               {

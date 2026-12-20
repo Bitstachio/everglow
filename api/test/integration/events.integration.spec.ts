@@ -852,7 +852,7 @@ describe("EventsController (integration)", () => {
     type InvitePreviewBody = {
       state: string;
       eventId: string | null;
-      title: string;
+      title: string | null;
       date: string;
       invitationUrl: string;
       accessLevel: string;
@@ -1003,6 +1003,37 @@ describe("EventsController (integration)", () => {
       const response = await preview(200);
 
       expect((response.body as WrappedResponse<InvitePreviewBody>).data).toMatchObject({ state, eventId: null });
+    });
+
+    it.each([
+      ["open", {}, "EVENT_SUSPENDED"],
+      ["closed", { galleryClosesAt: new Date(Date.now() - 60_000) }, "EVENT_GALLERY_CLOSED"],
+    ])("doesn't name a suspended event or its host, with the gallery %s", async (_gallery, gallery, state) => {
+      const event = buildEvent({ suspendedAt: new Date(), ...gallery });
+      setupPreview(event);
+
+      const response = await preview(200);
+
+      expect((response.body as WrappedResponse<InvitePreviewBody>).data).toMatchObject({
+        state,
+        title: null,
+        host: null,
+      });
+      expect(JSON.stringify(response.body)).not.toContain(event.title);
+      expect(JSON.stringify(response.body)).not.toContain("Jane Doe");
+    });
+
+    it("still names a suspended event to its members", async () => {
+      const event = buildEvent({ suspendedAt: new Date() });
+      setupPreview(event);
+      prisma.eventAccess.findUnique.mockResolvedValue(buildParticipantAccess({ userId: TEST_OTHER_USER_ID }));
+
+      const response = await preview(200);
+
+      expect((response.body as WrappedResponse<InvitePreviewBody>).data).toMatchObject({
+        state: "ALREADY_A_MEMBER",
+        title: event.title,
+      });
     });
 
     it("returns ORGANIZER_BLOCKED_BY_CALLER naming the organizer, so the app can unblock them", async () => {
