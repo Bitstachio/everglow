@@ -102,7 +102,7 @@ test("Close is on the top bar's left, and Reset sits quietly right under Share",
 test("shows a blank envelope while the roll loads", async () => {
   mockFindOne.mockReturnValue(new Promise(() => {}));
   mockGetParticipants.mockReturnValue(new Promise(() => {}));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -115,7 +115,7 @@ test("shows a blank envelope while the roll loads", async () => {
 test("says when the invite couldn't load, and tries again", async () => {
   mockFindOne.mockRejectedValueOnce(new Error("Offline"));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -132,7 +132,7 @@ test("says when the invite couldn't load, and tries again", async () => {
 test("offline, the invite says you're offline, and Back closes it", async () => {
   mockFindOne.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
