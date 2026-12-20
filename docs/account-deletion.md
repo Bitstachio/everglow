@@ -202,6 +202,8 @@ The limit applies **only where the reconciler is on** (`ACCOUNT_DELETION_RECONCI
 
 From the moment the flag is set the account is leaving, and if the deletion is abandoned it may stay flagged for a while. Its name, username and avatar should not linger on other people's screens meanwhile: `GET /events/:eventId/participants` leaves out members whose `deletionStartedAt` is set, and an invite preview never names such an organizer as the host (the next organizer is named, or none). Prep's organizer rules already ignore them as cover and as successors (§6). The member count on an invite still includes them, because joining still counts their membership until the row goes.
 
+Someone out of sight can't be picked from the list either: reporting them as a member or changing their role answers `TARGET_NOT_A_MEMBER`, as for someone who left. Removing them still works, so that a ban made while they are leaving is carried over to the tombstone with their other bans (§6a). Photos they leave behind can still be reported.
+
 **Recovering an abandoned deletion.** The counter is never reset automatically, so once the underlying cause is fixed the row has to be handed back to the job by hand:
 
 ```sql
@@ -271,6 +273,7 @@ Two things fix it, and both are needed.
 | `Event.creatorId`                                                   | `SetNull` | Attribution only. Who may read or manage an event is `EventAccess`, never this column: a creator who left or was removed reads nothing of it.                            |
 | `Photo.addedById`                                                   | `SetNull` | A photo may outlive its uploader; it still counts toward its event's gallery storage until the gallery closes.                                                           |
 | `Report.reporterId`, `Report.reportedUserId`, `Report.resolvedById` | `SetNull` | A report is evidence that belongs to the event; it outlives whoever filed it, was named in it, or resolved it ([moderation.md](./moderation.md#what-happens-on-delete)). |
+| `ReportFormerOrganizer.userId`                                      | `Cascade` | Only decides what this account may do as a moderator ([moderation.md §8](./moderation.md#8-platform-tools)).                                                             |
 | `EventBan.userId`                                                   | `Cascade` | The row goes with the account, but the ban does not: the saga copies it onto the tombstone first (§6a). `EventBan.bannedById` is `SetNull`: the ban outlives the organizer who issued it. |
 | `Event.coverUpdatedById`                                            | `SetNull` | Attribution of the current cover only; the cover stays.                                                                                                                  |
 | `Event.deactivatedById`                                             | `SetNull` | Attribution of who deactivated the event only; it stays closed, and `deactivatedAt` stays set.                                                                           |
@@ -313,6 +316,7 @@ The reconciler stays the **safety net** for crashes and for relations someone ad
 | Uploaded photos in surviving events           | `?photos=KEEP`: kept with no uploader until the gallery closes, moved to a key that does not name the account. `?photos=DELETE`: removed from every event; a reported one keeps its evidence copy (below). |
 | Uploads in flight (`PENDING`)                 | Always discarded, objects purged.                                              |
 | Reports filed, received or resolved           | Kept with the account's id nulled, for the report retention window, not tied to the event (below). |
+| Having organized a reported event (`ReportFormerOrganizer`) | Deleted by cascade, and not written any more once the deletion starts. |
 | Blocks, in either direction                   | Deleted by cascade.                                                            |
 | Phones registered for pushes (`UserDevice`)   | Deleted by cascade. Nothing is sent to an account once its deletion starts.    |
 | A suspension, event bans                      | Carried on the tombstone: a later sign-in with the same identity gets them back (below). |

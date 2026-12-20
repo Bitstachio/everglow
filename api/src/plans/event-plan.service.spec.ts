@@ -251,7 +251,12 @@ describe("EventPlanService", () => {
       });
       expect(prisma.event.count).toHaveBeenCalledWith({ where: activeEventsCreatedBy(userId, now) });
       expect(prisma.event.findFirst).toHaveBeenCalledWith({
-        where: { AND: [activeEventsCreatedBy(userId, now), { galleryClosesAt: { not: null } }] },
+        where: {
+          AND: [
+            activeEventsCreatedBy(userId, now),
+            { galleryClosesAt: { not: null }, eventAccesses: { some: { userId } } },
+          ],
+        },
         orderBy: [{ galleryClosesAt: "asc" }, { id: "asc" }],
         select: { id: true, title: true, galleryClosesAt: true },
       });

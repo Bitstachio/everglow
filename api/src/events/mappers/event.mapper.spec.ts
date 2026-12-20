@@ -69,7 +69,6 @@ describe("EventMapper", () => {
         galleryWindowDays: null,
         galleryWindowOptions: [3, 7, 14, 30],
         deactivatedAt: null,
-        deactivatedById: null,
         limits: { members: 30, storageBytes: "3221225472" },
         usage: { members: 4, storageBytes: "1288490188" },
         photoCount: 148,
@@ -133,16 +132,15 @@ describe("EventMapper", () => {
       });
     });
 
-    it("reports a deactivated event as CLOSED, with when and by whom", () => {
+    it("reports a deactivated event as CLOSED, with when but not by whom", () => {
       const deactivatedAt = new Date(Date.now() - 60_000);
       const deactivatedById = "22222222-2222-2222-2222-222222222222";
       const deactivated = { ...event, galleryClosesAt: deactivatedAt, deactivatedAt, deactivatedById };
 
-      expect(EventMapper.toResponseDto(deactivated, null, limits, usage, 0, AccessLevel.ORGANIZER)).toMatchObject({
-        galleryState: "CLOSED",
-        deactivatedAt,
-        deactivatedById,
-      });
+      const dto = EventMapper.toResponseDto(deactivated, null, limits, usage, 0, AccessLevel.ORGANIZER);
+
+      expect(dto).toMatchObject({ galleryState: "CLOSED", deactivatedAt });
+      expect(JSON.stringify(dto)).not.toContain(deactivatedById);
     });
 
     it("reports SUSPENDED over anything else, and hides the description", () => {
@@ -321,13 +319,12 @@ describe("EventMapper", () => {
 
   describe("toBanResponseDto", () => {
     const bannedUserId = "44444444-4444-4444-4444-444444444444";
-    const bannedAt = new Date("2026-09-16T08:30:00.000Z");
     const ban: EventBanWithUser = {
       id: "bbbbbbbb-0000-4000-8000-000000000001",
       eventId: event.id,
       userId: bannedUserId,
       bannedById: event.creatorId,
-      createdAt: bannedAt,
+      createdAt: now,
       user: {
         id: bannedUserId,
         providerSub: "auth0|banned",
@@ -358,13 +355,11 @@ describe("EventMapper", () => {
         userId: bannedUserId,
         name: "Target User",
         username: "target.user",
-        bannedAt,
       });
       expect(EventMapper.toBanResponseDto({ ...ban, user: { ...ban.user, details: null } })).toEqual({
         userId: bannedUserId,
         name: null,
         username: null,
-        bannedAt,
       });
     });
   });

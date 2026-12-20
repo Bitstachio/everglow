@@ -794,13 +794,13 @@ describe("EventsService", () => {
     });
 
     it("returns an empty array when the user has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(userWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const result = await service.findAllForUser(userId);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: userId },
-        include: userWithDetailsInclude,
+        where: { id: userId, details: { isNot: null } },
+        select: { id: true },
       });
       expect(result).toEqual([]);
       expect(prisma.event.findMany).not.toHaveBeenCalled();
@@ -3337,7 +3337,7 @@ describe("EventsService", () => {
       const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.ORGANIZER);
 
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
         data: { accessLevel: AccessLevel.ORGANIZER },
         include: eventAccessWithUserInclude(callerId),
       });
