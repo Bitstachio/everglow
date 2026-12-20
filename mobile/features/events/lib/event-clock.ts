@@ -22,7 +22,7 @@ export const formatEventRange = ({ timezone }: OnAClock, from: DateInput, to: Da
 /**
  * "Tue, 7 Jul, 23:59" at the event. Where the phone's clock shows another time
  * the event's place is named, so nobody reads it as their own:
- * "Tue, 7 Jul, 23:59 Vancouver time".
+ * "Tue, 7 Jul, 23:59 Vancouver time". The place and "time" stay on one line.
  */
 export const formatEventMoment = (
   t: TFunction<"event">,
