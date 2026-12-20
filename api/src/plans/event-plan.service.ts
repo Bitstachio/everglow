@@ -69,7 +69,7 @@ export interface NewEventTerms {
 export interface AccountUsage {
   /** Events the account created that are upcoming or whose galleries are open. */
   activeEvents: number;
-  /** The active event whose gallery closes first; null when none is set to close. */
+  /** The active event they are in whose gallery closes first; null when none is set to close. */
   nextClosingEvent: ClosingEvent | null;
 }
 
@@ -218,14 +218,17 @@ export class EventPlanService {
 
   /**
    * An account's active events, counted the way the limit counts them, and the
-   * one whose gallery closes first: closing frees its place. Two queries.
+   * one whose gallery closes first: closing frees its place. An event its
+   * creator has left or was removed from still counts, but is never named:
+   * `creatorId` is attribution, and only membership lets anyone read an event.
+   * Two queries.
    */
   async accountUsageFor(userId: string, now: Date = new Date()): Promise<AccountUsage> {
     const active = activeEventsCreatedBy(userId, now);
     const [activeEvents, next] = await Promise.all([
       this.prisma.event.count({ where: active }),
       this.prisma.event.findFirst({
-        where: { AND: [active, { galleryClosesAt: { not: null } }] },
+        where: { AND: [active, { galleryClosesAt: { not: null }, eventAccesses: { some: { userId } } }] },
         orderBy: [{ galleryClosesAt: "asc" }, { id: "asc" }],
         select: { id: true, title: true, galleryClosesAt: true },
       }),
