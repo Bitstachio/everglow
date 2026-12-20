@@ -787,3 +787,15 @@ model NotificationDelivery {
   // Receipts to check.
   @@index([status, createdAt])
 }
+
+// How often one caller used one limited route in the current window, counted
+// across every copy of the API (docs/rate-limiting.md). Written only by
+// SharedRateLimitStorage, in SQL. UNLOGGED, which Prisma cannot express.
+model RateLimitBucket {
+  // SHA-256 of the tier, the route and the caller. No id or address is stored.
+  key      String   @id @db.Char(64)
+  hits     Int
+  // When the window ends, or the block once the limit is passed. Expired rows
+  // are deleted about once an hour. No index on it, so counting stays cheap.
+  resetsAt DateTime @db.Timestamptz(3)
+}
