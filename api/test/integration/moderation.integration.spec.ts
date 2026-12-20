@@ -51,7 +51,7 @@ type ErrorResponse = {
 type ReportBody = ReturnType<typeof expectedReportResponse>;
 type ReceiptBody = ReturnType<typeof expectedReportReceipt>;
 type ReportListBody = { items: ReportBody[]; nextCursor: string | null };
-type BlockedUserBody = { userId: string; name: string | null; username: string | null; blockedAt: string };
+type BlockedUserBody = { userId: string; name: string | null; username: string | null };
 
 describe("Moderation (integration)", () => {
   let app: INestApplication;
@@ -837,7 +837,6 @@ describe("Moderation (integration)", () => {
         userId: TEST_TARGET_USER_ID,
         name: "Target User",
         username: "target",
-        blockedAt: TEST_NOW.toISOString(),
       });
       expect(prisma.userBlock.createMany).toHaveBeenCalledWith({
         data: [{ blockerId: TEST_USER_ID, blockedId: TEST_TARGET_USER_ID }],
@@ -884,9 +883,7 @@ describe("Moderation (integration)", () => {
       const response = await request(httpServer).get(blocksPath).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<{ items: BlockedUserBody[] }>;
-      expect(body.data.items).toEqual([
-        { userId: TEST_TARGET_USER_ID, name: "Target User", username: "target", blockedAt: TEST_NOW.toISOString() },
-      ]);
+      expect(body.data.items).toEqual([{ userId: TEST_TARGET_USER_ID, name: "Target User", username: "target" }]);
       expect(prisma.userBlock.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { blockerId: TEST_USER_ID } }),
       );

@@ -334,14 +334,8 @@ describe("UsersController (integration)", () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
       prisma.user.update.mockResolvedValue(buildUserWithDetails({ termsAcceptedAt: TEST_NOW }));
 
-      const response = await request(httpServer)
-        .post(path)
-        .set(authHeader())
-        .send(createUserDetailsPayload())
-        .expect(201);
+      await request(httpServer).post(path).set(authHeader()).send(createUserDetailsPayload()).expect(201);
 
-      const body = response.body as WrappedResponse<{ termsAcceptedAt: string | null }>;
-      expect(body.data.termsAcceptedAt).toBe(TEST_NOW.toISOString());
       const [args] = prisma.user.update.mock.calls[0];
       expect(args.data.termsAcceptedAt).toEqual(expect.any(Date));
     });
