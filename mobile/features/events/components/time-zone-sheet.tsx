@@ -27,15 +27,6 @@ type TimeZoneSheetProps = {
 
 const MAX_LIST_HEIGHT = 440;
 
-/** The end of the list fades out: there is more. */
-const Fade = () => (
-  <View
-    pointerEvents="none"
-    className="absolute bottom-0 left-0 right-0 h-8"
-    style={{ experimental_backgroundImage: "linear-gradient(to bottom, rgba(21,21,21,0) 0%, rgba(21,21,21,1) 100%)" }}
-  />
-);
-
 const TimeZoneList = ({ groups, onSelect, disabled }: TimeZoneListProps) => {
   const { t } = useTranslation("event");
   // How much height the sheet leaves the list, and where its first row under a heading is.
@@ -43,43 +34,37 @@ const TimeZoneList = ({ groups, onSelect, disabled }: TimeZoneListProps) => {
   const [row, setRow] = useState<LayoutRectangle | null>(null);
 
   return (
-    <View className="shrink">
-      <ScrollView
-        testID="time-zone-list"
-        className="shrink grow-0"
-        contentContainerClassName="pb-8"
-        style={{ maxHeight: row ? endMidRow(height, row) : MAX_LIST_HEIGHT }}
-        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-      >
-        <View accessibilityRole="radiogroup">
-          <Text className="pb-3 font-sans text-body text-text-2">{t("settings.editTimeZone.hint")}</Text>
-          {groups.map(({ heading, choices }, groupIndex) => (
-            <Fragment key={groupIndex}>
-              {heading ? (
-                <FilterSheetLabel accessibilityRole="header" className="pb-2 pt-6">
-                  {heading}
-                </FilterSheetLabel>
-              ) : null}
-              {choices.map(({ timeZone, place, time, selected }, index) => (
-                <OptionRow
-                  key={timeZone}
-                  title={place}
-                  meta={time}
-                  selected={selected}
-                  disabled={disabled}
-                  className={index === 0 ? "border-t-0" : undefined}
-                  onPress={() => onSelect(timeZone)}
-                  onLayout={
-                    groupIndex === 1 && index === 0 ? ({ nativeEvent }) => setRow(nativeEvent.layout) : undefined
-                  }
-                />
-              ))}
-            </Fragment>
-          ))}
-        </View>
-      </ScrollView>
-      <Fade />
-    </View>
+    <ScrollView
+      testID="time-zone-list"
+      className="shrink grow-0"
+      style={{ maxHeight: row ? endMidRow(height, row) : MAX_LIST_HEIGHT }}
+      onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+    >
+      <View accessibilityRole="radiogroup">
+        <Text className="pb-3 font-sans text-body text-text-2">{t("settings.editTimeZone.hint")}</Text>
+        {groups.map(({ heading, choices }, groupIndex) => (
+          <Fragment key={groupIndex}>
+            {heading ? (
+              <FilterSheetLabel accessibilityRole="header" className="pb-2 pt-6">
+                {heading}
+              </FilterSheetLabel>
+            ) : null}
+            {choices.map(({ timeZone, place, time, selected }, index) => (
+              <OptionRow
+                key={timeZone}
+                title={place}
+                meta={time}
+                selected={selected}
+                disabled={disabled}
+                className={index === 0 ? "border-t-0" : undefined}
+                onPress={() => onSelect(timeZone)}
+                onLayout={groupIndex === 1 && index === 0 ? ({ nativeEvent }) => setRow(nativeEvent.layout) : undefined}
+              />
+            ))}
+          </Fragment>
+        ))}
+      </View>
+    </ScrollView>
   );
 };
 
