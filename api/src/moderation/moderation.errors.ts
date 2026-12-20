@@ -1,5 +1,6 @@
 import { HttpStatus } from "@nestjs/common";
 import type { ApiErrorDefinition } from "src/common/errors/api-error.types";
+import { REPORT_DAILY_LIMIT_WINDOW_HOURS } from "./moderation.constants";
 
 /** Reports and blocks (docs/moderation.md). */
 export const MODERATION_API_ERRORS = {
@@ -13,7 +14,17 @@ export const MODERATION_API_ERRORS = {
   },
   CANNOT_RESOLVE_OWN_REPORT: {
     status: HttpStatus.FORBIDDEN,
-    message: ({ reportId }: { reportId: string }) => `Report "${reportId}" is about the caller or their photo`,
+    message: ({ reportId }: { reportId: string }) =>
+      `Report "${reportId}", or one it settles too, was filed by the caller or is about them`,
+  },
+  CANNOT_DECIDE_OWN_CASE: {
+    status: HttpStatus.FORBIDDEN,
+    message: "The caller organizes the event or has an open report in this case, so another moderator has to decide it",
+  },
+  CANNOT_HANDLE_OWN_REPORT: {
+    status: HttpStatus.FORBIDDEN,
+    message: ({ reportId }: { reportId: string }) =>
+      `Report "${reportId}" is about the caller, so another moderator has to handle it`,
   },
   REPORT_ALREADY_RESOLVED: {
     status: HttpStatus.CONFLICT,
@@ -39,6 +50,11 @@ export const MODERATION_API_ERRORS = {
   REPORT_CHANGED_CONCURRENTLY: {
     status: HttpStatus.CONFLICT,
     message: "The caller's open report on this target was resolved while a new one was being filed",
+  },
+  REPORT_DAILY_LIMIT_REACHED: {
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: ({ limit }: { limit: number }) =>
+      `Daily report limit reached (${limit} per event in ${REPORT_DAILY_LIMIT_WINDOW_HOURS} hours)`,
   },
   REPORT_RECENTLY_DISMISSED: {
     status: HttpStatus.CONFLICT,

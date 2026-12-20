@@ -12,6 +12,7 @@ import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
 import { ImageUploadService } from "src/images/image-upload.service";
 import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
@@ -22,7 +23,7 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
-import { assertNotLastOrganizer } from "./last-organizer";
+import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
   EventInviteAccessLevel,
@@ -264,6 +265,9 @@ export class EventsService {
   private async findInvite(
     token: string,
   ): Promise<{ invite: EventInvite & { accessLevel: EventInviteAccessLevel }; event: Event }> {
+    // No invite holds a control character, and Postgres refuses to look one up.
+    if (hasControlCharacters(token)) throw inviteNotFound(token);
+
     const invite = await this.prisma.eventInvite.findUnique({ where: { token } });
     // Organizer links no longer exist; one that slipped through reads as unknown.
     if (!invite || !isInviteAccessLevel(invite.accessLevel)) {
@@ -292,11 +296,11 @@ export class EventsService {
       this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId: callerId, eventId: event.id } } }),
       this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
       this.findBlocksWithOrganizers(event.id, callerId),
-      // An organizer whose account is being deleted is not shown as the host:
-      // they are leaving, and an abandoned deletion must not keep a name on
-      // the invite indefinitely (docs/account-deletion.md §4).
+      // Only an organizer who can run the event is shown as the host. One whose
+      // account is being deleted is leaving, and an abandoned deletion must not
+      // keep a name on the invite indefinitely (docs/account-deletion.md §4).
       this.prisma.eventAccess.findMany({
-        where: { eventId: event.id, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+        where: { ...WORKING_ORGANIZER, eventId: event.id },
         orderBy: { createdAt: "asc" },
         select: { userId: true, user: { select: { details: { select: { name: true } } } } },
       }),

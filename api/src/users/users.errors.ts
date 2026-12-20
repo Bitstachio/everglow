@@ -52,9 +52,11 @@ export const USER_API_ERRORS = {
   USERNAME_RESERVED: {
     status: HttpStatus.BAD_REQUEST,
     message: ({ username }: { username: string }) => `Username "${username}" is reserved`,
+    logMessage: "The username is reserved",
   },
   USERNAME_TAKEN: {
     status: HttpStatus.CONFLICT,
     message: ({ username }: { username: string }) => `Username "${username}" is taken`,
+    logMessage: "The username is taken",
   },
 } as const satisfies Record<string, ApiErrorDefinition>;

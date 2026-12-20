@@ -20,7 +20,6 @@ const InviteScreen = () => {
   const {
     edge,
     invite,
-    readyStamp,
     invitationUrl,
     shut,
     isLoading,
@@ -84,11 +83,10 @@ const InviteScreen = () => {
           <EventInvite
             {...invite}
             onSelect={onSelectKind}
-            stamp={readyStamp ? <Stamp title={readyStamp} /> : undefined}
             action={
               invitationUrl ? (
                 // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
-                <View className="items-start">
+                <View className="items-center">
                   <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
                   <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
                 </View>
