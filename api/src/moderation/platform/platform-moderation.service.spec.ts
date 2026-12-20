@@ -441,6 +441,36 @@ describe("PlatformModerationService", () => {
   });
 
   describe("liftReview", () => {
+    beforeEach(() => {
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.eventAccess.findMany.mockResolvedValue([]);
+    });
+
+    it("leaves the review to another moderator when the caller organizes the event", async () => {
+      prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
+      prisma.eventAccess.findMany.mockResolvedValue([{ userId: moderatorId }] as never);
+      prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: "another-moderator" }] as never);
+
+      await expect(service.liftReview(eventId, moderatorId)).rejects.toMatchObject({
+        response: { code: "CANNOT_DECIDE_OWN_CASE" },
+      });
+      expect(prisma.event.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("lifts it for an organizer who is the only moderator, and logs that it is their own case", async () => {
+      prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
+      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      prisma.eventAccess.findMany.mockResolvedValue([{ userId: moderatorId }] as never);
+      prisma.user.findMany.mockResolvedValue([{ id: moderatorId }] as never);
+
+      await service.liftReview(eventId, moderatorId);
+
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.review.lifted", moderatorId, ownCase: true }),
+        expect.any(String),
+      );
+    });
+
     it("clears the review and logs it", async () => {
       const underReviewAt = new Date();
       prisma.event.findUnique.mockResolvedValue({ underReviewAt } as never);
@@ -453,7 +483,7 @@ describe("PlatformModerationService", () => {
         data: { underReviewAt: null },
       });
       expect(logger.info).toHaveBeenCalledWith(
-        expect.objectContaining({ event: "event.review.lifted", eventId, moderatorId }),
+        expect.objectContaining({ event: "event.review.lifted", eventId, moderatorId, ownCase: false }),
         expect.any(String),
       );
     });

@@ -16,6 +16,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
+import { assertNotOwnEvent } from "../own-case";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import { ReportWithEvidence } from "./platform-report.mapper";
 
@@ -259,11 +260,15 @@ export class PlatformModerationService {
     return report;
   }
 
-  /** Ends an event's review: joins and uploads work again, and the close job may remove its photos. */
+  /**
+   * Ends an event's review: joins and uploads work again, and the close job may
+   * remove its photos. Not for a moderator's own case (assertNotOwnCase).
+   */
   async liftReview(eventId: string, moderatorId: string): Promise<void> {
     const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { underReviewAt: true } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     if (!event.underReviewAt) return;
+    const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
     // Only the review that was read: one that started since has its own reports to judge.
     const { count } = await this.prisma.event.updateMany({
@@ -275,7 +280,7 @@ export class PlatformModerationService {
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     }
     this.logger.info(
-      { event: "event.review.lifted", eventId, moderatorId, underReviewAt: event.underReviewAt, audit: true },
+      { event: "event.review.lifted", eventId, moderatorId, underReviewAt: event.underReviewAt, ownCase, audit: true },
       "Event review lifted",
     );
   }
