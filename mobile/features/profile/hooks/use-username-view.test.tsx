@@ -23,24 +23,26 @@ const viewOf = async (username: string, over: Partial<UsernameAvailabilityState>
   return JSON.parse(screen.getByTestId("view").children.join(""));
 };
 
-test("a name that is still too short says nothing, also when the check calls it wrong", async () => {
-  expect(await viewOf("ad", { username: "ad", reason: "INVALID_FORMAT" })).toEqual({ kind: "idle" });
+const hint = { kind: "hint", message: "At least 3 characters" };
+
+test("a name that is still too short gets a hint, also when the check calls it wrong", async () => {
+  expect(await viewOf("ad", { username: "ad", reason: "INVALID_FORMAT" })).toEqual(hint);
 });
 
-test("a short name says so once the field is left, and is quiet again from the next key on", async () => {
+test("a short name is a mistake once the field is left, and a hint again from the next key on", async () => {
   const { result, rerender } = await renderHook(
     ({ username }: { username: string }) => useUsernameView(username, answer({ status: "idle", username })),
     { initialProps: { username: "ad" } },
   );
-  expect(result.current.view).toEqual({ kind: "idle" });
+  expect(result.current.view).toEqual(hint);
 
   await act(async () => result.current.onLeaveField());
   expect(result.current.view).toEqual({ kind: "notice", message: "At least 3 characters" });
 
   await rerender({ username: "a" });
-  expect(result.current.view).toEqual({ kind: "idle" });
+  expect(result.current.view).toEqual(hint);
   await rerender({ username: "ad" });
-  expect(result.current.view).toEqual({ kind: "idle" });
+  expect(result.current.view).toEqual(hint);
 });
 
 test("an empty field says nothing when it is left", async () => {
