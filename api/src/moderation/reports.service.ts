@@ -1,6 +1,7 @@
 import { subject } from "@casl/ability";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   AccessLevel,
   Event,
@@ -26,11 +27,15 @@ import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.co
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
+import { assertNotLastOrganizer } from "src/events/last-organizer";
 import { eventWithCallerAccessInclude } from "src/events/events.types";
+import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
+import { lockForTransaction, runExclusively } from "src/prisma/advisory-lock";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CreateReportDto } from "./dto/create-report.dto";
@@ -43,6 +48,7 @@ import {
   ReportResolutionAction,
   CHILD_SAFETY_HOLD_DAYS,
   PLATFORM_ONLY_REPORT_REASONS,
+  REPORT_DAILY_LIMIT_WINDOW_HOURS,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
   SEVERE_REPORT_REASONS,
   STALE_REPORT_AFTER_HOURS,
@@ -51,8 +57,16 @@ import {
   underReviewThreshold,
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
+import { assertNotOwnCase, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { ageInDays, alertRemovalDeadlines, remindLongOpenReports, removalDueAtFor } from "./report-deadlines";
+import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
+import {
+  ageInDays,
+  alertRemovalDeadlines,
+  markReports,
+  remindLongOpenReports,
+  removalDueAtFor,
+} from "./report-deadlines";
 import {
   PLATFORM_ESCALATIONS,
   escalateToPlatform,
@@ -70,10 +84,13 @@ interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reported
   eventTitle: string;
 }
 
+const reportTargetLockKey = ({ targetType, eventId, photoId, reportedUserId }: ReportTarget): string =>
+  `report-target:${targetType}:${eventId}:${photoId ?? reportedUserId ?? ""}`;
+
 /** Facts about the target that decide whether a new report is escalated. */
 interface EscalationContext {
-  /** The reported user's role in the event; null when they are not a member or no longer exist. */
-  reportedAccessLevel: AccessLevel | null;
+  /** The reported user's place in the event; null when they are not a member or no longer exist. */
+  reportedAccess: Pick<EventAccess, "userId" | "accessLevel"> | null;
   /** The event's hide threshold, for PHOTO reports. */
   hideThreshold?: number;
   /** An EVENT report: always the platform owner's to review. */
@@ -97,9 +114,25 @@ export interface StaleReportCheckResult {
   removalOverdue: number;
   /** OPEN reports over a week old announced again this run (weekly). */
   reminded: number;
+  /** Set when another replica held the lock, so this one checked nothing. */
+  ranElsewhere?: true;
 }
 
+// The stale check runs on one replica at a time (runExclusively): each one
+// would otherwise read the same unannounced reports and page twice. The
+// timeout is well past a run's length.
+const STALE_CHECK_LOCK_KEY = "moderation:stale-reports";
+const STALE_CHECK_LOCK_TIMEOUT_MS = 30 * 60_000;
+
 const isGalleryClosed = (event: Event): boolean => galleryStateOf(event) === GALLERY_STATES.CLOSED;
+
+/** How a failed step after the commit is logged (ReportsService.afterCommit). */
+interface AfterCommitFailure {
+  level: "warn" | "error";
+  event: string;
+  reportId: string;
+  message: string;
+}
 
 @Injectable()
 export class ReportsService {
@@ -111,6 +144,7 @@ export class ReportsService {
     private readonly photoPurgeService: PhotoPurgeService,
     private readonly evidenceService: EvidenceService,
     private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -158,7 +192,7 @@ export class ReportsService {
       target,
       dto,
       {
-        reportedAccessLevel: uploaderAccess?.accessLevel ?? null,
+        reportedAccess: uploaderAccess,
         hideThreshold: reportHideThreshold(photo.event._count.eventAccesses),
       },
       {
@@ -203,7 +237,7 @@ export class ReportsService {
       callerId,
       target,
       dto,
-      { reportedAccessLevel: targetAccess.accessLevel, galleryClosed: isGalleryClosed(event) },
+      { reportedAccess: targetAccess, galleryClosed: isGalleryClosed(event) },
       { subjectUserId: targetUserId },
     );
   }
@@ -235,7 +269,7 @@ export class ReportsService {
       target,
       dto,
       {
-        reportedAccessLevel: null,
+        reportedAccess: null,
         targetIsEvent: true,
         coverUpdatedById: event.coverUpdatedById,
         memberCount: event._count.eventAccesses,
@@ -335,6 +369,10 @@ export class ReportsService {
     if (loaded.reportedUserId === callerId || loaded.reporterId === callerId) {
       throw new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
     }
+    // Before the target checks: an earlier REMOVE_PHOTO took the photo with
+    // it, and a repeat verdict is "already resolved", not "photo gone" (§3).
+    // The guarded update below still settles a race between two organizers.
+    if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
     const photo = await this.photoToRemove(loaded, action);
     const removedMemberId = action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER ? loaded.reportedUserId : null;
@@ -368,60 +406,65 @@ export class ReportsService {
       return this.dismissSevere(loaded, callerId, sameTarget, closable);
     }
 
-    const { resolved, closedReports, removedMember, severeMoved } = await this.prisma.$transaction(async (tx) => {
-      // Guarded on OPEN and the queue so that, of two organizers acting at
-      // once, one wins and the other is told, instead of both removing things.
-      const [acted] = await tx.report.updateManyAndReturn({
-        where: { id: reportId, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
-        data: resolution,
-      });
-      if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
+    const { resolved, closedReports, removedMember, severeMoved, queued } = await this.prisma.$transaction(
+      async (tx) => {
+        await lockEventReports(tx, event.id);
+        // Guarded on OPEN and the queue so that, of two organizers acting at
+        // once, one wins and the other is told, instead of both removing things.
+        const [acted] = await tx.report.updateManyAndReturn({
+          where: { id: reportId, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
+          data: resolution,
+        });
+        if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
-      // A dismissal never closes a severe report: those go to the platform.
-      const severeToPlatform =
-        dismissing && sameTarget
-          ? await tx.report.findMany({
-              where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
-              select: { id: true },
+        // A dismissal never closes a severe report: those go to the platform.
+        const severeToPlatform =
+          dismissing && sameTarget
+            ? await tx.report.findMany({
+                where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
+                select: { id: true },
+              })
+            : [];
+        const moved = await escalateToPlatform(
+          tx,
+          severeToPlatform.map((report) => report.id),
+          ReportEscalation.SEVERE_DISMISSED,
+        );
+
+        const others = sameTarget
+          ? await tx.report.updateMany({
+              where: {
+                AND: [
+                  ...closable,
+                  sameTarget,
+                  ...(dismissing ? [{ reason: { notIn: [...SEVERE_REPORT_REASONS] } }] : []),
+                ],
+              },
+              data: resolution,
             })
-          : [];
-      const moved = await escalateToPlatform(
-        tx,
-        severeToPlatform.map((report) => report.id),
-        ReportEscalation.SEVERE_DISMISSED,
-      );
+          : { count: 0 };
 
-      const others = sameTarget
-        ? await tx.report.updateMany({
-            where: {
-              AND: [
-                ...closable,
-                sameTarget,
-                ...(dismissing ? [{ reason: { notIn: [...SEVERE_REPORT_REASONS] } }] : []),
-              ],
-            },
-            data: resolution,
-          })
-        : { count: 0 };
+        // Rows first, inside the transaction; the photo's object goes after the
+        // commit (below), as in an event delete.
+        if (photo) await tx.photo.deleteMany({ where: { id: photo.id } });
+        // The same removal as the participant endpoint: membership, ban, and
+        // with DELETE the member's other photos in the event.
+        const member = removedMemberId
+          ? await removeMemberInTransaction(tx, {
+              eventId: event.id,
+              userId: removedMemberId,
+              removedById: callerId,
+              removedByRole: ReportActorRole.ORGANIZER,
+              photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
+              excludePhotoIds: photo ? [photo.id] : [],
+            }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
+          : null;
 
-      // Rows first, inside the transaction; the photo's object goes after the
-      // commit (below), as in an event delete.
-      if (photo) await tx.photo.deleteMany({ where: { id: photo.id } });
-      // The same removal as the participant endpoint: membership, ban, and
-      // with DELETE the member's other photos in the event.
-      const member = removedMemberId
-        ? await removeMemberInTransaction(tx, {
-            eventId: event.id,
-            userId: removedMemberId,
-            removedById: callerId,
-            removedByRole: ReportActorRole.ORGANIZER,
-            photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
-            excludePhotoIds: photo ? [photo.id] : [],
-          })
-        : null;
-
-      return { resolved: acted, closedReports: others.count + 1, removedMember: member, severeMoved: moved };
-    });
+        const queued = await this.notifyRemovals(tx, { eventId: event.id, reportId, photo, removedMemberId });
+        return { resolved: acted, closedReports: others.count + 1, removedMember: member, severeMoved: moved, queued };
+      },
+    );
+    if (queued > 0) this.notifications.kick();
     logEscalations(this.logger, severeMoved, ReportEscalation.SEVERE_DISMISSED, { callerId });
     logEscalations(this.logger, removedMember?.reportsEscalated ?? [], ReportEscalation.TARGET_DELETED, { callerId });
     logEscalations(this.logger, removedMember?.filedReportsEscalated ?? [], ReportEscalation.SEVERE_DISMISSED, {
@@ -438,13 +481,6 @@ export class ReportsService {
         reportId,
       });
     }
-
-    await this.notifyRemovals({
-      eventId: event.id,
-      reportId,
-      photo,
-      removedMemberId,
-    });
 
     this.logger.info(
       {
@@ -485,7 +521,8 @@ export class ReportsService {
     closable: Prisma.ReportWhereInput[],
   ): Promise<Report> {
     const reportId = loaded.id;
-    const { moved, dismissed } = await this.prisma.$transaction(async (tx) => {
+    const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, loaded.eventId);
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -515,7 +552,10 @@ export class ReportsService {
             },
           })
         : { count: 0 };
-      return { moved: escalated, dismissed: others.count };
+      // Read before the commit: a read that failed after it would answer 500
+      // for a saved verdict, and the retry would get 403 REPORT_ESCALATED.
+      const report = await tx.report.findUniqueOrThrow({ where: { id: reportId } });
+      return { moved: escalated, dismissed: others.count, report };
     });
 
     logEscalations(this.logger, moved, ReportEscalation.SEVERE_DISMISSED, { callerId });
@@ -537,7 +577,7 @@ export class ReportsService {
       "Severe report dismissed by an organizer; moved to the platform",
     );
 
-    return this.prisma.report.findUniqueOrThrow({ where: { id: reportId } });
+    return report;
   }
 
   /**
@@ -554,16 +594,21 @@ export class ReportsService {
    *    (remindLongOpenReports).
    */
   async reportStaleReports(now: Date = new Date()): Promise<StaleReportCheckResult> {
+    const run = await runExclusively(this.prisma, STALE_CHECK_LOCK_KEY, STALE_CHECK_LOCK_TIMEOUT_MS, () =>
+      this.reportStaleReportsNow(now),
+    );
+    return run.ran
+      ? run.result
+      : { stale: 0, movedToPlatform: 0, removalDueSoon: 0, removalOverdue: 0, reminded: 0, ranElsewhere: true };
+  }
+
+  private async reportStaleReportsNow(now: Date): Promise<StaleReportCheckResult> {
     const cutoff = new Date(now.getTime() - STALE_REPORT_AFTER_HOURS * 60 * 60 * 1000);
 
-    const timedOut = await this.prisma.report.findMany({
-      where: { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
-      select: { id: true },
-    });
-    const moved = await escalateToPlatform(
+    const moved = await writeFreeReports(
       this.prisma,
-      timedOut.map((report) => report.id),
-      ReportEscalation.ORGANIZER_TIMEOUT,
+      { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
+      (tx, reportIds) => escalateToPlatform(tx, reportIds, ReportEscalation.ORGANIZER_TIMEOUT),
     );
     logEscalations(this.logger, moved, ReportEscalation.ORGANIZER_TIMEOUT);
 
@@ -598,7 +643,7 @@ export class ReportsService {
         },
         "Platform reports have waited longer than the response window",
       );
-      await this.prisma.report.updateMany({ where: overdue, data: { overdueAlertedAt: now } });
+      await markReports(this.prisma, overdue, { overdueAlertedAt: now });
     }
 
     const deadlines = await alertRemovalDeadlines(this.prisma, this.logger, now);
@@ -610,10 +655,15 @@ export class ReportsService {
   /**
    * A platform moderator's verdict (docs/moderation.md §8): the organizer
    * verdicts, on any OPEN report in either queue. It closes every OPEN report
-   * on the same target, whoever filed it and in whichever queue. On a photo
-   * that is already gone, REMOVE_PHOTO upholds the reports. A report about the
-   * event itself takes DISMISS only. Removing an intimate image also deletes
-   * its evidence copy: only the hash is kept (§7).
+   * on the same target, whoever filed it and in whichever queue, except that a
+   * DISMISS leaves open the child-safety and intimate-image reports filed for
+   * another reason than the one dismissed: each is its own request, and gets
+   * its own decision. On a photo that is already gone, REMOVE_PHOTO upholds the
+   * reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO
+   * when it is an intimate-image one: its image is the event's cover, and this
+   * is the verdict on it. Removing an intimate image also deletes its evidence
+   * copy: only the hash is kept (§7). A moderator leaves a report that is their
+   * own case to another one, if there is one (assertNotOwnCase).
    */
   async resolveAsPlatform(
     reportId: string,
@@ -633,12 +683,28 @@ export class ReportsService {
     });
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
-    if (loaded.targetType === ReportTargetType.EVENT && action !== REPORT_RESOLUTION_ACTIONS.DISMISS) {
+    const removesCover =
+      action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
+      loaded.targetType === ReportTargetType.EVENT &&
+      loaded.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
+    if (loaded.targetType === ReportTargetType.EVENT && action !== REPORT_RESOLUTION_ACTIONS.DISMISS && !removesCover) {
       throw new BadRequestException(
-        RESPONSE_TEMPLATES.INVALID_VALUE("action", action, "DISMISS for a report about the event itself"),
+        RESPONSE_TEMPLATES.INVALID_VALUE(
+          "action",
+          action,
+          "DISMISS for a report about the event itself, or REMOVE_PHOTO when it reports an intimate image",
+        ),
       );
     }
-    if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO && loaded.targetType !== ReportTargetType.PHOTO) {
+    // The cover as it was when reported. An organizer may have replaced it
+    // since: then only its evidence is left, and the event's cover now stays.
+    const reportedCover = removesCover ? (loaded.evidence?.objectS3Key ?? null) : null;
+    if (removesCover && !reportedCover) throw new ApiException("REPORTED_PHOTO_GONE", { reportId });
+    if (
+      action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
+      loaded.targetType !== ReportTargetType.PHOTO &&
+      !removesCover
+    ) {
       throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("action", action, "used on photo reports only"));
     }
 
@@ -654,14 +720,28 @@ export class ReportsService {
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER && (!removedMemberId || !loaded.eventId)) {
       throw new ApiException("REPORTED_MEMBER_GONE", { reportId });
     }
-    if (removedMemberId) await this.assertNotLastOrganizer(loaded.eventId!, removedMemberId);
 
     // Reports on a photo that is gone have lost their photoId; their snapshots
-    // still name the object, which is how they are found together.
-    const sameTarget =
+    // still name the object, which is how they are found together. REMOVE_MEMBER
+    // still settles the member reports about them too (§3, §8).
+    const goneObject =
       loaded.targetType === ReportTargetType.PHOTO && !loaded.photoId && loaded.evidence?.objectS3Key
         ? { evidence: { is: { objectS3Key: loaded.evidence.objectS3Key } } }
-        : this.sameTargetWhere(loaded, action, memberPhotos);
+        : null;
+    // Only the intimate-image reports on this very cover: the event's other
+    // reports may be about its text, or a cover it has had since.
+    const sameCover = reportedCover
+      ? {
+          eventId: loaded.eventId,
+          targetType: ReportTargetType.EVENT,
+          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+          evidence: { is: { objectS3Key: reportedCover } },
+        }
+      : null;
+    const sameTarget =
+      goneObject && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER
+        ? goneObject
+        : (sameCover ?? this.sameTargetWhere(loaded, action, memberPhotos, goneObject));
     const resolution = {
       status: RESOLUTION_STATUS[action],
       closedReason: RESOLUTION_CLOSED_REASON[action],
@@ -670,20 +750,44 @@ export class ReportsService {
       resolvedAt: new Date(),
     };
 
+    const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => reason !== loaded.reason);
+
+    const settledWithIt: Prisma.ReportWhereInput | null = sameTarget && {
+      AND: [
+        { id: { not: reportId } },
+        { status: ReportStatus.OPEN },
+        sameTarget,
+        ...(removes ? [] : [{ reason: { notIn: judgedOnTheirOwn } }]),
+      ],
+    };
+    // Removing a member can settle the reports they filed too (§6).
+    const filedByRemoved = removedMemberId ? { eventId: loaded.eventId, reporterId: removedMemberId } : null;
+    const decided: PlatformCase = {
+      reports: { OR: [{ id: reportId }, settledWithIt, filedByRemoved].filter((where) => where !== null) },
+      eventId: loaded.targetType === ReportTargetType.EVENT ? loaded.eventId : null,
+    };
+
+    let ownCase = false;
     let reviewLiftedFrom: Date | null = null;
-    const { resolved, closedIds, removedMember } = await this.prisma.$transaction(async (tx) => {
+    const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
+      // Before any report row: the organizers' own routes take this lock first too.
+      if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
+      await lockEventReports(tx, loaded.eventId);
+      ownCase = await assertNotOwnCase(
+        tx,
+        moderatorId,
+        decided,
+        () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
+      );
+
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
         data: resolution,
       });
       if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
-      const others = sameTarget
-        ? await tx.report.updateManyAndReturn({
-            where: { AND: [{ id: { not: reportId } }, { status: ReportStatus.OPEN }, sameTarget] },
-            data: resolution,
-            select: { id: true },
-          })
+      const others = settledWithIt
+        ? await tx.report.updateManyAndReturn({ where: settledWithIt, data: resolution, select: { id: true } })
         : [];
 
       if (photo) await tx.photo.deleteMany({ where: { id: photo.id } });
@@ -695,7 +799,7 @@ export class ReportsService {
             removedByRole: ReportActorRole.PLATFORM,
             photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
             excludePhotoIds: photo ? [photo.id] : [],
-          })
+          }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
         : null;
 
       // Dismissing the last OPEN event report ends the review it caused (§4).
@@ -703,8 +807,25 @@ export class ReportsService {
         reviewLiftedFrom = await liftReviewWhenEventReportsSettled(tx, loaded.eventId);
       }
 
-      return { resolved: acted, closedIds: [reportId, ...others.map((other) => other.id)], removedMember: member };
+      const cover =
+        reportedCover && loaded.eventId
+          ? await tx.event.updateMany({
+              where: { id: loaded.eventId, coverS3Key: reportedCover },
+              data: { coverS3Key: null, coverUpdatedById: null },
+            })
+          : { count: 0 };
+
+      return {
+        resolved: acted,
+        closedIds: [reportId, ...others.map((other) => other.id)],
+        removedMember: member,
+        coverRemoved: cover.count > 0,
+        queued: loaded.eventId
+          ? await this.notifyRemovals(tx, { eventId: loaded.eventId, reportId, photo, removedMemberId })
+          : 0,
+      };
     });
+    if (queued > 0) this.notifications.kick();
     if (reviewLiftedFrom) this.logReviewLiftedByDismissal(loaded.eventId!, moderatorId, reviewLiftedFrom, reportId);
 
     logEscalations(this.logger, removedMember?.reportsEscalated ?? [], ReportEscalation.TARGET_DELETED, {
@@ -715,6 +836,8 @@ export class ReportsService {
     });
 
     if (photo) await this.deletePhotoObject(photo, reportId);
+    // Before the discard below: the evidence copy made here is what hashes the cover.
+    if (reportedCover && coverRemoved) await this.deleteCoverObject(reportedCover, reportId);
     if (removedMember) {
       await this.photoPurgeService.purgeObjects(removedMember.photoKeys, {
         event: ALERT_EVENTS.EVENT_MEMBER_PHOTOS_PURGED,
@@ -726,14 +849,12 @@ export class ReportsService {
     }
     // Any intimate-image report this removal closed loses its evidence copy;
     // the others, and held ones, keep theirs (EvidenceService.discardImages).
-    if (removes) await this.evidenceService.discardImages(closedIds);
-
-    if (resolved.eventId) {
-      await this.notifyRemovals({
-        eventId: resolved.eventId,
+    if (removes) {
+      await this.afterCommit(() => this.evidenceService.discardImages(closedIds), {
+        level: "error",
+        event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED,
         reportId,
-        photo,
-        removedMemberId,
+        message: "Discarding the evidence copies after the verdict failed; the daily evidence job tries again",
       });
     }
 
@@ -752,13 +873,20 @@ export class ReportsService {
         closedByRole: resolution.closedByRole,
         closedReports: closedIds.length,
         removedPhotoId: photo?.id ?? null,
+        coverRemoved,
         removedMemberId,
+        ownCase,
         audit: true,
       },
       "Report resolved by the platform",
     );
 
     return resolved;
+  }
+
+  /** The ban a removal writes can't point at an account that was deleted since the report was read. */
+  private rethrowMemberGone(error: unknown, reportId: string): never {
+    throw isForeignKeyViolation(error) ? new ApiException("REPORTED_MEMBER_GONE", { reportId }) : error;
   }
 
   /**
@@ -803,16 +931,15 @@ export class ReportsService {
     report: Report,
     action: ReportResolutionAction,
     memberPhotos: MemberPhotos = MEMBER_PHOTOS.KEEP,
+    goneObject: Prisma.ReportWhereInput | null = null,
   ): Prisma.ReportWhereInput | null {
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       if (!report.reportedUserId) return null;
       const aboutMember = { eventId: report.eventId, reportedUserId: report.reportedUserId };
       if (memberPhotos === MEMBER_PHOTOS.DELETE) return aboutMember;
       const deletedPhoto = report.targetType === ReportTargetType.PHOTO && report.photoId ? report.photoId : null;
-      return {
-        ...aboutMember,
-        OR: [{ targetType: ReportTargetType.MEMBER }, ...(deletedPhoto ? [{ photoId: deletedPhoto }] : [])],
-      };
+      const reportedPhoto = deletedPhoto ? [{ photoId: deletedPhoto }] : goneObject ? [goneObject] : [];
+      return { ...aboutMember, OR: [{ targetType: ReportTargetType.MEMBER }, ...reportedPhoto] };
     }
     if (report.targetType === ReportTargetType.PHOTO) {
       return report.photoId ? { photoId: report.photoId } : null;
@@ -820,14 +947,6 @@ export class ReportsService {
     return report.reportedUserId
       ? { eventId: report.eventId, targetType: ReportTargetType.MEMBER, reportedUserId: report.reportedUserId }
       : null;
-  }
-
-  /** The organizer path's rule for the platform's REMOVE_MEMBER: an event always keeps one organizer. */
-  private async assertNotLastOrganizer(eventId: string, userId: string): Promise<void> {
-    const access = await this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId, eventId } } });
-    if (access?.accessLevel !== AccessLevel.ORGANIZER) return;
-    const organizers = await this.prisma.eventAccess.count({ where: { eventId, accessLevel: AccessLevel.ORGANIZER } });
-    if (organizers <= 1) throw new ApiException("LAST_ORGANIZER", { eventId });
   }
 
   // Best effort, like the event delete purge: the row is gone, so what is left
@@ -842,6 +961,19 @@ export class ReportsService {
       this.logger.warn(
         { err: error as Error, event: "report.photo_object_retained", reportId, photoId: photo.id },
         "Removed photo's object could not be deleted from S3; the orphan reconciler will reclaim it",
+      );
+    }
+  }
+
+  // As deletePhotoObject; a cover has no derived copies.
+  private async deleteCoverObject(coverS3Key: string, reportId: string): Promise<void> {
+    try {
+      const { deletable } = await this.evidenceService.preserveBeforeDelete([coverS3Key]);
+      if (deletable.length > 0) await this.s3Service.deleteObject(coverS3Key);
+    } catch (error) {
+      this.logger.warn(
+        { err: error as Error, event: "report.cover_object_retained", reportId },
+        "Removed cover's object could not be deleted from S3; the orphan reconciler will reclaim it",
       );
     }
   }
@@ -882,18 +1014,69 @@ export class ReportsService {
    * Otherwise a dismissed report could come straight back, hide the photo
    * again, and wait out the organizers' 24 hours to reach the platform.
    * Child-safety and intimate-image reports are never refused: they go to
-   * the platform, which is the one judging them anyway.
+   * the platform, which is the one judging them anyway. Returns the caller's
+   * OPEN report on the target instead of refusing when they have one.
    */
-  private async assertNotRecentlyDismissed(callerId: string, target: ReportTarget, reason: ReportReason) {
-    if (PLATFORM_ONLY_REPORT_REASONS.includes(reason)) return;
+  private async checkDismissalCooldown(
+    callerId: string,
+    target: ReportTarget,
+    reason: ReportReason,
+  ): Promise<Report | null> {
+    if (PLATFORM_ONLY_REPORT_REASONS.includes(reason)) return null;
 
     const since = new Date(Date.now() - REPORT_DISMISSAL_COOLDOWN_DAYS * 24 * 60 * 60 * 1000);
     const dismissed = await this.prisma.report.findFirst({
       where: { ...this.callersReportsOn(callerId, target), status: ReportStatus.DISMISSED, resolvedAt: { gte: since } },
       select: { id: true, status: true },
     });
-    if (dismissed?.status === ReportStatus.DISMISSED) {
-      throw new ApiException("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS });
+    if (dismissed?.status !== ReportStatus.DISMISSED) return null;
+    // A repeat while the caller has an OPEN report on the target returns that
+    // report (§2), even when an older one of theirs was dismissed: the OPEN
+    // one was filed since with a reason the cooldown doesn't hold back.
+    const open = await this.findOpenReport(callerId, target);
+    if (open) return open;
+    throw new ApiException("REPORT_RECENTLY_DISMISSED", { days: REPORT_DISMISSAL_COOLDOWN_DAYS });
+  }
+
+  /**
+   * Refuses the caller's new report when it is one more than REPORT_DAILY_LIMIT
+   * in the event in the last REPORT_DAILY_LIMIT_WINDOW_HOURS. Call it in the
+   * report's transaction, after the insert: a repeat inserts nothing, so it
+   * never gets here, and a refusal takes the new row back with it.
+   */
+  private async assertWithinDailyLimit(tx: Prisma.TransactionClient, callerId: string, eventId: string): Promise<void> {
+    const limit = this.configService.getOrThrow<number>("moderation.reportDailyLimit");
+    const since = new Date(Date.now() - REPORT_DAILY_LIMIT_WINDOW_HOURS * 60 * 60 * 1000);
+    const filed = await tx.report.count({
+      where: {
+        reporterId: callerId,
+        eventId,
+        createdAt: { gt: since },
+        reason: { notIn: [...PLATFORM_ONLY_REPORT_REASONS] },
+      },
+    });
+    if (filed > limit) throw new ApiException("REPORT_DAILY_LIMIT_REACHED", { limit });
+  }
+
+  /**
+   * Saves the report. When something it points at was deleted since the caller
+   * read it (the photo, its uploader, the member, the event), files it again:
+   * that reads what is left, and answers as if it had come a moment later.
+   */
+  private async createReport(
+    callerId: string,
+    target: ReportTarget,
+    dto: CreateReportDto,
+    context: EscalationContext,
+    snapshot: EvidenceSnapshot,
+  ): Promise<Report> {
+    try {
+      return await this.saveReport(callerId, target, dto, context, snapshot);
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) throw error;
+      if (target.photoId) return this.reportPhoto(target.photoId, callerId, dto);
+      if (target.reportedUserId) return this.reportMember(target.eventId, target.reportedUserId, callerId, dto);
+      return this.reportEvent(target.eventId, callerId, dto);
     }
   }
 
@@ -903,14 +1086,15 @@ export class ReportsService {
    * duplicate check, on purpose: a lookup before the insert would still lose
    * to a concurrent submission.
    */
-  private async createReport(
+  private async saveReport(
     callerId: string,
     target: ReportTarget,
     dto: CreateReportDto,
     context: EscalationContext,
     snapshot: EvidenceSnapshot,
   ): Promise<Report> {
-    await this.assertNotRecentlyDismissed(callerId, target, dto.reason);
+    const openRepeat = await this.checkDismissalCooldown(callerId, target, dto.reason);
+    if (openRepeat) return openRepeat;
 
     // Where it starts is decided before the insert, from facts known now: a
     // report about the event, about an organizer, or in a closed gallery is the
@@ -922,7 +1106,18 @@ export class ReportsService {
     // one inserts, and the other gets no row back instead of a unique
     // violation to catch. The snapshot is written in the same transaction, so
     // no report exists without one (docs/moderation.md §7).
-    const inserted = await this.prisma.$transaction(async (tx) => {
+    //
+    // What the report tips over and the pushes about it are written with it
+    // too: all of it is saved or none, and a caller who gets a 500 can retry.
+    // Reports on one target take turns, so each counts every one before it. So
+    // do one member's in an event, for the daily limit.
+    const isLimited = !PLATFORM_ONLY_REPORT_REASONS.includes(dto.reason);
+    const saved = await this.prisma.$transaction(async (tx) => {
+      // A report about the event takes turns with its organizers leaving it:
+      // each of them has either left before it is filed, or is kept with it.
+      if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
+      if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
+      await lockForTransaction(tx, reportTargetLockKey(target));
       const [row] = await tx.report.createManyAndReturn({
         data: [
           {
@@ -945,27 +1140,29 @@ export class ReportsService {
         ],
         skipDuplicates: true,
       });
-      if (row) await this.evidenceService.writeSnapshot(tx, row.id, snapshot);
-      return row;
+      if (!row) return null;
+      if (isLimited) await this.assertWithinDailyLimit(tx, callerId, target.eventId);
+      await this.evidenceService.writeSnapshot(tx, row.id, snapshot);
+
+      // What this report did once it was counted: tipped a photo over its hide
+      // threshold, or put the event under review. Recorded, but it doesn't move
+      // the report: hiding and reviewing already protect the members.
+      const consequences = await this.consequenceReasonsFor(tx, row, target.eventId, context);
+      if (consequences.length > 0) {
+        await tx.report.update({ where: { id: row.id }, data: { escalationReasons: { push: consequences } } });
+      }
+      const created = { ...row, escalationReasons: [...row.escalationReasons, ...consequences] };
+      return { created, consequences, queued: await this.notifyReportCreated(tx, created) };
     });
-    if (!inserted) {
+    if (!saved) {
       const existing = await this.findOpenReport(callerId, target);
       // Only when that report was resolved between the insert and this lookup.
       if (!existing) throw new ApiException("REPORT_CHANGED_CONCURRENTLY");
       return existing;
     }
 
-    // What this report did once it was counted: tipped a photo over its hide
-    // threshold, or put the event under review. Recorded, but it doesn't move
-    // the report: hiding and reviewing already protect the members.
-    const consequences = await this.consequenceReasonsFor(inserted, target.eventId, context);
-    if (consequences.length > 0) {
-      await this.prisma.report.update({
-        where: { id: inserted.id },
-        data: { escalationReasons: { push: consequences } },
-      });
-    }
-    const created = { ...inserted, escalationReasons: [...inserted.escalationReasons, ...consequences] };
+    const { created, consequences, queued } = saved;
+    if (queued > 0) this.notifications.kick();
 
     // Ids, reason and target type only: the note is free text and never logged.
     const fields = {
@@ -993,72 +1190,72 @@ export class ReportsService {
       );
     }
 
-    await this.notifyReportCreated(created, consequences);
-
     return created;
   }
 
   /**
-   * Host pushes for a new organizer-queue report and for a photo that just
-   * crossed the hide threshold (EV-33). Never names the reporter. Platform-
-   * only reasons stay off the organizer channel.
+   * A step that follows a committed verdict and can't be part of it, such as
+   * deleting evidence from storage. The verdict stands either way, so a
+   * failure is logged, not thrown: a 500 would send the caller to retry, and
+   * the retry gets 409 without ever running the step again.
    */
-  private async notifyReportCreated(report: Report, consequences: ReportEscalation[]): Promise<void> {
-    if (!report.eventId) return;
-
-    let queued = 0;
-    const organizers = await this.organizerIds(report.eventId, [report.reporterId, report.reportedUserId]);
-
-    if (
-      report.queue === ReportQueue.ORGANIZERS &&
-      !PLATFORM_ONLY_REPORT_REASONS.includes(report.reason) &&
-      organizers.length > 0
-    ) {
-      const targetKey = report.photoId
-        ? `photo:${report.photoId}`
-        : report.reportedUserId
-          ? `member:${report.reportedUserId}`
-          : `event:${report.eventId}`;
-      queued += await this.notifications.notifyNow(NotificationType.REPORT_TO_CHECK, organizers, {
-        eventId: report.eventId,
-        targetKey,
-      });
+  private async afterCommit(step: () => Promise<unknown>, failure: AfterCommitFailure): Promise<void> {
+    try {
+      await step();
+    } catch (error) {
+      const { level, message, ...fields } = failure;
+      this.logger[level]({ err: error as Error, ...fields }, message);
     }
-
-    if (consequences.includes(ReportEscalation.HIDE_THRESHOLD_REACHED) && report.photoId && organizers.length > 0) {
-      queued += await this.notifications.notifyNow(NotificationType.PHOTO_HIDDEN, organizers, {
-        eventId: report.eventId,
-        photoId: report.photoId,
-      });
-    }
-
-    void queued;
   }
 
-  /** Uploader / removed-member pushes after a REMOVE_* resolution (EV-33). */
-  private async notifyRemovals(args: {
-    eventId: string;
-    reportId: string;
-    photo: { id: string; addedById: string | null } | null;
-    removedMemberId: string | null;
-  }): Promise<void> {
+  /**
+   * Tells the event's organizers about a new report in their queue (EV-33),
+   * and about the photo it may have hidden, in the report's transaction.
+   * Platform-only reasons stay off the organizer channel. Returns how many
+   * pushes are queued, for the caller to kick after the commit.
+   */
+  private async notifyReportCreated(tx: Prisma.TransactionClient, report: Report): Promise<number> {
+    const { id, eventId, createdAt } = report;
+    if (!eventId || report.queue !== ReportQueue.ORGANIZERS || PLATFORM_ONLY_REPORT_REASONS.includes(report.reason)) {
+      return 0;
+    }
+    const organizers = await this.organizerIds(tx, eventId, [report.reporterId, report.reportedUserId]);
+    return this.notifications.notifyReportToCheck(tx, organizers, { id, eventId, createdAt });
+  }
+
+  /** Uploader / removed-member pushes of a REMOVE_* resolution (EV-33), queued in its transaction. Returns how many. */
+  private async notifyRemovals(
+    tx: Prisma.TransactionClient,
+    args: {
+      eventId: string;
+      reportId: string;
+      photo: { id: string; addedById: string | null } | null;
+      removedMemberId: string | null;
+    },
+  ): Promise<number> {
+    let queued = 0;
     if (args.photo?.addedById) {
-      await this.notifications.notifyNow(NotificationType.PHOTO_REMOVED, [args.photo.addedById], {
+      queued += await this.notifications.notify(tx, NotificationType.PHOTO_REMOVED, [args.photo.addedById], {
         eventId: args.eventId,
         photoId: args.photo.id,
       });
     }
     if (args.removedMemberId) {
-      await this.notifications.notifyNow(NotificationType.MEMBER_REMOVED, [args.removedMemberId], {
+      queued += await this.notifications.notify(tx, NotificationType.MEMBER_REMOVED, [args.removedMemberId], {
         eventId: args.eventId,
         reportId: args.reportId,
       });
     }
+    return queued;
   }
 
-  private async organizerIds(eventId: string, exclude: Array<string | null | undefined>): Promise<string[]> {
+  private async organizerIds(
+    tx: Prisma.TransactionClient,
+    eventId: string,
+    exclude: Array<string | null | undefined>,
+  ): Promise<string[]> {
     const excluded = new Set(exclude.filter((id): id is string => !!id));
-    const rows = await this.prisma.eventAccess.findMany({
+    const rows = await tx.eventAccess.findMany({
       where: { eventId, accessLevel: AccessLevel.ORGANIZER },
       select: { userId: true },
     });
@@ -1077,13 +1274,13 @@ export class ReportsService {
     if (reason === ReportReason.CHILD_SAFETY) reasons.push(ReportEscalation.CHILD_SAFETY);
     if (reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) reasons.push(ReportEscalation.INTIMATE_IMAGE);
     if (context.targetIsEvent) reasons.push(ReportEscalation.TARGET_IS_EVENT);
-    if (context.reportedAccessLevel === AccessLevel.ORGANIZER) {
+    if (context.reportedAccess?.accessLevel === AccessLevel.ORGANIZER) {
       reasons.push(ReportEscalation.TARGET_IS_ORGANIZER);
-      // Nobody in the event could resolve a report about its only organizer.
-      const organizers = await this.prisma.eventAccess.count({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER },
+      // With no other organizer who can act, nobody in the event could resolve it.
+      const others = await this.prisma.eventAccess.count({
+        where: { ...WORKING_ORGANIZER, eventId, userId: { not: context.reportedAccess.userId } },
       });
-      if (organizers === 1) reasons.push(ReportEscalation.TARGET_IS_SOLE_ORGANIZER);
+      if (others === 0) reasons.push(ReportEscalation.TARGET_IS_SOLE_ORGANIZER);
     }
     if (context.galleryClosed) reasons.push(ReportEscalation.GALLERY_CLOSED);
 
@@ -1092,6 +1289,7 @@ export class ReportsService {
 
   /** The reasons that follow from counting the new report. */
   private async consequenceReasonsFor(
+    tx: Prisma.TransactionClient,
     report: Report,
     eventId: string,
     context: EscalationContext,
@@ -1099,19 +1297,41 @@ export class ReportsService {
     const reasons: ReportEscalation[] = [];
 
     if (report.photoId && context.hideThreshold !== undefined) {
-      const openReports = await this.prisma.report.count({
+      const openReports = await tx.report.count({
         where: { photoId: report.photoId, status: ReportStatus.OPEN },
       });
-      // Equality, so the report that tips the photo over is the one that says so.
-      if (openReports === context.hideThreshold) reasons.push(ReportEscalation.HIDE_THRESHOLD_REACHED);
+      // The report that tips the photo over is the one that says so. The
+      // threshold moves with the event's member count, so a report can also
+      // find it already passed with no OPEN report on the photo saying so;
+      // then this one does, and a later report doesn't.
+      if (
+        openReports === context.hideThreshold ||
+        (openReports > context.hideThreshold && !(await this.hideAlreadyRecorded(tx, report)))
+      ) {
+        reasons.push(ReportEscalation.HIDE_THRESHOLD_REACHED);
+      }
     }
     if (context.targetIsEvent && context.memberCount !== undefined) {
-      if (await this.putUnderReviewAtThreshold(eventId, context.memberCount)) {
+      if (await this.putUnderReviewAtThreshold(tx, eventId, context.memberCount)) {
         reasons.push(ReportEscalation.EVENT_UNDER_REVIEW);
       }
     }
 
     return reasons;
+  }
+
+  /** Whether another OPEN report on the photo already recorded that it hid it. */
+  private async hideAlreadyRecorded(tx: Prisma.TransactionClient, report: Report): Promise<boolean> {
+    const tagged = await tx.report.findFirst({
+      where: {
+        photoId: report.photoId,
+        status: ReportStatus.OPEN,
+        id: { not: report.id },
+        escalationReasons: { has: ReportEscalation.HIDE_THRESHOLD_REACHED },
+      },
+      select: { id: true },
+    });
+    return !!tagged;
   }
 
   /**
@@ -1122,8 +1342,12 @@ export class ReportsService {
    * already under review, so of two reports that cross the threshold together
    * exactly one says so. Only the platform lifts it.
    */
-  private async putUnderReviewAtThreshold(eventId: string, memberCount: number): Promise<boolean> {
-    const openReports = await this.prisma.report.findMany({
+  private async putUnderReviewAtThreshold(
+    tx: Prisma.TransactionClient,
+    eventId: string,
+    memberCount: number,
+  ): Promise<boolean> {
+    const openReports = await tx.report.findMany({
       where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
       select: { reason: true },
     });
@@ -1134,7 +1358,7 @@ export class ReportsService {
         : "none";
     if (openReports.length < underReviewThreshold(memberCount, severity)) return false;
 
-    const { count } = await this.prisma.event.updateMany({
+    const { count } = await tx.event.updateMany({
       where: { id: eventId, underReviewAt: null },
       data: { underReviewAt: new Date() },
     });

@@ -1,12 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FormColumn } from "@/components/ui/form-column";
 import { GreasePencil } from "@/components/ui/grease-pencil";
+import { RuledInput } from "@/components/ui/ruled-input";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
-import { OnboardingField } from "../components/onboarding-field";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { TermsCheck } from "../components/terms-check";
 import { UsernameSuggestions } from "../components/username-suggestions";
@@ -32,6 +33,7 @@ const OnboardingDetailsScreen = () => {
     username,
     normalized,
     view,
+    showTerms,
     acceptedTerms,
     isLoading,
     canContinue,
@@ -48,10 +50,23 @@ const OnboardingDetailsScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <OnboardingStepBar label={t("step", { step: 1, total: 2 })} backLabel={t("common:actions.back")} />
 
-      <View className="px-5 pt-6">
-        <View className="mb-8">
-          <OnboardingField
-            label={t("name.label")}
+      <FormColumn
+        contentClassName="px-5 pb-4 pt-6"
+        footer={
+          <View className="px-5 pb-1 pt-3">
+            <Button
+              title={t("username.continue")}
+              forward
+              onPress={() => void onContinue()}
+              disabled={!canContinue}
+              isLoading={isLoading}
+            />
+          </View>
+        }
+      >
+        <View className="mb-8 gap-2.5">
+          <EdgePrint>{t("name.label")}</EdgePrint>
+          <RuledInput
             size="name"
             placeholder={t("name.placeholder")}
             accessibilityLabel={t("name.placeholder")}
@@ -69,10 +84,10 @@ const OnboardingDetailsScreen = () => {
             maxLength={255}
           />
         </View>
-        <View>
-          <OnboardingField
+        <View className="gap-2.5">
+          <EdgePrint>{t("username.label")}</EdgePrint>
+          <RuledInput
             ref={usernameField}
-            label={t("username.label")}
             size="handle"
             prefix="@"
             accessibilityLabel={t("username.fieldA11y")}
@@ -100,7 +115,8 @@ const OnboardingDetailsScreen = () => {
           ) : null}
         </View>
 
-        <View accessibilityLiveRegion="polite" className="mt-3 gap-1.5">
+        {/* Room for two lines (in points), so the terms under it stay put. Only free names to pick need more. */}
+        <View accessibilityLiveRegion="polite" className="mt-3 gap-1.5" style={{ minHeight: 34 }}>
           {view.kind === "rule" ? <EdgePrint>{t("username.ruleSentence")}</EdgePrint> : null}
           {view.kind === "available" ? <EdgePrint>{t("username.changeLimit")}</EdgePrint> : null}
           {view.kind === "taken" ? (
@@ -130,7 +146,7 @@ const OnboardingDetailsScreen = () => {
           {view.kind === "notice" ? <EdgePrint tone="pencil">{view.message}</EdgePrint> : null}
         </View>
 
-        {view.kind === "available" || acceptedTerms ? (
+        {showTerms ? (
           <View className="mt-8.5">
             <TermsCheck checked={acceptedTerms} onToggle={toggleTerms} accessibilityLabel={t("username.termsA11y")}>
               <Trans
@@ -156,17 +172,7 @@ const OnboardingDetailsScreen = () => {
             </TermsCheck>
           </View>
         ) : null}
-      </View>
-
-      <View className="mt-auto px-5 pb-1">
-        <Button
-          title={t("username.continue")}
-          forward
-          onPress={() => void onContinue()}
-          disabled={!canContinue}
-          isLoading={isLoading}
-        />
-      </View>
+      </FormColumn>
       <FilmGrain />
     </SafeAreaView>
   );

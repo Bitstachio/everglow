@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { UserDevice } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { isIanaTimeZone } from "src/plans/gallery-schedule";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
 import { RegisterDeviceDto } from "./dto/register-device.dto";
@@ -32,6 +33,12 @@ export class DevicesService {
    * single INSERT … ON CONFLICT.
    */
   async register(userId: string, dto: RegisterDeviceDto): Promise<UserDevice> {
+    const phone = {
+      platform: dto.platform,
+      locale: dto.locale ?? null,
+      // A zone this server does not know yet must not cost anyone their notifications.
+      timezone: dto.timezone && isIanaTimeZone(dto.timezone) ? dto.timezone : null,
+    };
     return this.prisma.$transaction(async (tx) => {
       await lockForTransaction(tx, `user-devices:${userId}`);
       const previous = await tx.userDevice.findUnique({
@@ -40,8 +47,8 @@ export class DevicesService {
       });
       const device = await tx.userDevice.upsert({
         where: { token: dto.token },
-        create: { userId, token: dto.token, platform: dto.platform, locale: dto.locale ?? null },
-        update: { userId, platform: dto.platform, locale: dto.locale ?? null, lastSeenAt: new Date() },
+        create: { userId, token: dto.token, ...phone },
+        update: { userId, ...phone, lastSeenAt: new Date() },
       });
 
       // Keep the newest MAX_DEVICES_PER_USER; the rest are phones not opened in a while.

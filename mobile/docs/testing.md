@@ -122,9 +122,8 @@ It covers the default day and film, picking a day in the calendar, the days the 
 lengths without a name, the guest line, a failed create, and limits that fail to load. The first
 frame goes through the photo picker, the on-device crop and the byte upload, which are mocked at
 their native boundaries; the suite checks the cover is minted and confirmed for the new roll, and
-that the roll still loads when the cover doesn't take, then opens on the organizer's envelope stamped
-Ready (`/events/[id]/invite?ready=1`). The envelope suite checks that stamp and that closing it
-goes on to the roll.
+that the roll still loads when the cover doesn't take, then opens on the organizer's envelope
+(`/events/[id]/invite?ready=1`). The envelope suite checks that closing it goes on to the roll.
 
 Leaving is asked about through React Navigation's `usePreventRemove`, which the suite replaces so a
 test can play the moment the screen is about to go: an empty roll goes at once, one with a name or

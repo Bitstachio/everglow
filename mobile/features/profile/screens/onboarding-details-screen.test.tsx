@@ -1,6 +1,7 @@
 import { createApiError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { UsernameAvailabilityState } from "../lib/username";
@@ -125,6 +126,19 @@ test("says nothing while a short name is still being typed", async () => {
   await renderStep("ma");
   expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
   expect(screen.queryByText("At least 3 characters")).not.toBeOnTheScreen();
+});
+
+test("the terms stay once they have shown, while the next letter is checked", async () => {
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya", canSubmit: true }));
+  const user = userEvent.setup();
+  await renderStep("maya");
+  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
+
+  mockAvailability.mockReturnValue(state({ status: "checking", username: "mayac" }));
+  await user.type(screen.getByLabelText("Username"), "c");
+
+  expect(screen.getByText("Checking…")).toBeOnTheScreen();
+  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
 });
 
 test("shows the rule when the server says the format is wrong", async () => {
@@ -256,4 +270,10 @@ test("any other failure is said in an alert", async () => {
   await user.press(screen.getByRole("button", { name: "Continue" }));
 
   await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t save your profile", expect.any(String)));
+});
+
+test("Continue stays above the keyboard", async () => {
+  await renderStep("maya.c");
+  await openKeyboard(screen.getByRole("button", { name: "Continue" }));
+  expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
 });
