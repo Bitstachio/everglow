@@ -302,35 +302,12 @@ export type CreateReportDto = {
  */
 export type ReportQueue = "ORGANIZERS" | "PLATFORM";
 
-/**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
- */
-export type ReportClosedReason =
-  | "PHOTO_REMOVED"
-  | "MEMBER_REMOVED"
-  | "ACCOUNT_SUSPENDED"
-  | "EVENT_SUSPENDED"
-  | "EVENT_DELETED"
-  | "DISMISSED"
-  | "PHOTO_DELETED"
-  | "ACCOUNT_DELETED"
-  | "REPORTER_REMOVED";
-
-/**
- * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
- */
-export type ReportActorRole = "ORGANIZER" | "PLATFORM" | "SUBJECT" | "SYSTEM";
-
 export type ReportResponseDto = {
   id: string;
   /**
    * Null once the event has been deleted; only closed reports outlive their event.
    */
   eventId: string | null;
-  /**
-   * The event's title when the report was filed.
-   */
-  eventTitle: string;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -350,18 +327,6 @@ export type ReportResponseDto = {
    * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
    */
   queue: ReportQueue;
-  /**
-   * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
-   */
-  closedReason: ReportClosedReason | null;
-  /**
-   * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
-   */
-  closedByRole: ReportActorRole | null;
-  /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted.
-   */
-  resolvedById: string | null;
   resolvedAt: string | null;
   createdAt: string;
 };
@@ -434,6 +399,10 @@ export type RegisterDeviceDto = {
    * The phone's language as a BCP 47 tag, e.g. en-CA. Kept for translated notifications.
    */
   locale?: string;
+  /**
+   * The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. One the API does not know counts as none. Never returned.
+   */
+  timezone?: string;
 };
 
 /**
@@ -723,6 +692,25 @@ export type EventBanListResponseDto = {
   items: Array<EventBanResponseDto>;
 };
 
+/**
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ */
+export type ReportClosedReason =
+  | "PHOTO_REMOVED"
+  | "MEMBER_REMOVED"
+  | "ACCOUNT_SUSPENDED"
+  | "EVENT_SUSPENDED"
+  | "EVENT_DELETED"
+  | "DISMISSED"
+  | "PHOTO_DELETED"
+  | "ACCOUNT_DELETED"
+  | "REPORTER_REMOVED";
+
+/**
+ * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
+ */
+export type ReportActorRole = "ORGANIZER" | "PLATFORM" | "SUBJECT" | "SYSTEM";
+
 export type ReportEscalation =
   | "SEVERE_REASON"
   | "TARGET_IS_ORGANIZER"
@@ -766,10 +754,6 @@ export type PlatformReportListItemDto = {
    * Null once the event has been deleted; only closed reports outlive their event.
    */
   eventId: string | null;
-  /**
-   * The event's title when the report was filed.
-   */
-  eventTitle: string;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -789,6 +773,16 @@ export type PlatformReportListItemDto = {
    * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
    */
   queue: ReportQueue;
+  resolvedAt: string | null;
+  createdAt: string;
+  /**
+   * Null once that account is deleted.
+   */
+  reporterId: string | null;
+  /**
+   * The event's title when the report was filed.
+   */
+  eventTitle: string;
   /**
    * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
    */
@@ -798,15 +792,9 @@ export type PlatformReportListItemDto = {
    */
   closedByRole: ReportActorRole | null;
   /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted.
+   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
-  resolvedAt: string | null;
-  createdAt: string;
-  /**
-   * Null once that account is deleted.
-   */
-  reporterId: string | null;
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -828,8 +816,26 @@ export type PlatformReportListItemDto = {
   evidence: ReportEvidenceSummaryDto | null;
 };
 
+export type ReportAboutCallerDto = {
+  id: string;
+  status: ReportStatus;
+  createdAt: string;
+  /**
+   * The legal removal deadline, null when it has none.
+   */
+  removalDueAt: string | null;
+  /**
+   * True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.
+   */
+  waitsForAnotherModerator: boolean;
+};
+
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
+  /**
+   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   */
+  aboutCaller: Array<ReportAboutCallerDto>;
   /**
    * Opaque cursor for the next page; null on the last.
    */
@@ -842,10 +848,6 @@ export type PlatformReportResponseDto = {
    * Null once the event has been deleted; only closed reports outlive their event.
    */
   eventId: string | null;
-  /**
-   * The event's title when the report was filed.
-   */
-  eventTitle: string;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -865,6 +867,16 @@ export type PlatformReportResponseDto = {
    * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
    */
   queue: ReportQueue;
+  resolvedAt: string | null;
+  createdAt: string;
+  /**
+   * Null once that account is deleted.
+   */
+  reporterId: string | null;
+  /**
+   * The event's title when the report was filed.
+   */
+  eventTitle: string;
   /**
    * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
    */
@@ -874,15 +886,9 @@ export type PlatformReportResponseDto = {
    */
   closedByRole: ReportActorRole | null;
   /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted.
+   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
-  resolvedAt: string | null;
-  createdAt: string;
-  /**
-   * Null once that account is deleted.
-   */
-  reporterId: string | null;
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -962,6 +968,8 @@ export type ApiErrorDto = {
     | "BAD_REQUEST"
     | "CANNOT_BLOCK_SELF"
     | "CANNOT_CHANGE_OWN_ROLE"
+    | "CANNOT_DECIDE_OWN_CASE"
+    | "CANNOT_HANDLE_OWN_REPORT"
     | "CANNOT_REMOVE_SELF"
     | "CANNOT_REPORT_SELF"
     | "CANNOT_RESOLVE_OWN_REPORT"

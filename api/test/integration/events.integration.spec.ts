@@ -7,16 +7,27 @@ import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { buildInvitationUrl } from "src/events/events.invitation";
 import { eventAccessWithUserInclude, eventWithCallerAccessInclude } from "src/events/events.types";
 import { buildImageS3Key, MAX_IMAGE_SIZE_BYTES } from "src/images/images.constants";
+import { EventsController } from "src/events/events.controller";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
 import { expectApiError } from "./helpers/expect-api-error";
-import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
-import { TEST_OTHER_ACCESS_TOKEN, TEST_OTHER_USER_ID, TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
+import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE, UNAUTHORIZED_CODE } from "src/common/errors/http.errors";
+import {
+  TEST_DELETING_ACCESS_TOKEN,
+  TEST_OTHER_ACCESS_TOKEN,
+  TEST_OTHER_USER_ID,
+  TEST_SUSPENDED_ACCESS_TOKEN,
+  TEST_TARGET_USER_ID,
+  authHeader,
+} from "./helpers/auth.fixtures";
 import { gallerySchedule } from "src/plans/gallery-schedule";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
+import { collectRoutes } from "./helpers/route-inventory";
 import {
+  EVENT_ROUTES,
+  EventRoute,
   TEST_EVENT_ID,
   TEST_INVITE_TOKEN,
   TEST_OTHER_EVENT_ID,
@@ -28,6 +39,7 @@ import {
   buildOtherUserEvent,
   buildOtherUserWithDetails,
   buildParticipantAccess,
+  buildSuspendedEvent,
   buildTargetParticipantAccess,
   buildTargetUserWithDetails,
   buildViewerAccess,
@@ -184,6 +196,147 @@ describe("EventsController (integration)", () => {
     s3Service.deleteObject.mockResolvedValue(undefined);
     s3Service.getPresignedUploadUrl.mockResolvedValue(COVER_UPLOAD_URL);
     s3Service.getPresignedDownloadUrl.mockResolvedValue(COVER_URL);
+  });
+
+  // The checks every events route shares, over the EVENT_ROUTES table.
+  describe("every events route", () => {
+    const NOT_A_UUID = "not-a-uuid";
+
+    const send = (
+      route: EventRoute,
+      {
+        eventId = TEST_EVENT_ID,
+        userId = TEST_TARGET_USER_ID,
+        headers = authHeader(),
+      }: { eventId?: string; userId?: string; headers?: Record<string, string> } = {},
+    ) => {
+      const pending = request(httpServer)[route.method](route.path(eventId, userId)).set(headers);
+      return route.body ? pending.send(route.body) : pending;
+    };
+
+    const takesEventId = (route: EventRoute) =>
+      route.path(TEST_EVENT_ID, TEST_TARGET_USER_ID) !== route.path(TEST_OTHER_EVENT_ID, TEST_TARGET_USER_ID);
+    const takesUserId = (route: EventRoute) =>
+      route.path(TEST_EVENT_ID, TEST_TARGET_USER_ID) !== route.path(TEST_EVENT_ID, TEST_OTHER_USER_ID);
+
+    const PRISMA_WRITES = [
+      "create",
+      "createMany",
+      "createManyAndReturn",
+      "update",
+      "updateMany",
+      "updateManyAndReturn",
+      "upsert",
+      "delete",
+      "deleteMany",
+    ];
+    // Raw statements include the row locks and the photo deletes that return keys.
+    const RAW_STATEMENTS = ["$executeRaw", "$executeRawUnsafe", "$queryRaw", "$queryRawUnsafe"];
+
+    /** Every Prisma write and raw statement the request issued, by name. */
+    const writesIssued = () => {
+      const client = prisma as unknown as Record<string, Record<string, jest.Mock> | jest.Mock>;
+      const delegates = Object.values(Prisma.ModelName).map((model) => model.charAt(0).toLowerCase() + model.slice(1));
+      const writes = delegates.flatMap((delegate) =>
+        PRISMA_WRITES.filter(
+          (method) => (client[delegate] as Record<string, jest.Mock>)[method].mock.calls.length > 0,
+        ).map((method) => `${delegate}.${method}`),
+      );
+      const raw = RAW_STATEMENTS.filter((method) => (client[method] as jest.Mock).mock.calls.length > 0);
+      return [...writes, ...raw];
+    };
+
+    const expectNothingChanged = () => {
+      expect(writesIssued()).toEqual([]);
+      expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    };
+
+    const organizedEvent = () => eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]);
+
+    it("lists every route EventsController serves in EVENT_ROUTES, so a new events route gets these checks", () => {
+      const served = collectRoutes(app)
+        .filter((route) => route.controller === EventsController)
+        .map((route) => route.key.replace(`/${API_GLOBAL_PREFIX}/`, "/"));
+
+      expect(EVENT_ROUTES.map((route) => route.label).sort()).toEqual(served.sort());
+    });
+
+    it.each(EVENT_ROUTES)("returns 401 UNAUTHORIZED without an access token on $label", async (route) => {
+      const response = await send(route, { headers: {} }).expect(401);
+
+      expectApiError(response.body, UNAUTHORIZED_CODE);
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expectNothingChanged();
+    });
+
+    it.each(EVENT_ROUTES.filter(takesEventId))(
+      "returns 400 for a non-UUID eventId on $label, touching nothing",
+      async (route) => {
+        // An event the caller organizes, so only the id check can refuse the request.
+        prisma.event.findUnique.mockResolvedValue(organizedEvent());
+
+        const response = await send(route, { eventId: NOT_A_UUID }).expect(400);
+
+        expectApiError(response.body, BAD_REQUEST_CODE);
+        expect(prisma.event.findUnique).not.toHaveBeenCalled();
+        expectNothingChanged();
+      },
+    );
+
+    it.each(EVENT_ROUTES.filter(takesUserId))(
+      "returns 400 for a non-UUID targetUserId or ban userId on $label",
+      async (route) => {
+        prisma.event.findUnique.mockResolvedValue(organizedEvent());
+
+        const response = await send(route, { userId: NOT_A_UUID }).expect(400);
+
+        expectApiError(response.body, BAD_REQUEST_CODE);
+        expect(prisma.event.findUnique).not.toHaveBeenCalled();
+        expectNothingChanged();
+      },
+    );
+
+    it.each(EVENT_ROUTES.filter((route) => route.organizerChange))(
+      "returns 403 EVENT_SUSPENDED on $label for a suspended event, changing nothing",
+      async (route) => {
+        prisma.event.findUnique.mockResolvedValue(
+          eventWithCallerAccess(buildSuspendedEvent(), [buildOrganizerAccess()]),
+        );
+
+        const response = await send(route).expect(403);
+
+        expectApiError(response.body, "EVENT_SUSPENDED");
+        expect(s3Service.headObject).not.toHaveBeenCalled();
+        expectNothingChanged();
+      },
+    );
+
+    it.each(EVENT_ROUTES)("returns 403 ACCOUNT_SUSPENDED on $label for a suspended account", async (route) => {
+      prisma.event.findUnique.mockResolvedValue(organizedEvent());
+
+      const response = await send(route, { headers: authHeader(TEST_SUSPENDED_ACCESS_TOKEN) }).expect(403);
+
+      expectApiError(response.body, "ACCOUNT_SUSPENDED");
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      expectNothingChanged();
+    });
+
+    it.each(EVENT_ROUTES)(
+      "returns 401 ACCOUNT_DELETION_IN_PROGRESS on $label for an account being deleted",
+      async (route) => {
+        prisma.event.findUnique.mockResolvedValue(organizedEvent());
+
+        const response = await send(route, { headers: authHeader(TEST_DELETING_ACCESS_TOKEN) }).expect(401);
+
+        expectApiError(response.body, "ACCOUNT_DELETION_IN_PROGRESS");
+        expect(prisma.user.findUnique).not.toHaveBeenCalled();
+        expect(prisma.event.findUnique).not.toHaveBeenCalled();
+        expectNothingChanged();
+      },
+    );
   });
 
   describe("POST /events", () => {

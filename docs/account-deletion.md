@@ -271,6 +271,7 @@ Two things fix it, and both are needed.
 | `Event.creatorId`                                                   | `SetNull` | Attribution only. Who may read or manage an event is `EventAccess`, never this column: a creator who left or was removed reads nothing of it.                            |
 | `Photo.addedById`                                                   | `SetNull` | A photo may outlive its uploader; it still counts toward its event's gallery storage until the gallery closes.                                                           |
 | `Report.reporterId`, `Report.reportedUserId`, `Report.resolvedById` | `SetNull` | A report is evidence that belongs to the event; it outlives whoever filed it, was named in it, or resolved it ([moderation.md](./moderation.md#what-happens-on-delete)). |
+| `ReportFormerOrganizer.userId`                                      | `Cascade` | Only decides what this account may do as a moderator ([moderation.md §8](./moderation.md#8-platform-tools)).                                                             |
 | `EventBan.userId`                                                   | `Cascade` | The row goes with the account, but the ban does not: the saga copies it onto the tombstone first (§6a). `EventBan.bannedById` is `SetNull`: the ban outlives the organizer who issued it. |
 | `Event.coverUpdatedById`                                            | `SetNull` | Attribution of the current cover only; the cover stays.                                                                                                                  |
 | `Event.deactivatedById`                                             | `SetNull` | Attribution of who deactivated the event only; it stays closed, and `deactivatedAt` stays set.                                                                           |
@@ -313,6 +314,7 @@ The reconciler stays the **safety net** for crashes and for relations someone ad
 | Uploaded photos in surviving events           | `?photos=KEEP`: kept with no uploader until the gallery closes, moved to a key that does not name the account. `?photos=DELETE`: removed from every event; a reported one keeps its evidence copy (below). |
 | Uploads in flight (`PENDING`)                 | Always discarded, objects purged.                                              |
 | Reports filed, received or resolved           | Kept with the account's id nulled, for the report retention window, not tied to the event (below). |
+| Having organized a reported event (`ReportFormerOrganizer`) | Deleted by cascade, and not written any more once the deletion starts. |
 | Blocks, in either direction                   | Deleted by cascade.                                                            |
 | Phones registered for pushes (`UserDevice`)   | Deleted by cascade. Nothing is sent to an account once its deletion starts.    |
 | A suspension, event bans                      | Carried on the tombstone: a later sign-in with the same identity gets them back (below). |

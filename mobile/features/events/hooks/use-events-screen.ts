@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
+import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -27,7 +28,6 @@ export const useEventsScreen = () => {
     data: events = [],
     isLoading,
     isFetching,
-    isRefetching,
     isError,
     error,
     errorUpdatedAt,
@@ -108,6 +108,10 @@ export const useEventsScreen = () => {
     if (rollClosed) void refetch({ cancelRefetch: false });
   }, [rollClosed, refetch]);
 
+  const { refreshing: isRefreshing, onRefresh } = usePullRefresh(async () => {
+    if (user?.id) await refetch({ cancelRefetch: false });
+  });
+
   // Against the time it is read, not `now`, which only ticks while a roll is on its last day.
   const savedAtLabel = dataUpdatedAt ? formatSavedAt(dataUpdatedAt) : null;
 
@@ -124,15 +128,13 @@ export const useEventsScreen = () => {
     /** The list didn't load, offline or failed, and there is none saved to show instead. */
     loadFailure,
     retryingLoad: isFetching,
-    isRefreshing: isRefetching,
+    /** Only while a pull is being answered; the list also refetches quietly on every return to Home. */
+    isRefreshing,
     isOffline,
     savedAtLabel,
     now,
     profileAvatar: { userId: user?.id ?? "", name: user?.details?.name, uri: user?.details?.avatarUrl },
-    onRefresh: () => {
-      if (!user?.id) return;
-      void refetch({ cancelRefetch: false });
-    },
+    onRefresh,
     onNewEvent: () => router.push("/events/create"),
     onScan: () => router.push("/join"),
     onOpenEvent: (event: Event) => router.push(`/events/${event.id}`),
