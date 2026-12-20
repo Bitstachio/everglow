@@ -91,6 +91,12 @@ model ReportEvidence {  // one per report, written when the report is filed
   subjectUsername?
 }
 
+model ReportFormerOrganizer {  // written only by triggers (§8)
+  reportId       // CASCADE
+  userId         // CASCADE
+  @@id([reportId, userId])
+}
+
 model UserBlock {
   blockerId      // CASCADE
   blockedId      // CASCADE
@@ -130,6 +136,8 @@ A report points at a photo, at a member or at the event. They are stored as plai
 | `Report.reportedUserId`   | `SetNull` | A reported account can be deleted like any other. `ReportEvidence` keeps who it was for the retention window (§7).                                                                            |
 | `Report.resolvedById`     | `SetNull` | The verdict outlives the person who gave it; `closedByRole` still says in which capacity.                                                                                                     |
 | `ReportEvidence.reportId` | `Cascade` | Evidence lives exactly as long as its report: both are purged together after the retention window (§7).                                                                                       |
+| `ReportFormerOrganizer.reportId` | `Cascade` | Who used to organize the reported event matters only while the report is kept.                                                                                                                |
+| `ReportFormerOrganizer.userId` | `Cascade` | It only decides what that account may do as a moderator (§8), so nothing of it outlives the account.                                                                                          |
 | `UserBlock.blockerId`     | `Cascade` | A block means nothing once either side is gone.                                                                                                                                               |
 | `UserBlock.blockedId`     | `Cascade` | Same.                                                                                                                                                                                         |
 
@@ -147,6 +155,8 @@ Added by hand in the migrations. Each is written so that a later `SET NULL` stil
 | `Report_closure_matches_status_check`     | OPEN has no `closedReason` and no `closedByRole`; a closed report has both, or neither if it closed before they were recorded  |
 | `Report_user_source_has_reporter_check`   | Planned. `source = 'AUTOMATED' OR reporterId IS NOT NULL` at insert (a trigger, not a CHECK, since `SET NULL` must still pass) |
 | `UserBlock_no_self_block_check`           | `blockerId <> blockedId`                                                                                                       |
+
+Three triggers write `ReportFormerOrganizer`, so no code path has to remember to: `keep_departed_organizer_on_delete` and `keep_departed_organizer_on_demotion` on `EventAccess`, and `keep_organizers_of_deleted_event` on `Event`, which runs before the delete nulls `Report.eventId`. They skip an account that is being deleted and a report that is being purged.
 
 ### One OPEN report per reporter and target
 
@@ -553,6 +563,7 @@ Deletes waiting for moderation ([EV-106](https://linear.app/mehrshadfb/issue/EV-
 | A removed child-safety image: hash, metadata and evidence copy | 1 year after closure, or while held if longer; the hash blocks identical re-uploads all that time | Purged as above                                                                         |
 | `note`                                        | As its report                                             | Never logged ([logging-conventions.md §3](../api/docs/logging-conventions.md#3-redaction--pii-the-non-negotiable-rule))             |
 | A deleted subject's username on evidence      | Nulled at account deletion; kept only while a `CHILD_SAFETY` or `LAW_ENFORCEMENT` hold runs | Nulled by the daily evidence job once the hold ends                                                                  |
+| Who used to organize a reported event (`ReportFormerOrganizer`) | As its report, or until their account is deleted | Deleted by cascade; nothing is kept |
 | Blocks                                        | Until unblocked, or either account is deleted             | Deleted by cascade; nothing is kept                                                                                                 |
 | Event bans                                    | Until an organizer lifts them, or the event is deleted    | Survive account deletion on the tombstone (`CarriedBan`) and come back on a sign-in with the same identity ([account-deletion.md §6a](./account-deletion.md#6a-what-happens-to-the-accounts-data)) |
 | Account deletion tombstones                   | 30 days; with a suspension or a ban, at least 1 year after the deletion and while any report about the account is kept | Purged by the account-deletion reconciler ([authentication.md §6](./authentication.md#6-tombstones))                     |
@@ -631,18 +642,25 @@ What they can do:
 
 **A moderator's own case goes to another moderator.** As with organizers (§3), nobody decides a case they are part of:
 
-- **A report** is the moderator's own when the verdict would close one they filed, one about them or their photo, or one about an event they organize. So is the removal of a member whose open report in that event is about them. The verdict answers 403 `CANNOT_RESOLVE_OWN_REPORT`.
-- **An event** is, for every action on it (suspend, restore, fix, remove the cover, delete, lift the review), when they organize it or have an OPEN report about it. For a delete, any OPEN report in the event that they filed or that is about them counts, since the delete closes it.
+- **A report** is the moderator's own when the verdict would close one they filed, one about them or their photo, or one about an event they organize or used to (below). So is the removal of a member whose open report in that event is about them. The verdict answers 403 `CANNOT_RESOLVE_OWN_REPORT`.
+- **An event** is, for every action on it (suspend, restore, fix, remove the cover, delete, lift the review), when they organize it, organized it while there was a report about it, or have an OPEN report about it. For a delete, any OPEN report in the event that they filed or that is about them counts, since the delete closes it.
 - **An account** is, for its suspension, when they have an OPEN report about it, or it has one about them. Event and account actions answer 403 `CANNOT_DECIDE_OWN_CASE`.
 
 This holds only while someone else can decide: another moderator who is not suspended, not deleting their account, and not part of the same case. Between a moderator who filed a report and the one it is about, the one who filed it decides. With nobody left the moderator can go ahead, since a case with a deadline can't wait for good. Every audit line of these decisions carries `ownCase`, true when the moderator decided their own (`assertNotOwnCase`). Lifting an account's suspension settles no report, so it stays open to every moderator.
 
-**A report about a moderator stays shut to them.** It is about them when it names them or their photo, or when it is about a cover they set or an event they organize, whether it is OPEN or closed.
+**A report about a moderator stays shut to them.** It is about them when it names them or their photo, or when it is about a cover they set or an event they organize or used to (below), whether it is OPEN or closed.
 
 - **While another moderator can act**, opening it, looking at its evidence, setting or releasing its hold and recording a police reference answer 403 `CANNOT_HANDLE_OWN_REPORT` (`assertNotAboutModerator`). Any moderator it is not about counts, the one who filed it included.
 - **In `GET /admin/reports`** it comes apart from the others, under `aboutCaller`: its id, status, age and `removalDueAt`, and whether it waits for another moderator. Who filed it, the reason, the note and the evidence are left out.
 - **When nobody else can act**, the moderator may open and handle it, and each line carries `ownCase: true`. The list still keeps it apart, so its details are only ever read through a request that is logged as their own case.
 - **A deadline doesn't open it.** If time alone did, waiting would be enough. An intimate-image report about a moderator pages when it is filed, at 36 hours and at 48, raises a ticket at 24 hours and then every week (§9), like any other. Until the verdict the image stays hidden from everyone, but its identical copies stay up (§7), so the 48 hours still count. When the other moderator doesn't react, the owner gives someone else the role or revokes the role of the one who can't be reached; both take effect at once ([moderation-runbook.md](../api/docs/moderation-runbook.md)).
+
+**Leaving the event changes neither rule.** A report about an event is about everyone who has organized it since the report was filed, whether they left, were removed or made a viewer, or the event was deleted. It doesn't matter that they became an organizer after the report, or a moderator after they left.
+
+- **Both rules read it from one place** (`findSubjects`): the event's organizers now, and `ReportFormerOrganizer` for those who were. Filing a report about an event and an organizer leaving it take turns (`lockOrganizers`), so nobody slips between the two.
+- **Only the database writes the table**, at the moment someone stops organizing the event (§1). No API answer or log line carries it: another moderator never learns from it who organized the event.
+- **It starts with the migration.** Reports filed before it are covered from then on, for everyone who still organized the event. Who had left before it was never recorded, so it is not guessed.
+- **An event without a report about it** leaves nothing to remember: a moderator who left it decides on it like any other.
 
 **The target: act within 24 hours of a report reaching the platform**, and within 48 hours of an intimate-image request. Apple's reviewers expect the 24 hours, and the TAKE IT DOWN Act requires the 48. The overdue alert (§9) is the safety net.
 
@@ -652,7 +670,7 @@ This holds only while someone else can decide: another moderator who is not susp
 
 Alerting keys off stable event names in the logs. **The alerts only work once they reach a person**: the log platform and its routing to email and paging are in [alerting.md](../api/docs/alerting.md).
 
-A new report is saved together with what it tips over (the hide threshold, the event's review) and the organizers' pushes about it, and a verdict together with its pushes: one transaction, so a failure saves nothing and the app's retry does all of it again. Reports on the same target take turns on a lock, so each counts every one before it. Before that one, a report takes the reporter's own lock for the daily limit (§2). Verdicts, deletes, suspensions, gallery closes and the removal of identical copies that settle reports take turns per event on another (`lockEventReports`), so two at once never end in a deadlock.
+A new report is saved together with what it tips over (the hide threshold, the event's review) and the organizers' pushes about it, and a verdict together with its pushes: one transaction, so a failure saves nothing and the app's retry does all of it again. Reports on the same target take turns on a lock, so each counts every one before it. Before that one, a report takes the reporter's own lock for the daily limit (§2), and before both, a report about the event takes `lockOrganizers` (§8). Verdicts, deletes, suspensions, gallery closes and the removal of identical copies that settle reports take turns per event on another (`lockEventReports`), so two at once never end in a deadlock.
 
 **One lock order.** Every change that needs more than one of these locks takes them in the same order: the event's organizers (`lockOrganizers`), then its reports (`lockEventReports`), then rows (the event, photos, reports). A change to several events takes the first two for each event, in order of event id (`lockEvents`). The hourly check writes reports of many events at once, so it takes no turn: it skips a report another request is settling right now (`writeFreeReports`), and one that is still OPEN comes round with the next run.
 

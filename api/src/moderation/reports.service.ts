@@ -59,7 +59,7 @@ import {
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { assertNotOwnCase, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { lockEventReports, writeFreeReports } from "./report-closure";
+import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -1113,6 +1113,9 @@ export class ReportsService {
     // do one member's in an event, for the daily limit.
     const isLimited = !PLATFORM_ONLY_REPORT_REASONS.includes(dto.reason);
     const saved = await this.prisma.$transaction(async (tx) => {
+      // A report about the event takes turns with its organizers leaving it:
+      // each of them has either left before it is filed, or is kept with it.
+      if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
       const [row] = await tx.report.createManyAndReturn({

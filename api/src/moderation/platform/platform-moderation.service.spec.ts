@@ -37,6 +37,7 @@ describe("PlatformModerationService", () => {
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     s3Service = { getObjectStream: jest.fn() };
     evidenceService = buildEvidenceServiceMock();
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn() };
@@ -207,6 +208,19 @@ describe("PlatformModerationService", () => {
       expect(evidenceService.discardImages).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("stays one when they no longer organize the event, or it is gone", async () => {
+      prisma.report.findUnique.mockResolvedValue(
+        report({ targetType: "EVENT", eventId: null, reportedUserId: null }) as never,
+      );
+      prisma.eventAccess.findMany.mockResolvedValue([]);
+      prisma.reportFormerOrganizer.findMany.mockResolvedValue([{ reportId, userId: moderatorId }]);
+      prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: otherModeratorId }] as never);
+
+      await expect(service.openReport(reportId, moderatorId)).rejects.toMatchObject({
+        code: "CANNOT_HANDLE_OWN_REPORT",
+      });
     });
 
     it.each(actions)("allows %s when nobody else can act, and logs it as their own case", async (_what, event, act) => {
