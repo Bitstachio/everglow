@@ -4,7 +4,7 @@
     "until": "until {{when}}"
   },
   "time": {
-    "elsewhere": "{{when}} {{place}} time"
+    "elsewhere": "{{when}} {{place}}\u00a0time"
   },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",

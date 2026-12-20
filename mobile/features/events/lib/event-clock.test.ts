@@ -35,5 +35,5 @@ test("a time names the event's place only where the phone's clock shows another 
   const read = (timezone: string) => formatEventMoment(t, { timezone }, "2026-07-08T06:59:59.999Z", now);
 
   expect(read(phone)).not.toMatch(/ time$/);
-  expect(read("Asia/Kathmandu")).toBe("Wed, 8 Jul, 12:44 Kathmandu time");
+  expect(read("Asia/Kathmandu")).toBe("Wed, 8 Jul, 12:44 Kathmandu\u00a0time");
 });
