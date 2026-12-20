@@ -1404,11 +1404,11 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId: eventWithAccessOnly.id } });
       expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          // An organizer being deleted is never named as the host.
+          // An organizer who is suspended or being deleted is never named as the host.
           where: {
             eventId: eventWithAccessOnly.id,
             accessLevel: AccessLevel.ORGANIZER,
-            user: { deletionStartedAt: null },
+            user: { suspendedAt: null, deletionStartedAt: null },
           },
           orderBy: { createdAt: "asc" },
         }),
@@ -1836,6 +1836,15 @@ describe("EventsService", () => {
     });
 
     describe("while the event is upcoming", () => {
+      // A new schedule is only written to an event that hasn't opened or closed meanwhile.
+      const stillUpcoming = {
+        id: eventId,
+        AND: [
+          { galleryOpensAt: { gt: today } },
+          { galleryClosedAt: null, OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: today } }] },
+        ],
+      };
+
       beforeEach(() => {
         asOrganizerOf(upcomingEvent);
         prisma.event.update.mockResolvedValue(upcomingEvent);
@@ -1845,7 +1854,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: new Date("2026-11-14T00:00:00.000Z"),
             timezone: "UTC",
@@ -1860,7 +1869,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { galleryWindowDays: 7 });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: upcomingEvent.date,
             timezone: "UTC",
@@ -1896,7 +1905,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, updateAllFieldsDto);
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             title: updateAllFieldsDto.title,
             description: updateAllFieldsDto.description,
@@ -3066,7 +3075,7 @@ describe("EventsService", () => {
           eventId,
           accessLevel: AccessLevel.ORGANIZER,
           userId: { not: callerId },
-          user: { deletionStartedAt: null },
+          user: { suspendedAt: null, deletionStartedAt: null },
         },
       });
       expect(prisma.eventAccess.delete).toHaveBeenCalled();

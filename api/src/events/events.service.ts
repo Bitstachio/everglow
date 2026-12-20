@@ -12,7 +12,9 @@ import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isForeignKeyViolation, isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
@@ -22,7 +24,7 @@ import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
 import { claimCreateRequest, eventCreatedBy } from "./event-create-request";
-import { assertNotLastOrganizer } from "./last-organizer";
+import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
   EventInviteAccessLevel,
@@ -30,7 +32,7 @@ import {
   isInviteAccessLevel,
 } from "./events.invitation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
-import { lockPendingModeration } from "src/moderation/pending-moderation";
+import { assertNotHeldByPlatform, lockEventState, lockPendingModeration } from "src/moderation/pending-moderation";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EVENT_ACTIONS, EVENT_SUBJECT } from "./events.abilities";
 import {
@@ -195,12 +197,7 @@ export class EventsService {
 
     // Suspended or under review: members keep access, but no one new comes in
     // until the platform has decided (docs/moderation.md).
-    if (event.suspendedAt) {
-      throw new ApiException("EVENT_SUSPENDED");
-    }
-    if (event.underReviewAt) {
-      throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    assertNotHeldByPlatform(event);
 
     // The joiner made this block, so explaining it reveals nothing, and the
     // client can offer to unblock (docs/moderation.md §6).
@@ -212,6 +209,9 @@ export class EventsService {
     // nearly full event can't both pass it (docs/event-quotas.md).
     await this.prisma
       .$transaction(async (tx) => {
+        // Again under a lock on the event: the platform may have acted since the read above.
+        const held = await lockEventState(tx, event.id);
+        if (held) assertNotHeldByPlatform(held);
         await this.eventPlanService.assertCanJoin(tx, event, callerId);
         await tx.eventAccess
           .create({
@@ -279,6 +279,9 @@ export class EventsService {
   private async findInvite(
     token: string,
   ): Promise<{ invite: EventInvite & { accessLevel: EventInviteAccessLevel }; event: Event }> {
+    // No invite holds a control character, and Postgres refuses to look one up.
+    if (hasControlCharacters(token)) throw inviteNotFound(token);
+
     const invite = await this.prisma.eventInvite.findUnique({ where: { token } });
     // Organizer links no longer exist; one that slipped through reads as unknown.
     if (!invite || !isInviteAccessLevel(invite.accessLevel)) {
@@ -307,11 +310,11 @@ export class EventsService {
       this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId: callerId, eventId: event.id } } }),
       this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
       this.findBlocksWithOrganizers(event.id, callerId),
-      // An organizer whose account is being deleted is not shown as the host:
-      // they are leaving, and an abandoned deletion must not keep a name on
-      // the invite indefinitely (docs/account-deletion.md §4).
+      // Only an organizer who can run the event is shown as the host. One whose
+      // account is being deleted is leaving, and an abandoned deletion must not
+      // keep a name on the invite indefinitely (docs/account-deletion.md §4).
       this.prisma.eventAccess.findMany({
-        where: { eventId: event.id, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+        where: { ...WORKING_ORGANIZER, eventId: event.id },
         orderBy: { createdAt: "asc" },
         select: { userId: true, user: { select: { details: { select: { name: true } } } } },
       }),
@@ -397,18 +400,27 @@ export class EventsService {
 
   async update(eventId: string, callerId: string, dto: UpdateEventDto): Promise<Event> {
     const event = await this.getUpdatable(eventId, callerId);
-    const schedule = await this.rescheduleFor(event, dto, new Date());
+    const now = new Date();
+    const schedule = await this.rescheduleFor(event, dto, now);
+    const reschedules = Object.keys(schedule).length > 0;
 
     const updated = await this.prisma.event
       .update({
-        where: { id: eventId },
+        // Still upcoming when the new schedule is written: it must not reopen
+        // an event another organizer deactivated since it was read.
+        where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
         data: {
           ...(dto.title !== undefined && { title: dto.title }),
           ...(dto.description !== undefined && { description: dto.description }),
           ...schedule,
         },
       })
-      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
+      .catch(async (error: unknown) => {
+        if (reschedules && isRecordNotFound(error) && (await this.eventExists(eventId))) {
+          throw new ApiException("EVENT_SCHEDULE_LOCKED");
+        }
+        return this.rethrowEventGone(error, eventId);
+      });
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
 
@@ -633,13 +645,14 @@ export class EventsService {
 
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const callerAccess = loaded.eventAccesses[0];
-    if (!callerAccess) throw new ApiException("NOT_A_MEMBER", { eventId });
+    if (!loaded.eventAccesses[0]) throw new ApiException("NOT_A_MEMBER", { eventId });
 
     const deletesPhotos = photos === MEMBER_PHOTOS.DELETE && galleryStateOf(loaded) !== GALLERY_STATES.CLOSED;
 
     const deleted = await this.prisma.$transaction(async (tx) => {
-      if (callerAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, callerId);
+      // Whatever their role was above: the last organizer's account deletion may have made them one since.
+      await assertNotLastOrganizer(tx, eventId, callerId);
+      if (deletesPhotos) await lockEventReports(tx, eventId);
       await tx.eventAccess
         .delete({ where: { userId_eventId: { userId: callerId, eventId } } })
         .catch((error: unknown) => {
@@ -807,6 +820,7 @@ export class EventsService {
     const removed = await this.prisma
       .$transaction(async (tx) => {
         if (targetAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, targetUserId);
+        await lockEventReports(tx, eventId);
         return removeMemberInTransaction(tx, {
           eventId,
           userId: targetUserId,

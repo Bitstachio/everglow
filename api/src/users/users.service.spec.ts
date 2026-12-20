@@ -377,6 +377,7 @@ describe("UsersService", () => {
       // The update runs in one interactive transaction, against the same mock client.
       prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
       prisma.usernameChange.findMany.mockResolvedValue([]);
+      prisma.userDetails.findUniqueOrThrow.mockResolvedValue(userWithDetails.details!);
     });
 
     describe("username change limit", () => {
@@ -1184,6 +1185,7 @@ describe("UsersService", () => {
 
       it("creates the new account already suspended and clears the suspension off the tombstone", async () => {
         prisma.deletedProviderSub.findUnique.mockResolvedValue(tombstone({ deletedAt, suspendedAt }));
+        prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
 
         const result = await service.resolveByProviderSub(providerSub, afterDeletion);
 
@@ -1192,11 +1194,20 @@ describe("UsersService", () => {
           data: { providerSub, suspendedAt },
           include: userWithDetailsInclude,
         });
-        expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-          where: { providerSubHash },
+        expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+          where: { providerSubHash, suspendedAt: { not: null } },
           data: { suspendedAt: null },
         });
         expect(prisma.eventBan.createMany).not.toHaveBeenCalled();
+      });
+
+      it("creates the new account unsuspended when the suspension was lifted since the tombstone was read", async () => {
+        prisma.deletedProviderSub.findUnique.mockResolvedValue(tombstone({ deletedAt, suspendedAt }));
+        prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+
+        await service.resolveByProviderSub(providerSub, afterDeletion);
+
+        expect(prisma.user.create).toHaveBeenCalledWith({ data: { providerSub }, include: userWithDetailsInclude });
       });
 
       it("re-creates the carried event bans for the new account and removes them from the tombstone", async () => {
@@ -1210,7 +1221,7 @@ describe("UsersService", () => {
           skipDuplicates: true,
         });
         expect(prisma.carriedBan.deleteMany).toHaveBeenCalledWith({ where: { providerSubHash } });
-        expect(prisma.deletedProviderSub.update).not.toHaveBeenCalled();
+        expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
       });
 
       it("touches nothing else when the tombstone carries no sanction", async () => {
@@ -1220,7 +1231,7 @@ describe("UsersService", () => {
 
         expect(prisma.eventBan.createMany).not.toHaveBeenCalled();
         expect(prisma.carriedBan.deleteMany).not.toHaveBeenCalled();
-        expect(prisma.deletedProviderSub.update).not.toHaveBeenCalled();
+        expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
       });
 
       it("carries nothing over to a leftover token, which is refused", async () => {

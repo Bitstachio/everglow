@@ -1,9 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { cn } from "@/lib/cn";
-import { colorTokens } from "@/theme/tokens";
+import { RuledInput } from "@/components/ui/ruled-input";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Platform, Text, TextInput, View, type TextInputProps } from "react-native";
+import { Text, View, type TextInputProps } from "react-native";
 
 type SettingsTextEditProps = Pick<
   TextInputProps,
@@ -11,7 +10,6 @@ type SettingsTextEditProps = Pick<
   | "onChangeText"
   | "onBlur"
   | "onSubmitEditing"
-  | "editable"
   | "placeholder"
   | "accessibilityLabel"
   | "maxLength"
@@ -22,7 +20,7 @@ type SettingsTextEditProps = Pick<
   label?: string;
   /** A line under the field, only when it says something the field doesn’t. */
   hint?: string;
-  /** Field validation or server error. */
+  /** Field validation or server error, printed under the line where there is always room for it. */
   error?: string;
   saveLabel: string;
   onSave: () => void;
@@ -32,8 +30,8 @@ type SettingsTextEditProps = Pick<
 
 /**
  * Short text setting (a name, a note): optional label, ruled field, optional hint
- * and Save. Put it in a `BottomSheet` with the setting's name as the title. It rides
- * above the keyboard while typing.
+ * and Save. Put it in a `BottomSheet` with the setting's name as the title. An
+ * error moves nothing, and the keyboard stays up while it saves.
  */
 export const SettingsTextEdit = ({
   label,
@@ -44,7 +42,6 @@ export const SettingsTextEdit = ({
   onSave,
   isDirty,
   isSubmitting,
-  editable = true,
   maxLength,
   ...input
 }: SettingsTextEditProps) => {
@@ -53,48 +50,44 @@ export const SettingsTextEdit = ({
   const atLimit = maxLength != null && length >= maxLength;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <View>
       <View className="gap-1.5">
         {label ? <EdgePrint>{label}</EdgePrint> : null}
-        <View className={cn("border-b-2 pb-2 pt-2.5", value ? "border-text" : "border-outline-soft")}>
-          <TextInput
-            value={value}
-            editable={editable && !isSubmitting}
-            maxLength={maxLength}
-            // The sheet is only this field, so the keyboard comes up with it.
-            autoFocus
-            placeholderTextColor={colorTokens.outline}
-            returnKeyType="done"
-            keyboardAppearance="dark"
-            selectionColor={colorTokens.pencil}
-            cursorColor={colorTokens.pencil}
-            className="p-0 font-display text-input-line text-text"
-            // In points: h-6 renders at 21 (EV-165), short of the 18px line with its descenders.
-            style={{ height: 24 }}
-            {...input}
-          />
+        <RuledInput
+          size="line"
+          value={value}
+          saving={isSubmitting}
+          maxLength={maxLength}
+          // The sheet is only this field, so the keyboard comes up with it.
+          autoFocus
+          returnKeyType="done"
+          {...input}
+        />
+        {/* As tall as one line of the error (in points), so nothing under it moves when there is one. */}
+        <View className="flex-row items-start gap-3" style={{ minHeight: 20 }}>
+          <View accessibilityLiveRegion="polite" className="flex-1">
+            {error ? (
+              <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+                {error}
+              </Text>
+            ) : null}
+          </View>
+          {maxLength != null ? (
+            <EdgePrint
+              tone={atLimit ? "pencil" : "edge"}
+              accessibilityLabel={t("a11y.characterCount", { count: length, max: maxLength })}
+            >
+              {`${length} / ${maxLength}`}
+            </EdgePrint>
+          ) : null}
         </View>
-        {maxLength != null ? (
-          <EdgePrint
-            className="self-end"
-            tone={atLimit ? "pencil" : "edge"}
-            accessibilityLabel={t("a11y.characterCount", { count: length, max: maxLength })}
-          >
-            {`${length} / ${maxLength}`}
-          </EdgePrint>
-        ) : null}
       </View>
 
       {hint ? <Text className="mt-4 font-sans text-body text-text-2">{hint}</Text> : null}
-      {error ? (
-        <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
-          {error}
-        </Text>
-      ) : null}
 
       <View className="mt-6">
         <Button title={saveLabel} onPress={onSave} isLoading={isSubmitting} disabled={isSubmitting || !isDirty} />
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 };

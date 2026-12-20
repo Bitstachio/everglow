@@ -1,4 +1,5 @@
 import { NotificationType } from "generated/prisma/client";
+import { ReportPushRound } from "./report-push-rounds";
 
 /** What a phone shows, and where tapping it goes. */
 export interface RenderedNotification {
@@ -42,24 +43,27 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 export type NotificationDataByType = {
   TEST: { nonce: string };
   /**
-   * `targetKey` names the reported thing and the oldest report on it still
-   * waiting (`photo:<id>:<reportId>` / `member:<id>:<reportId>`), so reports on
-   * the same photo or member batch into one push until they are settled.
+   * `targetKey` names the report the push was queued for (`report:<id>`).
+   * Later ones join it: the sender counts what is waiting (report-push-rounds.ts).
    */
-  REPORT_TO_CHECK: { eventId: string; targetKey: string };
-  /**
-   * `firstReportId` is the oldest OPEN report on the photo: hiding it again
-   * after those were settled is a new occasion. Missing on rows queued before
-   * it was added.
-   */
-  PHOTO_HIDDEN: { eventId: string; photoId: string; firstReportId?: string };
+  REPORT_TO_CHECK: { eventId: string; targetKey: string } & ReportPushRound;
+  /** No longer queued: REPORT_TO_CHECK says how many photos are hidden. Kept for rows queued before that. */
+  PHOTO_HIDDEN: { eventId: string; photoId: string; firstReportId?: string } & ReportPushRound;
   PHOTO_REMOVED: { eventId: string; photoId: string };
   /** `reportId` keeps a later removal (after a rejoin) a separate occasion. */
   MEMBER_REMOVED: { eventId: string; reportId: string };
-  GALLERY_OPENED: { eventId: string };
-  /** `window` is which reminder: one day before close, or seven days before. */
-  GALLERY_CLOSING: { eventId: string; window: "1d" | "7d" };
+  /** `until` is when the gallery closes; missing when it never does, and on rows queued before it was added. */
+  GALLERY_OPENED: { eventId: string; until?: string };
+  /**
+   * `window` is which reminder: on the gallery's last day, the day before it,
+   * or seven days before it. `until` is when that stops being true, the end of
+   * the day it was queued on; missing on rows queued before it was added.
+   */
+  GALLERY_CLOSING: { eventId: string; window: GalleryClosingWindow; until?: string };
 };
+
+export const GALLERY_CLOSING_WINDOWS = ["today", "1d", "7d"] as const;
+export type GalleryClosingWindow = (typeof GALLERY_CLOSING_WINDOWS)[number];
 
 export interface NotificationDefinition<TData> {
   /**
@@ -67,14 +71,27 @@ export interface NotificationDefinition<TData> {
    * the preference check is skipped for them.
    */
   required: boolean;
+  /**
+   * Whether it is pointless once its event is suspended or its gallery has
+   * closed: the sender then skips it, however long it was already waiting. No
+   * for a notice about what happened to the person themselves.
+   */
+  needsLiveEvent: boolean;
   /** The Android channel it is posted to (Expo's channelId). */
   channel: NotificationChannel;
   /**
-   * How long Apple and Google keep trying to reach a phone that is off, as
-   * Expo's `ttl`. Set it for notices that are pointless late ("closes
-   * tomorrow"); unset, the platforms' default applies (up to about 4 weeks).
+   * How long after it was queued it may still arrive. The sender skips it
+   * after that, and passes on what is left as Expo's `ttl`, for a phone that
+   * is off. Set it for notices that are pointless late ("closes tomorrow");
+   * unset, the sender never skips it and the platforms' default applies (up to
+   * about 4 weeks).
    */
   ttlSeconds?: number;
+  /**
+   * The moment its copy stops being true, when that depends on the event
+   * ("closes tomorrow" ends with the day). Cuts `ttlSeconds` short.
+   */
+  validUntil?: (data: TData) => Date | undefined;
   /**
    * Whether stored data still has this type's shape. Rows are written by
    * older code too, so the sender checks before rendering and FAILs a row
@@ -86,7 +103,12 @@ export interface NotificationDefinition<TData> {
    * occasion, not the moment: gallery_closing:1d:<eventId>:<userId>.
    */
   dedupeKey: (userId: string, data: TData) => string;
-  /** The copy in `locale`, built from ids only. */
+  /**
+   * Pushes with the same key replace each other on the phone. Unset, a push
+   * only replaces a second copy of itself. Apple takes at most 64 bytes.
+   */
+  replaceKey?: (data: TData) => string;
+  /** The copy in `locale`, built from ids and counts only. */
   render: (data: TData, locale: NotificationLocale) => RenderedNotification;
 }
 
@@ -99,6 +121,15 @@ const hasStringFields = <K extends string>(data: unknown, ...keys: K[]): data is
   !Array.isArray(data) &&
   keys.every((key) => typeof (data as Record<string, unknown>)[key] === "string");
 
+/** `until` is optional, but when there it must be a moment. */
+const hasValidUntil = (data: object): boolean => {
+  const { until } = data as { until?: unknown };
+  return until === undefined || (typeof until === "string" && !Number.isNaN(Date.parse(until)));
+};
+
+const validUntil = ({ until }: { until?: string }): Date | undefined =>
+  until === undefined ? undefined : new Date(until);
+
 const TEST_COPY: Record<NotificationLocale, RenderedNotification> = {
   en: {
     title: "Everglow",
@@ -107,8 +138,19 @@ const TEST_COPY: Record<NotificationLocale, RenderedNotification> = {
   },
 };
 
-const REPORT_TO_CHECK_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: { title: "A report to check", body: "Open the event's reports to decide." },
+const REPORT_TO_CHECK_COPY: Record<
+  NotificationLocale,
+  (waiting: number, hiddenPhotos: number) => Omit<RenderedNotification, "url">
+> = {
+  en: (waiting, hiddenPhotos) => ({
+    title: waiting === 1 ? "A report to check" : `${waiting} reports to check`,
+    body:
+      hiddenPhotos === 0
+        ? "Open the event's reports to decide."
+        : hiddenPhotos === 1
+          ? "A photo is hidden until you review it."
+          : `${hiddenPhotos} photos are hidden until you review them.`,
+  }),
 };
 
 const PHOTO_HIDDEN_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
@@ -129,14 +171,20 @@ const MEMBER_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification,
 const GALLERY_OPENED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
   en: {
     title: "An event is open",
-    body: "Add the first photo.",
+    body: "Add your photos.",
   },
 };
 
 const GALLERY_CLOSING_COPY: Record<
-  NotificationDataByType["GALLERY_CLOSING"]["window"],
+  GalleryClosingWindow,
   Record<NotificationLocale, Omit<RenderedNotification, "url">>
 > = {
+  today: {
+    en: {
+      title: "An event closes today",
+      body: "The photos are removed when it closes. Save the ones you want.",
+    },
+  },
   "1d": {
     en: {
       title: "An event closes tomorrow",
@@ -151,7 +199,11 @@ const GALLERY_CLOSING_COPY: Record<
   },
 };
 
-const isGalleryClosingWindow = (value: unknown): value is "1d" | "7d" => value === "1d" || value === "7d";
+const isGalleryClosingWindow = (value: unknown): value is GalleryClosingWindow =>
+  (GALLERY_CLOSING_WINDOWS as readonly unknown[]).includes(value);
+
+/** The latest count of an event's reports is the one that matters. */
+const reportsReplaceKey = ({ eventId }: { eventId: string }): string => `reports:${eventId}`;
 
 /**
  * Every notification type, in one place, like the API's error codes. Adding a
@@ -162,6 +214,7 @@ const isGalleryClosingWindow = (value: unknown): value is "1d" | "7d" => value =
 export const NOTIFICATION_CATALOGUE: Catalogue = {
   TEST: {
     required: false,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["TEST"] => hasStringFields(data, "nonce"),
     dedupeKey: (userId, { nonce }) => `test:${nonce}:${userId}`,
@@ -169,21 +222,26 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   REPORT_TO_CHECK: {
     required: false,
+    // Organizers can decide nothing in a suspended event, and a closed gallery's reports are the platform's.
+    needsLiveEvent: true,
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["REPORT_TO_CHECK"] => hasStringFields(data, "eventId", "targetKey"),
     dedupeKey: (userId, { eventId, targetKey }) => `report_to_check:${eventId}:${targetKey}:${userId}`,
-    render: ({ eventId }, locale) => ({
-      ...REPORT_TO_CHECK_COPY[locale],
+    replaceKey: reportsReplaceKey,
+    render: ({ eventId, waiting = 1, hiddenPhotos = 0 }, locale) => ({
+      ...REPORT_TO_CHECK_COPY[locale](waiting, hiddenPhotos),
       url: `/events/${eventId}/reports`,
     }),
   },
   PHOTO_HIDDEN: {
     required: false,
+    needsLiveEvent: true,
     channel: "reports",
     ttlSeconds: 7 * 24 * 60 * 60,
     isData: (data): data is NotificationDataByType["PHOTO_HIDDEN"] => hasStringFields(data, "eventId", "photoId"),
     dedupeKey: (userId, { photoId, firstReportId }) => `photo_hidden:${photoId}:${firstReportId ?? ""}:${userId}`,
+    replaceKey: reportsReplaceKey,
     render: ({ eventId }, locale) => ({
       ...PHOTO_HIDDEN_COPY[locale],
       url: `/events/${eventId}/reports`,
@@ -191,6 +249,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   PHOTO_REMOVED: {
     required: true,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["PHOTO_REMOVED"] => hasStringFields(data, "eventId", "photoId"),
     dedupeKey: (userId, { photoId }) => `photo_removed:${photoId}:${userId}`,
@@ -201,6 +260,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   MEMBER_REMOVED: {
     required: true,
+    needsLiveEvent: false,
     channel: "account",
     isData: (data): data is NotificationDataByType["MEMBER_REMOVED"] => hasStringFields(data, "eventId", "reportId"),
     dedupeKey: (userId, { eventId, reportId }) => `member_removed:${eventId}:${reportId}:${userId}`,
@@ -211,10 +271,13 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_OPENED: {
     required: false,
+    needsLiveEvent: true,
     channel: "event_opens",
     // Stale once the opening moment has passed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
-    isData: (data): data is NotificationDataByType["GALLERY_OPENED"] => hasStringFields(data, "eventId"),
+    validUntil,
+    isData: (data): data is NotificationDataByType["GALLERY_OPENED"] =>
+      hasStringFields(data, "eventId") && hasValidUntil(data),
     dedupeKey: (userId, { eventId }) => `gallery_opened:${eventId}:${userId}`,
     render: ({ eventId }, locale) => ({
       ...GALLERY_OPENED_COPY[locale],
@@ -223,12 +286,16 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   },
   GALLERY_CLOSING: {
     required: false,
+    needsLiveEvent: true,
     channel: "event_closing",
-    // Pointless once the roll has closed; keep trying for a day.
+    // "Tomorrow" is wrong from midnight on, so `until` cuts this short.
     ttlSeconds: 24 * 60 * 60,
+    validUntil,
     isData: (data): data is NotificationDataByType["GALLERY_CLOSING"] =>
-      hasStringFields(data, "eventId", "window") && isGalleryClosingWindow((data as { window: unknown }).window),
-    dedupeKey: (userId, { eventId, window }) => `gallery_closing:${window}:${eventId}:${userId}`,
+      hasStringFields(data, "eventId", "window") && isGalleryClosingWindow(data.window) && hasValidUntil(data),
+    // The last day's reminder is for people the day before's did not reach, so the two share a key.
+    dedupeKey: (userId, { eventId, window }) =>
+      `gallery_closing:${window === "today" ? "1d" : window}:${eventId}:${userId}`,
     render: ({ eventId, window }, locale) => ({
       ...GALLERY_CLOSING_COPY[window][locale],
       url: `/events/${eventId}`,

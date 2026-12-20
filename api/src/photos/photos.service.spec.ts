@@ -506,6 +506,7 @@ describe("PhotosService", () => {
     it.each([
       ["contentType", { contentType: "image/png", sizeBytes: 1024 }],
       ["sizeBytes", { contentType: "image/jpeg", sizeBytes: 999 }],
+      ["how it was stored", { contentType: "image/jpeg", sizeBytes: 1024, contentEncoding: "gzip" }],
     ])("reports MISMATCHED and removes the object and the slot when the upload differs in %s", async (_field, head) => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
@@ -1483,6 +1484,8 @@ describe("PhotosService", () => {
     beforeEach(() => {
       // The row and its reports go in one interactive transaction, against the same mock client.
       prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
+      // The event, read again under its lock before someone else's photo goes.
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       // One minor report with the organizers, by someone else.
       prisma.report.findMany.mockResolvedValue([
@@ -1535,6 +1538,20 @@ describe("PhotosService", () => {
       expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.photo.delete.mock.invocationCallOrder[0],
       );
+    });
+
+    it("refuses an organizer when the event was suspended since it was read, deleting nothing", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue(
+        photoWithEvent([callerAccess("ORGANIZER")], { addedById: "22222222-2222-2222-2222-222222222222" }) as never,
+      );
+      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: new Date(), underReviewAt: null }]);
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toMatchObject({
+        response: { code: "EVENT_SUSPENDED" },
+      });
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
     });
 
     it("lets an uploader delete their own photo", async () => {
