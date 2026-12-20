@@ -75,7 +75,7 @@ Bottom inset depends on chrome:
 
 - Content is full width of the phone. Do not add `max-w-*` on portrait screens.
 - Native stack headers already inset the title. Do not wrap the screen in a second header-sized spacer.
-- Scroll views that contain forms use `keyboardShouldPersistTaps="handled"`. Wrap the **column** (scroll view + footer) in `KeyboardAvoidingView` (`padding` on iOS, `height` on Android) so the footer rides above the keyboard.
+- Scroll views that contain forms use `keyboardShouldPersistTaps="handled"`. Use `FormColumn` for the body: it scrolls the fields, pins the button under them, and keeps both above the keyboard.
 
 ### Form
 
@@ -190,7 +190,11 @@ Layout structure: a `flex-1` column. The scroll view is `flex-1`. The footer is 
 
 **Tab bars.** Do not pin a page footer on top of a tab bar. Tab-root screens either have no page-level CTA or place the action in the header / a row. Stack screens pushed from a tab (create event, edit profile) pin as usual; the tab bar is hidden behind the stack.
 
-**Keyboard.** The avoiding view wraps scroll + footer together so Save stays visible while typing.
+**Keyboard.** `FormColumn` (`components/ui/form-column.tsx`) lifts the fields and the footer together, so Save stays visible while typing, and scrolls the field being typed in into view. Put it directly under the top bar. Do not write another `KeyboardAvoidingView` in a screen.
+
+**Fields.** Text on a ruled line is `RuledInput` (`components/ui/ruled-input.tsx`). While a value is being saved pass `saving`, not `editable={false}`: a field that stops being editable closes the keyboard. A field that can show a `status` passes `null` while there is none, so its place is kept and the field never changes width.
+
+**Messages.** An error, a check or a hint that comes and goes gets a place with a fixed `minHeight`, so nothing under it moves. Say one thing at a time, and nothing while the value is only unfinished.
 
 **Completion / success screens.** Hero (icon, title, share link, QR) sits in the scroll region, top or optically upper-middle with `pt-8` above a large icon. Actions still pin. Do not vertically center the hero _and_ the buttons as one group.
 
@@ -274,14 +278,16 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)               |
 | Circle, tick, cross, strike | `GreasePencil`                                                             |
 | Any action                  | `Button` (the leader)                                                      |
-| A title or action on paper  | `Display` or `Button` with `tone="paper"`, printed in ink                  |
+| A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
+| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
+| A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
@@ -311,15 +317,15 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class       | Notes                                                         |
-| ----------------- | ---- | ----------- | ------------------------------------------------------------- |
-| Leader (`Button`) | 58   | `h-14.5`    | Full width; `px-5`; centered label, optional ▸ with the group |
-| Text button       | 44   | `h-11`      | `Button variant="ghost"`                                      |
-| Icon button       | 40   | `size-10`   | Round outline; `hitSlop={8}` makes the hit box 56             |
-| The shutter       | 78   | `size-19.5` | The only other round control                                  |
-| List row          | 48+  | `min-h-12`  | Tappable row, not only the trailing icon                      |
+| Control           | Size | Class        | Notes                                                          |
+| ----------------- | ---- | ------------ | -------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `min-h-14.5` | Full width; `px-5`; centered label, optional ▸ with the group  |
+| Text button       | 44   | `min-h-11`   | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
+| Icon button       | 40   | `size-10`    | Round outline; `hitSlop={8}` makes the hit box 56              |
+| The shutter       | 78   | `size-19.5`  | The only other round control                                   |
+| List row          | 48+  | `min-h-12`   | Tappable row, not only the trailing icon                       |
 
-Disabled controls keep layout size and use `opacity-50`. Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
+Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner sits over the label's own space. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
 ## Icons
 
@@ -414,22 +420,22 @@ Screen with a native header, a filter row, and a list:
 Form screen with pinned Save (keyboard-avoiding column):
 
 ```tsx
-<KeyboardAvoidingView className="flex-1 bg-ground" behavior={Platform.OS === "ios" ? "padding" : "height"}>
-  <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
-    <View className="px-4 pt-4 pb-6">
-      <View className="gap-2">
-        <FormField control={control} name="username" label="Username" />
-        <Text className="font-sans text-body text-text-2">You can edit your username up to 5 times in 30 minutes.</Text>
+<SafeAreaView className="flex-1 bg-ground">
+  <TopBar title="Username" left={<BackButton accessibilityLabel="Back" onPress={onBack} />} />
+  <FormColumn
+    contentClassName="px-5 pb-4 pt-4"
+    footer={
+      <View className="px-5 pb-1 pt-3">
+        <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
       </View>
-    </View>
-  </ScrollView>
-  <View className="px-4 pt-3 pb-4">
-    <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
-  </View>
-</KeyboardAvoidingView>
+    }
+  >
+    {/* fields */}
+  </FormColumn>
+</SafeAreaView>
 ```
 
-Add the bottom safe-area inset to that footer `pb-4` (padding, not a guessed class). Form in a sheet, with `gap-6` before the actions:
+Form in a sheet, with `gap-6` before the actions:
 
 ```tsx
 <View className="gap-6">

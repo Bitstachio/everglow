@@ -44,7 +44,14 @@ export interface PresignedDownloadInput {
 }
 
 export type HeadObjectResult =
-  | { exists: true; contentType?: string; sizeBytes?: number; lastModified?: Date }
+  | {
+      exists: true;
+      contentType?: string;
+      sizeBytes?: number;
+      lastModified?: Date;
+      /** Set when the object was stored with a `Content-Encoding`, which S3 repeats to whoever opens it. */
+      contentEncoding?: string;
+    }
   | { exists: false };
 
 export interface S3ObjectSummary {
@@ -246,6 +253,7 @@ export class S3Service implements OnModuleDestroy {
         contentType: response.ContentType,
         sizeBytes: response.ContentLength,
         lastModified: response.LastModified,
+        ...(response.ContentEncoding && { contentEncoding: response.ContentEncoding }),
       };
     } catch (error) {
       if (error instanceof NotFound) return { exists: false };

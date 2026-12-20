@@ -6,8 +6,20 @@ import {
   PlatformReportListResponseDto,
   PlatformReportResponseDto,
 } from "./dto/platform-report-response.dto";
+import { ReportAboutCallerDto } from "./dto/report-about-caller.dto";
 
 export type ReportWithEvidence = Report & { evidence: ReportEvidence | null };
+
+/** A report about the moderator who asks, and whether it waits for another one. */
+export interface ReportAboutCaller {
+  report: Report;
+  waitsForAnotherModerator: boolean;
+}
+
+/** A page of a queue: the reports about the caller are kept apart from those they may read. */
+export interface PlatformReportPage extends KeysetPage<ReportWithEvidence> {
+  aboutCaller: ReportAboutCaller[];
+}
 
 export class PlatformReportMapper {
   /** A report on a queue page: no authority reference, which only the report's own page shows. */
@@ -41,9 +53,21 @@ export class PlatformReportMapper {
     };
   }
 
-  static toListResponseDto(page: KeysetPage<ReportWithEvidence>): PlatformReportListResponseDto {
+  // Only what it takes to hand the report on: the rest could tell who filed it.
+  static toAboutCallerDto({ report, waitsForAnotherModerator }: ReportAboutCaller): ReportAboutCallerDto {
+    return {
+      id: report.id,
+      status: report.status,
+      createdAt: report.createdAt,
+      removalDueAt: report.removalDueAt,
+      waitsForAnotherModerator,
+    };
+  }
+
+  static toListResponseDto(page: PlatformReportPage): PlatformReportListResponseDto {
     return {
       items: page.items.map((report) => PlatformReportMapper.toListItemDto(report)),
+      aboutCaller: page.aboutCaller.map((own) => PlatformReportMapper.toAboutCallerDto(own)),
       nextCursor: page.nextCursor,
     };
   }

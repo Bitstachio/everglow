@@ -320,6 +320,12 @@ describe("S3Service", () => {
       expect(result).toEqual({ exists: true, contentType: "image/jpeg", sizeBytes: 1234, lastModified });
     });
 
+    it("says when the object was stored with a content encoding", async () => {
+      sendSpy.mockResolvedValueOnce({ ContentType: "image/jpeg", ContentLength: 9, ContentEncoding: "gzip" } as never);
+
+      await expect(service.headObject("a/b.jpg")).resolves.toMatchObject({ exists: true, contentEncoding: "gzip" });
+    });
+
     it("returns exists false when the object is missing", async () => {
       sendSpy.mockRejectedValueOnce(new NotFound({ $metadata: {}, message: "NotFound" }));
 
