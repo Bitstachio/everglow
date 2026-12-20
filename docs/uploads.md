@@ -8,7 +8,7 @@ Event photos, profile avatars and event covers all upload the same way. The API 
 2. **Upload.** The client PUTs the bytes to `uploadUrl` with the same `Content-Type` and `Content-Length` it declared, and `If-None-Match: *`. This goes straight to S3. After `expiresAt` the URL is refused and the client mints again.
 3. **Confirm.** The client tells the API the upload is done. The API asks S3 whether the object exists and matches what was declared, then makes it live. For event photos it also reads the object once and records its SHA-256 (below). Confirm is idempotent, so a lost response is safe to retry.
 
-S3 is guaranteed to reject a PUT whose `Content-Type` differs from the signed one. Whether it enforces a signed `Content-Length` on a PUT has not been verified against the bucket, and public reports say it does not, so the API never relies on it: confirm compares the real size and discards a mismatch. The documented way to make S3 itself enforce a size is a presigned POST with a `content-length-range` policy; switching to it would touch only the signing code.
+S3 is guaranteed to reject a PUT whose `Content-Type` differs from the signed one. Whether it enforces a signed `Content-Length` on a PUT has not been verified against the bucket, and public reports say it does not, so the API never relies on it: confirm compares the real size and discards a mismatch. It also discards a file stored with a `Content-Encoding`, which the app never sends. The documented way to make S3 itself enforce a size is a presigned POST with a `content-length-range` policy; switching to it would touch only the signing code.
 
 ### Each key is written once
 
@@ -82,7 +82,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |
 | `IMAGE_UPLOAD_NOT_FOUND`               | 404    | avatar, cover | confirm before the object landed                                        |
 | `IMAGE_UPLOAD_EXPIRED`                 | 422    | avatar, cover | object older than the confirm window; discarded                         |
-| `IMAGE_UPLOAD_REJECTED`                | 422    | avatar, cover | object of the wrong type or size; discarded                             |
+| `IMAGE_UPLOAD_REJECTED`                | 422    | avatar, cover | object of the wrong type, size or encoding; discarded                   |
 | `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE` | 422    | photos        | the bytes of a removed intimate image; discarded, the rest left pending |
 | `RATE_LIMIT_EXCEEDED`                  | 429    | all           | see [rate-limiting.md](./rate-limiting.md)                              |
 

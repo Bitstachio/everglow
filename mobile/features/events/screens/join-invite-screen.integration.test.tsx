@@ -8,7 +8,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert } from "react-native";
+import { Alert, StatusBar } from "react-native";
 import JoinInviteScreen from "./join-invite-screen";
 import { buildEvent, buildInvitePreview, deferred } from "../testing/fixtures";
 import type { InvitePreviewResponseDto } from "../types";
@@ -30,6 +30,7 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ ...mockAuth, user: { id: "me" }, updateUser: jest.fn(), login: () => mockLogin() }),
 }));
 jest.mock("expo-router", () => ({
+  useIsFocused: () => true,
   router: {
     replace: (...args: unknown[]) => mockRouter.replace(...args),
     back: () => mockRouter.back(),
@@ -311,7 +312,7 @@ describe("Refusals", () => {
         await screen.findByText("You blocked Sam, who organizes this event. Unblock them to join; they won’t be told."),
       ).toBeOnTheScreen();
 
-      await press("Unblock Sam and join");
+      await press("Unblock and join");
 
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith({
@@ -328,7 +329,7 @@ describe("Refusals", () => {
       await renderScreen();
       await screen.findByText(/You blocked Sam,/);
 
-      await press("Unblock Sam and join");
+      await press("Unblock and join");
 
       await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t unblock", expect.any(String)));
       expect(mockJoin).not.toHaveBeenCalled();
@@ -393,6 +394,15 @@ describe("Leaving", () => {
 describe("06.3 Not signed in yet", () => {
   beforeEach(() => {
     mockAuth = { isAuthenticated: false, isOnboarded: false, isSuspended: false, isLoading: false };
+  });
+
+  test("the app's name is printed in ink on the paper, under a dark clock", async () => {
+    const clock = jest.spyOn(StatusBar, "pushStackEntry");
+    await renderScreen();
+    const name = await screen.findByText("Everglow");
+    expect(name).toHaveProp("className", expect.stringContaining("text-paper-ink"));
+    expect(name).not.toHaveProp("className", expect.stringContaining("text-text"));
+    expect(clock).toHaveBeenLastCalledWith(expect.objectContaining({ barStyle: "dark-content" }));
   });
 
   test("shows a sealed envelope and nothing about the roll", async () => {
