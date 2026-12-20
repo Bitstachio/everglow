@@ -12,6 +12,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
+import {
+  S3_BULK_DELETE_KEYS,
+  S3_BULK_REQUEST_TIMEOUT_MS,
+  S3_CONNECT_TIMEOUT_MS,
+  S3_REQUEST_TIMEOUT_MS,
+  S3_STREAM_TIMEOUT_MS,
+} from "./s3.timeouts";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Injectable, InternalServerErrorException, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -38,7 +45,14 @@ export interface PresignedDownloadInput {
 }
 
 export type HeadObjectResult =
-  | { exists: true; contentType?: string; sizeBytes?: number; lastModified?: Date }
+  | {
+      exists: true;
+      contentType?: string;
+      sizeBytes?: number;
+      lastModified?: Date;
+      /** Set when the object was stored with a `Content-Encoding`, which S3 repeats to whoever opens it. */
+      contentEncoding?: string;
+    }
   | { exists: false };
 
 export interface S3ObjectSummary {
@@ -111,6 +125,11 @@ export class S3Service implements OnModuleDestroy {
 
     this.client = new S3Client({
       region,
+      requestHandler: {
+        connectionTimeout: S3_CONNECT_TIMEOUT_MS,
+        requestTimeout: S3_REQUEST_TIMEOUT_MS,
+        throwOnRequestTimeout: true,
+      },
       ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
     });
   }
@@ -153,6 +172,7 @@ export class S3Service implements OnModuleDestroy {
           Key: destinationKey,
           ChecksumAlgorithm: "SHA256",
         }),
+        { requestTimeout: S3_BULK_REQUEST_TIMEOUT_MS },
       );
       const checksum = response.CopyObjectResult?.ChecksumSHA256;
       return { sha256: checksum ? Buffer.from(checksum, "base64").toString("hex") : null };
@@ -209,6 +229,7 @@ export class S3Service implements OnModuleDestroy {
             // Quiet: the response lists only the keys that failed.
             Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
           }),
+          { requestTimeout: batch.length > S3_BULK_DELETE_KEYS ? S3_BULK_REQUEST_TIMEOUT_MS : S3_REQUEST_TIMEOUT_MS },
         );
         const errors = (response.Errors ?? []).flatMap((error) =>
           error.Key ? [{ key: error.Key, code: error.Code, message: error.Message }] : [],
@@ -233,6 +254,7 @@ export class S3Service implements OnModuleDestroy {
         contentType: response.ContentType,
         sizeBytes: response.ContentLength,
         lastModified: response.LastModified,
+        ...(response.ContentEncoding && { contentEncoding: response.ContentEncoding }),
       };
     } catch (error) {
       if (error instanceof NotFound) return { exists: false };
@@ -244,11 +266,14 @@ export class S3Service implements OnModuleDestroy {
   /**
    * Opens an object for reading through the API, for the few reads that must
    * be attributable to a person rather than handed out as a URL (moderators
-   * reviewing evidence). Null when the object does not exist.
+   * reviewing evidence). Null when the object does not exist. The stream fails
+   * if it has not ended within `S3_STREAM_TIMEOUT_MS`.
    */
   async getObjectStream(key: string): Promise<ObjectStream | null> {
     try {
-      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+        abortSignal: AbortSignal.timeout(S3_STREAM_TIMEOUT_MS),
+      });
       if (!(response.Body instanceof Readable)) throw new Error("S3 returned a body that isn't a Node stream");
       return { body: response.Body, contentType: response.ContentType, contentLength: response.ContentLength };
     } catch (error) {

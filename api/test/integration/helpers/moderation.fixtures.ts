@@ -73,9 +73,17 @@ export const buildReportWithEvidence = (
   },
 });
 
-/** Makes the primary test user a platform moderator, for the routes behind PlatformModeratorGuard. */
-export const asModerator = (prisma: DeepMockProxy<PrismaClient>) =>
+/**
+ * Makes the primary test user a platform moderator, for the routes behind
+ * PlatformModeratorGuard, and a party to nothing: no report is theirs and they
+ * organize no event (assertNotOwnCase).
+ */
+export const asModerator = (prisma: DeepMockProxy<PrismaClient>) => {
   prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+  prisma.report.findMany.mockResolvedValue([]);
+  prisma.eventAccess.findMany.mockResolvedValue([]);
+  prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
+};
 
 export const buildMemberReport = (overrides: Partial<Report> = {}): Report =>
   buildReport({ targetType: ReportTargetType.MEMBER, photoId: null, ...overrides });
