@@ -212,6 +212,37 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ skipped: 1, sent: 0 });
     });
 
+    describe("a reminder whose copy is only true until the day ends", () => {
+      const eventId = "22222222-2222-4222-8222-222222222222";
+      const closing = (secondsLeft: number) =>
+        claim({
+          type: NotificationType.GALLERY_CLOSING,
+          data: { eventId, window: "1d", until: new Date(Date.now() + secondsLeft * 1000).toISOString() },
+        });
+
+      it("gives phones no longer than that", async () => {
+        claimOnce(closing(1800));
+        withMember([{ eventId, accessLevel: AccessLevel.VIEWER }]);
+        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+        await service.sendPending();
+
+        const [[message]] = expo.send.mock.calls[0] as [Record<string, unknown>[]];
+        expect(message.ttl).toBeGreaterThan(1790);
+        expect(message.ttl).toBeLessThanOrEqual(1800);
+      });
+
+      it("is skipped as expired after that", async () => {
+        claimOnce(closing(-1));
+        withMember([{ eventId, accessLevel: AccessLevel.VIEWER }]);
+
+        await service.sendPending();
+
+        expect(expo.send).not.toHaveBeenCalled();
+        expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
+      });
+    });
+
     it("sends a request Expo never answered again under the same id, so the phone shows it once", async () => {
       prisma.$queryRaw
         .mockResolvedValueOnce([claim()] as never)
