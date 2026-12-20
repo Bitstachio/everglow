@@ -60,6 +60,8 @@ describe("PhotoVisibilityService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody blocked anybody, unless a test says so.
+    prisma.userBlock.findMany.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [PhotoVisibilityService, { provide: PrismaService, useValue: prisma }],
@@ -132,6 +134,7 @@ describe("PhotoVisibilityService", () => {
         reports: { none: { status: "OPEN", reason: { in: ["CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] } } },
       });
       expect(prisma.report.groupBy).not.toHaveBeenCalled();
+      expect(prisma.userBlock.findMany).not.toHaveBeenCalled();
     });
 
     it.each([AccessLevel.PARTICIPANT, AccessLevel.VIEWER])("applies every filter to a %s", async (accessLevel) => {
@@ -192,21 +195,24 @@ describe("PhotoVisibilityService", () => {
 
     it("hides photos of uploaders the caller blocked and of uploaders who blocked the caller", async () => {
       mockPhotosOverThreshold([]);
+      prisma.userBlock.findMany.mockResolvedValue([
+        { blockerId: callerId, blockedId: "u-blocked" },
+        { blockerId: "u-blocker", blockedId: callerId },
+      ] as never);
 
       const where = await service.whereVisibleTo(callerId, eventFor(AccessLevel.PARTICIPANT));
 
-      expect(where.AND).toContainEqual({
-        NOT: {
-          addedBy: {
-            is: {
-              OR: [
-                { blocksReceived: { some: { blockerId: callerId } } },
-                { blocksInitiated: { some: { blockedId: callerId } } },
-              ],
-            },
-          },
-        },
+      expect(prisma.userBlock.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.userBlock.findMany).toHaveBeenCalledWith({
+        where: { OR: [{ blockerId: callerId }, { blockedId: callerId }] },
+        select: { blockerId: true, blockedId: true },
       });
+      // Photos whose uploader is gone match no block. Asked by id: through the
+      // uploader's row, the database would read every user for each gallery.
+      expect(where.AND).toContainEqual({
+        OR: [{ addedById: null }, { addedById: { notIn: ["u-blocked", "u-blocker"] } }],
+      });
+      expect(JSON.stringify(where)).not.toContain('"addedBy"');
     });
   });
 

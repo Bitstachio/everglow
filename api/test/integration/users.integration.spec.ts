@@ -1736,6 +1736,7 @@ describe("UsersController (integration)", () => {
       prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
       prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
       prisma.report.groupBy.mockResolvedValue([]);
+      prisma.userBlock.findMany.mockResolvedValue([]);
       prisma.photo.count.mockResolvedValue(1);
       s3Service.getPresignedDownloadUrl.mockImplementation(({ key }: { key: string }) =>
         Promise.resolve(`https://s3.example/${key}?X-Amz-Signature=1`),
