@@ -83,4 +83,7 @@ export type UsernameView =
   | { kind: "available" }
   | { kind: "taken"; suggestions: string[] }
   | { kind: "notAllowed"; message: string }
+  /** Still being typed: what it needs, said calmly. */
+  | { kind: "hint"; message: string }
+  /** Something is wrong, said in pencil. */
   | { kind: "notice"; message: string };

@@ -50,6 +50,7 @@ test("the button waits while the change is saved", async () => {
 describe("what the checks say", () => {
   const lines: [string, UsernameView, string | null][] = [
     ["nothing yet", { kind: "idle" }, null],
+    ["still short", { kind: "hint", message: "At least 3 characters" }, "At least 3 characters"],
     ["checking", { kind: "checking" }, "Checking…"],
     ["free", { kind: "available" }, "Available"],
     ["taken", { kind: "taken", suggestions: [] }, "Someone has @ada.l. Try another."],
