@@ -50,13 +50,6 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   printf '%s\n' "$body" >>"$GITHUB_STEP_SUMMARY"
 fi
 
-existing_id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
-  --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")"
-
-if [ -n "$existing_id" ]; then
-  gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing_id" -f body="$body" >/dev/null
-  echo "updated existing coverage comment ($existing_id)"
-else
-  gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" >/dev/null
-  echo "created coverage comment"
-fi
+body_file="$(mktemp)"
+printf '%s' "$body" >"$body_file"
+bash "$(dirname "$0")/upsert-pr-comment.sh" "$body_file"
