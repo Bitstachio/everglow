@@ -2,10 +2,12 @@ import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import { ChangeUsernameButton } from "./change-username-button";
 import { EditUsernameForm } from "./edit-username-form";
-import type { UsernameAvailabilityState } from "../lib/username";
+import type { UsernameAvailabilityState, UsernameView } from "../lib/username";
 
 // The pencil tick draws on instantly, so its animation doesn't outlive a test.
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
+
+const BODY = "Your unique handle on Everglow. You can change it twice every 14 days.";
 
 const available: UsernameAvailabilityState = {
   status: "available",
@@ -16,75 +18,57 @@ const available: UsernameAvailabilityState = {
   suggestions: [],
 };
 
-type ProbeProps = {
-  username?: string;
-  isDirty?: boolean;
-  isSubmitting?: boolean;
-  availability?: UsernameAvailabilityState;
-  onSubmit?: () => void;
+const renderButton = (props: Partial<Parameters<typeof ChangeUsernameButton>[0]> = {}) => {
+  const onSubmit = jest.fn();
+  const all = { username: "ada.l", isDirty: true, isSubmitting: false, availability: available, onSubmit, ...props };
+  return renderWithI18n(<ChangeUsernameButton {...all} />).then(() => onSubmit);
 };
 
-const Probe = ({
-  username = "ada.l",
-  isDirty = true,
-  isSubmitting = false,
-  availability = available,
-  onSubmit = jest.fn(),
-}: ProbeProps) => (
-  <>
-    <EditUsernameForm username={username} isDirty={isDirty} availability={availability} />
-    <ChangeUsernameButton
-      username={username}
-      isDirty={isDirty}
-      isSubmitting={isSubmitting}
-      availability={availability}
-      onSubmit={onSubmit}
-    />
-  </>
-);
-
-test("a free handle is ticked and changes from the leader", async () => {
-  const onSubmit = jest.fn();
-  await renderWithI18n(<Probe onSubmit={onSubmit} />);
-
-  expect(screen.getByText("Available")).toBeOnTheScreen();
-  expect(screen.getByText("Your unique handle on Everglow. You can change it twice every 14 days.")).toBeOnTheScreen();
+test("a free handle changes from the button", async () => {
+  const onSubmit = await renderButton();
   await userEvent.setup().press(screen.getByRole("button", { name: "Change to @ada.l" }));
   expect(onSubmit).toHaveBeenCalledTimes(1);
 });
 
 test("the current handle can't be changed to itself", async () => {
-  await renderWithI18n(<Probe username="ada" isDirty={false} availability={{ ...available, username: "ada" }} />);
-
-  expect(screen.queryByText("Available")).not.toBeOnTheScreen();
+  await renderButton({ username: "ada", isDirty: false, availability: { ...available, username: "ada" } });
   expect(screen.getByRole("button", { name: "Change to @ada" })).toBeDisabled();
 });
 
-test("a taken handle says so in pencil and can't be used", async () => {
-  await renderWithI18n(
-    <Probe
-      username="taken"
-      availability={{
-        status: "unavailable",
-        username: "taken",
-        reason: "TAKEN",
-        message: "This username is taken",
-        canSubmit: false,
-        suggestions: [],
-      }}
-    />,
-  );
-
-  expect(screen.getByText("Taken")).toBeOnTheScreen();
-  expect(screen.getByText("This username is taken")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Change to @taken" })).toBeDisabled();
+test("a taken handle can't be used", async () => {
+  await renderButton({ availability: { ...available, status: "unavailable", reason: "TAKEN", canSubmit: false } });
+  expect(screen.getByRole("button", { name: "Change to @ada.l" })).toBeDisabled();
 });
 
-test("the leader waits while the change is saved", async () => {
-  const onSubmit = jest.fn();
-  await renderWithI18n(<Probe isSubmitting onSubmit={onSubmit} />);
+test("the button waits while the change is saved", async () => {
+  await renderButton({ isSubmitting: true });
+  const button = screen.getByRole("button", { name: "Change to @ada.l" });
+  expect(button).toBeDisabled();
+  expect(button).toBeBusy();
+});
 
-  const leader = screen.getByRole("button", { name: "Change to @ada.l" });
-  expect(leader).toBeDisabled();
-  expect(leader).toBeBusy();
+describe("what the checks say", () => {
+  const lines: [string, UsernameView, string | null][] = [
+    ["nothing yet", { kind: "idle" }, null],
+    ["checking", { kind: "checking" }, "Checking…"],
+    ["free", { kind: "available" }, "Available"],
+    ["taken", { kind: "taken", suggestions: [] }, "Someone has @ada.l. Try another."],
+    ["a wrong character", { kind: "notAllowed", message: "No spaces" }, "No spaces"],
+    ["a check that failed", { kind: "notice", message: "Couldn’t check that one." }, "Couldn’t check that one."],
+  ];
+
+  test.each(lines)("%s: one line, and the text under it keeps its place", async (_name, view, line) => {
+    await renderWithI18n(<EditUsernameForm username="ada.l" view={view} />);
+
+    const texts = screen.root!.queryAll((node) => node.type === "Text").map((node) => node.children.join(""));
+    expect(texts).toEqual(line ? [line, BODY] : [BODY]);
+    // The line has its own place above the text whether or not it says anything.
+    expect(screen.root!.children).toHaveLength(2);
+  });
+
+  test("an error from saving comes before what the check said", async () => {
+    await renderWithI18n(<EditUsernameForm username="ada.l" view={{ kind: "available" }} fieldError="Just taken" />);
+    expect(screen.getByText("Just taken")).toBeOnTheScreen();
+    expect(screen.queryByText("Available")).not.toBeOnTheScreen();
+  });
 });

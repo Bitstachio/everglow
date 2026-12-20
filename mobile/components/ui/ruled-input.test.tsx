@@ -1,0 +1,34 @@
+import { render, screen, userEvent } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
+import { RuledInput } from "./ruled-input";
+
+test("types on the line", async () => {
+  const onChangeText = jest.fn();
+  await render(<RuledInput size="line" accessibilityLabel="Name" value="" onChangeText={onChangeText} />);
+  await userEvent.setup().type(screen.getByLabelText("Name"), "A");
+  expect(onChangeText).toHaveBeenCalledWith("A");
+});
+
+test("while it saves, typing is ignored but the keyboard stays: the field is still editable", async () => {
+  const onChangeText = jest.fn();
+  await render(<RuledInput size="line" accessibilityLabel="Name" value="Ada" onChangeText={onChangeText} saving />);
+  const field = screen.getByLabelText("Name");
+  await userEvent.setup().type(field, "!");
+  expect(onChangeText).not.toHaveBeenCalled();
+  expect(field.props.editable).not.toBe(false);
+});
+
+test.each([
+  [0.85, 24],
+  [1, 24],
+  [2, 48],
+])("at %sx system text the field is %s high, so the letters fit", async (fontScale, height) => {
+  const usual = Dimensions.get("window");
+  Dimensions.set({ window: { ...usual, fontScale } });
+  try {
+    await render(<RuledInput size="line" accessibilityLabel="Name" value="Ada" />);
+    expect(screen.getByLabelText("Name")).toHaveStyle({ height });
+  } finally {
+    Dimensions.set({ window: usual });
+  }
+});

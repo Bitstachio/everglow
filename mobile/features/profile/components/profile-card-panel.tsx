@@ -1,10 +1,10 @@
 import { Display } from "@/components/ui/display";
 import { ProfileCard, type ProfileCardField } from "@/components/ui/profile-card";
 import { colorTokens } from "@/theme/tokens";
-import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
+import { Controller, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
-import type { EditUsernameValues, UsernameAvailabilityState } from "../lib/username";
+import type { EditUsernameValues, UsernameView } from "../lib/username";
 import { EditUsernameForm } from "./edit-username-form";
 
 type CardModel = {
@@ -21,8 +21,11 @@ type ProfileCardPanelProps = {
   opensOn: string | null;
   displayName: string;
   usernameForm: UseFormReturn<EditUsernameValues>;
+  username: string;
+  usernameView: UsernameView;
+  fieldError?: string;
+  saveError?: string;
   onSaveUsername: () => void;
-  availability: UsernameAvailabilityState;
 };
 
 /** The You card with the username open for edit, and what belongs under it. */
@@ -32,11 +35,13 @@ export const ProfileCardPanel = ({
   opensOn,
   displayName,
   usernameForm,
+  username,
+  usernameView,
+  fieldError,
+  saveError,
   onSaveUsername,
-  availability,
 }: ProfileCardPanelProps) => {
-  const { t } = useTranslation(["you", "onboarding"]);
-  const username = useWatch({ control: usernameForm.control, name: "username" }) ?? "";
+  const { t } = useTranslation("you");
   const usernameLocked = editing === "username" && Boolean(opensOn);
 
   const fields = card.fields.map((field) => {
@@ -75,13 +80,7 @@ export const ProfileCardPanel = ({
 
       {editing === "username" && !usernameLocked ? (
         <View className="mt-8">
-          <EditUsernameForm
-            username={username}
-            isDirty={usernameForm.formState.isDirty}
-            availability={availability}
-            fieldError={usernameForm.formState.errors.username?.message}
-            error={usernameForm.formState.errors.root?.server?.message}
-          />
+          <EditUsernameForm username={username} view={usernameView} fieldError={fieldError} error={saveError} />
         </View>
       ) : null}
     </View>
@@ -99,10 +98,12 @@ const UsernameEditor = ({ form, onSave }: { form: UseFormReturn<EditUsernameValu
           <Text className="font-hand text-input-card text-ink-blue">@</Text>
           <TextInput
             value={field.value}
-            onChangeText={(typed) => field.onChange(typed.toLowerCase())}
+            // Ignored while it saves. Turning the field off instead would close the keyboard.
+            onChangeText={(typed) => {
+              if (!form.formState.isSubmitting) field.onChange(typed.toLowerCase());
+            }}
             onBlur={field.onBlur}
             onSubmitEditing={onSave}
-            editable={!form.formState.isSubmitting}
             accessibilityLabel={t("username.fieldA11y")}
             autoFocus
             autoCapitalize="none"

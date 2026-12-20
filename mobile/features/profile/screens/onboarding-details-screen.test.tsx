@@ -128,6 +128,19 @@ test("says nothing while a short name is still being typed", async () => {
   expect(screen.queryByText("At least 3 characters")).not.toBeOnTheScreen();
 });
 
+test("the terms stay once they have shown, while the next letter is checked", async () => {
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya", canSubmit: true }));
+  const user = userEvent.setup();
+  await renderStep("maya");
+  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
+
+  mockAvailability.mockReturnValue(state({ status: "checking", username: "mayac" }));
+  await user.type(screen.getByLabelText("Username"), "c");
+
+  expect(screen.getByText("Checking…")).toBeOnTheScreen();
+  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
+});
+
 test("shows the rule when the server says the format is wrong", async () => {
   mockAvailability.mockReturnValue(state({ status: "unavailable", username: "maya", reason: "INVALID_FORMAT" }));
   await renderStep("maya");

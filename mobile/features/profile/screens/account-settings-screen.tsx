@@ -96,8 +96,11 @@ const AccountSettingsScreen = () => {
               opensOn={edit.opensOn}
               displayName={edit.displayName}
               usernameForm={edit.usernameForm}
+              username={edit.username}
+              usernameView={edit.usernameView}
+              fieldError={edit.usernameFieldError}
+              saveError={edit.usernameSaveError}
               onSaveUsername={edit.onSaveUsername}
-              availability={edit.availability}
             />
           ) : (
             <ProfileCard
