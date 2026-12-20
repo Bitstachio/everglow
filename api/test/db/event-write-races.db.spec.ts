@@ -50,7 +50,7 @@ const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
     prisma as never,
     new AbilityFactory(client as never),
     { purgeObjects: jest.fn(() => Promise.resolve()) } as never,
-    {} as never,
+    { getDownloadUrl: jest.fn(() => Promise.resolve(null)) } as never,
     new EventPlanService(client as never),
     { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
     quietLogger() as never,
@@ -294,4 +294,55 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
       expect(await failureOf(change)).toBe("TARGET_NOT_A_MEMBER");
     },
   );
+
+  describe("a member whose account is being deleted", () => {
+    const startDeletion = (id: string) => b.user.update({ where: { id }, data: { deletionStartedAt: new Date() } });
+    const roleOf = async (eventId: string, userId: string) =>
+      (await a.eventAccess.findUniqueOrThrow({ where: { userId_eventId: { userId, eventId } } })).accessLevel;
+
+    it.each<[string, boolean]>([
+      ["already started", false],
+      ["starts while the request runs", true],
+    ])("keeps their role when the deletion %s", async (_, meanwhile) => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+      if (!meanwhile) await startDeletion(targetId);
+      const service = meanwhile
+        ? serviceOn(
+            a,
+            changedAfterRead(a, "EventAccess", () => startDeletion(targetId)),
+          )
+        : serviceOn(a);
+
+      const change = service.updateUserAccessLevel(eventId, hostId, targetId, AccessLevel.ORGANIZER);
+
+      expect(await failureOf(change)).toBe("TARGET_NOT_A_MEMBER");
+      expect(await roleOf(eventId, targetId)).toBe(AccessLevel.PARTICIPANT);
+    });
+
+    it("does not count as the organizer who stays", async () => {
+      const [hostId, leavingId, memberId] = [await newUser(), await newUser(), await newUser()];
+      const eventId = await newEvent([hostId, leavingId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+      await startDeletion(leavingId);
+
+      expect(await failureOf(serviceOn(a).leaveEvent(eventId, hostId))).toBe("LAST_ORGANIZER");
+
+      await serviceOn(a).updateUserAccessLevel(eventId, hostId, memberId, AccessLevel.ORGANIZER);
+      expect(await failureOf(serviceOn(a).leaveEvent(eventId, hostId))).toBe("succeeded");
+      expect(await roleOf(eventId, memberId)).toBe(AccessLevel.ORGANIZER);
+    });
+
+    it("can still be removed, with a ban", async () => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+      await startDeletion(targetId);
+
+      await serviceOn(a).removeUserFromEvent(eventId, hostId, targetId);
+
+      expect(await a.eventBan.count({ where: { eventId, userId: targetId } })).toBe(1);
+    });
+  });
 });
