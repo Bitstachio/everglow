@@ -274,14 +274,16 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)               |
 | Circle, tick, cross, strike | `GreasePencil`                                                             |
 | Any action                  | `Button` (the leader)                                                      |
-| A title or action on paper  | `Display` or `Button` with `tone="paper"`, printed in ink                  |
+| A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
+| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
+| A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
@@ -311,15 +313,15 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class       | Notes                                                         |
-| ----------------- | ---- | ----------- | ------------------------------------------------------------- |
-| Leader (`Button`) | 58   | `h-14.5`    | Full width; `px-5`; centered label, optional ▸ with the group |
-| Text button       | 44   | `h-11`      | `Button variant="ghost"`                                      |
-| Icon button       | 40   | `size-10`   | Round outline; `hitSlop={8}` makes the hit box 56             |
-| The shutter       | 78   | `size-19.5` | The only other round control                                  |
-| List row          | 48+  | `min-h-12`  | Tappable row, not only the trailing icon                      |
+| Control           | Size | Class        | Notes                                                          |
+| ----------------- | ---- | ------------ | -------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `min-h-14.5` | Full width; `px-5`; centered label, optional ▸ with the group  |
+| Text button       | 44   | `min-h-11`   | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
+| Icon button       | 40   | `size-10`    | Round outline; `hitSlop={8}` makes the hit box 56              |
+| The shutter       | 78   | `size-19.5`  | The only other round control                                   |
+| List row          | 48+  | `min-h-12`   | Tappable row, not only the trailing icon                       |
 
-Disabled controls keep layout size and use `opacity-50`. Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
+Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner sits over the label's own space. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
 ## Icons
 
