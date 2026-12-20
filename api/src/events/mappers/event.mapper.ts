@@ -57,7 +57,6 @@ export class EventMapper {
       galleryWindowDays: event.galleryWindowDays,
       galleryWindowOptions: limits.galleryWindowOptions,
       deactivatedAt: event.deactivatedAt,
-      deactivatedById: event.deactivatedById,
       limits: { members: limits.memberLimit, storageBytes: limits.storageLimitBytes?.toString() ?? null },
       usage: { members: usage.members, storageBytes: usage.storageBytes.toString() },
       photoCount,
@@ -119,7 +118,6 @@ export class EventMapper {
       userId: ban.userId,
       name: ban.user.details?.name ?? null,
       username: ban.user.details?.username ?? null,
-      bannedAt: ban.createdAt,
     };
   }
 

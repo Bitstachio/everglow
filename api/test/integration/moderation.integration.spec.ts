@@ -3,7 +3,7 @@ import { AccessLevel, PrismaClient, ReportReason, ReportStatus, ReportTargetType
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
-import { REPORT_NOTE_MAX_LENGTH } from "src/moderation/moderation.constants";
+import { DEFAULT_REPORT_DAILY_LIMIT, REPORT_NOTE_MAX_LENGTH } from "src/moderation/moderation.constants";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
@@ -51,7 +51,7 @@ type ErrorResponse = {
 type ReportBody = ReturnType<typeof expectedReportResponse>;
 type ReceiptBody = ReturnType<typeof expectedReportReceipt>;
 type ReportListBody = { items: ReportBody[]; nextCursor: string | null };
-type BlockedUserBody = { userId: string; name: string | null; username: string | null; blockedAt: string };
+type BlockedUserBody = { userId: string; name: string | null; username: string | null };
 
 describe("Moderation (integration)", () => {
   let app: INestApplication;
@@ -167,6 +167,23 @@ describe("Moderation (integration)", () => {
       await request(httpServer).post(photoReportsPath()).set(authHeader()).send(body).expect(400);
 
       expect(prisma.photo.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("returns 429 REPORT_DAILY_LIMIT_REACHED for one report more than the day's limit in the event", async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+      prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildViewerAccess()]) as never);
+      prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
+      prisma.report.count.mockResolvedValue(DEFAULT_REPORT_DAILY_LIMIT + 1);
+
+      const response = await request(httpServer)
+        .post(photoReportsPath())
+        .set(authHeader())
+        .send({ reason: ReportReason.SPAM })
+        .expect(429);
+
+      expectApiError(response.body, "REPORT_DAILY_LIMIT_REACHED", { limit: DEFAULT_REPORT_DAILY_LIMIT });
+      // The app would read it as "wait this many seconds"; the limit is a product rule (docs/rate-limiting.md).
+      expect(response.headers["retry-after"]).toBeUndefined();
     });
 
     it("returns 400 when the photo id is not a UUID", async () => {
@@ -422,6 +439,27 @@ describe("Moderation (integration)", () => {
   });
 
   describe("GET /events/:eventId/reports", () => {
+    it("tells organizers that a report closed, not why or by whom", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]));
+      prisma.report.findMany.mockResolvedValue([
+        buildReport({
+          status: ReportStatus.DISMISSED,
+          closedReason: "REPORTER_REMOVED",
+          closedByRole: "ORGANIZER",
+          resolvedById: TEST_USER_ID,
+          resolvedAt: TEST_NOW,
+        }),
+      ]);
+
+      const response = await request(httpServer).get(eventReportsPath()).set(authHeader()).expect(200);
+
+      const [item] = (response.body as WrappedResponse<ReportListBody>).data.items;
+      expect(item).toMatchObject({ status: "DISMISSED", resolvedAt: TEST_NOW.toISOString() });
+      for (const field of ["reporterId", "closedReason", "closedByRole", "resolvedById"]) {
+        expect(item).not.toHaveProperty(field);
+      }
+    });
+
     it("returns 200 with a page of reports for an organizer", async () => {
       const first = buildReport();
       const second = buildMemberReport({ id: "dddddddd-2222-4222-8333-dddddddddddd" });
@@ -799,7 +837,6 @@ describe("Moderation (integration)", () => {
         userId: TEST_TARGET_USER_ID,
         name: "Target User",
         username: "target",
-        blockedAt: TEST_NOW.toISOString(),
       });
       expect(prisma.userBlock.createMany).toHaveBeenCalledWith({
         data: [{ blockerId: TEST_USER_ID, blockedId: TEST_TARGET_USER_ID }],
@@ -846,9 +883,7 @@ describe("Moderation (integration)", () => {
       const response = await request(httpServer).get(blocksPath).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<{ items: BlockedUserBody[] }>;
-      expect(body.data.items).toEqual([
-        { userId: TEST_TARGET_USER_ID, name: "Target User", username: "target", blockedAt: TEST_NOW.toISOString() },
-      ]);
+      expect(body.data.items).toEqual([{ userId: TEST_TARGET_USER_ID, name: "Target User", username: "target" }]);
       expect(prisma.userBlock.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { blockerId: TEST_USER_ID } }),
       );
