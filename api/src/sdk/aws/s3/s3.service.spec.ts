@@ -240,15 +240,12 @@ describe("S3Service", () => {
       const result = await service.deleteObjects(keys);
 
       expect(sendSpy).toHaveBeenCalledTimes(1);
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(DeleteObjectsCommand));
-      expect(sendSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          input: {
-            Bucket: bucket,
-            Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-          },
-        }),
-      );
+      const [command] = sendSpy.mock.calls[0] as [DeleteObjectsCommand];
+      expect(command).toBeInstanceOf(DeleteObjectsCommand);
+      expect(command.input).toEqual({
+        Bucket: bucket,
+        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+      });
       expect(result).toEqual({ deleted: keys, failed: [] });
     });
 
@@ -349,7 +346,9 @@ describe("S3Service", () => {
 
       const result = await service.getObjectStream("evidence/r/a.jpg");
 
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand));
+      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand), {
+        abortSignal: expect.any(AbortSignal) as AbortSignal,
+      });
       expect(result).toEqual({ body, contentType: "image/jpeg", contentLength: 4 });
     });
 
