@@ -418,3 +418,23 @@ test("refreshes on returning to Home", async () => {
   await rerender();
   expect(await screen.findByText("Created on another page")).toBeOnTheScreen();
 });
+
+test("coming back to Home refetches without the pull-to-refresh spinner", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  const { rerender } = await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  mockFocused = false;
+  await rerender();
+  const pending = deferred<unknown>();
+  mockFindAll.mockClear().mockReturnValue(pending.promise);
+  mockFocused = true;
+  await rerender();
+
+  await waitFor(() => expect(mockFindAll).toHaveBeenCalled());
+  // The query has said it is fetching by now; nobody pulled, so the list stays where it is.
+  await act(async () => undefined);
+  expect(screen.getByTestId("home-refresh")).toHaveProp("refreshing", false);
+
+  pending.resolve({ data: { data: [buildEvent({ title: "Created on another page" })] } });
+  expect(await screen.findByText("Created on another page")).toBeOnTheScreen();
+});

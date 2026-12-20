@@ -23,7 +23,6 @@ export const buildEvent = (overrides: Partial<Event> = {}): Event => ({
   galleryWindowDays: 30,
   galleryWindowOptions: [3, 7, 14, 30],
   deactivatedAt: null,
-  deactivatedById: null,
   limits: { members: 30, storageBytes: "3221225472" },
   usage: { members: 1, storageBytes: "0" },
   photoCount: 0,
@@ -79,6 +78,6 @@ export const buildInvitePreview = (overrides: Partial<InvitePreviewResponseDto> 
   galleryClosesAt: new Date(2026, 10, 17, 16, 0).toISOString(),
   memberCount: 24,
   memberLimit: 30,
-  host: { userId: "user-sam", name: "Sam Rivera" },
+  host: { userId: null, name: "Sam Rivera" },
   ...overrides,
 });
