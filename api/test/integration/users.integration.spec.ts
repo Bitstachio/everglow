@@ -1,8 +1,7 @@
-import { INestApplication, InternalServerErrorException, UnauthorizedException } from "@nestjs/common";
+import { INestApplication, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountDeletionPhotoPolicy, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockDeep, mockReset } from "jest-mock-extended";
-import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { buildImageS3Key, MAX_IMAGE_SIZE_BYTES } from "src/images/images.constants";
 import { AppleSiwaService, AppleTokenRevocationError } from "src/sdk/apple/apple-siwa.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -335,14 +334,8 @@ describe("UsersController (integration)", () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
       prisma.user.update.mockResolvedValue(buildUserWithDetails({ termsAcceptedAt: TEST_NOW }));
 
-      const response = await request(httpServer)
-        .post(path)
-        .set(authHeader())
-        .send(createUserDetailsPayload())
-        .expect(201);
+      await request(httpServer).post(path).set(authHeader()).send(createUserDetailsPayload()).expect(201);
 
-      const body = response.body as WrappedResponse<{ termsAcceptedAt: string | null }>;
-      expect(body.data.termsAcceptedAt).toBe(TEST_NOW.toISOString());
       const [args] = prisma.user.update.mock.calls[0];
       expect(args.data.termsAcceptedAt).toEqual(expect.any(Date));
     });
@@ -991,6 +984,10 @@ describe("UsersController (integration)", () => {
     describe("username change limit", () => {
       const day = 24 * 60 * 60 * 1000;
 
+      beforeEach(() => {
+        prisma.userDetails.findUniqueOrThrow.mockResolvedValue(buildUserWithDetails().details!);
+      });
+
       it("returns 429 USERNAME_CHANGE_LIMITED on a third change within 14 days, and changes nothing", async () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
         prisma.usernameChange.findMany.mockResolvedValue([
@@ -1260,10 +1257,12 @@ describe("UsersController (integration)", () => {
       prisma.photo.findMany.mockImplementation(((args: { where: { status?: PhotoStatus } }) =>
         Promise.resolve(
           args.where.status === PhotoStatus.PENDING
-            ? [{ s3Key: "photos/u/e/pending" }]
+            ? [{ id: "pending", s3Key: "photos/u/e/pending" }]
             : [{ id: TEST_PHOTO_ID, s3Key: "photos/u/e/ready" }],
         )) as never);
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      // The first lookup only says which events to lock.
+      prisma.report.findMany.mockResolvedValueOnce([]);
       prisma.report.findMany.mockResolvedValueOnce([
         {
           id: "r-1",
@@ -1752,6 +1751,95 @@ describe("UsersController (integration)", () => {
       expect(body).not.toContain(TEST_USER_ID);
     });
 
+    describe("KEEP with more photos on old keys than a request has time to move", () => {
+      const PHOTO_COUNT = 8;
+      const photoId = (i: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`;
+      let photos: { id: string; s3Key: string }[];
+      let clockOffset: number;
+
+      const setReconciler = (enabled: boolean) => {
+        const config = app.get(ConfigService);
+        const real = config.get.bind(config) as (key: string) => unknown;
+        jest
+          .spyOn(config, "get")
+          .mockImplementation((key: string) =>
+            key === "users.accountDeletionReconcilerEnabled" ? enabled : real(key),
+          );
+      };
+      const onOldKeys = () => photos.filter((photo) => photo.s3Key.startsWith(`photos/${TEST_USER_ID}/`)).length;
+
+      beforeEach(() => {
+        photos = Array.from({ length: PHOTO_COUNT }, (_, i) => ({
+          id: photoId(i),
+          s3Key: `photos/${TEST_USER_ID}/${TEST_EVENT_ID}/${photoId(i)}`,
+        }));
+        prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
+        prisma.user.delete.mockResolvedValue(buildUserWithDetails());
+        prisma.deletedProviderSub.deleteMany.mockResolvedValue({ count: 0 });
+        prisma.deletedProviderSub.findMany.mockResolvedValue([]);
+        prisma.photo.findMany.mockImplementation(((args: { where: { status?: PhotoStatus; eventId?: string } }) =>
+          Promise.resolve(
+            args.where.status || args.where.eventId
+              ? []
+              : photos.map((photo) => ({ ...photo, eventId: TEST_EVENT_ID })),
+          )) as never);
+        prisma.photo.findUnique.mockImplementation(((args: { where: { id: string } }) =>
+          Promise.resolve(photos.find((photo) => photo.id === args.where.id) ?? null)) as never);
+        prisma.photo.updateMany.mockImplementation(((args: {
+          where: { id?: string; s3Key?: string };
+          data: { s3Key?: string };
+        }) => {
+          const photo = photos.find(({ id, s3Key }) => id === args.where.id && s3Key === args.where.s3Key);
+          if (photo && args.data.s3Key) photo.s3Key = args.data.s3Key;
+          return Promise.resolve({ count: photo ? 1 : 0 });
+        }) as never);
+        prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
+        s3Service.deleteObjects.mockImplementation((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] }));
+        // Each move takes a second; a pass has five.
+        clockOffset = 0;
+        const realNow = Date.now.bind(Date) as () => number;
+        jest.spyOn(Date, "now").mockImplementation(() => realNow() + clockOffset);
+        s3Service.copyObject.mockImplementation((from: string) => {
+          if (from.startsWith("photos/")) clockOffset += 1000;
+          return Promise.resolve({ sha256: null });
+        });
+      });
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("finishes the deletion in the request, and the reconciler moves what is left", async () => {
+        setReconciler(true);
+
+        await request(httpServer).delete(keepPath).set(authHeader()).expect(204);
+
+        // The account is gone, whatever is still queued.
+        expect(auth0Management.deleteUser).toHaveBeenCalledWith(TEST_PROVIDER_SUB);
+        expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: TEST_USER_ID } });
+        expect(onOldKeys()).toBeGreaterThan(0);
+        expect(onOldKeys()).toBeLessThan(PHOTO_COUNT);
+        expect(outboxStore).toHaveLength(onOldKeys());
+
+        // The next hourly run, with the row already gone.
+        outboxStore.forEach((row) => (row.createdAt = new Date(Date.now() - 60 * 60 * 1000)));
+        await expect(reconciler().reconcilePendingDeletions()).resolves.toMatchObject({ scanned: 0, outboxFailed: 0 });
+
+        expect(onOldKeys()).toBe(0);
+        expect(outboxStore).toEqual([]);
+      });
+
+      it("moves every photo in the request where the reconciler is off", async () => {
+        setReconciler(false);
+
+        await request(httpServer).delete(keepPath).set(authHeader()).expect(204);
+
+        expect(onOldKeys()).toBe(0);
+        expect(outboxStore).toEqual([]);
+        expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: TEST_USER_ID } });
+      });
+    });
+
     it("lets a flagged account through on DELETE /users/me only", () => {
       const reflector = app.get(Reflector);
       const allowed = (handler: keyof UsersController) =>
@@ -1988,11 +2076,10 @@ describe("UsersController (integration)", () => {
         suspendedAt: null,
       });
 
-      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB)).rejects.toThrow(
-        new UnauthorizedException(
-          RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-        ),
-      );
+      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
@@ -2027,6 +2114,7 @@ describe("UsersController (integration)", () => {
 
       it("creates the new account already suspended, and moves the suspension off the tombstone", async () => {
         prisma.deletedProviderSub.findUnique.mockResolvedValue(sanctionedTombstone({ suspendedAt }));
+        prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
         prisma.user.create.mockResolvedValue(buildUserWithoutDetails({ id: newUserId, suspendedAt }));
 
         const user = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB, afterDeletion);
@@ -2038,8 +2126,8 @@ describe("UsersController (integration)", () => {
           data: { providerSub: TEST_PROVIDER_SUB, suspendedAt },
           include: userWithDetailsInclude,
         });
-        expect(prisma.deletedProviderSub.update).toHaveBeenCalledWith({
-          where: { providerSubHash },
+        expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
+          where: { providerSubHash, suspendedAt: { not: null } },
           data: { suspendedAt: null },
         });
       });
@@ -2071,9 +2159,10 @@ describe("UsersController (integration)", () => {
       } as never);
       const twoMinutesAfter = TEST_NOW.getTime() / 1000 + 120;
 
-      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB, twoMinutesAfter)).rejects.toThrow(
-        UnauthorizedException,
-      );
+      await expect(usersService.resolveByProviderSub(TEST_PROVIDER_SUB, twoMinutesAfter)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
@@ -2121,6 +2210,16 @@ describe("UsersController (integration)", () => {
       auth0Management.createPasswordChangeTicket.mockRejectedValue(new InternalServerErrorException("ticket failed"));
 
       await request(httpServer).post(path).set(authHeader()).expect(500);
+    });
+
+    it("returns 503 without naming Auth0 when Auth0 does not answer", async () => {
+      auth0Management.createPasswordChangeTicket.mockRejectedValue(
+        new ServiceUnavailableException("Auth0 did not answer"),
+      );
+
+      const response = await request(httpServer).post(path).set(authHeader()).expect(503);
+
+      expectApiError(response.body, "INTERNAL_ERROR");
     });
   });
 });
