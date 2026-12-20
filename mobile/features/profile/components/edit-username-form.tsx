@@ -37,12 +37,15 @@ export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProp
         ) : view.kind === "checking" ? (
           <EdgePrint>{t("username.checking")}</EdgePrint>
         ) : view.kind === "available" ? (
-          <>
+          <View className="flex-row items-center gap-2">
             <EdgePrint tone="text" className="font-mono-semibold">
               {t("username.available")}
             </EdgePrint>
-            <GreasePencil mark="tick" width={22} height={22} seed={3} drawOn />
-          </>
+            {/* Taller than the word: it reaches out of the line (in points) instead of pushing the word down. */}
+            <View style={{ marginVertical: -4 }}>
+              <GreasePencil mark="tick" width={22} height={22} seed={3} drawOn />
+            </View>
+          </View>
         ) : null}
       </View>
       <Text className="mt-3 font-sans text-body text-text-2">{t("username.body")}</Text>
