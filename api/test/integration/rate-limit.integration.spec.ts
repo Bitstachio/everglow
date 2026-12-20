@@ -4,16 +4,17 @@ import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import rateLimitConfig, { RateLimitConfig } from "src/config/rate-limit.config";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { TEST_OTHER_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
+import { TEST_OTHER_ACCESS_TOKEN, TEST_SUSPENDED_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
-import { buildUserWithDetails } from "./helpers/users.fixtures";
+import { TEST_ACCESS_TOKEN, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const ROOT_PATH = `/${API_GLOBAL_PREFIX}`;
 const JOIN_PATH = `/${API_GLOBAL_PREFIX}/events/join`;
 const PREVIEW_PATH = `/${API_GLOBAL_PREFIX}/events/invites/guessed-token/preview`;
 const ME_PATH = `/${API_GLOBAL_PREFIX}/users/me`;
+const ONBOARDING_PATH = `/${API_GLOBAL_PREFIX}/users/me/onboarding`;
 
 const SENSITIVE_LIMIT = 2;
 const DEFAULT_LIMIT = 5;
@@ -157,6 +158,23 @@ describe("Rate limiting (integration)", () => {
 
     expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
     await report(TEST_OTHER_ACCESS_TOKEN).expect(404);
+  });
+
+  it("answers a suspended account 403 ACCOUNT_SUSPENDED, never 429, past the sensitive limit, since the user tier never counts it", async () => {
+    // Room in the per-IP default tier, so only the sensitive tier can answer 429.
+    const config = buildConfig();
+    config.tiers.default = { limit: 4 * SENSITIVE_LIMIT, ttlSeconds: TTL_SECONDS };
+    await boot(config);
+    const onboard = (token: string) => request(httpServer).post(ONBOARDING_PATH).set(authHeader(token)).send({});
+
+    for (let i = 0; i <= SENSITIVE_LIMIT; i++) {
+      const response = await onboard(TEST_SUSPENDED_ACCESS_TOKEN).expect(403);
+      expect((response.body as ErrorBody).code).toBe("ACCOUNT_SUSPENDED");
+    }
+
+    // The guard refused before the tier was charged: the same account still has its whole budget.
+    await exhaust(() => onboard(TEST_ACCESS_TOKEN), SENSITIVE_LIMIT);
+    await onboard(TEST_ACCESS_TOKEN).expect(429);
   });
 
   it("applies the default tier per IP across routes and users, before authentication", async () => {
