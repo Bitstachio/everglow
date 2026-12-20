@@ -168,7 +168,7 @@ const JoinInviteScreen = () => {
           <>
             <Button
               tone="paper"
-              title={t("refused.blocked.unblock", { organizer: organizerName })}
+              title={t("refused.blocked.unblock")}
               forward
               onPress={onUnblockAndJoin}
               isLoading={isJoining}

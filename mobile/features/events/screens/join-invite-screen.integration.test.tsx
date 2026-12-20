@@ -312,7 +312,7 @@ describe("Refusals", () => {
         await screen.findByText("You blocked Sam, who organizes this event. Unblock them to join; they won’t be told."),
       ).toBeOnTheScreen();
 
-      await press("Unblock Sam and join");
+      await press("Unblock and join");
 
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith({
@@ -329,7 +329,7 @@ describe("Refusals", () => {
       await renderScreen();
       await screen.findByText(/You blocked Sam,/);
 
-      await press("Unblock Sam and join");
+      await press("Unblock and join");
 
       await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t unblock", expect.any(String)));
       expect(mockJoin).not.toHaveBeenCalled();
