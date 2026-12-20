@@ -164,3 +164,16 @@ test.each([
 
   expect(alert).not.toHaveBeenCalled();
 });
+
+test("still explains a lost organizer role, which closes the screen by itself", async () => {
+  let fail!: (reason: Error) => void;
+  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderCover("event-1", false);
+  await choose(result, "Choose from Photos");
+  await useFrame(result);
+  await unmount();
+
+  await act(async () => fail(createApiError("no longer an organizer", { status: 403 })));
+
+  expect(alert).toHaveBeenCalledTimes(1);
+});

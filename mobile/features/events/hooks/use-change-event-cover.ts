@@ -49,7 +49,10 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     try {
       await action();
     } catch (error) {
-      if (!isMounted()) return;
+      // A 403 also closes settings by itself, once the event says they are no
+      // longer an organizer. This alert is then all that explains it.
+      const lostAccess = isApiError(error) && error.status === 403;
+      if (!isMounted() && !lostAccess) return;
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;
