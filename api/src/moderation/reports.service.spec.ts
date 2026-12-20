@@ -390,7 +390,7 @@ describe("ReportsService", () => {
     });
 
     it("throws ForbiddenException when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
 
       await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toBeInstanceOf(ForbiddenException);
@@ -1196,7 +1196,7 @@ describe("ReportsService", () => {
 
       expect(result.targetType).toBe("MEMBER");
       expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
       });
       expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
         data: [

@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { ReportEscalation, ReportHoldReason } from "generated/prisma/client";
+import { ReportActorRole, ReportClosedReason, ReportEscalation, ReportHoldReason } from "generated/prisma/client";
 import { ReportResponseDto } from "../../dto/report-response.dto";
 import { ReportAboutCallerDto } from "./report-about-caller.dto";
 
@@ -31,12 +31,43 @@ export class ReportEvidenceSummaryDto {
 
 /**
  * A report on the platform's queue page: everything organizers see, plus who
- * filed it and why it is here. The authority reference is left to the
+ * filed it, why it is here and how it closed. The authority reference is left to the
  * report's own page (PlatformReportResponseDto).
  */
 export class PlatformReportListItemDto extends ReportResponseDto {
   @ApiProperty({ format: "uuid", type: String, nullable: true, description: "Null once that account is deleted." })
   reporterId: string | null;
+
+  @ApiProperty({ description: "The event's title when the report was filed." })
+  eventTitle: string;
+
+  @ApiProperty({
+    enum: ReportClosedReason,
+    enumName: "ReportClosedReason",
+    nullable: true,
+    description: "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
+  })
+  closedReason: ReportClosedReason | null;
+
+  @ApiProperty({
+    enum: ReportActorRole,
+    enumName: "ReportActorRole",
+    nullable: true,
+    description:
+      "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting " +
+      "their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.",
+  })
+  closedByRole: ReportActorRole | null;
+
+  @ApiProperty({
+    format: "uuid",
+    nullable: true,
+    type: String,
+    description:
+      "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), " +
+      "and once that account has been deleted.",
+  })
+  resolvedById: string | null;
 
   @ApiProperty({ enum: ReportEscalation, enumName: "ReportEscalation", isArray: true })
   escalationReasons: ReportEscalation[];

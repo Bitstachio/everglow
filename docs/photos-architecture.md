@@ -195,7 +195,7 @@ Composite index supports the paginated list query (`WHERE eventId = ? AND status
 
 `DELETE /photos/:photoId`
 
-1. Verify caller can delete the photo (CASL: organizer any, uploader own, whether or not the uploader is still a member; see §9). In an event under review or suspended, only the uploader may: anyone else gets 403 `EVENT_UNDER_REVIEW` or `EVENT_SUSPENDED` ([moderation.md](./moderation.md) §7).
+1. Verify caller can delete the photo (CASL: organizer any, uploader own, whether or not the uploader is still a member; see §9). In an event under review or suspended, only the uploader may: an organizer gets 403 `EVENT_UNDER_REVIEW` or `EVENT_SUSPENDED` ([moderation.md](./moderation.md) §7). Someone else's photo that the caller can't open (hidden from them, not confirmed yet, or in a closed or suspended event) is the same 404 as from `GET /photos/:photoId`.
 2. Delete the S3 object, with its thumbnail and display copy in the same `DeleteObjects` batch (§2, [derivative generation](#derivative-generation-ev-5)). A reported photo goes through the evidence check first; a retained original keeps its copies. For someone else's photo, the event is checked again here with its row locked until the object is gone, so a suspension or review comes either before the delete or after it.
 3. Delete DB row.
 

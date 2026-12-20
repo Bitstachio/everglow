@@ -808,7 +808,6 @@ describe("closed (07.9)", () => {
       galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
       galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
       deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedById: "user-1",
       usage: { members: 24, storageBytes: "0" },
     });
 

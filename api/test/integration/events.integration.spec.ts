@@ -91,7 +91,6 @@ type EventResponseBody = {
   galleryWindowDays: number | null;
   galleryWindowOptions: number[];
   deactivatedAt: string | null;
-  deactivatedById: string | null;
   photoCount: number;
   createdAt: string;
   updatedAt: string;
@@ -591,7 +590,7 @@ describe("EventsController (integration)", () => {
     });
 
     it("returns 200 and an empty list when the user is not onboarded", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const response = await request(httpServer).get(path).set(authHeader()).expect(200);
 
@@ -862,7 +861,7 @@ describe("EventsController (integration)", () => {
       galleryClosesAt: string | null;
       memberCount: number;
       memberLimit: number | null;
-      host: { userId: string; name: string | null } | null;
+      host: { userId: string | null; name: string | null } | null;
     };
 
     const setupPreview = (event: Event = buildEvent(), invite = buildEventInvite({ eventId: event.id })) => {
@@ -896,7 +895,7 @@ describe("EventsController (integration)", () => {
       const response = await preview(200);
 
       expect((response.body as WrappedResponse<InvitePreviewBody>).data.host).toEqual({
-        userId: TEST_TARGET_USER_ID,
+        userId: null,
         name: "Target User",
       });
       expect(JSON.stringify(response.body)).not.toContain("Jane Doe");
@@ -921,7 +920,7 @@ describe("EventsController (integration)", () => {
         galleryClosesAt: "2099-11-17T00:00:00.000Z",
         memberCount: 24,
         memberLimit: 30,
-        host: { userId: TEST_USER_ID, name: "Jane Doe" },
+        host: { userId: null, name: "Jane Doe" },
       });
       expect(body.data).not.toHaveProperty("coverUrl");
       expect(body.data).not.toHaveProperty("description");
@@ -1067,7 +1066,7 @@ describe("EventsController (integration)", () => {
     });
 
     it("returns the bare 403 to a member who has not onboarded", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
 
       const response = await request(httpServer).get(path()).set(authHeader()).expect(403);
@@ -1254,7 +1253,6 @@ describe("EventsController (integration)", () => {
         galleryState: "CLOSED",
         galleryClosesAt: deactivatedAt.toISOString(),
         deactivatedAt: deactivatedAt.toISOString(),
-        deactivatedById: TEST_USER_ID,
         invites: [],
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
@@ -1775,7 +1773,6 @@ describe("EventsController (integration)", () => {
     const path = `${EVENTS_BASE_PATH}/${TEST_EVENT_ID}/bans`;
 
     it("returns 200 with the bans, newest first, for an organizer", async () => {
-      const bannedAt = new Date("2026-06-10T12:00:00.000Z");
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
       prisma.eventBan.findMany.mockResolvedValue([
         {
@@ -1783,7 +1780,7 @@ describe("EventsController (integration)", () => {
           eventId: TEST_EVENT_ID,
           userId: TEST_TARGET_USER_ID,
           bannedById: TEST_USER_ID,
-          createdAt: bannedAt,
+          createdAt: new Date("2026-06-10T12:00:00.000Z"),
           user: { details: { name: "Sam", username: "sam" } },
         },
       ] as never);
@@ -1791,9 +1788,7 @@ describe("EventsController (integration)", () => {
       const response = await request(httpServer).get(path).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<{ items: unknown[] }>;
-      expect(body.data.items).toEqual([
-        { userId: TEST_TARGET_USER_ID, name: "Sam", username: "sam", bannedAt: bannedAt.toISOString() },
-      ]);
+      expect(body.data.items).toEqual([{ userId: TEST_TARGET_USER_ID, name: "Sam", username: "sam" }]);
     });
 
     it("returns 403 for a participant", async () => {
@@ -2362,6 +2357,32 @@ describe("EventsController (integration)", () => {
       const body = response.body as WrappedResponse<EventResponseBody>;
       expect(body.data.id).toBe(TEST_OTHER_EVENT_ID);
     });
+
+    it.each([AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT])(
+      "sends an %s no invite link once the event has closed, on GET /events/:eventId and GET /events",
+      async (accessLevel) => {
+        const closed = buildOtherUserEvent({ galleryClosesAt: new Date(Date.now() - 60_000) });
+        const access = buildParticipantAccess({ eventId: TEST_OTHER_EVENT_ID, accessLevel });
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(closed, [access]));
+        mockCallerRole(access);
+
+        const single = await request(httpServer)
+          .get(`${EVENTS_BASE_PATH}/${TEST_OTHER_EVENT_ID}`)
+          .set(authHeader())
+          .expect(200);
+
+        prisma.event.findMany.mockResolvedValueOnce([closed]);
+        mockMemberRoles({ [TEST_OTHER_EVENT_ID]: accessLevel });
+
+        const list = await request(httpServer).get(EVENTS_BASE_PATH).set(authHeader()).expect(200);
+
+        const withoutLinks = { accessLevel, galleryState: "CLOSED", invitationUrl: null, invites: [] };
+        expect((single.body as WrappedResponse<EventResponseBody>).data).toMatchObject(withoutLinks);
+        expect((list.body as WrappedResponse<EventResponseBody[]>).data).toEqual([
+          expect.objectContaining(withoutLinks),
+        ]);
+      },
+    );
 
     describe("a viewer and the participant link", () => {
       const event = buildOtherUserEvent();

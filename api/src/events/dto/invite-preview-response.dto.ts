@@ -4,8 +4,13 @@ import { INVITE_PREVIEW_STATES, type InvitePreviewState } from "../events.consta
 import { INVITE_ACCESS_LEVELS, type EventInviteAccessLevel } from "../events.invitation";
 
 export class InviteHostResponseDto {
-  @ApiProperty({ format: "uuid" })
-  userId: string;
+  @ApiProperty({
+    format: "uuid",
+    nullable: true,
+    type: String,
+    description: "The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise.",
+  })
+  userId: string | null;
 
   @ApiProperty({ nullable: true, type: String, description: "Null once their profile is gone." })
   name: string | null;

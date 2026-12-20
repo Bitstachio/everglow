@@ -216,7 +216,7 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
 ### Rules
 
 - **Any member may report**, viewers included. Authorization is CASL (`api/src/moderation/reports.abilities.ts`): `create` for members filing in their own name, `read` and `update` for organizers on the reports they may see and close (§3).
-- **Not yourself**, and not your own photo: 403 `CANNOT_REPORT_SELF`. A member report of someone who isn't a member (anymore) is 403 `TARGET_NOT_A_MEMBER`.
+- **Not yourself**, and not your own photo: 403 `CANNOT_REPORT_SELF`. A member report of someone who isn't a member (anymore), or whose account is being deleted, is 403 `TARGET_NOT_A_MEMBER`.
 - **The photo must be visible to the reporter.** A photo they cannot see (a blocked uploader, or one already hidden from everyone) is a 404, exactly as `GET /photos/:photoId` would answer. The one exception is a photo hidden by their own OPEN report: that is a repeat, and it gets the report back.
 - **Repeats are idempotent.** While the caller's earlier report on the same target is OPEN, `POST` returns that report with 201 and creates nothing. The reason and note of the first submission stand. Two submissions at the same moment give one row: the partial unique index lets one insert through, and the other gets that report back (§1).
 - **Not again straight after a dismissal.** Once the caller's report on a target is `DISMISSED` (by an organizer, by the platform, or because an organizer removed the caller, §6), reporting the same target again within `REPORT_DISMISSAL_COOLDOWN_DAYS` (7) is a **409** `REPORT_RECENTLY_DISMISSED`, and nothing is created. Without it, a dismissed report could come straight back, hide the photo again, and wait out the organizers' 24 hours to reach the platform, where they can no longer dismiss it. 409 rather than 429: it is about the state of this target, not the caller's request rate, and retrying soon doesn't help. The refusal tells the reporter their report was dismissed, which the photo coming back already shows. `CHILD_SAFETY` and `NON_CONSENSUAL_INTIMATE_IMAGE` reports are never refused: they go to the platform, which is the one judging them anyway. Nor is a caller who also has an OPEN report on that target: as with any repeat, they get that report back with 201.
@@ -228,17 +228,18 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
   - There is no `Retry-After` header: the wait is up to a day, and the app says to try again tomorrow. The app also says that child-safety and intimate-image reports still go through. That may invite a false one, but someone who thinks they can't report abuse any more is worse.
 - **The note** is trimmed, must not be empty once trimmed, and may contain newlines but no other control characters (`REPORT_NOTE_PATTERN`); anything else is a 400 before the target is looked up. It is at most 500 characters, counted after trimming.
 - **Reporters are anonymous to organizers.** `ReportResponseDto` has no `reporterId`. In a small event an organizer who learns who reported them can retaliate; the id stays in the database and in the audit log (§9) for the platform.
+- **Organizers learn that a report closed and when, not why or by whom.** `closedReason`, `closedByRole` and `resolvedById` are the platform's fields: a reason can be about the reporter or about someone's account (§3), and neither is the organizers' to know.
 - **Organizers see who uploaded a reported photo, never who reported it.** `reportedUserId` is the uploader (or the reported member); there is no reporter field.
 - **An organizer never sees a report about themselves or their own photo** ([EV-196](https://linear.app/mehrshadfb/issue/EV-196)). Its note and time could tell them who filed it. The `read` and `update` rules leave out reports whose `reportedUserId` is the caller, so such a report is not in their list and their `PATCH` is refused (§3). Another organizer of the event still sees it.
 
 ### What each role sees
 
-| Who            | Gets                                                                                                                                 | Never gets                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| The reporter   | `ReportReceiptResponseDto` from the `POST`s, the repeat included: `id`, `targetType`, `reason`, `note`, `status`, `createdAt`        | the queue, the subject, who handles it or how it closed (§13)                           |
-| Organizers     | `ReportResponseDto` in the list and from `PATCH`: the target, the subject, the reason and note, the queue and how it closed          | the reporter; reports about themselves, about the event, or with a platform-only reason |
-| Platform, list | `PlatformReportListItemDto` on `GET /admin/reports`: the organizers' fields plus the reporter, escalation, hold and evidence summary | `authorityReference`                                                                    |
-| Platform, one  | `PlatformReportResponseDto` on `GET /admin/reports/:reportId` and the action responses: the list fields plus `authorityReference`    | the evidence object's key or a URL (§7)                                                 |
+| Who            | Gets                                                                                                                                                                               | Never gets                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| The reporter   | `ReportReceiptResponseDto` from the `POST`s, the repeat included: `id`, `targetType`, `reason`, `note`, `status`, `createdAt`                                                      | the queue, the subject, who handles it or how it closed (§13)                                                      |
+| Organizers     | `ReportResponseDto` in the list and from `PATCH`: the target, the subject, the reason and note, the queue, the status and when it closed                                           | the reporter; why and by whom it closed; reports about themselves, about the event, or with a platform-only reason |
+| Platform, list | `PlatformReportListItemDto` on `GET /admin/reports`: the organizers' fields plus the event's title, the reporter, how and by whom it closed, escalation, hold and evidence summary | `authorityReference`                                                                                               |
+| Platform, one  | `PlatformReportResponseDto` on `GET /admin/reports/:reportId` and the action responses: the list fields plus `authorityReference`                                                  | the evidence object's key or a URL (§7)                                                                            |
 
 - **Reporting is allowed after the gallery closes**, for members and the event. Photos can't be reported then, since none can be seen (§5).
 - The list uses the same keyset pagination as the photo list (`api/src/common/pagination`).
@@ -444,6 +445,7 @@ The threshold is evaluated when photos are read, not stored on the photo. Member
 
 - `listPhotos` ANDs it into the page query, next to `READY`, the CASL filter and the cursor.
 - `findOne` asks `isVisibleTo(photoId, …)`, which is the same filter narrowed to one id. A photo missing from the list is therefore a 404 on its own, and the two cannot drift apart. Membership is still checked first, so a non-member gets 403 as before.
+- `DELETE /photos/:photoId` asks the same question about someone else's photo, organizers included: a photo they can't open is a 404 there too. Organizers decide on a reported photo through its report (§3). Whoever uploaded a photo can always delete it.
 - `ReportsService.reportPhoto` uses `isVisibleTo` as well (§2).
 - `countVisibleTo(callerId, eventIds)` gives `EventResponseDto.photoCount` and `countVisibleByUploader(callerId, eventId)` gives each member's `photoCount`, built from the same filter pieces, so a count always matches the photos the caller can list. For a list of events it stays at a fixed number of queries: one event load, one grouped report query for every event's threshold, and one grouped photo count each for the events the caller hosts and the rest.
 
@@ -457,9 +459,9 @@ Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … 
 
 | Endpoint                          | Result                                                    |
 | --------------------------------- | --------------------------------------------------------- |
-| `PUT /users/me/blocks/:userId`    | 200, `{ userId, name, username, blockedAt }`              |
+| `PUT /users/me/blocks/:userId`    | 200, `{ userId, name, username }`                         |
 | `DELETE /users/me/blocks/:userId` | 204                                                       |
-| `GET /users/me/blocks`            | 200, `{ items: [{ userId, name, username, blockedAt }] }` |
+| `GET /users/me/blocks`            | 200, `{ items: [{ userId, name, username }] }`            |
 
 - **Only someone you share an event with.** Anyone else gets the same 404 as a user id that does not exist, so the endpoint cannot be used to find out which ids are real. Blocking yourself is a 403 `CANNOT_BLOCK_SELF`. Organizers can be blocked like anyone else.
 - **Both writes are idempotent.** Blocking twice returns the existing block (`ON CONFLICT DO NOTHING` on the unique pair, so two requests at once leave one row); unblocking someone who is not blocked is a 204.
@@ -469,6 +471,7 @@ Cost for a non-organizer: **one** extra query per call, a `GROUP BY photoId … 
 - **Nobody is removed from anything.** Both users stay members, both can upload, and third parties see the photos of both. Removing a member is an organizer's decision, not a side effect of a block.
 - **Both still see each other in the members list.** Hiding membership would confuse organizers and would leak anyway through member counts and other members' photos. The row is marked instead (next point), which is how Discord and WhatsApp treat blocked people in shared groups.
 - **The participants list marks who I blocked.** Each row of `GET /events/:eventId/participants` has `isBlockedByCaller`, so the client can offer to unblock. It is loaded in the same query as the roster, and only ever from `blocksReceived WHERE blockerId = caller`: nothing in the API reveals who has blocked the caller.
+- **An invite names the host, not their account.** The invite preview's `host.userId` is null unless the state is `ORGANIZER_BLOCKED_BY_CALLER`, where it is there to unblock them with. Someone deciding whether to join has no other use for it.
 - Reports and blocks are independent. A blocked user can still be reported, and reporting does not block.
 
 ### Joining an event across a block
@@ -723,14 +726,14 @@ A repeat that returns an existing report logs nothing, so each report is announc
 
 ## 10. Terms acceptance
 
-Guideline 1.2 and Google Play also want users to agree to terms that forbid objectionable content, before they can see or post any. `POST /users/me/onboarding` **requires** `acceptedTerms: true`: onboarding without it, or with any other value, is a 400 and creates nothing. The acceptance time is stored as `User.termsAcceptedAt`, and `GET /users/me` returns it (built).
+Guideline 1.2 and Google Play also want users to agree to terms that forbid objectionable content, before they can see or post any. `POST /users/me/onboarding` **requires** `acceptedTerms: true`: onboarding without it, or with any other value, is a 400 and creates nothing. The acceptance time is stored as `User.termsAcceptedAt` (built). No response carries it: the app has no use for it.
 
 The app's onboarding screen shows an explicit consent control that links to the Terms of Use and Privacy Policy, and Continue stays disabled until it is ticked. Both legal screens are reachable before onboarding.
 
 - **The terms say there is no tolerance for objectionable content or abusive users**, and list what is forbidden, child sexual exploitation included. Apple's rejection notices quote this wording.
 - **No invite link opens a gallery before onboarding**, so nobody sees a photo before accepting.
 - **The minimum age is not decided yet.** 13 is the likely floor (14 in Quebec, where Law 25 asks for a parent's consent below that). It drives the store age ratings and the US state app-store age laws.
-- `termsAcceptedAt` stays nullable in the response. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
+- `termsAcceptedAt` stays nullable in the database. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
 
 ---
 
