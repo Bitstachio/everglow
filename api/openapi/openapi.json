@@ -4417,7 +4417,7 @@
           "invitationUrl": {
             "type": "string",
             "nullable": true,
-            "description": "Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL."
+            "description": "Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL."
           },
           "invites": {
             "description": "Per-role invitation links. Populated for organizers; empty for other members so invite tokens are not leaked.",
