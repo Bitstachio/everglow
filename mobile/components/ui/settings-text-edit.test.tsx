@@ -68,3 +68,43 @@ test("shows an error", async () => {
 
   expect(screen.getByText("Give the event a name")).toBeOnTheScreen();
 });
+
+test("an error takes the place kept for it, so nothing on the sheet moves", async () => {
+  const sheet = (error?: string) => (
+    <SettingsTextEdit
+      value="Ada"
+      onChangeText={onChangeText}
+      accessibilityLabel="Name"
+      hint="Hint"
+      error={error}
+      saveLabel="Save"
+      onSave={onSave}
+      isDirty
+      isSubmitting={false}
+      maxLength={100}
+    />
+  );
+  const { rerender } = await renderWithI18n(sheet());
+  const field = screen.root!.children[0] as typeof screen.root & object;
+  const parts = [screen.root!.children.length, field.children.length];
+
+  await rerender(sheet("Couldn’t save your name"));
+
+  expect(screen.getByText("Couldn’t save your name")).toBeOnTheScreen();
+  expect([screen.root!.children.length, field.children.length]).toEqual(parts);
+});
+
+test("the keyboard stays up while it saves", async () => {
+  await renderWithI18n(
+    <SettingsTextEdit
+      value="Ada"
+      onChangeText={onChangeText}
+      accessibilityLabel="Name"
+      saveLabel="Save"
+      onSave={onSave}
+      isDirty
+      isSubmitting
+    />,
+  );
+  expect(screen.getByLabelText("Name").props.editable).not.toBe(false);
+});

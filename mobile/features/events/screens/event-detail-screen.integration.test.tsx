@@ -808,7 +808,6 @@ describe("closed (07.9)", () => {
       galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
       galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
       deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedById: "user-1",
       usage: { members: 24, storageBytes: "0" },
     });
 
@@ -2210,6 +2209,22 @@ describe("people and the menu", () => {
     expect(await screen.findByRole("header", { name: /Leave / })).toBeOnTheScreen();
     expect(screen.queryByRole("header", { name: "Every event needs an organizer" })).not.toBeOnTheScreen();
     expect(mockLeave).not.toHaveBeenCalled();
+  });
+
+  // The API doesn't count a co-organizer who is suspended, and the app can't say that they are.
+  test("an organizer refused although the event has another is asked to make one more", async () => {
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    mockLeave.mockRejectedValueOnce(createApiError("", { status: 422, code: "LAST_ORGANIZER" }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await screen.findByRole("header", { name: /Leave / });
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+
+    expect(
+      await screen.findByText("Every event needs an organizer. Make one more person an organizer, then try again."),
+    ).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   test("End event now opens the cut screen once the menu has gone", async () => {

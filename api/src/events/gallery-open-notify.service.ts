@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { NotificationType, Prisma } from "generated/prisma/client";
+import { Event, NotificationType, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { NotificationsService } from "src/notifications/notifications.service";
+import { membersToNotify, noticeMemberSelect } from "src/plans/gallery-notice-hours";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 
@@ -13,13 +14,23 @@ export interface GalleryOpenNotifyResult {
   events: number;
 }
 
-/** How far back a pass looks for galleries that just opened. */
-const LOOKBACK_MS = 24 * 60 * 60 * 1000;
+type OpenedGallery = Pick<Event, "id" | "timezone" | "galleryOpensAt" | "galleryClosesAt">;
+
+/**
+ * How far back a pass looks for galleries that opened. One that opened at
+ * midnight waits 9 hours for its push where the event is, and up to a day for
+ * a member far away. This reaches past the morning after that too, so jobs
+ * that missed a whole day still send it.
+ */
+const LOOKBACK_MS = 48 * 60 * 60 * 1000;
 
 /**
  * Queues the gallery-opened push from EV-141 / design 07.3: one notice per
- * member who was on the roll before `galleryOpensAt`. People who join after
- * it opens get none. Dedupe `gallery_opened:<eventId>:<userId>` makes reruns
+ * member who was on the roll before `galleryOpensAt`. A gallery opens at
+ * midnight, so the push waits until 09:00 where each member is; one that
+ * opens during the day (its event was moved to today) is announced by the next
+ * pass (gallery-notice-hours.ts). People who join after it opens, before 09:00
+ * included, get none: they came to an open event. Dedupe `gallery_opened:<eventId>:<userId>` makes reruns
  * and schedule moves while upcoming safe. A gallery whose notify throws is
  * logged and the pass carries on with the rest; later passes retry it for as
  * long as the lookback still finds it.
@@ -44,7 +55,7 @@ export class GalleryOpenNotifyService {
         suspendedAt: null,
         underReviewAt: null,
       },
-      select: { id: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+      select: { id: true, timezone: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
     });
     // A gallery past its close time is closed even before the close job sets
     // galleryClosedAt, so it gets no "gallery opened" push.
@@ -52,7 +63,7 @@ export class GalleryOpenNotifyService {
 
     let notified = 0;
     for (const event of open) {
-      notified += await this.notifyMembersOrLog(event.id, event.galleryOpensAt);
+      notified += await this.notifyMembersOrLog(event, now);
     }
 
     if (notified > 0) this.notifications.kick();
@@ -61,32 +72,32 @@ export class GalleryOpenNotifyService {
   }
 
   /** One gallery's push. A failure is logged, counts as 0 and does not stop the pass. */
-  private async notifyMembersOrLog(eventId: string, galleryOpensAt: Date): Promise<number> {
+  private async notifyMembersOrLog(gallery: OpenedGallery, now: Date): Promise<number> {
     try {
-      return await this.notifyMembers(eventId, galleryOpensAt);
+      return await this.notifyMembers(gallery, now);
     } catch (error) {
       this.logger.error(
-        { err: error as Error, event: "event.gallery_open_notify.failed", eventId },
+        { err: error as Error, event: "event.gallery_open_notify.failed", eventId: gallery.id },
         "Gallery opened push failed for a gallery; the next run retries it",
       );
       return 0;
     }
   }
 
-  private async notifyMembers(eventId: string, galleryOpensAt: Date): Promise<number> {
+  private async notifyMembers(gallery: OpenedGallery, now: Date): Promise<number> {
+    const { id: eventId, galleryOpensAt, galleryClosesAt } = gallery;
     const members = await this.prisma.eventAccess.findMany({
       where: { eventId, createdAt: { lte: galleryOpensAt } },
-      select: { userId: true },
+      select: noticeMemberSelect,
     });
-    if (members.length === 0) return 0;
+    const userIds = membersToNotify(members, gallery, galleryOpensAt, now);
+    if (userIds.length === 0) return 0;
 
     return this.prisma.$transaction((tx: Prisma.TransactionClient) =>
-      this.notifications.notify(
-        tx,
-        NotificationType.GALLERY_OPENED,
-        members.map((m) => m.userId),
-        { eventId },
-      ),
+      this.notifications.notify(tx, NotificationType.GALLERY_OPENED, userIds, {
+        eventId,
+        ...(galleryClosesAt && { until: galleryClosesAt.toISOString() }),
+      }),
     );
   }
 }
