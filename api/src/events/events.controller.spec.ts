@@ -1,6 +1,5 @@
 import { HttpStatus, RequestMethod } from "@nestjs/common";
 import { HTTP_CODE_METADATA, METHOD_METADATA } from "@nestjs/common/constants";
-import { DECORATORS } from "@nestjs/swagger/dist/constants";
 import { AccessLevel, Event, EventInvite, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
@@ -17,6 +16,9 @@ import { EventsService } from "./events.service";
 
 type Handler = keyof EventsController;
 
+/** Where `@ApiResponse` keeps its statuses. Nest's Swagger package no longer exports the constant. */
+const API_RESPONSE_METADATA = "swagger/apiResponse";
+
 /** The status Nest answers with: an explicit `@HttpCode`, else 201 for POST and 200 for the rest. */
 const runtimeStatusOf = (handler: Handler): number => {
   const fn = EventsController.prototype[handler] as (...args: unknown[]) => unknown;
@@ -29,7 +31,7 @@ const runtimeStatusOf = (handler: Handler): number => {
 /** The success statuses OpenAPI lists for a handler, as numbers. */
 const documentedStatusesOf = (handler: Handler): number[] => {
   const fn = EventsController.prototype[handler] as (...args: unknown[]) => unknown;
-  const responses = (Reflect.getMetadata(DECORATORS.API_RESPONSE, fn) ?? {}) as Record<string, unknown>;
+  const responses = (Reflect.getMetadata(API_RESPONSE_METADATA, fn) ?? {}) as Record<string, unknown>;
   return Object.keys(responses).map(Number);
 };
 

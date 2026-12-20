@@ -98,7 +98,7 @@ export const ProfileCard = ({
                           accessibilityRole="button"
                           accessibilityLabel={field.editAccessibilityLabel}
                           onPress={field.onEdit}
-                          hitSlop={12}
+                          hitSlop={14}
                           className="active:opacity-60"
                         >
                           <AppIcon icon={PencilSimple} size="xs" color={colorTokens.paperInk2} />
