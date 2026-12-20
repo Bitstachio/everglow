@@ -73,18 +73,25 @@ export const buildReportWithEvidence = (
   },
 });
 
-/** Makes the primary test user a platform moderator, for the routes behind PlatformModeratorGuard. */
-export const asModerator = (prisma: DeepMockProxy<PrismaClient>) =>
+/**
+ * Makes the primary test user a platform moderator, for the routes behind
+ * PlatformModeratorGuard, and a party to nothing: no report is theirs and they
+ * organize no event (assertNotOwnCase).
+ */
+export const asModerator = (prisma: DeepMockProxy<PrismaClient>) => {
   prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+  prisma.report.findMany.mockResolvedValue([]);
+  prisma.eventAccess.findMany.mockResolvedValue([]);
+  prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
+};
 
 export const buildMemberReport = (overrides: Partial<Report> = {}): Report =>
   buildReport({ targetType: ReportTargetType.MEMBER, photoId: null, ...overrides });
 
-/** The response never carries `reporterId`. */
+/** What organizers get: never who filed the report, nor why or by whom it was closed. */
 export const expectedReportResponse = (report: Report) => ({
   id: report.id,
   eventId: report.eventId,
-  eventTitle: report.eventTitle,
   targetType: report.targetType,
   photoId: report.photoId,
   reportedUserId: report.reportedUserId,
@@ -92,9 +99,6 @@ export const expectedReportResponse = (report: Report) => ({
   note: report.note,
   status: report.status,
   queue: report.queue,
-  closedReason: report.closedReason,
-  closedByRole: report.closedByRole,
-  resolvedById: report.resolvedById,
   resolvedAt: report.resolvedAt?.toISOString() ?? null,
   createdAt: report.createdAt.toISOString(),
 });

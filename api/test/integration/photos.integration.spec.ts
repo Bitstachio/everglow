@@ -1593,6 +1593,23 @@ describe("PhotosController (integration)", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ["participant", buildParticipantAccess()],
+      ["organizer", buildOrganizerAccess()],
+    ])("returns the same 404 as an unknown photo to a %s the photo is hidden from", async (_role, access) => {
+      prisma.photo.findUnique.mockResolvedValueOnce(null);
+      const unknown = await request(httpServer).delete(photoPath()).set(authHeader()).expect(404);
+
+      prisma.photo.findUnique.mockResolvedValue(photoWithAccess([access], { addedById: TEST_OTHER_USER_ID }) as never);
+      prisma.photo.count.mockResolvedValue(0);
+      const hidden = await request(httpServer).delete(photoPath()).set(authHeader()).expect(404);
+
+      expectApiError(hidden.body as ErrorResponse, NOT_FOUND_CODE);
+      expect((hidden.body as ErrorResponse).message).toBe((unknown.body as ErrorResponse).message);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
+    });
+
     describe("in a suspended or under-review event", () => {
       const inEvent = (
         access: ReturnType<typeof buildOrganizerAccess>[],
