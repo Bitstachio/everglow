@@ -605,5 +605,5 @@ test("tells when a photo was added on the event's clock, and whose clock that is
   // Nepal is a quarter of an hour off every other clock, so no phone running this test shares it.
   await render(<PhotoViewer {...input} timeZone="Asia/Kathmandu" />);
 
-  expect(screen.getByText(/Wed, 8 Jul( 2026)?, 10:57 Kathmandu time/)).toBeOnTheScreen();
+  expect(screen.getByText(/Wed, 8 Jul( 2026)?, 10:57 Kathmandu time/)).not.toHaveProp("numberOfLines");
 });

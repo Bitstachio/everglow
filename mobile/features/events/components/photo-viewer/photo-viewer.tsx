@@ -153,7 +153,8 @@ export const PhotoViewer = (props: Props) => {
                 }}
                 className="min-h-11 flex-1 flex-row items-center gap-2"
               >
-                <EdgePrint size="frame-label" numberOfLines={2} className="flex-1">
+                {/* Not cut: the end says whose time it is. Three lines fit the row. */}
+                <EdgePrint size="frame-label" className="flex-1">
                   <EdgeValue>{name}</EdgeValue>
                   {" · "}
                   {time}
