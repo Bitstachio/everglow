@@ -1,5 +1,6 @@
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
+import { ChangeUsernameButton } from "./change-username-button";
 import { EditUsernameForm } from "./edit-username-form";
 import type { UsernameAvailabilityState } from "../lib/username";
 
@@ -30,13 +31,16 @@ const Probe = ({
   availability = available,
   onSubmit = jest.fn(),
 }: ProbeProps) => (
-  <EditUsernameForm
-    username={username}
-    isDirty={isDirty}
-    isSubmitting={isSubmitting}
-    availability={availability}
-    onSubmit={onSubmit}
-  />
+  <>
+    <EditUsernameForm username={username} isDirty={isDirty} availability={availability} />
+    <ChangeUsernameButton
+      username={username}
+      isDirty={isDirty}
+      isSubmitting={isSubmitting}
+      availability={availability}
+      onSubmit={onSubmit}
+    />
+  </>
 );
 
 test("a free handle is ticked and changes from the leader", async () => {
