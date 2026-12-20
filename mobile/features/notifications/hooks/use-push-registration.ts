@@ -9,7 +9,7 @@ import { onNotificationPermissionGranted } from "../lib/notification-permission"
  * Registers this phone each time an account is ready on it (launch and
  * sign-in), when the push token changes, and when notifications become
  * allowed: from the app's own prompt, or in the system settings while the
- * app was away. Only where notifications are allowed: asking is the roll's
+ * app was away. Coming back in another time zone registers it again. Only where notifications are allowed: asking is the roll's
  * job (06.6).
  */
 export const usePushRegistration = () => {

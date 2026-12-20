@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
-import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { PaperScreen } from "@/components/ui/paper-screen";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
@@ -91,9 +91,9 @@ const JoinInviteScreen = () => {
 
   if (status === "sealed") {
     return (
-      <SafeAreaView className="flex-1 bg-paper">
+      <PaperScreen>
         <View className="h-11 flex-row items-center px-5">
-          <Wordmark className="text-paper-ink" />
+          <Wordmark tone="paper" />
         </View>
         <View className="flex-1">
           <EventInvite
@@ -112,7 +112,7 @@ const JoinInviteScreen = () => {
         <View className="px-5 pb-1">
           <Button tone="paper" title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
         </View>
-      </SafeAreaView>
+      </PaperScreen>
     );
   }
 
@@ -132,7 +132,7 @@ const JoinInviteScreen = () => {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper">
+    <PaperScreen>
       <TopBar
         tone="paper"
         title={refused ? refusedEdge : undefined}
@@ -171,7 +171,7 @@ const JoinInviteScreen = () => {
           <>
             <Button
               tone="paper"
-              title={t("refused.blocked.unblock", { organizer: organizerName })}
+              title={t("refused.blocked.unblock")}
               forward
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
@@ -200,7 +200,7 @@ const JoinInviteScreen = () => {
           </>
         )}
       </View>
-    </SafeAreaView>
+    </PaperScreen>
   );
 };
 

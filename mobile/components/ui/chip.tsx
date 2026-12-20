@@ -50,7 +50,7 @@ export const Chip = ({
       disabled={isDisabled}
       hitSlop={4}
       className={[
-        "h-11 flex-row items-center justify-center gap-2 rounded-paper",
+        "h-11 flex-row items-center justify-center gap-2 rounded-paper active:opacity-60",
         variant === "soft" ? "px-3" : "px-4",
         surface,
         isDisabled ? "opacity-50" : "",

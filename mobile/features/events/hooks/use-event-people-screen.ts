@@ -1,3 +1,4 @@
+import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
@@ -27,6 +28,7 @@ export const useEventPeopleScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
   const { user } = useAuth();
+  const { notice, showNotice } = useNotice();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -100,6 +102,7 @@ export const useEventPeopleScreen = () => {
       openSheet === "block" && person
         ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
         : null,
+    notice,
     onBack: () => router.back(),
     onInvite: () => {
       if (eventId) router.push(`/events/${eventId}/invite`);
@@ -150,7 +153,7 @@ export const useEventPeopleScreen = () => {
       unblockMutation.mutate(person.userId, {
         onSuccess: () => {
           closeSheet();
-          Alert.alert(t("report:menu.unblocked", { name }));
+          showNotice(t("report:menu.unblocked", { name }));
         },
         onError: (error) => {
           closeSheet();
@@ -169,7 +172,7 @@ export const useEventPeopleScreen = () => {
       blockMutation.mutate(person.userId, {
         onSuccess: () => {
           closeSheet();
-          Alert.alert(t("report:block.done", { name }));
+          showNotice(t("report:block.done", { name }));
         },
         onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
       });
@@ -187,7 +190,7 @@ export const useEventPeopleScreen = () => {
         {
           onSuccess: () => {
             closeSheet();
-            Alert.alert(t("event:result.removed", { name }));
+            showNotice(t("event:result.removed", { name }));
           },
           onError: (error) => {
             closeSheet();
