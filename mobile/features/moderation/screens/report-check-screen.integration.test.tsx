@@ -101,6 +101,7 @@ const removeTheFrame = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEvent.timezone = "UTC";
   mockParticipants[1] = { ...mockParticipants[1], photoCount: 0 };
   mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-144" });
   mockResolve.mockResolvedValue({ data: { data: report({ status: "ACTIONED" }), meta: {} } });
@@ -145,6 +146,15 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
   expect(mockResolve).toHaveBeenCalledWith(
     expect.objectContaining({ path: { reportId: expect.any(String) }, body: { action: "DISMISS" } }),
   );
+});
+
+test("says whose clock a photo's time is on, and cuts neither that nor the label", async () => {
+  mockEvent.timezone = "Asia/Kathmandu";
+  mockListReports.mockImplementation(() => listed([report()]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByText(/^Marcus Bell · .* Kathmandu time$/)).not.toHaveProp("numberOfLines");
+  expect(String(screen.getByText("Added by").props.className).split(" ")).toContain("shrink-0");
 });
 
 test("a failed decision says so and stays", async () => {
