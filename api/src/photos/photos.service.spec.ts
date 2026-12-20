@@ -243,7 +243,7 @@ describe("PhotosService", () => {
     });
 
     it("denies access when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("ORGANIZER")]) as never);
 
       await expect(service.createUploadSlots(eventId, callerId, files)).rejects.toThrow(ForbiddenException);
@@ -506,6 +506,7 @@ describe("PhotosService", () => {
     it.each([
       ["contentType", { contentType: "image/png", sizeBytes: 1024 }],
       ["sizeBytes", { contentType: "image/jpeg", sizeBytes: 999 }],
+      ["how it was stored", { contentType: "image/jpeg", sizeBytes: 1024, contentEncoding: "gzip" }],
     ])("reports MISMATCHED and removes the object and the slot when the upload differs in %s", async (_field, head) => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
@@ -1065,7 +1066,7 @@ describe("PhotosService", () => {
     });
 
     it("refuses a member who has not completed onboarding with the bare 403, not VIEWER_CANNOT_UPLOAD", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
 
       const error: unknown = await service
@@ -1372,7 +1373,7 @@ describe("PhotosService", () => {
     });
 
     it("denies access when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
 
       await expect(service.listPhotos(eventId, callerId, {})).rejects.toThrow(ForbiddenException);
@@ -1436,7 +1437,7 @@ describe("PhotosService", () => {
     });
 
     it("refuses a member who has not completed onboarding with the bare 403", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("VIEWER")]) as never);
 
       const error: unknown = await service.findOne(photoId, callerId).catch((caught: unknown) => caught);
@@ -1742,7 +1743,7 @@ describe("PhotosService", () => {
     });
 
     it("refuses a not-onboarded member deleting someone else's photo with the bare 403, not ORGANIZER_ONLY", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(
         photoWithEvent([callerAccess("PARTICIPANT")], { addedById: "22222222-2222-2222-2222-222222222222" }) as never,
       );

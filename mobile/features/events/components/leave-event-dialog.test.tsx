@@ -64,11 +64,11 @@ test("a refusal stays on the slip with the choice you made", async () => {
     <LeaveEventDialog
       {...props}
       photos="DELETE"
-      error="Every event needs an organizer. Make someone else an organizer first."
+      error="Every event needs an organizer. Make one more person an organizer, then try again."
     />,
   );
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Every event needs an organizer. Make someone else an organizer first.",
+    "Every event needs an organizer. Make one more person an organizer, then try again.",
   );
   expect(screen.getByRole("radio", { name: /Take them with me/, checked: true })).toBeOnTheScreen();
 });
