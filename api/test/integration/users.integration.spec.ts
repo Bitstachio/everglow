@@ -1,4 +1,4 @@
-import { INestApplication, InternalServerErrorException } from "@nestjs/common";
+import { INestApplication, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountDeletionPhotoPolicy, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockDeep, mockReset } from "jest-mock-extended";
@@ -2216,6 +2216,16 @@ describe("UsersController (integration)", () => {
       auth0Management.createPasswordChangeTicket.mockRejectedValue(new InternalServerErrorException("ticket failed"));
 
       await request(httpServer).post(path).set(authHeader()).expect(500);
+    });
+
+    it("returns 503 without naming Auth0 when Auth0 does not answer", async () => {
+      auth0Management.createPasswordChangeTicket.mockRejectedValue(
+        new ServiceUnavailableException("Auth0 did not answer"),
+      );
+
+      const response = await request(httpServer).post(path).set(authHeader()).expect(503);
+
+      expectApiError(response.body, "INTERNAL_ERROR");
     });
   });
 });
