@@ -38,6 +38,7 @@ const OnboardingDetailsScreen = () => {
     isLoading,
     canContinue,
     setUsername,
+    onLeaveUsername,
     pickSuggestion,
     toggleTerms,
     openTerms,
@@ -93,6 +94,7 @@ const OnboardingDetailsScreen = () => {
             accessibilityLabel={t("username.fieldA11y")}
             value={username}
             onChangeText={setUsername}
+            onBlur={onLeaveUsername}
             autoCapitalize="none"
             autoCorrect={false}
             // A new handle: no password-manager bar over the keyboard.

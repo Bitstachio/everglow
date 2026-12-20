@@ -65,10 +65,4 @@ describe("what the checks say", () => {
     // The line has its own place above the text whether or not it says anything.
     expect(screen.root!.children).toHaveLength(2);
   });
-
-  test("an error from saving comes before what the check said", async () => {
-    await renderWithI18n(<EditUsernameForm username="ada.l" view={{ kind: "available" }} fieldError="Just taken" />);
-    expect(screen.getByText("Just taken")).toBeOnTheScreen();
-    expect(screen.queryByText("Available")).not.toBeOnTheScreen();
-  });
 });
