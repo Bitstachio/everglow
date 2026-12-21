@@ -7,7 +7,13 @@ import { jitteredLinearBackoffMs, sleep } from "src/common/utils/async.utils";
 import { EventPlanService, PlannedEvent } from "src/plans/event-plan.service";
 import { isSerializationFailure } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
-import { reservedEarlier, UploadReservation, UploadReservationRow } from "./photo-upload-request";
+import {
+  keepUploadKeys,
+  photoRow,
+  reservedEarlier,
+  UploadReservation,
+  UploadReservationRow,
+} from "./photo-upload-request";
 import {
   STORAGE_RESERVATION_MAX_ATTEMPTS,
   STORAGE_RESERVATION_RETRY_DELAY_MS,
@@ -50,7 +56,8 @@ export class PhotoStorageService {
             if (added.length > 0) {
               const addedBytes = added.reduce((sum, row) => sum + BigInt(row.sizeBytes), 0n);
               await this.eventPlanService.assertGalleryHasRoom(tx, event, addedBytes);
-              await tx.photo.createMany({ data: added });
+              await tx.photo.createMany({ data: added.map(photoRow) });
+              await keepUploadKeys(tx, added);
             }
             return rows.map(
               (row) => earlier.get(row.requestKey ?? "") ?? { ...row, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS },

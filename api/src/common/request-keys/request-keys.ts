@@ -7,6 +7,7 @@ import { Prisma } from "generated/prisma/client";
  */
 export const REQUEST_KEY_SCOPES = {
   EVENT_CREATE: "EVENT_CREATE",
+  UPLOAD_SLOT: "UPLOAD_SLOT",
 } as const;
 
 export type RequestKeyScope = (typeof REQUEST_KEY_SCOPES)[keyof typeof REQUEST_KEY_SCOPES];
@@ -51,4 +52,50 @@ export const recordRequestKeyResource = async (
   resourceId: string,
 ): Promise<void> => {
   await tx.requestKey.update({ where: { userId_scope_key: id }, data: { resourceId } });
+};
+
+/** A key and what it made, for a create that takes several keys at once. */
+export interface RequestKeyEntry {
+  key: string;
+  detailsHash: string;
+  resourceId: string;
+}
+
+/**
+ * What earlier requests with these keys left, by key, for a create that takes
+ * several keys at once. Run it in a Serializable transaction, with
+ * `addRequestKeys` for the keys it didn't find: a request with one of the same
+ * keys at once then fails with a serialization failure, to be retried, instead
+ * of creating twice.
+ */
+export const earlierRequestKeys = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  scope: RequestKeyScope,
+  keys: string[],
+): Promise<Map<string, { detailsHash: string; resourceId: string | null }>> => {
+  const found = await tx.requestKey.findMany({ where: { userId, scope, key: { in: keys } } });
+  return new Map(found.map(({ key, detailsHash, resourceId }) => [key, { detailsHash, resourceId }]));
+};
+
+/** Saves keys with what they made, in the transaction that made it (see `earlierRequestKeys`). */
+export const addRequestKeys = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  scope: RequestKeyScope,
+  entries: RequestKeyEntry[],
+): Promise<void> => {
+  if (entries.length === 0) return;
+  await tx.requestKey.createMany({ data: entries.map((entry) => ({ userId, scope, ...entry })) });
+};
+
+/** Frees keys whose row is gone, so they can make a new one. */
+export const forgetRequestKeys = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  scope: RequestKeyScope,
+  keys: string[],
+): Promise<void> => {
+  if (keys.length === 0) return;
+  await tx.requestKey.deleteMany({ where: { userId, scope, key: { in: keys } } });
 };
