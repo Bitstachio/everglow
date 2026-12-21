@@ -165,6 +165,34 @@ test("a decision someone else already made just goes back", async () => {
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
 });
 
+describe("a photo without copies (HEIC)", () => {
+  const heic = buildPhoto({ id: "photo-144", addedById: "u-marcus", contentType: "image/heic", displayUrl: null });
+  const original = [{ uri: heic.url, cacheKey: "photo:photo-144:original" }];
+  const listedPhoto = mockPhotos[0];
+  beforeEach(() => {
+    mockPhotos[0] = heic;
+    mockListReports.mockImplementation(() => listed([report()]));
+  });
+  afterEach(() => {
+    mockPhotos[0] = listedPhoto;
+  });
+
+  test("shows its original in the list, never asking for a thumbnail", async () => {
+    mockParams.mockReturnValue({ id: "event-1" });
+    await renderWithClient(<ReportsScreen />);
+    expect((await screen.findByTestId("report-row-photo", { includeHiddenElements: true })).props.source).toEqual(
+      original,
+    );
+  });
+
+  test("shows its original on the ticket, blurred until the organizer looks", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const photo = await screen.findByTestId("report-check-photo", { includeHiddenElements: true });
+    expect(photo.props.source).toEqual(original);
+    expect(photo.props.blurRadius).toBe(40);
+  });
+});
+
 test("10.10 a frame with Everglow tells organizers no more than that", async () => {
   mockListReports.mockImplementation(() => listed([report({ queue: "PLATFORM" })]));
   await renderWithClient(<ReportCheckScreen />);

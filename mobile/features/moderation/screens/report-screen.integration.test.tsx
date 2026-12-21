@@ -19,7 +19,7 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-leila", name: "Leila Haddad", username: "leila.h", accessLevel: "PARTICIPANT" }),
 ];
-const mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
+let mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
 let mockUserId = "u-participant";
 
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: mockUserId } }) }));
@@ -61,6 +61,7 @@ const renderScreen = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUserId = "u-participant";
+  mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
   mockReportPhoto.mockImplementation(filed);
   mockReportMember.mockImplementation(filed);
   mockReportEvent.mockImplementation(filed);
@@ -89,6 +90,15 @@ describe("a frame (10.1–10.4)", () => {
     expect(mockReportPhoto).toHaveBeenCalledWith(
       expect.objectContaining({ path: { photoId: "photo-144" }, body: { reason: "HARASSMENT" } }),
     );
+  });
+
+  test("a photo without copies (HEIC) shows its original, without asking for a thumbnail", async () => {
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila", contentType: "image/heic", displayUrl: null });
+    await renderScreen();
+    await screen.findByLabelText("▸ 144 · Leila");
+    expect(screen.getByTestId("report-subject-photo", { includeHiddenElements: true }).props.source).toEqual([
+      { uri: mockPhoto.url, cacheKey: "photo:photo-144:original" },
+    ]);
   });
 
   test("a serious reason goes only to Everglow, and the ticket has no footer line", async () => {

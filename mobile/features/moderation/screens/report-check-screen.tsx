@@ -13,6 +13,7 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
+import { originalCacheKey, photoPreview } from "@/features/events/lib/photo-preview";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
@@ -50,8 +51,10 @@ const ReportCheckScreen = () => {
           className="aspect-square overflow-hidden bg-frame-empty active:opacity-80"
         >
           <RetryingPhoto
-            uri={(screen.revealed ? screen.photo.url : screen.photo.thumbnailUrl) ?? undefined}
-            cacheKey={`photo:${screen.photo.id}:${screen.revealed ? "original" : "thumbnail"}`}
+            {...(screen.revealed
+              ? { uri: screen.photo.url, cacheKey: originalCacheKey(screen.photo.id) }
+              : photoPreview(screen.photo))}
+            testID="report-check-photo"
             className="h-full w-full"
             contentFit="cover"
             blurRadius={screen.revealed ? 0 : 40}
