@@ -336,6 +336,7 @@ describe("PhotoStorageService", () => {
         sizeBytes: row.sizeBytes,
         status: PhotoStatus.PENDING,
         sha256: null,
+        foundInS3At: null,
         addedById: userId,
         eventId,
         requestKey: row.requestKey ?? null,
@@ -372,21 +373,34 @@ describe("PhotoStorageService", () => {
         expect(tx.photo.createMany).not.toHaveBeenCalled();
       });
 
-      it("reserves anew once the URL has run out, and drops the old photo first", async () => {
+      it("renews the same photo once the URL has run out, keeping its storage key", async () => {
         const asked = buildRow(100, key);
         const earlier = earlierPhoto(asked, 60);
         tx.photo.findMany.mockResolvedValue([earlier]);
-        tx.photo.aggregate.mockResolvedValue(held(0));
+        tx.photo.updateMany.mockResolvedValue({ count: 1 });
 
         const [reservation] = await service.reserveUploadBytes(event, [asked]);
 
-        expect(reservation).toMatchObject({ id: asked.id, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS });
-        expect(tx.photo.deleteMany).toHaveBeenCalledWith({
-          where: { id: { in: [earlier.id] }, status: PhotoStatus.PENDING },
+        expect(reservation).toMatchObject({
+          id: earlier.id,
+          s3Key: earlier.s3Key,
+          urlSecondsLeft: UPLOAD_URL_TTL_SECONDS,
         });
-        expect(tx.photo.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
-          tx.photo.aggregate.mock.invocationCallOrder[0],
-        );
+        const [[renewal]] = tx.photo.updateMany.mock.calls;
+        expect(renewal.where).toEqual({ id: { in: [earlier.id] }, status: PhotoStatus.PENDING });
+        expect(renewal.data.createdAt).toBeInstanceOf(Date);
+        expect(tx.photo.deleteMany).not.toHaveBeenCalled();
+        expect(tx.photo.createMany).not.toHaveBeenCalled();
+      });
+
+      it("refuses a run-out key whose photo was confirmed since it was read", async () => {
+        const asked = buildRow(100, key);
+        tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 60)]);
+        tx.photo.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.reserveUploadBytes(event, [asked])).rejects.toMatchObject({
+          response: { code: "UPLOAD_REQUEST_KEY_USED" },
+        });
       });
 
       it.each<[string, Partial<Photo>]>([

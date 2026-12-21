@@ -8,7 +8,7 @@ Event photos, profile avatars and event covers all upload the same way. The API 
 2. **Upload.** The client PUTs the bytes to `uploadUrl` with the same `Content-Type` and `Content-Length` it declared, and `If-None-Match: *`. This goes straight to S3. After `expiresAt` the URL is refused and the client mints again.
 3. **Confirm.** The client tells the API the upload is done. The API asks S3 whether the object exists and matches what was declared, then makes it live. For event photos it also reads the object once and records its SHA-256 (below). Confirm is idempotent, so a lost response is safe to retry.
 
-S3 is guaranteed to reject a PUT whose `Content-Type` differs from the signed one. Whether it enforces a signed `Content-Length` on a PUT has not been verified against the bucket, and public reports say it does not, so the API never relies on it: confirm compares the real size and discards a mismatch. The documented way to make S3 itself enforce a size is a presigned POST with a `content-length-range` policy; switching to it would touch only the signing code.
+S3 is guaranteed to reject a PUT whose `Content-Type` differs from the signed one. Whether it enforces a signed `Content-Length` on a PUT has not been verified against the bucket, and public reports say it does not, so the API never relies on it: confirm compares the real size and discards a mismatch. It also discards a file stored with a `Content-Encoding`, which the app never sends. The documented way to make S3 itself enforce a size is a presigned POST with a `content-length-range` policy; switching to it would touch only the signing code.
 
 ### Each key is written once
 
@@ -24,7 +24,7 @@ The URL is signed with `If-None-Match: *`, an S3 conditional write ([EV-201](htt
 A phone that asks for upload URLs and never gets the answer can't tell whether its photos were reserved. So each entry of `files` takes an optional `requestKey`, a UUID the app makes for that one file and repeats when it asks again:
 
 - **The same key and the same file** (event, type and size) get the photo already reserved: the same `photoId`, the same key in S3, and a URL that ends when the first one would have. Nothing is reserved again, so a repeat works even when the batch filled the gallery. Two such requests at once reserve once.
-- **The URL has run out:** the old `PENDING` photo is deleted and a new one reserved in the same transaction, so the space counts once. Bytes that did land on the old key have no row left, and the orphan reconciler removes them.
+- **The URL has run out:** the same `PENDING` photo is renewed, with a full new URL to the same storage key. Its space counts once, and bytes that did land on that key stay with their photo. The hourly cleanup counts the photo's age from the renewal.
 - **The slot was released** (refused at confirm, or swept): the key is free again and reserves a new photo.
 - **The key names another file, or a photo that is already `READY`:** 409 `UPLOAD_REQUEST_KEY_USED`, and nothing of the request is reserved. The same key twice in one request is a 400.
 - **Keys belong to the person who sent them**, and a file without a key is reserved every time, as before. Old app versions send none.
@@ -82,7 +82,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |
 | `IMAGE_UPLOAD_NOT_FOUND`               | 404    | avatar, cover | confirm before the object landed                                        |
 | `IMAGE_UPLOAD_EXPIRED`                 | 422    | avatar, cover | object older than the confirm window; discarded                         |
-| `IMAGE_UPLOAD_REJECTED`                | 422    | avatar, cover | object of the wrong type or size; discarded                             |
+| `IMAGE_UPLOAD_REJECTED`                | 422    | avatar, cover | object of the wrong type, size or encoding; discarded                   |
 | `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE` | 422    | photos        | the bytes of a removed intimate image; discarded, the rest left pending |
 | `RATE_LIMIT_EXCEEDED`                  | 429    | all           | see [rate-limiting.md](./rate-limiting.md)                              |
 

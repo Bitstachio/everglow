@@ -215,6 +215,7 @@ describe("PhotoPendingCleanupService", () => {
         expect(prisma.photo.findMany).toHaveBeenNthCalledWith(2, {
           where: {
             status: PhotoStatus.PENDING,
+            foundInS3At: null,
             createdAt: {
               // Lower bound is the stale tier's cutoff (24h); upper bound is URL TTL plus grace.
               gte: new Date(now.getTime() - 24 * 60 * 60 * 1000),
@@ -254,6 +255,11 @@ describe("PhotoPendingCleanupService", () => {
       const result = await service.cleanupStalePendingPhotos();
 
       expect(result.expired).toEqual({ scanned: 1, released: 0, retained: 1, failed: 0 });
+      // Remembered, so the next run doesn't ask S3 again.
+      expect(prisma.photo.updateMany).toHaveBeenCalledWith({
+        where: { id: photoId, status: PhotoStatus.PENDING },
+        data: { foundInS3At: expect.any(Date) as Date },
+      });
       expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
@@ -283,6 +289,7 @@ describe("PhotoPendingCleanupService", () => {
       const result = await service.cleanupStalePendingPhotos();
 
       expect(result.expired).toEqual({ scanned: 2, released: 1, retained: 0, failed: 1 });
+      expect(prisma.photo.updateMany).not.toHaveBeenCalled();
       expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(1);
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
         where: { id: otherPhotoId, status: PhotoStatus.PENDING },
