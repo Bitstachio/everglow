@@ -2,7 +2,7 @@
 
 Terraform for the shared AWS account that holds dev and staging: each
 environment's photos bucket and its privacy controls, the image processors,
-the API's log alerts, and the GitHub Actions identity that can deploy the
+the API's alerts, and the GitHub Actions identity that can deploy the
 API to staging. What each file holds is in its header comment; why is in
 [docs/photo-privacy.md](../docs/photo-privacy.md) and
 [api/docs/alerting.md](../api/docs/alerting.md). [github-actions.tf](github-actions.tf)
@@ -35,7 +35,9 @@ apply from it, and don't copy it into this folder.
 
 You need an IAM user in the account with rights to the resources you change,
 plus the `everglow-terraform-state` policy (read and write the state and its
-lock). The account owner attaches it in IAM → Users → Add permissions.
+lock). The account owner attaches it in IAM → Users → Add permissions. A plan
+also needs `tag:GetResources`, which finds the API's load balancer and ECS
+service for their alarms.
 
 ## GitHub Actions deploy identity
 

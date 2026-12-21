@@ -5,12 +5,12 @@ import { toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, savePendingInvite, takePendingInvite } from "@/lib/pending-invite";
 import { renderWithI18n } from "@/testing/render";
 import { I18nProvider } from "@/providers/i18n-provider";
-import { dehydrate, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { dehydrate, onlineManager, QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
 import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react-native";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Pressable, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AuthProvider, PROFILE_RELOAD_INTERVAL_MS, useAuth } from "./auth-context";
+import { AuthProvider, IDENTITY_WAIT_MS, PROFILE_RELOAD_INTERVAL_MS, useAuth } from "./auth-context";
 
 const mockReplace = jest.fn();
 const mockGetUserProfile = jest.fn();
@@ -38,6 +38,7 @@ const mockReadSnapshot = jest.fn();
 const mockSaveSnapshot = jest.fn();
 const mockRemoveSnapshot = jest.fn();
 const mockClearImages = jest.fn();
+const mockClearLocalCredentials = jest.fn(async () => undefined);
 jest.mock("@/lib/session-cache", () => ({
   readSessionSnapshot: (options: unknown) => mockReadSnapshot(options),
   saveSessionSnapshot: (snapshot: unknown) => mockSaveSnapshot(snapshot),
@@ -48,7 +49,7 @@ jest.mock("@/lib/auth0", () => ({
   isAuth0Configured: () => true,
   hasValidSession: () => mockHasValidSession(),
   getSignedInIdentity: () => mockStoredIdentity(),
-  clearLocalCredentials: async () => undefined,
+  clearLocalCredentials: () => mockClearLocalCredentials(),
   isUserCancellation: () => false,
   loginWithUniversalLogin: () => mockLogin(),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
@@ -113,6 +114,7 @@ beforeEach(() => {
   mockSaveSnapshot.mockReset();
   mockRemoveSnapshot.mockReset();
   mockClearImages.mockReset();
+  mockClearLocalCredentials.mockClear();
   onlineManager.setOnline(true);
 });
 
@@ -169,13 +171,13 @@ describe("opening the app offline", () => {
   });
 
   test("loads the profile again once the network is back, and moves a suspended account on", async () => {
-    mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValue({ ...profile, suspendedAt: "2026-11-11" });
+    mockGetUserProfile.mockResolvedValue({ ...profile, suspendedAt: "2026-11-11" });
     mockReadSnapshot.mockReturnValue(savedSession());
     onlineManager.setOnline(false);
 
     const { result } = await renderAuth();
     await waitFor(() => expect(result.current.user).toEqual(profile));
-    expect(mockGetUserProfile).toHaveBeenCalledTimes(1);
+    expect(mockGetUserProfile).not.toHaveBeenCalled();
 
     await act(async () => onlineManager.setOnline(true));
 
@@ -187,14 +189,14 @@ describe("opening the app offline", () => {
     jest.useFakeTimers();
     try {
       // getUserProfile answers null for anything that isn't a connection failure (a 500, a 429).
-      mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce(null).mockResolvedValue(profile);
+      mockGetUserProfile.mockResolvedValueOnce(null).mockResolvedValue(profile);
       mockReadSnapshot.mockReturnValue(savedSession());
       onlineManager.setOnline(false);
       const { result } = await renderAuth();
       await waitFor(() => expect(result.current.user).toEqual(profile));
 
       await act(async () => onlineManager.setOnline(true));
-      await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(1));
 
       // Still signed in, still on Home, and nothing saved was thrown away.
       expect(result.current.user).toEqual(profile);
@@ -206,7 +208,7 @@ describe("opening the app offline", () => {
       await act(async () => {
         jest.advanceTimersByTime(PROFILE_RELOAD_INTERVAL_MS);
       });
-      await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
     } finally {
       jest.useRealTimers();
     }
@@ -224,15 +226,13 @@ describe("opening the app offline", () => {
 
   test("a profile that arrives after signing out doesn't sign the person back in", async () => {
     let answer: (value: unknown) => void = () => undefined;
-    mockGetUserProfile
-      .mockRejectedValueOnce(offline())
-      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    mockGetUserProfile.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     mockReadSnapshot.mockReturnValue(savedSession());
     onlineManager.setOnline(false);
     const { result } = await renderAuth();
     await waitFor(() => expect(result.current.user).toEqual(profile));
     await act(async () => onlineManager.setOnline(true));
-    await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(1));
 
     await act(() => result.current.logout());
     await act(async () => answer(profile));
@@ -242,7 +242,7 @@ describe("opening the app offline", () => {
   });
 
   test("back online, an unchanged profile stays where it is and is saved again", async () => {
-    mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValue(profile);
+    mockGetUserProfile.mockResolvedValue(profile);
     mockReadSnapshot.mockReturnValue(savedSession());
     onlineManager.setOnline(false);
 
@@ -250,9 +250,214 @@ describe("opening the app offline", () => {
     await waitFor(() => expect(result.current.user).toEqual(profile));
     await act(async () => onlineManager.setOnline(true));
 
-    await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockSaveSnapshot).toHaveBeenCalled(), { timeout: 3000 });
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe("opening the app from the saved session", () => {
+  const never = () => new Promise<never>(() => undefined);
+  const savedEvents = [{ id: "event-1", title: "Sam & Jo’s wedding" }];
+  // Everything put on screen, however briefly.
+  const shown: string[] = [];
+  const SavedEvents = () => {
+    const { user } = useAuth();
+    const events = useQuery<{ title: string }[]>({ queryKey: ["events"], queryFn: skipToken });
+    const texts = [user ? `Signed in as ${user.id}` : "Nobody", ...(events.data ?? []).map(({ title }) => title)];
+    useEffect(() => void shown.push(...texts));
+    return texts.map((text) => <Text key={text}>{text}</Text>);
+  };
+  const launch = async () => {
+    shown.length = 0;
+    await renderWithI18n(
+      <AuthProvider>
+        <SavedEvents />
+      </AuthProvider>,
+      { wrapper: Providers },
+    );
+  };
+
+  beforeEach(() => mockReadSnapshot.mockReturnValue(savedSession()));
+
+  test("shows last time's events and profile before Everglow has answered anything", async () => {
+    mockGetUserProfile.mockImplementation(never);
+
+    await launch();
+
+    expect(await screen.findByText("Signed in as u1")).toBeOnTheScreen();
+    expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+    // Asked behind the screen, so a change of standing still arrives.
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(1);
+  });
+
+  test("a profile that changed meanwhile replaces the saved one without moving the person", async () => {
+    mockGetUserProfile.mockResolvedValue({ ...profile, username: "ada" });
+    const { result } = await renderAuth();
+
+    await waitFor(() => expect(result.current.user).toEqual({ ...profile, username: "ada" }));
+    expect(queryClient.getQueryData(["events"])).toEqual(savedEvents);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("a token that takes long to renew doesn't hold the saved events back", async () => {
+    jest.useFakeTimers();
+    try {
+      mockStoredIdentity.mockImplementation(never);
+      mockGetUserProfile.mockImplementation(never);
+      await launch();
+      await act(async () => jest.advanceTimersByTimeAsync(IDENTITY_WAIT_MS - 100));
+      expect(screen.queryByText("Signed in as u1")).not.toBeOnTheScreen();
+
+      await act(async () => jest.advanceTimersByTimeAsync(100));
+      expect(screen.getByText("Signed in as u1")).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("with nobody signed in, what is saved never shows and is deleted", async () => {
+    mockHasValidSession.mockResolvedValue(false);
+    await launch();
+
+    expect(await screen.findByText("Nobody")).toBeOnTheScreen();
+    expect(shown).not.toContain("Sam & Jo’s wedding");
+    expect(mockRemoveSnapshot).toHaveBeenCalled();
+  });
+
+  test("someone else signed in never sees it", async () => {
+    mockStoredIdentity.mockResolvedValue(ben);
+    mockGetUserProfile.mockResolvedValue({ id: "u2", isOnboarded: true });
+    await launch();
+
+    expect(await screen.findByText("Signed in as u2")).toBeOnTheScreen();
+    expect(shown).not.toContain("Sam & Jo’s wedding");
+    expect(shown).not.toContain("Signed in as u1");
+  });
+
+  test("a saved session that names nobody waits for Everglow instead of opening", async () => {
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), identity: null });
+    mockGetUserProfile.mockResolvedValue({ id: "u2", isOnboarded: true });
+    await launch();
+
+    expect(await screen.findByText("Signed in as u2")).toBeOnTheScreen();
+    expect(shown).not.toContain("Sam & Jo’s wedding");
+  });
+
+  test.each([
+    ["Auth0 says so once the token is renewed", "identity"],
+    ["only the profile tells", "profile"],
+  ])("opened before the token renewed, someone else's session goes as soon as %s", async (_, from) => {
+    jest.useFakeTimers();
+    try {
+      let renewed: (value: unknown) => void = () => undefined;
+      mockStoredIdentity.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
+      mockGetUserProfile.mockResolvedValue({ id: "u2", isOnboarded: true });
+      await launch();
+      await act(async () => jest.advanceTimersByTimeAsync(IDENTITY_WAIT_MS));
+      expect(screen.getByText("Signed in as u1")).toBeOnTheScreen();
+
+      mockReadSnapshot.mockReturnValue(null);
+      mockStoredIdentity.mockResolvedValue(from === "identity" ? ben : null);
+      await act(async () => renewed(from === "identity" ? ben : null));
+
+      expect(screen.getByText("Signed in as u2")).toBeOnTheScreen();
+      expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
+      expect(mockRemoveSnapshot).toHaveBeenCalled();
+      expect(mockClearImages).toHaveBeenCalled();
+      expect(mockReplace).toHaveBeenCalledWith("/events");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("someone else's session goes even when Everglow can't be reached, and the app offers to try again", async () => {
+    jest.useFakeTimers();
+    try {
+      let renewed: (value: unknown) => void = () => undefined;
+      mockStoredIdentity.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
+      mockGetUserProfile.mockRejectedValue(offline());
+      await launch();
+      await act(async () => jest.advanceTimersByTimeAsync(IDENTITY_WAIT_MS));
+
+      mockReadSnapshot.mockReturnValue(null);
+      mockStoredIdentity.mockResolvedValue(ben);
+      await act(async () => renewed(ben));
+
+      expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a session Auth0 refuses to renew doesn't open: Everglow is asked first", async () => {
+    mockStoredIdentity.mockResolvedValue(null);
+    mockGetUserProfile.mockImplementation(async () => {
+      mockUnauthorized?.();
+      return null;
+    });
+    await launch();
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
+    expect(shown).not.toContain("Sam & Jo’s wedding");
+  });
+
+  test.each([
+    ["refused", undefined, { pathname: "/login", params: { signedOut: "1" } }],
+    ["of an account being deleted", "ACCOUNT_DELETION_IN_PROGRESS", { pathname: "/login", params: { deleting: "1" } }],
+    ["of a deleted account", "ACCOUNT_DELETED", "/account-deleted"],
+  ])("a session %s ends where it always did, and nothing saved stays", async (_, code, route) => {
+    mockGetUserProfile.mockImplementation(async () => {
+      mockUnauthorized?.(code);
+      return null;
+    });
+    await launch();
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(route));
+    expect(await screen.findByText("Nobody")).toBeOnTheScreen();
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
+    expect(mockRemoveSnapshot).toHaveBeenCalled();
+  });
+
+  test("an account suspended meanwhile moves to its own screen, once", async () => {
+    mockGetUserProfile.mockImplementation(async () => {
+      // Home's own requests are refused at the same time.
+      mockSuspended?.();
+      return { ...profile, suspendedAt: "2026-12-01" };
+    });
+    const { result } = await renderAuth();
+
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+    await act(async () => undefined);
+    expect(mockReplace.mock.calls).toEqual([["/account-suspended"]]);
+  });
+
+  test.each([
+    ["suspended", { suspendedAt: "2026-11-11" }],
+    ["still onboarding", { isOnboarded: false }],
+  ])("a saved account that was %s waits for Everglow, since that may have changed", async (_, standing) => {
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), profile: { ...profile, ...standing } });
+    let answer: (value: unknown) => void = () => undefined;
+    mockGetUserProfile.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await launch();
+    await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalled());
+    expect(shown).toEqual([]);
+
+    await act(async () => answer(profile));
+    expect(screen.getByText("Signed in as u1")).toBeOnTheScreen();
+  });
+
+  test("out of reach, with the phone online, signs nobody out", async () => {
+    mockGetUserProfile.mockRejectedValue(offline());
+    await launch();
+
+    expect(await screen.findByText("Signed in as u1")).toBeOnTheScreen();
+    await act(async () => undefined);
+    expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockRemoveSnapshot).not.toHaveBeenCalled();
+    expect(mockClearLocalCredentials).not.toHaveBeenCalled();
   });
 });
 
@@ -265,7 +470,7 @@ test("with nobody signed in, a session left on the phone is deleted at launch", 
   expect(mockGetUserProfile).not.toHaveBeenCalled();
 });
 
-test("a profile loaded from the API is saved with the rolls for the next offline launch", async () => {
+test("a profile loaded from the API is saved with the rolls for the next launch", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   await renderProvider();
   await screen.findByText("App");
@@ -388,6 +593,22 @@ test("an account being deleted is cleared for good, and the welcome says it is b
   }
 });
 
+test("an account deleted elsewhere is cleared for good and lands on Deleted", async () => {
+  const reasons: string[] = [];
+  const stop = onAccountCleared((reason) => reasons.push(reason));
+  try {
+    mockGetUserProfile.mockResolvedValue(profile);
+    await renderProvider();
+    await screen.findByText("App");
+    await act(async () => mockUnauthorized?.("ACCOUNT_DELETED"));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/account-deleted"));
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(reasons).toEqual(["signedOut"]);
+  } finally {
+    stop();
+  }
+});
+
 test("a deliberate sign-out clears the account for good", async () => {
   const reasons: string[] = [];
   const stop = onAccountCleared((reason) => reasons.push(reason));
@@ -451,6 +672,32 @@ test("a deleted account's 401s during and after the sign-out leave Deleted on sc
 
   expect(mockReplace).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenLastCalledWith("/account-deleted");
+});
+
+test("a delete refused because the account is already gone lands on Deleted, not the signed-out welcome", async () => {
+  const reasons: string[] = [];
+  const stop = onAccountCleared((reason) => reasons.push(reason));
+  try {
+    mockGetUserProfile.mockResolvedValue(profile);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
+
+    // The 401 reaches the auth context first; the delete screen signs out
+    // while the credentials are still being cleared.
+    let finishClearing!: () => void;
+    mockClearLocalCredentials.mockReturnValueOnce(
+      new Promise<undefined>((resolve) => (finishClearing = () => resolve(undefined))),
+    );
+    await act(async () => mockUnauthorized?.("ACCOUNT_DELETED"));
+    await act(async () => result.current.logout("/account-deleted", "accountDeleted"));
+    await act(async () => finishClearing());
+
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith("/account-deleted");
+    expect(reasons).toEqual(["signedOut"]);
+  } finally {
+    stop();
+  }
 });
 
 const SuspendedProbe = () => <Text>{useAuth().isSuspended ? "On hold" : "App"}</Text>;

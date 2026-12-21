@@ -16,14 +16,17 @@ import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
-/** A label and its value on a ruled line. A reporter's note is their own words, so it stays in plain type. */
+/**
+ * A label and its value on a ruled line. A reporter's note is their own words, so it stays in plain type.
+ * The label keeps to one line, and the value is never cut: with large text it moves under the label.
+ */
 const Fact = ({ label, value, words = false }: { label: string; value: string; words?: boolean }) => (
-  <View className="min-h-11 flex-row items-center justify-between gap-4 border-b border-line py-2.5">
-    <EdgePrint>{label}</EdgePrint>
+  <View className="min-h-11 flex-row flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5">
+    <EdgePrint className="shrink-0">{label}</EdgePrint>
     {words ? (
-      <Text className="shrink text-right font-sans text-body text-text">{value}</Text>
+      <Text className="shrink grow basis-44 text-right font-sans text-body text-text">{value}</Text>
     ) : (
-      <EdgePrint tone="text" className="shrink text-right" numberOfLines={2}>
+      <EdgePrint tone="text" className="shrink grow basis-44 text-right">
         {value}
       </EdgePrint>
     )}
@@ -47,7 +50,7 @@ const ReportCheckScreen = () => {
           accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
           disabled={screen.revealed}
           onPress={screen.onReveal}
-          className="aspect-square overflow-hidden bg-frame-empty"
+          className="aspect-square overflow-hidden bg-frame-empty active:opacity-80"
         >
           <RetryingPhoto
             uri={(screen.revealed ? screen.photo.url : screen.photo.thumbnailUrl) ?? undefined}

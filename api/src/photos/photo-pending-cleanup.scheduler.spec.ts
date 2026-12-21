@@ -1,6 +1,8 @@
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
+import { JobLockService } from "src/prisma/job-lock.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { PhotoPendingCleanupScheduler } from "./photo-pending-cleanup.scheduler";
 import { PhotoPendingCleanupService } from "./photo-pending-cleanup.service";
 
@@ -32,6 +34,7 @@ describe("PhotoPendingCleanupScheduler", () => {
             get: jest.fn((key: string) => (key === "photos.pendingCleanupEnabled" ? enabled : undefined)),
           },
         },
+        { provide: JobLockService, useValue: buildJobLockMock() },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();

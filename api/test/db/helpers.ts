@@ -7,6 +7,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
 import { AccessLevel, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
+import { ApiException } from "src/common/errors/api.exception";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 
 export const dbUrl = process.env.DB_TEST_DATABASE_URL;
@@ -22,6 +23,41 @@ export const describeDbSuite = (suite: string): jest.Describe => {
 /** A client with its own pool, as a separate API instance would have. */
 export const newClient = (): PrismaClient =>
   new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl as string }) });
+
+/**
+ * The client with `change` run once, right after its first `operation` on
+ * `model` (the first with such arguments, given `when`) has returned: what
+ * another request does between a read and the write that follows it. Works
+ * inside the client's transactions too.
+ */
+export const changedAfter = (
+  client: PrismaClient,
+  model: Prisma.ModelName,
+  operation: string,
+  change: () => Promise<unknown>,
+  when: (args: { where?: object }) => boolean = () => true,
+): unknown => {
+  let changed = false;
+  return client.$extends({
+    query: {
+      async $allOperations({ model: calledModel, operation: called, args, query }) {
+        const result: unknown = await query(args);
+        if (calledModel === model && called === operation && !changed && when(args as { where?: object })) {
+          changed = true;
+          await change();
+        }
+        return result;
+      },
+    },
+  });
+};
+
+/** What a request answered: "succeeded", its error code, or the error itself when it has none. */
+export const outcomeOf = (request: Promise<unknown>): Promise<unknown> =>
+  request.then(
+    () => "succeeded",
+    (error: unknown): unknown => (error instanceof ApiException ? error.code : error),
+  );
 
 export const quietLogger = () => ({
   setContext: jest.fn(),

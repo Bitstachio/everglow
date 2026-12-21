@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
@@ -32,12 +33,13 @@ jest.mock("@/context/auth-context", () => ({
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => true,
 }));
 
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
-  galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
   usage: { members: 18, storageBytes: "0" },
 });
 
@@ -101,7 +103,7 @@ test("Close is on the top bar's left, and Reset sits quietly right under Share",
 test("shows a blank envelope while the roll loads", async () => {
   mockFindOne.mockReturnValue(new Promise(() => {}));
   mockGetParticipants.mockReturnValue(new Promise(() => {}));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -114,7 +116,7 @@ test("shows a blank envelope while the roll loads", async () => {
 test("says when the invite couldn't load, and tries again", async () => {
   mockFindOne.mockRejectedValueOnce(new Error("Offline"));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -131,7 +133,7 @@ test("says when the invite couldn't load, and tries again", async () => {
 test("offline, the invite says you're offline, and Back closes it", async () => {
   mockFindOne.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -156,16 +158,15 @@ test("closing goes back", async () => {
   await renderScreen();
   await userEvent.setup().press(await screen.findByRole("button", { name: "Close the invite" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText("Ready", { includeHiddenElements: true })).not.toBeOnTheScreen();
 });
 
-test("straight after loading a roll, the envelope is stamped Ready and closing goes on to the roll", async () => {
+test("straight after creating an event, closing goes on to the event, with no Ready stamp", async () => {
   mockParams = { id: "event-1", ready: "1" };
   try {
     await renderScreen();
 
-    expect(await screen.findByText("Ready", { includeHiddenElements: true })).toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Close the invite" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Close the invite" }));
+    expect(screen.queryByText("Ready", { includeHiddenElements: true })).not.toBeOnTheScreen();
     expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
     expect(mockBack).not.toHaveBeenCalled();
   } finally {
@@ -269,7 +270,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
       invites: [],
     }),
@@ -309,4 +310,20 @@ test("a suspended roll says so plainly", async () => {
     await screen.findByText("This event was suspended for breaking our terms, so no one new can join."),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+});
+
+test("two quick taps open one share sheet", async () => {
+  share.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await pressTwice(await screen.findByRole("button", { name: "Share link" }));
+  expect(share).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps reset an invite once", async () => {
+  mockRegenerate.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Reset an invite" }));
+  await pressTwice(screen.getAllByRole("button", { name: /^Reset/ }).at(-1)!);
+  await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+  expect(mockRegenerate).toHaveBeenCalledTimes(1);
 });

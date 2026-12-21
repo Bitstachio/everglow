@@ -104,6 +104,20 @@ describe("AllExceptionsFilter", () => {
     });
   });
 
+  it.each([
+    ["an organizer's name", new ApiException("ORGANIZER_BLOCKED_BY_CALLER", { organizerName: "Jane Doe" })],
+    ["a taken username", new ApiException("USERNAME_TAKEN", { username: "Jane Doe" })],
+    ["a reserved username", new ApiException("USERNAME_RESERVED", { username: "Jane Doe" })],
+  ])("keeps %s out of the recorded reason, while the caller still gets the message", (_label, exception) => {
+    filter.catch(exception, host);
+
+    expect(replyArgs().body.message).toContain("Jane Doe");
+    const recorded = errorLogFieldsOf(response);
+    expect(recorded?.errorCode).toBe(exception.code);
+    expect(recorded?.errorReason).toEqual(expect.any(String));
+    expect(recorded?.errorReason).not.toContain("Jane Doe");
+  });
+
   it("keeps the recorded reason to one short line", () => {
     filter.catch(new HttpException(`first line\nsecond line ${"x".repeat(600)}`, 400), host);
 
@@ -269,6 +283,17 @@ describe("AllExceptionsFilter", () => {
     // The recorded code is the one the client got, not the one the exception carried.
     expect(errorLogFieldsOf(response)?.errorCode).toBe(INTERNAL_ERROR_CODE);
   });
+
+  it.each(["constructor", "toString", "hasOwnProperty", "__proto__"])(
+    "doesn't take the inherited name %s for a code in the registry",
+    (code) => {
+      filter.catch(new HttpException({ code, message: "whatever" }, 409), host);
+
+      const { body, statusCode } = replyArgs();
+      expect(statusCode).toBe(409);
+      expect(body).toMatchObject({ code: CONFLICT_CODE, message: resolveApiErrorMessage(CONFLICT_CODE) });
+    },
+  );
 
   it("ignores a non-string code in an HttpException body", () => {
     // An array of one registered code reads as that code once coerced to a key, so only a type check refuses it.

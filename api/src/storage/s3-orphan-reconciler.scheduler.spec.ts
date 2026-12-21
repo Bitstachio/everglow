@@ -1,6 +1,8 @@
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
+import { JobLockService } from "src/prisma/job-lock.service";
+import { buildJobLockMock } from "src/prisma/testing/job-lock.mock";
 import { S3OrphanReconcilerScheduler } from "./s3-orphan-reconciler.scheduler";
 import { S3OrphanReconcilerService } from "./s3-orphan-reconciler.service";
 
@@ -29,6 +31,7 @@ describe("S3OrphanReconcilerScheduler", () => {
             get: jest.fn((key: string) => (key === "storage.orphanReconcilerEnabled" ? enabled : undefined)),
           },
         },
+        { provide: JobLockService, useValue: buildJobLockMock() },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();

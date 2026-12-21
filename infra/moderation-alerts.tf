@@ -4,7 +4,9 @@
 # Pair with api-logs.tf: same var.api_log_group_name, same short name in
 # api-log-group.tf. This file only alarms (metric filter + alarm per §3 rule).
 # Saved queries and the dashboard live next door. Moderation is why this file
-# is named for it, but every rule in alerting.md §3 lives here.
+# is named for it, but every rule in alerting.md §3 lives here. What the API
+# can't log itself (no healthy copy, the load balancer's errors, CPU) is in
+# api-service-alerts.tf.
 #
 #   Severity    The alarm name says PAGE or TICKET (alerting.md §2), so the
 #               subject of the email says how fast to act. Both go to the
@@ -102,7 +104,7 @@ locals {
     report_evidence_copy_failed = {
       severity = "ticket"
       event    = "report.evidence.copy_failed"
-      summary  = "A copy of reported content to evidence/ failed. The original was kept and the evidence job retries."
+      summary  = "A copy of reported content could not be made, or a removed intimate image's copy could not be deleted. The line's msg says which."
       pattern  = "{ $.event = \"report.evidence.copy_failed\" }"
     }
     report_hold_lapsed = {
@@ -329,6 +331,24 @@ locals {
       enabled        = var.api_jobs_enabled.gallery_close
       disabled_event = "event.gallery_close.disabled"
     }
+    # No flag: these two always run. The first runs more often than its
+    # interval here, so that one slow run can't raise the alarm.
+    event_gallery_open_notify = {
+      event_prefix   = "event.gallery_open_notify"
+      name           = "gallery open notice job"
+      interval       = 900
+      severity       = "ticket"
+      enabled        = true
+      disabled_event = null
+    }
+    event_gallery_closing_reminder = {
+      event_prefix   = "event.gallery_closing_reminder"
+      name           = "gallery closing reminder job"
+      interval       = 900
+      severity       = "ticket"
+      enabled        = true
+      disabled_event = null
+    }
     report_evidence_job = {
       event_prefix   = "report.evidence_job"
       name           = "evidence job"
@@ -386,7 +406,8 @@ locals {
   }
 
   # No run_completed for two intervals (2 min for the notification sender,
-  # 30 min for receipts, 2 h hourly, 48 h daily), where the job is on.
+  # 30 min for receipts, gallery open notices and closing reminders, 2 h hourly, 48 h daily),
+  # where the job is on.
   api_job_heartbeat_alerts = {
     for key, job in local.api_jobs : "${key}_heartbeat" => {
       severity            = job.severity

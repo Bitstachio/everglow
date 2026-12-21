@@ -1,5 +1,6 @@
 import { Prisma } from "generated/prisma/client";
 import {
+  isForeignKeyViolation,
   isRecordNotFound,
   isRequiredRelationViolation,
   isSerializationFailure,
@@ -146,5 +147,22 @@ describe("isRequiredRelationViolation", () => {
     ["null", null],
   ])("returns false for %s", (_label, error) => {
     expect(isRequiredRelationViolation(error)).toBe(false);
+  });
+});
+
+describe("isForeignKeyViolation", () => {
+  const knownRequestError = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError("Foreign key constraint violated", { code, clientVersion: "7.8.0" });
+
+  it("matches the code Prisma raises when a write points at a missing row", () => {
+    expect(isForeignKeyViolation(knownRequestError("P2003"))).toBe(true);
+  });
+
+  it.each([
+    ["a unique constraint violation", knownRequestError("P2002")],
+    ["a missing record", knownRequestError("P2025")],
+    ["null", null],
+  ])("returns false for %s", (_label, error) => {
+    expect(isForeignKeyViolation(error)).toBe(false);
   });
 });
