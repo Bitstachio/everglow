@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { ApiException } from "src/common/errors/api.exception";
+import { hashRequestDetails } from "src/common/request-keys/request-keys";
 import { Test, TestingModule } from "@nestjs/testing";
 import { Photo, PhotoStatus, Plan, Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
@@ -15,7 +16,7 @@ import {
   UPLOAD_URL_TTL_SECONDS,
 } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
-import { UploadReservationRow } from "./photo-upload-request";
+import { photoRow, UploadReservationRow } from "./photo-upload-request";
 
 describe("PhotoStorageService", () => {
   let service: PhotoStorageService;
@@ -328,6 +329,9 @@ describe("PhotoStorageService", () => {
     describe("with request keys", () => {
       const key = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
       const otherKey = "1c1b5b4f-6f1d-4d68-8b46-7f2e2b6f0d22";
+      const keyRows = { userId, scope: "UPLOAD_SLOT" };
+      const hashFile = ({ eventId: id, contentType, sizeBytes }: UploadReservationRow) =>
+        hashRequestDetails([id, contentType, sizeBytes]);
       /** The photo an earlier request reserved for `row`, `minutesAgo`. */
       const earlierPhoto = (row: UploadReservationRow, minutesAgo: number, overrides: Partial<Photo> = {}): Photo => ({
         id: randomUUID(),
@@ -339,16 +343,28 @@ describe("PhotoStorageService", () => {
         foundInS3At: null,
         addedById: userId,
         eventId,
-        requestKey: row.requestKey ?? null,
         createdAt: new Date(Date.now() - minutesAgo * 60_000),
         updatedAt: new Date(),
         ...overrides,
       });
+      /** The key an earlier request kept for `row`: for `photo`, or for one that is gone since. */
+      const earlierKey = (row: UploadReservationRow, photo: Photo | null, askedFor: UploadReservationRow = row) => {
+        tx.requestKey.findMany.mockResolvedValue([
+          {
+            ...keyRows,
+            key: row.requestKey!,
+            detailsHash: hashFile(askedFor),
+            resourceId: photo?.id ?? randomUUID(),
+            createdAt: new Date(),
+          },
+        ]);
+        tx.photo.findMany.mockResolvedValue(photo ? [photo] : []);
+      };
 
       it("answers a file asked for before with the photo reserved then, and adds only the new one", async () => {
         const [asked, added] = [buildRow(100, key), buildRow(200, otherKey)];
         const earlier = earlierPhoto(asked, 20);
-        tx.photo.findMany.mockResolvedValue([earlier]);
+        earlierKey(asked, earlier);
         tx.photo.aggregate.mockResolvedValue(held(100));
 
         const reservations = await service.reserveUploadBytes(event, [asked, added]);
@@ -357,26 +373,30 @@ describe("PhotoStorageService", () => {
         // The earlier URL's hour keeps running, so the cleanup never takes a photo whose URL still works.
         expect(reservations[0].urlSecondsLeft).toBeGreaterThanOrEqual(40 * 60 - 1);
         expect(reservations[0].urlSecondsLeft).toBeLessThanOrEqual(40 * 60);
-        expect(tx.photo.findMany).toHaveBeenCalledWith({
-          where: { addedById: userId, requestKey: { in: [key, otherKey] } },
+        expect(tx.requestKey.findMany).toHaveBeenCalledWith({ where: { ...keyRows, key: { in: [key, otherKey] } } });
+        expect(tx.photo.findMany).toHaveBeenCalledWith({ where: { id: { in: [earlier.id] } } });
+        expect(tx.photo.createMany).toHaveBeenCalledWith({ data: [photoRow(added)] });
+        expect(tx.requestKey.createMany).toHaveBeenCalledWith({
+          data: [{ ...keyRows, key: otherKey, detailsHash: hashFile(added), resourceId: added.id }],
         });
-        expect(tx.photo.createMany).toHaveBeenCalledWith({ data: [added] });
         expect(tx.photo.deleteMany).not.toHaveBeenCalled();
+        expect(tx.requestKey.deleteMany).not.toHaveBeenCalled();
       });
 
       it("answers a repeat even when its own photos filled the gallery", async () => {
         const asked = buildRow(100, key);
-        tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 1)]);
+        earlierKey(asked, earlierPhoto(asked, 1));
         tx.photo.aggregate.mockResolvedValue(held(maxGalleryBytes));
 
         await expect(service.reserveUploadBytes(event, [asked])).resolves.toHaveLength(1);
         expect(tx.photo.createMany).not.toHaveBeenCalled();
+        expect(tx.requestKey.createMany).not.toHaveBeenCalled();
       });
 
       it("renews the same photo once the URL has run out, keeping its storage key", async () => {
         const asked = buildRow(100, key);
         const earlier = earlierPhoto(asked, 60);
-        tx.photo.findMany.mockResolvedValue([earlier]);
+        earlierKey(asked, earlier);
         tx.photo.updateMany.mockResolvedValue({ count: 1 });
 
         const [reservation] = await service.reserveUploadBytes(event, [asked]);
@@ -395,7 +415,7 @@ describe("PhotoStorageService", () => {
 
       it("refuses a run-out key whose photo was confirmed since it was read", async () => {
         const asked = buildRow(100, key);
-        tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 60)]);
+        earlierKey(asked, earlierPhoto(asked, 60));
         tx.photo.updateMany.mockResolvedValue({ count: 0 });
 
         await expect(service.reserveUploadBytes(event, [asked])).rejects.toMatchObject({
@@ -403,14 +423,42 @@ describe("PhotoStorageService", () => {
         });
       });
 
-      it.each<[string, Partial<Photo>]>([
+      it("frees a key whose photo is gone and reserves the file anew under it", async () => {
+        const asked = buildRow(100, key);
+        earlierKey(asked, null);
+        tx.photo.aggregate.mockResolvedValue(held(0));
+
+        const [reservation] = await service.reserveUploadBytes(event, [asked]);
+
+        expect(reservation.id).toBe(asked.id);
+        expect(tx.requestKey.deleteMany).toHaveBeenCalledWith({ where: { ...keyRows, key: { in: [key] } } });
+        expect(tx.photo.createMany).toHaveBeenCalledWith({ data: [photoRow(asked)] });
+        expect(tx.requestKey.createMany).toHaveBeenCalledWith({
+          data: [{ ...keyRows, key, detailsHash: hashFile(asked), resourceId: asked.id }],
+        });
+        expect(tx.requestKey.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+          tx.requestKey.createMany.mock.invocationCallOrder[0],
+        );
+      });
+
+      it.each<[string, Partial<UploadReservationRow>]>([
         ["another size", { sizeBytes: 101 }],
         ["another type", { contentType: "image/png" }],
         ["another event", { eventId: "77777777-7777-7777-7777-777777777777" }],
-        ["a photo already in the event", { status: PhotoStatus.READY }],
-      ])("refuses a key that names %s, reserving nothing", async (_name, overrides) => {
+      ])("refuses a key given for %s, reserving nothing", async (_name, first) => {
         const asked = buildRow(100, key);
-        tx.photo.findMany.mockResolvedValue([earlierPhoto(asked, 1, overrides)]);
+        earlierKey(asked, earlierPhoto(asked, 1), { ...asked, ...first });
+
+        await expect(service.reserveUploadBytes(event, [asked, buildRow(5, otherKey)])).rejects.toMatchObject({
+          response: { code: "UPLOAD_REQUEST_KEY_USED" },
+        });
+        expect(tx.photo.createMany).not.toHaveBeenCalled();
+        expect(tx.requestKey.createMany).not.toHaveBeenCalled();
+      });
+
+      it("refuses a key whose photo is already in the event, reserving nothing", async () => {
+        const asked = buildRow(100, key);
+        earlierKey(asked, earlierPhoto(asked, 1, { status: PhotoStatus.READY }));
 
         await expect(service.reserveUploadBytes(event, [asked, buildRow(5, otherKey)])).rejects.toMatchObject({
           response: { code: "UPLOAD_REQUEST_KEY_USED" },
@@ -424,7 +472,9 @@ describe("PhotoStorageService", () => {
 
         await service.reserveUploadBytes(event, [buildRow(100), buildRow(100)]);
 
+        expect(tx.requestKey.findMany).not.toHaveBeenCalled();
         expect(tx.photo.findMany).not.toHaveBeenCalled();
+        expect(tx.requestKey.createMany).not.toHaveBeenCalled();
       });
     });
   });
