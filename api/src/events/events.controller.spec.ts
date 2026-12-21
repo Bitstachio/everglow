@@ -1,6 +1,5 @@
 import { HttpStatus, RequestMethod } from "@nestjs/common";
 import { HTTP_CODE_METADATA, METHOD_METADATA } from "@nestjs/common/constants";
-import { DECORATORS } from "@nestjs/swagger/dist/constants";
 import { AccessLevel, Event, EventInvite, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
@@ -17,6 +16,9 @@ import { EventsService } from "./events.service";
 
 type Handler = keyof EventsController;
 
+/** Where `@ApiResponse` keeps its statuses. Nest's Swagger package no longer exports the constant. */
+const API_RESPONSE_METADATA = "swagger/apiResponse";
+
 /** The status Nest answers with: an explicit `@HttpCode`, else 201 for POST and 200 for the rest. */
 const runtimeStatusOf = (handler: Handler): number => {
   const fn = EventsController.prototype[handler] as (...args: unknown[]) => unknown;
@@ -29,7 +31,7 @@ const runtimeStatusOf = (handler: Handler): number => {
 /** The success statuses OpenAPI lists for a handler, as numbers. */
 const documentedStatusesOf = (handler: Handler): number[] => {
   const fn = EventsController.prototype[handler] as (...args: unknown[]) => unknown;
-  const responses = (Reflect.getMetadata(DECORATORS.API_RESPONSE, fn) ?? {}) as Record<string, unknown>;
+  const responses = (Reflect.getMetadata(API_RESPONSE_METADATA, fn) ?? {}) as Record<string, unknown>;
   return Object.keys(responses).map(Number);
 };
 
@@ -48,7 +50,7 @@ describe("EventsController", () => {
     });
   });
 
-  describe("GET /events list assembly", () => {
+  describe("event response assembly", () => {
     const callerId = "11111111-1111-4111-8111-111111111111";
     const caller = { id: callerId } as AuthenticatedUser;
     const now = new Date("2026-10-01T12:00:00.000Z");
@@ -152,11 +154,6 @@ describe("EventsController", () => {
         Promise.resolve(
           args.where.eventId.in.map((eventId) => ({ eventId, accessLevel: roles.get(eventId)! })),
         )) as never);
-      prisma.eventAccess.findUnique.mockImplementation(((args: { where: { userId_eventId: { eventId: string } } }) => {
-        const eventId = args.where.userId_eventId.eventId;
-        const event = events.find((candidate) => candidate.id === eventId)!;
-        return Promise.resolve({ eventId, userId: callerId, accessLevel: roles.get(eventId)!, event });
-      }) as never);
       // Each invite read answers from `invites`, filtered by one event id or a list.
       prisma.eventInvite.findMany.mockImplementation(((args: { where: { eventId: string | { in: string[] } } }) => {
         const wanted = typeof args.where.eventId === "string" ? [args.where.eventId] : args.where.eventId.in;
@@ -185,9 +182,14 @@ describe("EventsController", () => {
       expect(eventPlanService.usageFor).toHaveBeenCalledTimes(1);
       expect(eventPlanService.usageFor).toHaveBeenCalledWith(events.map((event) => event.id));
       expect(photoVisibilityService.countVisibleTo).toHaveBeenCalledTimes(1);
+      // With what the list has loaded, so the count reads no event or membership again.
       expect(photoVisibilityService.countVisibleTo).toHaveBeenCalledWith(
         callerId,
-        events.map((event) => event.id),
+        events.map((event) => ({
+          ...event,
+          eventAccesses: [{ accessLevel: roles.get(event.id) }],
+          _count: { eventAccesses: 1 },
+        })),
       );
       expect(prisma.eventAccess.findMany).toHaveBeenCalledTimes(1);
       expect(response.map((event) => [event.id, event.accessLevel, event.photoCount])).toEqual([
@@ -206,7 +208,38 @@ describe("EventsController", () => {
         [joined.id, []],
       ]);
       expect(prisma.eventInvite.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers one event as the list does, with the same number of reads", async () => {
+      const [first] = await controller.findAll(caller);
+      const listReads = prisma.eventAccess.findMany.mock.calls.length + prisma.eventInvite.findMany.mock.calls.length;
+      jest.spyOn(eventsService, "findOne").mockResolvedValue(hostedA);
+
+      await expect(controller.findOne(caller, hostedA.id)).resolves.toEqual(first);
+
+      const reads = prisma.eventAccess.findMany.mock.calls.length + prisma.eventInvite.findMany.mock.calls.length;
+      expect(reads - listReads).toBe(listReads);
       expect(prisma.eventAccess.findUnique).not.toHaveBeenCalled();
+    });
+
+    describe("when the caller leaves an event while it is being read", () => {
+      beforeEach(() => {
+        prisma.eventAccess.findMany.mockResolvedValue([
+          { eventId: hostedA.id, accessLevel: AccessLevel.ORGANIZER },
+        ] as never);
+      });
+
+      it("leaves it out of the list", async () => {
+        const response = await controller.findAll(caller);
+
+        expect(response.map((event) => event.id)).toEqual([hostedA.id]);
+      });
+
+      it("refuses the single read with NOT_A_MEMBER", async () => {
+        jest.spyOn(eventsService, "findOne").mockResolvedValue(joined);
+
+        await expect(controller.findOne(caller, joined.id)).rejects.toMatchObject({ code: "NOT_A_MEMBER" });
+      });
     });
   });
 });

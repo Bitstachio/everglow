@@ -1,4 +1,5 @@
 import { AccessLevel, Event } from "generated/prisma/client";
+import { INVITE_PREVIEW_STATES } from "../events.constants";
 import { EVENT_INVITATION_BASE_URL } from "../events.invitation";
 import { EventBanWithUser, EventParticipant, InvitePreview } from "../events.types";
 import { EventMapper } from "./event.mapper";
@@ -70,7 +71,6 @@ describe("EventMapper", () => {
         galleryWindowDays: null,
         galleryWindowOptions: [3, 7, 14, 30],
         deactivatedAt: null,
-        deactivatedById: null,
         limits: { members: 30, storageBytes: "3221225472" },
         usage: { members: 4, storageBytes: "1288490188" },
         photoCount: 148,
@@ -134,16 +134,15 @@ describe("EventMapper", () => {
       });
     });
 
-    it("reports a deactivated event as CLOSED, with when and by whom", () => {
+    it("reports a deactivated event as CLOSED, with when but not by whom", () => {
       const deactivatedAt = new Date(Date.now() - 60_000);
       const deactivatedById = "22222222-2222-2222-2222-222222222222";
       const deactivated = { ...event, galleryClosesAt: deactivatedAt, deactivatedAt, deactivatedById };
 
-      expect(EventMapper.toResponseDto(deactivated, null, limits, usage, 0, AccessLevel.ORGANIZER)).toMatchObject({
-        galleryState: "CLOSED",
-        deactivatedAt,
-        deactivatedById,
-      });
+      const dto = EventMapper.toResponseDto(deactivated, null, limits, usage, 0, AccessLevel.ORGANIZER);
+
+      expect(dto).toMatchObject({ galleryState: "CLOSED", deactivatedAt });
+      expect(JSON.stringify(dto)).not.toContain(deactivatedById);
     });
 
     it("reports SUSPENDED over anything else, and hides the description", () => {
@@ -221,6 +220,29 @@ describe("EventMapper", () => {
       expect(JSON.stringify(result)).not.toContain(coverS3Key);
     });
 
+    describe("the participant link", () => {
+      const linkFor = (accessLevel: AccessLevel | undefined, changes: Partial<typeof event> = {}) =>
+        EventMapper.toResponseDto({ ...event, ...changes }, null, limits, usage, 0, accessLevel as AccessLevel)
+          .invitationUrl;
+      const link = `${EVENT_INVITATION_BASE_URL}/${inviteToken}`;
+      const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+
+      it("goes to organizers and participants only, and to nobody whose role isn't known", () => {
+        expect(linkFor(AccessLevel.ORGANIZER)).toBe(link);
+        expect(linkFor(AccessLevel.PARTICIPANT)).toBe(link);
+        expect(linkFor(AccessLevel.VIEWER)).toBeNull();
+        expect(linkFor(undefined)).toBeNull();
+      });
+
+      it.each([
+        ["closed on schedule", { galleryClosesAt: hourAgo }],
+        ["was deactivated", { galleryClosesAt: hourAgo, deactivatedAt: hourAgo }],
+      ])("goes to nobody once the event %s", (_, closed) => {
+        expect(linkFor(AccessLevel.ORGANIZER, closed)).toBeNull();
+        expect(linkFor(AccessLevel.PARTICIPANT, closed)).toBeNull();
+      });
+    });
+
     it("does not expose the raw invite token as the response invitationUrl", () => {
       const result = EventMapper.toResponseDto(event, null, limits, usage, 0, AccessLevel.ORGANIZER);
 
@@ -283,13 +305,35 @@ describe("EventMapper", () => {
         galleryClosesAt: null,
         memberCount: 24,
         memberLimit: 30,
-        host: { userId: "55555555-5555-5555-5555-555555555555", name: "Sam" },
+        host: { userId: null, name: "Sam" },
       });
+    });
+
+    it("gives the host's id only to someone who blocked them, to unblock them with", () => {
+      const hostIdIn = (state: InvitePreview["state"]) =>
+        EventMapper.toInvitePreviewResponseDto({ ...preview, state }).host?.userId;
+
+      for (const state of Object.values(INVITE_PREVIEW_STATES)) {
+        expect(hostIdIn(state)).toBe(state === "ORGANIZER_BLOCKED_BY_CALLER" ? preview.host?.userId : null);
+      }
     });
 
     it("gives the event's id only to someone already on it", () => {
       expect(EventMapper.toInvitePreviewResponseDto({ ...preview, state: "ALREADY_A_MEMBER" }).eventId).toBe(event.id);
       expect(EventMapper.toInvitePreviewResponseDto({ ...preview, state: "REMOVED_FROM_EVENT" }).eventId).toBeNull();
+    });
+
+    it("names a suspended event and its host to its members only", () => {
+      const suspended = { ...preview, event: { ...preview.event, suspendedAt: new Date() } };
+
+      for (const state of Object.values(INVITE_PREVIEW_STATES)) {
+        const { title, host } = EventMapper.toInvitePreviewResponseDto({ ...suspended, state });
+        expect({ state, title, host }).toEqual(
+          state === "ALREADY_A_MEMBER"
+            ? { state, title: "Summer BBQ", host: { userId: null, name: "Sam" } }
+            : { state, title: null, host: null },
+        );
+      }
     });
 
     it("keeps a null host", () => {
@@ -299,13 +343,12 @@ describe("EventMapper", () => {
 
   describe("toBanResponseDto", () => {
     const bannedUserId = "44444444-4444-4444-4444-444444444444";
-    const bannedAt = new Date("2026-09-16T08:30:00.000Z");
     const ban: EventBanWithUser = {
       id: "bbbbbbbb-0000-4000-8000-000000000001",
       eventId: event.id,
       userId: bannedUserId,
       bannedById: event.creatorId,
-      createdAt: bannedAt,
+      createdAt: now,
       user: {
         id: bannedUserId,
         providerSub: "auth0|banned",
@@ -336,13 +379,11 @@ describe("EventMapper", () => {
         userId: bannedUserId,
         name: "Target User",
         username: "target.user",
-        bannedAt,
       });
       expect(EventMapper.toBanResponseDto({ ...ban, user: { ...ban.user, details: null } })).toEqual({
         userId: bannedUserId,
         name: null,
         username: null,
-        bannedAt,
       });
     });
   });
