@@ -261,7 +261,7 @@ describe("opened offline from the rolls saved on the phone", () => {
     const savedAt = Date.now() - 24 * 60 * 60 * 1000;
     source.setQueryData(eventsKeys.list("user-1"), events, { updatedAt: savedAt });
     // Kept until the screen mounts, as after a launch.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     hydrate(client, dehydrate(source));
     source.clear();
     return { client, savedAt };
@@ -427,5 +427,25 @@ test("refreshes on returning to Home", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Created on another page" })] } });
   mockFocused = true;
   await rerender();
+  expect(await screen.findByText("Created on another page")).toBeOnTheScreen();
+});
+
+test("coming back to Home refetches without the pull-to-refresh spinner", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  const { rerender } = await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  mockFocused = false;
+  await rerender();
+  const pending = deferred<unknown>();
+  mockFindAll.mockClear().mockReturnValue(pending.promise);
+  mockFocused = true;
+  await rerender();
+
+  await waitFor(() => expect(mockFindAll).toHaveBeenCalled());
+  // The query has said it is fetching by now; nobody pulled, so the list stays where it is.
+  await act(async () => undefined);
+  expect(screen.getByTestId("home-refresh")).toHaveProp("refreshing", false);
+
+  pending.resolve({ data: { data: [buildEvent({ title: "Created on another page" })] } });
   expect(await screen.findByText("Created on another page")).toBeOnTheScreen();
 });

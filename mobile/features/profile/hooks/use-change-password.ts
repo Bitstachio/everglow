@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useIsMounted } from "@/hooks/use-is-mounted";
 import { getErrorMessage } from "@/lib/api/errors";
 import { isDatabaseIdentity } from "@/lib/auth0-identity";
 import { openPasswordChangeTicket, sessionStillValid } from "@/lib/auth0";
@@ -18,6 +19,7 @@ export const useChangePassword = () => {
   const { mutateAsync: createTicket, isPending } = useCreatePasswordChangeTicketMutation();
   const [isOpeningBrowser, setIsOpeningBrowser] = useState(false);
   const inFlight = useRef(false);
+  const isMounted = useIsMounted();
 
   const canChangePassword = isDatabaseIdentity(identity?.sub);
   const isChangingPassword = isPending || isOpeningBrowser;
@@ -28,13 +30,16 @@ export const useChangePassword = () => {
 
     try {
       const { ticketUrl } = await createTicket();
+      // They left before the page could open; it would come up over another screen.
+      // Nothing reads the flags below once the screen is gone.
+      if (!isMounted()) return;
       setIsOpeningBrowser(true);
       await openPasswordChangeTicket(ticketUrl);
 
       const stillValid = await sessionStillValid();
       if (!stillValid) await endExpiredSession();
     } catch (error) {
-      Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
+      if (isMounted()) Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
     }
     // Not in a `finally`: React Compiler skips a hook with one, and You would redraw every row with it.
     setIsOpeningBrowser(false);
