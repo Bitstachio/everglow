@@ -354,10 +354,6 @@ model Event {
   @@index([galleryEmptiedAt, galleryClosedAt])
 }
 
-// A create request that carried a key, so the same request sent again answers
-// with the event it made instead of a second one (docs/event-quotas.md).
-// Written in the transaction that creates the event; keys belong to their
-// creator, and the primary key is what makes two requests at once one event.
 /// A key the app sent with a create, so the same request sent again gets what
 /// the first one made (docs/request-keys.md). One table for every kind of
 /// create; the row is written in the transaction that creates the thing.
