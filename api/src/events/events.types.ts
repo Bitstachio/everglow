@@ -64,3 +64,9 @@ export type InvitePreview = {
   /** The organizer the caller blocked when that is what stops them; otherwise the creator, or the longest-standing organizer. */
   host: InviteHost | null;
 };
+
+/** What anyone holding an invite link may know about its event. */
+export type PublicInvite = {
+  event: Event;
+  hostName: string | null;
+};

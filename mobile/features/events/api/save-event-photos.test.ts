@@ -55,6 +55,12 @@ test("asks for add-only access to Photos", async () => {
   await expect(requestLibraryAddAccess()).resolves.toBe(false);
 });
 
+test("saves the original, not the screen-sized copy the viewer shows", async () => {
+  await saveEventPhoto({ ...listed, displayUrl: "https://cdn.example.com/photo-1-display.jpg" }, Date.now());
+
+  expect(downloadedUrls()).toEqual([listed.url]);
+});
+
 test("downloads a fresh link as listed, without asking the API again", async () => {
   await saveEventPhoto(listed, Date.now() - 60_000);
 

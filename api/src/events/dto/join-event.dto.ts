@@ -5,7 +5,7 @@ import { STRING_LIMITS } from "src/common/constants/schema.constants";
 export class JoinEventDto {
   @ApiProperty({
     description: "Full invitation URL or invite token",
-    example: "https://events.everglow.app/invite/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    example: "https://everglow.social/join/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
   })
   @IsString()
   @IsNotEmpty()
