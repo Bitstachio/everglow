@@ -23,8 +23,8 @@ const LARGE_BOX = {
 export const MAX_INPUT_PIXELS = 128_000_000;
 
 /**
- * Refuse originals whose decoded pixels take more than 512 MB, a third of the
- * Lambda's 1536 MB, before decoding: it bounds a decompression bomb's pixel
+ * Refuse originals whose decoded pixels take more than 512 MB, under a third of
+ * the Lambda's 1769 MB, before decoding: it bounds a decompression bomb's pixel
  * buffer. Every 8-bit photo within MAX_INPUT_PIXELS fits, 4 channels included.
  * A 16-bit photo takes twice the bytes per pixel, so it fits up to 85 MP with
  * 3 channels and 64 MP with 4.
