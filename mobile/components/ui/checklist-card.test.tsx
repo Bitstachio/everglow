@@ -20,3 +20,15 @@ test("each reason is a checkbox, and the divider sits after its option", async (
   expect(screen.getByText("Goes straight to Everglow")).toBeOnTheScreen();
   expect(screen.getByText("Anonymous to hosts.")).toBeOnTheScreen();
 });
+
+test("a reason is a full tap target and shows the finger on it", async () => {
+  await render(
+    <ChecklistCard
+      title="Report a photo"
+      options={[{ key: "spam", label: "Spam", checked: false, onPress: jest.fn() }]}
+    />,
+  );
+  const reason = screen.getByRole("checkbox", { name: "Spam" });
+  expect(reason).toHaveStyle({ minHeight: 44 });
+  expect(reason).toHaveProp("className", expect.stringContaining("active:"));
+});

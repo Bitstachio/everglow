@@ -29,14 +29,32 @@ export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
  */
 export const DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS = 270;
 
+/**
+ * Minutes after the first push about an event's reports before the next one
+ * to the same organizer. Each further push doubles the wait, up to the
+ * maximum: 5, 10, 20, 40, then every 60 minutes. A maximum without a new push
+ * starts over (docs/notifications.md §3).
+ */
+export const DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES = 5;
+export const DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES = 60;
+
 /** Notifications one sender batch claims. Each user has at most MAX_DEVICES_PER_USER phones. */
 export const NOTIFICATION_SEND_BATCH_SIZE = 50;
 
 /** Batches one sender run handles before leaving the rest to the next run. */
 export const NOTIFICATION_SEND_MAX_BATCHES_PER_RUN = 20;
 
-/** How long a sender pass holds the notifications it claimed. Longer than any send. */
+/** How long a sender pass holds the notifications it claimed. Longer than any normal send. */
 export const NOTIFICATION_CLAIM_LEASE_SECONDS = 300;
+
+/**
+ * No request to Expo starts with less than this left on the lease: room for
+ * the request to time out and for its result to be written, retries included.
+ */
+export const NOTIFICATION_LEASE_MARGIN_SECONDS = 30;
+
+/** Waits before writing a send's result again when the database fails. */
+export const NOTIFICATION_SETTLE_RETRY_DELAYS_MS = [500, 2000, 5000] as const;
 
 /**
  * First retry after this many seconds, doubling per attempt up to the cap. A

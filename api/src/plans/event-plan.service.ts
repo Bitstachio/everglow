@@ -69,7 +69,7 @@ export interface NewEventTerms {
 export interface AccountUsage {
   /** Events the account created that are upcoming or whose galleries are open. */
   activeEvents: number;
-  /** The active event whose gallery closes first; null when none is set to close. */
+  /** The active event they are in whose gallery closes first; null when none is set to close. */
   nextClosingEvent: ClosingEvent | null;
 }
 
@@ -218,14 +218,17 @@ export class EventPlanService {
 
   /**
    * An account's active events, counted the way the limit counts them, and the
-   * one whose gallery closes first: closing frees its place. Two queries.
+   * one whose gallery closes first: closing frees its place. An event its
+   * creator has left or was removed from still counts, but is never named:
+   * `creatorId` is attribution, and only membership lets anyone read an event.
+   * Two queries.
    */
   async accountUsageFor(userId: string, now: Date = new Date()): Promise<AccountUsage> {
     const active = activeEventsCreatedBy(userId, now);
     const [activeEvents, next] = await Promise.all([
       this.prisma.event.count({ where: active }),
       this.prisma.event.findFirst({
-        where: { AND: [active, { galleryClosesAt: { not: null } }] },
+        where: { AND: [active, { galleryClosesAt: { not: null }, eventAccesses: { some: { userId } } }] },
         orderBy: [{ galleryClosesAt: "asc" }, { id: "asc" }],
         select: { id: true, title: true, galleryClosesAt: true },
       }),
@@ -283,15 +286,16 @@ export class EventPlanService {
   /**
    * Refuses a new member once the event has as many as its plan allows, every
    * role counted. Run it in the transaction that adds the member: the lock
-   * makes two joins to the same event count one after the other.
+   * makes two joins to the same event count one after the other. The joiner is
+   * left out of the count: one who is in already is not refused as one too many.
    */
-  async assertCanJoin(tx: Prisma.TransactionClient, event: PlannedEvent): Promise<void> {
+  async assertCanJoin(tx: Prisma.TransactionClient, event: PlannedEvent, joinerId: string): Promise<void> {
     const { memberLimit } = await this.limitsOf(event);
     if (memberLimit === null) return;
 
     await lockForTransaction(tx, `event-plan:members:${event.id}`);
-    const members = await tx.eventAccess.count({ where: { eventId: event.id } });
-    if (members < memberLimit) return;
+    const others = await tx.eventAccess.count({ where: { eventId: event.id, userId: { not: joinerId } } });
+    if (others < memberLimit) return;
 
     throw new ApiException("EVENT_MEMBER_LIMIT_REACHED", { limit: memberLimit });
   }

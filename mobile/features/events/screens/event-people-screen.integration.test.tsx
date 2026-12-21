@@ -11,6 +11,9 @@ import { createApiError, createConnectionError } from "@/lib/api/errors";
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockUpdateAccess = jest.fn();
+const mockRemove = jest.fn();
+const mockBlock = jest.fn();
+const mockUnblock = jest.fn();
 const mockBack = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -18,6 +21,9 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerUpdateParticipantAccess: (...args: unknown[]) => mockUpdateAccess(...args),
+  eventsControllerRemoveParticipant: (...args: unknown[]) => mockRemove(...args),
+  blocksControllerBlock: (...args: unknown[]) => mockBlock(...args),
+  blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 jest.mock("expo-router", () => ({
@@ -83,6 +89,23 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
     ),
   );
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
+});
+
+test.each([
+  { done: "blocking", says: "Grace Hopper is blocked", blocked: false, action: /^Block/, confirms: true },
+  { done: "unblocking", says: "Grace Hopper is unblocked", blocked: true, action: /^Unblock/, confirms: false },
+  { done: "removing", says: "Grace Hopper is off the event.", blocked: false, action: /^Remove/, confirms: true },
+])("$done says so on the screen, with nothing to tap away", async ({ says, blocked, action, confirms }) => {
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: blocked }] } });
+  for (const request of [mockBlock, mockUnblock, mockRemove]) request.mockReset().mockResolvedValue({ data: {} });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: action }));
+  if (confirms) await user.press(screen.getAllByRole("button", { name: action }).at(-1)!);
+
+  expect(await screen.findByText(says)).toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
 });
 
 test("an organizer can Invite while the gallery is open", async () => {

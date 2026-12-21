@@ -20,6 +20,7 @@ const item = z.object({
   sizeBytes: z.number().nonnegative(),
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]),
   status,
+  requestKey: z.string().optional(),
   minted: z.object({ photoId: z.string(), seq: z.number() }).optional(),
   pickedAt: z.number().optional(),
 });
