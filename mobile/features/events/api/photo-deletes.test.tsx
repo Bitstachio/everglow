@@ -65,7 +65,7 @@ test("asks for four at a time, and reads the event again once for all of them", 
     done = result.current.mutation.mutateAsync(photos);
     await told();
   });
-  expect(result.current.deleting).toEqual(photos);
+  expect(result.current.deleting.photos).toEqual(photos);
   expect(mockRemove).toHaveBeenCalledTimes(4);
   await act(async () => answers[2]!.resolve({}));
   expect(mockRemove).toHaveBeenCalledTimes(5);
@@ -98,7 +98,42 @@ test("takes the photos that went out of the lists and counts, and answers with t
   expect(client.getQueryData<EventParticipantResponseDto[]>(eventsKeys.participants("event-1"))?.[0]?.photoCount).toBe(
     10,
   );
-  expect(result.current.deleting).toEqual([]);
+  expect(result.current.deleting).toEqual({ photos: [], counted: [] });
+});
+
+test("an event read again during a delete isn't counted down for the photos already gone", async () => {
+  const answers = [0, 1].map(() => deferred<unknown>());
+  answers.forEach((answer) => mockRemove.mockReturnValueOnce(answer.promise));
+  const result = await renderDeletes();
+  // What the page shows: the event as held, without the photos it still counts.
+  const shown = () =>
+    client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))!.photoCount -
+    result.current.deleting.counted.length;
+
+  let done: Promise<unknown>;
+  await act(async () => {
+    done = result.current.mutation.mutateAsync(photos.slice(0, 2));
+    await told();
+  });
+  expect(shown()).toBe(28);
+  await act(async () => {
+    answers[0]!.resolve({});
+    await told();
+  });
+  expect(shown()).toBe(28);
+  // Read again now, the server counts the one photo already gone no longer.
+  await act(async () => {
+    client.setQueryData(eventsKeys.detail("event-1"), buildEvent({ photoCount: 29 }));
+    await told();
+  });
+  expect(shown()).toBe(28);
+  expect(result.current.deleting.photos).toEqual(photos.slice(0, 2));
+  await act(async () => {
+    answers[1]!.resolve({});
+    await done;
+    await told();
+  });
+  expect(shown()).toBe(28);
 });
 
 test("offline, every photo comes back instead of waiting out of sight", async () => {

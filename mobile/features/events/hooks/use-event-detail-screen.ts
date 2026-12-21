@@ -178,10 +178,10 @@ export const useEventDetailScreen = () => {
   const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
   const eventNow = eventQuery.data ?? (eventRevoked ? null : listedEvent);
   // Photos being deleted are off the page and out of every count from the tap on.
-  const deleting = useDeletingPhotos(eventId ?? "");
+  const { photos: deleting, counted: stillCounted } = useDeletingPhotos(eventId ?? "");
   const event = useMemo(
-    () => leftEvent?.event ?? (eventNow && eventWithoutPhotos(eventNow, deleting)),
-    [leftEvent, eventNow, deleting],
+    () => leftEvent?.event ?? (eventNow && eventWithoutPhotos(eventNow, stillCounted)),
+    [leftEvent, eventNow, stillCounted],
   );
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
@@ -274,8 +274,8 @@ export const useEventDetailScreen = () => {
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
   const participants = useMemo(
-    () => leftEvent?.participants ?? participantsWithoutPhotos(participantsQuery.data ?? NO_PARTICIPANTS, deleting),
-    [leftEvent, participantsQuery.data, deleting],
+    () => leftEvent?.participants ?? participantsWithoutPhotos(participantsQuery.data ?? NO_PARTICIPANTS, stillCounted),
+    [leftEvent, participantsQuery.data, stillCounted],
   );
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const you = t("photo.you");
