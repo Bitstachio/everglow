@@ -123,12 +123,35 @@ export type GalleryPhoto = {
   isNew: boolean;
 };
 
+/** What photo numbers count down from: the photos listed, and how many there are, loaded or not. */
+export type PhotoNumbering = { photos: PhotoResponseDto[]; total: number };
+
+/**
+ * The total that leaves the photos already on screen with the numbers they
+ * have. A reload's photos and the event's new count arrive apart; counting
+ * from either alone would number every photo again in between. It goes by the
+ * oldest photo in both, since a number changes only when an older photo goes.
+ */
+export const sameNumbersTotal = (before: PhotoNumbering, photos: PhotoResponseDto[]): number | null => {
+  const places = new Map(before.photos.map((photo, index) => [photo.id, index]));
+  for (let index = photos.length - 1; index >= 0; index -= 1) {
+    const place = places.get(photos[index]!.id);
+    if (place === undefined) continue;
+    const total = before.total - place + index;
+    // More have loaded than were ever counted: the count was out of date.
+    return total < photos.length ? null : total;
+  }
+  return null;
+};
+
+/** `total` is how many photos there are, loaded or not, so an older page loading changes no number. */
 export const galleryPhotos = (
   photos: PhotoResponseDto[],
   participants: EventParticipantResponseDto[],
   userId: string | undefined,
   lastVisit: string | null,
   you: string,
+  total: number = photos.length,
 ): GalleryPhoto[] => {
   const uploaders = new Map(participants.map((participant) => [participant.userId, participant]));
   const since = lastVisit ? new Date(lastVisit).getTime() : null;
@@ -137,7 +160,7 @@ export const galleryPhotos = (
     const uploader = photo.addedById ? uploaders.get(photo.addedById) : undefined;
     return {
       photo,
-      number: photos.length - index,
+      number: total - index,
       by: mine ? you : uploader?.name ? firstName(uploader.name) : null,
       uploader: uploader ?? null,
       deleted: photo.addedById === null,

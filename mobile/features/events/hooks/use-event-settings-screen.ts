@@ -130,6 +130,7 @@ export const useEventSettingsScreen = () => {
   const [whenVisible, setWhenVisible] = useState(false);
   const [whenError, setWhenError] = useState<string | null>(null);
   const [whenSaving, setWhenSaving] = useState(false);
+  const dateSave = useOneAtATime();
 
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
@@ -150,7 +151,7 @@ export const useEventSettingsScreen = () => {
   };
 
   const saveWhen = async (day: Date) => {
-    if (!eventId || whenSaving) return;
+    if (!eventId) return;
     if (calendarDateString(day) === calendarDateString(eventDate)) {
       setWhenVisible(false);
       return;
@@ -323,7 +324,9 @@ export const useEventSettingsScreen = () => {
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
       error: whenError,
       setLabel: (day: string) => t("event:settings.editWhen.move", { day }),
-      onSet: (day: Date) => void saveWhen(day),
+      onSet: (day: Date) => {
+        if (dateSave.start()) void saveWhen(day).finally(dateSave.finish);
+      },
       isSetting: whenSaving,
     },
     film: {

@@ -1,8 +1,8 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { useHeldLink } from "@/hooks/use-held-link";
 import { colorTokens } from "@/theme/tokens";
 import { Image } from "expo-image";
 import { Ghost } from "phosphor-react-native";
-import { useState } from "react";
 import { Text, View } from "react-native";
 
 type AvatarSize = "caption" | "md" | "header" | "lg" | "fill";
@@ -43,9 +43,9 @@ export const getAvatarCacheKey = (userId: string, uri: string): string => {
 };
 
 export const Avatar = ({ userId, name, uri, size = "md" }: AvatarProps) => {
-  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const cacheKey = uri ? getAvatarCacheKey(userId, uri) : null;
+  const { link, onError } = useHeldLink(uri, cacheKey);
   const classes = SIZE_CLASSES[size];
-  const showImage = Boolean(uri) && uri !== failedUri;
 
   return (
     <View
@@ -53,15 +53,15 @@ export const Avatar = ({ userId, name, uri, size = "md" }: AvatarProps) => {
       importantForAccessibility="no-hide-descendants"
       className={`${classes.container} items-center justify-center overflow-hidden bg-frame-empty`}
     >
-      {showImage && uri ? (
+      {link && cacheKey ? (
         <Image
           testID="avatar-image"
-          source={{ uri, cacheKey: getAvatarCacheKey(userId, uri) }}
+          source={{ uri: link, cacheKey }}
           style={FILL}
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={150}
-          onError={() => setFailedUri(uri)}
+          onError={onError}
         />
       ) : (
         <Text className={`${classes.text} font-display text-text`}>{getInitial(name)}</Text>

@@ -1,6 +1,7 @@
 import {
   clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
+  filteredPhotoCount,
   galleryUploadedAfterIso,
   galleryUploadedBeforeIso,
   galleryUploadedWindow,
@@ -8,6 +9,7 @@ import {
   isEveryoneAddedBySelected,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
+  type GalleryFilters,
 } from "./gallery-filters";
 import { calendarMonth } from "./new-event";
 
@@ -94,4 +96,21 @@ test("clamping keeps From on or before To", () => {
     uploadedFrom: "2026-11-01",
     uploadedTo: "2026-11-01",
   });
+});
+
+test("the count follows the filters: the event's own, the people's together, or what a day range has loaded", () => {
+  const people = [
+    { userId: "ada", photoCount: 30 },
+    { userId: "grace", photoCount: 12 },
+  ];
+  const count = (filters: Partial<GalleryFilters>, loaded = 10) =>
+    filteredPhotoCount({ ...DEFAULT_GALLERY_FILTERS, ...filters }, loaded, { photoCount: 42 }, people);
+
+  expect(count({})).toBe(42);
+  expect(count({ addedByIds: ["ada"] })).toBe(30);
+  expect(count({ addedByIds: ["ada", "grace"] })).toBe(42);
+  expect(count({ addedByIds: ["grace"] }, 13)).toBe(13);
+  expect(count({ uploadedFrom: "2026-10-01" })).toBe(10);
+  // One person's photos from some days are not all of that person's photos.
+  expect(count({ addedByIds: ["ada"], uploadedFrom: "2026-10-01" })).toBe(10);
 });

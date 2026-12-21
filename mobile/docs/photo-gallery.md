@@ -22,15 +22,32 @@ then, since a photo may be about to go. Offline it says there is no connection
 instead. The refresh spinner follows a pull only (`usePullRefresh`): reloads
 after an upload, a deletion or a return to the app are silent.
 
-The contact sheet fetches 60 photos at a time. Only scrolling near the end
-requests another page. Select all and Save all deliberately enumerate the
-whole visible collection; if a later page fails, they keep the previous
-selection and show an error instead of silently acting on an incomplete roll.
-Counts in the event header use the server's visible photo count. Hundreds of
-tiles can be mounted, so each (`gallery-tile.tsx`, `uploading-tile.tsx`) is
-memoized: marking one photo renders one tile. That only holds while the screen
-hooks hand over the same frames and handlers between renders. Each page
-records when its links were signed, so a download knows how old they are.
+The contact sheet fetches 60 photos first, then 100 at a time, a screen
+before the scroll reaches the end. Select all and Save all deliberately
+enumerate the whole visible collection; if a later page fails, they keep the
+previous selection and show an error instead of silently acting on an
+incomplete roll. Counts in the event header use the server's visible photo
+count.
+
+The grid stays still (`gallery-grid.tsx`). These rules keep it so; each has a
+test that counts the tiles drawn or built:
+
+- The list works in blocks of twelve photos, known by place, with each photo
+  known by its own id. A photo that arrives or goes builds only itself and one
+  photo per block anew. `numColumns` would rebuild every line below it.
+- Reading the list again keeps the photos already held, links included, while
+  a link has at least ten of its fifteen minutes left (`keepHeldPhotos`).
+  Nothing renders when nothing changed. A page records when its oldest link
+  was signed, so a download knows whether to renew it.
+- A picture keeps the link it loaded with (`RetryingPhoto`). A new link to the
+  same image would load it again and make it blink; only a retry takes it.
+  Covers and avatars do the same (`useHeldLink`).
+- Numbers count down from all the photos there are, not from those loaded, and
+  hold while a reload's photos and the new count arrive apart.
+- A tile is memoized on what it draws, and the handlers it gets never change.
+
+Nine screens of photos stay mounted. Pictures come from the memory cache when
+a tile is built again, and fade in only the first time they are shown.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
