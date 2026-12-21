@@ -84,7 +84,7 @@ When an action started from the sheet is in progress (deleting, leaving, saving)
 
 ### Motion
 
-The sheet slides up from the bottom edge while the background dims, and reverses on close. When the device asks for reduced motion, it fades instead.
+The sheet slides up from the bottom edge while the background dims, and reverses on close. It travels its own height, so it starts to show at once. The background clears as the sheet is dragged down, and a flick closes it at the finger's speed. When the device asks for reduced motion, it fades instead.
 
 ### Accessibility
 
@@ -251,7 +251,9 @@ One shell draws every sheet. The kind decides the header, and nothing else.
 
 Shared on every kind:
 
-- Grabber at the top. Tap or drag it down to dismiss. The dimmed area and Android back dismiss too. Dragging a short way springs the sheet back.
+- Grabber at the top. Tap it, or drag the sheet down, to dismiss. The dimmed area and Android back dismiss too. A short drag brings the sheet back up.
+- The sheet drags from anywhere on it, except where the content scrolls: a body taller than the sheet may be, or a nested step (`onBack`), which has its own list. There only the top of the sheet drags.
+- The shell caps the height and scrolls what is under the header. The actions are part of `children`, so on a sheet that tall they still scroll with the rest. It also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
 - On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.

@@ -4,6 +4,7 @@ import type { ConfigService } from "@nestjs/config";
 import type { Params } from "nestjs-pino";
 import { errorLogFieldsOf } from "./error-log-fields";
 import { redactUrl } from "./redact-url";
+import { withoutQuery } from "./without-query";
 
 /**
  * Centralized nestjs-pino configuration: the single "shared logging facade"
@@ -96,6 +97,8 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
           url: redactUrl(pathOf(req.url)),
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+        // Every `err` field, from any layer, goes through here.
+        err: withoutQuery,
       },
       // Severity is driven by outcome, not by where the log was written:
       // 5xx/throw => error, 4xx => warn (expected client errors), else info.

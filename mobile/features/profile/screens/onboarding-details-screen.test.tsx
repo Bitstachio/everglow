@@ -1,6 +1,8 @@
 import { createApiError } from "@/lib/api/errors";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { UsernameAvailabilityState } from "../lib/username";
@@ -59,7 +61,7 @@ const initialMetrics = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 /** Leave the name out of `draft` to take it from the sign-in. */
-const renderStep = (username = "", draft: { name?: string } = { name: "Maya Chen" }) =>
+const renderStep = (username = "", draft: { name?: string; acceptedTerms?: boolean } = { name: "Maya Chen" }) =>
   renderWithI18n(<OnboardingDetailsScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider initialMetrics={initialMetrics}>
@@ -121,10 +123,38 @@ test("labels the field Username and keeps the rule out of the way until it is br
   expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
 });
 
-test("says nothing while a short name is still being typed", async () => {
+test("says only how long a name must be while a short one is still being typed", async () => {
   await renderStep("ma");
   expect(screen.queryByText(/a–z/)).not.toBeOnTheScreen();
-  expect(screen.queryByText("At least 3 characters")).not.toBeOnTheScreen();
+  expect(screen.getByText("At least 3 characters")).toBeOnTheScreen();
+});
+
+test("a short username is a mistake when the field is left, in the place kept for messages", async () => {
+  await renderStep();
+  const field = screen.getByLabelText("Username");
+  const tooShort = () => screen.getByText("At least 3 characters");
+  await fireEvent.changeText(field, "ma");
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent(field, "blur");
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-pencil"));
+  expect(tooShort().parent).toHaveStyle({ minHeight: 34 });
+
+  await fireEvent.changeText(field, "m");
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+});
+
+test("the terms stay once they have shown, while the next letter is checked", async () => {
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya", canSubmit: true }));
+  const user = userEvent.setup();
+  await renderStep("maya");
+  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
+
+  mockAvailability.mockReturnValue(state({ status: "checking", username: "mayac" }));
+  await user.type(screen.getByLabelText("Username"), "c");
+
+  expect(screen.getByText("Checking…")).toBeOnTheScreen();
+  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
 });
 
 test("shows the rule when the server says the format is wrong", async () => {
@@ -177,6 +207,14 @@ test("Continue waits for an available name and the terms, completes onboarding, 
     }),
   );
   expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo");
+});
+
+test("two quick taps on Continue send one sign-up", async () => {
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya.c", canSubmit: true }));
+  mockCompleteOnboarding.mockReturnValue(new Promise(() => {}));
+  await renderStep("maya.c", { name: "Maya Chen", acceptedTerms: true });
+  await pressTwice(screen.getByRole("button", { name: "Continue" }));
+  expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
 });
 
 test("Continue also waits for a name of two characters", async () => {
@@ -256,4 +294,10 @@ test("any other failure is said in an alert", async () => {
   await user.press(screen.getByRole("button", { name: "Continue" }));
 
   await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t save your profile", expect.any(String)));
+});
+
+test("Continue stays above the keyboard", async () => {
+  await renderStep("maya.c");
+  await openKeyboard(screen.getByRole("button", { name: "Continue" }));
+  expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
 });

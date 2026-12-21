@@ -93,3 +93,42 @@ test("pauses after RATE_LIMIT_EXCEEDED until Retry-After elapses", async () => {
   });
   await waitFor(() => expect(result.current.status).toBe("available"));
 });
+
+test("typing the name does not check a free username again", async () => {
+  const { result, rerender } = await renderHook(
+    ({ name }: { name: string }) => useUsernameAvailability("ada.lovelace", { name }),
+    { initialProps: { name: "Ada" } },
+  );
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  await waitFor(() => expect(result.current.status).toBe("available"));
+
+  for (const name of ["Ada L", "Ada Lo"]) {
+    await rerender({ name });
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+  }
+  expect(result.current.status).toBe("available");
+  expect(mockCheck).toHaveBeenCalledTimes(1);
+});
+
+test("a taken username is checked again for the name typed since, so its suggestions fit", async () => {
+  mockCheck.mockResolvedValue({ username: "maya", available: false, reason: "TAKEN", suggestions: ["maya.c"] });
+  const { result, rerender } = await renderHook(
+    ({ name }: { name: string }) => useUsernameAvailability("maya", { name }),
+    { initialProps: { name: "Maya" } },
+  );
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  await waitFor(() => expect(result.current.status).toBe("unavailable"));
+
+  await rerender({ name: "Maya Chen" });
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  expect(mockCheck).toHaveBeenCalledTimes(2);
+  expect(mockCheck).toHaveBeenLastCalledWith("maya", { name: "Maya Chen", signal: expect.any(AbortSignal) });
+});
