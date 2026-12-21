@@ -186,6 +186,8 @@ type DetailSeed = {
   refetched?: ReturnType<typeof buildEvent>;
   /** The first page of photos fails with this. */
   photosError?: unknown;
+  /** Another client than the test one, such as the app's own. */
+  client?: QueryClient;
 };
 
 const openEvent = (overrides: Parameters<typeof buildEvent>[0] = {}) =>
@@ -212,9 +214,11 @@ const mockDetailResponses = ({
 };
 
 const renderScreen = async (seed: DetailSeed = {}) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
-  });
+  const client =
+    seed.client ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
+    });
   clients.push(client);
   // As the API answers: the caller's own role, and how many photos there are.
   const caller = (seed.participants ?? [organizer]).find((member) => member.userId === mockUser?.id);
@@ -2923,6 +2927,108 @@ describe("chapter 09 gallery", () => {
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
     expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "mine" } }));
     expect(await screen.findByText("1 marked · 0 yours")).toBeOnTheScreen();
+  });
+
+  test("photos go at the tap, and only a refused one comes back, marked", async () => {
+    const photos = ["c", "b", "a"].map((id) => buildPhoto({ id, addedById: "user-1" }));
+    await renderScreen({ event: openEvent({ photoCount: 3 }), photos, participants: [organizer] });
+    const user = userEvent.setup();
+    await user.longPress(await screen.findByLabelText("Photo 3, by You"));
+    await user.press(screen.getByLabelText("Photo 2, by You"));
+    const refusal = deferred<unknown>();
+    mockRemovePhoto.mockImplementation(({ path }: { path: { photoId: string } }) =>
+      path.photoId === "b" ? refusal.promise : Promise.resolve({}),
+    );
+    await user.press(screen.getByRole("button", { name: "Delete 2" }));
+    await user.press(screen.getByRole("button", { name: "Delete it" }));
+
+    // Nothing has answered for "b" yet: both are gone, the question is closed and marking goes on.
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(1));
+    expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+    expect(screen.queryByText(/deleted/)).not.toBeOnTheScreen();
+
+    mockListPhotos.mockResolvedValue({ data: { data: { items: photos.slice(1), nextCursor: null } } });
+    mockFindOne.mockResolvedValue({ data: { data: openEvent({ photoCount: 2, accessLevel: "ORGANIZER" }) } });
+    await act(async () => refusal.reject(createApiError("Refused", { status: 403 })));
+    expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeSelected();
+    expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
+  });
+
+  describe("leaving the page while a photo is being deleted", () => {
+    /** `client` for another client than the test one; `onLeaving` runs just before the page closes. */
+    const leaveWhileDeleting = async ({ client, onLeaving }: { client?: QueryClient; onLeaving?: () => void } = {}) => {
+      const answer = deferred<unknown>();
+      mockRemovePhoto.mockReturnValue(answer.promise);
+      await renderScreen({ photos: mixed, participants: [organizer, participant], client });
+      const user = userEvent.setup();
+      await user.longPress(await screen.findByLabelText("Photo 1, by You"));
+      await user.press(screen.getByRole("button", { name: "Delete 1" }));
+      await user.press(screen.getByRole("button", { name: "Delete it" }));
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
+      onLeaving?.();
+      await screen.unmount();
+      return answer;
+    };
+
+    test("says so in the page's own notice the next time it opens when it is refused", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => answer.reject(createApiError("Refused", { status: 403 })));
+      expect(Alert.alert).not.toHaveBeenCalled();
+
+      const openAgain = () =>
+        render(
+          <QueryClientProvider client={clients.at(-1)!}>
+            <EventDetailScreen />
+          </QueryClientProvider>,
+        );
+      await openAgain();
+      expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
+      await screen.unmount();
+      // Once: opening it after that says nothing.
+      await openAgain();
+      expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
+      expect(screen.queryByText("One photo couldn’t be deleted. Try again.")).not.toBeOnTheScreen();
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    test("still says so when the page opens again long after, with the app's own client", async () => {
+      // The app's client lets go of what nothing shows after five minutes.
+      const answer = await leaveWhileDeleting({ client: makeQueryClient(), onLeaving: () => jest.useFakeTimers() });
+
+      try {
+        await act(async () => answer.reject(createApiError("Refused", { status: 403 })));
+        await act(async () => jest.advanceTimersByTime(6 * 60_000));
+      } finally {
+        jest.useRealTimers();
+      }
+
+      await render(
+        <QueryClientProvider client={clients.at(-1)!}>
+          <EventDetailScreen />
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
+    });
+
+    test("says nothing when it is deleted", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => answer.resolve({}));
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    test("says nothing after signing out", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => runAccountCleared("signedOut"));
+      await act(async () => answer.reject(createApiError("Signed out", { status: 401 })));
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
   });
 
   test("organizer partial deletion keeps failed frames marked for retry", async () => {
