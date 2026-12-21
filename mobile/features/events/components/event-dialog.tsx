@@ -78,7 +78,7 @@ export const EventDialog = ({
                   : sheet === "room" && room
                     ? room.fits.length > 0
                       ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-                      : t("room.noneTitle")
+                      : t("room.noneTitle", { count: room.wanted })
                     : t("menuSheet.a11y");
 
   const sheetProps = {
@@ -115,7 +115,7 @@ export const EventDialog = ({
           body={
             closedSending.landed > 0
               ? t("closedSending.body", { count: closedSending.landed })
-              : t("closedSending.bodyNone")
+              : t("closedSending.bodyNone", { count: closedSending.count })
           }
         >
           <Button title={t("closedSending.ok")} onPress={onDismissClosed} />
@@ -159,7 +159,7 @@ export const EventDialog = ({
           title={
             room.fits.length > 0
               ? t("room.title", { fits: room.fits.length, wanted: room.wanted })
-              : t("room.noneTitle")
+              : t("room.noneTitle", { count: room.wanted })
           }
           body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
         >
@@ -187,12 +187,12 @@ const roomBody = (
 ) => {
   const none = fits === 0;
   if (role === "organizer")
-    return none ? t("room.noneBodyOrganizer", { left }) : t("room.bodyOrganizer", { left, fits });
+    return none ? t("room.noneBodyOrganizer", { left }) : t("room.bodyOrganizer", { left, count: fits });
   if (organizer)
     return none
       ? t("room.noneBodyParticipant", { left, organizer })
-      : t("room.bodyParticipant", { left, fits, organizer });
+      : t("room.bodyParticipant", { left, count: fits, organizer });
   return none
     ? t("room.noneBodyParticipantNoOrganizer", { left })
-    : t("room.bodyParticipantNoOrganizer", { left, fits });
+    : t("room.bodyParticipantNoOrganizer", { left, count: fits });
 };

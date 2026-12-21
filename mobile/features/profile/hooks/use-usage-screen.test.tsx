@@ -57,15 +57,18 @@ test("shows free-plan usage and restrictions from the API", async () => {
   ]);
 });
 
-test("omits the of-limit copy when the account has no cap", async () => {
+test.each([
+  [1, "1 event."],
+  [4, "4 events."],
+])("omits the of-limit copy when the account has no cap: %i", async (activeEvents, dim) => {
   mockLimits = {
     plan: "FREE",
     limits: { activeEvents: null },
-    usage: { activeEvents: 4 },
+    usage: { activeEvents },
   };
   const { result } = await render();
 
-  expect(result.current.usage?.dim).toBe("4 events.");
+  expect(result.current.usage?.dim).toBe(dim);
   expect(result.current.rows[0]).toMatchObject({ value: "No limit" });
 });
 
