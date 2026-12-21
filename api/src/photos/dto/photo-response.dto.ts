@@ -28,6 +28,15 @@ export class PhotoResponseDto {
   })
   thumbnailUrl: string;
 
+  @ApiProperty({
+    maxLength: STRING_LIMITS.LONG,
+    nullable: true,
+    type: String,
+    description:
+      "Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null when the photo's format never gets one (HEIC, HEIF). May return 404 like `thumbnailUrl`: show the original then.",
+  })
+  displayUrl: string | null;
+
   @ApiProperty({ enum: ALLOWED_PHOTO_CONTENT_TYPES, example: "image/jpeg" })
   contentType: string;
 

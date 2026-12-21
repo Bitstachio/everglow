@@ -28,7 +28,7 @@ On a fresh clone the first run creates `api/.env` and stops, listing the values 
 4. Starts Postgres with `docker compose up db` when `DATABASE_URL` points at the Compose database (`localhost:5433`). Any other `DATABASE_URL` is used as is.
 5. Applies migrations with `prisma migrate deploy`.
 6. Checks that the Auth0 tenant answers and that the S3 credentials can reach the bucket.
-7. Prints the URLs: Swagger, and the `EXPO_PUBLIC_API_URL` to put in `mobile/.env` for a simulator, an emulator, or a phone.
+7. Prints the URLs: Swagger when it is on (`SWAGGER_ENABLED=true` in `.env`; it is off by default), and the `EXPO_PUBLIC_API_URL` to put in `mobile/.env` for a simulator, an emulator, or a phone.
 
 ## What to ask for
 

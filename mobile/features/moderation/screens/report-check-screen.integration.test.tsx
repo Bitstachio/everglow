@@ -1,6 +1,7 @@
 // Integration tests compose the real screens with their data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -11,7 +12,7 @@ import ReportCheckScreen from "./report-check-screen";
 import ReportsScreen from "./reports-screen";
 
 const mockParams = jest.fn();
-const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() };
+const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), navigate: jest.fn() };
 const mockListReports = jest.fn();
 const mockResolve = jest.fn();
 const mockEvent = buildEvent({ id: "event-1", title: "Sam & Jo’s wedding" });
@@ -63,7 +64,6 @@ let next = 0;
 const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto => ({
   id: `report-${++next}`,
   eventId: "event-1",
-  eventTitle: "Sam & Jo’s wedding",
   targetType: "PHOTO",
   photoId: "photo-144",
   reportedUserId: "u-marcus",
@@ -71,9 +71,6 @@ const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto =
   note: null,
   status: "OPEN",
   queue: "ORGANIZERS",
-  closedReason: null,
-  closedByRole: null,
-  resolvedById: null,
   resolvedAt: null,
   createdAt: "2026-10-30T10:00:00.000Z",
   ...overrides,
@@ -125,7 +122,7 @@ test("10.8 lists one ticket per frame with its reasons, never who reported it", 
   expect(screen.getByText("Done · 1 this week")).toBeOnTheScreen();
 
   await userEvent.setup().press(screen.getByRole("button", { name: /Photo 2/ }));
-  expect(mockRouter.push).toHaveBeenCalledWith({
+  expect(mockRouter.navigate).toHaveBeenCalledWith({
     pathname: "/events/[id]/report-check",
     params: { id: "event-1", key: "frame:photo-144" },
   });
@@ -348,4 +345,13 @@ test("10.8 reads every page of open reports, and only recent ones for Done", asy
   expect(screen.getByText("Done · 1 this week")).toBeOnTheScreen();
   const openCalls = mockListReports.mock.calls.filter(([options]) => options.query.status === "OPEN");
   expect(openCalls).toHaveLength(pages);
+});
+
+test("two quick taps decide once", async () => {
+  mockListReports.mockImplementation(() => listed([report()]));
+  mockResolve.mockReturnValue(new Promise(() => {}));
+  await renderWithClient(<ReportCheckScreen />);
+  await pressTwice(await screen.findByRole("button", { name: "Keep it, it’s fine" }));
+  await waitFor(() => expect(mockResolve).toHaveBeenCalled());
+  expect(mockResolve).toHaveBeenCalledTimes(1);
 });

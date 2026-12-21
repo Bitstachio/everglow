@@ -5,7 +5,6 @@ import { defineEventAbilities } from "src/events/events.abilities";
 import { defineReportAbilities } from "src/moderation/reports.abilities";
 import { definePhotoAbilities } from "src/photos/photos.abilities";
 import { PrismaService } from "src/prisma/prisma.service";
-import { userWithDetailsInclude } from "src/users/users.types";
 import { AbilityUserContext, AppAbility } from "./ability.types";
 
 @Injectable()
@@ -27,12 +26,13 @@ export class AbilityFactory {
     return this.createForUser({ id: callerId, isOnboarded });
   }
 
+  /** Asked with every request, so it is one query: a user without a profile row is not found by it. */
   private async isUserOnboarded(userId: string): Promise<boolean> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: userWithDetailsInclude,
+    const onboarded = await this.prisma.user.findUnique({
+      where: { id: userId, details: { isNot: null } },
+      select: { id: true },
     });
 
-    return !!user?.details;
+    return onboarded !== null;
   }
 }

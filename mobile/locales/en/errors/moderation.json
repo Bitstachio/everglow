@@ -1,6 +1,7 @@
 {
   "CANNOT_BLOCK_SELF": "You can't block yourself.",
   "CANNOT_DECIDE_OWN_CASE": "You're part of this case, so another moderator has to decide it.",
+  "CANNOT_HANDLE_OWN_REPORT": "This report is about you, so another moderator has to handle it.",
   "CANNOT_REPORT_SELF": "You can't report yourself or your own photos.",
   "CANNOT_RESOLVE_OWN_REPORT": "You filed this report or it's about you, so someone else has to handle it.",
   "CANNOT_SUSPEND_MODERATOR": "Moderators can't be suspended. Remove their moderator role first.",

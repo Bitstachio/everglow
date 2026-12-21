@@ -31,8 +31,6 @@
   "newEvent": "New event",
   "join": "Join",
   "event": {
-    "people": "<value>{{count}}</value> ppl",
-    "peopleIn": "Not open yet · <value>{{count}}</value> ppl in",
     "label": "{{title}}, {{status}}",
     "status": {
       "upcoming": "Upcoming",

@@ -2,7 +2,6 @@
   "title": "You",
   "edit": "Edit",
   "index": {
-    "username": "Username",
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
@@ -65,7 +64,6 @@
     "editA11y": "Edit username",
     "checking": "Checking…",
     "available": "Available",
-    "taken": "Taken",
     "body": "Your unique handle on Everglow. You can change it twice every 14 days.",
     "change": "Change to @{{username}}",
     "failed": "Couldn’t change your username. Try again.",

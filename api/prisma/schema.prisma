@@ -143,6 +143,11 @@ model User {
   devices           UserDevice[]
   notifications     Notification[]
 
+  // Keys that make a create safe to send again. Cascade with the account.
+  requestKeys       RequestKey[]
+  // Reports about events the account no longer organizes. Cascade as well.
+  formerlyOrganized ReportFormerOrganizer[]
+
   // Reconciler looks up users mid-deletion; only those rows are indexed.
   @@index([deletionStartedAt], where: { deletionStartedAt: { not: null } })
 }
@@ -312,8 +317,12 @@ model Event {
   // When the gallery closes: galleryOpensAt plus galleryWindowDays. Fixed once
   // the gallery opens. Null on a plan that never closes.
   galleryClosesAt   DateTime?
-  // When the close job removed the gallery's photos. The event stays.
+  // When the close job closed the gallery and removed the photos no open
+  // report needs. The event stays.
   galleryClosedAt   DateTime?
+  // When the close job found the closed gallery to hold no photo any more. It
+  // never gets one again, so the job stops looking at it.
+  galleryEmptiedAt  DateTime?
   // When an organizer deactivated the event, which set galleryClosesAt to
   // that moment. Null when the gallery closes on schedule.
   deactivatedAt     DateTime?
@@ -340,8 +349,29 @@ model Event {
   @@index([deactivatedById])
   @@index([planId])
   // The close job's hourly lookups: open galleries past their close time, and
-  // closed galleries still holding photos (docs/photos-architecture.md §12).
+  // closed galleries not known to be empty (docs/photos-architecture.md §12).
   @@index([galleryClosedAt, galleryClosesAt])
+  @@index([galleryEmptiedAt, galleryClosedAt])
+}
+
+/// A key the app sent with a create, so the same request sent again gets what
+/// the first one made (docs/request-keys.md). One table for every kind of
+/// create; the row is written in the transaction that creates the thing.
+model RequestKey {
+  userId      String   @db.Uuid
+  // What it protects: one of REQUEST_KEY_SCOPES (src/common/request-keys).
+  scope       String   @db.VarChar(32)
+  key         String   @db.Uuid
+  // Hex SHA-256 of the details asked for: the same key with others is refused.
+  detailsHash String   @db.Char(64)
+  // The row it made. No foreign key, since it can be in any table; one that is
+  // gone since is looked up as missing.
+  resourceId  String?  @db.Uuid
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, scope, key])
 }
 
 /// One shareable join token per access level for an event. Joining via the
@@ -357,8 +387,8 @@ model EventInvite {
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
+  // Also serves lookups by event alone.
   @@unique([eventId, accessLevel])
-  @@index([eventId])
 }
 
 model EventAccess {
@@ -388,6 +418,10 @@ model Photo {
   // backfill reaches them, and when hashing failed at confirm. Identical
   // copies of a removed intimate image are found by it (docs/moderation.md §7).
   sha256      String?     @db.Char(64)
+  // When the pending cleanup found the upload of a PENDING photo in S3, after
+  // its upload URL had expired. Nothing can change at the key any more, so S3
+  // isn't asked again while the photo waits to be confirmed.
+  foundInS3At DateTime?
   // Null once the uploader's account is deleted and the photo was kept for the
   // event. It still counts toward the event's gallery storage.
   addedById   String?     @db.Uuid
@@ -474,6 +508,8 @@ model Report {
   reportedUser User?           @relation("ReportsReceived", fields: [reportedUserId], references: [id], onDelete: SetNull)
   resolvedBy   User?           @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
   evidence     ReportEvidence?
+
+  formerOrganizers ReportFormerOrganizer[]
 
   // One OPEN report per reporter and target, enforced by the database so two
   // concurrent submissions cannot both insert. Resolved reports are outside
@@ -605,6 +641,23 @@ model ReportEvidence {
   @@index([sha256])
 }
 
+// Someone who organized the event of a report about it, and no longer does, or
+// whose event is gone: the report stays a moderator's own case all the same
+// (docs/moderation.md §8). Written only by database triggers
+// (keep_departed_organizer, keep_organizers_of_deleted_event), read only by
+// api/src/moderation/own-case.ts. Goes with the report and with the account.
+model ReportFormerOrganizer {
+  reportId String @db.Uuid
+  userId   String @db.Uuid
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, userId])
+  // The cascade.
+  @@index([userId])
+}
+
 // Who handles a report (docs/moderation.md §3).
 enum ReportQueue {
   ORGANIZERS
@@ -651,6 +704,10 @@ model UserDevice {
   platform   DevicePlatform
   // The phone's language as a BCP 47 tag (en-CA), for translated copy later.
   locale     String?        @db.VarChar(35)
+  // The phone's IANA time zone (America/Halifax), so that a morning push comes
+  // in this person's morning. Null when the app sent none, or one the API does
+  // not know. Never returned and never logged.
+  timezone   String?        @db.VarChar(64)
   createdAt  DateTime       @default(now())
   // Set on every registration. A phone registers each time the app opens
   // signed in, so a token not seen for months belongs to a phone that is gone.
@@ -760,4 +817,16 @@ model NotificationDelivery {
   @@index([notificationId])
   // Receipts to check.
   @@index([status, createdAt])
+}
+
+// How often one caller used one limited route in the current window, counted
+// across every copy of the API (docs/rate-limiting.md). Written only by
+// SharedRateLimitStorage, in SQL. UNLOGGED, which Prisma cannot express.
+model RateLimitBucket {
+  // SHA-256 of the tier, the route and the caller. No id or address is stored.
+  key      String   @id @db.Char(64)
+  hits     Int
+  // When the window ends, or the block once the limit is passed. Expired rows
+  // are deleted about once an hour. No index on it, so counting stays cheap.
+  resetsAt DateTime @db.Timestamptz(3)
 }

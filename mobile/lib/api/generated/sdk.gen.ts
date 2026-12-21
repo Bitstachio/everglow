@@ -974,7 +974,7 @@ export const eventsControllerConfirmCoverUpload = <ThrowOnError extends boolean 
 /**
  * List reports across events (platform moderators)
  *
- * The platform's OPEN reports by default, oldest first. Filter by queue, status or event.
+ * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
  */
 export const platformModerationControllerListReports = <ThrowOnError extends boolean = false>(
   options?: Options<PlatformModerationControllerListReportsData, ThrowOnError>,
@@ -995,6 +995,8 @@ export const platformModerationControllerListReports = <ThrowOnError extends boo
 
 /**
  * Get a report with who filed it and its evidence summary (platform moderators)
+ *
+ * Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerGetReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerGetReportData, ThrowOnError>,
@@ -1042,7 +1044,7 @@ export const platformModerationControllerResolveReport = <ThrowOnError extends b
 /**
  * Look at what a report is about (platform moderators)
  *
- * Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded.
+ * Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerEvidence = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerEvidenceData, ThrowOnError>,
@@ -1063,6 +1065,8 @@ export const platformModerationControllerEvidence = <ThrowOnError extends boolea
 
 /**
  * Release a report's hold (platform moderators)
+ *
+ * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerReleaseHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerReleaseHoldData, ThrowOnError>,
@@ -1083,6 +1087,8 @@ export const platformModerationControllerReleaseHold = <ThrowOnError extends boo
 
 /**
  * Hold a report and its evidence past the retention window (platform moderators)
+ *
+ * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerSetHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSetHoldData, ThrowOnError>,
@@ -1108,7 +1114,7 @@ export const platformModerationControllerSetHold = <ThrowOnError extends boolean
 /**
  * Record that a report went to NCMEC or the police (platform moderators)
  *
- * Stores the reference and holds the report and its evidence for a year from the submission.
+ * Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerRecordAuthorityReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRecordAuthorityReportData, ThrowOnError>,

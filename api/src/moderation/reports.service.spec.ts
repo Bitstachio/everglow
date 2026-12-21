@@ -104,6 +104,7 @@ describe("ReportsService", () => {
     galleryOpensAt: new Date("2026-08-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -256,6 +257,7 @@ describe("ReportsService", () => {
     prisma.report.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.PARTICIPANT));
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     // Interactive transactions run their callback against the same mock client.
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
   });
@@ -389,7 +391,7 @@ describe("ReportsService", () => {
     });
 
     it("throws ForbiddenException when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
 
       await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toBeInstanceOf(ForbiddenException);
@@ -884,6 +886,16 @@ describe("ReportsService", () => {
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
     });
 
+    it("takes turns with the event's organizers leaving it, before any other lock", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.VIEWER) as never);
+      prisma.report.createManyAndReturn.mockResolvedValue([eventReport()] as never);
+
+      await service.reportEvent(eventId, callerId, dto);
+
+      expect(prisma.$executeRaw.mock.calls[0]).toContain(`event-organizers:${eventId}`);
+      expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
+    });
+
     it("lets any member report the event itself, naming no photo and no member", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.VIEWER));
       prisma.report.createManyAndReturn.mockResolvedValue([eventReport({ reason: dto.reason, note: dto.note })]);
@@ -1185,7 +1197,7 @@ describe("ReportsService", () => {
 
       expect(result.targetType).toBe("MEMBER");
       expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
       });
       expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
         data: [
