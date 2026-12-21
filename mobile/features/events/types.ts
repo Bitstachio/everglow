@@ -14,8 +14,11 @@ export type {
   UpdateEventDto,
   UserLimitsResponseDto,
 } from "@/lib/api/generated";
-export type { EditEventTextValues } from "./hooks/use-edit-event-text-form";
-export type { NewEventValues } from "./hooks/use-new-event-form";
+
+/** The event's name or its note for guests, while it is being edited. */
+export type EditEventTextValues = {
+  text: string;
+};
 
 export type Event = EventResponseDto & {
   isJoined?: boolean;

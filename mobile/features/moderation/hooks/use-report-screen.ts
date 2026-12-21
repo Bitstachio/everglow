@@ -1,6 +1,8 @@
 import { useAuth } from "@/context/auth-context";
 import { useEventParticipantsQuery, useEventQuery } from "@/features/events/api/queries";
 import { firstName as firstNameOf } from "@/features/events/lib/event-page";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -42,6 +44,8 @@ export const useReportScreen = () => {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const report = useReportMutation();
+  const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
 
   const eventQuery = useEventQuery(eventId, !report.isSuccess);
   const participantsQuery = useEventParticipantsQuery(eventId, target !== "roll" && !report.isSuccess);
@@ -98,7 +102,7 @@ export const useReportScreen = () => {
         : router.replace({ pathname: "/events/[id]", params: { id: eventId } });
 
   const onSend = () => {
-    if (!reason || report.isPending) return;
+    if (!reason || !start()) return;
     setError(null);
     report.mutate(
       {
@@ -112,9 +116,10 @@ export const useReportScreen = () => {
       {
         onSuccess: () => {
           const reported: ReportedParam = target;
-          router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, reported } });
+          whenInFront(() => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, reported } }));
         },
         onError: (failure) => {
+          finish();
           // A frame hidden or removed since the menu opened, or a roll that's gone.
           // Someone who has left the roll is a 403 with its own message.
           if (isApiError(failure) && failure.status === 404) {

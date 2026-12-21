@@ -2488,6 +2488,54 @@
         ]
       }
     },
+    "/api/v2/events/invites/{token}/public": {
+      "get": {
+        "description": "Public: no access token. Anyone with the link gets the event's title, description, date and host name; no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are the same 404.",
+        "operationId": "PublicInvitesController_findOne",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The invite token: the last path segment of an invitation link",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event the invite leads to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicInviteResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "What an invite leads to, for someone who isn't signed in",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/api/v2/admin/reports": {
       "get": {
         "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
@@ -4668,6 +4716,11 @@
             "example": "2026-04-10",
             "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
           },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the event, e.g. America/Toronto. The days its gallery opens and closes are days in this zone.",
+            "example": "America/Toronto"
+          },
           "invitationUrl": {
             "type": "string",
             "description": "The invite's shareable link, as organizers share it: what the invite's QR code carries."
@@ -4723,6 +4776,7 @@
           "eventId",
           "title",
           "date",
+          "timezone",
           "invitationUrl",
           "accessLevel",
           "galleryState",
@@ -4867,6 +4921,46 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "PublicInviteResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
+          },
+          "hostName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The host's display name; null when no organizer is left or their profile is gone."
+          },
+          "galleryState": {
+            "description": "CLOSED means nobody can join any more.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "date",
+          "hostName",
+          "galleryState"
         ]
       },
       "ReportClosedReason": {

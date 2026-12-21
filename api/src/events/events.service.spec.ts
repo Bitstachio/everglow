@@ -508,6 +508,37 @@ describe("EventsService", () => {
       });
     });
 
+    it("stores a padded timezone trimmed", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, { ...createEventDto, date: "2026-11-14", timezone: "  Europe/Berlin " });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        timezone: "Europe/Berlin",
+        galleryOpensAt: new Date("2026-11-13T23:00:00.000Z"), // 00:00 on 14 Nov in Berlin (CET)
+      });
+    });
+
+    it("opens the gallery at local midnight of the event day in a zone away from UTC", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, {
+        ...createEventDto,
+        date: "2026-11-14",
+        timezone: "Asia/Tokyo",
+        galleryWindowDays: 7,
+      });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        // The calendar day is stored as given; only the gallery times follow the zone.
+        date: new Date("2026-11-14T00:00:00.000Z"),
+        timezone: "Asia/Tokyo",
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date("2026-11-13T15:00:00.000Z"), // 00:00 on 14 Nov in Tokyo
+        galleryClosesAt: new Date("2026-11-20T14:59:59.999Z"), // end of 20 Nov in Tokyo
+      });
+    });
+
     it("refuses a gallery length the plan doesn't offer, creating nothing", async () => {
       await expect(service.create(callerId, { ...createEventDto, galleryWindowDays: 10 })).rejects.toThrow(
         new BadRequestException('galleryWindowDays "10" must be one of 3, 7, 14, 30'),
@@ -1395,6 +1426,82 @@ describe("EventsService", () => {
     });
   });
 
+  describe("findPublicInvite", () => {
+    const organizerRow = (userId: string, name: string | null) => ({
+      userId,
+      user: { details: name === null ? null : { name } },
+    });
+
+    const setupInvite = (event: Event = eventWithAccessOnly, invite: EventInvite = participantInvite) => {
+      prisma.eventInvite.findUnique.mockResolvedValue({ ...invite, eventId: event.id });
+      prisma.event.findUnique.mockResolvedValue(event);
+      prisma.eventAccess.findMany.mockResolvedValue([organizerRow(otherUserId, "Sam")] as never);
+    };
+
+    it("returns the event and its host's name", async () => {
+      setupInvite();
+
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toEqual({
+        event: eventWithAccessOnly,
+        hostName: "Sam",
+      });
+    });
+
+    it("never names an organizer who is suspended or whose account is being deleted", async () => {
+      setupInvite();
+
+      await service.findPublicInvite(invitationUrl);
+
+      expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            eventId: eventWithAccessOnly.id,
+            accessLevel: AccessLevel.ORGANIZER,
+            user: { suspendedAt: null, deletionStartedAt: null },
+          },
+        }),
+      );
+    });
+
+    it("names the next organizer when the creator's account is suspended", async () => {
+      setupInvite();
+      const rows = [
+        { ...organizerRow(eventWithAccessOnly.creatorId ?? otherUserId, "Suspended"), suspendedAt: new Date() },
+        { ...organizerRow(creatorId, "Kai"), suspendedAt: null },
+      ];
+      // The stand-in applies the query's account filter the way the database would.
+      prisma.eventAccess.findMany.mockImplementation(((args: { where: { user?: { suspendedAt?: null } } }) =>
+        Promise.resolve(
+          rows.filter((row) => args.where.user?.suspendedAt !== null || row.suspendedAt === null),
+        )) as never);
+
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: "Kai" });
+    });
+
+    it("has no host name when no organizer is left or their profile is gone", async () => {
+      setupInvite();
+      prisma.eventAccess.findMany.mockResolvedValue([]);
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: null });
+
+      prisma.eventAccess.findMany.mockResolvedValue([organizerRow(otherUserId, null)] as never);
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: null });
+    });
+
+    it.each(["suspendedAt", "underReviewAt"] as const)("answers the unknown-link 404 when %s is set", async (field) => {
+      setupInvite({ ...eventWithAccessOnly, [field]: new Date() });
+
+      await expect(service.findPublicInvite(invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("answers 404 for an unknown token and a leftover organizer link", async () => {
+      prisma.eventInvite.findUnique.mockResolvedValue(null);
+      await expect(service.findPublicInvite(invalidUrl)).rejects.toThrow(inviteNotFound(invalidUrl));
+
+      setupInvite(eventWithAccessOnly, organizerInvite);
+      await expect(service.findPublicInvite(organizerInvite.token)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe("previewInvite", () => {
     const organizerRow = (userId: string, name: string | null) => ({
       userId,
@@ -1968,6 +2075,28 @@ describe("EventsService", () => {
         expect(prisma.event.update).not.toHaveBeenCalled();
       });
 
+      it("refuses a timezone that is not an IANA zone with 400, writing nothing", async () => {
+        await expect(service.update(eventId, callerId, { timezone: "Mars/Olympus_Mons" })).rejects.toThrow(
+          new BadRequestException('timezone "Mars/Olympus_Mons" must be a valid IANA time zone'),
+        );
+        expect(prisma.event.update).not.toHaveBeenCalled();
+      });
+
+      it("moves an upcoming event to another time zone, reopening its gallery at local midnight there", async () => {
+        await service.update(eventId, callerId, { timezone: "America/Toronto" });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({
+          where: stillUpcoming,
+          data: {
+            date: upcomingEvent.date,
+            timezone: "America/Toronto",
+            galleryWindowDays: 30,
+            galleryOpensAt: new Date("2026-11-01T04:00:00.000Z"), // 00:00 on 1 Nov in Toronto (EDT)
+            galleryClosesAt: new Date("2026-12-01T04:59:59.999Z"), // end of 30 Nov in Toronto (EST)
+          },
+        });
+      });
+
       it("checks the length against the event's own plan version, not the newest", async () => {
         prisma.plan.findUnique.mockResolvedValue({ ...freePlan, version: 1, galleryWindowOptions: [] });
 
@@ -1993,6 +2122,14 @@ describe("EventsService", () => {
         expect(failure).toBeInstanceOf(ApiException);
         expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SCHEDULE_LOCKED" });
         expect(prisma.event.update).not.toHaveBeenCalled();
+      });
+
+      it("takes a padded copy of the stored timezone as no change, even once the gallery has opened", async () => {
+        prisma.event.update.mockResolvedValue(openEvent);
+
+        await service.update(eventId, callerId, { timezone: " UTC " });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
       });
 
       it("takes the current date and length as no change, so a form that sends every field still works", async () => {

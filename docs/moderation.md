@@ -490,6 +490,11 @@ Existing memberships are not changed when a block happens later; an organizer wh
 
 The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear.app/mehrshadfb/issue/EV-77)) answers the same way before anyone joins. Its `state` is the code join would refuse with, so `ORGANIZER_BLOCKED_BY_CALLER` comes with the organizer the caller blocked (`host`), for the app to offer to unblock them. Otherwise the host it names is an organizer who can run the event (`WORKING_ORGANIZER`), so never one who is suspended. Join and preview check everything in the same order: an organizer's block, closed, removed, suspended or under review, the caller's own block, the member limit.
 
+The invite web page reads `GET /events/invites/:token/public` ([EV-140](https://linear.app/mehrshadfb/issue/EV-140)), which needs no sign-in: it is for people who don't have the app. It returns the event's title, description, date, host name and whether the gallery is closed, and nothing else. Two things follow from having no caller:
+
+- Bans and blocks can't be checked, so someone an organizer blocked can read those details if they hold the link. They still can't join or see a photo.
+- An event that is suspended or under review is the unknown-link 404, because its title or description may be what was reported.
+
 ### Removing a member and bans
 
 An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`). `DELETE …/participants` and the platform's verdict check that in the same transaction under a per-event lock (`assertNotLastOrganizer`). An organizer whose account is suspended or being deleted does not count as one who stays (`WORKING_ORGANIZER`). Nothing tells the other members that an account is suspended, so `LAST_ORGANIZER` doesn't say why the organizer they can see isn't enough. The app asks them to make one more person an organizer, which is the way on in every case:
