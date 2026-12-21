@@ -18,6 +18,7 @@ import { createApiError, createConnectionError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
+import { makeQueryClient } from "@/lib/query/client";
 
 const mockFindOne = jest.fn();
 const mockListPhotos = jest.fn();
@@ -48,6 +49,8 @@ const mockVisits = new Map<string, string>();
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
 let mockUploadsFocused = true;
+/** False while another screen covers this one. */
+let mockInFront = true;
 
 const mockOpenBrowser = jest.fn();
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
@@ -83,6 +86,7 @@ jest.mock("expo-router", () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ isFocused: () => mockInFront }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
     const focused = mockUploadsFocused;
@@ -208,6 +212,8 @@ const renderScreen = async (seed: DetailSeed = {}) => {
 };
 
 const IMAGE_BYTES = "image-bytes";
+/** The key each picked photo carries; a new random one per pick. */
+const REQUEST_KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 /** Each save downloads to a temporary file of its own, numbered after the photo's id. */
 const temporaryFile = (photoId: string, suffix = "jpg") =>
@@ -252,6 +258,7 @@ beforeEach(() => {
   mockParams = { id: "event-1" };
   mockReadPushPermission.mockReset().mockResolvedValue("granted");
   mockUploadsFocused = true;
+  mockInFront = true;
   mockVisits.clear();
   mockFindOne.mockReset();
   mockListPhotos.mockReset();
@@ -416,31 +423,40 @@ describe("under the event's name", () => {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   } as const;
 
   test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+  });
+
+  test("names the event's last day, not the phone's, when the event is in another time zone", async () => {
+    // 23:59 on the 27th in Nepal is already the 28th on clocks far east of it, and still the 27th west of it.
+    await renderScreen({
+      event: openEvent({ ...windowed, timezone: "Asia/Kathmandu", galleryClosesAt: "2026-11-27T18:14:59.999Z" }),
+    });
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
   test("shows the same close time on an upcoming event", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 
   test("an open-ended gallery has no close time under the name", async () => {
     await renderScreen({
       event: openEvent({
-        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+        galleryOpensAt: new Date(Date.UTC(2026, 10, 14, 12, 0)).toISOString(),
         galleryClosesAt: null,
         galleryWindowDays: null,
       }),
@@ -805,10 +821,9 @@ describe("closed (07.9)", () => {
   const cutEvent = () =>
     buildEvent({
       galleryState: "CLOSED",
-      galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
-      galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedById: "user-1",
+      galleryOpensAt: new Date(Date.UTC(2026, 9, 18, 16, 0)).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
+      deactivatedAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
       usage: { members: 24, storageBytes: "0" },
     });
 
@@ -1001,7 +1016,7 @@ describe("adding photos (08)", () => {
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
         // The file's size on disk, not the picker's fileSize.
-        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1262,7 +1277,9 @@ describe("adding photos (08)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Add photos" }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads"));
     expect(mockCreateUploadUrls).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] } }),
+      expect.objectContaining({
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
+      }),
     );
     await screen.rerender(
       <QueryClientProvider client={client}>
@@ -1311,7 +1328,7 @@ describe("adding photos (08)", () => {
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
-        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1471,7 +1488,7 @@ describe("adding photos (08)", () => {
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
-        body: { files: [{ contentType: "image/heic", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/heic", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1539,7 +1556,7 @@ describe("saving and deleting photos", () => {
       // Neighbours that mount later pick up the fresh URLs.
       expect(
         screen.getByTestId("photo-original-photo-3", { includeHiddenElements: true }).props.source[0].cacheKey,
-      ).toBe("photo:photo-3:original");
+      ).toBe("photo:photo-3:display");
     } finally {
       focusManager.setFocused(undefined);
     }
@@ -1576,13 +1593,13 @@ describe("saving and deleting photos", () => {
   test("renews a failed original automatically once, then offers manual retry if the new URL also fails", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await renderScreen({ photos: [buildPhoto()] });
+      await renderScreen({ photos: [buildPhoto({ displayUrl: null })] });
       const user = userEvent.setup();
       await user.press(await screen.findByLabelText("Photo 1, by You"));
       expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
       await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
       expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
-      const refreshed = buildPhoto({ url: "https://cdn.example.com/original?renewed" });
+      const refreshed = buildPhoto({ url: "https://cdn.example.com/original?renewed", displayUrl: null });
       mockFindPhoto.mockResolvedValue({ data: { data: refreshed } });
       const listFetches = mockListPhotos.mock.calls.length;
       await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", {
@@ -1630,7 +1647,7 @@ describe("saving and deleting photos", () => {
   test("a photo that fails offline says there's no connection", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await renderScreen({ photos: [buildPhoto()] });
+      await renderScreen({ photos: [buildPhoto({ displayUrl: null })] });
       const user = userEvent.setup();
       await user.press(await screen.findByLabelText("Photo 1, by You"));
       mockFindPhoto.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
@@ -1648,7 +1665,7 @@ describe("saving and deleting photos", () => {
   test("a failed URL refresh stays recoverable, and a retry finishing after Close never reopens the viewer", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      await renderScreen({ photos: [buildPhoto()] });
+      await renderScreen({ photos: [buildPhoto({ displayUrl: null })] });
       const user = userEvent.setup();
       await user.press(await screen.findByLabelText("Photo 1, by You"));
       mockFindPhoto.mockRejectedValueOnce(new Error("offline"));
@@ -1665,7 +1682,7 @@ describe("saving and deleting photos", () => {
       await user.press(screen.getByRole("button", { name: "Close photo" }));
       await act(async () => dismissViewer());
       pending.resolve({
-        data: { data: buildPhoto({ url: "https://cdn.example.com/renewed" }) },
+        data: { data: buildPhoto({ url: "https://cdn.example.com/renewed", displayUrl: null }) },
       });
       await waitFor(() => expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen());
       expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen();
@@ -1790,7 +1807,7 @@ describe("saving and deleting photos", () => {
     expect(mockDownloadFile).toHaveBeenCalledTimes(2);
   });
 
-  /** An older photo's thumbnail fails for good: once, then again on its one retry two seconds later. */
+  /** An older photo's thumbnail fails for good: once, then again on its one retry 1.5 seconds later. */
   const failThumbnailForGood = async () => {
     const thumbnail = await screen.findByTestId("photo-tile-photo");
     jest.useFakeTimers();
@@ -1831,6 +1848,31 @@ describe("saving and deleting photos", () => {
     expect(screen.getAllByTestId("viewer-thumbnail-photo")[0]!.props.source).toEqual([
       { uri: legacy.url, cacheKey: "photo:photo-legacy:original" },
     ]);
+  });
+
+  test("a new HEIC photo shows its original at once, on its tile and in the viewer's thumbnail row", async () => {
+    const heic = buildPhoto({
+      id: "photo-heic",
+      contentType: "image/heic",
+      displayUrl: null,
+      createdAt: fromNow(-60_000),
+    });
+    await renderScreen({ photos: [heic] });
+    const original = [{ uri: heic.url, cacheKey: "photo:photo-heic:original" }];
+    expect((await screen.findByTestId("photo-tile-photo")).props.source).toEqual(original);
+    // Its thumbnail is never asked for, however long the tile stays up.
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        jest.advanceTimersByTime(5 * 60_000);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(screen.getByTestId("photo-tile-photo").props.source).toEqual(original);
+    expect(screen.queryByTestId("photo-tile-photo-late", { includeHiddenElements: true })).not.toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
+    expect(screen.getAllByTestId("viewer-thumbnail-photo")[0]!.props.source).toEqual(original);
   });
 
   test("a photo with no thumbnail link goes straight to the original", async () => {
@@ -1898,8 +1940,8 @@ describe("saving and deleting photos", () => {
     expect(screen.getByTestId("photo-viewer-photo")).toBeOnTheScreen();
     expect(screen.getByTestId("photo-viewer-photo").props.source).toEqual([
       {
-        uri: buildPhoto().url,
-        cacheKey: "photo:photo-1:original",
+        uri: buildPhoto().displayUrl,
+        cacheKey: "photo:photo-1:display",
       },
     ]);
 
@@ -2006,6 +2048,27 @@ describe("people and the menu", () => {
     expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
     expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by Ada")).toBeOnTheScreen();
+  });
+
+  test("a leave that ends under another screen doesn't go Home over it", async () => {
+    takeLeftEvent();
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    const leaving = deferred<object>();
+    mockLeave.mockReturnValueOnce(leaving.promise);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await user.press(await screen.findByRole("button", { name: "Leave the event" }));
+    await waitFor(() => expect(mockLeave).toHaveBeenCalledTimes(1));
+
+    mockInFront = false;
+    await act(async () => leaving.resolve({}));
+
+    // The slip goes at once; Home waits until this screen is in front again.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Leave the event" })).toBeNull());
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(takeLeftEvent()).toBeNull();
   });
 
   test("leaving stops the roll's tray, and the slip can't be dismissed while the leave is on its way", async () => {
@@ -2349,6 +2412,26 @@ test("photos that can't reach Everglow say you're offline in the gallery's place
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
 });
 
+test.each([403, 404])("an event that answers %i says so after one request", async (status) => {
+  const refused = createApiError("Event not found", { status });
+  mockFindOne.mockRejectedValue(refused);
+  mockListPhotos.mockRejectedValue(refused);
+  mockGetParticipants.mockRejectedValue(refused);
+  // The app's own client: which failures it asks again about is what this is about.
+  const client = makeQueryClient();
+  clients.push(client);
+  client.setQueryData(eventsKeys.list("user-1"), [openEvent()]);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+  expect(mockFindOne).toHaveBeenCalledTimes(1);
+});
+
 test("a refresh that fails keeps the roll on screen and says so", async () => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
@@ -2606,12 +2689,12 @@ describe("chapter 09 gallery", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 2, by Grace"));
     expect(screen.getByText("Grace Hopper")).toBeOnTheScreen();
-    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:display");
     await user.press(
       within(screen.getByTestId("viewer-thumbnails")).getByRole("imagebutton", { name: "Photo 1, by You" }),
     );
     expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
-    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:display");
     expect(screen.getAllByTestId("photo-viewer-photo")).toHaveLength(1);
     expect(mockDownloadFile).not.toHaveBeenCalled();
   });
@@ -2624,7 +2707,7 @@ describe("chapter 09 gallery", () => {
     expect(screen.getByText("Grace Hopper")).toBeOnTheScreen();
     expect(screen.getAllByTestId("photo-viewer-photo")).toHaveLength(1);
     expect(screen.getByTestId("photo-original-theirs", { includeHiddenElements: true }).props.source[0].cacheKey).toBe(
-      "photo:theirs:original",
+      "photo:theirs:display",
     );
     const swipe = async (translationX: number, velocityX: number) =>
       act(async () => {
@@ -2642,11 +2725,11 @@ describe("chapter 09 gallery", () => {
       within(screen.getByTestId("viewer-thumbnails")).getByRole("imagebutton", { name: "Photo 1, by You" }),
     ).toBeSelected();
     expect(screen.getAllByTestId("photo-viewer-photo")).toHaveLength(1);
-    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:theirs:display");
 
     await swipe(stride * 0.15, 1500);
     await waitFor(() => expect(screen.getByText("Grace Hopper")).toBeOnTheScreen());
-    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:original");
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:mine:display");
     expect(mockDownloadFile).not.toHaveBeenCalled();
   });
 

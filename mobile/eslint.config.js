@@ -20,12 +20,6 @@ const legacyFeatureNames = [];
 // App routes exempt from thin-route rules while legacy event screens live outside features/.
 const legacyAppRoutePaths = ["app/events/**"];
 
-// Pre-NativeWind StyleSheet usage. Turn off local/no-stylesheet only for these until migrated.
-const legacyStyleSheetPaths = [
-  "features/events/screens/events-list-screen.tsx",
-  "features/events/screens/events-screen.tsx",
-];
-
 const lintedSourceGlobs = [
   "app/**/*.{ts,tsx}",
   "components/**/*.{ts,tsx}",
@@ -97,12 +91,6 @@ module.exports = defineConfig([
       local: localPlugin,
     },
     rules: codebaseConventionRules,
-  },
-  {
-    files: legacyStyleSheetPaths,
-    rules: {
-      "local/no-stylesheet": "off",
-    },
   },
   ...featureSelfImportConfigs,
   {

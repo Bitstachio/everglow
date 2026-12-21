@@ -2,8 +2,8 @@
  * Dates on a new roll: its default day, the days its gallery is open, and the
  * calendar in the "When it happens" slip. Plain functions so the screen hook
  * stays small and these stay testable. Event dates are calendar days only;
- * the device timezone is sent with create/update so the API can bound the
- * gallery in that zone.
+ * the device timezone is sent with create so the API can bound the gallery in
+ * that zone. Moving the event keeps the zone.
  */
 
 import { getCalendars } from "expo-localization";
@@ -53,9 +53,6 @@ export const monthsBetween = (from: Date, to: Date): number =>
 export const isSameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** Move the selection onto another calendar day (local midnight). */
-export const onDay = (_date: Date, day: Date): Date => startOfDay(day);
-
 /**
  * When the gallery opens and closes, matching the API (`docs/event-quotas.md`):
  * start of the roll's local day (or now if that day has started), then end of
@@ -85,18 +82,18 @@ export type CalendarDayState = "open" | "selected" | "window" | "unavailable";
 
 export type CalendarDay = { key: string; date: Date | null; state: CalendarDayState };
 
-type CalendarOptions = {
+export type CalendarOptions = {
   selected: Date;
   /** The days after the opening day through the closing day are marked as the window. */
   window: { opensAt: Date; closesAt: Date | null };
-  /** Days before today can't be picked. */
-  today: Date;
-  /** The API's `newEvent.latestDate`; days after it can't be picked. */
+  /** Days before it can't be picked. */
+  earliest: Date;
+  /** Days after it can't be picked. */
   latest: Date;
 };
 
 /** A month in weeks from Sunday, blank cells before the 1st. */
-export const calendarMonth = (month: Date, { selected, window, today, latest }: CalendarOptions): CalendarDay[] => {
+export const calendarMonth = (month: Date, { selected, window, earliest, latest }: CalendarOptions): CalendarDay[] => {
   const first = startOfMonth(month);
   const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const blanks = Array.from(
@@ -109,7 +106,7 @@ export const calendarMonth = (month: Date, { selected, window, today, latest }: 
   );
   const opensOn = startOfDay(window.opensAt).getTime();
   const closesOn = window.closesAt ? startOfDay(window.closesAt).getTime() : -Infinity;
-  const firstDay = startOfDay(today).getTime();
+  const firstDay = startOfDay(earliest).getTime();
   const lastDay = startOfDay(latest).getTime();
 
   const days = Array.from({ length }, (_, i): CalendarDay => {

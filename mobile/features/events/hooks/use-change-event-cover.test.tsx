@@ -1,4 +1,4 @@
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, toApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
@@ -117,19 +117,19 @@ test("asks for camera permission and stops when it is denied", async () => {
   expect(alert).toHaveBeenCalledWith("No access to the camera", expect.stringContaining("camera"), expect.any(Array));
 });
 
-test("explains a conflict with another organizer", async () => {
+test("explains a conflict with another change, without saying who made it", async () => {
   mockSetCover.mockRejectedValue(
-    createApiError("Another organizer changed the cover at the same time. Please try again.", {
-      status: 409,
-      code: "COVER_CHANGED_CONCURRENTLY",
-    }),
+    toApiError({ response: { status: 409, data: { message: "unused", code: "COVER_CHANGED_CONCURRENTLY" } } }),
   );
   const { result } = await renderCover("event-1", false);
 
   await choose(result, "Choose from Photos");
   await useFrame(result);
 
-  expect(alert).toHaveBeenCalledWith("Couldn’t change the cover", expect.stringContaining("Another organizer"));
+  expect(alert).toHaveBeenCalledWith(
+    "Couldn’t change the cover",
+    "The cover was changed at the same time. Please try again.",
+  );
 });
 
 test("backs off for Retry-After after a 429", async () => {
@@ -146,4 +146,47 @@ test("backs off for Retry-After after a 429", async () => {
   await choose(result, "Choose from Photos");
   expect(mockLaunchLibrary).not.toHaveBeenCalled();
   expect(alert).toHaveBeenCalledWith("Too many cover changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
+});
+
+test.each([
+  ["fails", createApiError("down", { status: 500 })],
+  ["is turned away for too many requests", createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" })],
+])("says nothing when the upload %s after the screen was left", async (_, error) => {
+  let fail!: (reason: Error) => void;
+  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderCover("event-1", false);
+  await choose(result, "Choose from Photos");
+  await useFrame(result);
+  expect(mockSetCover).toHaveBeenCalledTimes(1);
+  await unmount();
+
+  await act(async () => fail(error));
+
+  expect(alert).not.toHaveBeenCalled();
+});
+
+test("still explains a lost organizer role, which closes the screen by itself", async () => {
+  let fail!: (reason: Error) => void;
+  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderCover("event-1", false);
+  await choose(result, "Choose from Photos");
+  await useFrame(result);
+  await unmount();
+
+  await act(async () => fail(createApiError("no longer an organizer", { status: 403, code: "ORGANIZER_ONLY" })));
+
+  expect(alert).toHaveBeenCalledTimes(1);
+});
+
+test("says nothing when photo storage refuses the upload after the screen was left", async () => {
+  let fail!: (reason: Error) => void;
+  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderCover("event-1", false);
+  await choose(result, "Choose from Photos");
+  await useFrame(result);
+  await unmount();
+
+  await act(async () => fail(createApiError("Storage refused", { status: 403 })));
+
+  expect(alert).not.toHaveBeenCalled();
 });

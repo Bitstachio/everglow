@@ -1,10 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FormColumn } from "@/components/ui/form-column";
 import { ChecklistCard } from "@/components/ui/checklist-card";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReportNote } from "../components/report-note";
 import { ReportSubject } from "../components/report-subject";
@@ -29,7 +30,7 @@ const ReportScreen = () => {
         label={screen.subjectLabel}
       />
     ) : target === "frame" ? (
-      <ReportSubject kind="frame" circled photoId={photo?.id} uri={photo?.thumbnailUrl} label={screen.subjectLabel} />
+      <ReportSubject kind="frame" circled photo={photo} label={screen.subjectLabel} />
     ) : (
       <ReportSubject kind="cover" eventId={screen.eventId} uri={event?.coverUrl} label={screen.subjectLabel} />
     );
@@ -40,63 +41,61 @@ const ReportScreen = () => {
         title={screen.title}
         left={<CloseButton accessibilityLabel={t("common:actions.close")} onPress={screen.onBack} />}
       />
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView
-          className="flex-1"
-          contentContainerClassName="gap-5 px-5 pb-6 pt-4"
-          keyboardShouldPersistTaps="handled"
-        >
-          {subjectPrint}
-          <View testID="report-ticket" className="px-1">
-            <ChecklistCard
-              title={
-                target === "person"
-                  ? t("ticket.person", { name: screen.firstName })
-                  : t(`ticket.${REPORT_TARGET_COPY_KEY[target]}`)
-              }
-              number={t("ticket.anonymous")}
-              options={screen.reasons.map((option) => ({
-                key: option.reason,
-                label: option.label,
-                checked: option.checked,
-                onPress: () => screen.onPick(option.reason),
-              }))}
-              divider={screen.dividerAfter ? { afterKey: screen.dividerAfter, label: t("ticket.everglow") } : undefined}
-              writeIn={
-                screen.reason === "OTHER"
-                  ? {
-                      afterKey: "OTHER",
-                      content: (
-                        <ReportNote
-                          value={screen.note}
-                          onChangeText={screen.onChangeNote}
-                          placeholder={t("ticket.notePlaceholder")}
-                          accessibilityLabel={t("ticket.noteLabel")}
-                          maxLength={screen.noteMax}
-                        />
-                      ),
-                    }
-                  : undefined
-              }
-              footer={screen.footer}
+      <FormColumn
+        contentClassName="gap-5 px-5 pb-6 pt-4"
+        footer={
+          <View className="gap-2 px-5 pb-2 pt-3">
+            {screen.error ? (
+              <EdgePrint accessibilityLiveRegion="polite" accessibilityRole="alert" tone="text" className="text-center">
+                {screen.error}
+              </EdgePrint>
+            ) : null}
+            <Button
+              title={screen.serious ? t("sendEverglow") : t("send")}
+              forward
+              disabled={!screen.canSend}
+              isLoading={screen.isSending}
+              onPress={screen.onSend}
             />
           </View>
-        </ScrollView>
-        <View className="gap-2 px-5 pb-2 pt-3">
-          {screen.error ? (
-            <EdgePrint accessibilityLiveRegion="polite" accessibilityRole="alert" tone="text" className="text-center">
-              {screen.error}
-            </EdgePrint>
-          ) : null}
-          <Button
-            title={screen.serious ? t("sendEverglow") : t("send")}
-            forward
-            disabled={!screen.canSend}
-            isLoading={screen.isSending}
-            onPress={screen.onSend}
+        }
+      >
+        {subjectPrint}
+        <View testID="report-ticket" className="px-1">
+          <ChecklistCard
+            title={
+              target === "person"
+                ? t("ticket.person", { name: screen.firstName })
+                : t(`ticket.${REPORT_TARGET_COPY_KEY[target]}`)
+            }
+            number={t("ticket.anonymous")}
+            options={screen.reasons.map((option) => ({
+              key: option.reason,
+              label: option.label,
+              checked: option.checked,
+              onPress: () => screen.onPick(option.reason),
+            }))}
+            divider={screen.dividerAfter ? { afterKey: screen.dividerAfter, label: t("ticket.everglow") } : undefined}
+            writeIn={
+              screen.reason === "OTHER"
+                ? {
+                    afterKey: "OTHER",
+                    content: (
+                      <ReportNote
+                        value={screen.note}
+                        onChangeText={screen.onChangeNote}
+                        placeholder={t("ticket.notePlaceholder")}
+                        accessibilityLabel={t("ticket.noteLabel")}
+                        maxLength={screen.noteMax}
+                      />
+                    ),
+                  }
+                : undefined
+            }
+            footer={screen.footer}
           />
         </View>
-      </KeyboardAvoidingView>
+      </FormColumn>
       <FilmGrain />
     </View>
   );
