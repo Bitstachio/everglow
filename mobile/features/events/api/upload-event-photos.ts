@@ -217,9 +217,12 @@ const onPhoneClock = (slots: UploadSlotResponseDto[], serverDate: unknown): Uplo
 /**
  * Mints one slot per file. A reservation conflict means concurrent batches for
  * this gallery kept colliding, so the batch is retried once; a 429 is waited
- * out. A key the API has for a photo already on the roll can't get a link, so
- * the batch goes once more without keys, and confirm finds the copy. Everything
- * else, a full or closed gallery included, is thrown.
+ * out. A key the API has for a photo already on the roll can't get a link. Only
+ * a file that had a reservation before can have one, so those go once more
+ * without their keys, and confirm finds the copy; the others keep theirs, or
+ * their earlier reservations would count a second time. Should that still be
+ * refused, the whole batch goes once without keys. Everything else, a full or
+ * closed gallery included, is thrown.
  */
 const mintSlots = async (
   eventId: string,
@@ -229,7 +232,14 @@ const mintSlots = async (
   requestSignal?: AbortSignal,
 ): Promise<UploadSlotResponseDto[]> => {
   let conflictRetried = false;
-  let withKeys = true;
+  // Who still sends a key: everyone, then the files that weren't reserved before, then no one.
+  const keyed = (reservedBefore: boolean) =>
+    files.some((file) => file.requestKey && Boolean(file.resumePhotoId) === reservedBefore);
+  const keyless: ((file: EventPhotoFile) => boolean)[] = [
+    ...(keyed(true) && keyed(false) ? [(file: EventPhotoFile) => Boolean(file.resumePhotoId)] : []),
+    () => true,
+  ];
+  let dropKey = (_file: EventPhotoFile) => false;
   let rateLimitWaits = 0;
 
   for (;;) {
@@ -239,10 +249,10 @@ const mintSlots = async (
       const { data, headers } = await photosControllerCreateUploadUrls({
         path: { eventId },
         body: {
-          files: files.map(({ contentType, sizeBytes, requestKey }) => ({
-            contentType,
-            sizeBytes,
-            ...(withKeys && requestKey ? { requestKey } : {}),
+          files: files.map((file) => ({
+            contentType: file.contentType,
+            sizeBytes: file.sizeBytes,
+            ...(file.requestKey && !dropKey(file) ? { requestKey: file.requestKey } : {}),
           })),
         },
         signal: requestSignal ?? signal,
@@ -256,10 +266,12 @@ const mintSlots = async (
         conflictRetried = true;
         continue;
       }
-      if (getErrorCode(error) === "UPLOAD_REQUEST_KEY_USED" && withKeys) {
-        withKeys = false;
+      const next = keyless.shift();
+      if (getErrorCode(error) === "UPLOAD_REQUEST_KEY_USED" && next) {
+        dropKey = next;
         continue;
       }
+      if (next) keyless.unshift(next);
       if (isApiError(error) && error.status === 429 && rateLimitWaits < MAX_RATE_LIMIT_WAITS) {
         rateLimitWaits += 1;
         await sleep((error.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS) * 1000, signal);

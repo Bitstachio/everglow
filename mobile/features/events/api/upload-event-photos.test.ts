@@ -164,6 +164,23 @@ test("names each file by its key, again when the batch is retried", async () => 
   ]);
 });
 
+test("drops only the keys of files reserved before when one names a photo already on the roll", async () => {
+  const used = createApiError("Key used", { status: 409, code: "UPLOAD_REQUEST_KEY_USED" });
+  mockCreateUploadUrls.mockRejectedValueOnce(used).mockRejectedValueOnce(used);
+  const files = photoFiles(3).map((file, index) => ({ ...file, requestKey: `key-${index}` }));
+  files[1] = { ...files[1]!, resumePhotoId: "photo-before" };
+  // Its reservation is gone, so it is minted again; it goes first.
+  mockConfirmUploads.mockResolvedValueOnce({ data: { data: [{ photoId: "photo-before", status: "NOT_FOUND" }] } });
+
+  await uploadEventPhotos("event-1", files, { put });
+
+  expect(mintedKeys()).toEqual([
+    ["key-1", "key-0", "key-2"],
+    [undefined, "key-0", "key-2"],
+    [undefined, undefined, undefined],
+  ]);
+});
+
 test("asks without keys once when one names a photo that is already on the roll", async () => {
   const used = createApiError("Key used", { status: 409, code: "UPLOAD_REQUEST_KEY_USED" });
   mockCreateUploadUrls.mockRejectedValueOnce(used);
