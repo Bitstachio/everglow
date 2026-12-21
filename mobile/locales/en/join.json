@@ -62,7 +62,7 @@
     },
     "removed": {
       "stamp": "Removed",
-      "body": "An organizer removed you from this event. Only an organizer can let you back in."
+      "body": "You were removed from this event. Only an organizer can let you back in."
     },
     "closed": {
       "stamp": "Closed",

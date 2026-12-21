@@ -265,12 +265,12 @@ describe("Refusals", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/join");
   });
 
-  test("06.10 removed by an organizer", async () => {
+  test("removed from the event, without saying who did it", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "REMOVED_FROM_EVENT" }));
     await renderScreen();
 
     expect(
-      await screen.findByText("An organizer removed you from this event. Only an organizer can let you back in."),
+      await screen.findByText("You were removed from this event. Only an organizer can let you back in."),
     ).toBeOnTheScreen();
     expect(stampText("Removed")).toBeOnTheScreen();
   });

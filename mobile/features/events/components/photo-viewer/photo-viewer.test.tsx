@@ -506,6 +506,23 @@ test("a missing copy gives way to the original at once, and isn't asked for agai
   expect(shownSource()).toEqual(originalOf("missing-1"));
 });
 
+test("a new photo's missing copy is asked for again on the next visit, since it may still be on its way", async () => {
+  const input = props();
+  input.frames = rollWithCopies("young", 1).map((item) => ({
+    ...item,
+    photo: { ...item.photo, createdAt: new Date(Date.now() - 30_000).toISOString() },
+  }));
+  input.frame = input.frames[0];
+  const view = await render(<PhotoViewer {...input} />);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  expect(shownSource()).toEqual(originalOf("young-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+
+  await view.unmount();
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(copyOf("young-1"));
+});
+
 test("a photo whose thumbnail never came goes straight to its original", async () => {
   giveUpOnImage("photo:unprocessed-1:thumbnail");
   const input = props();

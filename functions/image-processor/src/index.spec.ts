@@ -64,7 +64,9 @@ const runLogged = async (input: SQSEvent) => {
   const result = await createHandler(s3, logger)(input, { awsRequestId: "invocation" } as Context, () => undefined);
   return { result, raw: lines.join(""), logs: lines.map((line) => JSON.parse(line) as Record<string, unknown>) };
 };
-const hevcHeic = readFileSync(path.join(__dirname, "fixtures", "hevc-16x16.heic"));
+// Its header is whole, the last of its pixels are not, as when an upload broke off.
+const heic = readFileSync(path.join(__dirname, "fixtures", "iphone-portrait.heic"));
+const brokenHeic = heic.subarray(0, heic.length * 0.9);
 let input: Buffer;
 before(async () => {
   input = await sharp({
@@ -102,7 +104,7 @@ void test("an undecodable HEIC is logged once with its object and acknowledged w
   const calls: string[] = [];
   t.mock.method(s3, "send", async (command: GetObjectCommand) => {
     calls.push(command.constructor.name);
-    return { ContentLength: hevcHeic.byteLength, Body: { transformToByteArray: async () => hevcHeic } };
+    return { ContentLength: brokenHeic.byteLength, Body: { transformToByteArray: async () => brokenHeic } };
   });
   const { result, logs } = await runLogged(event());
   assert.deepEqual(result, { batchItemFailures: [] });
@@ -115,8 +117,8 @@ void test("an undecodable HEIC is logged once with its object and acknowledged w
   assert.equal(line!.messageId, "message");
   assert.equal(line!.bucket, "test-bucket");
   assert.equal(line!.key, key);
-  assert.equal(line!.reason, "unsupported_format");
-  assert.match(line!.errorMessage as string, /HEVC/);
+  assert.equal(line!.reason, "corrupt");
+  assert.match(line!.errorMessage as string, /^heif: /);
   assert.doesNotMatch(line!.errorMessage as string, /bad seek/);
 });
 
@@ -136,7 +138,7 @@ void test("a transient S3 failure retries and logs its object, type and status b
         $metadata: { httpStatusCode: 503 },
       });
     }
-    return { ContentLength: hevcHeic.byteLength, Body: hevcHeic };
+    return { ContentLength: brokenHeic.byteLength, Body: brokenHeic };
   });
   // The second message is undecodable: the batch retries only the transient one.
   const input = event();

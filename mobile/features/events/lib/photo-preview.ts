@@ -27,23 +27,28 @@ export const thumbnailUri = (photo: Pick<PhotoResponseDto, "thumbnailUrl" | "dis
   photo.displayUrl === null ? undefined : photo.thumbnailUrl || undefined;
 
 /**
+ * Whether a photo is new enough that its thumbnail and screen-sized copy may
+ * not be written yet. An unreadable date counts as new: retrying costs less
+ * than an original.
+ */
+export const copiesMayBeLate = (photo: Pick<PhotoResponseDto, "createdAt">, now: number = Date.now()) =>
+  !(now - new Date(photo.createdAt).getTime() >= THUMBNAIL_LATE_MS);
+
+/**
  * How every small preview of a photo loads: its thumbnail, and the original
  * when the thumbnail is missing. A new photo's thumbnail is retried a few
- * times first, since it may not be written yet; an older one goes to the
- * original on its first failure. The original is full size, so this only
+ * times first, since it may not be written yet, and then asked for now and
+ * then over two minutes while its original shows; an older one goes to the
+ * original after one retry. The original is full size, so this only
  * happens for photos that have no thumbnail.
  */
 export const photoPreview = (
   photo: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "displayUrl" | "createdAt">,
   now: number = Date.now(),
-): PhotoPreview & { cacheKey: string } => {
-  const age = now - new Date(photo.createdAt).getTime();
-  return {
-    // Without one, the preview goes straight to the original.
-    uri: thumbnailUri(photo),
-    cacheKey: thumbnailCacheKey(photo.id),
-    fallback: { uri: photo.url, cacheKey: originalCacheKey(photo.id) },
-    // An unreadable date counts as new: retrying costs less than an original.
-    mayBeLate: !(age >= THUMBNAIL_LATE_MS),
-  };
-};
+): PhotoPreview & { cacheKey: string } => ({
+  // Without one, the preview goes straight to the original.
+  uri: thumbnailUri(photo),
+  cacheKey: thumbnailCacheKey(photo.id),
+  fallback: { uri: photo.url, cacheKey: originalCacheKey(photo.id) },
+  mayBeLate: copiesMayBeLate(photo, now),
+});
