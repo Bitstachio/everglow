@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useCreateEventMutation } from "../api/mutations";
 import { calendarDateString, defaultEventDate, deviceTimeZone } from "../lib/new-event";
+import { createAnswered, createRefused, createSent, isRefusal, unansweredKey } from "../lib/unanswered-creates";
 import type { EventResponseDto, NewEventResponseDto } from "../types";
 
 const makeNewEventSchema = (t: TFunction<"create">) =>
@@ -38,6 +39,8 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
   // A create can succeed and its answer get lost. Trying again with the same details repeats its key, so the
   // API answers with the event it already made (docs/event-quotas.md). Other details are another event.
   const requestKeys = useRef(new Map<string, string>());
+  const [mayExist, setMayExist] = useState(false);
+  const madeEarlier = useRef(false);
   const schema = useMemo(() => makeNewEventSchema(t), [t]);
   const [defaultValues] = useState<NewEventValues>(() => ({
     title: "",
@@ -64,20 +67,40 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
           ...(galleryWindowDays === null ? {} : { galleryWindowDays }),
         };
         const details = JSON.stringify(body);
-        const requestKey = requestKeys.current.get(details) ?? randomUuid();
+        // A key another try of these details still waits on comes first: it may have made the event.
+        const requestKey = unansweredKey(details) ?? requestKeys.current.get(details) ?? randomUuid();
         requestKeys.current.set(details, requestKey);
+        createSent(details, requestKey);
+        setMayExist(true);
         const event = await mutation.mutateAsync({ ...body, requestKey }).catch((error: unknown) => {
-          // The event it made is gone, so the next try is for a new one.
-          if (getErrorCode(error) === "EVENT_REQUEST_KEY_USED") requestKeys.current.delete(details);
+          if (getErrorCode(error) === "EVENT_REQUEST_KEY_USED") {
+            // The event it made is gone, so the next try is for a new one. A newer key for the same details stays.
+            if (requestKeys.current.get(details) === requestKey) requestKeys.current.delete(details);
+            createAnswered(details, requestKey);
+            madeEarlier.current = true;
+          } else if (isRefusal(error)) {
+            createRefused(details, requestKey);
+          }
+          const unanswered = [...requestKeys.current.keys()].some((sent) => unansweredKey(sent) !== undefined);
+          setMayExist(unanswered || madeEarlier.current);
           form.setError("root.server", { message: getErrorMessage(error, t("failed")) });
           if (getErrorCode(error) === "ACTIVE_EVENT_LIMIT_REACHED") onLimitReached?.();
           return null;
         });
-        if (event) await onCreated(event);
+        if (event) {
+          createAnswered(details, requestKey);
+          await onCreated(event);
+        }
       } finally {
         submitting.current = false;
       }
     })();
 
-  return { form, onSubmit, film };
+  return {
+    form,
+    onSubmit,
+    film,
+    /** A try from this form has had no answer, or its event was already made: it can't say nothing was created. */
+    mayExist,
+  };
 };

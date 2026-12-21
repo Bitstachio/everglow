@@ -179,6 +179,56 @@ test("takes a new key when the details changed, and the old one again when they 
   expect(back).toBe(first);
 });
 
+test("repeats the key of a lost answer when the same event is typed again in a new form", async () => {
+  const typeAndLoad = async () => {
+    const user = userEvent.setup();
+    await user.paste(screen.getByLabelText("Name"), "Sam & Jo");
+    await user.press(screen.getByRole("button", { name: "Load" }));
+  };
+  mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
+  const { unmount } = await renderWithI18n(<Probe />);
+  await typeAndLoad();
+  await unmount();
+
+  // Turned away before the API looked at the key: the first try may still have made the event.
+  mockCreate.mockRejectedValueOnce(createApiError("Too many requests", { status: 429 }));
+  const second = await renderWithI18n(<Probe />);
+  await typeAndLoad();
+  await second.unmount();
+
+  const third = await renderWithI18n(<Probe />);
+  await typeAndLoad();
+  await third.unmount();
+
+  // Answered now, so the same details are another event.
+  await renderWithI18n(<Probe />);
+  await typeAndLoad();
+
+  const [lost, refused, answered, next] = sentKeys();
+  expect(lost).toMatch(UUID);
+  expect(refused).toBe(lost);
+  expect(answered).toBe(lost);
+  expect(next).toMatch(UUID);
+  expect(next).not.toBe(lost);
+});
+
+test("takes a new key in a new form after a refusal, which made nothing", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Too many requests", { status: 429 }));
+  const { unmount } = await renderWithI18n(<Probe />);
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Name"), "A picnic");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+  await unmount();
+
+  await renderWithI18n(<Probe />);
+  await user.paste(screen.getByLabelText("Name"), "A picnic");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+
+  const [refused, next] = sentKeys();
+  expect(next).toMatch(UUID);
+  expect(next).not.toBe(refused);
+});
+
 test("takes a new key once the event the old one made is gone", async () => {
   mockCreate.mockRejectedValueOnce(createApiError("Request key used", { status: 409, code: "EVENT_REQUEST_KEY_USED" }));
   await renderWithI18n(<Probe />);

@@ -45,6 +45,7 @@ export const useNewEventScreen = () => {
     form,
     onSubmit,
     film: chosenFilm,
+    mayExist,
   } = useNewEventForm({
     newEvent,
     // The roll is loaded either way; a cover that didn't take can be added from its settings.
@@ -202,7 +203,20 @@ export const useNewEventScreen = () => {
         },
       },
     },
-    leave: { visible: leave.visible, onKeepEditing: leave.onKeepEditing, onThrowAway: leave.onThrowAway },
+    leave: {
+      visible: leave.visible,
+      // "Nothing has been created" is only true once every try was refused.
+      copy: mayExist
+        ? {
+            edge: t("leave.unanswered.edge"),
+            title: t("leave.unanswered.title"),
+            body: t("leave.unanswered.body"),
+            confirm: t("leave.unanswered.confirm"),
+          }
+        : { edge: t("leave.edge"), title: t("leave.title"), body: t("leave.body"), confirm: t("leave.throwAway") },
+      onKeepEditing: leave.onKeepEditing,
+      onThrowAway: leave.onThrowAway,
+    },
     onBackToEvents: () => router.back(),
     onOpenEvent: (event: { id: string }) => router.push(`/events/${event.id}`),
     onClose: () => router.back(),
