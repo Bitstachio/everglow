@@ -17,7 +17,7 @@ import { buildEvent, deferred } from "../testing/fixtures";
 
 const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 let mockUser: { id: string; details?: { name?: string; avatarUrl?: string | null } } | null = { id: "user-1" };
 let mockFocused = true;
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -28,7 +28,7 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => {
   return {
-    useRouter: () => ({ push: mockPush }),
+    useRouter: () => ({ navigate: mockNavigate }),
     useFocusEffect: (callback: () => void) => {
       const { useEffect } = jest.requireActual<typeof import("react")>("react");
       const focused = mockFocused;
@@ -60,7 +60,7 @@ beforeEach(() => {
   mockFocused = true;
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
   mockListPhotos.mockReset().mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
@@ -83,7 +83,7 @@ test("starts a roll from the first-run screen", async () => {
   await renderScreen();
   await screen.findByText(/^No events yet\./);
   await userEvent.setup().press(screen.getByRole("button", { name: "Start an event" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/create");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/create");
 });
 
 test("lists the rolls, groups the closed ones, and opens a roll", async () => {
@@ -113,7 +113,7 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   await waitFor(() => expect(screen.queryByTestId("home-events-filters-sheet")).not.toBeOnTheScreen());
 
   await userEvent.setup().press(screen.getByRole("button", { name: /Sam & Jo’s wedding/ }));
-  expect(mockPush).toHaveBeenCalledWith("/events/live-1");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/live-1");
 });
 
 test("filters the list by status and shows no-matches when nothing fits", async () => {
@@ -209,7 +209,7 @@ test("adds a new event from the rolls list", async () => {
   await renderScreen();
   await screen.findByText("Nadia turns 30");
   await userEvent.setup().press(screen.getByRole("button", { name: "New event" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/create");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/create");
 });
 
 test("shows the offline banner and blocks a new event when the lab can't be reached", async () => {
@@ -313,7 +313,7 @@ test("the roll you left keeps its place, then goes, once", async () => {
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   // It can't be opened while it goes, and its strip isn't fetched again.
   await userEvent.setup().press(card);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
   expect(mockListPhotos).not.toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-left" } }));
 
   await waitFor(() => expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen(), SETTLED);
@@ -366,7 +366,7 @@ test("opens the lab card from the header avatar", async () => {
   await renderScreen();
   expect(screen.getByRole("header", { name: "Everglow" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Your profile" }));
-  expect(mockPush).toHaveBeenCalledWith("/account-settings");
+  expect(mockNavigate).toHaveBeenCalledWith("/account-settings");
 });
 
 test("opens the scanner from the first-run join leader", async () => {
@@ -374,7 +374,7 @@ test("opens the scanner from the first-run join leader", async () => {
   await screen.findByText(/^No events yet\./);
   expect(screen.queryByRole("button", { name: "Scan an invite" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Join with an invite" }));
-  expect(mockPush).toHaveBeenLastCalledWith("/join");
+  expect(mockNavigate).toHaveBeenLastCalledWith("/join");
 });
 
 test("opens the scanner from Join next to New event once there are events", async () => {
@@ -384,7 +384,7 @@ test("opens the scanner from Join next to New event once there are events", asyn
   expect(screen.getByRole("button", { name: "New event" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Scan an invite" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Join" }));
-  expect(mockPush).toHaveBeenLastCalledWith("/join");
+  expect(mockNavigate).toHaveBeenLastCalledWith("/join");
 });
 
 test("pull-to-refresh retains current rolls until the refreshed list arrives", async () => {

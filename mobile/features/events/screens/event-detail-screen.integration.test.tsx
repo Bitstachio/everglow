@@ -49,6 +49,8 @@ const mockVisits = new Map<string, string>();
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
 let mockUploadsFocused = true;
+/** False while another screen covers this one. */
+let mockInFront = true;
 
 const mockOpenBrowser = jest.fn();
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
@@ -84,6 +86,7 @@ jest.mock("expo-router", () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ isFocused: () => mockInFront }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
     const focused = mockUploadsFocused;
@@ -255,6 +258,7 @@ beforeEach(() => {
   mockParams = { id: "event-1" };
   mockReadPushPermission.mockReset().mockResolvedValue("granted");
   mockUploadsFocused = true;
+  mockInFront = true;
   mockVisits.clear();
   mockFindOne.mockReset();
   mockListPhotos.mockReset();
@@ -419,31 +423,40 @@ describe("under the event's name", () => {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   } as const;
 
   test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+  });
+
+  test("names the event's last day, not the phone's, when the event is in another time zone", async () => {
+    // 23:59 on the 27th in Nepal is already the 28th on clocks far east of it, and still the 27th west of it.
+    await renderScreen({
+      event: openEvent({ ...windowed, timezone: "Asia/Kathmandu", galleryClosesAt: "2026-11-27T18:14:59.999Z" }),
+    });
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
   test("shows the same close time on an upcoming event", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 
   test("an open-ended gallery has no close time under the name", async () => {
     await renderScreen({
       event: openEvent({
-        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+        galleryOpensAt: new Date(Date.UTC(2026, 10, 14, 12, 0)).toISOString(),
         galleryClosesAt: null,
         galleryWindowDays: null,
       }),
@@ -808,9 +821,9 @@ describe("closed (07.9)", () => {
   const cutEvent = () =>
     buildEvent({
       galleryState: "CLOSED",
-      galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
-      galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
+      galleryOpensAt: new Date(Date.UTC(2026, 9, 18, 16, 0)).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
+      deactivatedAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
       usage: { members: 24, storageBytes: "0" },
     });
 
@@ -2010,6 +2023,27 @@ describe("people and the menu", () => {
     expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
     expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by Ada")).toBeOnTheScreen();
+  });
+
+  test("a leave that ends under another screen doesn't go Home over it", async () => {
+    takeLeftEvent();
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    const leaving = deferred<object>();
+    mockLeave.mockReturnValueOnce(leaving.promise);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await user.press(await screen.findByRole("button", { name: "Leave the event" }));
+    await waitFor(() => expect(mockLeave).toHaveBeenCalledTimes(1));
+
+    mockInFront = false;
+    await act(async () => leaving.resolve({}));
+
+    // The slip goes at once; Home waits until this screen is in front again.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Leave the event" })).toBeNull());
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(takeLeftEvent()).toBeNull();
   });
 
   test("leaving stops the roll's tray, and the slip can't be dismissed while the leave is on its way", async () => {
