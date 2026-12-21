@@ -336,6 +336,7 @@ describe("PhotoStorageService", () => {
         sizeBytes: row.sizeBytes,
         status: PhotoStatus.PENDING,
         sha256: null,
+        foundInS3At: null,
         addedById: userId,
         eventId,
         requestKey: row.requestKey ?? null,
