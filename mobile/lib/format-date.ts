@@ -57,9 +57,6 @@ export const formatTime = (value: DateInput): string => {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/** "19:00" for a time of day counted in minutes after midnight. */
-export const formatMinutes = (minutes: number): string => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-
 /** "Fri, 20 Nov, 19:00", with the year when it is not the current one. */
 export const formatDateTime = (value: DateInput, now: Date = new Date()): string =>
   `${formatDate(value, now)}, ${formatTime(value)}`;

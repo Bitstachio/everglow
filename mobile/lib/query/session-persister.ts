@@ -92,5 +92,3 @@ export const createSessionPersister = (queryClient: QueryClient, delayMs = SESSI
     },
   };
 };
-
-export type SessionPersister = ReturnType<typeof createSessionPersister>;
