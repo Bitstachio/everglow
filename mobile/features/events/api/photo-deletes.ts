@@ -68,7 +68,8 @@ export const useDeletingPhotos = (eventId: string): DeletingPhotos =>
 export const useRefusedWhileAway = (eventId: string) => {
   const queryClient = useQueryClient();
   const key = eventsKeys.refusedWhileAway(eventId);
-  const count = useQuery<number>({ queryKey: key, queryFn: skipToken }).data ?? 0;
+  // Held while the page is closed, so the cache mustn't let go of it then.
+  const count = useQuery<number>({ queryKey: key, queryFn: skipToken, gcTime: Infinity }).data ?? 0;
   return {
     count,
     hold: (refused: number) => queryClient.setQueryData<number>(key, (held) => (held ?? 0) + refused),
