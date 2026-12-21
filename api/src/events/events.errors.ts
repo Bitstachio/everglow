@@ -46,6 +46,7 @@ export const EVENT_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: ({ organizerName }: { organizerName: string | null }) =>
       `Caller blocked event organizer${organizerName == null ? "" : ` "${organizerName}"`}`,
+    logMessage: "Caller blocked an organizer of the event",
   },
   ORGANIZER_ONLY: {
     status: HttpStatus.FORBIDDEN,

@@ -84,7 +84,14 @@ export class UserAvatarService {
           where: { userId: user.id, avatarS3Key: currentKey },
           data: { avatarS3Key: key },
         });
-        if (count === 0) throw new ApiException("AVATAR_CHANGED_CONCURRENTLY");
+        if (count > 0) return;
+
+        const now = await this.prisma.userDetails.findUnique({
+          where: { userId: user.id },
+          select: { avatarS3Key: true },
+        });
+        // The same request sent twice at once: the other one did what this one asks.
+        if (now?.avatarS3Key !== key) throw new ApiException("AVATAR_CHANGED_CONCURRENTLY");
       },
     };
   }

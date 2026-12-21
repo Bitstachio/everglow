@@ -31,7 +31,9 @@ device registration ([notifications.md](../../docs/notifications.md) §6), how c
 photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)), the account-deletion claim
 ([account-deletion.md](../../docs/account-deletion.md) §4), the username change limit, onboarding and first
 sign-in provisioning, how joins, leaves, role changes and event deletes answer when another request got there
-first, or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
+first, how verdicts, holds, suspensions, photo deletes, gallery closes, the hourly report check, the evidence job
+and account deletion meet each other
+([moderation.md](../../docs/moderation.md) §7 and §9), or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due
    notification in it, and refuses to start if it holds any account it did not create.
@@ -39,6 +41,22 @@ first, or how scheduled jobs are kept to one instance ([alerting.md](./alerting.
 3. `DB_TEST_DATABASE_URL=<that url> pnpm run test:db`
 
 The script runs Jest with `--experimental-vm-modules`, which the Prisma client needs to load its query compiler.
+
+#### Who may do what: the access matrix
+
+`test/db/access-matrix.db.spec.ts` boots the whole app and asks every route over HTTP as every kind of caller, with the
+event in every state. Only S3 and Auth0's management API are fakes. For each answer it checks the status and code, that a
+refused request changed nothing, and that the answer carries nothing its reader may not have.
+
+- **A new route** needs a row in `access-matrix/matrix-routes.ts`; the suite fails until it has one. The row names the
+  answer by group (`outsiders`, `members`, `organizers`, `everyone`) or by single caller, and under `when` only what
+  changes in a closed, suspended or other event.
+- **A rule that changes** changes its row in the same pull request, next to [moderation.md](../../docs/moderation.md) or
+  whichever doc states it.
+- **Something only some people may be sent** (a link, a name, an id) goes in `access-matrix/matrix-secrets.ts`, and is
+  then looked for in every answer.
+
+Run it alone with `pnpm run test:db access-matrix`; it takes about a minute.
 
 ---
 
@@ -85,7 +103,7 @@ These suites boot the real `AppModule`, apply `configureApp()`, and hit the HTTP
 - response envelope / error shaping
 - module wiring across features
 
-They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
+They are **not** end-to-end against production-like infrastructure. `createTestApp()` still overrides Prisma (and often S3) with mocks; Auth0/JWKS are stubbed in `jest-integration.setup.ts`, and the scheduled jobs are stopped once the app is up, so none fires during a test. The app listens on 127.0.0.1 for the whole suite: left to Supertest, each request would open a port on all interfaces, and macOS may pick one that another program holds on 127.0.0.1, which then answers with its own 404. A failing integration test means the Nest HTTP stack or wiring broke — not that the database or S3 misbehaved.
 
 ### Why under `test/` instead of colocated
 

@@ -10,9 +10,12 @@ import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { claimRequestKey, recordRequestKeyResource, REQUEST_KEY_SCOPES } from "src/common/request-keys/request-keys";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isForeignKeyViolation, isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
@@ -21,8 +24,8 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
-import { claimCreateRequest, eventCreatedBy } from "./event-create-request";
-import { assertNotLastOrganizer } from "./last-organizer";
+import { eventCreatedBy, hashEventDetails } from "./event-create-request";
+import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
   EventInviteAccessLevel,
@@ -30,7 +33,7 @@ import {
   isInviteAccessLevel,
 } from "./events.invitation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
-import { lockPendingModeration } from "src/moderation/pending-moderation";
+import { assertNotHeldByPlatform, lockEventState, lockPendingModeration } from "src/moderation/pending-moderation";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EVENT_ACTIONS, EVENT_SUBJECT } from "./events.abilities";
 import {
@@ -46,6 +49,7 @@ import {
   eventAccessWithUserInclude,
   eventBanWithUserInclude,
   eventWithCallerAccessInclude,
+  LISTED_MEMBER,
   InviteHost,
   InvitePreview,
 } from "./events.types";
@@ -89,10 +93,13 @@ export class EventsService {
     // The active-event check and the insert share a transaction, so two
     // creates by the same person can't both pass it (docs/event-quotas.md).
     const { event, repeated } = await this.prisma.$transaction(async (tx) => {
-      const request = dto.requestKey ? { creatorId, requestKey: dto.requestKey } : null;
+      const request = dto.requestKey
+        ? { userId: creatorId, scope: REQUEST_KEY_SCOPES.EVENT_CREATE, key: dto.requestKey }
+        : null;
       // Before the limit, which the event this request already made may have filled.
-      if (request && !(await claimCreateRequest(tx, request, { ...dto, date, timezone }))) {
-        return { event: await eventCreatedBy(tx, request, { ...dto, date, timezone }), repeated: true };
+      if (request) {
+        const claim = await claimRequestKey(tx, request, hashEventDetails({ ...dto, date, timezone }));
+        if (!claim.claimed) return { event: await eventCreatedBy(tx, creatorId, claim), repeated: true };
       }
 
       await this.eventPlanService.assertCanCreateEvent(tx, creatorId);
@@ -119,9 +126,9 @@ export class EventsService {
               { token: randomUUID(), accessLevel: AccessLevel.VIEWER },
             ],
           },
-          ...(request && { createRequest: { connect: { creatorId_requestKey: request } } }),
         },
       });
+      if (request) await recordRequestKeyResource(tx, request, created.id);
       return { event: created, repeated: false };
     });
 
@@ -169,38 +176,29 @@ export class EventsService {
       throw new ApiException("ALREADY_A_MEMBER", { eventId: event.id });
     }
 
+    const [ban, blocks] = await Promise.all([
+      this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
+      this.findBlocksWithOrganizers(event.id, callerId),
+    ]);
+    // An organizer's block reads as an unknown link, whatever state the event
+    // is in. Someone an organizer removed hears what anyone removed does, below.
+    if (blocks.byOrganizer && !ban) {
+      throw inviteNotFound(invitationUrl);
+    }
+
     // A closed event can't be joined: its photos are gone, and it stays only
     // as a record for the people who were there (docs/event-quotas.md). An
-    // upcoming one can. Checked first, since it is true for everyone whatever
-    // else applies.
+    // upcoming one can.
     this.eventPlanService.assertGalleryNotClosed(event);
 
-    // Removed by an organizer: said plainly, since they already know. Checked
-    // before blocks so a removed member is not told about a block instead.
-    const ban = await this.prisma.eventBan.findUnique({
-      where: { eventId_userId: { eventId: event.id, userId: callerId } },
-    });
+    // Removed by an organizer: said plainly, since they already know.
     if (ban) {
       throw new ApiException("REMOVED_FROM_EVENT");
     }
 
-    // An organizer's block is the unknown-link 404, checked before anything
-    // else about the event's state (suspended, under review) is told, as the
-    // invite preview does. The joiner's own block is explained later, in the
-    // preview's order.
-    const blocks = await this.findBlocksWithOrganizers(event.id, callerId);
-    if (blocks.byOrganizer) {
-      throw inviteNotFound(invitationUrl);
-    }
-
     // Suspended or under review: members keep access, but no one new comes in
     // until the platform has decided (docs/moderation.md).
-    if (event.suspendedAt) {
-      throw new ApiException("EVENT_SUSPENDED");
-    }
-    if (event.underReviewAt) {
-      throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    assertNotHeldByPlatform(event);
 
     // The joiner made this block, so explaining it reveals nothing, and the
     // client can offer to unblock (docs/moderation.md §6).
@@ -212,6 +210,9 @@ export class EventsService {
     // nearly full event can't both pass it (docs/event-quotas.md).
     await this.prisma
       .$transaction(async (tx) => {
+        // Again under a lock on the event: the platform may have acted since the read above.
+        const held = await lockEventState(tx, event.id);
+        if (held) assertNotHeldByPlatform(held);
         await this.eventPlanService.assertCanJoin(tx, event, callerId);
         await tx.eventAccess
           .create({
@@ -279,6 +280,9 @@ export class EventsService {
   private async findInvite(
     token: string,
   ): Promise<{ invite: EventInvite & { accessLevel: EventInviteAccessLevel }; event: Event }> {
+    // No invite holds a control character, and Postgres refuses to look one up.
+    if (hasControlCharacters(token)) throw inviteNotFound(token);
+
     const invite = await this.prisma.eventInvite.findUnique({ where: { token } });
     // Organizer links no longer exist; one that slipped through reads as unknown.
     if (!invite || !isInviteAccessLevel(invite.accessLevel)) {
@@ -294,9 +298,8 @@ export class EventsService {
   /**
    * What an invite leads to, and whether the caller could join with it now
    * (EV-77). The state is the first refusal `joinByInvitationUrl` would give,
-   * checked in the same order, or JOINABLE. Two differences, both stricter:
-   * an organizer's block on a non-member is a 404 before anything about the
-   * event is returned, and onboarding is not required, so an invite can open
+   * checked in the same order, or JOINABLE; an organizer's block is the same
+   * 404. One difference: onboarding is not required, so an invite can open
    * before the last onboarding step. The member count is read without the
    * join lock; join still enforces the limit.
    */
@@ -307,11 +310,11 @@ export class EventsService {
       this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId: callerId, eventId: event.id } } }),
       this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
       this.findBlocksWithOrganizers(event.id, callerId),
-      // An organizer whose account is being deleted is not shown as the host:
-      // they are leaving, and an abandoned deletion must not keep a name on
-      // the invite indefinitely (docs/account-deletion.md §4).
+      // Only an organizer who can run the event is shown as the host. One whose
+      // account is being deleted is leaving, and an abandoned deletion must not
+      // keep a name on the invite indefinitely (docs/account-deletion.md §4).
       this.prisma.eventAccess.findMany({
-        where: { eventId: event.id, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+        where: { ...WORKING_ORGANIZER, eventId: event.id },
         orderBy: { createdAt: "asc" },
         select: { userId: true, user: { select: { details: { select: { name: true } } } } },
       }),
@@ -319,7 +322,7 @@ export class EventsService {
       this.eventPlanService.limitsOf(event),
     ]);
 
-    if (!membership && blocks.byOrganizer) {
+    if (blocks.byOrganizer && !membership && !ban) {
       throw inviteNotFound(token);
     }
 
@@ -397,18 +400,27 @@ export class EventsService {
 
   async update(eventId: string, callerId: string, dto: UpdateEventDto): Promise<Event> {
     const event = await this.getUpdatable(eventId, callerId);
-    const schedule = await this.rescheduleFor(event, dto, new Date());
+    const now = new Date();
+    const schedule = await this.rescheduleFor(event, dto, now);
+    const reschedules = Object.keys(schedule).length > 0;
 
     const updated = await this.prisma.event
       .update({
-        where: { id: eventId },
+        // Still upcoming when the new schedule is written: it must not reopen
+        // an event another organizer deactivated since it was read.
+        where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
         data: {
           ...(dto.title !== undefined && { title: dto.title }),
           ...(dto.description !== undefined && { description: dto.description }),
           ...schedule,
         },
       })
-      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
+      .catch(async (error: unknown) => {
+        if (reschedules && isRecordNotFound(error) && (await this.eventExists(eventId))) {
+          throw new ApiException("EVENT_SCHEDULE_LOCKED");
+        }
+        return this.rethrowEventGone(error, eventId);
+      });
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
 
@@ -557,10 +569,7 @@ export class EventsService {
     return updated;
   }
 
-  /**
-   * The caller's role on each event. Events the caller can read always have a
-   * membership row; a missing row is a bug in the call site.
-   */
+  /** The caller's role on each event. An event they are not, or no longer, a member of is missing. */
   async accessLevelsForCaller(eventIds: string[], callerId: string): Promise<Map<string, AccessLevel>> {
     if (eventIds.length === 0) return new Map();
     const rows = await this.prisma.eventAccess.findMany({
@@ -570,35 +579,10 @@ export class EventsService {
     return new Map(rows.map((row) => [row.eventId, row.accessLevel]));
   }
 
-  async accessLevelForCaller(eventId: string, callerId: string): Promise<AccessLevel> {
-    const access = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: callerId, eventId } },
-      select: { accessLevel: true },
-    });
-    if (!access) throw new ApiException("NOT_A_MEMBER", { eventId });
-    return access.accessLevel;
-  }
-
   /**
-   * Invite rows for organizers only. Non-organizers get an empty list so
-   * invite tokens are not leaked on event responses. A closed event has no
-   * invites to share, since it can't be joined.
-   */
-  async listInvitesForCaller(eventId: string, callerId: string): Promise<EventInvite[]> {
-    const access = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: callerId, eventId } },
-      include: { event: { select: { galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true } } },
-    });
-    if (!access || access.accessLevel !== AccessLevel.ORGANIZER) return [];
-    if (galleryStateOf(access.event) === GALLERY_STATES.CLOSED) return [];
-
-    return this.prisma.eventInvite.findMany({ where: { eventId, accessLevel: { in: EVENT_INVITE_ACCESS_LEVELS } } });
-  }
-
-  /**
-   * The invite rows of a list of events in one query, for the events where
-   * `accessLevels` makes the caller an organizer and the gallery has not
-   * closed. The same rule as `listInvitesForCaller`; other events get none.
+   * The invite rows of these events in one query, for organizers only:
+   * everyone else gets none, so invite tokens are not leaked on event
+   * responses. A closed event has none to share, since it can't be joined.
    */
   async invitesForOrganizer(
     events: Event[],
@@ -633,13 +617,14 @@ export class EventsService {
 
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const callerAccess = loaded.eventAccesses[0];
-    if (!callerAccess) throw new ApiException("NOT_A_MEMBER", { eventId });
+    if (!loaded.eventAccesses[0]) throw new ApiException("NOT_A_MEMBER", { eventId });
 
     const deletesPhotos = photos === MEMBER_PHOTOS.DELETE && galleryStateOf(loaded) !== GALLERY_STATES.CLOSED;
 
     const deleted = await this.prisma.$transaction(async (tx) => {
-      if (callerAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, callerId);
+      // Whatever their role was above: the last organizer's account deletion may have made them one since.
+      await assertNotLastOrganizer(tx, eventId, callerId);
+      if (deletesPhotos) await lockEventReports(tx, eventId);
       await tx.eventAccess
         .delete({ where: { userId_eventId: { userId: callerId, eventId } } })
         .catch((error: unknown) => {
@@ -691,9 +676,8 @@ export class EventsService {
     authorize(ability, EVENT_ACTIONS.READ, subject(EVENT_SUBJECT, loaded));
 
     const [accesses, photoCounts] = await Promise.all([
-      // Members whose account is being deleted are already gone from the roll.
       this.prisma.eventAccess.findMany({
-        where: { eventId, user: { deletionStartedAt: null } },
+        where: { eventId, ...LISTED_MEMBER },
         include: eventAccessWithUserInclude(callerId),
         orderBy: { createdAt: "asc" },
       }),
@@ -721,7 +705,7 @@ export class EventsService {
     if (callerId === targetUserId) throw new ApiException("CANNOT_CHANGE_OWN_ROLE");
 
     const targetAccess = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: targetUserId, eventId } },
+      where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
       include: eventAccessWithUserInclude(callerId),
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
@@ -741,12 +725,12 @@ export class EventsService {
       if (demotesOrganizer) await assertNotLastOrganizer(tx, eventId, targetUserId);
       const access = await tx.eventAccess
         .update({
-          where: { userId_eventId: { userId: targetUserId, eventId } },
+          where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
           data: { accessLevel },
           include: eventAccessWithUserInclude(callerId),
         })
         .catch((error: unknown) => {
-          // The target left, or was removed, since the read above.
+          // The target left, was removed or started deleting their account since the read above.
           if (isRecordNotFound(error)) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
           throw error;
         });
@@ -807,6 +791,7 @@ export class EventsService {
     const removed = await this.prisma
       .$transaction(async (tx) => {
         if (targetAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, targetUserId);
+        await lockEventReports(tx, eventId);
         return removeMemberInTransaction(tx, {
           eventId,
           userId: targetUserId,

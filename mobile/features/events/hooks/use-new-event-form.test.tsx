@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
-import { FormField } from "@/components/ui/form-field";
+import { RuledInput } from "@/components/ui/ruled-input";
 import { createApiError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
+import { Controller } from "react-hook-form";
 import { Text, View } from "react-native";
 import { buildEvent } from "../testing/fixtures";
 import type { NewEventResponseDto } from "../types";
@@ -41,8 +42,20 @@ const Probe = ({
   const error = errors.title?.message ?? errors.root?.server?.message;
   return (
     <View>
-      <FormField control={form.control} name="title" label="Name" accessibilityLabel="Name" />
-      <FormField control={form.control} name="description" label="Line" accessibilityLabel="Line" />
+      <Controller
+        control={form.control}
+        name="title"
+        render={({ field }) => (
+          <RuledInput size="name" value={field.value} onChangeText={field.onChange} accessibilityLabel="Name" />
+        )}
+      />
+      <Controller
+        control={form.control}
+        name="description"
+        render={({ field }) => (
+          <RuledInput size="line" value={field.value} onChangeText={field.onChange} accessibilityLabel="Line" />
+        )}
+      />
       <Button title="Pick a week" onPress={() => form.setValue("galleryWindowDays", 7, { shouldDirty: true })} />
       <Button title="Load" onPress={onSubmit} />
       {error ? <Text accessibilityRole="alert">{error}</Text> : null}

@@ -314,7 +314,9 @@ test("offers only the days the API allows", async () => {
 
 test("chooses the plan's default film when the limits are already loaded", async () => {
   mockLimits.mockResolvedValue(limits({ defaultGalleryWindowDays: 7 }));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: 0 } },
+  });
   client.setQueryData(profileKeys.limits(), limits({ defaultGalleryWindowDays: 7 }).data.data);
   await renderWithI18n(
     <QueryClientProvider client={client}>
@@ -361,7 +363,7 @@ test("waits for the film, and offers to try again if it can't be had", async () 
   const first = deferred<unknown>();
   mockLimits.mockReturnValueOnce(first.promise);
   await renderWithI18n(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
       <NewEventScreen />
     </QueryClientProvider>,
   );
@@ -378,7 +380,9 @@ test("offline, the options say so instead of spinning", async () => {
   onlineManager.setOnline(false);
   try {
     await renderWithI18n(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}
+      >
         <NewEventScreen />
       </QueryClientProvider>,
     );
@@ -525,7 +529,7 @@ test("shows the open events as cards instead of the form when the plan's slots a
   mockLimits.mockResolvedValue(limits({}, full));
   mockFindAll.mockResolvedValue({ data: { data: [party, wedding] } });
   await renderWithI18n(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
       <NewEventScreen />
     </QueryClientProvider>,
   );
