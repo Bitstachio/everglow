@@ -7,7 +7,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { deleteObjectWithDerivatives } from "./photo-object-deletion";
 import { EXPIRED_UPLOAD_SLOT_AGE_SECONDS } from "./photos.constants";
 
-/** Slots past their upload URL's lifetime: released when S3 holds no object for them, kept when it does. */
+/** Slots past their upload URL's lifetime, each looked at once: released when S3 holds no object for them, kept when it does. */
 export interface ExpiredSlotReleaseResult {
   scanned: number;
   released: number;
@@ -111,15 +111,20 @@ export class PhotoPendingCleanupService {
    * stale tier above owns.
    *
    * A slot whose object did land is left alone: the uploader may still confirm
-   * it, and the stale tier takes it at the cutoff if they never do. Such rows
-   * are re-checked every run until then; a HeadObject per row per hour is
-   * cheap, and the batch size bounds the work.
+   * it, and the stale tier takes it at the cutoff if they never do. The answer
+   * is final, since no PUT can reach the key any more, so it is kept on the row
+   * (`foundInS3At`) and S3 is asked once. Asking again would also let these
+   * rows fill the batch, with empty slots waiting behind them.
    */
   private async releaseExpiredEmptySlots(staleCutoff: Date, batchSize: number): Promise<ExpiredSlotReleaseResult> {
     const expiredCutoff = new Date(Date.now() - EXPIRED_UPLOAD_SLOT_AGE_SECONDS * 1000);
 
     const candidates = await this.prisma.photo.findMany({
-      where: { status: PhotoStatus.PENDING, createdAt: { gte: staleCutoff, lt: expiredCutoff } },
+      where: {
+        status: PhotoStatus.PENDING,
+        foundInS3At: null,
+        createdAt: { gte: staleCutoff, lt: expiredCutoff },
+      },
       orderBy: { createdAt: "asc" },
       take: batchSize,
       select: { id: true, s3Key: true, eventId: true },
@@ -133,6 +138,10 @@ export class PhotoPendingCleanupService {
       try {
         const head = await this.s3Service.headObject(photo.s3Key);
         if (head.exists) {
+          await this.prisma.photo.updateMany({
+            where: { id: photo.id, status: PhotoStatus.PENDING },
+            data: { foundInS3At: new Date() },
+          });
           retained += 1;
           continue;
         }

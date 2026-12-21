@@ -546,22 +546,34 @@ export class PhotosService {
   async deletePhoto(photoId: string, callerId: string): Promise<void> {
     const photo = await this.prisma.photo.findUnique({
       where: { id: photoId },
-      include: { event: { include: { eventAccesses: { where: { userId: callerId } } } } },
+      include: { event: { include: eventForPhotoVisibilityInclude(callerId) } },
     });
     if (!photo) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
 
     const ability = await this.abilityFactory.createForCaller(callerId);
+    const target = subject(PHOTO_SUBJECT, photo);
+    const isOwnPhoto = photo.addedById === callerId;
+    if (!isOwnPhoto) {
+      authorize(ability, PHOTO_ACTIONS.READ, target);
+      // Nobody removes someone else's photo while the platform reviews the event
+      // or after it suspended it: an unreported photo has no evidence copy, so it
+      // would be gone before anyone looked. The uploader can still take back
+      // their own (docs/moderation.md §7, §8).
+      if (ability.can(PHOTO_ACTIONS.DELETE, target)) assertNotHeldByPlatform(photo.event);
+      // A photo GET /photos/:photoId answers 404 for is a 404 here too: no
+      // refusal says it exists, and nobody deletes what they can't look at.
+      if (
+        photo.status !== PhotoStatus.READY ||
+        !(await this.photoVisibilityService.isVisibleTo(photoId, callerId, photo.event))
+      ) {
+        throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+      }
+    }
     // Uploaders may delete their own photos; any other member needs to be an organizer.
-    authorize(ability, PHOTO_ACTIONS.DELETE, subject(PHOTO_SUBJECT, photo), {
+    authorize(ability, PHOTO_ACTIONS.DELETE, target, {
       isMember: photo.event.eventAccesses.length > 0,
       refusal: "ORGANIZER_ONLY",
     });
-    // Nobody removes someone else's photo while the platform reviews the event
-    // or after it suspended it: an unreported photo has no evidence copy, so it
-    // would be gone before anyone looked. The uploader can still take back
-    // their own (docs/moderation.md §7, §8).
-    const isOwnPhoto = photo.addedById === callerId;
-    if (!isOwnPhoto) assertNotHeldByPlatform(photo.event);
 
     // S3 first: if it fails the row survives and the delete can be retried. A
     // reported photo is copied to evidence before it goes; if that copy fails

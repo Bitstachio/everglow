@@ -4422,7 +4422,7 @@
           "invitationUrl": {
             "type": "string",
             "nullable": true,
-            "description": "Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL."
+            "description": "Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL."
           },
           "invites": {
             "description": "Per-role invitation links. Populated for organizers; empty for other members so invite tokens are not leaked.",
@@ -4612,7 +4612,9 @@
         "properties": {
           "userId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true,
+            "description": "The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise."
           },
           "name": {
             "type": "string",
@@ -4644,7 +4646,9 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 100
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Null while the event is suspended, for anyone who isn't a member."
           },
           "date": {
             "type": "string",
@@ -4693,7 +4697,7 @@
           },
           "host": {
             "nullable": true,
-            "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.",
+            "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.",
             "type": "object",
             "allOf": [
               {

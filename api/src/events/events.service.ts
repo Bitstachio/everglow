@@ -47,6 +47,7 @@ import {
   eventAccessWithUserInclude,
   eventBanWithUserInclude,
   eventWithCallerAccessInclude,
+  LISTED_MEMBER,
   InviteHost,
   InvitePreview,
 } from "./events.types";
@@ -555,10 +556,7 @@ export class EventsService {
     return updated;
   }
 
-  /**
-   * The caller's role on each event. Events the caller can read always have a
-   * membership row; a missing row is a bug in the call site.
-   */
+  /** The caller's role on each event. An event they are not, or no longer, a member of is missing. */
   async accessLevelsForCaller(eventIds: string[], callerId: string): Promise<Map<string, AccessLevel>> {
     if (eventIds.length === 0) return new Map();
     const rows = await this.prisma.eventAccess.findMany({
@@ -568,35 +566,10 @@ export class EventsService {
     return new Map(rows.map((row) => [row.eventId, row.accessLevel]));
   }
 
-  async accessLevelForCaller(eventId: string, callerId: string): Promise<AccessLevel> {
-    const access = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: callerId, eventId } },
-      select: { accessLevel: true },
-    });
-    if (!access) throw new ApiException("NOT_A_MEMBER", { eventId });
-    return access.accessLevel;
-  }
-
   /**
-   * Invite rows for organizers only. Non-organizers get an empty list so
-   * invite tokens are not leaked on event responses. A closed event has no
-   * invites to share, since it can't be joined.
-   */
-  async listInvitesForCaller(eventId: string, callerId: string): Promise<EventInvite[]> {
-    const access = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: callerId, eventId } },
-      include: { event: { select: { galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true } } },
-    });
-    if (!access || access.accessLevel !== AccessLevel.ORGANIZER) return [];
-    if (galleryStateOf(access.event) === GALLERY_STATES.CLOSED) return [];
-
-    return this.prisma.eventInvite.findMany({ where: { eventId, accessLevel: { in: EVENT_INVITE_ACCESS_LEVELS } } });
-  }
-
-  /**
-   * The invite rows of a list of events in one query, for the events where
-   * `accessLevels` makes the caller an organizer and the gallery has not
-   * closed. The same rule as `listInvitesForCaller`; other events get none.
+   * The invite rows of these events in one query, for organizers only:
+   * everyone else gets none, so invite tokens are not leaked on event
+   * responses. A closed event has none to share, since it can't be joined.
    */
   async invitesForOrganizer(
     events: Event[],
@@ -690,9 +663,8 @@ export class EventsService {
     authorize(ability, EVENT_ACTIONS.READ, subject(EVENT_SUBJECT, loaded));
 
     const [accesses, photoCounts] = await Promise.all([
-      // Members whose account is being deleted are already gone from the roll.
       this.prisma.eventAccess.findMany({
-        where: { eventId, user: { deletionStartedAt: null } },
+        where: { eventId, ...LISTED_MEMBER },
         include: eventAccessWithUserInclude(callerId),
         orderBy: { createdAt: "asc" },
       }),
@@ -720,7 +692,7 @@ export class EventsService {
     if (callerId === targetUserId) throw new ApiException("CANNOT_CHANGE_OWN_ROLE");
 
     const targetAccess = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: targetUserId, eventId } },
+      where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
       include: eventAccessWithUserInclude(callerId),
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
@@ -740,12 +712,12 @@ export class EventsService {
       if (demotesOrganizer) await assertNotLastOrganizer(tx, eventId, targetUserId);
       const access = await tx.eventAccess
         .update({
-          where: { userId_eventId: { userId: targetUserId, eventId } },
+          where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
           data: { accessLevel },
           include: eventAccessWithUserInclude(callerId),
         })
         .catch((error: unknown) => {
-          // The target left, or was removed, since the read above.
+          // The target left, was removed or started deleting their account since the read above.
           if (isRecordNotFound(error)) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
           throw error;
         });

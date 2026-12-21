@@ -469,7 +469,7 @@ export type EventResponseDto = {
    */
   accessLevel: AccessLevel;
   /**
-   * Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL.
+   * Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL.
    */
   invitationUrl: string | null;
   /**
@@ -565,7 +565,10 @@ export type InvitePreviewState =
 export type InviteAccessLevel = "PARTICIPANT" | "VIEWER";
 
 export type InviteHostResponseDto = {
-  userId: string;
+  /**
+   * The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise.
+   */
+  userId: string | null;
   /**
    * Null once their profile is gone.
    */
@@ -581,7 +584,10 @@ export type InvitePreviewResponseDto = {
    * The event's id, only when the caller is already a member (ALREADY_A_MEMBER); null otherwise.
    */
   eventId: string | null;
-  title: string;
+  /**
+   * Null while the event is suspended, for anyone who isn't a member.
+   */
+  title: string | null;
   /**
    * Calendar day of the event (YYYY-MM-DD), no time of day.
    */
@@ -612,7 +618,7 @@ export type InvitePreviewResponseDto = {
    */
   memberLimit: number | null;
   /**
-   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.
+   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.
    */
   host: InviteHostResponseDto | null;
 };

@@ -28,7 +28,7 @@ import {
   expectedReportResponse,
 } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID, buildPhoto, withPhotoDerivatives } from "./helpers/photos.fixtures";
-import { TEST_NOW, TEST_USER_ID, buildUserWithDetails, buildUserWithoutDetails } from "./helpers/users.fixtures";
+import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const photoReportsPath = (photoId = TEST_PHOTO_ID) => `/${API_GLOBAL_PREFIX}/photos/${photoId}/reports`;
 const memberReportsPath = (targetUserId = TEST_TARGET_USER_ID, eventId = TEST_EVENT_ID) =>
@@ -92,11 +92,12 @@ describe("Moderation (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
-    // Defaults: nothing reported yet, the photo is visible, the target is an ordinary member.
+    // Defaults: nothing reported or blocked yet, the photo is visible, the target is an ordinary member.
     prisma.report.findFirst.mockResolvedValue(null);
     prisma.report.groupBy.mockResolvedValue([]);
     prisma.report.count.mockResolvedValue(1);
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.userBlock.findMany.mockResolvedValue([]);
     prisma.photo.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(buildTargetParticipantAccess());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
@@ -204,7 +205,7 @@ describe("Moderation (integration)", () => {
     });
 
     it("returns 403 when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildParticipantAccess()]) as never);
 
       await request(httpServer).post(photoReportsPath()).set(authHeader()).send(payload).expect(403);

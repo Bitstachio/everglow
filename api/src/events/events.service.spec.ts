@@ -129,6 +129,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date(createEventDto.date),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -156,6 +157,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date("2026-09-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -180,6 +182,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date("2026-08-01T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -794,13 +797,13 @@ describe("EventsService", () => {
     });
 
     it("returns an empty array when the user has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(userWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const result = await service.findAllForUser(userId);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: userId },
-        include: userWithDetailsInclude,
+        where: { id: userId, details: { isNot: null } },
+        select: { id: true },
       });
       expect(result).toEqual([]);
       expect(prisma.event.findMany).not.toHaveBeenCalled();
@@ -2826,72 +2829,51 @@ describe("EventsService", () => {
     });
   });
 
-  describe("listInvitesForCaller", () => {
+  describe("invitesForOrganizer", () => {
     const invites = [participantInvite, viewerInvite];
 
-    const gallery = (opensInMs: number, closesInMs: number) => ({
-      event: {
-        galleryOpensAt: new Date(Date.now() + opensInMs),
-        galleryClosesAt: new Date(Date.now() + closesInMs),
-        galleryClosedAt: null,
-      },
+    const withGallery = (opensInMs: number, closesInMs: number): Event => ({
+      ...eventCreatedByUser,
+      galleryOpensAt: new Date(Date.now() + opensInMs),
+      galleryClosesAt: new Date(Date.now() + closesInMs),
+      galleryClosedAt: null,
     });
-    const openGallery = gallery(-60_000, 60_000);
+    const openEvent = withGallery(-60_000, 60_000);
+    const as = (accessLevel: AccessLevel) => new Map([[openEvent.id, accessLevel]]);
 
     it("returns invites when the caller is an organizer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...openGallery } as never);
       prisma.eventInvite.findMany.mockResolvedValue(invites);
 
-      const result = await service.listInvitesForCaller(eventId, callerId);
+      const result = await service.invitesForOrganizer([openEvent], as(AccessLevel.ORGANIZER));
 
-      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: callerId, eventId } },
-        include: { event: { select: { galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true } } },
-      });
       expect(prisma.eventInvite.findMany).toHaveBeenCalledWith({
-        where: { eventId, accessLevel: { in: ["PARTICIPANT", "VIEWER"] } },
+        where: { eventId: { in: [eventId] }, accessLevel: { in: ["PARTICIPANT", "VIEWER"] } },
       });
-      expect(result).toEqual(invites);
+      expect(result).toEqual(new Map([[eventId, invites]]));
     });
 
     it("returns invites for an upcoming event, which people can join", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...gallery(60_000, DAY_MS) } as never);
       prisma.eventInvite.findMany.mockResolvedValue(invites);
 
-      await expect(service.listInvitesForCaller(eventId, callerId)).resolves.toEqual(invites);
+      await expect(
+        service.invitesForOrganizer([withGallery(60_000, DAY_MS)], as(AccessLevel.ORGANIZER)),
+      ).resolves.toEqual(new Map([[eventId, invites]]));
     });
 
     it("returns no invites for a closed event, even to an organizer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...gallery(-DAY_MS, -60_000) } as never);
-
-      await expect(service.listInvitesForCaller(eventId, callerId)).resolves.toEqual([]);
+      await expect(
+        service.invitesForOrganizer([withGallery(-DAY_MS, -60_000)], as(AccessLevel.ORGANIZER)),
+      ).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
 
-    it("returns an empty array when the caller is a participant", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(participantAccess);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
+    it.each([AccessLevel.PARTICIPANT, AccessLevel.VIEWER])("returns none to a %s", async (accessLevel) => {
+      await expect(service.invitesForOrganizer([openEvent], as(accessLevel))).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
 
-    it("returns an empty array when the caller is a viewer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(viewerAccess);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
-      expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
-    });
-
-    it("returns an empty array when the caller has no access", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(null);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
+    it("returns none when the caller has no access", async () => {
+      await expect(service.invitesForOrganizer([openEvent], new Map())).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
   });
@@ -3324,7 +3306,7 @@ describe("EventsService", () => {
       const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.ORGANIZER);
 
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
         data: { accessLevel: AccessLevel.ORGANIZER },
         include: eventAccessWithUserInclude(callerId),
       });

@@ -29,7 +29,7 @@ It replaces the personal 5 GB storage limit with limits per event; [photos-archi
 - **Deleting** an event removes it for everyone. It's possible only once the event is deactivated or its gallery has closed (`EVENT_STILL_ACTIVE`), the way WhatsApp asks you to exit a group before deleting it. Moderation has to finish first: an event under review (`EVENT_UNDER_REVIEW`) or with any open report (`EVENT_HAS_OPEN_REPORTS`) can't be deleted ([moderation.md §7](./moderation.md#7-evidence-deletes-and-retention)), and neither can a suspended one, closed or not (`EVENT_SUSPENDED`): it is the platform's to restore or delete ([moderation.md §8](./moderation.md#8-platform-tools)). Deactivating stays allowed, so the event still stops counting toward the 2.
 - **A closed event**, whether it closed on schedule or was deactivated, stays in its members' lists, marked closed, with its details and members. Members can remove it from their list (leaving it), and organizers can delete it for everyone. What it no longer allows:
   - **seeing photos**: from the close time on, its photos aren't listed or opened for anyone, organizers included, even before the close job removes them;
-  - **joining**: the invite links stop working (`EVENT_GALLERY_CLOSED`), and event responses list no invites;
+  - **joining**: the invite links stop working (`EVENT_GALLERY_CLOSED`), and event responses carry no invite link (`invites` is empty and `invitationUrl` is null);
   - **new invite links**: regenerating one is refused;
   - **a new date or gallery length**: both are locked once the gallery opens. The title, description and cover can still change;
   - **deleting photos on leave**: `?photos=DELETE` is ignored, so photos kept as evidence (open reports) can't be removed by a member.

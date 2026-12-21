@@ -49,7 +49,7 @@ export class EventResponseDto {
     nullable: true,
     type: String,
     description:
-      "Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL.",
+      "Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL.",
   })
   invitationUrl: string | null;
 
