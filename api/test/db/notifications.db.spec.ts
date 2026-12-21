@@ -290,6 +290,35 @@ describeDb("notifications against Postgres", () => {
       await a.event.delete({ where: { id: eventId } });
     });
 
+    it("goes by the recipient's role when it is sent, not when it was queued", async () => {
+      const eventId = await createEvent(a);
+      await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
+      const role = { userId_eventId: { userId, eventId } };
+      const queueOne = async (type: NotificationType, data: object) => {
+        const expo = fakeExpo(0);
+        await a.notification.create({
+          data: { userId, type, data: { eventId, ...data }, dedupeKey: `${type}:${userId}:${randomUUID()}` },
+        });
+        return { expo, deliver: () => senderOn(a, expo).sendPending() };
+      };
+      const shown = (expo: ReturnType<typeof fakeExpo>) => {
+        const [[message]] = expo.send.mock.calls[0] as unknown as [{ body: string; data: { url: string } }[]];
+        return [message.body, message.data.url];
+      };
+
+      const opened = await queueOne(NotificationType.GALLERY_OPENED, {});
+      await a.eventAccess.update({ where: role, data: { accessLevel: AccessLevel.VIEWER } });
+      await opened.deliver();
+      expect(shown(opened.expo)).toEqual(["See the photos as people add them.", `/events/${eventId}`]);
+
+      const removed = await queueOne(NotificationType.PHOTO_REMOVED, { photoId: randomUUID() });
+      await a.eventAccess.delete({ where: role });
+      await removed.deliver();
+      expect(shown(removed.expo)).toEqual(["One of your photos was removed from an event.", "/"]);
+
+      await a.event.delete({ where: { id: eventId } });
+    });
+
     it("runs receipts on one instance at a time", async () => {
       await queue(1);
       await senderOn(a, fakeExpo(0)).sendPending();
