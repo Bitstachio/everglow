@@ -296,7 +296,7 @@ revoke the refresh token (POST /oauth/revoke) â†’ clear the Auth0 web session â†
 2. **Clear the web session** with `webAuth.clearSession`, so the next Universal Login does not sign the same person straight back in.
 3. **Clear the credentials manager**, in a `finally`, so a cancelled or failed step above never leaves tokens on the phone.
 
-The auth context then clears the account (`clearAccount("signedOut")`: the query cache, the session snapshot saved for the next launch, expo-image's caches, `user`, `identity`, a waiting invite, and the upload trays registered in `mobile/lib/account-cleared.ts`). Account deletion signs out the same way, onto Deleted (14.12).
+The auth context then clears the account (`clearAccount("signedOut")`: the query cache, the session snapshot saved for the next launch, expo-image's caches, `user`, `identity`, a waiting invite, and the upload trays registered in `mobile/lib/account-cleared.ts`). Account deletion signs out the same way, onto Deleted (14.12). The phone's own HTTP cache has nothing to clear: every answer says `Cache-Control: no-store` (`api/src/common/http/answer-headers.middleware.ts`).
 
 A session that ends on its own takes a shorter path, `handleSessionExpired`: a 401 from the API (section 2) or a password change that killed the refresh token ([Credential changes](./credential-changes.md), section 2.1). It clears the credentials manager and the account with reason `sessionExpired`, which keeps unfinished uploads on the phone for the same person, and does not revoke. After a password change Auth0 has already revoked the token. After a 401 the stored tokens are only dropped from the phone.
 

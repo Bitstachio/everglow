@@ -112,3 +112,30 @@ test("ignores overlapping presses while a change is in flight", async () => {
     await first;
   });
 });
+
+describe("after the screen was left", () => {
+  const leaveWhileMinting = async () => {
+    let answer!: { resolve: (value: { ticketUrl: string }) => void; reject: (reason: Error) => void };
+    mockMutateAsync.mockReturnValue(
+      new Promise<{ ticketUrl: string }>((resolve, reject) => {
+        answer = { resolve, reject };
+      }),
+    );
+    const { result, unmount } = await renderHook(() => useChangePassword());
+    await act(async () => void result.current.handleChangePassword());
+    await unmount();
+    return answer;
+  };
+
+  test("doesn't open the password page", async () => {
+    const answer = await leaveWhileMinting();
+    await act(async () => answer.resolve({ ticketUrl: "https://auth0.example/ticket" }));
+    expect(mockOpenTicket).not.toHaveBeenCalled();
+  });
+
+  test("says nothing when it fails", async () => {
+    const answer = await leaveWhileMinting();
+    await act(async () => answer.reject(new Error("Offline")));
+    expect(alert).not.toHaveBeenCalled();
+  });
+});

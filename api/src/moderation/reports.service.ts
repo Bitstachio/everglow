@@ -1,6 +1,7 @@
 import { subject } from "@casl/ability";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   AccessLevel,
   Event,
@@ -27,12 +28,14 @@ import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
 import { assertNotLastOrganizer } from "src/events/last-organizer";
-import { eventWithCallerAccessInclude } from "src/events/events.types";
+import { eventWithCallerAccessInclude, LISTED_MEMBER } from "src/events/events.types";
+import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { lockForTransaction, runExclusively } from "src/prisma/advisory-lock";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CreateReportDto } from "./dto/create-report.dto";
@@ -45,6 +48,7 @@ import {
   ReportResolutionAction,
   CHILD_SAFETY_HOLD_DAYS,
   PLATFORM_ONLY_REPORT_REASONS,
+  REPORT_DAILY_LIMIT_WINDOW_HOURS,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
   SEVERE_REPORT_REASONS,
   STALE_REPORT_AFTER_HOURS,
@@ -53,8 +57,16 @@ import {
   underReviewThreshold,
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
+import { assertNotOwnCase, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
-import { ageInDays, alertRemovalDeadlines, remindLongOpenReports, removalDueAtFor } from "./report-deadlines";
+import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
+import {
+  ageInDays,
+  alertRemovalDeadlines,
+  markReports,
+  remindLongOpenReports,
+  removalDueAtFor,
+} from "./report-deadlines";
 import {
   PLATFORM_ESCALATIONS,
   escalateToPlatform,
@@ -77,8 +89,8 @@ const reportTargetLockKey = ({ targetType, eventId, photoId, reportedUserId }: R
 
 /** Facts about the target that decide whether a new report is escalated. */
 interface EscalationContext {
-  /** The reported user's role in the event; null when they are not a member or no longer exist. */
-  reportedAccessLevel: AccessLevel | null;
+  /** The reported user's place in the event; null when they are not a member or no longer exist. */
+  reportedAccess: Pick<EventAccess, "userId" | "accessLevel"> | null;
   /** The event's hide threshold, for PHOTO reports. */
   hideThreshold?: number;
   /** An EVENT report: always the platform owner's to review. */
@@ -132,6 +144,7 @@ export class ReportsService {
     private readonly photoPurgeService: PhotoPurgeService,
     private readonly evidenceService: EvidenceService,
     private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -179,7 +192,7 @@ export class ReportsService {
       target,
       dto,
       {
-        reportedAccessLevel: uploaderAccess?.accessLevel ?? null,
+        reportedAccess: uploaderAccess,
         hideThreshold: reportHideThreshold(photo.event._count.eventAccesses),
       },
       {
@@ -208,7 +221,7 @@ export class ReportsService {
     }
 
     const targetAccess = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: targetUserId, eventId } },
+      where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
 
@@ -224,7 +237,7 @@ export class ReportsService {
       callerId,
       target,
       dto,
-      { reportedAccessLevel: targetAccess.accessLevel, galleryClosed: isGalleryClosed(event) },
+      { reportedAccess: targetAccess, galleryClosed: isGalleryClosed(event) },
       { subjectUserId: targetUserId },
     );
   }
@@ -256,7 +269,7 @@ export class ReportsService {
       target,
       dto,
       {
-        reportedAccessLevel: null,
+        reportedAccess: null,
         targetIsEvent: true,
         coverUpdatedById: event.coverUpdatedById,
         memberCount: event._count.eventAccesses,
@@ -395,6 +408,7 @@ export class ReportsService {
 
     const { resolved, closedReports, removedMember, severeMoved, queued } = await this.prisma.$transaction(
       async (tx) => {
+        await lockEventReports(tx, event.id);
         // Guarded on OPEN and the queue so that, of two organizers acting at
         // once, one wins and the other is told, instead of both removing things.
         const [acted] = await tx.report.updateManyAndReturn({
@@ -443,7 +457,7 @@ export class ReportsService {
               removedByRole: ReportActorRole.ORGANIZER,
               photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
               excludePhotoIds: photo ? [photo.id] : [],
-            })
+            }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
           : null;
 
         const queued = await this.notifyRemovals(tx, { eventId: event.id, reportId, photo, removedMemberId });
@@ -508,6 +522,7 @@ export class ReportsService {
   ): Promise<Report> {
     const reportId = loaded.id;
     const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, loaded.eventId);
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -590,14 +605,10 @@ export class ReportsService {
   private async reportStaleReportsNow(now: Date): Promise<StaleReportCheckResult> {
     const cutoff = new Date(now.getTime() - STALE_REPORT_AFTER_HOURS * 60 * 60 * 1000);
 
-    const timedOut = await this.prisma.report.findMany({
-      where: { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
-      select: { id: true },
-    });
-    const moved = await escalateToPlatform(
+    const moved = await writeFreeReports(
       this.prisma,
-      timedOut.map((report) => report.id),
-      ReportEscalation.ORGANIZER_TIMEOUT,
+      { status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS, createdAt: { lt: cutoff } },
+      (tx, reportIds) => escalateToPlatform(tx, reportIds, ReportEscalation.ORGANIZER_TIMEOUT),
     );
     logEscalations(this.logger, moved, ReportEscalation.ORGANIZER_TIMEOUT);
 
@@ -632,7 +643,7 @@ export class ReportsService {
         },
         "Platform reports have waited longer than the response window",
       );
-      await this.prisma.report.updateMany({ where: overdue, data: { overdueAlertedAt: now } });
+      await markReports(this.prisma, overdue, { overdueAlertedAt: now });
     }
 
     const deadlines = await alertRemovalDeadlines(this.prisma, this.logger, now);
@@ -651,7 +662,8 @@ export class ReportsService {
    * reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO
    * when it is an intimate-image one: its image is the event's cover, and this
    * is the verdict on it. Removing an intimate image also deletes its evidence
-   * copy: only the hash is kept (§7).
+   * copy: only the hash is kept (§7). A moderator leaves a report that is their
+   * own case to another one, if there is one (assertNotOwnCase).
    */
   async resolveAsPlatform(
     reportId: string,
@@ -740,10 +752,33 @@ export class ReportsService {
 
     const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => reason !== loaded.reason);
 
+    const settledWithIt: Prisma.ReportWhereInput | null = sameTarget && {
+      AND: [
+        { id: { not: reportId } },
+        { status: ReportStatus.OPEN },
+        sameTarget,
+        ...(removes ? [] : [{ reason: { notIn: judgedOnTheirOwn } }]),
+      ],
+    };
+    // Removing a member can settle the reports they filed too (§6).
+    const filedByRemoved = removedMemberId ? { eventId: loaded.eventId, reporterId: removedMemberId } : null;
+    const decided: PlatformCase = {
+      reports: { OR: [{ id: reportId }, settledWithIt, filedByRemoved].filter((where) => where !== null) },
+      eventId: loaded.targetType === ReportTargetType.EVENT ? loaded.eventId : null,
+    };
+
+    let ownCase = false;
     let reviewLiftedFrom: Date | null = null;
     const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
+      await lockEventReports(tx, loaded.eventId);
+      ownCase = await assertNotOwnCase(
+        tx,
+        moderatorId,
+        decided,
+        () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
+      );
 
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
@@ -751,19 +786,8 @@ export class ReportsService {
       });
       if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
-      const others = sameTarget
-        ? await tx.report.updateManyAndReturn({
-            where: {
-              AND: [
-                { id: { not: reportId } },
-                { status: ReportStatus.OPEN },
-                sameTarget,
-                ...(removes ? [] : [{ reason: { notIn: judgedOnTheirOwn } }]),
-              ],
-            },
-            data: resolution,
-            select: { id: true },
-          })
+      const others = settledWithIt
+        ? await tx.report.updateManyAndReturn({ where: settledWithIt, data: resolution, select: { id: true } })
         : [];
 
       if (photo) await tx.photo.deleteMany({ where: { id: photo.id } });
@@ -775,7 +799,7 @@ export class ReportsService {
             removedByRole: ReportActorRole.PLATFORM,
             photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
             excludePhotoIds: photo ? [photo.id] : [],
-          })
+          }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
         : null;
 
       // Dismissing the last OPEN event report ends the review it caused (§4).
@@ -851,12 +875,18 @@ export class ReportsService {
         removedPhotoId: photo?.id ?? null,
         coverRemoved,
         removedMemberId,
+        ownCase,
         audit: true,
       },
       "Report resolved by the platform",
     );
 
     return resolved;
+  }
+
+  /** The ban a removal writes can't point at an account that was deleted since the report was read. */
+  private rethrowMemberGone(error: unknown, reportId: string): never {
+    throw isForeignKeyViolation(error) ? new ApiException("REPORTED_MEMBER_GONE", { reportId }) : error;
   }
 
   /**
@@ -1009,12 +1039,54 @@ export class ReportsService {
   }
 
   /**
+   * Refuses the caller's new report when it is one more than REPORT_DAILY_LIMIT
+   * in the event in the last REPORT_DAILY_LIMIT_WINDOW_HOURS. Call it in the
+   * report's transaction, after the insert: a repeat inserts nothing, so it
+   * never gets here, and a refusal takes the new row back with it.
+   */
+  private async assertWithinDailyLimit(tx: Prisma.TransactionClient, callerId: string, eventId: string): Promise<void> {
+    const limit = this.configService.getOrThrow<number>("moderation.reportDailyLimit");
+    const since = new Date(Date.now() - REPORT_DAILY_LIMIT_WINDOW_HOURS * 60 * 60 * 1000);
+    const filed = await tx.report.count({
+      where: {
+        reporterId: callerId,
+        eventId,
+        createdAt: { gt: since },
+        reason: { notIn: [...PLATFORM_ONLY_REPORT_REASONS] },
+      },
+    });
+    if (filed > limit) throw new ApiException("REPORT_DAILY_LIMIT_REACHED", { limit });
+  }
+
+  /**
+   * Saves the report. When something it points at was deleted since the caller
+   * read it (the photo, its uploader, the member, the event), files it again:
+   * that reads what is left, and answers as if it had come a moment later.
+   */
+  private async createReport(
+    callerId: string,
+    target: ReportTarget,
+    dto: CreateReportDto,
+    context: EscalationContext,
+    snapshot: EvidenceSnapshot,
+  ): Promise<Report> {
+    try {
+      return await this.saveReport(callerId, target, dto, context, snapshot);
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) throw error;
+      if (target.photoId) return this.reportPhoto(target.photoId, callerId, dto);
+      if (target.reportedUserId) return this.reportMember(target.eventId, target.reportedUserId, callerId, dto);
+      return this.reportEvent(target.eventId, callerId, dto);
+    }
+  }
+
+  /**
    * Creates the report with its evidence snapshot, or returns the caller's
    * OPEN report on the same target. The partial unique indexes are the only
    * duplicate check, on purpose: a lookup before the insert would still lose
    * to a concurrent submission.
    */
-  private async createReport(
+  private async saveReport(
     callerId: string,
     target: ReportTarget,
     dto: CreateReportDto,
@@ -1037,8 +1109,14 @@ export class ReportsService {
     //
     // What the report tips over and the pushes about it are written with it
     // too: all of it is saved or none, and a caller who gets a 500 can retry.
-    // Reports on one target take turns, so each counts every one before it.
+    // Reports on one target take turns, so each counts every one before it. So
+    // do one member's in an event, for the daily limit.
+    const isLimited = !PLATFORM_ONLY_REPORT_REASONS.includes(dto.reason);
     const saved = await this.prisma.$transaction(async (tx) => {
+      // A report about the event takes turns with its organizers leaving it:
+      // each of them has either left before it is filed, or is kept with it.
+      if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
+      if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
       const [row] = await tx.report.createManyAndReturn({
         data: [
@@ -1063,6 +1141,7 @@ export class ReportsService {
         skipDuplicates: true,
       });
       if (!row) return null;
+      if (isLimited) await this.assertWithinDailyLimit(tx, callerId, target.eventId);
       await this.evidenceService.writeSnapshot(tx, row.id, snapshot);
 
       // What this report did once it was counted: tipped a photo over its hide
@@ -1195,13 +1274,13 @@ export class ReportsService {
     if (reason === ReportReason.CHILD_SAFETY) reasons.push(ReportEscalation.CHILD_SAFETY);
     if (reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) reasons.push(ReportEscalation.INTIMATE_IMAGE);
     if (context.targetIsEvent) reasons.push(ReportEscalation.TARGET_IS_EVENT);
-    if (context.reportedAccessLevel === AccessLevel.ORGANIZER) {
+    if (context.reportedAccess?.accessLevel === AccessLevel.ORGANIZER) {
       reasons.push(ReportEscalation.TARGET_IS_ORGANIZER);
-      // Nobody in the event could resolve a report about its only organizer.
-      const organizers = await this.prisma.eventAccess.count({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER },
+      // With no other organizer who can act, nobody in the event could resolve it.
+      const others = await this.prisma.eventAccess.count({
+        where: { ...WORKING_ORGANIZER, eventId, userId: { not: context.reportedAccess.userId } },
       });
-      if (organizers === 1) reasons.push(ReportEscalation.TARGET_IS_SOLE_ORGANIZER);
+      if (others === 0) reasons.push(ReportEscalation.TARGET_IS_SOLE_ORGANIZER);
     }
     if (context.galleryClosed) reasons.push(ReportEscalation.GALLERY_CLOSED);
 

@@ -15,7 +15,11 @@ jest.mock("expo-secure-store", () => ({
   setItem: (key: string, value: string) => mockStore.set(key, value),
   deleteItemAsync: (key: string) => Promise.resolve(void mockStore.delete(key)),
 }));
-jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-CA" }] }));
+let mockTimeZone: string | null = "America/Halifax";
+jest.mock("expo-localization", () => ({
+  getLocales: () => [{ languageTag: "en-CA" }],
+  getCalendars: () => [{ timeZone: mockTimeZone }],
+}));
 jest.mock("@/lib/api/generated", () => ({
   devicesControllerRegister: jest.fn(),
   devicesControllerUnregister: jest.fn(),
@@ -48,6 +52,7 @@ beforeEach(() => {
   // Each test starts from a phone nobody is signed in on.
   resetDeviceRegistration("signedOut");
   mockStore.clear();
+  mockTimeZone = "America/Halifax";
   jest.clearAllMocks();
   projectIfAllowed.mockResolvedValue("project-1");
   deviceToken.mockResolvedValue(APNS);
@@ -62,7 +67,7 @@ describe("registerThisDevice", () => {
 
     expect(expoToken).toHaveBeenCalledWith("project-1", APNS);
     expect(register).toHaveBeenCalledWith({
-      body: { token: TOKEN, platform: "IOS", locale: "en-CA" },
+      body: { token: TOKEN, platform: "IOS", locale: "en-CA", timezone: "America/Halifax" },
       throwOnError: true,
     });
     expect(mockStore.get("push.device-id")).toBe(DEVICE_ID);
@@ -102,6 +107,27 @@ describe("registerThisDevice", () => {
     await registerThisDevice(BEN, { type: "ios", data: "apns-2" });
 
     expect(register).toHaveBeenCalledTimes(3);
+  });
+
+  it("registers again once the phone is in another time zone", async () => {
+    await registerThisDevice(ADA);
+
+    mockTimeZone = "America/Vancouver";
+
+    expect(isThisDeviceRegistered(ADA)).toBe(false);
+    await expect(registerThisDevice(ADA)).resolves.toBe(true);
+    expect(register.mock.calls.map(([options]) => options.body.timezone)).toEqual([
+      "America/Halifax",
+      "America/Vancouver",
+    ]);
+    await expect(registerThisDevice(ADA)).resolves.toBe(false);
+  });
+
+  it("registers without a time zone when the phone does not say", async () => {
+    mockTimeZone = null;
+
+    await expect(registerThisDevice(ADA)).resolves.toBe(true);
+    expect(register.mock.calls[0][0].body.timezone).toBeUndefined();
   });
 
   it("runs one at a time: a token reported while the first is in flight finds it registered", async () => {
