@@ -51,10 +51,13 @@ export class PhotoPendingCleanupService {
     for (const photo of stalePhotos) {
       let count: number;
       try {
-        // Guarded on status, and before the object goes: a late confirm that
-        // made the photo READY since the scan keeps its row and its object. A
-        // slot the uploader cancelled since is simply gone (count 0).
-        ({ count } = await this.prisma.photo.deleteMany({ where: { id: photo.id, status: PhotoStatus.PENDING } }));
+        // Guarded on status and age, and before the object goes: a late confirm
+        // that made the photo READY since the scan, or a repeated request that
+        // renewed its URL (createdAt), keeps its row and its object. A slot the
+        // uploader cancelled since is simply gone (count 0).
+        ({ count } = await this.prisma.photo.deleteMany({
+          where: { id: photo.id, status: PhotoStatus.PENDING, createdAt: { lt: cutoff } },
+        }));
       } catch (error) {
         failed += 1;
         this.logger.error(
@@ -145,10 +148,11 @@ export class PhotoPendingCleanupService {
           retained += 1;
           continue;
         }
-        // Guarded on status: if a late PUT landed and a confirm verified it
-        // between the head and here, the photo is READY and must survive.
+        // Guarded on status and age: if a late PUT landed and a confirm verified
+        // it between the head and here, the photo is READY and must survive, and
+        // one whose URL a repeated request renewed meanwhile is in use again.
         const { count } = await this.prisma.photo.deleteMany({
-          where: { id: photo.id, status: PhotoStatus.PENDING },
+          where: { id: photo.id, status: PhotoStatus.PENDING, createdAt: { lt: expiredCutoff } },
         });
         released += count;
       } catch (error) {
