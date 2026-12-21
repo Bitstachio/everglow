@@ -35,7 +35,8 @@ export const RESTRICTED: Restricted[] = [
     what: "the event's description",
     value: () => "Bring a dish",
     callers: [...ORGANIZERS, ...PARTICIPANTS, "viewer"],
-    inCell: unlessSuspended,
+    // The public invite page shows it to anyone with the link; nothing else of the event.
+    inCell: (cell) => (cell.key === "GET /events/invites/:token/public" ? true : unlessSuspended(cell)),
   },
   {
     // Hidden from the member who reported the event.
