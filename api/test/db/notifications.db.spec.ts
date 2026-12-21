@@ -254,6 +254,14 @@ describeDb("notifications against Postgres", () => {
             dedupeKey: `recent:${userId}`,
             createdAt: hoursAgo(20),
           },
+          // Only an hour old, but the day it calls "tomorrow" has begun.
+          {
+            userId,
+            type: NotificationType.GALLERY_CLOSING,
+            data: { eventId, window: "1d", until: hoursAgo(0.5).toISOString() },
+            dedupeKey: `past-its-day:${userId}`,
+            createdAt: hoursAgo(1),
+          },
           {
             userId,
             type: NotificationType.TEST,
@@ -267,10 +275,10 @@ describeDb("notifications against Postgres", () => {
 
       const result = await senderOn(a, expo).sendPending();
 
-      expect(result).toMatchObject({ claimed: 32, skipped: 30, sent: 2 });
+      expect(result).toMatchObject({ claimed: 33, skipped: 31, sent: 2 });
       expect(expo.sent).toHaveLength(4);
       expect(await a.notification.count({ where: { status: NotificationStatus.SKIPPED, lastError: "expired" } })).toBe(
-        30,
+        31,
       );
       const messages = expo.send.mock.calls.flatMap(([batch]) => batch) as { ttl?: number }[];
       const ttls = messages.flatMap(({ ttl }) => (ttl === undefined ? [] : [ttl]));

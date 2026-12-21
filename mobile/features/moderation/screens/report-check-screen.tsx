@@ -50,7 +50,7 @@ const ReportCheckScreen = () => {
           accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
           disabled={screen.revealed}
           onPress={screen.onReveal}
-          className="aspect-square overflow-hidden bg-frame-empty"
+          className="aspect-square overflow-hidden bg-frame-empty active:opacity-80"
         >
           <RetryingPhoto
             uri={(screen.revealed ? screen.photo.url : screen.photo.thumbnailUrl) ?? undefined}
