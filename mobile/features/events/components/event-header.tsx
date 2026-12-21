@@ -54,7 +54,7 @@ export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHead
     <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
       <Display variant="event">{title}</Display>
       {sub ? (
-        // Wraps on a narrow phone or with large text: "23:59 Vancouver t…" would lose whose time it is.
+        // Wraps on a narrow phone or with large text rather than cutting the last day.
         <EdgePrint className="mt-2.5">{sub}</EdgePrint>
       ) : null}
     </View>
