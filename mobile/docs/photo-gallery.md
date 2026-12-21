@@ -101,6 +101,13 @@ dismissed. Saving one frame from the viewer takes it off that list but never
 clears the rest. A frame that answers 404 was deleted: it leaves the list and
 the contact sheet instead of failing on every retry.
 
+On Android the app asks for the camera, and on Android 12 and older for writing
+to storage. It never reads the library: the system's own picker hands over the
+photos someone chooses, and saving on Android 13 and later needs no permission.
+Expo's plugins add the microphone, the media reads and the photo location by
+themselves, so `android.blockedPermissions` in `app.json` takes them out of the
+built app. A feature that needs one has to remove it from that list.
+
 Sharing uses `react-native-share` with local files, for both one photo and a
 selection. It never shares signed storage URLs and does not require library
 access. Android's receiving app can read the files after `Share.open`

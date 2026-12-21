@@ -4,7 +4,7 @@ UI icons go through `AppIcon`. The contact-sheet design uses **Phosphor** (`phos
 
 ## How it works
 
-- **Phosphor:** import a named icon from `phosphor-react-native` and pass it to `AppIcon`. Phosphor icons don't read NativeWind classes; pass `color` from `colorTokens`.
+- **Phosphor:** import a named icon from `phosphor-react-native` and pass it to `AppIcon`. Phosphor icons don't read NativeWind classes; pass `color` from `colorTokens`. Always import icons by name: `babel.config.js` turns that into an import of each icon's own file, so the app doesn't load all 1,500 at launch, and stops the build on `import *` or a re-export.
 - **Custom SVGs:** `react-native-svg-transformer` turns `assets/icons/*.svg` into components at build time. Author them with `currentColor` fill/stroke.
 
 ## Usage

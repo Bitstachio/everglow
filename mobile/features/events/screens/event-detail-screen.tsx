@@ -13,7 +13,6 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { formatDate, formatDateRange, formatDateTime } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
@@ -38,6 +37,7 @@ import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { UploadingTile } from "../components/uploading-tile";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
+import { formatEventDay, formatEventRange } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import {
   bandStock,
@@ -111,11 +111,13 @@ const EventDetailScreen = () => {
   // Closed: the photos are gone; the event and its people stay.
   if (stage === "closed") {
     const removedOn = closedOn(event);
-    const range = formatDateRange(event.galleryOpensAt, removedOn);
+    const range = formatEventRange(event, event.galleryOpensAt, removedOn);
     return (
       <SafeAreaView className="flex-1 bg-ground">
         <TopBar
-          title={screen.closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatDate(removedOn) })}
+          title={
+            screen.closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatEventDay(event, removedOn) })
+          }
           left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
           right={
             <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
@@ -183,7 +185,7 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  const sub = event.galleryClosesAt ? t("sub.until", { when: formatDateTime(event.galleryClosesAt) }) : null;
+  const sub = event.galleryClosesAt ? t("sub.until", { when: formatEventDay(event, event.galleryClosesAt) }) : null;
 
   const save: FooterAction = {
     title:
@@ -217,7 +219,7 @@ const EventDetailScreen = () => {
         return {
           kind: "locked",
           // The band already says when it opens; keep the date only for a11y.
-          accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
+          accessibilityLabel: t("footer.lockedLabel", { when: formatEventDay(event, event.date) }),
           right: organizerRight,
         };
       case "underReview":
@@ -608,7 +610,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           {sheet === "closedSending" && closed ? (
             <DialogCard
               edge={t("closedSending.edge", {
-                when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
+                when: formatEventDay(event, event.galleryState === "CLOSED" ? closedOn(event) : closed.at),
               })}
               title={t("closedSending.title", { count: screen.queue.closed })}
               body={closed.landed > 0 ? t("closedSending.body", { count: closed.landed }) : t("closedSending.bodyNone")}
@@ -740,6 +742,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
       <PhotoViewer
         frame={screen.openFrame}
         frames={screen.frames}
+        timeZone={event.timezone}
         canDelete={screen.openFrameIsDeletable}
         isOwn={!!screen.currentUserId && screen.openFrame?.photo.addedById === screen.currentUserId}
         busy={!!screen.busy}

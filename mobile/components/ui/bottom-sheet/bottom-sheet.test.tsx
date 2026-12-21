@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -68,6 +68,20 @@ test("scrim and grabber dismiss a task sheet", async () => {
   expect(onClose).toHaveBeenCalledTimes(2);
 });
 
+test("the grabber is a full tap target and changes under a finger", async () => {
+  await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
+      <Text>Sheet body</Text>
+    </BottomSheet>,
+  );
+  const [, grabber] = screen.getAllByRole("button", { name: "Dismiss" });
+  const classes = String(grabber.props.className).split(" ");
+  // The space above the bar belongs to the button.
+  expect(classes).toEqual(expect.arrayContaining(["pt-6", "pb-3"]));
+  expect(grabber.props.hitSlop).toEqual({ top: 10 });
+  expect(classes).toContainEqual(expect.stringMatching(/^active:/));
+});
+
 test("blocks every dismiss path while an action is running", async () => {
   const onClose = jest.fn();
   await renderSheet(
@@ -103,4 +117,49 @@ test("onBack sits left of the title and does not close", async () => {
   const [scrim] = screen.getAllByRole("button", { name: "Dismiss sheet" });
   await user.press(scrim);
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+describe("content taller than the sheet may be", () => {
+  const renderBody = async (content: number) => {
+    await renderSheet(
+      <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
+        <Text>Sheet body</Text>
+      </BottomSheet>,
+    );
+    const body = screen.getByTestId("sheet-body");
+    await fireEvent(body, "layout", { nativeEvent: { layout: { height: 400 } } });
+    await fireEvent(body, "contentSizeChange", 358, content);
+  };
+  /** Whether a finger going down the sheet's body, rather than its top, takes the sheet with it. */
+  const bodyDrags = () => screen.getByTestId("sheet-surface").props.onMoveShouldSetResponder !== undefined;
+
+  test("scrolls, and only the top of the sheet drags", async () => {
+    await renderBody(700);
+    expect(screen.getByTestId("sheet-body")).toHaveProp("scrollEnabled", true);
+    expect(bodyDrags()).toBe(false);
+  });
+
+  test("content that fits doesn't scroll, and the sheet drags from anywhere", async () => {
+    await renderBody(400);
+    expect(screen.getByTestId("sheet-body")).toHaveProp("scrollEnabled", false);
+    expect(bodyDrags()).toBe(true);
+  });
+});
+
+test("a nested step has its own list, so only the top of the sheet drags", async () => {
+  await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} onBack={jest.fn()} kind="task" title="Added by">
+      <Text>Sheet body</Text>
+    </BottomSheet>,
+  );
+  expect(screen.getByTestId("sheet-surface").props.onMoveShouldSetResponder).toBeUndefined();
+});
+
+test("a tap on a button lands while the keyboard is up", async () => {
+  await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} kind="confirm" accessibilityLabel="Paste a link">
+      <Text>Sheet body</Text>
+    </BottomSheet>,
+  );
+  expect(screen.getByTestId("sheet-body")).toHaveProp("keyboardShouldPersistTaps", "handled");
 });

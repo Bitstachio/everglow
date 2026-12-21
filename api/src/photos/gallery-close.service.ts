@@ -9,7 +9,7 @@ import { escalateToPlatform, logEscalations } from "src/moderation/report-escala
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { PhotoPurgeService } from "./photo-purge.service";
-import { GALLERY_CLOSE_PHOTO_CHUNK_SIZE } from "./photos.constants";
+import { GALLERY_CLOSE_PHOTO_CHUNK_SIZE, GALLERY_EMPTIED_AFTER_MS } from "./photos.constants";
 
 /** What one run did. Bytes are a decimal string so the heartbeat stays JSON. */
 export interface GalleryCloseResult {
@@ -62,7 +62,9 @@ const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
  *    its photos.
  * 2. Sweep: empty galleries closed earlier that still hold photos no OPEN
  *    report needs: their reports were resolved since, the event's review was
- *    lifted, an upload landed late, or a run stopped half way.
+ *    lifted, an upload landed late, or a run stopped half way. One that holds
+ *    no photo at all any more is marked `galleryEmptiedAt`, and later runs skip
+ *    it, so a run costs what is left to do and not how many galleries ever closed.
  *
  * Nothing is visible in the meantime: from the close time on, reads show a
  * closed gallery's photos to nobody (PhotoVisibilityService).
@@ -101,7 +103,12 @@ export class GalleryCloseService {
     }
 
     const leftovers = await this.prisma.event.findMany({
-      where: { galleryClosedAt: { not: null }, underReviewAt: null, photos: { some: REMOVABLE_PHOTOS } },
+      where: {
+        galleryEmptiedAt: null,
+        galleryClosedAt: { not: null },
+        underReviewAt: null,
+        photos: { some: REMOVABLE_PHOTOS },
+      },
       take: batchSize,
       select: { id: true },
     });
@@ -124,7 +131,25 @@ export class GalleryCloseService {
       });
     }
 
+    await this.markEmptied(now);
+
     return { ...run, bytesRemoved: run.bytesRemoved.toString() };
+  }
+
+  /**
+   * Marks the closed galleries without a photo, kept ones included: those an
+   * OPEN report or a review still holds come back next run. Also marks the
+   * galleries that closed before the column existed, on the first run.
+   */
+  private async markEmptied(now: Date): Promise<void> {
+    await this.prisma.event.updateMany({
+      where: {
+        galleryEmptiedAt: null,
+        galleryClosedAt: { lte: new Date(now.getTime() - GALLERY_EMPTIED_AFTER_MS) },
+        photos: { none: {} },
+      },
+      data: { galleryEmptiedAt: now },
+    });
   }
 
   /**

@@ -36,6 +36,16 @@ The OS can continue native transfers while the app is backgrounded. Native
 transfer scheduling remains under OS control; later JavaScript phases such
 as another batch and confirmation can wait for the app to resume.
 
+Each picked file gets a random `requestKey`, saved with it in the queue and
+sent with every request for its upload link. When the answer to such a request
+is lost, the file fails as a connection error and goes again by itself; the key
+gets it the reservation the API already made
+([uploads.md](../../docs/uploads.md#asking-for-upload-urls-again)), so its space
+is not taken twice, even after a restart or beside photos picked since. If the
+API says a key names a photo that is already on the roll, the batch is asked for
+once more without keys, and confirm reports the copy. Files queued by an app
+version from before keys have none and go as they always did.
+
 After process termination, restore jobs that had started (sending, or waiting
 with a reservation) as **Interrupted** with failure marks and Retry on the
 event page. Do not silently declare success or immediately restart those.

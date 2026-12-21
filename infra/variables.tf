@@ -15,11 +15,30 @@ variable "api_log_group_name" {
   default     = "/copilot/everglow-staging-api"
 }
 
+variable "api_service" {
+  description = "The API service in Copilot whose load balancer, target group and ECS service are alerted on (api-service-alerts.tf). It must be the one that writes api_log_group_name."
+  type = object({
+    application = string
+    environment = string
+    name        = string
+  })
+  default = {
+    application = "everglow"
+    environment = "staging"
+    name        = "api"
+  }
+
+  validation {
+    condition     = var.api_log_group_name == "/copilot/${var.api_service.application}-${var.api_service.environment}-${var.api_service.name}"
+    error_message = "api_service and api_log_group_name name different services. Set both."
+  }
+}
+
 # Keep in step with the *_ENABLED variables for that environment in
 # api/copilot/api/manifest.yml: a heartbeat alarm on a job that is off fires
 # for ever, and a job that is on without one can stop unnoticed.
 variable "api_jobs_enabled" {
-  description = "Which of the API's optional scheduled jobs run in the environment whose logs are alerted on. Each one that is on gets a heartbeat alarm and an alarm if the API boots with it off. The stale report check always runs and is always watched."
+  description = "Which of the API's optional scheduled jobs run in the environment whose logs are alerted on. Each one that is on gets a heartbeat alarm and an alarm if the API boots with it off. Jobs without a flag always run and are always watched."
   type = object({
     account_deletion_reconciler = optional(bool, false) # ACCOUNT_DELETION_RECONCILER_ENABLED
     photo_pending_cleanup       = optional(bool, true)  # PHOTO_PENDING_CLEANUP_ENABLED (on unless "false")

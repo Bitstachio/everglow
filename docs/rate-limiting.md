@@ -48,7 +48,7 @@ default (`parseIntegerEnv`, same convention as the other config files).
 | `default`   | 1000 / 60 s | client IP                          | all routes   | Every route, automatically (global guard). `GET /api/v2` is exempt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `sensitive` | 10 / 60 s   | user id (IP if the route has none) | one route    | `POST /events/join`, `GET /events/invites/:token/preview`, `POST /events/:eventId/regenerate-url`, `POST /events/:eventId/invites/:accessLevel/regenerate`, `DELETE /events/:eventId/bans/:userId`, `POST /users/me/onboarding`, `POST /users/me/password-change-ticket`, `DELETE /users/me`, `POST /photos/:photoId/reports`, `POST /events/:eventId/participants/:targetUserId/reports`, `POST /events/:eventId/reports`, `PATCH /reports/:reportId`, `PUT /users/me/blocks/:userId`, `DELETE /users/me/blocks/:userId`, `GET /admin/reports/:reportId/evidence` |
 | `uploads`   | 30 / 60 s   | user id (IP if the route has none) | one route    | `POST /events/:eventId/photos/upload-urls` (up to 20 slots per request), `POST /users/me/avatar/upload-url`, `POST /events/:eventId/cover/upload-url`                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `lookup`    | 120 / 60 s  | user id (IP if the route has none) | one route    | `GET /users/username-availability` (debounced while typing; `sensitive` would throttle normal use)                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `lookup`    | 120 / 60 s  | user id (IP if the route has none) | one route    | `GET /users/username-availability` (debounced while typing; `sensitive` would throttle normal use); `GET /events/invites/:token/public` (by address, since nobody is signed in; a venue's guests share one) |
 
 Semantics: a caller may make `limit` requests per window. The request that exceeds it starts a block lasting one
 window (`Retry-After` counts it down); requests during a block are rejected and not counted. Every request that
@@ -86,7 +86,7 @@ So there are two guards sharing one base class (`rate-limit.guard.ts`):
    flood ceiling per address, not a per-user quota, and its default is sized for many guests behind one venue NAT.
 2. **`UserRateLimitGuard`**, attached by `@RateLimit(tier)` with `UseGuards` at **handler** level. Handler-level
    guards run after controller-level ones, so by then `JwtAuthGuard` has verified the token and `req.user.id` is
-   trustworthy. It keys on that id. On a route with no authenticated user (none exists today) it falls back to the
+   trustworthy. It keys on that id. On a route with no authenticated user (the public invite) it falls back to the
    client IP.
 
 This is why `@RateLimit` is typed as a method decorator: on a class it could be ordered before
@@ -167,17 +167,33 @@ client shares the proxy's address and the whole user base shares one `default` b
 any caller sets `X-Forwarded-For` and picks a fresh bucket per request. The app is not deployed yet; set this
 when the topology is known, and verify with a request through the real load balancer.
 
-## Storage, and the multi-instance caveat
+## Where the counts live
 
-Counters live behind throttler's `ThrottlerStorage` interface. The only place that chooses an implementation is
-`createRateLimitStorage()` in [`rate-limit.storage.ts`](../api/src/common/rate-limit/rate-limit.storage.ts), which
-`RateLimitModule` hands to `ThrottlerModule`. Today it returns throttler's in-memory store.
+`RateLimitStorage` ([`rate-limit.storage.ts`](../api/src/common/rate-limit/rate-limit.storage.ts)) implements throttler's
+`ThrottlerStorage` interface and picks a place by tier:
 
-In-memory counters are per process. With N API instances behind a load balancer each keeps its own count, so a
-caller effectively gets up to N times every limit, and a restart clears all counts. That is acceptable for a
-single instance. Before scaling out, return a shared store from `createRateLimitStorage()` (for example
-`@nest-lab/throttler-storage-redis`); guards, decorators, and controllers do not change. The log
-de-duplication is also per process, so N instances may each log a blocked bucket once.
+| Tier                   | Counted in                            | With N copies of the API                   | After a restart or deploy |
+| ---------------------- | ------------------------------------- | ------------------------------------------ | ------------------------- |
+| `sensitive`, `uploads` | Postgres, the `RateLimitBucket` table | The limit holds across all of them         | The count is kept         |
+| `default`, `lookup`    | Memory, by each copy for itself       | A caller can reach up to N times the limit | The count starts again    |
+
+`sensitive` and `uploads` guard what someone could guess and what costs us something, so their limit has to mean what it
+says. The other two stop floods, where being out by the number of copies is fine. `default` also applies to every request,
+and counting it in Postgres would add a write to each one.
+
+- **Counting is one statement** (`INSERT … ON CONFLICT DO UPDATE`), so requests at the same moment are counted one after
+  another by the row's lock.
+- **If the database cannot count**, the copy counts in memory and logs `rate_limit.shared_count_failed`. A limit is never
+  the reason a request fails.
+- **The table is `UNLOGGED`.** A database crash, or a hosted database going to sleep, empties it. That costs at most one
+  window of counting, and a count does not wait for the disk.
+- **Rows hold no id or address**, only the hashed key, the count and when the window ends. Expired rows are deleted about
+  once an hour while there is traffic.
+
+The log de-duplication is per process, so N copies may each log a blocked bucket once.
+
+A shared cache such as Redis becomes worth its cost when `default` has to hold across copies too, or when counting shows
+up in the database's load. `RateLimitStorage` is then the only thing to change.
 
 ## Testing
 
@@ -194,6 +210,8 @@ de-duplication is also per process, so N instances may each log a blocked bucket
   It covers the 429 envelope and `Retry-After`, per-user keying, the pre-auth IP tier, the skip path, and
   `TRUST_PROXY` on and off.
 
+- **On a real Postgres**, `api/test/db/rate-limits.db.spec.ts` sends requests to two copies at the same moment and checks that
+  exactly the limit passes.
 - **Unit tests** build the guards directly with a fake `ThrottlerStorage`
   (`rate-limit.guard.spec.ts`): tier resolution, user vs IP keying, per-route buckets, skip, disabled. Config
   parsing, the rejection logger, the OpenAPI documenter, and the filter's `code` passthrough have their own specs.
