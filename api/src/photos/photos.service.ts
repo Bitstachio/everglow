@@ -30,8 +30,9 @@ import { deleteObjectWithDerivatives } from "./photo-object-deletion";
 import { PhotoStorageService } from "./photo-storage.service";
 import { PHOTO_ACTIONS, PHOTO_SUBJECT } from "./photos.abilities";
 import {
+  buildPhotoDerivativeS3Keys,
   buildPhotoS3Key,
-  buildPhotoThumbnailS3Key,
+  canHavePhotoCopies,
   CONFIRM_PHOTO_STATUSES,
   ConfirmPhotoStatus,
   DOWNLOAD_URL_TTL_SECONDS,
@@ -535,12 +536,15 @@ export class PhotosService {
 
   /** Local signing only: availability is resolved by the image client, never N S3 HEAD requests. */
   private async withDownloadUrls(photo: Photo): Promise<PhotoWithUrl> {
-    const [url, thumbnailUrl] = await Promise.all(
-      [photo.s3Key, buildPhotoThumbnailS3Key(photo.s3Key)].map((key) =>
-        this.s3Service.getPresignedDownloadUrl({ key, expiresInSeconds: DOWNLOAD_URL_TTL_SECONDS }),
-      ),
-    );
-    return { ...photo, url, thumbnailUrl };
+    const sign = (key: string) =>
+      this.s3Service.getPresignedDownloadUrl({ key, expiresInSeconds: DOWNLOAD_URL_TTL_SECONDS });
+    const copies = buildPhotoDerivativeS3Keys(photo.s3Key);
+    const [url, thumbnailUrl, displayUrl] = await Promise.all([
+      sign(photo.s3Key),
+      sign(copies.thumb),
+      canHavePhotoCopies(photo.contentType) ? sign(copies.large) : null,
+    ]);
+    return { ...photo, url, thumbnailUrl, displayUrl };
   }
 
   async deletePhoto(photoId: string, callerId: string): Promise<void> {

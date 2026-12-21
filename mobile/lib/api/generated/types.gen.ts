@@ -249,6 +249,10 @@ export type PhotoResponseDto = {
    * Presigned WebP thumbnail URL. May return 404 until asynchronous generation completes, or for older/unsupported uploads. Show a placeholder rather than fetching the original automatically.
    */
   thumbnailUrl: string;
+  /**
+   * Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null when the photo's format never gets one (HEIC, HEIF). May return 404 like `thumbnailUrl`: show the original then.
+   */
+  displayUrl: string | null;
   contentType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
   createdAt: string;
 };
