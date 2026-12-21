@@ -337,16 +337,14 @@ describe("EventsController (integration)", () => {
     it("returns 201 with the event already created when a request key is sent again", async () => {
       const created = buildEvent();
       const payload = { ...createEventPayload(), requestKey: "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11" };
-      prisma.eventCreateRequest.createMany.mockResolvedValueOnce({ count: 1 });
+      prisma.requestKey.createMany.mockResolvedValueOnce({ count: 1 });
       prisma.event.create.mockResolvedValue(created);
       await request(httpServer).post(path).set(authHeader()).send(payload).expect(201);
-      const [claim] = prisma.eventCreateRequest.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+      const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
 
-      prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 0 });
-      prisma.eventCreateRequest.findUniqueOrThrow.mockResolvedValue({
-        ...claim,
-        event: eventWithCallerAccess(created, [buildOrganizerAccess()]),
-      } as never);
+      prisma.requestKey.createMany.mockResolvedValue({ count: 0 });
+      prisma.requestKey.findUniqueOrThrow.mockResolvedValue({ ...claim, resourceId: created.id } as never);
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(created, [buildOrganizerAccess()]) as never);
       const again = await request(httpServer).post(path).set(authHeader()).send(payload).expect(201);
 
       expect((again.body as WrappedResponse<EventResponseBody>).data.id).toBe(created.id);

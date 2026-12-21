@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Test, TestingModule } from "@nestjs/testing";
@@ -590,32 +591,50 @@ describe("EventsService", () => {
       const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
       const creatorAccess = { userId: creatorId, accessLevel: AccessLevel.ORGANIZER };
 
-      /** The request that made the event, as the database would return it. */
+      const keyId = { userId: creatorId, scope: "EVENT_CREATE", key: requestKey };
+
+      /** The request that made the event, as the database would return it; null when the event is gone. */
       const earlierRequest = async (event: unknown) => {
-        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 1 });
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
         prisma.event.create.mockResolvedValue(createdEvent);
         await service.create(creatorId, { ...createEventDto, requestKey });
-        const [claim] = prisma.eventCreateRequest.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+        const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
 
         prisma.event.create.mockClear();
         logger.info.mockClear();
-        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 0 });
-        prisma.eventCreateRequest.findUniqueOrThrow.mockResolvedValue({ ...claim, event } as never);
+        prisma.requestKey.createMany.mockResolvedValue({ count: 0 });
+        prisma.requestKey.findUniqueOrThrow.mockResolvedValue({ ...claim, resourceId: createdEvent.id } as never);
+        prisma.event.findUnique.mockResolvedValue(event as never);
       };
 
-      it("ties the key to the event it creates", async () => {
-        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 1 });
+      it("ties the key to the event it creates, in the shared table", async () => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
         prisma.event.create.mockResolvedValue(createdEvent);
 
         await service.create(creatorId, { ...createEventDto, requestKey });
 
-        expect(prisma.eventCreateRequest.createMany).toHaveBeenCalledWith({
-          data: [{ creatorId, requestKey, detailsHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string }],
+        expect(prisma.requestKey.createMany).toHaveBeenCalledWith({
+          data: [{ ...keyId, detailsHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string }],
           skipDuplicates: true,
         });
-        expect(prisma.event.create.mock.calls[0][0].data.createRequest).toEqual({
-          connect: { creatorId_requestKey: { creatorId, requestKey } },
+        expect(prisma.requestKey.update).toHaveBeenCalledWith({
+          where: { userId_scope_key: keyId },
+          data: { resourceId: createdEvent.id },
         });
+      });
+
+      it("keeps the hash the old table stored for the same details", async () => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+        const { title, description, date, timezone, galleryWindowDays } = createEventDto;
+        const before = createHash("sha256")
+          .update(JSON.stringify([title, description ?? null, date, timezone, galleryWindowDays ?? null]))
+          .digest("hex");
+        expect(claim.detailsHash).toBe(before);
       });
 
       it("answers a repeat with the first event, past the limit it filled and without a second creation log", async () => {
@@ -665,8 +684,8 @@ describe("EventsService", () => {
 
         await service.create(creatorId, createEventDto);
 
-        expect(prisma.eventCreateRequest.createMany).not.toHaveBeenCalled();
-        expect(prisma.event.create.mock.calls[0][0].data).not.toHaveProperty("createRequest");
+        expect(prisma.requestKey.createMany).not.toHaveBeenCalled();
+        expect(prisma.requestKey.update).not.toHaveBeenCalled();
       });
     });
 
