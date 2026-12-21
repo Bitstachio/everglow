@@ -1416,7 +1416,7 @@ describe("EventsService", () => {
       });
     });
 
-    it("never names an organizer whose account is being deleted", async () => {
+    it("never names an organizer who is suspended or whose account is being deleted", async () => {
       setupInvite();
 
       await service.findPublicInvite(invitationUrl);
@@ -1426,10 +1426,25 @@ describe("EventsService", () => {
           where: {
             eventId: eventWithAccessOnly.id,
             accessLevel: AccessLevel.ORGANIZER,
-            user: { deletionStartedAt: null },
+            user: { suspendedAt: null, deletionStartedAt: null },
           },
         }),
       );
+    });
+
+    it("names the next organizer when the creator's account is suspended", async () => {
+      setupInvite();
+      const rows = [
+        { ...organizerRow(eventWithAccessOnly.creatorId ?? otherUserId, "Suspended"), suspendedAt: new Date() },
+        { ...organizerRow(creatorId, "Kai"), suspendedAt: null },
+      ];
+      // The stand-in applies the query's account filter the way the database would.
+      prisma.eventAccess.findMany.mockImplementation(((args: { where: { user?: { suspendedAt?: null } } }) =>
+        Promise.resolve(
+          rows.filter((row) => args.where.user?.suspendedAt !== null || row.suspendedAt === null),
+        )) as never);
+
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: "Kai" });
     });
 
     it("has no host name when no organizer is left or their profile is gone", async () => {
