@@ -4,7 +4,6 @@ import {
   calendarMonth,
   defaultEventDate,
   galleryWindow,
-  onDay,
   parseEventDate,
   eventDay,
   startOfMonth,
@@ -74,8 +73,7 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
   expect(december.filter((cell) => cell.state === "window")).toHaveLength(0);
 });
 
-test("moves a selection onto another day", () => {
-  expect(onDay(at(2026, 11, 7, 19, 30), at(2026, 12, 24))).toEqual(at(2026, 12, 24));
+test("steps from month to month", () => {
   expect(startOfMonth(at(2026, 11, 7))).toEqual(at(2026, 11, 1));
   expect(addMonths(at(2026, 12, 1), 1)).toEqual(at(2027, 1, 1));
 });

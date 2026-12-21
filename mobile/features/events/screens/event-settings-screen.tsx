@@ -13,7 +13,7 @@ import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
-import { DatePickerCard } from "../components/date-picker-card";
+import { DatePickerSheet } from "../components/date-picker-sheet";
 import { EventTextSheet } from "../components/event-text-sheet";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
@@ -111,30 +111,28 @@ const EventSettingsScreen = () => {
       <EventTextSheet {...screen.name} />
       <EventTextSheet {...screen.note} />
 
-      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={when.edge}>
-        <DatePickerCard
-          edge={when.edge}
-          months={when.months}
-          monthIndex={when.monthIndex}
-          onMonthChange={when.onMonthChange}
-          previous={when.previous}
-          next={when.next}
-          weekdays={when.weekdays}
-          note={
-            <View>
-              {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
-              {when.error ? (
-                <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
-                  {when.error}
-                </Text>
-              ) : null}
-            </View>
-          }
-          setLabel={when.setLabel}
-          onSet={when.onSet}
-          isSetting={when.isSetting}
-        />
-      </BottomSheet>
+      <DatePickerSheet
+        visible={when.visible}
+        onClose={when.onClose}
+        edge={when.edge}
+        day={when.day}
+        today={when.today}
+        latest={when.latest}
+        windowFor={when.windowFor}
+        note={
+          <View>
+            {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
+            {when.error ? (
+              <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
+                {when.error}
+              </Text>
+            ) : null}
+          </View>
+        }
+        setLabel={when.setLabel}
+        onSet={when.onSet}
+        isSetting={when.isSetting}
+      />
 
       <BottomSheet
         visible={film.visible}

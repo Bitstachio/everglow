@@ -53,9 +53,6 @@ export const monthsBetween = (from: Date, to: Date): number =>
 export const isSameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** Move the selection onto another calendar day (local midnight). */
-export const onDay = (_date: Date, day: Date): Date => startOfDay(day);
-
 /**
  * When the gallery opens and closes, matching the API (`docs/event-quotas.md`):
  * start of the roll's local day (or now if that day has started), then end of
@@ -85,7 +82,7 @@ export type CalendarDayState = "open" | "selected" | "window" | "unavailable";
 
 export type CalendarDay = { key: string; date: Date | null; state: CalendarDayState };
 
-type CalendarOptions = {
+export type CalendarOptions = {
   selected: Date;
   /** The days after the opening day through the closing day are marked as the window. */
   window: { opensAt: Date; closesAt: Date | null };
