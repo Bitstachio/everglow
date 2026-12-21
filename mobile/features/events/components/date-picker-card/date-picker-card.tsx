@@ -17,6 +17,8 @@ export type DatePickerCardProps = {
   edge: string;
   /** The day chosen when the calendar opens, and the month it opens on. */
   day: Date;
+  /** The first day that can be picked; the phone's today when left out. */
+  today?: Date;
   /** The last day that can be picked. */
   latest: Date;
   /** The days to shade once `day` is picked: how long the gallery stays open. */
@@ -99,6 +101,7 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
 export const DatePickerCard = ({
   edge,
   day,
+  today: firstDay,
   latest,
   windowFor,
   onPick,
@@ -110,6 +113,7 @@ export const DatePickerCard = ({
   const { t } = useTranslation("create");
   const { today, picked, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
     day,
+    today: firstDay,
     latest,
     onPick,
   });
