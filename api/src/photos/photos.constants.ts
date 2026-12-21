@@ -129,6 +129,11 @@ export const DEFAULT_PENDING_PHOTO_CLEANUP_BATCH_SIZE = 100;
 // for a spike.
 export const DEFAULT_GALLERY_CLOSE_BATCH_SIZE = 100;
 
+// How long after closing a gallery can be called empty for good. An upload slot
+// is only reserved while the gallery is open, in a transaction of seconds, so
+// one that started just before the close time has landed long before this.
+export const GALLERY_EMPTIED_AFTER_MS = 30 * 60 * 1000;
+
 // Photos removed from one gallery per round: one delete statement and one S3
 // DeleteObjects batch each, so a large gallery never holds a long transaction.
 export const GALLERY_CLOSE_PHOTO_CHUNK_SIZE = 500;

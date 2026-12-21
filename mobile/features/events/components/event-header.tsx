@@ -9,8 +9,8 @@ type EventHeaderProps = {
   /** Null before an organizer sets one, and while the roll is suspended. */
   uri: string | null;
   title: string;
-  /** Edge print under the name: gallery range and length, or the open date alone. */
-  sub: string;
+  /** Edge print under the name: when the gallery closes. Absent when it never closes. */
+  sub?: string | null;
   /** Upcoming: the cover is dimmed, the frames still unexposed (07.1). The name stays bright. */
   dim?: boolean;
 };
@@ -30,7 +30,7 @@ const Fade = () => (
   />
 );
 
-/** The top of the roll: its cover, its name over the cover's foot, and the edge print under it. */
+/** The top of the roll: its cover, its name over the cover's foot, and when the gallery closes. */
 export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => (
   <View>
     <View
@@ -53,9 +53,11 @@ export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHead
     </View>
     <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
       <Display variant="event">{title}</Display>
-      <EdgePrint className="mt-2.5" numberOfLines={1}>
-        {sub}
-      </EdgePrint>
+      {sub ? (
+        <EdgePrint className="mt-2.5" numberOfLines={1}>
+          {sub}
+        </EdgePrint>
+      ) : null}
     </View>
   </View>
 );

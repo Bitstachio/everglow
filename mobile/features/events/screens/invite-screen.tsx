@@ -2,7 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { PaperButton } from "@/components/ui/lab-paper";
-import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { PaperScreen } from "@/components/ui/paper-screen";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
@@ -52,7 +52,7 @@ const InviteScreen = () => {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper">
+    <PaperScreen>
       <TopBar
         tone="paper"
         title={edge ?? undefined}
@@ -130,7 +130,7 @@ const InviteScreen = () => {
           <Button title={t("reset.cancel")} variant="secondary" disabled={reset.isResetting} onPress={onCloseReset} />
         </DialogCard>
       </BottomSheet>
-    </SafeAreaView>
+    </PaperScreen>
   );
 };
 

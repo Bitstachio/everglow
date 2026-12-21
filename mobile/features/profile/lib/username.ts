@@ -74,3 +74,16 @@ export const usernameRuleBreak = (typed: string): UsernameRuleBreak | null => {
   if (typed.length > USERNAME_MAX_LENGTH) return { kind: "tooLong" };
   return null;
 };
+
+/** What a username field says about the name typed in it. */
+export type UsernameView =
+  | { kind: "idle" }
+  | { kind: "rule" }
+  | { kind: "checking" }
+  | { kind: "available" }
+  | { kind: "taken"; suggestions: string[] }
+  | { kind: "notAllowed"; message: string }
+  /** Still being typed: what it needs, said calmly. */
+  | { kind: "hint"; message: string }
+  /** Something is wrong, said in pencil. */
+  | { kind: "notice"; message: string };

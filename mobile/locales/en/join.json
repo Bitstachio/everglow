@@ -48,7 +48,7 @@
     "turnOn": "Turn on notes"
   },
   "refused": {
-    "edgeNotValid": "Invite",
+    "edgeUnnamed": "Invite",
     "scanAnother": "Scan another",
     "full": {
       "stamp": "Event full",
@@ -80,7 +80,7 @@
     "blocked": {
       "stamp": "Blocked",
       "body": "You blocked {{organizer}}, who organizes this event. Unblock them to join; they won’t be told.",
-      "unblock": "Unblock {{organizer}} and join",
+      "unblock": "Unblock and join",
       "unblockFailed": "Couldn’t unblock"
     }
   },
