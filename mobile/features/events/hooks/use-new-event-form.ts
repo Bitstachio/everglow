@@ -67,7 +67,8 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
           ...(galleryWindowDays === null ? {} : { galleryWindowDays }),
         };
         const details = JSON.stringify(body);
-        const requestKey = requestKeys.current.get(details) ?? unansweredKey(details) ?? randomUuid();
+        // A key another try of these details still waits on comes first: it may have made the event.
+        const requestKey = unansweredKey(details) ?? requestKeys.current.get(details) ?? randomUuid();
         requestKeys.current.set(details, requestKey);
         createSent(details, requestKey);
         setMayExist(true);
@@ -87,7 +88,7 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
           return null;
         });
         if (event) {
-          createAnswered(details);
+          createAnswered(details, requestKey);
           await onCreated(event);
         }
       } finally {
