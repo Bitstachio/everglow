@@ -113,8 +113,10 @@ is read again once at the end. A photo the server refuses comes back in its
 place, still marked, with a notice; one that was already gone counts as
 deleted. `api/photo-deletes.ts` keeps the photos on their way out beside the
 lists they are in, so reading a list again in between can't bring one back,
-and deleting goes on when the page closes. A refusal that comes after that is
-an alert, since no page is left to show a notice or the photos coming back.
+and deleting goes on when the page closes. Each photo leaves the counts the
+moment the server answers for it, so an event read again in between isn't
+counted down for it twice. A refusal that comes after the page closed is
+held, and the event page says so in its notice the next time it opens.
 Offline they all come back at once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only

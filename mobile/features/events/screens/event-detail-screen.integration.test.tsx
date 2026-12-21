@@ -2888,13 +2888,26 @@ describe("chapter 09 gallery", () => {
       return answer;
     };
 
-    test("says so when it is refused", async () => {
+    test("says so in the page's own notice the next time it opens when it is refused", async () => {
       const answer = await leaveWhileDeleting();
 
       await act(async () => answer.reject(createApiError("Refused", { status: 403 })));
+      expect(Alert.alert).not.toHaveBeenCalled();
 
-      await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("One photo couldn’t be deleted. Try again."));
-      expect(Alert.alert).toHaveBeenCalledTimes(1);
+      const openAgain = () =>
+        render(
+          <QueryClientProvider client={clients.at(-1)!}>
+            <EventDetailScreen />
+          </QueryClientProvider>,
+        );
+      await openAgain();
+      expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
+      await screen.unmount();
+      // Once: opening it after that says nothing.
+      await openAgain();
+      expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
+      expect(screen.queryByText("One photo couldn’t be deleted. Try again.")).not.toBeOnTheScreen();
+      expect(Alert.alert).not.toHaveBeenCalled();
     });
 
     test("says nothing when it is deleted", async () => {
