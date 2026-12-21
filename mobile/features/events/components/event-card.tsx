@@ -92,7 +92,9 @@ const CardBackground = ({ coverUrl, event }: { coverUrl: string; event: EventRes
  * role under the title, then timing, counts, and the description. The photo is
  * the card's background. Role is event.accessLevel from the API.
  */
-export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, showUntil = false }: EventCardProps) => {
+export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUntil = false }: EventCardProps) => {
+  // Not a default value: React Compiler skips a component with one that isn't constant.
+  const now = clock ?? new Date();
   const { t } = useTranslation(["home", "common"]);
   const closed = event.galleryState === "CLOSED";
 

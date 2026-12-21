@@ -1,4 +1,4 @@
-import { calendarDayIn, clockFields } from "./time-zone";
+import { calendarDayIn, clockFields, startOfDayIn } from "./time-zone";
 
 /** "2026-07-07 23:59" in a zone, with the weekday Date would give. */
 const read = (iso: string, timeZone?: string) => {
@@ -41,4 +41,28 @@ test("a missing or unknown zone reads on the phone's clock", () => {
 test("the calendar day in a zone is that day's midnight on the phone", () => {
   expect(calendarDayIn(new Date("2026-07-08T03:30:00.000Z"), "America/Vancouver")).toEqual(new Date(2026, 6, 7));
   expect(calendarDayIn(new Date("2026-07-08T03:30:00.000Z"), "America/Halifax")).toEqual(new Date(2026, 6, 8));
+});
+
+test.each([
+  ["America/Vancouver", [2026, 6, 1], "2026-07-01T07:00:00.000Z"],
+  ["America/St_Johns", [2026, 6, 1], "2026-07-01T02:30:00.000Z"],
+  ["Asia/Kathmandu", [2026, 6, 1], "2026-06-30T18:15:00.000Z"],
+  ["Pacific/Auckland", [2026, 6, 1], "2026-06-30T12:00:00.000Z"],
+  ["Pacific/Honolulu", [2026, 6, 1], "2026-07-01T10:00:00.000Z"],
+  // The days on which clocks change, and the days after.
+  ["America/Toronto", [2026, 2, 8], "2026-03-08T05:00:00.000Z"],
+  ["America/Toronto", [2026, 2, 9], "2026-03-09T04:00:00.000Z"],
+  ["America/Toronto", [2026, 10, 1], "2026-11-01T04:00:00.000Z"],
+  ["America/Toronto", [2026, 10, 2], "2026-11-02T05:00:00.000Z"],
+  // Clocks go forward at midnight: the day begins at 01:00.
+  ["America/Havana", [2026, 2, 8], "2026-03-08T05:00:00.000Z"],
+  // The day after the last of a month or year.
+  ["America/Halifax", [2026, 11, 32], "2027-01-01T04:00:00.000Z"],
+] as const)("a day in %s, %j, begins at %s", (timeZone, [year, month, day], expected) => {
+  expect(startOfDayIn(year, month, day, timeZone).toISOString()).toBe(expected);
+});
+
+test("a day in an unknown zone begins at the phone's midnight", () => {
+  expect(startOfDayIn(2026, 6, 1)).toEqual(new Date(2026, 6, 1));
+  expect(startOfDayIn(2026, 6, 1, "Mars/Olympus_Mons")).toEqual(new Date(2026, 6, 1));
 });

@@ -168,7 +168,12 @@ export const useEventDetailScreen = () => {
   const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
-  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingEventPreview, appliedFilters);
+  const photosQuery = useGalleryQuery(
+    eventId ?? "",
+    hasPhotos && !leavingEventPreview,
+    appliedFilters,
+    event?.timezone,
+  );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
 
   const leaveEventMutation = useLeaveEventMutation();
@@ -458,6 +463,7 @@ export const useEventDetailScreen = () => {
     frames,
     listed,
     filters: appliedFilters,
+    timeZone: event?.timezone,
     showNotice,
   });
 

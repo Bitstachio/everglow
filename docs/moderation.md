@@ -480,7 +480,7 @@ Cost for a non-organizer: **two** extra queries per call, run together. One is a
 
 | Situation                                            | Result                                                                                                                                                                                                                  |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An organizer removed the joiner                      | **403** with `code: REMOVED_FROM_EVENT` and "You were removed from this event by an organizer." They already know, so saying so reveals nothing. The answer is the same whatever else applies to them              |
+| An organizer or the platform removed the joiner      | **403** with `code: REMOVED_FROM_EVENT`; the app says "You were removed from this event. Only an organizer can let you back in." It does not say who did it. They already know, so saying so reveals nothing. The answer is the same whatever else applies to them |
 | An organizer blocked the joiner                      | **404**, the same `Event with invitation URL "…" not found` as a link that does not exist, even when the event is closed, suspended or under review. The block is never revealed to the person blocked                  |
 | The joiner blocked an organizer                      | **403** with `code: ORGANIZER_BLOCKED_BY_CALLER` and "This event is organized by … you blocked. Unblock them to join." The joiner made the block, so explaining it reveals nothing, and the client can offer to unblock |
 | Both blocked each other                              | 404, as in the second row                                                                                                                                                                                               |
@@ -490,14 +490,19 @@ Existing memberships are not changed when a block happens later; an organizer wh
 
 The invite preview (`GET /events/invites/:token/preview`, [EV-77](https://linear.app/mehrshadfb/issue/EV-77)) answers the same way before anyone joins. Its `state` is the code join would refuse with, so `ORGANIZER_BLOCKED_BY_CALLER` comes with the organizer the caller blocked (`host`), for the app to offer to unblock them. Otherwise the host it names is an organizer who can run the event (`WORKING_ORGANIZER`), so never one who is suspended. Join and preview check everything in the same order: an organizer's block, closed, removed, suspended or under review, the caller's own block, the member limit.
 
+The invite web page reads `GET /events/invites/:token/public` ([EV-140](https://linear.app/mehrshadfb/issue/EV-140)), which needs no sign-in: it is for people who don't have the app. It returns the event's title, description, date, host name and whether the gallery is closed, and nothing else. Two things follow from having no caller:
+
+- Bans and blocks can't be checked, so someone an organizer blocked can read those details if they hold the link. They still can't join or see a photo.
+- An event that is suspended or under review is the unknown-link 404, because its title or description may be what was reported.
+
 ### Removing a member and bans
 
 An organizer removes a member either with `DELETE /events/:eventId/participants/:targetUserId` or with `REMOVE_MEMBER` while resolving a report, and the platform with its own `REMOVE_MEMBER` (§8). All three run the same routine (`removeMemberInTransaction`), in one transaction, and none of them removes the event's last organizer (422 `LAST_ORGANIZER`). `DELETE …/participants` and the platform's verdict check that in the same transaction under a per-event lock (`assertNotLastOrganizer`). An organizer whose account is suspended or being deleted does not count as one who stays (`WORKING_ORGANIZER`). Nothing tells the other members that an account is suspended, so `LAST_ORGANIZER` doesn't say why the organizer they can see isn't enough. The app asks them to make one more person an organizer, which is the way on in every case:
 
 1. The membership is deleted.
-2. An `EventBan` row is recorded (event, member, the organizer who removed them). Removing someone again keeps the first record.
+2. An `EventBan` row is recorded (event, member, the organizer or moderator who removed them). Removing someone again keeps the first record.
 3. **The reports they filed in the event and that are still with the organizers stop counting.** Non-severe ones close as `DISMISSED`, `REPORTER_REMOVED`, by the remover; removing the reporter is the remover's judgment that their reports there no longer count, and it takes them out of the hide threshold (§5). Severe ones move to the platform (`severe_dismissed`), as a dismissal of them would, and what they hide stays hidden until the platform has looked. Reports already with the platform are left alone. A member who leaves on their own keeps their reports.
-4. The organizer chooses what happens to the member's photos in that event:
+4. The remover chooses what happens to the member's photos in that event:
 
    | `photos`         | Effect                                                                                                                                                                                       |
    | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -508,9 +513,9 @@ An organizer removes a member either with `DELETE /events/:eventId/participants/
 
 **A ban is per event.** It only stops rejoining through the invitation link; nothing else about the account changes. Leaving an event on your own records no ban, so you can come back. Leaving asks the member the same KEEP or DELETE question about their own photos. A ban across the whole platform is an account suspension, which only the platform can do (§8).
 
-**Organizers manage bans.** `GET /events/:eventId/bans` lists them newest first with each member's name and username. `DELETE /events/:eventId/bans/:userId` lifts one; it is idempotent, and the person is not re-added but can rejoin through the link.
+**Organizers manage bans,** the platform's removals included: no platform route lifts one. `GET /events/:eventId/bans` lists them newest first with each member's name and username. `DELETE /events/:eventId/bans/:userId` lifts one; it is idempotent, and the person is not re-added but can rejoin through the link.
 
-A ban cascades with the event and with the banned account, and `bannedById` becomes null when the removing organizer's account is deleted.
+A ban cascades with the event and with the banned account, and `bannedById` becomes null when the remover's account is deleted.
 
 ### Invite links and becoming an organizer
 

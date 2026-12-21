@@ -1,10 +1,10 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
+import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
-import { formatDateTime } from "@/lib/format-date";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -81,7 +81,7 @@ export const useReportCheckScreen = () => {
             : t("decide.topPhotoNoNumber", { count })
           : t("decide.topPerson", { name, count });
 
-  const addedAt = photo ? formatDateTime(photo.createdAt) : null;
+  const addedAt = photo && eventQuery.data ? formatEventMoment(eventQuery.data, photo.createdAt) : null;
 
   const onBack = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });
