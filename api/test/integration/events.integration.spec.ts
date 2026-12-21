@@ -989,6 +989,7 @@ describe("EventsController (integration)", () => {
         eventId: null,
         title: event.title,
         date: "2026-08-15",
+        timezone: event.timezone,
         invitationUrl: buildInvitationUrl(TEST_INVITE_TOKEN),
         accessLevel: "PARTICIPANT",
         galleryState: expect.any(String) as string,

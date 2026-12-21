@@ -193,6 +193,17 @@ test("lists open events without loading their photos", async () => {
   expect(mockListPhotos).not.toHaveBeenCalled();
 });
 
+test("a long list only mounts the cards near the screen", async () => {
+  const events = Array.from({ length: 40 }, (_, index) =>
+    buildEvent({ id: `event-${index}`, title: `Event ${index}` }),
+  );
+  mockFindAll.mockResolvedValue({ data: { data: events } });
+  await renderScreen();
+  await screen.findByText("Event 0");
+
+  expect(screen.getAllByTestId("event-card").length).toBeLessThanOrEqual(10);
+});
+
 test("adds a new event from the rolls list", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await renderScreen();

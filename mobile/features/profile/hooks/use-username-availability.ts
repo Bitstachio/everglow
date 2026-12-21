@@ -83,9 +83,11 @@ export const useUsernameAvailability = (
   const [pausedUntil, setPausedUntil] = useState(0);
   const [clock, setClock] = useState(() => Date.now());
   const requestIdRef = useRef(0);
+  // Known to be free. The name only matters for suggestions, so typing it doesn't ask again.
+  const isFree = remote !== null && remote.available && remote.username === normalized;
 
   useEffect(() => {
-    if (localState) return;
+    if (localState || isFree) return;
 
     const now = Date.now();
     if (now < pausedUntil) {
@@ -130,7 +132,7 @@ export const useUsernameAvailability = (
       clearTimeout(timer);
       controller.abort();
     };
-  }, [localState, normalized, name, debounceMs, pausedUntil, clock]);
+  }, [localState, isFree, normalized, name, debounceMs, pausedUntil, clock]);
 
   if (localState) return localState;
 
