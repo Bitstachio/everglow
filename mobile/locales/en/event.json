@@ -3,9 +3,6 @@
   "sub": {
     "until": "until {{when}}"
   },
-  "time": {
-    "elsewhere": "{{when}} {{place}}\u00a0time"
-  },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",
     "storageNoLimit": "<value>{{used}}</value> used",

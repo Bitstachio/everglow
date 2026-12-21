@@ -1,4 +1,4 @@
-import { calendarDayIn, clockDiffers, clockFields, timeZonePlace } from "./time-zone";
+import { calendarDayIn, clockFields } from "./time-zone";
 
 /** "2026-07-07 23:59" in a zone, with the weekday Date would give. */
 const read = (iso: string, timeZone?: string) => {
@@ -36,26 +36,9 @@ test("a missing or unknown zone reads on the phone's clock", () => {
 
   expect(clockFields(date)).toEqual(here);
   expect(clockFields(date, "Mars/Olympus_Mons")).toEqual(here);
-  expect(clockDiffers(date, "Mars/Olympus_Mons")).toBe(false);
 });
 
 test("the calendar day in a zone is that day's midnight on the phone", () => {
   expect(calendarDayIn(new Date("2026-07-08T03:30:00.000Z"), "America/Vancouver")).toEqual(new Date(2026, 6, 7));
   expect(calendarDayIn(new Date("2026-07-08T03:30:00.000Z"), "America/Halifax")).toEqual(new Date(2026, 6, 8));
-});
-
-test("says when a clock elsewhere shows something else", () => {
-  const phone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const date = new Date("2026-07-08T06:59:59.999Z");
-
-  expect(clockDiffers(date, phone)).toBe(false);
-  // Nepal is a quarter of an hour off every other clock, so no phone running this test shares it.
-  expect(clockDiffers(date, "Asia/Kathmandu")).toBe(true);
-});
-
-test("names a zone after its place", () => {
-  expect(timeZonePlace("America/Vancouver")).toBe("Vancouver");
-  expect(timeZonePlace("America/St_Johns")).toBe("St Johns");
-  expect(timeZonePlace("America/Argentina/Buenos_Aires")).toBe("Buenos Aires");
-  expect(timeZonePlace("UTC")).toBe("UTC");
 });
