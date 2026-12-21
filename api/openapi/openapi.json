@@ -4668,6 +4668,11 @@
             "example": "2026-04-10",
             "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
           },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the event, e.g. America/Toronto. The days its gallery opens and closes are days in this zone.",
+            "example": "America/Toronto"
+          },
           "invitationUrl": {
             "type": "string",
             "description": "The invite's shareable link, as organizers share it: what the invite's QR code carries."
@@ -4723,6 +4728,7 @@
           "eventId",
           "title",
           "date",
+          "timezone",
           "invitationUrl",
           "accessLevel",
           "galleryState",
