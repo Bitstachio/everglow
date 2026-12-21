@@ -13,8 +13,10 @@ import { PHOTO_HASH_TIMEOUT_MS } from "./photos.constants";
 
 describe("PhotoHashBackfillService", () => {
   const now = new Date("2027-01-10T12:00:00.000Z");
-  const a = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", s3Key: "photos/u/e/a" };
-  const b = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", s3Key: "photos/u/e/b" };
+  const eventId = "66666666-6666-4666-8666-666666666666";
+  const addedById = "11111111-1111-4111-8111-111111111111";
+  const a = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", s3Key: "photos/u/e/a", eventId, addedById };
+  const b = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", s3Key: "photos/u/e/b", eventId, addedById };
   const hashA = "aa".repeat(32);
   const hashB = "bb".repeat(32);
 
@@ -28,6 +30,8 @@ describe("PhotoHashBackfillService", () => {
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
     prisma.photo.updateMany.mockResolvedValue({ count: 1 });
+    // After the scan a test queues: no other photos with the same bytes.
+    prisma.photo.findMany.mockResolvedValue([]);
     s3Service = {
       sha256OfObject: jest.fn((key: string) => Promise.resolve(key.endsWith("a") ? hashA : hashB)),
     };
@@ -49,7 +53,7 @@ describe("PhotoHashBackfillService", () => {
   });
 
   it("hashes a batch of READY photos without a hash, oldest untouched first", async () => {
-    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
 
     await expect(service.runBackfill(now)).resolves.toEqual({ hashed: 2, failed: 0, removedImageMatches: 0 });
 
@@ -57,7 +61,7 @@ describe("PhotoHashBackfillService", () => {
       where: { status: "READY", sha256: null },
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
       take: 50,
-      select: { id: true, s3Key: true },
+      select: { id: true, s3Key: true, eventId: true, addedById: true },
     });
     expect(s3Service.sha256OfObject).toHaveBeenCalledWith(a.s3Key, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
     // Guarded on a null hash, so a concurrent writer's hash is never overwritten.
@@ -80,7 +84,7 @@ describe("PhotoHashBackfillService", () => {
   });
 
   it("moves a photo it can't read behind the rest of the queue", async () => {
-    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
     s3Service.sha256OfObject.mockImplementation((key: string) =>
       key.endsWith("a") ? Promise.reject(new Error("gone")) : Promise.resolve(hashB),
     );
@@ -98,7 +102,7 @@ describe("PhotoHashBackfillService", () => {
   });
 
   it("removes photos that turn out to be copies of an image already removed", async () => {
-    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
     identicalCopies.findRemovedImages.mockResolvedValue(new Map([[hashA, "report-1"]]));
     identicalCopies.removeCopies.mockResolvedValue(["linked-1"]);
 
@@ -111,7 +115,7 @@ describe("PhotoHashBackfillService", () => {
   });
 
   it("does not count a photo deleted or hashed elsewhere between the scan and the update as hashed", async () => {
-    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
     // b is gone, or a confirm wrote its hash first: the null-hash guard matches nothing.
     prisma.photo.updateMany.mockImplementation((({ where }: { where: { id: string } }) =>
       Promise.resolve({ count: where.id === b.id ? 0 : 1 })) as never);
@@ -122,7 +126,7 @@ describe("PhotoHashBackfillService", () => {
   });
 
   it("keeps the hashes it wrote when the removed-image lookup then fails, and rethrows", async () => {
-    prisma.photo.findMany.mockResolvedValue([a, b] as never);
+    prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
     const lookupFailure = new Error("db down");
     identicalCopies.findRemovedImages.mockRejectedValue(lookupFailure);
 
@@ -145,44 +149,115 @@ describe("PhotoHashBackfillService", () => {
     expect(evidence.discardImages).not.toHaveBeenCalled();
   });
 
-  // Known bug BUG-033: the backfill writes the hash of a photo confirmed without one but never looks for the uploader's earlier copy, so both stay READY. Decision: EV-387. Flip to it() or delete once decided.
-  it.failing(
-    "leaves one READY copy when the hash it writes matches the uploader's earlier photo in the event",
-    async () => {
-      const uploaderId = "11111111-1111-4111-8111-111111111111";
-      const eventId = "66666666-6666-4666-8666-666666666666";
-      const row = (photo: typeof a, sha256: string | null, createdAt: string) => ({
-        ...photo,
-        eventId,
-        addedById: uploaderId,
-        status: "READY",
-        sha256,
-        createdAt: new Date(createdAt),
-        updatedAt: new Date(createdAt),
-      });
-      // a was confirmed with its hash; b, the same bytes, was confirmed later while the hash read timed out.
-      let table = [row(a, hashA, "2027-01-10T10:00:00.000Z"), row(b, null, "2027-01-10T11:00:00.000Z")];
-      s3Service.sha256OfObject.mockResolvedValue(hashA);
-      // Every photo read and write is served from the table, applying its where as Postgres would.
-      const matching = (where: object | undefined) => (candidate: (typeof table)[number]) =>
-        !where || Boolean(prismaQuery(where as never)(candidate as never));
+  describe("a photo that turns out to be a second copy of its uploader's own photo in the event", () => {
+    type Row = typeof a & { sha256: string | null; status: string };
+    const otherEventId = "77777777-7777-4777-8777-777777777777";
+    const otherUploaderId = "22222222-2222-4222-8222-222222222222";
+    const copiesKept = () =>
+      logger.info.mock.calls
+        .map(([fields]: [{ event: string }]) => fields)
+        .filter((fields) => fields.event === "photo.hash_backfill.copies_kept");
+
+    /** Serves every photo read and write from `rows`, applying its where as Postgres would. */
+    const useTable = (rows: Row[]) => {
+      const matching = (where: object | undefined) => (row: Row) =>
+        !where || Boolean(prismaQuery(where as never)(row as never));
       prisma.photo.findMany.mockImplementation((({ where }: { where?: object }) =>
-        Promise.resolve(table.filter(matching(where)))) as never);
+        Promise.resolve(rows.filter(matching(where)).map((row) => ({ ...row })))) as never);
       prisma.photo.updateMany.mockImplementation((({ where, data }: { where?: object; data: object }) => {
-        const hits = table.filter(matching(where));
-        table = table.map((candidate) => (hits.includes(candidate) ? { ...candidate, ...data } : candidate));
+        const hits = rows.filter(matching(where));
+        hits.forEach((row) => Object.assign(row, data));
         return Promise.resolve({ count: hits.length });
       }) as never);
-      prisma.photo.deleteMany.mockImplementation((({ where }: { where?: object }) => {
-        const before = table.length;
-        table = table.filter((candidate) => !matching(where)(candidate));
-        return Promise.resolve({ count: before - table.length });
-      }) as never);
-      prisma.$transaction.mockImplementation(((fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)) as never);
+    };
+
+    beforeEach(() => {
+      s3Service.sha256OfObject.mockResolvedValue(hashA);
+    });
+
+    it("keeps both photos and logs their ids", async () => {
+      // a was confirmed with its hash; b, the same bytes, was confirmed while the hash read timed out.
+      const rows = [
+        { ...a, sha256: hashA, status: "READY" },
+        { ...b, sha256: null, status: "READY" },
+      ];
+      useTable(rows);
+
+      await expect(service.runBackfill(now)).resolves.toEqual({ hashed: 1, failed: 0, removedImageMatches: 0 });
+
+      expect(copiesKept()).toEqual([{ event: "photo.hash_backfill.copies_kept", sets: 1, photoIds: [a.id, b.id] }]);
+      expect(rows.map((row) => [row.status, row.sha256])).toEqual([
+        ["READY", hashA],
+        ["READY", hashA],
+      ]);
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
+      // The scan, and one lookup for the batch.
+      expect(prisma.photo.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it("logs one set when both copies are hashed in the same run", async () => {
+      useTable([
+        { ...a, sha256: null, status: "READY" },
+        { ...b, sha256: null, status: "READY" },
+      ]);
 
       await service.runBackfill(now);
 
-      expect(table.filter((candidate) => candidate.status === "READY" && candidate.sha256 === hashA)).toHaveLength(1);
-    },
-  );
+      expect(copiesKept()).toEqual([expect.objectContaining({ sets: 1, photoIds: [a.id, b.id] })]);
+      expect(prisma.photo.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["another member's copy", { addedById: otherUploaderId }],
+      ["the uploader's copy in another event", { eventId: otherEventId }],
+      ["an upload that is not confirmed", { status: "PENDING" }],
+    ])("does not log %s", async (_, difference) => {
+      useTable([
+        { ...a, sha256: hashA, status: "READY", ...difference },
+        { ...b, sha256: null, status: "READY" },
+      ]);
+
+      await service.runBackfill(now);
+
+      expect(copiesKept()).toEqual([]);
+    });
+
+    it("does not pair photos that only match other photos of the batch one column at a time", async () => {
+      // Every row's event, uploader and hash is in the batch, but no two rows share all three.
+      useTable([
+        { ...a, sha256: null, status: "READY" },
+        { ...b, eventId: otherEventId, addedById: otherUploaderId, sha256: null, status: "READY" },
+        { ...a, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", eventId: otherEventId, sha256: hashA, status: "READY" },
+      ]);
+
+      await service.runBackfill(now);
+
+      expect(copiesKept()).toEqual([]);
+    });
+
+    it("does not pair photos kept from deleted accounts, whose uploader is unknown", async () => {
+      useTable([
+        { ...a, addedById: null as never, sha256: hashA, status: "READY" },
+        { ...b, addedById: null as never, sha256: null, status: "READY" },
+      ]);
+
+      await service.runBackfill(now);
+
+      expect(copiesKept()).toEqual([]);
+      expect(prisma.photo.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("looks only after copies of a removed image are gone", async () => {
+      useTable([{ ...b, sha256: null, status: "READY" }]);
+      identicalCopies.findRemovedImages.mockResolvedValue(new Map([[hashA, "report-1"]]));
+
+      await service.runBackfill(now);
+
+      expect(identicalCopies.removeCopies.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.photo.findMany.mock.invocationCallOrder[1],
+      );
+    });
+  });
 });

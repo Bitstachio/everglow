@@ -5,6 +5,7 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@react-native-community/netinfo", () => ({ addEventListener: () => () => undefined }));
 
 const MB = 1024 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const picked = (overrides: Partial<PickedFile> = {}): PickedFile => ({
   uri: "file://IMG_2231.HEIC",
@@ -33,6 +34,13 @@ test("rejects videos and photos over 25 MB before anything is sent", () => {
     { kind: "rejected", reason: "video" },
   ]);
   expect(new Set(items.map((item) => item.key)).size).toBe(3);
+});
+
+test("gives every picked file a key of its own", () => {
+  const keys = toUploadItems([picked(), picked()], String).map((item) => item.requestKey);
+
+  expect(keys).toEqual([expect.stringMatching(UUID), expect.stringMatching(UUID)]);
+  expect(new Set(keys).size).toBe(2);
 });
 
 test("says nothing when the photos fit, or the roll has no limit", () => {

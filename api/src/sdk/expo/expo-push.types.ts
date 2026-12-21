@@ -10,6 +10,10 @@ export interface ExpoPushMessage {
   channelId?: string;
   /** Seconds Apple and Google keep trying a phone that is off. Unset: the platforms' default. */
   ttl?: number;
+  /** iOS: a push with the same id replaces the one already on the phone. At most 64 bytes. */
+  collapseId?: string;
+  /** Android: the same, for a push already shown. */
+  tag?: string;
 }
 
 /** Expo's answer per message, in the order sent. */
