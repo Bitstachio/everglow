@@ -7,7 +7,13 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View, type LayoutRectangle } from "react-native";
 import { endMidRow } from "../lib/end-mid-row";
 
-type TimeZoneChoice = { timeZone: string; place: string; /** The time there now. */ time: string; selected: boolean };
+type TimeZoneChoice = {
+  timeZone: string;
+  place: string;
+  /** The time there now; null when the phone doesn't know the zone. */
+  time: string | null;
+  selected: boolean;
+};
 
 type TimeZoneListProps = {
   groups: { heading: string | null; choices: TimeZoneChoice[] }[];
@@ -22,6 +28,8 @@ type TimeZoneSheetProps = {
   onSelect: (timeZone: string) => void;
   onSave: () => void;
   isSaving: boolean;
+  /** What saving the chosen place will also do, when it opens the event at once. */
+  notice: string | null;
   error: string | null;
 };
 
@@ -53,7 +61,7 @@ const TimeZoneList = ({ groups, onSelect, disabled }: TimeZoneListProps) => {
               <OptionRow
                 key={timeZone}
                 title={place}
-                meta={time}
+                meta={time ?? undefined}
                 selected={selected}
                 disabled={disabled}
                 className={index === 0 ? "border-t-0" : undefined}
@@ -69,7 +77,16 @@ const TimeZoneList = ({ groups, onSelect, disabled }: TimeZoneListProps) => {
 };
 
 /** Where the event is, by city with the time there now. */
-export const TimeZoneSheet = ({ visible, onClose, groups, onSelect, onSave, isSaving, error }: TimeZoneSheetProps) => {
+export const TimeZoneSheet = ({
+  visible,
+  onClose,
+  groups,
+  onSelect,
+  onSave,
+  isSaving,
+  notice,
+  error,
+}: TimeZoneSheetProps) => {
   const { t } = useTranslation(["event", "common"]);
 
   return (
@@ -83,6 +100,7 @@ export const TimeZoneSheet = ({ visible, onClose, groups, onSelect, onSave, isSa
       dismissible={!isSaving}
     >
       <TimeZoneList groups={groups} onSelect={onSelect} disabled={isSaving} />
+      {notice ? <Text className="font-sans text-body text-text-1">{notice}</Text> : null}
       {error ? (
         <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
           {error}

@@ -93,6 +93,10 @@ const PLACES: Record<string, string | undefined> = {
 export const timeZonePlace = (timeZone: string): string => {
   const place = PLACES[timeZone];
   if (place) return place;
+  if (/^(Etc\/)?(UTC|UCT|GMT|Zulu|Universal|GMT[+-]?0)$/.test(timeZone)) return "UTC";
+  // The sign in these names is the other way round: Etc/GMT+5 is five hours behind UTC.
+  const offset = /^Etc\/GMT([+-])(\d{1,2})$/.exec(timeZone);
+  if (offset) return `UTC${offset[1] === "+" ? "−" : "+"}${offset[2]}`;
   const name = timeZone.slice(timeZone.lastIndexOf("/") + 1);
   return name.replaceAll("_", " ");
 };

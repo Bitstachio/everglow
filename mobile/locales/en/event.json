@@ -186,7 +186,8 @@
       "hint": "The event opens and closes at midnight there.",
       "northAmerica": "Canada and the United States",
       "elsewhere": "Other places",
-      "failed": "Couldn’t change the time zone. Try again."
+      "failed": "Couldn’t change the time zone. Try again.",
+      "opensNow": "The event’s day has already begun in {{place}}. Saving opens it now, and its date and duration lock."
     },
     "editDuration": {
       "heading": "Duration",
