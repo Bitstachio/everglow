@@ -359,9 +359,20 @@ test("sends non-organizers back", async () => {
 test("a move names everyone else on the roll", async () => {
   await renderScreen(
     buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2" }), buildParticipant({ userId: "user-3" })],
   );
   await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("2 people will see the new date.")).toBeOnTheScreen();
+});
+
+test("a move counts only the people on the roll, not a member whose account is going", async () => {
+  // Three members, one of them an account being deleted: the people list leaves it out.
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2", name: "Grace" })],
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
+  expect(await screen.findByText("1 person will see the new date.")).toBeOnTheScreen();
 });
 
 test("when waits for the account's latest date before it opens", async () => {

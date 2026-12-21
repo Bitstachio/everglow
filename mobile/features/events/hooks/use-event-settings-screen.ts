@@ -1,3 +1,4 @@
+import { useAuth } from "@/context/auth-context";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
 import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
@@ -8,7 +9,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
-import { useEventQuery } from "../api/queries";
+import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import {
   addMonths,
   calendarDateString,
@@ -41,6 +42,7 @@ export const useEventSettingsScreen = () => {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
+  const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
   const limitsQuery = useMyLimitsQuery();
@@ -143,8 +145,15 @@ export const useEventSettingsScreen = () => {
 
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
-  // Everyone else on the roll: the organizer moving it knows already.
-  const othersOnEvent = event ? event.usage.members - 1 : 0;
+  // Everyone else on the roll: the organizer moving it knows already. The event's
+  // count also has members who will never see it (an account being deleted), so
+  // the people list counts once it is there; it loads only for the move.
+  const people = useEventParticipantsQuery(eventId, whenVisible).data;
+  const othersOnEvent = people
+    ? people.filter((person) => person.userId !== user?.id).length
+    : event
+      ? event.usage.members - 1
+      : 0;
 
   const openWhen = () => {
     if (!event || !canOpenWhen) return;
