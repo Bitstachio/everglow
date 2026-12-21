@@ -95,7 +95,7 @@ describeDbSuite("event create requests")("event create requests against Postgres
     const dto = details();
 
     expect(await failureOf(serviceOn(a).create(host, dto))).toBe("ACTIVE_EVENT_LIMIT_REACHED");
-    expect(await a.eventCreateRequest.count({ where: { creatorId: host } })).toBe(0);
+    expect(await a.requestKey.count({ where: { userId: host } })).toBe(0);
 
     await a.event.delete({ where: { id: full[0] } });
     await expect(serviceOn(a).create(host, dto)).resolves.toMatchObject({ title: dto.title });
@@ -142,7 +142,7 @@ describeDbSuite("event create requests")("event create requests against Postgres
 
     await a.user.delete({ where: { id: host } });
 
-    expect(await a.eventCreateRequest.count({ where: { creatorId: host } })).toBe(0);
+    expect(await a.requestKey.count({ where: { userId: host } })).toBe(0);
     await a.event.delete({ where: { id } });
   });
 });
