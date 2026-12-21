@@ -13,7 +13,7 @@ The app is portrait-only on iOS and Android. Layouts do not adapt to landscape.
 Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landing page and not a desktop settings panel.
 
 - Funnel, IBM Plex Mono and Nanum Pen for all text (see [Typeface](#typeface)), on a dark-only film palette ([Theme](./theme.md)).
-- Same tokens on iOS and Android. Native chrome (stack headers, tab bars, date pickers, keyboards) stays platform-native.
+- Same tokens on iOS and Android. Native chrome (stack headers, tab bars, keyboards) stays platform-native.
 - Tight grouping, open sectioning: related items sit 8-12px apart; separate sections sit 24px apart.
 - 16px page gutters. Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
 - Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens.

@@ -192,7 +192,8 @@ export class EventsService {
     // upcoming one can.
     this.eventPlanService.assertGalleryNotClosed(event);
 
-    // Removed by an organizer: said plainly, since they already know.
+    // Removed from the event, by an organizer or the platform: said plainly
+    // without naming who, since they already know they were removed.
     if (ban) {
       throw new ApiException("REMOVED_FROM_EVENT");
     }

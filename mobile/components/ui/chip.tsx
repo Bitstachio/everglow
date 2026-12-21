@@ -61,7 +61,9 @@ export const Chip = ({
       {...props}
     >
       {icon ? <View className="items-center justify-center">{icon}</View> : null}
-      <Text className={`font-mono-semibold text-text-button uppercase ${labelInk}`}>{label}</Text>
+      <Text numberOfLines={1} className={`font-mono-semibold text-text-button uppercase ${labelInk}`}>
+        {label}
+      </Text>
     </Pressable>
   );
 };

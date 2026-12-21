@@ -10,8 +10,8 @@ export const PAGE_GAP = 16;
 export const FLICK_VELOCITY = 500;
 /** Frames mounted on each side of the current one. */
 export const WINDOW_RADIUS = 2;
-/** Frames on each side of the current one that load their original. */
-export const ORIGINAL_RADIUS = 1;
+/** Frames on each side of the current one that load their photo, not only its thumbnail. */
+export const PHOTO_RADIUS = 1;
 export const MAX_ZOOM = 4;
 export const DOUBLE_TAP_ZOOM = 2.5;
 /** A pinch can squeeze or stretch this far past the limits before it springs back. */
@@ -129,10 +129,33 @@ export const pageWindow = (index: number, count: number, radius = WINDOW_RADIUS)
   return { first: Math.max(0, index - radius), last: Math.min(count - 1, index + radius) };
 };
 
-/** Whether a mounted frame loads its original, or only its thumbnail. */
-export const loadsOriginal = (page: number, index: number) => {
+/** Whether a mounted frame loads its photo, or only its thumbnail. */
+export const loadsPhoto = (page: number, index: number) => {
   "worklet";
-  return Math.abs(page - index) <= ORIGINAL_RADIUS;
+  return Math.abs(page - index) <= PHOTO_RADIUS;
+};
+
+/** Zoomed further than this, a picture made for the screen starts to look soft. */
+const SOFT_SCALE = 1.2;
+
+export const needsOriginal = (scale: number) => {
+  "worklet";
+  return scale > SOFT_SCALE;
+};
+
+/** The most pixels a zoomed photo is drawn with. Android can't draw a bitmap over 100 MB, at 4 bytes each. */
+const MAX_ZOOMED_PIXELS = 24_000_000;
+const MAX_ZOOMED_SIZE = 3;
+
+/**
+ * How many times the screen's size a zoomed original is drawn at. The image
+ * view shrinks a picture to the size it is drawn at, so at the screen's own
+ * size an original would be no sharper than its copy. Whole numbers keep it
+ * on the same pixels as the copy under it.
+ */
+export const zoomedSize = (width: number, height: number, pixelRatio: number) => {
+  const fits = Math.floor(Math.sqrt(MAX_ZOOMED_PIXELS / (width * height * pixelRatio ** 2)));
+  return clamp(fits, 1, MAX_ZOOMED_SIZE);
 };
 
 /** A pinch's scale, with some give past 1× and the maximum. */
