@@ -158,28 +158,24 @@ export class EventsService {
       throw new ApiException("ALREADY_A_MEMBER", { eventId: event.id });
     }
 
-    // A closed event can't be joined: its photos are gone, and it stays only
-    // as a record for the people who were there (docs/event-quotas.md). An
-    // upcoming one can. Checked first, since it is true for everyone whatever
-    // else applies.
-    this.eventPlanService.assertGalleryNotClosed(event);
-
-    // Removed by an organizer: said plainly, since they already know. Checked
-    // before blocks so a removed member is not told about a block instead.
-    const ban = await this.prisma.eventBan.findUnique({
-      where: { eventId_userId: { eventId: event.id, userId: callerId } },
-    });
-    if (ban) {
-      throw new ApiException("REMOVED_FROM_EVENT");
+    const [ban, blocks] = await Promise.all([
+      this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
+      this.findBlocksWithOrganizers(event.id, callerId),
+    ]);
+    // An organizer's block reads as an unknown link, whatever state the event
+    // is in. Someone an organizer removed hears what anyone removed does, below.
+    if (blocks.byOrganizer && !ban) {
+      throw inviteNotFound(invitationUrl);
     }
 
-    // An organizer's block is the unknown-link 404, checked before anything
-    // else about the event's state (suspended, under review) is told, as the
-    // invite preview does. The joiner's own block is explained later, in the
-    // preview's order.
-    const blocks = await this.findBlocksWithOrganizers(event.id, callerId);
-    if (blocks.byOrganizer) {
-      throw inviteNotFound(invitationUrl);
+    // A closed event can't be joined: its photos are gone, and it stays only
+    // as a record for the people who were there (docs/event-quotas.md). An
+    // upcoming one can.
+    this.eventPlanService.assertGalleryNotClosed(event);
+
+    // Removed by an organizer: said plainly, since they already know.
+    if (ban) {
+      throw new ApiException("REMOVED_FROM_EVENT");
     }
 
     // Suspended or under review: members keep access, but no one new comes in
@@ -284,9 +280,8 @@ export class EventsService {
   /**
    * What an invite leads to, and whether the caller could join with it now
    * (EV-77). The state is the first refusal `joinByInvitationUrl` would give,
-   * checked in the same order, or JOINABLE. Two differences, both stricter:
-   * an organizer's block on a non-member is a 404 before anything about the
-   * event is returned, and onboarding is not required, so an invite can open
+   * checked in the same order, or JOINABLE; an organizer's block is the same
+   * 404. One difference: onboarding is not required, so an invite can open
    * before the last onboarding step. The member count is read without the
    * join lock; join still enforces the limit.
    */
@@ -309,7 +304,7 @@ export class EventsService {
       this.eventPlanService.limitsOf(event),
     ]);
 
-    if (!membership && blocks.byOrganizer) {
+    if (blocks.byOrganizer && !membership && !ban) {
       throw inviteNotFound(token);
     }
 

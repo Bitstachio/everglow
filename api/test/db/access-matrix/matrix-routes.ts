@@ -213,7 +213,6 @@ export const ROUTES: MatrixRoute[] = [
           stranger: "403 EVENT_GALLERY_CLOSED",
           moderator: "403 EVENT_GALLERY_CLOSED",
           banned: "403 EVENT_GALLERY_CLOSED",
-          blocked: "403 EVENT_GALLERY_CLOSED",
         },
         suspended: { stranger: "403 EVENT_SUSPENDED", moderator: "403 EVENT_SUSPENDED" },
         underReview: { stranger: "403 EVENT_UNDER_REVIEW", moderator: "403 EVENT_UNDER_REVIEW" },
