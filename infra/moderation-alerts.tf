@@ -344,7 +344,7 @@ locals {
     event_gallery_closing_reminder = {
       event_prefix   = "event.gallery_closing_reminder"
       name           = "gallery closing reminder job"
-      interval       = 3600
+      interval       = 900
       severity       = "ticket"
       enabled        = true
       disabled_event = null
@@ -406,7 +406,7 @@ locals {
   }
 
   # No run_completed for two intervals (2 min for the notification sender,
-  # 30 min for receipts and gallery open notices, 2 h hourly, 48 h daily),
+  # 30 min for receipts, gallery open notices and closing reminders, 2 h hourly, 48 h daily),
   # where the job is on.
   api_job_heartbeat_alerts = {
     for key, job in local.api_jobs : "${key}_heartbeat" => {
