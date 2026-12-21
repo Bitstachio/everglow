@@ -5,7 +5,14 @@ export type Env = {
   ALLOWED_ORIGINS?: string;
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The longest address mail servers accept (RFC 5321), and the longest part before the @. */
+const EMAIL_MAX_LENGTH = 254;
+const EMAIL_LOCAL_MAX_LENGTH = 64;
+/** The rule browsers use for `type="email"`, plus a dot in the domain. Same as `isValidEmail` in landing/src/lib/waitlist.ts. */
+const EMAIL_RE =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+/** `{"email":"…"}` with the longest address is under 300 bytes. */
+const BODY_MAX_BYTES = 1024;
 
 const defaultOrigins = [
   "https://everglow.social",
@@ -32,7 +39,32 @@ const corsHeaders = (origin: string | null, allowed: string[]) => {
 
 const json = (body: unknown, status: number, headers: HeadersInit) => Response.json(body, { status, headers });
 
-const isDuplicateContact = (status: number, message: string) => status === 409 || /already|exist/i.test(message);
+const isValidEmail = (email: string) =>
+  email.length <= EMAIL_MAX_LENGTH && email.indexOf("@") <= EMAIL_LOCAL_MAX_LENGTH && EMAIL_RE.test(email);
+
+/** The body as text, or null once it is over the limit. Counts what arrives, since Content-Length can be missing. */
+const readSmallBody = async (request: Request): Promise<string | null> => {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > BODY_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+};
+
+/** "Already exists" is a repeat signup. "Does not exist" is a wrong segment, and must not look like success. */
+const isDuplicateContact = (status: number, message: string) =>
+  status === 409 || (/already|exist/i.test(message) && !/(not|n't) exist/i.test(message));
 
 /** Thin proxy: validate email, create a Resend contact in the waitlist segment. */
 const handler = {
@@ -57,15 +89,20 @@ const handler = {
       return json({ error: "misconfigured" }, 500, cors);
     }
 
-    let body: { email?: unknown };
+    const text = await readSmallBody(request);
+    if (text === null) {
+      return json({ error: "too_large" }, 413, cors);
+    }
+
+    let body: { email?: unknown } | null;
     try {
-      body = await request.json();
+      body = JSON.parse(text);
     } catch {
       return json({ error: "invalid_json" }, 400, cors);
     }
 
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!EMAIL_RE.test(email)) {
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!isValidEmail(email)) {
       return json({ error: "invalid_email" }, 400, cors);
     }
 
@@ -88,6 +125,7 @@ const handler = {
 
     const payload = (await resendResponse.json().catch(() => null)) as {
       message?: string;
+      name?: string;
     } | null;
     const message = payload?.message ?? "";
 
@@ -96,7 +134,8 @@ const handler = {
       return json({ ok: true }, 200, cors);
     }
 
-    console.error("resend_error", resendResponse.status, payload);
+    // Without the message, which can repeat the address.
+    console.error("resend_error", resendResponse.status, payload?.name);
     return json({ error: "upstream" }, 502, cors);
   },
 };
