@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -43,7 +44,7 @@ type UseEditEventTextFormParams = {
 export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }: UseEditEventTextFormParams) => {
   const { t } = useTranslation("event");
   const mutation = useUpdateEventMutation(eventId);
-  const submitting = useRef(false);
+  const { start, finish } = useOneAtATime();
   const config = EVENT_TEXT_FIELDS[field];
   const text = z.string().trim().max(config.maxLength, t(config.tooLong));
   const schema = z.object({ text: config.required ? text.min(1, t(config.required)) : text });
@@ -60,13 +61,12 @@ export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }:
 
   const onSubmit = () =>
     form.handleSubmit(async ({ text: next }) => {
-      if (submitting.current) return;
       if (next === initialText) {
         reset({ text: next });
         onSuccess();
         return;
       }
-      submitting.current = true;
+      if (!start()) return;
       form.clearErrors("root");
       try {
         await mutation.mutateAsync(config.payload(next));
@@ -75,7 +75,7 @@ export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }:
       } catch (error) {
         form.setError("root.server", { message: getErrorMessage(error, t(config.failed)) });
       } finally {
-        submitting.current = false;
+        finish();
       }
     })();
 

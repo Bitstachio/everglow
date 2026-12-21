@@ -7,6 +7,7 @@ import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
@@ -18,7 +19,7 @@ const mockDismissAll = jest.fn();
 const mockReplace = jest.fn();
 const mockLimits = jest.fn();
 const mockBack = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockListReports = jest.fn();
 
 let mockUser: { id: string } | null = { id: "user-1" };
@@ -35,7 +36,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack, push: mockPush, dismissAll: mockDismissAll, replace: mockReplace }),
+  useRouter: () => ({ back: mockBack, navigate: mockNavigate, dismissAll: mockDismissAll, replace: mockReplace }),
   useLocalSearchParams: () => ({ id: mockEventId }),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -106,7 +107,7 @@ beforeEach(() => {
   mockReplace.mockReset();
   mockLimits.mockReset();
   mockBack.mockReset();
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   mockListReports.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
@@ -235,7 +236,7 @@ test("name opens in a sheet over settings and saves there", async () => {
   const field = await screen.findByLabelText("Event name");
   expect(field).toHaveDisplayValue("Weekend meetup");
   expect(screen.getByText("Event settings", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 
   await user.clear(field);
   await user.type(field, "Weekend picnic");
@@ -479,7 +480,7 @@ test("invites is status only: inviting happens from the footer and People", asyn
   const invites = await screen.findByLabelText("Invites, Two active");
   expect(invites).not.toHaveProp("accessibilityRole", "button");
   await userEvent.setup().press(invites);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 describe("a closed roll", () => {
@@ -509,7 +510,7 @@ describe("a closed roll", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event, 2 reports to check" }));
 
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
     expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
   });
 
@@ -568,7 +569,7 @@ test.each(["UPCOMING", "OPEN"] as const)(
     expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
 
     await user.press(screen.getByRole("button", { name: "End event now" }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockRemove).not.toHaveBeenCalled();
   },
 );
@@ -585,4 +586,24 @@ test("a film change refused because the roll opened says so and reloads the roll
 
   expect(await screen.findByText("The date and duration can only change before the event opens.")).toBeOnTheScreen();
   await waitFor(() => expect(mockFindOne).toHaveBeenCalledTimes(2));
+});
+
+test("two quick taps save the duration once", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", galleryWindowDays: 7 }));
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
+  await user.press(screen.getByRole("radio", { name: /30 days/ }));
+  mockUpdate.mockReset().mockReturnValue(new Promise(() => {}));
+  await pressTwice(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps delete the event once", async () => {
+  await renderScreen(buildEvent({ galleryState: "CLOSED" }));
+  mockRemove.mockReturnValue(new Promise(() => {}));
+  await userEvent.setup().press(await screen.findByRole("button", { name: /^Delete/ }));
+  await pressTwice(screen.getAllByRole("button", { name: /^Delete/ }).at(-1)!);
+  await waitFor(() => expect(mockRemove).toHaveBeenCalled());
+  expect(mockRemove).toHaveBeenCalledTimes(1);
 });
