@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useIsMounted } from "@/hooks/use-is-mounted";
 import { getErrorMessage } from "@/lib/api/errors";
 import { isDatabaseIdentity } from "@/lib/auth0-identity";
 import { openPasswordChangeTicket, sessionStillValid } from "@/lib/auth0";
@@ -18,6 +19,7 @@ export const useChangePassword = () => {
   const ticketMutation = useCreatePasswordChangeTicketMutation();
   const [isOpeningBrowser, setIsOpeningBrowser] = useState(false);
   const inFlight = useRef(false);
+  const isMounted = useIsMounted();
 
   const canChangePassword = isDatabaseIdentity(identity?.sub);
   const isChangingPassword = ticketMutation.isPending || isOpeningBrowser;
@@ -28,6 +30,8 @@ export const useChangePassword = () => {
 
     try {
       const { ticketUrl } = await ticketMutation.mutateAsync();
+      // They left before the page could open; it would come up over another screen.
+      if (!isMounted()) return;
       setIsOpeningBrowser(true);
       await openPasswordChangeTicket(ticketUrl);
 
@@ -37,7 +41,7 @@ export const useChangePassword = () => {
         return;
       }
     } catch (error) {
-      Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
+      if (isMounted()) Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
     } finally {
       setIsOpeningBrowser(false);
       inFlight.current = false;

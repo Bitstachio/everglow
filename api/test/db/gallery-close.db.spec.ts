@@ -46,7 +46,7 @@ describeDb("gallery close against Postgres", () => {
   let service: GalleryCloseService;
 
   /** A gallery that opened two days ago and closed an hour ago, with both users as members. */
-  const closedGallery = async (state: { underReviewAt?: Date } = {}) => {
+  const closedGallery = async (state: Parameters<typeof createEvent>[1] = {}) => {
     const eventId = await createEvent(a, {
       galleryOpensAt: new Date(Date.now() - 48 * HOUR_MS),
       galleryClosesAt: new Date(Date.now() - HOUR_MS),
@@ -144,6 +144,63 @@ describeDb("gallery close against Postgres", () => {
     await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
     await service.closeDueGalleries(new Date());
     expect(await photosLeft(eventId)).toEqual([]);
+  });
+
+  describe("once a gallery is emptied", () => {
+    const run = (hoursFromNow = 0) => service.closeDueGalleries(new Date(Date.now() + hoursFromNow * HOUR_MS));
+    const emptiedAt = async (eventId: string) =>
+      (await a.event.findUniqueOrThrow({ where: { id: eventId } })).galleryEmptiedAt;
+
+    it("marks it at the next run, not the one that closes it: an upload may still be landing", async () => {
+      const eventId = await closedGallery();
+      await createPhoto(a, eventId, uploaderId);
+
+      await run();
+      expect(await photosLeft(eventId)).toEqual([]);
+      expect(await emptiedAt(eventId)).toBeNull();
+
+      // A slot reserved just before the close, whose transaction commits after it.
+      await createPhoto(a, eventId, uploaderId, { status: PhotoStatus.PENDING });
+      await run(1);
+      expect(await photosLeft(eventId)).toEqual([]);
+      expect(await emptiedAt(eventId)).not.toBeNull();
+    });
+
+    it.each<[string, { underReviewAt?: Date }]>([
+      ["a reported photo", {}],
+      ["the photos of an event under review", { underReviewAt: new Date() }],
+    ])("comes back for %s until nothing holds it", async (_, state) => {
+      const eventId = await closedGallery(state);
+      const kept = await createPhoto(a, eventId, uploaderId);
+      const { id } = await report(eventId, kept, state.underReviewAt ? ReportStatus.DISMISSED : ReportStatus.OPEN);
+      for (const hour of [0, 1, 24, 24 * 60]) {
+        await run(hour);
+        expect(await photosLeft(eventId)).toEqual([kept]);
+        expect(await emptiedAt(eventId)).toBeNull();
+      }
+
+      await a.report.update({ where: { id }, data: { status: ReportStatus.DISMISSED, resolvedAt: new Date() } });
+      await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+      await run(24 * 60 + 1);
+
+      expect(await photosLeft(eventId)).toEqual([]);
+      expect(await emptiedAt(eventId)).not.toBeNull();
+    });
+
+    it("marks galleries closed before the mark existed, and only those that are closed and empty", async () => {
+      const closedLongAgo = { galleryClosedAt: new Date(Date.now() - 2000 * HOUR_MS) };
+      const empty = await closedGallery(closedLongAgo);
+      const withPhoto = await closedGallery(closedLongAgo);
+      const kept = await createPhoto(a, withPhoto, uploaderId);
+      await report(withPhoto, kept, ReportStatus.OPEN);
+      const open = await closedGallery({ galleryClosesAt: new Date(Date.now() + HOUR_MS) });
+
+      await run();
+
+      expect(await emptiedAt(empty)).not.toBeNull();
+      expect(await emptiedAt(withPhoto)).toBeNull();
+      expect(await emptiedAt(open)).toBeNull();
+    });
   });
 
   describe("while something else happens in the event", () => {
