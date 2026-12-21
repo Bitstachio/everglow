@@ -10,7 +10,18 @@ jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 const onApply = jest.fn();
 
 /** Holds the draft as the event page does. */
-const Filters = ({ from = null, to = null }: { from?: string | null; to?: string | null }) => {
+const Filters = ({
+  from = null,
+  to = null,
+  galleryOpensAt = new Date(2026, 10, 3, 18).toISOString(),
+  // The phone's own zone unless a test puts the event elsewhere.
+  timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+}: {
+  from?: string | null;
+  to?: string | null;
+  galleryOpensAt?: string;
+  timezone?: string;
+}) => {
   const [draft, setDraft] = useState<GalleryFilters>({
     ...DEFAULT_GALLERY_FILTERS,
     uploadedFrom: from,
@@ -21,7 +32,8 @@ const Filters = ({ from = null, to = null }: { from?: string | null; to?: string
       visible
       draft={draft}
       participants={[]}
-      galleryOpensAt={new Date(2026, 10, 3, 18).toISOString()}
+      galleryOpensAt={galleryOpensAt}
+      timezone={timezone}
       onClose={jest.fn()}
       onToggleAddedBy={jest.fn()}
       onSetAddedBy={jest.fn()}
@@ -106,3 +118,35 @@ test("a From past To moves To along, and Reset clears both", async () => {
   expect(from()).toHaveTextContent("Select day");
   expect(to()).toHaveTextContent("Select day");
 });
+
+// 10:30 UTC: still the 3rd and the 20th in Honolulu, already the 4th and the 21st in Kiritimati.
+// The phone is on one of those days or the other, so in one case it is a day off the event.
+test.each([
+  {
+    timezone: "Pacific/Kiritimati",
+    before: "Tue, 3 Nov",
+    first: "Wed, 4 Nov",
+    last: "Sat, 21 Nov",
+    after: "Sun, 22 Nov",
+  },
+  {
+    timezone: "Pacific/Honolulu",
+    before: "Mon, 2 Nov",
+    first: "Tue, 3 Nov",
+    last: "Fri, 20 Nov",
+    after: "Sat, 21 Nov",
+  },
+])(
+  "the days that can be picked are the event's days in $timezone",
+  async ({ timezone, before, first, last, after }) => {
+    jest.useFakeTimers({ now: new Date("2026-11-20T10:30:00.000Z"), advanceTimers: true });
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await renderWithI18n(<Filters galleryOpensAt="2026-11-03T10:30:00.000Z" timezone={timezone} />);
+    await user.press(from());
+
+    expect(screen.getByRole("button", { name: `${before}, can’t be picked` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: first })).toBeEnabled();
+    expect(screen.getByRole("button", { name: last })).toBeEnabled();
+    expect(screen.getByRole("button", { name: `${after}, can’t be picked` })).toBeDisabled();
+  },
+);

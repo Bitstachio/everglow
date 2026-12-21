@@ -722,6 +722,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         participants={screen.participants}
         currentUserId={screen.currentUserId}
         galleryOpensAt={event.galleryOpensAt}
+        timezone={event.timezone}
         onClose={screen.onCloseFilters}
         onToggleAddedBy={screen.onToggleFilterAddedBy}
         onSetAddedBy={screen.onSetFilterAddedBy}

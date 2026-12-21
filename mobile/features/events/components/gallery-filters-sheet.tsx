@@ -8,6 +8,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { calendarDayIn } from "@/lib/time-zone";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
   galleryUploadedWindow,
@@ -26,6 +27,8 @@ type GalleryFiltersSheetProps = {
   currentUserId?: string;
   /** When the gallery opened: nothing was uploaded before that day. */
   galleryOpensAt: string;
+  /** The event's time zone: the days that can be picked are its days. */
+  timezone: string;
   onClose: () => void;
   onToggleAddedBy: (userId: string) => void;
   /** Replace the Added by draft (discard back to a snapshot, or clear). */
@@ -62,6 +65,7 @@ export const GalleryFiltersSheet = ({
   participants,
   currentUserId,
   galleryOpensAt,
+  timezone,
   onClose,
   onToggleAddedBy,
   onSetAddedBy,
@@ -165,6 +169,9 @@ export const GalleryFiltersSheet = ({
   if (panel !== "root") {
     const isFrom = panel === "uploadedFrom";
     const onChangeDay = isFrom ? onChangeUploadedFrom : onChangeUploadedTo;
+    // The event's days, which can be a day off the phone's.
+    const today = calendarDayIn(new Date(), timezone);
+    const chosen = draft[panel];
     return (
       <BottomSheet
         testID="gallery-filters-day-sheet"
@@ -177,9 +184,9 @@ export const GalleryFiltersSheet = ({
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
       >
         <DatePickerCard
-          day={parseFilterDay(draft[panel])}
-          earliest={new Date(galleryOpensAt)}
-          latest={new Date()}
+          day={chosen ? parseFilterDay(chosen) : today}
+          earliest={calendarDayIn(new Date(galleryOpensAt), timezone)}
+          latest={today}
           windowFor={(day) => galleryUploadedWindow(draft, panel, day)}
           setLabel={(day) => t("gallery.filter.setDay", { day })}
           onSet={(day) => {
