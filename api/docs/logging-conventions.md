@@ -42,7 +42,8 @@ them** in controllers or services:
   `customProps` adds them to the line. The reason is the catalogue message of an `ApiException` (with its params),
   the `RESPONSE_TEMPLATES` message of a generic exception, a validation failure's field errors, or the error's
   message for a 5xx. Clients never see it. So give every generic throw a template message, and look for these two
-  fields first when tracing a reported failure by `reqId`. A 401's reason says why the token was refused, with the
+  fields first when tracing a reported failure by `reqId`. A catalogue message that names a person has a
+  `logMessage` beside it, and the line gets that instead. A 401's reason says why the token was refused, with the
   issuer and audience it claims: `Bearer token rejected: TokenExpiredError: jwt expired at 2026-10-03T18:00:00.000Z
   (token claims issuer https://…/, audience …)`.
 - **Unhandled exceptions.** `AllExceptionsFilter` (`src/common/filters`) emits one authoritative `error` with the
@@ -74,6 +75,10 @@ Rules:
 - **Never log PII** (email, name, phone, address, government/health/financial data). Log the **opaque internal
   id** (`userId`) instead. "Which principal did this?" must be answerable without turning logs into a copy of the
   user directory.
+- **A catalogue message with a name or username in it needs a `logMessage`** (`ApiErrorDefinition`), because the
+  message is logged as `errorReason`. `api-error-codes.spec.ts` fails when one is missing.
+- **An error's message can hold data too.** Prisma writes the values of a query it refuses into the message, so
+  every `err` field goes through `withoutQuery`, which keeps the call and the reason and drops the query.
 - **Log keys, not values, when describing changes.** See `update()` in `UsersService`: it logs
   `fields: Object.keys(dto)` (e.g. `["username","name"]`), never the new values.
 - If you add a new sensitive field anywhere in the app, add it to `REDACT_PATHS`.
