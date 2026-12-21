@@ -16,7 +16,6 @@ const mockPhotos = [buildPhoto({ id: "photo-1", addedById: "u-marcus" })];
 const mockReport: ReportResponseDto = {
   id: "report-1",
   eventId: "event-1",
-  eventTitle: "Sam & Jo’s wedding",
   targetType: "PHOTO",
   photoId: "photo-1",
   reportedUserId: "u-marcus",
@@ -24,9 +23,6 @@ const mockReport: ReportResponseDto = {
   note: null,
   status: "OPEN",
   queue: "ORGANIZERS",
-  closedReason: null,
-  closedByRole: null,
-  resolvedById: null,
   resolvedAt: null,
   createdAt: "2026-10-30T10:00:00.000Z",
 };
