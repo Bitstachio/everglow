@@ -55,7 +55,7 @@ export const createSessionPersister = (queryClient: QueryClient, delayMs = SESSI
         },
       });
     } catch {
-      // A full disk only costs the offline launch; the next change tries again.
+      // A full disk only costs the next launch its head start; the next change tries again.
     }
   };
 

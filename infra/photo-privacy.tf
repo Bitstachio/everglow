@@ -35,6 +35,7 @@ locals {
   cloudwatch_alarms = concat(
     [for photos in local.photo_storage : photos.dlq_alarm_arn],
     [for alarm in aws_cloudwatch_metric_alarm.api : alarm.arn],
+    [for alarm in aws_cloudwatch_metric_alarm.api_service : alarm.arn],
   )
 }
 

@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -23,6 +24,7 @@ export const useEndEarlyScreen = () => {
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
   const deactivate = useDeactivateEventMutation();
+  const { start, finish } = useOneAtATime();
   const [error, setError] = useState<string | null>(null);
 
   const event = eventQuery.data ?? null;
@@ -57,12 +59,15 @@ export const useEndEarlyScreen = () => {
     photoCount > 0 ? t("cut.confirm", { count: photoCount }) : hidden ? t("cut.confirmHidden") : t("cut.confirmNone");
 
   const onConfirm = () => {
-    if (!eventId || deactivate.isPending) return;
+    if (!eventId || !start()) return;
     setError(null);
     deactivate.mutate(eventId, {
       // Back to the event, which shows it closed just now.
       onSuccess: () => router.back(),
-      onError: (failure) => setError(getErrorMessage(failure, t("cut.failed"))),
+      onError: (failure) => {
+        finish();
+        setError(getErrorMessage(failure, t("cut.failed")));
+      },
     });
   };
 

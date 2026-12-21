@@ -1,7 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import type { TFunction } from "i18next";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -21,7 +22,7 @@ type UseEditDisplayNameFormParams = {
 export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDisplayNameFormParams) => {
   const { t } = useTranslation("you");
   const mutation = useUpdateProfileMutation();
-  const submitting = useRef(false);
+  const { start, finish } = useOneAtATime();
   const schema = useMemo(() => makeEditDisplayNameSchema(t), [t]);
   const form = useForm<EditDisplayNameValues>({
     resolver: zodResolver(schema),
@@ -36,13 +37,12 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
 
   const onSubmit = () =>
     form.handleSubmit(async ({ name }) => {
-      if (submitting.current) return;
       if (name === initialName) {
         reset({ name });
         onSuccess();
         return;
       }
-      submitting.current = true;
+      if (!start()) return;
       form.clearErrors("root");
       try {
         await mutation.mutateAsync({ name });
@@ -53,7 +53,7 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
           message: getErrorMessage(error, t("editCard.failed")),
         });
       } finally {
-        submitting.current = false;
+        finish();
       }
     })();
 
