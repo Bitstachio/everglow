@@ -5,7 +5,6 @@ let next = 0;
 const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto => ({
   id: `report-${++next}`,
   eventId: "event-1",
-  eventTitle: "Sam & Jo’s wedding",
   targetType: "PHOTO",
   photoId: "photo-144",
   reportedUserId: "u-marcus",
@@ -13,9 +12,6 @@ const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto =
   note: null,
   status: "OPEN",
   queue: "ORGANIZERS",
-  closedReason: null,
-  closedByRole: null,
-  resolvedById: null,
   resolvedAt: null,
   createdAt: "2026-10-30T10:00:00.000Z",
   ...overrides,

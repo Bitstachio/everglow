@@ -1,4 +1,4 @@
-import { Prisma } from "generated/prisma/client";
+import { Event, EventAccess, Prisma } from "generated/prisma/client";
 import { userWithDetailsInclude } from "src/users/users.types";
 
 /**
@@ -6,6 +6,8 @@ import { userWithDetailsInclude } from "src/users/users.types";
  * caller's membership (organizers are exempt from every filter) and the member
  * count (the hide threshold depends on it). Load the event with this include
  * and both arrive with the row, so visibility costs no extra event query.
+ * Only for one event: for a list, the database counts the members of every
+ * event there is, so the list adds both itself (EventsController).
  */
 export const eventForPhotoVisibilityInclude = (callerId: string) =>
   ({
@@ -13,9 +15,10 @@ export const eventForPhotoVisibilityInclude = (callerId: string) =>
     _count: { select: { eventAccesses: true } },
   }) as const;
 
-export type EventForPhotoVisibility = Prisma.EventGetPayload<{
-  include: ReturnType<typeof eventForPhotoVisibilityInclude>;
-}>;
+export type EventForPhotoVisibility = Event & {
+  eventAccesses: Pick<EventAccess, "accessLevel">[];
+  _count: { eventAccesses: number };
+};
 
 /**
  * Relation filter for `User.blocksReceived`: the block the caller holds against

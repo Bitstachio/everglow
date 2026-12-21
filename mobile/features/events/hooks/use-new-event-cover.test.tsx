@@ -109,3 +109,17 @@ test("says so when the photo can't be used", async () => {
   expect(result.current.cover).toBeNull();
   expect(result.current.isPreparing).toBe(false);
 });
+
+test("says nothing when the photo can't be used after the form was left", async () => {
+  let fail!: (reason: Error) => void;
+  mockPrepare.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
+  await choose(result.current.onPickCover, "Choose from Photos");
+  await useFrame(result.current);
+  await unmount();
+  alert.mockClear();
+
+  await act(async () => fail(new Error("decode failed")));
+
+  expect(alert).not.toHaveBeenCalled();
+});
