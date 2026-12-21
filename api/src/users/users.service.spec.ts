@@ -1106,6 +1106,54 @@ describe("UsersService", () => {
     });
   });
 
+  describe("findByProviderSub", () => {
+    const deletedAt = new Date("2026-06-10T12:00:00.000Z");
+    const deletedAtSeconds = deletedAt.getTime() / 1000;
+
+    afterEach(() => {
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("returns the account, one being deleted included, for the guard to refuse", async () => {
+      const deleting = { ...userWithDetails, deletionStartedAt: now };
+      prisma.user.findUnique.mockResolvedValueOnce(userWithDetails).mockResolvedValueOnce(deleting);
+
+      await expect(service.findByProviderSub(providerSub)).resolves.toEqual(userWithDetails);
+      await expect(service.findByProviderSub(providerSub)).resolves.toEqual(deleting);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { providerSub } });
+    });
+
+    it("answers null for an identity it has never seen, and creates nothing", async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.deletedProviderSub.findUnique.mockResolvedValue(null);
+
+      await expect(service.findByProviderSub(providerSub, deletedAtSeconds)).resolves.toBeNull();
+      expect(prisma.deletedProviderSub.findUnique).toHaveBeenCalledWith({ where: { providerSubHash } });
+    });
+
+    it.each([
+      ["from before the deletion", deletedAtSeconds - 60],
+      ["inside the clock-skew margin", deletedAtSeconds + 120],
+      ["with no issue time", undefined],
+    ])("refuses a deleted account's token %s with 401 ACCOUNT_DELETED", async (_case, issuedAt) => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.deletedProviderSub.findUnique.mockResolvedValue(tombstone({ deletedAt }));
+
+      await expect(service.findByProviderSub(providerSub, issuedAt)).rejects.toMatchObject({
+        status: 401,
+        response: { code: "ACCOUNT_DELETED" },
+      });
+    });
+
+    it("answers null to a deleted identity that signed in again, and starts no fresh account", async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.deletedProviderSub.findUnique.mockResolvedValue(tombstone({ deletedAt }));
+
+      await expect(service.findByProviderSub(providerSub, deletedAtSeconds + 600)).resolves.toBeNull();
+    });
+  });
+
   describe("resolveByProviderSub", () => {
     it("returns the existing user when found by providerSub", async () => {
       prisma.user.findUnique.mockResolvedValue(userWithDetails);
