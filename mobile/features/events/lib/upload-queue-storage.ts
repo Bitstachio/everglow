@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { z } from "zod";
+import { photoLocationEdits } from "./photo-location";
 import type { UploadQueue, UploadItem } from "./upload-queue";
 
 const status = z.discriminatedUnion("kind", [
@@ -135,7 +136,27 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
   return new Map();
 };
 
-/** Picker cache files may disappear after termination; retain exact bytes in private app storage. */
+/** Takes where it was taken out of the app's copy of a photo. The one in the person's library keeps it. */
+const removeLocation = (file: File) => {
+  const handle = file.open();
+  try {
+    const edits = photoLocationEdits((at, length) => {
+      handle.offset = at;
+      return handle.readBytes(length);
+    });
+    for (const { at, bytes } of edits) {
+      handle.offset = at;
+      handle.writeBytes(bytes);
+    }
+  } finally {
+    handle.close();
+  }
+};
+
+/**
+ * Picker cache files may disappear after termination; retain a copy in private
+ * app storage, as picked but for the location.
+ */
 export const retainUploadFiles = async (userId: string, items: UploadItem[]): Promise<UploadItem[]> => {
   const directory = folder(userId);
   directory.create({ intermediates: true, idempotent: true });
@@ -154,6 +175,7 @@ export const retainUploadFiles = async (userId: string, items: UploadItem[]): Pr
       const file = new File(directory, `${entry.key}.upload`);
       created.push(file);
       await new File(entry.uri).copy(file);
+      removeLocation(file);
       retained.push({ ...entry, uri: file.uri });
     }
     return retained;
