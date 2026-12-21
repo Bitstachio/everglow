@@ -5,10 +5,12 @@ import { render, screen, userEvent, waitFor, within } from "@testing-library/rea
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
+import * as newEvent from "../lib/new-event";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
+import { clockFields } from "@/lib/time-zone";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -427,6 +429,32 @@ describe("the event's time zone", () => {
       "The date, time zone and duration can only change before the event opens.",
     );
     await waitFor(() => expect(mockFindOne.mock.calls.length).toBeGreaterThan(loads));
+  });
+
+  test("warns when the new place has already reached the event's day, and not otherwise", async () => {
+    // 25 hours apart: the day it is in Kiritimati has always begun there and never in Pago Pago.
+    const phone = jest.spyOn(newEvent, "deviceTimeZone").mockReturnValue("Pacific/Kiritimati");
+    const { year, month, day } = clockFields(new Date(), "Pacific/Kiritimati");
+    const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    await renderScreen(buildEvent({ date, timezone: "Pacific/Pago_Pago", galleryState: "UPCOMING" }));
+    const user = userEvent.setup();
+    const notice =
+      "The event’s day has already begun in Kiritimati. Saving opens it now, and its date and duration lock.";
+
+    await user.press(await screen.findByRole("button", { name: "Time zone, Pago Pago" }));
+    expect(screen.queryByText(notice)).toBeNull();
+    await user.press(screen.getByRole("radio", { name: /^Kiritimati/ }));
+    expect(await screen.findByText(notice)).toBeOnTheScreen();
+    await user.press(screen.getByRole("radio", { name: /^Pago Pago/ }));
+    expect(screen.queryByText(notice)).toBeNull();
+    phone.mockRestore();
+  });
+
+  test("shows no time beside a place the phone doesn't know", async () => {
+    await renderScreen(buildEvent({ date: "2030-07-01", timezone: "Mars/Olympus_Mons", galleryState: "UPCOMING" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Time zone, Olympus Mons" }));
+
+    expect(await screen.findByRole("radio", { name: "Olympus Mons" })).toBeChecked();
   });
 
   test("is locked once the event is open", async () => {

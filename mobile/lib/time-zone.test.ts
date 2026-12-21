@@ -59,3 +59,10 @@ test("names a zone after its place", () => {
   expect(timeZonePlace("America/Argentina/Buenos_Aires")).toBe("Buenos Aires");
   expect(timeZonePlace("UTC")).toBe("UTC");
 });
+
+test("names a fixed offset the way round it means", () => {
+  expect(timeZonePlace("Etc/GMT+5")).toBe("UTC−5");
+  expect(timeZonePlace("Etc/GMT-10")).toBe("UTC+10");
+  expect(timeZonePlace("Etc/UTC")).toBe("UTC");
+  expect(timeZonePlace("UTC")).toBe("UTC");
+});

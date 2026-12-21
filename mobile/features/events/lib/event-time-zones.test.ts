@@ -1,5 +1,5 @@
 import { clockFields, isKnownTimeZone, timeZonePlace } from "@/lib/time-zone";
-import { eventTimeZones } from "./event-time-zones";
+import { dayHasBegun, eventTimeZones } from "./event-time-zones";
 
 const allZones = (current: string, phone: string) => Object.values(eventTimeZones(current, phone)).flat();
 
@@ -46,4 +46,29 @@ test("every clock in Canada and the United States is on the list", () => {
     const known = offsets(listed, iso);
     for (const offset of offsets(elsewhere, iso)) expect(known).toContain(offset);
   }
+});
+
+test("offers a phone on an old zone name the place under its current name, once", () => {
+  const zones = allZones("America/Toronto", "Asia/Calcutta");
+
+  expect(eventTimeZones("America/Toronto", "Asia/Calcutta").first).toEqual(["America/Toronto", "Asia/Kolkata"]);
+  expect(zones.filter((zone) => zone === "Asia/Kolkata" || zone === "Asia/Calcutta")).toEqual(["Asia/Kolkata"]);
+});
+
+test("keeps an event saved under an old name as it is, without its new name again", () => {
+  const zones = allZones("Asia/Calcutta", "America/Toronto");
+
+  expect(zones[0]).toBe("Asia/Calcutta");
+  expect(zones).not.toContain("Asia/Kolkata");
+});
+
+test("knows when the event's day has begun in a place", () => {
+  // 10:00 UTC on 20 December is 00:00 on the 21st in Kiritimati and 23:00 on the 19th in Pago Pago.
+  const now = new Date("2026-12-20T10:00:00.000Z");
+
+  expect(dayHasBegun("2026-12-21", "Pacific/Kiritimati", now)).toBe(true);
+  expect(dayHasBegun("2026-12-20", "Pacific/Pago_Pago", now)).toBe(false);
+  expect(dayHasBegun("2026-12-19", "Pacific/Pago_Pago", now)).toBe(true);
+  expect(dayHasBegun("2026-12-20", "America/Vancouver", new Date("2026-12-20T07:59:00.000Z"))).toBe(false);
+  expect(dayHasBegun("2026-12-20", "America/Vancouver", new Date("2026-12-20T08:00:00.000Z"))).toBe(true);
 });
