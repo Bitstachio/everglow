@@ -209,6 +209,8 @@ const renderScreen = async (seed: DetailSeed = {}) => {
 };
 
 const IMAGE_BYTES = "image-bytes";
+/** The key each picked photo carries; a new random one per pick. */
+const REQUEST_KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 /** Each save downloads to a temporary file of its own, numbered after the photo's id. */
 const temporaryFile = (photoId: string, suffix = "jpg") =>
@@ -1001,7 +1003,7 @@ describe("adding photos (08)", () => {
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
         // The file's size on disk, not the picker's fileSize.
-        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1262,7 +1264,9 @@ describe("adding photos (08)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Add photos" }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads"));
     expect(mockCreateUploadUrls).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] } }),
+      expect.objectContaining({
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
+      }),
     );
     await screen.rerender(
       <QueryClientProvider client={client}>
@@ -1311,7 +1315,7 @@ describe("adding photos (08)", () => {
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
-        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1471,7 +1475,7 @@ describe("adding photos (08)", () => {
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
-        body: { files: [{ contentType: "image/heic", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/heic", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
