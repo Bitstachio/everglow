@@ -140,7 +140,10 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
 const removeLocation = (file: File) => {
   const handle = file.open();
   try {
+    const size = handle.size ?? 0;
     const edits = photoLocationEdits((at, length) => {
+      // A damaged file can point past its end, and iOS crashes on a jump too far.
+      if (at >= size) return new Uint8Array();
       handle.offset = at;
       return handle.readBytes(length);
     });
