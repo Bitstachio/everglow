@@ -61,6 +61,21 @@ const deletePhotos = async (
 export const useDeletingPhotos = (eventId: string): DeletingPhotos =>
   useQuery<DeletingPhotos>({ queryKey: eventsKeys.deletingPhotos(eventId), queryFn: skipToken }).data ?? NONE;
 
+/**
+ * Photos refused after the page that deleted them closed: nobody saw them come
+ * back, so the event page says so the next time it shows, and `clear` once it has.
+ */
+export const useRefusedWhileAway = (eventId: string) => {
+  const queryClient = useQueryClient();
+  const key = eventsKeys.refusedWhileAway(eventId);
+  const count = useQuery<number>({ queryKey: key, queryFn: skipToken }).data ?? 0;
+  return {
+    count,
+    hold: (refused: number) => queryClient.setQueryData<number>(key, (held) => (held ?? 0) + refused),
+    clear: () => queryClient.setQueryData<number>(key, 0),
+  };
+};
+
 export const useDeletePhotosMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
