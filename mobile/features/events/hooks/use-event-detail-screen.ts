@@ -7,6 +7,7 @@ import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -104,10 +105,16 @@ export const useEventDetailScreen = () => {
   const [appliedFilters, setAppliedFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
-  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingEventPreview, appliedFilters);
+  const photosQuery = useGalleryQuery(
+    eventId ?? "",
+    hasPhotos && !leavingEventPreview,
+    appliedFilters,
+    event?.timezone,
+  );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
 
   const leaveEventMutation = useLeaveEventMutation();
+  const whenInFront = useWhenInFront();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
   // After joining, or opening an invite you're already on (06.6, 06.7).
@@ -302,10 +309,12 @@ export const useEventDetailScreen = () => {
       { eventId, photos: photosChoice },
       {
         onSuccess: () => {
-          // Home keeps its card, strip and all, while it goes (13.3).
-          handOverLeftEvent({ event, photos: toEventPhotos(photos) });
           closeSheet();
-          router.replace("/events");
+          whenInFront(() => {
+            // Home keeps its card, strip and all, while it goes (13.3).
+            handOverLeftEvent({ event, photos: toEventPhotos(photos) });
+            router.replace("/events");
+          });
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.
@@ -356,6 +365,7 @@ export const useEventDetailScreen = () => {
     frames,
     listed,
     filters: appliedFilters,
+    timeZone: event?.timezone,
     showNotice,
   });
 

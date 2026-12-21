@@ -138,7 +138,7 @@ landing/src/
 └── messages/            # Translation JSON per locale
 ```
 
-This site is a static marketing page. There is no `features/` tree, no API client, and no React Query. Do not import those patterns from `mobile/`.
+This site is a static marketing page. There is no `features/` tree, no API client, and no React Query; the invite page makes its one API call with `fetch` (`src/lib/invites.ts`). Do not import those patterns from `mobile/`.
 
 ### `src/app/`: Next.js routes
 

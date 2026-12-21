@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { DialogCard } from "@/components/ui/dialog-card";
-import { formatDate } from "@/lib/format-date";
 import type { EventSheet, MemberRole } from "../lib/event-page";
+import { formatEventDay } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 import { formatEventStorage, formatStorageBytes } from "../utils";
@@ -109,7 +109,7 @@ export const EventDialog = ({
       {sheet === "closedSending" && closedSending ? (
         <DialogCard
           edge={t("closedSending.edge", {
-            when: formatDate(event.galleryState === "CLOSED" ? closedOn(event) : closedSending.at),
+            when: formatEventDay(event, event.galleryState === "CLOSED" ? closedOn(event) : closedSending.at),
           })}
           title={t("closedSending.title", { count: closedSending.count })}
           body={

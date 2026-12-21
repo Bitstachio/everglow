@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { EdgeValue } from "@/components/ui/edge-print";
-import { formatDateTime } from "@/lib/format-date";
 import { bandStock, bandTime, isEventLastDay, storagePair, type Duration, type EventStage } from "../lib/event-page";
 import type { EventResponseDto } from "../types";
+import { formatEventDay } from "../lib/event-clock";
 import { formatStorageBytes } from "../utils";
 import { EventHeader } from "./event-header";
 import { EventNotice } from "./event-notice";
@@ -70,7 +70,7 @@ export const EventPageHeader = ({
       t(`band.${time.kind}`)
     );
 
-  const sub = event.galleryClosesAt ? t("sub.until", { when: formatDateTime(event.galleryClosesAt) }) : null;
+  const sub = event.galleryClosesAt ? t("sub.until", { when: formatEventDay(event, event.galleryClosesAt) }) : null;
 
   return (
     <View>

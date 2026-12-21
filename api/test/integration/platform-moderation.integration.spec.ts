@@ -13,7 +13,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import request from "supertest";
-import { authHeader } from "./helpers/auth.fixtures";
+import { TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
 import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
@@ -698,6 +698,119 @@ describe("Platform moderation (integration)", () => {
 
       expect(prisma.event.findUnique).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a moderator's own case", () => {
+    beforeEach(() => {
+      asModerator(prisma);
+      prisma.user.findMany.mockResolvedValue([{ id: TEST_USER_ID }, { id: "another-moderator" }] as never);
+      s3Service.getObjectStream.mockClear();
+    });
+
+    it("answers 403 CANNOT_RESOLVE_OWN_REPORT to a verdict on a report they filed, writing nothing", async () => {
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+      prisma.report.findMany.mockResolvedValue([{ reporterId: TEST_USER_ID, reportedUserId: null }] as never);
+
+      const response = await request(httpServer)
+        .patch(adminPath(`reports/${TEST_REPORT_ID}`))
+        .set(authHeader())
+        .send({ action: "DISMISS" })
+        .expect(403);
+
+      expectApiError(response.body, "CANNOT_RESOLVE_OWN_REPORT", { reportId: TEST_REPORT_ID });
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["post", "suspend", `events/${TEST_EVENT_ID}/suspend`, undefined],
+      ["post", "restore", `events/${TEST_EVENT_ID}/restore`, undefined],
+      ["post", "lift-review", `events/${TEST_EVENT_ID}/lift-review`, undefined],
+      ["patch", "edit", `events/${TEST_EVENT_ID}`, { title: "Renamed" }],
+      ["delete", "cover removal", `events/${TEST_EVENT_ID}/cover`, undefined],
+      ["delete", "delete", `events/${TEST_EVENT_ID}`, undefined],
+    ] as const)(
+      "answers 403 CANNOT_DECIDE_OWN_CASE to a %s %s of an event they organize",
+      async (method, _name, path, body) => {
+        prisma.event.findUnique.mockResolvedValue({
+          id: TEST_EVENT_ID,
+          suspendedAt: null,
+          underReviewAt: new Date(),
+          coverS3Key: "covers/e/c",
+        } as never);
+        prisma.eventAccess.findMany.mockResolvedValue([{ userId: TEST_USER_ID }] as never);
+
+        const response = await request(httpServer)[method](adminPath(path)).set(authHeader()).send(body).expect(403);
+
+        expectApiError(response.body, "CANNOT_DECIDE_OWN_CASE");
+        expect(prisma.event.update).not.toHaveBeenCalled();
+        expect(prisma.event.updateMany).not.toHaveBeenCalled();
+        expect(prisma.event.delete).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["get", "the report", "", undefined],
+      ["get", "its evidence", "/evidence", undefined],
+      [
+        "put",
+        "its hold",
+        "/hold",
+        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+      ],
+      ["delete", "its hold", "/hold", undefined],
+      ["put", "its authority report", "/authority-report", { reference: "NCMEC-123" }],
+    ] as const)(
+      "answers 403 CANNOT_HANDLE_OWN_REPORT to a %s of %s when it is about them",
+      async (method, _name, path, body) => {
+        prisma.report.findUnique.mockResolvedValue(
+          buildReportWithEvidence({
+            reporterId: TEST_TARGET_USER_ID,
+            reportedUserId: TEST_USER_ID,
+            note: "A private note",
+          }) as never,
+        );
+
+        const response = await request(httpServer)
+          [method](adminPath(`reports/${TEST_REPORT_ID}${path}`))
+          .set(authHeader())
+          .send(body)
+          .expect(403);
+
+        expectApiError(response.body, "CANNOT_HANDLE_OWN_REPORT", { reportId: TEST_REPORT_ID });
+        expect(JSON.stringify(response.body)).not.toContain(TEST_TARGET_USER_ID);
+        expect(JSON.stringify(response.body)).not.toContain("A private note");
+        expect(prisma.report.update).not.toHaveBeenCalled();
+        expect(s3Service.getObjectStream).not.toHaveBeenCalled();
+      },
+    );
+
+    it("lists a report about them apart, without who filed it or what they wrote", async () => {
+      const createdAt = new Date("2026-06-10T12:00:00.000Z");
+      prisma.report.findMany.mockResolvedValue([
+        buildReportWithEvidence({
+          reporterId: TEST_TARGET_USER_ID,
+          reportedUserId: TEST_USER_ID,
+          note: "A private note",
+          createdAt,
+        }),
+      ] as never);
+
+      const response = await request(httpServer).get(adminPath("reports")).set(authHeader()).expect(200);
+
+      expect((response.body as { data: unknown }).data).toEqual({
+        items: [],
+        aboutCaller: [
+          {
+            id: TEST_REPORT_ID,
+            status: "OPEN",
+            createdAt: createdAt.toISOString(),
+            removalDueAt: null,
+            waitsForAnotherModerator: true,
+          },
+        ],
+        nextCursor: null,
+      });
     });
   });
 

@@ -58,6 +58,24 @@ The CTA form posts `{ "email" }` to `NEXT_PUBLIC_WAITLIST_URL`. Set that as a **
 
 Local override: put `NEXT_PUBLIC_WAITLIST_URL=http://127.0.0.1:8787` in `landing/.env.local` while running `pnpm --dir workers/waitlist dev`.
 
+## Invite page (`/join/<token>`)
+
+Invite links open here for people without the app. GitHub Pages can't send every `/join/…` address to one page, so `src/app/not-found.tsx` (built as `404.html`) reads the token in the browser and shows the invite. On any other address it says the page wasn't found.
+
+- The event's details come from the API's public invite route. Its metadata is the same for every invite and names no event.
+- The answer's status is 404, which browsers ignore but chat apps may not: link previews need a host that can rewrite `/join/*` with a 200.
+- **Open in the app** uses the app's own scheme (`everglowmobile://join/<token>`).
+
+Set these as repository variables, like the waitlist's. All are optional:
+
+| Variable                     | Without it                                       |
+| ---------------------------- | ------------------------------------------------ |
+| `NEXT_PUBLIC_API_URL`        | The page invites people without naming the event |
+| `NEXT_PUBLIC_APP_STORE_URL`  | No App Store link                                |
+| `NEXT_PUBLIC_PLAY_STORE_URL` | No Google Play link                              |
+
+With neither store set, the page offers the waitlist instead.
+
 ## Waitlist (Resend + Cloudflare Worker)
 
 GitHub Pages is static, so the Resend API key cannot live in the Next bundle. A small worker in [`workers/waitlist/`](./workers/waitlist/) accepts the form POST and creates a Resend contact in a launch waitlist **segment**.
@@ -94,6 +112,12 @@ curl -i -X POST http://127.0.0.1:8787 \
   -H 'Content-Type: application/json' \
   -H 'Origin: http://localhost:3000' \
   -d '{"email":"you@example.com"}'
+```
+
+Tests (nothing is sent to Resend):
+
+```bash
+pnpm --dir landing/workers/waitlist test
 ```
 
 ### 3. Point the landing page at the worker

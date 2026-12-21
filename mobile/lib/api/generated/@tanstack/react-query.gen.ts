@@ -57,6 +57,7 @@ import {
   platformModerationControllerSuspendEvent,
   platformModerationControllerSuspendUser,
   platformModerationControllerUnsuspendUser,
+  publicInvitesControllerFindOne,
   reportsControllerListReports,
   reportsControllerReportEvent,
   reportsControllerReportMember,
@@ -208,6 +209,9 @@ import type {
   PlatformModerationControllerUnsuspendUserData,
   PlatformModerationControllerUnsuspendUserError,
   PlatformModerationControllerUnsuspendUserResponse,
+  PublicInvitesControllerFindOneData,
+  PublicInvitesControllerFindOneError,
+  PublicInvitesControllerFindOneResponse,
   ReportsControllerListReportsData,
   ReportsControllerListReportsError,
   ReportsControllerListReportsResponse,
@@ -834,7 +838,7 @@ export const photosControllerFindOneOptions = (options: Options<PhotosController
 /**
  * Report a photo
  *
- * Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.
+ * Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportPhotoMutation = (
   options?: Partial<Options<ReportsControllerReportPhotoData>>,
@@ -863,7 +867,7 @@ export const reportsControllerReportPhotoMutation = (
 /**
  * Report a member of an event
  *
- * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed.
+ * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportMemberMutation = (
   options?: Partial<Options<ReportsControllerReportMemberData>>,
@@ -966,7 +970,7 @@ export const reportsControllerListReportsInfiniteOptions = (options: Options<Rep
 /**
  * Report an event
  *
- * Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.
+ * Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportEventMutation = (
   options?: Partial<Options<ReportsControllerReportEventData>>,
@@ -1681,6 +1685,33 @@ export const eventsControllerConfirmCoverUploadMutation = (
   return mutationOptions;
 };
 
+export const publicInvitesControllerFindOneQueryKey = (options: Options<PublicInvitesControllerFindOneData>) =>
+  createQueryKey("publicInvitesControllerFindOne", options);
+
+/**
+ * What an invite leads to, for someone who isn't signed in
+ *
+ * Public: no access token. Anyone with the link gets the event's title, description, date and host name; no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are the same 404.
+ */
+export const publicInvitesControllerFindOneOptions = (options: Options<PublicInvitesControllerFindOneData>) =>
+  queryOptions<
+    PublicInvitesControllerFindOneResponse,
+    AxiosError<PublicInvitesControllerFindOneError>,
+    PublicInvitesControllerFindOneResponse,
+    ReturnType<typeof publicInvitesControllerFindOneQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await publicInvitesControllerFindOne({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: publicInvitesControllerFindOneQueryKey(options),
+  });
+
 export const platformModerationControllerListReportsQueryKey = (
   options?: Options<PlatformModerationControllerListReportsData>,
 ) => createQueryKey("platformModerationControllerListReports", options);
@@ -1688,7 +1719,7 @@ export const platformModerationControllerListReportsQueryKey = (
 /**
  * List reports across events (platform moderators)
  *
- * The platform's OPEN reports by default, oldest first. Filter by queue, status or event.
+ * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
  */
 export const platformModerationControllerListReportsOptions = (
   options?: Options<PlatformModerationControllerListReportsData>,
@@ -1719,7 +1750,7 @@ export const platformModerationControllerListReportsInfiniteQueryKey = (
 /**
  * List reports across events (platform moderators)
  *
- * The platform's OPEN reports by default, oldest first. Filter by queue, status or event.
+ * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
  */
 export const platformModerationControllerListReportsInfiniteOptions = (
   options?: Options<PlatformModerationControllerListReportsData>,
@@ -1768,6 +1799,8 @@ export const platformModerationControllerGetReportQueryKey = (
 
 /**
  * Get a report with who filed it and its evidence summary (platform moderators)
+ *
+ * Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerGetReportOptions = (
   options: Options<PlatformModerationControllerGetReportData>,
@@ -1793,7 +1826,7 @@ export const platformModerationControllerGetReportOptions = (
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.
  */
 export const platformModerationControllerResolveReportMutation = (
   options?: Partial<Options<PlatformModerationControllerResolveReportData>>,
@@ -1826,7 +1859,7 @@ export const platformModerationControllerEvidenceQueryKey = (
 /**
  * Look at what a report is about (platform moderators)
  *
- * Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded.
+ * Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerEvidenceOptions = (
   options: Options<PlatformModerationControllerEvidenceData>,
@@ -1851,6 +1884,8 @@ export const platformModerationControllerEvidenceOptions = (
 
 /**
  * Release a report's hold (platform moderators)
+ *
+ * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerReleaseHoldMutation = (
   options?: Partial<Options<PlatformModerationControllerReleaseHoldData>>,
@@ -1878,6 +1913,8 @@ export const platformModerationControllerReleaseHoldMutation = (
 
 /**
  * Hold a report and its evidence past the retention window (platform moderators)
+ *
+ * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerSetHoldMutation = (
   options?: Partial<Options<PlatformModerationControllerSetHoldData>>,
@@ -1906,7 +1943,7 @@ export const platformModerationControllerSetHoldMutation = (
 /**
  * Record that a report went to NCMEC or the police (platform moderators)
  *
- * Stores the reference and holds the report and its evidence for a year from the submission.
+ * Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerRecordAuthorityReportMutation = (
   options?: Partial<Options<PlatformModerationControllerRecordAuthorityReportData>>,
@@ -1935,7 +1972,7 @@ export const platformModerationControllerRecordAuthorityReportMutation = (
 /**
  * Lift an event's review (platform moderators)
  *
- * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately.
+ * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerLiftReviewMutation = (
   options?: Partial<Options<PlatformModerationControllerLiftReviewData>>,
@@ -1964,7 +2001,7 @@ export const platformModerationControllerLiftReviewMutation = (
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEventMutation = (
   options?: Partial<Options<PlatformModerationControllerSuspendEventData>>,
@@ -1993,7 +2030,7 @@ export const platformModerationControllerSuspendEventMutation = (
 /**
  * Restore an event (platform moderators)
  *
- * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself.
+ * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRestoreEventMutation = (
   options?: Partial<Options<PlatformModerationControllerRestoreEventData>>,
@@ -2022,7 +2059,7 @@ export const platformModerationControllerRestoreEventMutation = (
 /**
  * Delete an event (platform moderators)
  *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it.
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
  */
 export const platformModerationControllerDeleteEventMutation = (
   options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
@@ -2050,6 +2087,8 @@ export const platformModerationControllerDeleteEventMutation = (
 
 /**
  * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerEditEventMutation = (
   options?: Partial<Options<PlatformModerationControllerEditEventData>>,
@@ -2077,6 +2116,8 @@ export const platformModerationControllerEditEventMutation = (
 
 /**
  * Remove a reported event's cover (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRemoveCoverMutation = (
   options?: Partial<Options<PlatformModerationControllerRemoveCoverData>>,
@@ -2105,7 +2146,7 @@ export const platformModerationControllerRemoveCoverMutation = (
 /**
  * Suspend an account (platform moderators)
  *
- * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR).
+ * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendUserMutation = (
   options?: Partial<Options<PlatformModerationControllerSuspendUserData>>,
@@ -2133,6 +2174,8 @@ export const platformModerationControllerSuspendUserMutation = (
 
 /**
  * Lift an account's suspension (platform moderators)
+ *
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
  */
 export const platformModerationControllerUnsuspendUserMutation = (
   options?: Partial<Options<PlatformModerationControllerUnsuspendUserData>>,

@@ -11,6 +11,6 @@ export const useAccountSuspendedScreen = () => {
     card,
     isSigningOut: isLoading,
     onSignOut: () => void logout(),
-    onDeleteAccount: () => router.push("/delete-account"),
+    onDeleteAccount: () => router.navigate("/delete-account"),
   };
 };
