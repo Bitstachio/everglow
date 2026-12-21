@@ -98,6 +98,10 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
   const [failures, setFailures] = useState(() => failedLoads.get(retryKey) ?? 0);
   const [waiting, setWaiting] = useState(false);
   const [offline, setOffline] = useState(false);
+  // A late image's out-of-sight try loaded: it is shown over the fallback,
+  // which stays until the image is on screen.
+  const [found, setFound] = useState(false);
+  const [shown, setShown] = useState(false);
   const delays = !mayBeLate ? SETTLED_DELAYS_MS : fallback ? WITH_FALLBACK_DELAYS_MS : RETRY_DELAYS_MS;
   // Past the quick tries, the fallback shows while the image is still asked for.
   const late = fallback && failures > RETRY_DELAYS_MS.length && failures < GAVE_UP;
@@ -135,17 +139,48 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
   };
 
   // A late image that turns up replaces its fallback, from the cache it just filled.
-  const onLoad = () => {
+  const onFound = () => setFound(true);
+
+  // Only an image on screen resets the tries, so one that loads out of sight
+  // but then fails can't start them over.
+  const onShown: typeof props.onDisplay = () => {
     failedLoads.delete(retryKey);
-    setFailures(0);
+    setShown(true);
+    props.onDisplay?.();
   };
 
-  if (failures >= GAVE_UP) return fallback ? <FallbackPhoto {...props} fallback={fallback} /> : null;
+  const onFoundError = () => {
+    setFound(false);
+    setShown(false);
+    onError();
+  };
+
+  if (failures >= GAVE_UP) {
+    // The same shape as the late branch, so a fallback already on screen stays mounted.
+    return fallback ? (
+      <>
+        <FallbackPhoto {...props} fallback={fallback} />
+        {null}
+      </>
+    ) : null;
+  }
   if (late) {
     return (
       <>
-        <FallbackPhoto {...props} fallback={fallback} />
-        {waiting || offline ? null : (
+        {shown ? null : <FallbackPhoto {...props} fallback={fallback} />}
+        {found ? (
+          // Over the fallback, in the same place, and kept mounted once the
+          // fallback goes, so nothing blinks.
+          <Photo
+            {...props}
+            key="found"
+            source={{ uri, cacheKey }}
+            recyclingKey={retryKey}
+            className={`${props.className ?? ""} absolute inset-0`.trim()}
+            onDisplay={onShown}
+            onError={onFoundError}
+          />
+        ) : waiting || offline ? null : (
           <Photo
             key={failures}
             testID={props.testID && `${props.testID}-late`}
@@ -153,7 +188,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
             style={HIDDEN}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            onLoad={onLoad}
+            onLoad={onFound}
             onError={onError}
           />
         )}
