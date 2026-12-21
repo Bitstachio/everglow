@@ -45,49 +45,44 @@ const RootNavigator = () => {
   const { isAuthenticated, isOnboarded, isSuspended } = useAuth();
 
   return (
-    <Stack>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
+    // Every screen draws its own top bar.
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
       {/* The first screen after launch fades in; a redirect would otherwise slide it in like a push. */}
-      <Stack.Screen name="login" options={{ headerShown: false, animation: "fade" }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
-      <Stack.Screen name="design-kit" options={{ headerShown: false }} />
-      {/* 14.12: shown once the account is gone and its session cleared. */}
-      <Stack.Screen name="account-deleted" options={{ headerShown: false, animation: "fade", gestureEnabled: false }} />
-      {/* 06.3: an invite opens here signed out too, sealed until sign-in. */}
-      <Stack.Screen name="join/[token]" options={{ headerShown: false }} />
-      {/* A suspended account can still delete itself (14.13 → 14.11). */}
+      <Stack.Screen name="login" options={{ animation: "fade" }} />
+      <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+      {/* Shown once the account is gone and its session cleared. */}
+      <Stack.Screen name="account-deleted" options={{ animation: "fade", gestureEnabled: false }} />
+      {/* An invite opens here signed out too, sealed until sign-in. */}
+      <Stack.Screen name="join/[token]" />
+      <Stack.Protected guard={__DEV__}>
+        <Stack.Screen name="design-kit" />
+      </Stack.Protected>
+      {/* A suspended account can still delete itself. */}
       <Stack.Protected guard={isAuthenticated}>
-        <Stack.Screen name="delete-account" options={{ headerShown: false }} />
+        <Stack.Screen name="delete-account" />
       </Stack.Protected>
       <Stack.Protected guard={isAuthenticated && isSuspended}>
-        <Stack.Screen name="account-suspended" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="account-suspended" options={{ animation: "fade" }} />
       </Stack.Protected>
       <Stack.Protected guard={isAuthenticated && isOnboarded && !isSuspended}>
-        <Stack.Screen name="events/index" options={{ headerShown: false, animation: "fade" }} />
-        {/* Chapter 14, You: each screen draws its own top bar. */}
-        <Stack.Screen name="account-settings" options={{ headerShown: false }} />
-        <Stack.Screen name="usage" options={{ headerShown: false }} />
-        <Stack.Screen name="blocked-people" options={{ headerShown: false }} />
-        {/* Chapter 04, load a roll: it draws its own top bar. */}
-        <Stack.Screen name="events/create" options={{ headerShown: false }} />
-        {/* Chapter 06, Join: the scanner. The invite is above, open to everyone. */}
-        <Stack.Screen name="join/index" options={{ headerShown: false }} />
-        <Stack.Screen name="events/[id]/index" options={{ headerShown: false }} />
-        {/* Chapter 05: the invite draws its own top bar. */}
-        <Stack.Screen name="events/[id]/invite" options={{ headerShown: false }} />
-        {/* 08.3: the queue draws its own top bar. */}
-        <Stack.Screen name="events/[id]/uploads" options={{ headerShown: false }} />
-        {/* Chapter 10: a report rises over the roll and closes with its X. */}
-        <Stack.Screen name="events/[id]/report" options={{ headerShown: false, presentation: "fullScreenModal" }} />
-        {/* 10.8–10.10: the organizers' reports draw their own top bars. */}
-        <Stack.Screen name="events/[id]/reports" options={{ headerShown: false }} />
-        <Stack.Screen name="events/[id]/report-check" options={{ headerShown: false }} />
-        {/* Roll settings draws its own top bar. */}
-        <Stack.Screen name="events/[id]/settings" options={{ headerShown: false }} />
-        {/* People draws its own top bar. */}
-        <Stack.Screen name="events/[id]/people" options={{ headerShown: false }} />
-        {/* Cut the roll rises over the roll and closes with its X. */}
-        <Stack.Screen name="events/[id]/end-early" options={{ headerShown: false, presentation: "fullScreenModal" }} />
+        <Stack.Screen name="events/index" options={{ animation: "fade" }} />
+        <Stack.Screen name="account-settings" />
+        <Stack.Screen name="usage" />
+        <Stack.Screen name="blocked-people" />
+        <Stack.Screen name="events/create" />
+        {/* The scanner. The invite is above, open to everyone. */}
+        <Stack.Screen name="join/index" />
+        <Stack.Screen name="events/[id]/index" />
+        <Stack.Screen name="events/[id]/invite" />
+        <Stack.Screen name="events/[id]/uploads" />
+        {/* These two rise over the event and close with their X. */}
+        <Stack.Screen name="events/[id]/report" options={{ presentation: "fullScreenModal" }} />
+        <Stack.Screen name="events/[id]/end-early" options={{ presentation: "fullScreenModal" }} />
+        <Stack.Screen name="events/[id]/reports" />
+        <Stack.Screen name="events/[id]/report-check" />
+        <Stack.Screen name="events/[id]/settings" />
+        <Stack.Screen name="events/[id]/people" />
       </Stack.Protected>
     </Stack>
   );
