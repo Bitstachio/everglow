@@ -19,6 +19,14 @@ export const displayCacheKey = (photoId: string) => `photo:${photoId}:display`;
 export const originalCacheKey = (photoId: string) => `photo:${photoId}:original`;
 
 /**
+ * A photo's thumbnail link, when it has a thumbnail to ask for. The API sends
+ * a null display link for a photo that never gets copies (the image worker
+ * can't read HEIC). One job writes both, so its thumbnail isn't there either.
+ */
+export const thumbnailUri = (photo: Pick<PhotoResponseDto, "thumbnailUrl" | "displayUrl">): string | undefined =>
+  photo.displayUrl === null ? undefined : photo.thumbnailUrl || undefined;
+
+/**
  * How every small preview of a photo loads: its thumbnail, and the original
  * when the thumbnail is missing. A new photo's thumbnail is retried a few
  * times first, since it may not be written yet; an older one goes to the
@@ -26,13 +34,13 @@ export const originalCacheKey = (photoId: string) => `photo:${photoId}:original`
  * happens for photos that have no thumbnail.
  */
 export const photoPreview = (
-  photo: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "createdAt">,
+  photo: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "displayUrl" | "createdAt">,
   now: number = Date.now(),
 ): PhotoPreview & { cacheKey: string } => {
   const age = now - new Date(photo.createdAt).getTime();
   return {
-    // Typed as always present, but an empty or missing link goes straight to the original.
-    uri: photo.thumbnailUrl || undefined,
+    // Without one, the preview goes straight to the original.
+    uri: thumbnailUri(photo),
     cacheKey: thumbnailCacheKey(photo.id),
     fallback: { uri: photo.url, cacheKey: originalCacheKey(photo.id) },
     // An unreadable date counts as new: retrying costs less than an original.

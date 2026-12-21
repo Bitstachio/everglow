@@ -47,8 +47,9 @@ What a page loads is the photo's screen-sized copy (`displayUrl`, at most
 is for zooming, saving and sharing:
 
 - **No copy.** The API sends no link for HEIC, which the image worker can't
-  decode. One job writes the thumbnail and the copy, so a photo whose thumbnail
-  was given up on this session isn't asked for its copy either. Both open
+  decode. One job writes the thumbnail and the copy, so such a photo isn't
+  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`), and one
+  whose thumbnail was given up on this session isn't asked for its copy. Both open
   their original straight away. Any other missing copy costs one failed
   request, then the original takes over, and the copy isn't asked for again
   this session.
