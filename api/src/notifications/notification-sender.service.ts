@@ -261,7 +261,7 @@ export class NotificationSenderService {
         deletionStartedAt: true,
         suspendedAt: true,
         devices: { select: { id: true, token: true, platform: true, locale: true } },
-        // Only the events this batch is about: enough to tell whether each recipient is still in theirs, as what,
+        // Only the events this batch is about: enough to tell whether each recipient is in theirs now, as what,
         // and whether the event is still live.
         eventAccesses: {
           where: { eventId: { in: eventIds } },
@@ -282,6 +282,7 @@ export class NotificationSenderService {
     for (const claim of claimed) {
       const user = usersById.get(claim.userId);
       const eventId = eventIdOf(claim);
+      const isForMembers = eventId !== null && isForMembersOnly(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
       const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(access.event) : null;
       if (claim.attempts > maxAttempts) {
@@ -292,10 +293,10 @@ export class NotificationSenderService {
         settled.push({ claim, kind: "skipped", reason: "expired" });
       } else if (!user || user.deletionStartedAt) {
         settled.push({ claim, kind: "skipped", reason: "account_deleting" });
-      } else if (eventId !== null && user.suspendedAt) {
+      } else if (isForMembers && user.suspendedAt) {
         // Only account notices reach a suspended account (docs/notifications.md §4).
         settled.push({ claim, kind: "skipped", reason: "account_suspended" });
-      } else if (eventId !== null && !access) {
+      } else if (isForMembers && !access) {
         // Queued before they left or were removed: the event is no longer theirs to hear about.
         settled.push({ claim, kind: "skipped", reason: "not_a_member" });
       } else if (access && isForOrganizers(claim) && access.accessLevel !== AccessLevel.ORGANIZER) {
@@ -309,7 +310,7 @@ export class NotificationSenderService {
       } else {
         const ready = await this.prepare(claim, result);
         if (!ready) continue;
-        const rendered = this.render(ready, user.devices);
+        const rendered = this.render(ready, user.devices, access?.accessLevel ?? null);
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
       }
@@ -342,7 +343,11 @@ export class NotificationSenderService {
    * when the stored data no longer has the type's shape (written by older
    * code) or rendering throws: the notification is then FAILED, not sent.
    */
-  private render(claim: ClaimedNotification, devices: Device[]): Outgoing | "invalid_data" | "render_failed" {
+  private render(
+    claim: ClaimedNotification,
+    devices: Device[],
+    access: AccessLevel | null,
+  ): Outgoing | "invalid_data" | "render_failed" {
     const definition = notificationDefinitionOf(claim.type);
     const { data } = claim;
     if (!definition.isData(data)) {
@@ -357,7 +362,7 @@ export class NotificationSenderService {
       const copyFor = (locale: NotificationLocale): RenderedNotification => {
         const cached = byLocale.get(locale);
         if (cached) return cached;
-        const rendered = definition.render(data, locale);
+        const rendered = definition.render(data, locale, access);
         byLocale.set(locale, rendered);
         return rendered;
       };
@@ -822,14 +827,16 @@ export class NotificationSenderService {
 }
 
 /**
- * The event a member push is about, or null for an account notice. Account
- * notices (the `account` channel: removals, TEST) go to anyone whose deletion
- * has not started, suspended or not, member or not: MEMBER_REMOVED is for
- * someone who just left the event. Every other type is about an event the
- * recipient must still be in, and is not sent to a suspended account.
+ * Whether the recipient must still be in the event it is about, and not be
+ * suspended. Not so for account notices (the `account` channel: removals,
+ * TEST), which go to anyone whose deletion has not started: MEMBER_REMOVED is
+ * for someone who just left the event.
  */
+const isForMembersOnly = (claim: ClaimedNotification): boolean =>
+  notificationDefinitionOf(claim.type).channel !== "account";
+
+/** The event a notification is about, or null when it is about none. */
 const eventIdOf = (claim: ClaimedNotification): string | null => {
-  if (notificationDefinitionOf(claim.type).channel === "account") return null;
   const { data } = claim;
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
   return typeof data.eventId === "string" ? data.eventId : null;

@@ -554,19 +554,19 @@ model UserBlock {
   @@index([blockedId])
 }
 
-// A member an organizer removed from an event: joining it again through the
-// invitation link is refused until an organizer lifts the ban. Leaving on
-// your own records nothing. See docs/moderation.md.
+// A member an organizer or the platform removed from an event: joining it
+// again through the invitation link is refused until an organizer lifts the
+// ban. Leaving on your own records nothing. See docs/moderation.md.
 model EventBan {
   id         String   @id @default(uuid()) @db.Uuid
   eventId    String   @db.Uuid
   userId     String   @db.Uuid
-  // The organizer who removed them; null once that account is deleted.
+  // The organizer or moderator who removed them; null once that account is deleted.
   bannedById String?  @db.Uuid
   createdAt  DateTime @default(now())
 
   // A ban belongs to the event and to the banned account, and goes with
-  // either; the organizer who issued it is attribution only.
+  // either; whoever issued it is attribution only.
   event    Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user     User  @relation("EventBansReceived", fields: [userId], references: [id], onDelete: Cascade)
   bannedBy User? @relation("EventBansIssued", fields: [bannedById], references: [id], onDelete: SetNull)

@@ -142,14 +142,15 @@ We don't store image dimensions. Apple-Photos-style uniform square grid lets the
 
 ### Viewing, saving and caching
 
-Opening a frame mounts the original image; Save and Save all also download originals on explicit user action. Thumbnail and original cache keys must identify the variant separately (for example `photo:{id}:thumbnail` and `photo:{id}:original`), so a cached thumbnail can never satisfy a full-size request.
+Opening a frame loads its display copy, or the original when there is none. The original is downloaded when someone zooms in, and by Save, Save all and Share. Cache keys must identify the variant separately (`photo:{id}:thumbnail`, `photo:{id}:display` and `photo:{id}:original`), so a cached copy can never satisfy a full-size request. The viewer's rules are in [photo-gallery.md](../mobile/docs/photo-gallery.md).
 
-Presigned URLs change between API reads. Image components may use a stable per-photo, per-variant cache key rather than the changing signature. A photo whose thumbnail loads never downloads its original until it is opened or saved.
+Presigned URLs change between API reads. Image components may use a stable per-photo, per-variant cache key rather than the changing signature. A photo whose copies load never downloads its original until it is zoomed, saved or shared.
 
 On mobile, every small preview (the event's photo grid, the preview rows on the new-event and end-early screens, the viewer's thumbnail row, the upload list) loads through `photoPreview()` in `features/events/lib/photo-preview.ts` and `RetryingPhoto`. Failures are counted per cache key for the session, so a re-signed URL or a remounted preview doesn't start over:
 
 - A photo added in the last 10 minutes may still be waiting for its thumbnail, which is tried four times in all (after 2, 5 and 10 seconds) before the original is shown instead.
 - An older photo's thumbnail is tried once more, two seconds later, before the original is shown: one failure can be an expired link or a dropped request as easily as a thumbnail that was never written, and by the retry the list has usually signed the link again. A thumbnail link that is empty goes straight to the original.
+- A photo whose `displayUrl` is null never gets copies (HEIC), so its thumbnail is never asked for: its original shows at once.
 - The original loads at low priority under `photo:{id}:original`: the key the viewer uses, so opening the photo doesn't download it again. It is decoded at the preview's size, not its own (`enforceEarlyResizing` on iOS; Android downscales by default). The cost is the original's size once per photo per device (a few MB for a phone photo) instead of the 512 px WebP thumbnail, and only for photos with no thumbnail. How many load at once follows what the lists keep mounted: the event's photo grid about ten screens either side (FlatList's default window), the viewer's thumbnail row two.
 - Once a preview has fallen back it stays on the original for the session; a thumbnail written later is used from the next launch, so a preview never swaps images while it is on screen.
 - If the original fails too (tried four times), the preview stays empty and still opens the viewer, which has its own Try again. Those failures are counted apart from the photo's own, so a preview that gave up never blanks the same photo in the viewer or on a report.
@@ -253,7 +254,7 @@ These are explicitly **not** being built now. Listed so we know what we're skipp
 
 - **Thumbnail generation** (server-side via `sharp` at confirm time, or on-the-fly via S3 Object Lambda + CloudFront). Add when grid scroll feels slow on cellular.
 - **CloudFront distribution** with signed cookies. Replaces per-request presigned URLs with stable CDN URLs that cache well on mobile.
-- **EXIF stripping** for privacy (location data on photos).
+- ~~**EXIF stripping** for privacy (location data on photos).~~ Implemented in the app: it takes the location out of its copy before the upload ([photo-uploads.md](../mobile/docs/photo-uploads.md#app-lifecycle)). The API stores what it is sent.
 - **Width/height stored at confirm** if mobile ever needs non-square layouts.
 
 ### Reliability
