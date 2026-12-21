@@ -24,10 +24,6 @@ export type UserResponseDto = {
   isOnboarded: boolean;
   details: UserDetailsResponseDto | null;
   /**
-   * When the user accepted the terms of use; null if they have not been asked yet.
-   */
-  termsAcceptedAt: string | null;
-  /**
    * When the platform suspended the account, or null. A suspended account can read and delete itself; every other request answers 403 ACCOUNT_SUSPENDED.
    */
   suspendedAt: string | null;
@@ -128,7 +124,7 @@ export type UserLimitsResponseDto = {
   limits: AccountLimitsResponseDto;
   usage: AccountUsageResponseDto;
   /**
-   * The caller's active event whose gallery closes first, which frees a place for a new one; null when none of their active events is set to close.
+   * The caller's active event whose gallery closes first, which frees a place for a new one. Only an event they are still in; null when none of those is set to close.
    */
   nextClosingEvent: ClosingEventResponseDto | null;
   newEvent: NewEventResponseDto;
@@ -212,6 +208,10 @@ export type UploadSlotResponseDto = {
 export type UploadFileDto = {
   contentType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
   sizeBytes: number;
+  /**
+   * Names this file, so the request is safe to send again when the answer was lost. Make a new UUID for each file and repeat it with the same file: the answer is then the photo already reserved, not a second one. 409 UPLOAD_REQUEST_KEY_USED when it names another file, or a photo that is already in an event.
+   */
+  requestKey?: string;
 };
 
 export type CreateUploadUrlsDto = {
@@ -221,11 +221,11 @@ export type CreateUploadUrlsDto = {
 export type ConfirmPhotoResultDto = {
   photoId: string;
   /**
-   * READY: the object was verified and the photo is now visible. MISSING: no object was uploaded; the slot has been released, mint a new one. MISMATCHED: the object differs from the declared size or type; it and the slot have been removed, mint a new one. NOT_FOUND: not a pending upload of the caller in this event. DUPLICATE: the caller already has a photo with the same bytes in this event, or an earlier id in this request has them; the upload and its slot have been removed, and existingPhotoId names the photo kept. Not worth retrying.
+   * READY: the object was verified and the photo is now visible. MISSING: no object was uploaded; the slot has been released, mint a new one. MISMATCHED: the object differs from the declared size or type; it and the slot have been removed, mint a new one. NOT_FOUND: not a pending upload of the caller in this event. DUPLICATE: the caller already has a photo with the same bytes in this event, or an earlier id in this request has them; the upload and its slot have been removed, and existingPhotoId names the photo kept when the caller can open it. Not worth retrying.
    */
   status: "READY" | "MISSING" | "MISMATCHED" | "NOT_FOUND" | "DUPLICATE";
   /**
-   * Only with DUPLICATE: the caller's photo in this event that has the same bytes.
+   * Only with DUPLICATE: the caller's photo in this event that has the same bytes. Left out when the caller can't open that photo.
    */
   existingPhotoId?: string;
 };
@@ -249,6 +249,10 @@ export type PhotoResponseDto = {
    * Presigned WebP thumbnail URL. May return 404 until asynchronous generation completes, or for older/unsupported uploads. Show a placeholder rather than fetching the original automatically.
    */
   thumbnailUrl: string;
+  /**
+   * Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null when the photo's format never gets one (HEIC, HEIF). May return 404 like `thumbnailUrl`: show the original then.
+   */
+  displayUrl: string | null;
   contentType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
   createdAt: string;
 };
@@ -302,35 +306,12 @@ export type CreateReportDto = {
  */
 export type ReportQueue = "ORGANIZERS" | "PLATFORM";
 
-/**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
- */
-export type ReportClosedReason =
-  | "PHOTO_REMOVED"
-  | "MEMBER_REMOVED"
-  | "ACCOUNT_SUSPENDED"
-  | "EVENT_SUSPENDED"
-  | "EVENT_DELETED"
-  | "DISMISSED"
-  | "PHOTO_DELETED"
-  | "ACCOUNT_DELETED"
-  | "REPORTER_REMOVED";
-
-/**
- * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
- */
-export type ReportActorRole = "ORGANIZER" | "PLATFORM" | "SUBJECT" | "SYSTEM";
-
 export type ReportResponseDto = {
   id: string;
   /**
    * Null once the event has been deleted; only closed reports outlive their event.
    */
   eventId: string | null;
-  /**
-   * The event's title when the report was filed.
-   */
-  eventTitle: string;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -350,18 +331,6 @@ export type ReportResponseDto = {
    * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
    */
   queue: ReportQueue;
-  /**
-   * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
-   */
-  closedReason: ReportClosedReason | null;
-  /**
-   * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
-   */
-  closedByRole: ReportActorRole | null;
-  /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted.
-   */
-  resolvedById: string | null;
   resolvedAt: string | null;
   createdAt: string;
 };
@@ -405,7 +374,6 @@ export type BlockedUserResponseDto = {
    * Public handle; null when the blocked account has no profile.
    */
   username: string | null;
-  blockedAt: string;
 };
 
 export type BlockedUserListResponseDto = {
@@ -421,7 +389,6 @@ export type DeviceResponseDto = {
   id: string;
   platform: DevicePlatform;
   locale: string | null;
-  lastSeenAt: string;
 };
 
 export type RegisterDeviceDto = {
@@ -434,6 +401,10 @@ export type RegisterDeviceDto = {
    * The phone's language as a BCP 47 tag, e.g. en-CA. Kept for translated notifications.
    */
   locale?: string;
+  /**
+   * The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. One the API does not know counts as none. Never returned.
+   */
+  timezone?: string;
 };
 
 /**
@@ -502,7 +473,7 @@ export type EventResponseDto = {
    */
   accessLevel: AccessLevel;
   /**
-   * Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL.
+   * Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL.
    */
   invitationUrl: string | null;
   /**
@@ -545,10 +516,6 @@ export type EventResponseDto = {
    * When an organizer deactivated the event, closing its gallery early; null otherwise.
    */
   deactivatedAt: string | null;
-  /**
-   * The organizer who deactivated the event; null if nobody did, or once that account has been deleted.
-   */
-  deactivatedById: string | null;
   limits: EventLimitsResponseDto;
   usage: EventUsageResponseDto;
   /**
@@ -574,6 +541,10 @@ export type CreateEventDto = {
    * How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest.
    */
   galleryWindowDays?: number;
+  /**
+   * Names this create request, so it is safe to send again when the answer was lost. Make a new UUID for each event and repeat it only with the same details: the answer is then the event already created. 409 EVENT_REQUEST_KEY_USED when the details differ, or when that event was deleted or the caller left it.
+   */
+  requestKey?: string;
 };
 
 export type JoinEventDto = {
@@ -602,7 +573,10 @@ export type InvitePreviewState =
 export type InviteAccessLevel = "PARTICIPANT" | "VIEWER";
 
 export type InviteHostResponseDto = {
-  userId: string;
+  /**
+   * The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise.
+   */
+  userId: string | null;
   /**
    * Null once their profile is gone.
    */
@@ -618,7 +592,10 @@ export type InvitePreviewResponseDto = {
    * The event's id, only when the caller is already a member (ALREADY_A_MEMBER); null otherwise.
    */
   eventId: string | null;
-  title: string;
+  /**
+   * Null while the event is suspended, for anyone who isn't a member.
+   */
+  title: string | null;
   /**
    * Calendar day of the event (YYYY-MM-DD), no time of day.
    */
@@ -649,7 +626,7 @@ export type InvitePreviewResponseDto = {
    */
   memberLimit: number | null;
   /**
-   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.
+   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.
    */
   host: InviteHostResponseDto | null;
 };
@@ -710,10 +687,6 @@ export type EventBanResponseDto = {
    * Public handle; null when the account has no profile.
    */
   username: string | null;
-  /**
-   * When an organizer removed them
-   */
-  bannedAt: string;
 };
 
 export type EventBanListResponseDto = {
@@ -722,6 +695,25 @@ export type EventBanListResponseDto = {
    */
   items: Array<EventBanResponseDto>;
 };
+
+/**
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ */
+export type ReportClosedReason =
+  | "PHOTO_REMOVED"
+  | "MEMBER_REMOVED"
+  | "ACCOUNT_SUSPENDED"
+  | "EVENT_SUSPENDED"
+  | "EVENT_DELETED"
+  | "DISMISSED"
+  | "PHOTO_DELETED"
+  | "ACCOUNT_DELETED"
+  | "REPORTER_REMOVED";
+
+/**
+ * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
+ */
+export type ReportActorRole = "ORGANIZER" | "PLATFORM" | "SUBJECT" | "SYSTEM";
 
 export type ReportEscalation =
   | "SEVERE_REASON"
@@ -766,10 +758,6 @@ export type PlatformReportListItemDto = {
    * Null once the event has been deleted; only closed reports outlive their event.
    */
   eventId: string | null;
-  /**
-   * The event's title when the report was filed.
-   */
-  eventTitle: string;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -789,6 +777,16 @@ export type PlatformReportListItemDto = {
    * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
    */
   queue: ReportQueue;
+  resolvedAt: string | null;
+  createdAt: string;
+  /**
+   * Null once that account is deleted.
+   */
+  reporterId: string | null;
+  /**
+   * The event's title when the report was filed.
+   */
+  eventTitle: string;
   /**
    * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
    */
@@ -798,15 +796,9 @@ export type PlatformReportListItemDto = {
    */
   closedByRole: ReportActorRole | null;
   /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted.
+   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
-  resolvedAt: string | null;
-  createdAt: string;
-  /**
-   * Null once that account is deleted.
-   */
-  reporterId: string | null;
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -828,8 +820,26 @@ export type PlatformReportListItemDto = {
   evidence: ReportEvidenceSummaryDto | null;
 };
 
+export type ReportAboutCallerDto = {
+  id: string;
+  status: ReportStatus;
+  createdAt: string;
+  /**
+   * The legal removal deadline, null when it has none.
+   */
+  removalDueAt: string | null;
+  /**
+   * True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.
+   */
+  waitsForAnotherModerator: boolean;
+};
+
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
+  /**
+   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   */
+  aboutCaller: Array<ReportAboutCallerDto>;
   /**
    * Opaque cursor for the next page; null on the last.
    */
@@ -842,10 +852,6 @@ export type PlatformReportResponseDto = {
    * Null once the event has been deleted; only closed reports outlive their event.
    */
   eventId: string | null;
-  /**
-   * The event's title when the report was filed.
-   */
-  eventTitle: string;
   targetType: ReportTargetType;
   /**
    * The reported photo. Null for MEMBER reports, and once the photo has been deleted.
@@ -865,6 +871,16 @@ export type PlatformReportResponseDto = {
    * Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED).
    */
   queue: ReportQueue;
+  resolvedAt: string | null;
+  createdAt: string;
+  /**
+   * Null once that account is deleted.
+   */
+  reporterId: string | null;
+  /**
+   * The event's title when the report was filed.
+   */
+  eventTitle: string;
   /**
    * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
    */
@@ -874,15 +890,9 @@ export type PlatformReportResponseDto = {
    */
   closedByRole: ReportActorRole | null;
   /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted.
+   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
-  resolvedAt: string | null;
-  createdAt: string;
-  /**
-   * Null once that account is deleted.
-   */
-  reporterId: string | null;
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -952,6 +962,7 @@ export type ApiErrorDto = {
    * Stable machine-readable error code
    */
   code:
+    | "ACCOUNT_DELETED"
     | "ACCOUNT_DELETION_IN_PROGRESS"
     | "ACCOUNT_DELETION_UNAVAILABLE"
     | "ACCOUNT_SUSPENDED"
@@ -961,6 +972,8 @@ export type ApiErrorDto = {
     | "BAD_REQUEST"
     | "CANNOT_BLOCK_SELF"
     | "CANNOT_CHANGE_OWN_ROLE"
+    | "CANNOT_DECIDE_OWN_CASE"
+    | "CANNOT_HANDLE_OWN_REPORT"
     | "CANNOT_REMOVE_SELF"
     | "CANNOT_REPORT_SELF"
     | "CANNOT_RESOLVE_OWN_REPORT"
@@ -972,6 +985,7 @@ export type ApiErrorDto = {
     | "EVENT_GALLERY_NOT_OPEN"
     | "EVENT_HAS_OPEN_REPORTS"
     | "EVENT_MEMBER_LIMIT_REACHED"
+    | "EVENT_REQUEST_KEY_USED"
     | "EVENT_SCHEDULE_LOCKED"
     | "EVENT_STILL_ACTIVE"
     | "EVENT_STORAGE_LIMIT_REACHED"
@@ -1001,6 +1015,7 @@ export type ApiErrorDto = {
     | "REPORTED_PHOTO_GONE"
     | "REPORT_ALREADY_RESOLVED"
     | "REPORT_CHANGED_CONCURRENTLY"
+    | "REPORT_DAILY_LIMIT_REACHED"
     | "REPORT_ESCALATED"
     | "REPORT_RECENTLY_DISMISSED"
     | "STORAGE_RESERVATION_CONFLICT"
@@ -1009,6 +1024,7 @@ export type ApiErrorDto = {
     | "TOO_MANY_REQUESTS"
     | "UNAUTHORIZED"
     | "UNPROCESSABLE_ENTITY"
+    | "UPLOAD_REQUEST_KEY_USED"
     | "USERNAME_CHANGE_LIMITED"
     | "USERNAME_RESERVED"
     | "USERNAME_TAKEN"
@@ -2047,7 +2063,7 @@ export type EventsControllerJoinResponses = {
   /**
    * Joined event
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
@@ -2470,7 +2486,7 @@ export type EventsControllerRegenerateInvitationUrlResponses = {
   /**
    * Event with new participant invitation URL
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };
@@ -2507,7 +2523,7 @@ export type EventsControllerRegenerateInviteResponses = {
   /**
    * Event with the rotated invite
    */
-  200: {
+  201: {
     data: EventResponseDto;
     meta: ResponseMetaDto;
   };

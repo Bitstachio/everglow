@@ -1,7 +1,6 @@
 {
   "edge": "Invite · {{title}}",
   "close": "Close the invite",
-  "ready": "Ready",
   "paper": {
     "name": "Event",
     "from": "From",
