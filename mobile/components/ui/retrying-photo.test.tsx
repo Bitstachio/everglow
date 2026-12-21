@@ -26,6 +26,25 @@ test("uses the supplied image variant and stable cache identity", async () => {
   ]);
 });
 
+test("keeps the link it loads with when the same image is signed again", async () => {
+  const photo = (uri: string) => (
+    <RetryingPhoto testID="preview" uri={uri} cacheKey="photo:held:thumbnail" fallback={{ uri: `${uri}&full` }} />
+  );
+  const view = await render(photo("https://bucket/held.webp?first"));
+  await view.rerender(photo("https://bucket/held.webp?second"));
+  expect(screen.getByTestId("preview").props.source[0].uri).toBe("https://bucket/held.webp?first");
+});
+
+test("fades in the first time it is shown, not when it comes back", async () => {
+  const photo = <RetryingPhoto testID="preview" uri="file://fade.jpg" transition={150} />;
+  const view = await render(photo);
+  expect(screen.getByTestId("preview").props.transition).toMatchObject({ duration: 150 });
+  await fireEvent(screen.getByTestId("preview"), "display");
+  await view.unmount();
+  await render(photo);
+  expect(screen.getByTestId("preview").props.transition).toBeFalsy();
+});
+
 test("retries a missing image after 1.5, 3 and 5 s, then keeps the placeholder, however often its link is re-signed", async () => {
   jest.useFakeTimers();
   const view = await render(

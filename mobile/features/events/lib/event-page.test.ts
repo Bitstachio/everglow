@@ -9,6 +9,7 @@ import {
   eventStage,
   galleryPhotos,
   pickFirstShotNote,
+  sameNumbersTotal,
   storagePair,
 } from "./event-page";
 
@@ -146,6 +147,27 @@ describe("galleryPhotos", () => {
     ]);
     expect(frames.every((frame) => !frame.isNew)).toBe(true);
     expect(frames.map((frame) => frame.uploader?.avatarUrl ?? null)).toEqual(["https://img/maya", null, null]);
+  });
+
+  it("counts numbers down from all the photos there are, so an older page loading changes none", () => {
+    const numbers = (loaded: typeof photos) =>
+      galleryPhotos(loaded, participants, "user-1", null, "You", 100).map((frame) => frame.number);
+    expect(numbers(photos.slice(0, 2))).toEqual([100, 99]);
+    expect(numbers(photos)).toEqual([100, 99, 98]);
+  });
+
+  it("keeps the numbers on screen while a reload's photos and count arrive apart", () => {
+    const before = { photos: photos.slice(1), total: 80 };
+    expect(sameNumbersTotal(before, photos)).toBe(81);
+    expect(sameNumbersTotal(before, photos.slice(1))).toBe(80);
+    expect(sameNumbersTotal(before, photos.slice(2))).toBe(79);
+    // One from between two others goes: the older keeps its number, so the total drops.
+    const three = { photos, total: 80 };
+    expect(photos).toHaveLength(3);
+    expect(sameNumbersTotal(three, [photos[0]!, photos[2]!])).toBe(79);
+    expect(sameNumbersTotal(before, [buildPhoto({ id: "another" })])).toBeNull();
+    // Never below 1, when the count was behind what has loaded since.
+    expect(sameNumbersTotal({ photos: photos.slice(0, 1), total: 1 }, photos)).toBeNull();
   });
 
   it("does not attribute a departed or deleted uploader to another participant", () => {

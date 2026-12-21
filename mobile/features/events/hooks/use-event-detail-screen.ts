@@ -30,12 +30,21 @@ import { handOverLeftEvent } from "../lib/left-event";
 import {
   clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
+  filteredPhotoCount,
   hasActiveGalleryFilters,
   selectEveryoneAddedBy,
   toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
-import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos } from "../lib/event-page";
+import {
+  hasOpened,
+  isEventLastDay,
+  memberRole,
+  eventStage,
+  galleryPhotos,
+  sameNumbersTotal,
+  type PhotoNumbering,
+} from "../lib/event-page";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
@@ -257,14 +266,19 @@ export const useEventDetailScreen = () => {
   const participants = leftEvent?.participants ?? participantsQuery.data ?? NO_PARTICIPANTS;
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
   const you = t("photo.you");
+  const galleryCount = filteredPhotoCount(appliedFilters, photos.length, event, participants);
+  const [numbering, setNumbering] = useState<PhotoNumbering>({ photos, total: galleryCount });
+  const reloading = eventQuery.isFetching || photosQuery.isFetching;
+  const total = (reloading ? sameNumbersTotal(numbering, photos) : null) ?? galleryCount;
+  if (numbering.photos !== photos || numbering.total !== total) setNumbering({ photos, total });
   const frames = useMemo(
-    () => galleryPhotos(photos, participants, user?.id, lastVisit, you),
-    [photos, participants, user?.id, lastVisit, you],
+    () => galleryPhotos(photos, participants, user?.id, lastVisit, you, total),
+    [photos, participants, user?.id, lastVisit, you, total],
   );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
-      ? uploadingPhotos(queue.items, photos, frames.length)
+      ? uploadingPhotos(queue.items, photos, frames[0]?.number ?? 0)
       : [];
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
   const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;
@@ -331,6 +345,13 @@ export const useEventDetailScreen = () => {
       showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
     }
   });
+
+  const loadMore = async () => {
+    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
+    // After a reload under way, not instead of it: the list won't ask again for the same end.
+    if (photosQuery.isFetching) await photosQuery.refetch({ cancelRefetch: false });
+    await photosQuery.fetchNextPage({ cancelRefetch: false });
+  };
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
@@ -494,14 +515,6 @@ export const useEventDetailScreen = () => {
     showNotice,
   });
 
-  const galleryCount =
-    filterAddedByIds.length > 0
-      ? participants
-          .filter((participant) => filterAddedByIds.includes(participant.userId))
-          .reduce((sum, participant) => sum + participant.photoCount, 0) || frames.length
-      : filtersActive
-        ? frames.length
-        : eventPhotoCount(frames.length, event?.photoCount);
   // No frames for the applied filter (empty page or a failed fetch while filtered).
   const filterEmpty =
     filtersActive &&
@@ -612,9 +625,7 @@ export const useEventDetailScreen = () => {
 
   return {
     ...gallery,
-    loadMore: () => {
-      if (photosQuery.hasNextPage && !photosQuery.isFetching) void photosQuery.fetchNextPage();
-    },
+    loadMore: () => void loadMore(),
     hasMore: photosQuery.hasNextPage,
     loadingMore: photosQuery.isFetchingNextPage,
     galleryError: photosQuery.isError,

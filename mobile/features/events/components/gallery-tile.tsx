@@ -17,10 +17,18 @@ type GalleryTileProps = {
   onPreviewReady: (photoId: string) => void;
 };
 
+/** What a tile draws from a frame. Links are part of the photo, so a photo read again with the same ones is the same. */
+const sameFrame = (a: GalleryPhoto, b: GalleryPhoto) =>
+  a === b ||
+  (a.photo === b.photo && a.number === b.number && a.by === b.by && a.deleted === b.deleted && a.isNew === b.isNew);
+
+const sameTile = ({ frame: a, ...before }: GalleryTileProps, { frame: b, ...after }: GalleryTileProps) =>
+  sameFrame(a, b) && (Object.keys(after) as (keyof typeof after)[]).every((key) => before[key] === after[key]);
+
 /**
  * A photo in the event's grid. Hundreds can be mounted at once and the list
  * asks for each of them again whenever the page changes, so a tile renders
- * only when something of its own does: pass it the same frame and handlers.
+ * only when something it draws does: pass it the same photo and handlers.
  */
 export const GalleryTile = memo(
   ({ frame, placeholderUri, selected, hidesMarkHint, onOpen, onSelect, onPreviewReady }: GalleryTileProps) => {
@@ -30,7 +38,7 @@ export const GalleryTile = memo(
     const label = by ? t("photo.labelBy", { number, name: by }) : t("photo.label", { number });
 
     return (
-      <View className="w-1/3 p-0.5">
+      <View className="w-[33.33%] p-0.5">
         <PhotoTile
           testID="gallery-photo"
           {...photoPreview(photo)}
@@ -53,5 +61,6 @@ export const GalleryTile = memo(
       </View>
     );
   },
+  sameTile,
 );
 GalleryTile.displayName = "GalleryTile";
