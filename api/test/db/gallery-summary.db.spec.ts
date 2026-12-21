@@ -142,6 +142,28 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
     });
   });
 
+  it("keeps how many photos were added on each day in Toronto", async () => {
+    const eventId = await gallery();
+    await db.photo.deleteMany({ where: { eventId } });
+    // Either side of midnight in Toronto, five hours behind UTC, all on one UTC day.
+    for (const createdAt of ["2026-01-10T04:59:59.999Z", "2026-01-10T05:00:00Z", "2026-01-10T23:00:00Z"]) {
+      await createPhoto(db, eventId, guestId, { createdAt: new Date(createdAt) });
+    }
+    await createPhoto(db, eventId, guestId, {
+      createdAt: new Date("2026-01-12T12:00:00Z"),
+      status: PhotoStatus.PENDING,
+    });
+
+    await closeDueGalleries();
+
+    const { id } = (await summaryOf(eventId))!;
+    const days = await db.galleryPhotoDay.findMany({ where: { galleryId: id }, orderBy: { day: "asc" } });
+    expect(days.map(({ day, photos }) => [day.toISOString().slice(0, 10), photos])).toEqual([
+      ["2026-01-09", 1],
+      ["2026-01-10", 2],
+    ]);
+  });
+
   it("counts an empty gallery as zero, and a photo whose uploader is gone toward no contributor", async () => {
     const empty = await gallery();
     await db.photo.deleteMany({ where: { eventId: empty } });
