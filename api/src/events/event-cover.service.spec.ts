@@ -328,8 +328,9 @@ describe("EventCoverService", () => {
     });
   });
 
-  describe("getCoverUrl", () => {
+  describe("getCoverUrls of one event", () => {
     const viewerId = "99999999-9999-9999-9999-999999999999";
+    const coverUrlOf = async (event: Event) => (await service.getCoverUrls([event], viewerId)).get(event.id);
 
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
@@ -337,38 +338,35 @@ describe("EventCoverService", () => {
     });
 
     it("presigns the cover of an event that has one", async () => {
-      await expect(service.getCoverUrl(eventWithCover(coverKey), viewerId)).resolves.toBe(
-        "https://s3.example/get?sig=1",
-      );
+      await expect(coverUrlOf(eventWithCover(coverKey))).resolves.toBe("https://s3.example/get?sig=1");
 
       expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith(expect.objectContaining({ key: coverKey }));
     });
 
     it("returns null for an event without a cover, and touches neither S3 nor the database", async () => {
-      await expect(service.getCoverUrl(eventWithCover(null), viewerId)).resolves.toBeNull();
+      await expect(coverUrlOf(eventWithCover(null))).resolves.toBeNull();
 
       expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
       expect(prisma.report.findMany).not.toHaveBeenCalled();
     });
 
     it("hides the cover of a suspended event from everyone", async () => {
-      await expect(
-        service.getCoverUrl({ ...eventWithCover(coverKey), suspendedAt: new Date() }, viewerId),
-      ).resolves.toBeNull();
+      await expect(coverUrlOf({ ...eventWithCover(coverKey), suspendedAt: new Date() })).resolves.toBeNull();
       expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
+      expect(prisma.report.findMany).not.toHaveBeenCalled();
     });
 
     it("hides the cover from a viewer who reported the event", async () => {
       prisma.report.findMany.mockResolvedValue([{ eventId, reporterId: viewerId }] as never);
 
-      await expect(service.getCoverUrl(eventWithCover(coverKey), viewerId)).resolves.toBeNull();
+      await expect(coverUrlOf(eventWithCover(coverKey))).resolves.toBeNull();
       expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalled();
     });
 
     it("hides the cover from non-organizers while a report for nudity or violence is open", async () => {
       prisma.report.findMany.mockResolvedValue([{ eventId, reporterId: callerId }] as never);
 
-      await expect(service.getCoverUrl(eventWithCover(coverKey), viewerId)).resolves.toBeNull();
+      await expect(coverUrlOf(eventWithCover(coverKey))).resolves.toBeNull();
       expect(prisma.report.findMany).toHaveBeenCalledWith({
         where: {
           eventId: { in: [eventId] },
@@ -387,16 +385,14 @@ describe("EventCoverService", () => {
       prisma.report.findMany.mockResolvedValue([{ eventId, reporterId: callerId, reason: "CHILD_SAFETY" }] as never);
       prisma.eventAccess.findMany.mockResolvedValue([{ eventId }] as never);
 
-      await expect(service.getCoverUrl(eventWithCover(coverKey), viewerId)).resolves.toBeNull();
+      await expect(coverUrlOf(eventWithCover(coverKey))).resolves.toBeNull();
     });
 
     it("keeps showing it to organizers after someone else's severe report", async () => {
       prisma.report.findMany.mockResolvedValue([{ eventId, reporterId: callerId, reason: "VIOLENCE" }] as never);
       prisma.eventAccess.findMany.mockResolvedValue([{ eventId }] as never);
 
-      await expect(service.getCoverUrl(eventWithCover(coverKey), viewerId)).resolves.toBe(
-        "https://s3.example/get?sig=1",
-      );
+      await expect(coverUrlOf(eventWithCover(coverKey))).resolves.toBe("https://s3.example/get?sig=1");
     });
   });
 

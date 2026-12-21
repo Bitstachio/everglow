@@ -64,7 +64,11 @@ describeDb("photo visibility against Postgres", () => {
     expect(await seenBy(member)).toEqual(photosOf(host, member, stranger, gone));
     expect(await seenBy(blocked)).toEqual(photosOf(host, blocked, blocker, stranger, gone));
     expect(await seenBy(host)).toEqual(photosOf(host, member, blocked, blocker, stranger, gone));
-    expect((await service.countVisibleTo(member, [eventId])).get(eventId)).toBe(4);
+    const asMember = await client.event.findUniqueOrThrow({
+      where: { id: eventId },
+      include: eventForPhotoVisibilityInclude(member),
+    });
+    expect((await service.countVisibleTo(member, [asMember])).get(eventId)).toBe(4);
     expect([...(await service.countVisibleByUploader(member, eventId)).keys()].sort()).toEqual(
       [host, member, stranger].sort(),
     );

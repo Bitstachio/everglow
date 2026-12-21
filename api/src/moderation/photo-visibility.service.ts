@@ -76,18 +76,12 @@ export class PhotoVisibilityService {
    * How many photos of each event the caller sees: the count of what
    * `whereVisibleTo` lets through, so it always matches the gallery. Events
    * the caller can't see photos of count 0. A fixed number of queries
-   * whatever the number of events, for lists like Home.
+   * whatever the number of events, for lists like Home, which has the events
+   * loaded already.
    */
-  async countVisibleTo(callerId: string, eventIds: string[]): Promise<Map<string, number>> {
-    const counts = new Map(eventIds.map((id) => [id, 0]));
-    if (eventIds.length === 0) return counts;
-
-    const events = (
-      await this.prisma.event.findMany({
-        where: { id: { in: eventIds } },
-        include: eventForPhotoVisibilityInclude(callerId),
-      })
-    ).filter(showsPhotos);
+  async countVisibleTo(callerId: string, loaded: EventForPhotoVisibility[]): Promise<Map<string, number>> {
+    const counts = new Map(loaded.map((event) => [event.id, 0]));
+    const events = loaded.filter(showsPhotos);
     const hosted = events.filter(isOrganizer);
     const others = events.filter((event) => !isOrganizer(event));
     const hidden = await this.hiddenFromMember(callerId, others);
