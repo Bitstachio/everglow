@@ -132,6 +132,8 @@ describe("fallback", () => {
     await fail();
   };
 
+  const sources = () => screen.getAllByTestId("preview").map((photo) => photo.props.source);
+  const found = () => fireEvent(late()!, "load", { nativeEvent: { source: { width: 1, height: 1 } } });
   const late = () => screen.queryByTestId("preview-late", { includeHiddenElements: true });
   const failLate = () => fireEvent(late()!, "error", { nativeEvent: { error: "404" } });
 
@@ -196,11 +198,18 @@ describe("fallback", () => {
       await act(async () => {
         jest.advanceTimersByTime(20_000);
       });
-      await fireEvent(late()!, "load", { nativeEvent: { source: { width: 1, height: 1 } } });
-      expect(screen.getByTestId("preview").props.source).toEqual([
-        { uri: "https://bucket/a2.webp?a", cacheKey: "photo:a2:thumbnail" },
+      await found();
+      // The original stays under the thumbnail until the thumbnail is on screen.
+      expect(sources()).toEqual([
+        [original("a2")],
+        [{ uri: "https://bucket/a2.webp?a", cacheKey: "photo:a2:thumbnail" }],
       ]);
       expect(late()).not.toBeOnTheScreen();
+      const thumbnail = screen.getAllByTestId("preview")[1]!;
+      await fireEvent(thumbnail, "display");
+      expect(sources()).toEqual([[{ uri: "https://bucket/a2.webp?a", cacheKey: "photo:a2:thumbnail" }]]);
+      // The same view as before, so nothing reloads.
+      expect(screen.getByTestId("preview")).toBe(thumbnail);
       // The viewer can open the screen-sized copy, and a remount goes straight to the thumbnail.
       expect(gaveUpOnImage("photo:a2:thumbnail")).toBe(false);
       await view.unmount();
@@ -208,6 +217,41 @@ describe("fallback", () => {
       expect(screen.getByTestId("preview").props.source).toEqual([
         { uri: "https://bucket/a2.webp?b", cacheKey: "photo:a2:thumbnail" },
       ]);
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a thumbnail that loads out of sight but fails on screen doesn't start its tries over", async () => {
+    jest.useFakeTimers();
+    const view = await render(
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/a4.webp"
+        cacheKey="photo:a4:thumbnail"
+        fallback={original("a4")}
+      />,
+    );
+    try {
+      await failQuickTries();
+      const fallback = screen.getByTestId("preview");
+      // Every later try loads out of sight, then fails on screen.
+      for (const delay of [10_000, 20_000, 30_000, 60_000]) {
+        await act(async () => {
+          jest.advanceTimersByTime(delay);
+        });
+        await found();
+        await fireEvent(screen.getAllByTestId("preview")[1]!, "error", { nativeEvent: { error: "403" } });
+        expect(sources()).toEqual([[original("a4")]]);
+      }
+      // Still capped at about two minutes, with the same original on screen throughout.
+      expect(gaveUpOnImage("photo:a4:thumbnail")).toBe(true);
+      await act(async () => {
+        jest.advanceTimersByTime(10 * 60_000);
+      });
+      expect(late()).not.toBeOnTheScreen();
+      expect(screen.getByTestId("preview")).toBe(fallback);
     } finally {
       await view.unmount();
       jest.useRealTimers();
