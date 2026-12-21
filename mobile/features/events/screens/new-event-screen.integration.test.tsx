@@ -16,7 +16,7 @@ import { buildEvent, deferred } from "../testing/fixtures";
 const mockCreate = jest.fn();
 const mockLimits = jest.fn();
 const mockReplace = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -54,8 +54,8 @@ const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ replace: mockReplace, push: mockPush, back: mockBack }),
-  useNavigation: () => ({ dispatch: mockDispatch }),
+  useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
+  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
@@ -124,7 +124,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({ data: { data: buildEvent({ id: "roll-1" }) } });
   mockLimits.mockReset().mockResolvedValue(limits());
   mockReplace.mockReset();
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   mockBack.mockReset();
   mockDispatch.mockReset();
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
@@ -547,7 +547,7 @@ test("shows the open events as cards instead of the form when the plan's slots a
 
   const user = userEvent.setup();
   await user.press(screen.getByLabelText(/Nadia turns 30,/));
-  expect(mockPush).toHaveBeenCalledWith("/events/party");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/party");
 
   await user.press(screen.getByRole("button", { name: "Back to your events" }));
   expect(mockBack).toHaveBeenCalledTimes(1);

@@ -1,6 +1,6 @@
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { formatDate, formatMonth } from "@/lib/format-date";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -36,6 +36,7 @@ export type NewEventStatus = "loading" | "ready" | "notReady" | "full";
 export const useNewEventScreen = () => {
   const { t } = useTranslation("create");
   const router = useRouter();
+  const navigation = useNavigation();
   const limitsQuery = useMyLimitsQuery();
   const newEvent = limitsQuery.data?.newEvent;
   const { cover, isPreparing: isPreparingCover, onPickCover, crop: coverCrop } = useNewEventCover();
@@ -49,16 +50,18 @@ export const useNewEventScreen = () => {
   } = useNewEventForm({
     newEvent,
     // The roll is loaded either way; a cover that didn't take can be added from its settings.
+    // The answer can come after the form was left, or with another screen opened over it: the
+    // event is then on Home, and nothing opens or is said over what they are doing.
     onCreated: async (event) => {
       leave.allowLeave();
       if (cover) {
         try {
           await setCoverMutation.mutateAsync({ eventId: event.id, image: cover });
         } catch {
-          Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
+          if (navigation.isFocused()) Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
         }
       }
-      router.replace(`/events/${event.id}/invite?ready=1`);
+      if (navigation.isFocused()) router.replace(`/events/${event.id}/invite?ready=1`);
     },
     onLimitReached: () => {
       setHitLimit(true);
@@ -218,7 +221,7 @@ export const useNewEventScreen = () => {
       onThrowAway: leave.onThrowAway,
     },
     onBackToEvents: () => router.back(),
-    onOpenEvent: (event: { id: string }) => router.push(`/events/${event.id}`),
+    onOpenEvent: (event: { id: string }) => router.navigate(`/events/${event.id}`),
     onClose: () => router.back(),
   };
 };
