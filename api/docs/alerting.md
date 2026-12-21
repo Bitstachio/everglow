@@ -79,6 +79,46 @@ for 5 minutes. Each job sets a timeout, far longer than a real run, after which 
 run that loses its lock on the way still finishes its work, and is then logged as `.run_failed`. A new job that
 writes or notifies takes the job lock in its scheduler, unless it claims its rows.
 
+### Job runs in the database
+
+Alarms read the log lines above. For the admin dashboard ("last ran 2 hours ago, failed twice this week"),
+[`JobRunRecorder`](../src/common/scheduling/job-run.recorder.ts) also keeps how each job does in `JobRunDay`: one row
+per job and day. `runScheduledJob` tells it about every tick, so a new job is included without doing anything.
+
+| Column                                           | Meaning                                                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `job`                                            | The heartbeat event without `.run_completed`, e.g. `photo.pending_cleanup`                                   |
+| `day`                                            | The day the runs started, in `REPORTING_TIME_ZONE` (America/Toronto, `src/common/utils/reporting-day.ts`)     |
+| `runs`, `failures`                               | Runs that ended, and those of them that threw                                                                |
+| `lastStartedAt`, `lastSucceededAt`, `lastFailedAt` | The latest of each that day                                                                                |
+| `lastSwitchedOffAt`                              | The last tick that did nothing because the job's setting is off                                              |
+| `longestMs`                                      | The longest run, in milliseconds                                                                             |
+
+How to read a job's latest row:
+
+- **Switched off:** `lastSwitchedOffAt` is later than `lastStartedAt`.
+- **Stopped:** no time in it is recent. Allow for the job's interval, plus 15 minutes because writes can be that late.
+- **Running, or cut off** (the instance was killed): `lastStartedAt` is later than both `lastSucceededAt` and
+  `lastFailedAt`. A start is written on its own only once the run has gone on for a minute.
+- **No row at all:** the job has not ticked since this was added, for example a daily job on the day of the deploy.
+
+What it counts and when it writes:
+
+- **With several instances**, a run that found the lock held (`ranElsewhere: true`) is not recorded: the instance
+  that holds the lock records it, and counting both would make one run look like two. Jobs that share their work
+  through row claims really do run on every instance, so their `runs` add up over all of them.
+- **Few writes.** Runs are gathered in memory, and a job is written with its first run in each quarter of an hour.
+  Those are the minutes the gallery and receipt jobs use the database anyway, so the job that ticks every minute
+  writes 4 times an hour instead of 60 and does not keep a database awake that sleeps when idle. A failure is
+  written at once, and a stopping API writes what it holds.
+- **It can't hurt a job.** The job does not wait for the write, and its heartbeat line is the same with or without it.
+  A write that fails is logged as `job_run.save_failed` and tried again with the job's next tick, so failures during a
+  database outage show up after it.
+- **It is not exact.** An instance that is killed rather than stopped loses up to 15 minutes of successful runs, and a
+  write that was saved without an answer is counted twice. The alarms do not depend on any of this.
+- **Rows are kept for good.** They are about a dozen a day, they hold no error text and no job result, which stay in
+  the logs, and how often a job failed last year is worth knowing.
+
 ---
 
 ## 2. Severity
@@ -137,6 +177,7 @@ builds a rule on them and nobody wonders whether one is missing.
 | `user.account.deletion_outbox.drain_failed`                                                                                                                           | error | A drain could not read or update the outbox (database down). The entries stay queued and the next drain, at the latest the reconciler's next run, retries them. |
 | `user.account.deletion_outbox.left_for_reconciler` | info | A deletion pass used up its 5 seconds for S3 work and left the rest queued; the reconciler's next run drains it. Only logged where the reconciler is on. `done` says how many entries the pass finished. |
 | `photo.pending_cleanup.failed`, `photo.pending_cleanup.expired_failed`, `storage.orphan_reconcile.delete_failed`                                                      | error | One item in a job run failed and is retried on the next run. The alert is on the heartbeat's `failed` counts, which separates "sustained" from "once".                          |
+| `job_run.save_failed` | error | How a scheduled job did was not saved for the admin dashboard (§1, "Job runs in the database"); the job's next tick tries again. The job itself is not affected, and its own heartbeat and `.run_failed` lines are the alerts. |
 | `user.account.apple_revocation_skipped` with `reason = identity_gone`                                                                                                 | warn  | A resumed deletion found the Auth0 user already gone; the token went with it. Nothing is left to revoke.                                                                        |
 | `photo.upload_rejected.object_retained`                                                                                                                               | warn  | A mismatched upload could not be deleted from S3; its row stays and the hourly cleanup retries it.                                                                              |
 | `user.account.deletion_reconcile.completed`, `photo.pending_cleanup.completed`, `photo.pending_cleanup.expired_completed`, `storage.orphan_reconcile.completed`       | info  | The services' own audit summaries. The heartbeat carries the same counts and, unlike some of these, is written on idle runs too.                                                |
