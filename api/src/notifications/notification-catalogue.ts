@@ -1,4 +1,5 @@
-import { NotificationType } from "generated/prisma/client";
+import { AccessLevel, NotificationType } from "generated/prisma/client";
+import { PHOTO_UPLOAD_ACCESS_LEVELS } from "src/photos/photos.constants";
 import { ReportPushRound } from "./report-push-rounds";
 
 /** What a phone shows, and where tapping it goes. */
@@ -108,8 +109,12 @@ export interface NotificationDefinition<TData> {
    * only replaces a second copy of itself. Apple takes at most 64 bytes.
    */
   replaceKey?: (data: TData) => string;
-  /** The copy in `locale`, built from ids and counts only. */
-  render: (data: TData, locale: NotificationLocale) => RenderedNotification;
+  /**
+   * The copy in `locale`, built from ids and counts only. `access` is what the
+   * recipient may do in its event as it is sent, null when they are not in it:
+   * neither the copy nor the link may offer them something they can't do.
+   */
+  render: (data: TData, locale: NotificationLocale, access: AccessLevel | null) => RenderedNotification;
 }
 
 type Catalogue = { [T in NotificationType]: NotificationDefinition<NotificationDataByType[T]> };
@@ -168,11 +173,11 @@ const MEMBER_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification,
   },
 };
 
-const GALLERY_OPENED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: {
+const GALLERY_OPENED_COPY: Record<NotificationLocale, (canAddPhotos: boolean) => Omit<RenderedNotification, "url">> = {
+  en: (canAddPhotos) => ({
     title: "An event is open",
-    body: "Add your photos.",
-  },
+    body: canAddPhotos ? "Add your photos." : "See the photos as people add them.",
+  }),
 };
 
 const GALLERY_CLOSING_COPY: Record<
@@ -201,6 +206,10 @@ const GALLERY_CLOSING_COPY: Record<
 
 const isGalleryClosingWindow = (value: unknown): value is GalleryClosingWindow =>
   (GALLERY_CLOSING_WINDOWS as readonly unknown[]).includes(value);
+
+/** The event's page for someone in the event, and the app's start for someone who left or was removed. */
+const eventUrlFor = (eventId: string, access: AccessLevel | null): string =>
+  access === null ? "/" : `/events/${eventId}`;
 
 /** The latest count of an event's reports is the one that matters. */
 const reportsReplaceKey = ({ eventId }: { eventId: string }): string => `reports:${eventId}`;
@@ -253,9 +262,9 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     channel: "account",
     isData: (data): data is NotificationDataByType["PHOTO_REMOVED"] => hasStringFields(data, "eventId", "photoId"),
     dedupeKey: (userId, { photoId }) => `photo_removed:${photoId}:${userId}`,
-    render: ({ eventId }, locale) => ({
+    render: ({ eventId }, locale, access) => ({
       ...PHOTO_REMOVED_COPY[locale],
-      url: `/events/${eventId}`,
+      url: eventUrlFor(eventId, access),
     }),
   },
   MEMBER_REMOVED: {
@@ -264,9 +273,9 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     channel: "account",
     isData: (data): data is NotificationDataByType["MEMBER_REMOVED"] => hasStringFields(data, "eventId", "reportId"),
     dedupeKey: (userId, { eventId, reportId }) => `member_removed:${eventId}:${reportId}:${userId}`,
-    render: ({ eventId }, locale) => ({
+    render: ({ eventId }, locale, access) => ({
       ...MEMBER_REMOVED_COPY[locale],
-      url: `/events/${eventId}`,
+      url: eventUrlFor(eventId, access),
     }),
   },
   GALLERY_OPENED: {
@@ -279,8 +288,8 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     isData: (data): data is NotificationDataByType["GALLERY_OPENED"] =>
       hasStringFields(data, "eventId") && hasValidUntil(data),
     dedupeKey: (userId, { eventId }) => `gallery_opened:${eventId}:${userId}`,
-    render: ({ eventId }, locale) => ({
-      ...GALLERY_OPENED_COPY[locale],
+    render: ({ eventId }, locale, access) => ({
+      ...GALLERY_OPENED_COPY[locale](access !== null && PHOTO_UPLOAD_ACCESS_LEVELS.includes(access)),
       url: `/events/${eventId}`,
     }),
   },

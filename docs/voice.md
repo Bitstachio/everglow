@@ -75,6 +75,7 @@ opens the event).
 | `PHOTO_REMOVED`   | A photo was removed        | One of your photos was removed from an event.                          |
 | `MEMBER_REMOVED`  | Removed from an event      | An organizer removed you. Only an organizer can let you back in.                   |
 | `GALLERY_OPENED`  | An event is open           | Add your photos.                                                       |
+|                   |                            | For a viewer: See the photos as people add them.                       |
 | `GALLERY_CLOSING` | An event closes tomorrow   | The photos are removed when it closes. Save the ones you want.         |
 |                   | An event closes today      | The photos are removed when it closes. Save the ones you want.         |
 |                   | An event closes in 7 days  | The photos are removed when it closes. Save the ones you want.         |
