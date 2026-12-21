@@ -2,9 +2,9 @@
 
 The product and design decisions that the API test plan ([EV-304](https://linear.app/mehrshadfb/issue/EV-304)) turned up, one per question, each with the options, their cost and a recommendation. They come from the events, photos, guards, moderation, users, auth and notifications test stacks.
 
-20 decisions. All are made: 3 have shipped, 16 are built in open PRs, and 1 needs no change. Each decision below says what was chosen; the question and options are kept as they were written.
+20 decisions. All are made: 18 have shipped, 1 is built in an open PR (#584), and 1 needs no change. Each decision below says what was chosen; the question and options are kept as they were written.
 
-Checked on 2026-12-18 against `main` at `32c6c89` and these open PR heads: #516 `098628e`, #518 `45ab717`, #520 `fe60597`, #550 `ee0e48d`, #553 `07628f3`, #564 `7612563`, #566 `1ff8b5a`. Merged since the first check on 2026-12-17: #534, #536, #538, #540, #556 and #558 to #563. The decisions and their fix PRs were added later the same day. Paths are under `api/src/` unless they start with `api/`, `docs/` or `mobile/`.
+Checked on 2026-12-20 against `main` at `69e43f3`: of the PRs cited here, only #518 and #584 are still open. Paths are under `api/src/` unless they start with `api/`, `docs/` or `mobile/`.
 
 Sources: the API test plan and its bug backlog, and the PR bodies. Ids such as `AE-10`, `AU-7`, `BUG-033` and `FEAT-005` are backlog ids; the `// Known bug` comments in the specs use the same ones.
 
@@ -13,25 +13,25 @@ Sources: the API test plan and its bug backlog, and the PR bodies. Ids such as `
 | Id  | Question                                                                                                     | Recommendation                           | Status                   |
 | --- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------------ |
 | E1  | Ship #516's OpenAPI change (3 routes documented as 201) and the regenerated mobile types?                    | Yes, ship as is                          | Settled: shipped in #516 |
-| E2  | Accept `+05:00` and `europe/berlin` as an event's time zone? (AE-10)                                         | Refuse offsets, store the canonical name | Decided: #584            |
-| E3  | Can an organizer delete a suspended event? (AE-8)                                                            | No, answer 403 as the docs say           | Decided: #597            |
-| E4  | When one gallery's "gallery opened" push fails, should the pass carry on with the rest?                      | Yes, log and carry on                    | Decided: #596            |
+| E2  | Accept `+05:00` and `europe/berlin` as an event's time zone? (AE-10)                                         | Refuse offsets, store the canonical name | Open: #584               |
+| E3  | Can an organizer delete a suspended event? (AE-8)                                                            | No, answer 403 as the docs say           | Shipped in #597          |
+| E4  | When one gallery's "gallery opened" push fails, should the pass carry on with the rest?                      | Yes, log and carry on                    | Shipped in #596          |
 | P1  | Is it fine that the photo list now refuses date-only filters such as `2026-03-01`? (AP-1, #536)              | Yes                                      | Settled: shipped in #536 |
-| P2  | What does a re-upload answer when the uploader's first copy is hidden from them by a report? (BUG-033)       | "Already in the event", no link          | Decided: #587            |
-| P3  | Should the hash backfill remove a second copy it finds later? (BUG-033)                                      | No, keep both and log it                 | Decided: #587            |
-| M1  | Does dismissing one report on a photo close a child-safety or intimate-image report on it? (BUG-013)         | No, those stay open                      | Decided: #586            |
-| M2  | When should organizers get "report to check" again after a report was settled? (BUG-011)                     | One push per round of reports            | Decided: #586            |
+| P2  | What does a re-upload answer when the uploader's first copy is hidden from them by a report? (BUG-033)       | "Already in the event", no link          | Shipped in #587          |
+| P3  | Should the hash backfill remove a second copy it finds later? (BUG-033)                                      | No, keep both and log it                 | Shipped in #587          |
+| M1  | Does dismissing one report on a photo close a child-safety or intimate-image report on it? (BUG-013)         | No, those stay open                      | Shipped in #586          |
+| M2  | When should organizers get "report to check" again after a report was settled? (BUG-011)                     | One push per round of reports            | Shipped in #586          |
 | M3  | Suspending a sole organizer's account suspends their event: should that also close the event's open reports? | No: judge each report on its own         | No change                |
-| M4  | A moderation push that fails to queue is logged and lost. Acceptable?                                        | No, queue it in the report's transaction | Built in #603            |
-| M5  | Should the daily job retry a failed intimate-image evidence discard?                                         | Yes                                      | Decided: #550            |
-| M6  | Lock the remaining scheduled jobs against running twice? (BUG-024 rest)                                      | Yes, before the jobs are turned on       | Decided: #590            |
+| M4  | A moderation push that fails to queue is logged and lost. Acceptable?                                        | No, queue it in the report's transaction | Shipped in #603          |
+| M5  | Should the daily job retry a failed intimate-image evidence discard?                                         | Yes                                      | Shipped in #550          |
+| M6  | Lock the remaining scheduled jobs against running twice? (BUG-024 rest)                                      | Yes, before the jobs are turned on       | Shipped in #590          |
 | U1  | Must a name contain more than spaces? (AU-7, #556)                                                           | Yes                                      | Settled: shipped in #556 |
-| U2  | How much of a large account's photo move runs inside `DELETE /users/me`? (BUG-014)                           | One batch; the reconciler does the rest  | Decided: #594            |
-| U3  | A retried delete after the account is gone gets 401; docs say 204. Which wins? (BUG-037)                     | Change the docs to 401                   | Decided: #592, #593      |
-| U4  | Close a one-line gap in the error filter's catalogue lookup (`'constructor'`)?                               | Yes, ride along in a fix PR              | Decided: #595            |
-| A1  | If Auth0's key set ever has no key ids, sign everyone out (401) or answer 503?                               | 503 and keep the last good set           | Decided: #595            |
-| N1  | Should a "report to check" push queued before an organizer was demoted still reach them?                     | No, check the role when sending          | Decided: #589            |
-| X1  | Run the Postgres race tests (`pnpm test:db`) in CI?                                                          | Yes                                      | Built in #600            |
+| U2  | How much of a large account's photo move runs inside `DELETE /users/me`? (BUG-014)                           | One batch; the reconciler does the rest  | Shipped in #594          |
+| U3  | A retried delete after the account is gone gets 401; docs say 204. Which wins? (BUG-037)                     | Change the docs to 401                   | Shipped in #592, #593    |
+| U4  | Close a one-line gap in the error filter's catalogue lookup (`'constructor'`)?                               | Yes, ride along in a fix PR              | Shipped in #595          |
+| A1  | If Auth0's key set ever has no key ids, sign everyone out (401) or answer 503?                               | 503 and keep the last good set           | Shipped in #595          |
+| N1  | Should a "report to check" push queued before an organizer was demoted still reach them?                     | No, check the role when sending          | Shipped in #589          |
+| X1  | Run the Postgres race tests (`pnpm test:db`) in CI?                                                          | Yes                                      | Shipped in #600          |
 
 ---
 
@@ -128,7 +128,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### M1 · BUG-013: what a platform dismissal closes
 
-- **Status:** decided as B, and the two serious reasons don't close each other either: dismissing a child-safety report leaves an intimate-image report open. Built in #586.
+- **Status:** decided as B, and the two serious reasons don't close each other either: dismissing a child-safety report leaves an intimate-image report open. Shipped in #586.
 - **Question:** when a moderator dismisses one report on a photo (for example spam), should a separate child-safety or intimate-image report on the same photo close too?
 - **Today:** a platform `DISMISS` closes every OPEN report on the photo (`sameTargetWhere`, `moderation/reports.service.ts:848` on #553), and `docs/moderation.md` documents it. An intimate-image takedown request then closes with no decision, and its 36-hour and 48-hour alerts stop. The TAKE IT DOWN Act gives 48 hours to act on such a request.
 - **Options:**
@@ -140,7 +140,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### M2 · BUG-011: how often organizers get "report to check"
 
-- **Status:** decided as B, for `REPORT_TO_CHECK` and `PHOTO_HIDDEN`. Built in #586.
+- **Status:** decided as B, for `REPORT_TO_CHECK` and `PHOTO_HIDDEN`. Shipped in #586.
 - **Question:** after a report on a photo or member has been dealt with, should a new report on the same target notify the organizers again?
 - **Today:** the dedupe key is event + target + user (`notifications/notification-catalogue.ts:169`), and outbox rows are kept 90 days. A new report on the same target within 90 days sends no push. Organizers only see it if they open the reports screen, and after 24 hours it moves to the platform without them ever being asked. `PHOTO_HIDDEN` (`:180`) has the same lifetime-wide key.
 - **Options:**
@@ -163,7 +163,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### M4 · A moderation push that fails to queue is lost
 
-- **Status:** decided as B. Built in #603, which also moves the hide threshold and the event's review into the report's transaction, so the "photo hidden" push can't be lost either.
+- **Status:** decided as B. Shipped in #603, which also moves the hide threshold and the event's review into the report's transaction, so the "photo hidden" push can't be lost either.
 - **Question:** if saving a report succeeds but queueing its push fails, is it fine that organizers are never told?
 - **Today (with #544):** report and verdict pushes are queued after the commit with `notifyNow`, a second transaction (`moderation/reports.service.ts:1092-1137` on #553). If that step fails, `afterCommit` logs `report.notify_failed` and the request still succeeds, but nothing retries it. Delivery after queueing already retries. `docs/notifications.md` §3 and `notifications/notifications.service.ts:9-19` describe queueing inside the caller's transaction, so a push "exists exactly when the change it is about committed".
 - **Options:**
@@ -175,7 +175,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### M5 · A failed intimate-image evidence discard is never retried
 
-- **Status:** decided as B. Built in #550. #598 and #599 close two more ways an image's copies could stay up.
+- **Status:** decided as B. Shipped in #550. #598 and #599 close two more ways an image's copies could stay up.
 - **Question:** if deleting the evidence copy of an intimate image fails after the verdict, should the daily job try again?
 - **Today:** #544 logs the failure (`report.evidence.copy_failed`) and the verdict stands. #550's daily query only retries reports with `holdUntil <= now` (`moderation/evidence/evidence.service.ts:240-258` on #550), so a report that never had a hold is not retried. The copy then stays until the yearly purge, while `docs/moderation.md` §7 says only the hash is kept.
 - **Options:**
@@ -211,7 +211,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### U2 · BUG-014: how much of the photo move runs inside the delete request
 
-- **Status:** decided as A, with a time budget of 5 seconds rather than a batch of 500, which takes about 3 minutes. Built in #594. It applies only where the reconciler is on.
+- **Status:** decided as A, with a time budget of 5 seconds rather than a batch of 500, which takes about 3 minutes. Shipped in #594. It applies only where the reconciler is on.
 - **Question:** when someone with many photos in shared events deletes their account, should the request move all those photos before answering, or only some and leave the rest to the hourly job?
 - **Today:** `drainRekeys` (`users/account-deletion-outbox.service.ts:136` on main) moves every kept photo inside `DELETE /users/me`, about 8 S3 and database round trips each. About 1,500 photos take around 10 minutes: the load balancer answers 504, the app signs out on the next tap's 401, and after the 5-minute lease (`users/users.constants.ts:39`) a retry runs a second pass beside the first. The steps are safe to repeat, so nothing breaks, but the work doubles.
 - **Options:**
@@ -234,7 +234,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### U4 · Error filter looks up codes with `in`
 
-- **Status:** decided as A. Built in #595.
+- **Status:** decided as A. Shipped in #595.
 - **Question:** should the API close a one-line gap where an error code such as `constructor` would count as a known error?
 - **Today:** `errorCodeOf` checks `code in API_ERROR_REGISTRY` on a plain object (`common/filters/all-exceptions.filter.ts:25` on main), so inherited keys pass. Only server code sets `code`, and nothing sets such a value. No test pins it.
 - **Options:**
@@ -247,7 +247,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### A1 · An Auth0 key set with no key ids
 
-- **Status:** decided as A. Built in #595.
+- **Status:** decided as A. Shipped in #595.
 - **Question:** if Auth0 ever served signing keys without ids, should the API sign everyone out (401) or report itself unavailable (503) until a usable set loads?
 - **Today:** `SigningKeySet.fetch` (`auth/signing-key-set.ts:107-133` on main) keeps only keys with a `kid`. A set with none replaces the good set with an empty one, so every token gets 401 and the app signs every user out. An empty `keys` array already counts as a failed fetch (503, and the last good set is kept). #563 pins both. Auth0 always sets `kid`, so this case is theoretical.
 - **Options:**
@@ -260,7 +260,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### N1 · A push queued before an organizer was demoted
 
-- **Status:** decided as B. Built in #589.
+- **Status:** decided as B. Shipped in #589.
 - **Question:** if an organizer is made a viewer after a "report to check" or "photo hidden" push was queued, should they still receive it?
 - **Today (with #566):** the sender skips suspended accounts and people no longer in the event (`notifications/notification-sender.service.ts:233-253` on #566), but not people whose role changed. A demoted organizer gets the push and opens a reports screen they can no longer use. The window is the time between queueing and sending, usually under a minute, longer while Expo retries.
 - **Options:**
@@ -274,7 +274,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 ### X1 · Postgres race tests are not run in CI
 
-- **Status:** decided as A. Built in #600.
+- **Status:** decided as A. Shipped in #600.
 - **Question:** should CI run the real-database tests that prove the race fixes, or keep them as a manual step?
 - **Today:** `pnpm test:db` (`api/package.json:32`) is not in `.github/workflows/ci.yml`. The fixes in #524 (last organizer), #553 (stale-report lock), #561 (double onboarding, merged) and #566 (late receipt) are each proven only by db suites (#523, #540 and #562 merged, #552, `notifications.db.spec.ts`) that someone has to run by hand. #524 adds a unit test of the lock order so CI covers part of it.
 - **Options:**
