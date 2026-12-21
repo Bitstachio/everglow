@@ -77,6 +77,7 @@ export const PaperButton = ({
     accessibilityState={{ disabled }}
     disabled={disabled}
     onPress={onPress}
+    hitSlop={{ top: 3, bottom: 3 }}
     className={`min-h-11 flex-row items-center gap-1.5 active:opacity-60 ${disabled ? "opacity-50" : ""}`.trim()}
   >
     <Text className={`font-mono-semibold text-edge-print uppercase ${quiet ? "text-paper-ink-2" : "text-paper-ink"}`}>

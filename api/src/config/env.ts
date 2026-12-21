@@ -33,7 +33,7 @@ const envSchema = z.object({
   AWS_S3_BUCKET: nonEmptyString,
   AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
   AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
-  // Production turns Swagger and debug logging off, so a typo must not boot as "not production".
+  // Production turns debug logging off and never serves Swagger, so a typo must not boot as "not production".
   // Left unset, it still means development (local runs).
   NODE_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "production", "test"]).optional()),
 });

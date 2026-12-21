@@ -18,8 +18,8 @@ export const TermsCheck = ({ checked, onToggle, accessibilityLabel, children }: 
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked }}
       onPress={onToggle}
-      hitSlop={13}
-      className="mt-0.5 size-4.5 border-[1.5px] border-text"
+      hitSlop={15}
+      className="mt-0.5 size-4.5 border-[1.5px] border-text active:opacity-60"
     >
       {checked ? (
         <View className="absolute -left-1 -top-1.5">
