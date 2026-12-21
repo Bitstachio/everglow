@@ -3,7 +3,7 @@ export class PhotoProcessingError extends Error {
   override name = "PhotoProcessingError";
 }
 
-export type UndecodableReason = "empty" | "unsupported_format" | "corrupt" | "pixel_limit";
+export type UndecodableReason = "empty" | "unsupported_format" | "corrupt" | "pixel_limit" | "timeout";
 
 /**
  * The original can never produce derivatives: the same bytes fail the same way

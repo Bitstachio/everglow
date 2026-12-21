@@ -35,16 +35,19 @@ mkdirSync(install, { recursive: true });
 mkdirSync(stage, { recursive: true });
 
 // Sharp is the only runtime dependency left external; everything else is bundled.
+// The HEIC decoder is a file of its own, because it runs in its own thread.
 execFileSync(
   path.join(root, "node_modules", ".bin", "esbuild"),
   [
     path.join("src", "index.ts"),
+    path.join("src", "heic-thread.ts"),
     "--bundle",
     "--platform=node",
     "--target=node22",
     "--format=cjs",
     "--external:sharp",
-    `--outfile=${path.join(stage, "index.js")}`,
+    "--external:./heic-thread",
+    `--outdir=${stage}`,
   ],
   { stdio: "inherit", cwd: root },
 );

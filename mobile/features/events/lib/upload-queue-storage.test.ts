@@ -6,9 +6,12 @@ import {
   removeUploadStorage,
 } from "./upload-queue-storage";
 import type { UploadQueue, UploadItem } from "./upload-queue";
+import { LOCATED_JPG } from "../testing/located-photos";
 
 const mockFiles = new Map<string, string>();
 const mockDirectories = new Set<string>();
+/** Every part of a file the app asked for. */
+const mockReads: { at: number; length: number }[] = [];
 jest.mock("expo-file-system", () => {
   const uri = (parts: ({ uri: string } | string)[]) =>
     parts.map((part) => (typeof part === "string" ? part : part.uri).replace(/\/+$/, "")).join("/");
@@ -32,6 +35,27 @@ jest.mock("expo-file-system", () => {
     }
     async copy(destination: File) {
       destination.write(this.textSync());
+    }
+    /** The file's text is its bytes, one character each. */
+    open() {
+      const file = this;
+      return {
+        offset: 0,
+        size: file.textSync().length,
+        readBytes(length: number) {
+          mockReads.push({ at: this.offset, length });
+          return Uint8Array.from(file.textSync().slice(this.offset, this.offset + length), (char) =>
+            char.charCodeAt(0),
+          );
+        },
+        writeBytes(bytes: Uint8Array) {
+          const text = file.textSync();
+          file.write(
+            text.slice(0, this.offset) + String.fromCharCode(...bytes) + text.slice(this.offset + bytes.length),
+          );
+        },
+        close() {},
+      };
     }
     delete() {
       mockFiles.delete(this.uri);
@@ -74,6 +98,7 @@ beforeEach(() => {
   removeUploadStorage("account-b");
   mockFiles.clear();
   mockDirectories.clear();
+  mockReads.length = 0;
   mockFiles.set("file://picker.jpg", "jpg");
 });
 
@@ -90,6 +115,36 @@ test("retains exact bytes independently of the picker cache and restores interru
   });
   expect(mockFiles.get(restored.items[0]!.uri)).toBe("jpg");
   expect(restoreUploadQueues("account-b").size).toBe(0);
+});
+
+test("the copy that goes up has no location; the picked photo keeps its own", async () => {
+  mockFiles.set("file://picker.jpg", LOCATED_JPG);
+
+  const [file] = await retainUploadFiles("account-a", [{ ...picked(), sizeBytes: LOCATED_JPG.length }]);
+
+  const copy = mockFiles.get(file!.uri)!;
+  const locationTag = "\x88\x25\0\x04";
+  expect(LOCATED_JPG).toContain(locationTag);
+  expect(copy).not.toContain(locationTag);
+  expect(copy).toContain("TestCam");
+  // The upload link is signed for this length.
+  expect(copy).toHaveLength(LOCATED_JPG.length);
+  expect(mockFiles.get("file://picker.jpg")).toBe(LOCATED_JPG);
+});
+
+test.each([
+  ["a place far past its end", "\0\0\0\x01ftyp\xff\xff\xff\xff\0\0\0\0more"],
+  ["a length far past its end", "\0\0\0\x0cftypheic\0\0\0\x01meta\xff\xff\xff\xff\0\0\0\0more"],
+  ["a length without end", "\0\0\0\x0cftypheic\0\0\0\0meta"],
+  ["a length below zero", "\xff\xd8\xff\xe1\0\0more bytes"],
+])("a damaged photo that asks for %s still goes up as it is", async (_what, damaged) => {
+  mockFiles.set("file://picker.jpg", damaged);
+
+  const [file] = await retainUploadFiles("account-a", [{ ...picked(), sizeBytes: damaged.length }]);
+
+  expect(mockReads.length).toBeGreaterThan(0);
+  expect(mockReads.filter(({ at, length }) => at < 0 || length < 0 || at + length > damaged.length)).toEqual([]);
+  expect(mockFiles.get(file!.uri)).toBe(damaged);
 });
 
 test("a photo still queued when the app stopped comes back queued, not interrupted", async () => {

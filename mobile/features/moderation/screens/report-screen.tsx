@@ -30,7 +30,7 @@ const ReportScreen = () => {
         label={screen.subjectLabel}
       />
     ) : target === "frame" ? (
-      <ReportSubject kind="frame" circled photoId={photo?.id} uri={photo?.thumbnailUrl} label={screen.subjectLabel} />
+      <ReportSubject kind="frame" circled photo={photo} label={screen.subjectLabel} />
     ) : (
       <ReportSubject kind="cover" eventId={screen.eventId} uri={event?.coverUrl} label={screen.subjectLabel} />
     );
