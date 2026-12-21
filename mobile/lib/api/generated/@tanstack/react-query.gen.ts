@@ -42,6 +42,7 @@ import {
   photosControllerFindOne,
   photosControllerListPhotos,
   photosControllerRemove,
+  platformAccountControllerGetMe,
   platformModerationControllerDeleteEvent,
   platformModerationControllerEditEvent,
   platformModerationControllerEvidence,
@@ -164,6 +165,9 @@ import type {
   PhotosControllerRemoveData,
   PhotosControllerRemoveError,
   PhotosControllerRemoveResponse,
+  PlatformAccountControllerGetMeData,
+  PlatformAccountControllerGetMeError,
+  PlatformAccountControllerGetMeResponse,
   PlatformModerationControllerDeleteEventData,
   PlatformModerationControllerDeleteEventError,
   PlatformModerationControllerDeleteEventResponse,
@@ -1710,6 +1714,33 @@ export const publicInvitesControllerFindOneOptions = (options: Options<PublicInv
       return data;
     },
     queryKey: publicInvitesControllerFindOneQueryKey(options),
+  });
+
+export const platformAccountControllerGetMeQueryKey = (options?: Options<PlatformAccountControllerGetMeData>) =>
+  createQueryKey("platformAccountControllerGetMe", options);
+
+/**
+ * Get the signed-in platform moderator or admin
+ *
+ * Their account and role. Signing in to the dashboard never creates an Everglow account.
+ */
+export const platformAccountControllerGetMeOptions = (options?: Options<PlatformAccountControllerGetMeData>) =>
+  queryOptions<
+    PlatformAccountControllerGetMeResponse,
+    AxiosError<PlatformAccountControllerGetMeError>,
+    PlatformAccountControllerGetMeResponse,
+    ReturnType<typeof platformAccountControllerGetMeQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await platformAccountControllerGetMe({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: platformAccountControllerGetMeQueryKey(options),
   });
 
 export const platformModerationControllerListReportsQueryKey = (
