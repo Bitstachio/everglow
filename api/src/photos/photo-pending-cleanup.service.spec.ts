@@ -275,7 +275,7 @@ describe("PhotoPendingCleanupService", () => {
 
       const result = await service.cleanupStalePendingPhotos();
 
-      expect(result).toMatchObject({ deleted: 0, expired: { released: 0 } });
+      expect(result).toMatchObject({ deleted: 0, failed: 0, expired: { released: 0, failed: 0 } });
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
