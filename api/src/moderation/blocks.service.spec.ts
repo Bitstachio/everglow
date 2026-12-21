@@ -24,6 +24,7 @@ describe("BlocksService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({

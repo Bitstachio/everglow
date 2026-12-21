@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { Event } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
@@ -65,30 +66,25 @@ export class EventCoverService {
     }
   }
 
-  /** The cover as this viewer may see it: null when there is none, or it is hidden from them by a report. */
-  async getCoverUrl(event: Event, viewerId: string): Promise<string | null> {
-    if (!event.coverS3Key || event.suspendedAt) return null;
-    const hidden = await hiddenEventCoverIds(this.prisma, viewerId, [event.id]);
-    return hidden.has(event.id) ? null : this.imageUploads.getDownloadUrl(event.coverS3Key);
-  }
-
-  /** getCoverUrl for a list of events, checking reports once for all of them. */
+  /**
+   * Each event's cover as this viewer may see it: null when there is none, the
+   * event is suspended, or a report hides it from them. Reports are checked
+   * once for all of them.
+   */
   async getCoverUrls(events: Event[], viewerId: string): Promise<Map<string, string | null>> {
-    const withCover = events.filter((event) => event.coverS3Key);
+    const withCover = events.filter((event) => event.coverS3Key && !event.suspendedAt);
     const hidden = await hiddenEventCoverIds(
       this.prisma,
       viewerId,
       withCover.map((event) => event.id),
     );
-    const urls = await Promise.all(
-      events.map(
-        async (event): Promise<[string, string | null]> => [
-          event.id,
-          hidden.has(event.id) || event.suspendedAt ? null : await this.imageUploads.getDownloadUrl(event.coverS3Key),
-        ],
-      ),
+    const urls = new Map<string, string | null>(events.map((event) => [event.id, null]));
+    await Promise.all(
+      withCover
+        .filter((event) => !hidden.has(event.id))
+        .map(async (event) => urls.set(event.id, await this.imageUploads.getDownloadUrl(event.coverS3Key))),
     );
-    return new Map(urls);
+    return urls;
   }
 
   private targetFor(eventId: string): ImageUploadTarget {
@@ -109,7 +105,12 @@ export class EventCoverService {
           // Who set it goes with it, and is cleared with it.
           data: { coverS3Key: key, coverUpdatedById: key ? callerId : null },
         });
-        if (count === 0) throw new ApiException("COVER_CHANGED_CONCURRENTLY");
+        if (count > 0) return;
+
+        const now = await this.prisma.event.findUnique({ where: { id: event.id }, select: { coverS3Key: true } });
+        if (!now) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", event.id));
+        // The same request sent twice at once: the other one did what this one asks.
+        if (now.coverS3Key !== key) throw new ApiException("COVER_CHANGED_CONCURRENTLY");
       },
     };
   }

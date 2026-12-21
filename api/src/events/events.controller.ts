@@ -26,6 +26,7 @@ import { Event } from "generated/prisma/client";
 import type { AuthenticatedUser } from "src/auth/auth.types";
 import { CurrentUser } from "src/auth/current-user.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
+import { ApiException } from "src/common/errors/api.exception";
 import { RateLimit } from "src/common/rate-limit/rate-limit.decorator";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
 import { ConfirmImageUploadDto } from "src/images/dto/confirm-image-upload.dto";
@@ -72,27 +73,7 @@ export class EventsController {
   @ApiOperation({ summary: "List events for the current user" })
   @ApiWrappedResponse(EventResponseDto, "Events the user can read", 200)
   async findAll(@CurrentUser() user: AuthenticatedUser): Promise<EventResponseDto[]> {
-    const events = await this.eventsService.findAllForUser(user.id);
-    const eventIds = events.map((event) => event.id);
-    const [coverUrls, limits, usage, photoCounts, accessLevels] = await Promise.all([
-      this.eventCoverService.getCoverUrls(events, user.id),
-      this.eventPlanService.limitsForEvents(events),
-      this.eventPlanService.usageFor(eventIds),
-      this.photoVisibilityService.countVisibleTo(user.id, eventIds),
-      this.eventsService.accessLevelsForCaller(eventIds, user.id),
-    ]);
-    const invites = await this.eventsService.invitesForOrganizer(events, accessLevels);
-    return events.map((event) =>
-      EventMapper.toResponseDto(
-        event,
-        coverUrls.get(event.id) ?? null,
-        limits.get(event.id)!,
-        usage.get(event.id)!,
-        photoCounts.get(event.id) ?? 0,
-        accessLevels.get(event.id)!,
-        invites.get(event.id) ?? [],
-      ),
-    );
+    return this.toResponseDtos(await this.eventsService.findAllForUser(user.id), user.id);
   }
 
   @Post("join")
@@ -332,22 +313,48 @@ export class EventsController {
   }
 
   private async toResponseDto(event: Event, viewerId: string): Promise<EventResponseDto> {
-    const [coverUrl, invites, limits, usage, photoCounts, accessLevel] = await Promise.all([
-      this.eventCoverService.getCoverUrl(event, viewerId),
-      this.eventsService.listInvitesForCaller(event.id, viewerId),
-      this.eventPlanService.limitsOf(event),
-      this.eventPlanService.usageFor([event.id]),
-      this.photoVisibilityService.countVisibleTo(viewerId, [event.id]),
-      this.eventsService.accessLevelForCaller(event.id, viewerId),
+    const [response] = await this.toResponseDtos([event], viewerId);
+    if (!response) throw new ApiException("NOT_A_MEMBER", { eventId: event.id });
+    return response;
+  }
+
+  /**
+   * The events as this member sees them, in the order given. Everything else
+   * is read once for the whole list, so fifty events take as many queries as
+   * one.
+   */
+  private async toResponseDtos(loaded: Event[], viewerId: string): Promise<EventResponseDto[]> {
+    const loadedIds = loaded.map((event) => event.id);
+    const [accessLevels, usage] = await Promise.all([
+      this.eventsService.accessLevelsForCaller(loadedIds, viewerId),
+      this.eventPlanService.usageFor(loadedIds),
     ]);
-    return EventMapper.toResponseDto(
-      event,
-      coverUrl,
-      limits,
-      usage.get(event.id)!,
-      photoCounts.get(event.id) ?? 0,
-      accessLevel,
-      invites,
+    // An event the caller left since it was loaded is no longer theirs to see.
+    const events = loaded.filter((event) => accessLevels.has(event.id));
+
+    const [coverUrls, limits, photoCounts, invites] = await Promise.all([
+      this.eventCoverService.getCoverUrls(events, viewerId),
+      this.eventPlanService.limitsForEvents(events),
+      this.photoVisibilityService.countVisibleTo(
+        viewerId,
+        events.map((event) => ({
+          ...event,
+          eventAccesses: [{ accessLevel: accessLevels.get(event.id)! }],
+          _count: { eventAccesses: usage.get(event.id)!.members },
+        })),
+      ),
+      this.eventsService.invitesForOrganizer(events, accessLevels),
+    ]);
+    return events.map((event) =>
+      EventMapper.toResponseDto(
+        event,
+        coverUrls.get(event.id) ?? null,
+        limits.get(event.id)!,
+        usage.get(event.id)!,
+        photoCounts.get(event.id) ?? 0,
+        accessLevels.get(event.id)!,
+        invites.get(event.id) ?? [],
+      ),
     );
   }
 }

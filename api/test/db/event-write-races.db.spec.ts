@@ -15,6 +15,7 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { EventsService } from "src/events/events.service";
 import { EventPlanService } from "src/plans/event-plan.service";
+import { galleryStateOf } from "src/plans/plans.constants";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -49,7 +50,7 @@ const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
     prisma as never,
     new AbilityFactory(client as never),
     { purgeObjects: jest.fn(() => Promise.resolve()) } as never,
-    {} as never,
+    { getDownloadUrl: jest.fn(() => Promise.resolve(null)) } as never,
     new EventPlanService(client as never),
     { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
     quietLogger() as never,
@@ -135,6 +136,21 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await failureOf(act(late, eventId, second))).toBeInstanceOf(NotFoundException);
   });
 
+  it("keeps an upcoming event closed when it is deactivated while another organizer moves its date", async () => {
+    const [first, second] = [await newUser(), await newUser()];
+    const eventId = await newEvent([first, second]);
+    await a.event.update({ where: { id: eventId }, data: { galleryOpensAt: new Date(Date.now() + 24 * HOUR_MS) } });
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => serviceOn(b).deactivate(eventId, first)),
+    );
+    const date = new Date(Date.now() + 10 * 24 * HOUR_MS).toISOString().slice(0, 10);
+
+    expect(await failureOf(late.update(eventId, second, { date }))).toBe("EVENT_SCHEDULE_LOCKED");
+    const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+    expect(galleryStateOf(event)).toBe("CLOSED");
+  });
+
   it("answers 404 to a new invite link for an event that was deleted first", async () => {
     const hostId = await newUser();
     const eventId = await newEvent([hostId]);
@@ -157,6 +173,21 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     );
 
     expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([
+    ["suspended", { suspendedAt: new Date() }, "EVENT_SUSPENDED"],
+    ["put under review", { underReviewAt: new Date() }, "EVENT_UNDER_REVIEW"],
+  ])("lets nobody into an event that was %s first", async (_, data, code) => {
+    const [hostId, joinerId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "Event", () => b.event.update({ where: { id: eventId }, data })),
+    );
+
+    expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe(code);
+    expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
   });
 
   it.each([AccessLevel.PARTICIPANT, AccessLevel.ORGANIZER])(
@@ -263,4 +294,55 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
       expect(await failureOf(change)).toBe("TARGET_NOT_A_MEMBER");
     },
   );
+
+  describe("a member whose account is being deleted", () => {
+    const startDeletion = (id: string) => b.user.update({ where: { id }, data: { deletionStartedAt: new Date() } });
+    const roleOf = async (eventId: string, userId: string) =>
+      (await a.eventAccess.findUniqueOrThrow({ where: { userId_eventId: { userId, eventId } } })).accessLevel;
+
+    it.each<[string, boolean]>([
+      ["already started", false],
+      ["starts while the request runs", true],
+    ])("keeps their role when the deletion %s", async (_, meanwhile) => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+      if (!meanwhile) await startDeletion(targetId);
+      const service = meanwhile
+        ? serviceOn(
+            a,
+            changedAfterRead(a, "EventAccess", () => startDeletion(targetId)),
+          )
+        : serviceOn(a);
+
+      const change = service.updateUserAccessLevel(eventId, hostId, targetId, AccessLevel.ORGANIZER);
+
+      expect(await failureOf(change)).toBe("TARGET_NOT_A_MEMBER");
+      expect(await roleOf(eventId, targetId)).toBe(AccessLevel.PARTICIPANT);
+    });
+
+    it("does not count as the organizer who stays", async () => {
+      const [hostId, leavingId, memberId] = [await newUser(), await newUser(), await newUser()];
+      const eventId = await newEvent([hostId, leavingId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+      await startDeletion(leavingId);
+
+      expect(await failureOf(serviceOn(a).leaveEvent(eventId, hostId))).toBe("LAST_ORGANIZER");
+
+      await serviceOn(a).updateUserAccessLevel(eventId, hostId, memberId, AccessLevel.ORGANIZER);
+      expect(await failureOf(serviceOn(a).leaveEvent(eventId, hostId))).toBe("succeeded");
+      expect(await roleOf(eventId, memberId)).toBe(AccessLevel.ORGANIZER);
+    });
+
+    it("can still be removed, with a ban", async () => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+      await startDeletion(targetId);
+
+      await serviceOn(a).removeUserFromEvent(eventId, hostId, targetId);
+
+      expect(await a.eventBan.count({ where: { eventId, userId: targetId } })).toBe(1);
+    });
+  });
 });

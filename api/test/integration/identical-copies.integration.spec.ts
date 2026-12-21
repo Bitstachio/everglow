@@ -84,7 +84,7 @@ describe("Identical copies of a removed image (integration)", () => {
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     // The copies' rows are locked before they are removed; none is gone yet.
     prisma.$queryRaw.mockImplementation(((_sql: TemplateStringsArray, ids?: Prisma.Sql) =>
-      Promise.resolve(ids?.values?.map((id) => ({ id })) ?? [])) as never);
+      Promise.resolve(Array.isArray(ids?.values) ? ids.values.map((id) => ({ id })) : [])) as never);
     prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
     prisma.userDetails.findUnique.mockResolvedValue({ username: "copier" } as never);
     s3Service.copyObject.mockResolvedValue({ sha256 });
