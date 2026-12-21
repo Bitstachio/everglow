@@ -343,6 +343,7 @@ export type {
   PublicInvitesControllerFindOneResponses,
   RecordAuthorityReportDto,
   RegisterDeviceDto,
+  ReportAboutCallerDto,
   ReportActorRole,
   ReportClosedReason,
   ReportEscalation,

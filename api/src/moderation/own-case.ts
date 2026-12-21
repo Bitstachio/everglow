@@ -1,0 +1,195 @@
+import {
+  AccessLevel,
+  PlatformRole,
+  Prisma,
+  Report,
+  ReportEvidence,
+  ReportStatus,
+  ReportTargetType,
+} from "generated/prisma/client";
+import { ApiException } from "src/common/errors/api.exception";
+
+/**
+ * A platform moderator who can act. A suspended account can't reach /admin,
+ * and one that is being deleted is leaving.
+ */
+export const WORKING_MODERATOR = {
+  platformRole: PlatformRole.MODERATOR,
+  suspendedAt: null,
+  deletionStartedAt: null,
+} satisfies Prisma.UserWhereInput;
+
+/** What a platform moderator is about to decide. */
+export interface PlatformCase {
+  /** The reports it is about; only the OPEN ones count. */
+  reports: Prisma.ReportWhereInput;
+  /** The event, when the decision is about the event itself. */
+  eventId?: string | null;
+}
+
+/** What tells whom a report is about. */
+export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "reportedUserId"> & {
+  evidence: Pick<ReportEvidence, "subjectUserId"> | null;
+};
+
+const findOrganizers = (
+  tx: Prisma.TransactionClient,
+  eventIds: string[],
+): Promise<{ eventId: string; userId: string }[]> =>
+  tx.eventAccess.findMany({
+    where: { eventId: { in: eventIds }, accessLevel: AccessLevel.ORGANIZER },
+    select: { eventId: true, userId: true },
+  });
+
+/**
+ * Who organized the event while there was a report about it, and has left, was
+ * removed or demoted since, or lost the event itself. Read it after
+ * findOrganizers: someone who leaves between the two is then in the first.
+ */
+const findFormerOrganizers = (
+  tx: Prisma.TransactionClient,
+  report: Prisma.ReportWhereInput,
+): Promise<{ reportId: string; userId: string }[]> =>
+  tx.reportFormerOrganizer.findMany({ where: { report }, select: { reportId: true, userId: true } });
+
+/**
+ * Everyone each report is about: whoever it names, whose photo or cover it
+ * reports, and for a report about the event everyone who has organized it
+ * since the report was filed. Leaving the event or deleting it changes
+ * nothing. Both rules below read it from here.
+ */
+const findSubjects = async (
+  tx: Prisma.TransactionClient,
+  reports: ReportSubject[],
+): Promise<Map<string, Set<string | null>>> => {
+  const subjects = new Map(
+    reports.map((report) => [report.id, new Set([report.reportedUserId, report.evidence?.subjectUserId ?? null])]),
+  );
+  const aboutEvents = reports.filter((report) => report.targetType === ReportTargetType.EVENT);
+  if (aboutEvents.length === 0) return subjects;
+
+  const eventIds = new Set(aboutEvents.map((report) => report.eventId).filter((eventId) => eventId !== null));
+  const organizers = await findOrganizers(tx, [...eventIds]);
+  const former = await findFormerOrganizers(tx, { id: { in: aboutEvents.map((report) => report.id) } });
+  for (const report of aboutEvents) {
+    for (const { eventId, userId } of organizers) if (eventId === report.eventId) subjects.get(report.id)?.add(userId);
+  }
+  for (const { reportId, userId } of former) subjects.get(reportId)?.add(userId);
+  return subjects;
+};
+
+/** The moderators and members a case belongs to. */
+interface CaseParties {
+  /** Whoever it is about: they come after everyone else who could act. */
+  about: Set<string | null>;
+  filedBy: Set<string | null>;
+}
+
+/**
+ * Who has a stake in the case: whoever filed one of its OPEN reports or is
+ * the subject of one, and the event's organizers when it is about the event,
+ * with those who stopped organizing it after a report about it.
+ */
+const findParties = async (tx: Prisma.TransactionClient, { reports, eventId }: PlatformCase): Promise<CaseParties> => {
+  const open = await tx.report.findMany({
+    where: { AND: [{ status: ReportStatus.OPEN }, reports] },
+    select: {
+      id: true,
+      targetType: true,
+      eventId: true,
+      reporterId: true,
+      reportedUserId: true,
+      evidence: { select: { subjectUserId: true } },
+    },
+  });
+  const subjects = await findSubjects(tx, open);
+  const organizers = eventId ? await findOrganizers(tx, [eventId]) : [];
+  const former = eventId ? await findFormerOrganizers(tx, { eventId }) : [];
+  return {
+    about: new Set([
+      ...[...subjects.values()].flatMap((users) => [...users]),
+      ...[...organizers, ...former].map(({ userId }) => userId),
+    ]),
+    filedBy: new Set(open.map((report) => report.reporterId)),
+  };
+};
+
+const findWorkingModerators = (tx: Prisma.TransactionClient): Promise<{ id: string }[]> =>
+  tx.user.findMany({ where: WORKING_MODERATOR, select: { id: true } });
+
+/**
+ * Refuses a moderator's decision on their own case while another moderator
+ * could take it (docs/moderation.md §8). Only a WORKING_MODERATOR who is no
+ * party to it either counts, except that one who only filed a report in it
+ * still goes before one it is about. When nobody is left, the case would stay
+ * open for good, so the decision goes through, and the caller logs it as
+ * `ownCase`.
+ *
+ * Run it in the transaction that makes the decision, before its writes: they
+ * close the reports this reads.
+ *
+ * @returns Whether the moderator is deciding their own case.
+ */
+export const assertNotOwnCase = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  decided: PlatformCase,
+  refusal = (): ApiException => new ApiException("CANNOT_DECIDE_OWN_CASE"),
+): Promise<boolean> => {
+  const { about, filedBy } = await findParties(tx, decided);
+  const aboutThem = about.has(moderatorId);
+  if (!aboutThem && !filedBy.has(moderatorId)) return false;
+
+  const moderators = await findWorkingModerators(tx);
+  if (moderators.some(({ id }) => !about.has(id) && (aboutThem || !filedBy.has(id)))) throw refusal();
+  return true;
+};
+
+/**
+ * assertNotOwnCase for a decision on the event itself: the case is its OPEN
+ * reports about the event, unless the decision settles others as well.
+ */
+export const assertNotOwnEvent = (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  eventId: string,
+  reports: Prisma.ReportWhereInput = { eventId, targetType: ReportTargetType.EVENT },
+): Promise<boolean> => assertNotOwnCase(tx, moderatorId, { reports, eventId });
+
+/**
+ * Which of the reports are about the moderator, OPEN or closed: about them,
+ * their photo, a cover they set, or an event they organize or organized then
+ * (findSubjects). Each comes with whether it waits for another moderator: a
+ * WORKING_MODERATOR it is not about.
+ */
+export const findReportsAbout = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  reports: ReportSubject[],
+): Promise<Map<string, boolean>> => {
+  const subjects = await findSubjects(tx, reports);
+  const isAbout = (report: ReportSubject, userId: string): boolean => subjects.get(report.id)?.has(userId) ?? false;
+
+  const aboutThem = reports.filter((report) => isAbout(report, moderatorId));
+  if (aboutThem.length === 0) return new Map();
+
+  const moderators = await findWorkingModerators(tx);
+  return new Map(aboutThem.map((report) => [report.id, moderators.some(({ id }) => !isAbout(report, id))]));
+};
+
+/**
+ * Keeps a report about the moderator shut to them while it waits for another
+ * one: who filed it, the note, its evidence and its hold (docs/moderation.md
+ * §8). The exception is assertNotOwnCase's, logged as `ownCase` too.
+ *
+ * @returns Whether the report is about the moderator.
+ */
+export const assertNotAboutModerator = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  report: ReportSubject,
+): Promise<boolean> => {
+  const waits = (await findReportsAbout(tx, moderatorId, [report])).get(report.id);
+  if (waits) throw new ApiException("CANNOT_HANDLE_OWN_REPORT", { reportId: report.id });
+  return waits !== undefined;
+};

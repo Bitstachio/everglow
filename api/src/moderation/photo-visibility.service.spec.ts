@@ -33,23 +33,13 @@ describe("PhotoVisibilityService", () => {
     galleryOpensAt: now,
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     invitationUrl: "invite-token",
     createdAt: now,
     updatedAt: now,
-    eventAccesses: accessLevel
-      ? [
-          {
-            id: "44444444-4444-4444-4444-444444444444",
-            userId: callerId,
-            eventId,
-            accessLevel,
-            createdAt: now,
-            updatedAt: now,
-          },
-        ]
-      : [],
+    eventAccesses: accessLevel ? [{ accessLevel }] : [],
     _count: { eventAccesses: memberCount },
   });
 
@@ -60,6 +50,8 @@ describe("PhotoVisibilityService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody blocked anybody, unless a test says so.
+    prisma.userBlock.findMany.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [PhotoVisibilityService, { provide: PrismaService, useValue: prisma }],
@@ -115,6 +107,16 @@ describe("PhotoVisibilityService", () => {
       });
     });
 
+    it("shows an organizer no photo of a suspended event, and asks the database nothing", async () => {
+      const event = { ...eventFor(AccessLevel.ORGANIZER), suspendedAt: now };
+
+      await expect(service.whereVisibleTo(callerId, event)).resolves.toEqual({ id: { in: [] } });
+
+      expect(prisma.report.groupBy).not.toHaveBeenCalled();
+      expect(prisma.event.findMany).not.toHaveBeenCalled();
+      expect(prisma.photo.count).not.toHaveBeenCalled();
+    });
+
     it("hides only what the platform alone looks at from an organizer, and asks the database nothing", async () => {
       const where = await service.whereVisibleTo(callerId, eventFor(AccessLevel.ORGANIZER));
 
@@ -122,6 +124,7 @@ describe("PhotoVisibilityService", () => {
         reports: { none: { status: "OPEN", reason: { in: ["CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] } } },
       });
       expect(prisma.report.groupBy).not.toHaveBeenCalled();
+      expect(prisma.userBlock.findMany).not.toHaveBeenCalled();
     });
 
     it.each([AccessLevel.PARTICIPANT, AccessLevel.VIEWER])("applies every filter to a %s", async (accessLevel) => {
@@ -182,21 +185,24 @@ describe("PhotoVisibilityService", () => {
 
     it("hides photos of uploaders the caller blocked and of uploaders who blocked the caller", async () => {
       mockPhotosOverThreshold([]);
+      prisma.userBlock.findMany.mockResolvedValue([
+        { blockerId: callerId, blockedId: "u-blocked" },
+        { blockerId: "u-blocker", blockedId: callerId },
+      ] as never);
 
       const where = await service.whereVisibleTo(callerId, eventFor(AccessLevel.PARTICIPANT));
 
-      expect(where.AND).toContainEqual({
-        NOT: {
-          addedBy: {
-            is: {
-              OR: [
-                { blocksReceived: { some: { blockerId: callerId } } },
-                { blocksInitiated: { some: { blockedId: callerId } } },
-              ],
-            },
-          },
-        },
+      expect(prisma.userBlock.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.userBlock.findMany).toHaveBeenCalledWith({
+        where: { OR: [{ blockerId: callerId }, { blockedId: callerId }] },
+        select: { blockerId: true, blockedId: true },
       });
+      // Photos whose uploader is gone match no block. Asked by id: through the
+      // uploader's row, the database would read every user for each gallery.
+      expect(where.AND).toContainEqual({
+        OR: [{ addedById: null }, { addedById: { notIn: ["u-blocked", "u-blocker"] } }],
+      });
+      expect(JSON.stringify(where)).not.toContain('"addedBy"');
     });
   });
 
@@ -230,16 +236,15 @@ describe("PhotoVisibilityService", () => {
     });
 
     it("counts each event's photos with the filter its caller gets, in a fixed number of queries", async () => {
-      prisma.event.findMany.mockResolvedValue([
-        asEvent(eventId, AccessLevel.PARTICIPANT),
-        asEvent(hostedId, AccessLevel.ORGANIZER),
-      ] as never);
       mockPhotosOverThreshold([photoId]);
       prisma.photo.groupBy
         .mockResolvedValueOnce([{ eventId: hostedId, _count: { _all: 12 } }] as never)
         .mockResolvedValueOnce([{ eventId, _count: { _all: 148 } }] as never);
 
-      const counts = await service.countVisibleTo(callerId, [eventId, hostedId]);
+      const counts = await service.countVisibleTo(callerId, [
+        asEvent(eventId, AccessLevel.PARTICIPANT),
+        asEvent(hostedId, AccessLevel.ORGANIZER),
+      ]);
 
       expect(counts).toEqual(
         new Map([
@@ -247,7 +252,7 @@ describe("PhotoVisibilityService", () => {
           [hostedId, 12],
         ]),
       );
-      expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.event.findMany).not.toHaveBeenCalled();
       expect(prisma.report.groupBy).toHaveBeenCalledTimes(1);
       expect(prisma.photo.groupBy).toHaveBeenCalledTimes(2);
       // The member's count drops what the gallery hides from them, as the list does.
@@ -257,10 +262,6 @@ describe("PhotoVisibilityService", () => {
     });
 
     it("applies each event's own report threshold when small and large events are counted together", async () => {
-      prisma.event.findMany.mockResolvedValue([
-        asEvent(eventId, AccessLevel.PARTICIPANT, { _count: { eventAccesses: 3 } }),
-        asEvent(hostedId, AccessLevel.VIEWER),
-      ] as never);
       prisma.report.groupBy.mockResolvedValue([
         { eventId, photoId: "small-hidden", _count: { _all: 2 } },
         { eventId: hostedId, photoId: "large-visible", _count: { _all: 2 } },
@@ -268,7 +269,10 @@ describe("PhotoVisibilityService", () => {
       ] as never);
       prisma.photo.groupBy.mockResolvedValue([] as never);
 
-      await service.countVisibleTo(callerId, [eventId, hostedId]);
+      await service.countVisibleTo(callerId, [
+        asEvent(eventId, AccessLevel.PARTICIPANT, { _count: { eventAccesses: 3 } }),
+        asEvent(hostedId, AccessLevel.VIEWER),
+      ]);
 
       expect(prisma.report.groupBy).toHaveBeenCalledWith(
         expect.objectContaining({ having: { photoId: { _count: { gte: 2 } } } }),
@@ -278,12 +282,10 @@ describe("PhotoVisibilityService", () => {
     });
 
     it("counts 0 for a closed or suspended gallery without asking for its photos", async () => {
-      prisma.event.findMany.mockResolvedValue([
+      const counts = await service.countVisibleTo(callerId, [
         asEvent(closedId, AccessLevel.ORGANIZER, { galleryClosesAt: new Date(Date.now() - 60 * 1000) }),
         asEvent(eventId, AccessLevel.PARTICIPANT, { suspendedAt: now }),
-      ] as never);
-
-      const counts = await service.countVisibleTo(callerId, [closedId, eventId]);
+      ]);
 
       expect(counts).toEqual(
         new Map([
@@ -297,7 +299,8 @@ describe("PhotoVisibilityService", () => {
 
     it("asks the database nothing for no events", async () => {
       await expect(service.countVisibleTo(callerId, [])).resolves.toEqual(new Map());
-      expect(prisma.event.findMany).not.toHaveBeenCalled();
+      expect(prisma.photo.groupBy).not.toHaveBeenCalled();
+      expect(prisma.report.groupBy).not.toHaveBeenCalled();
     });
   });
 

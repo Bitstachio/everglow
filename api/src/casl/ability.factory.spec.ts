@@ -2,6 +2,8 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { EVENT_ACTIONS, EVENT_SUBJECT } from "src/events/events.abilities";
+import { REPORT_ACTIONS, REPORT_SUBJECT } from "src/moderation/reports.abilities";
+import { PHOTO_ACTIONS, PHOTO_SUBJECT } from "src/photos/photos.abilities";
 import { PrismaService } from "src/prisma/prisma.service";
 import { UserWithDetails } from "src/users/users.types";
 import { AbilityFactory } from "./ability.factory";
@@ -59,14 +61,45 @@ describe("AbilityFactory", () => {
       const ability = await factory.createForCaller(callerId);
 
       expect(ability.can(EVENT_ACTIONS.CREATE, EVENT_SUBJECT)).toBe(true);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: callerId, details: { isNot: null } },
+        select: { id: true },
+      });
     });
 
     it("grants no abilities when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const ability = await factory.createForCaller(callerId);
 
       expect(ability.can(EVENT_ACTIONS.CREATE, EVENT_SUBJECT)).toBe(false);
+    });
+
+    it("builds photo and report rules as well as event rules for an onboarded caller, and none for one who has not onboarded", async () => {
+      /** Each rule as "action Subject", in the order the factory added them. */
+      const rulesOf = (ability: Awaited<ReturnType<AbilityFactory["createForCaller"]>>) =>
+        ability.rules.map(({ action, subject }) => `${String(action)} ${String(subject)}`);
+      prisma.user.findUnique.mockResolvedValueOnce(callerWithDetails).mockResolvedValueOnce(null);
+
+      const onboarded = await factory.createForCaller(callerId);
+      const notOnboarded = await factory.createForCaller(callerId);
+
+      expect(rulesOf(onboarded)).toEqual([
+        `${EVENT_ACTIONS.CREATE} ${EVENT_SUBJECT}`,
+        `${EVENT_ACTIONS.READ} ${EVENT_SUBJECT}`,
+        `${EVENT_ACTIONS.DELETE} ${EVENT_SUBJECT}`,
+        `${EVENT_ACTIONS.UPDATE} ${EVENT_SUBJECT}`,
+        `${PHOTO_ACTIONS.READ} ${PHOTO_SUBJECT}`,
+        `${PHOTO_ACTIONS.CREATE} ${PHOTO_SUBJECT}`,
+        `${PHOTO_ACTIONS.DELETE} ${PHOTO_SUBJECT}`,
+        `${PHOTO_ACTIONS.DELETE} ${PHOTO_SUBJECT}`,
+        `${REPORT_ACTIONS.CREATE} ${REPORT_SUBJECT}`,
+        `${REPORT_ACTIONS.READ} ${REPORT_SUBJECT}`,
+        `${REPORT_ACTIONS.UPDATE} ${REPORT_SUBJECT}`,
+      ]);
+      expect(onboarded.can(PHOTO_ACTIONS.CREATE, PHOTO_SUBJECT)).toBe(true);
+      expect(onboarded.can(REPORT_ACTIONS.CREATE, REPORT_SUBJECT)).toBe(true);
+      expect(notOnboarded.rules).toEqual([]);
     });
 
     it("grants no abilities when the caller does not exist", async () => {
