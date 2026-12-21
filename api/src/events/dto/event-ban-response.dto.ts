@@ -9,7 +9,4 @@ export class EventBanResponseDto {
 
   @ApiProperty({ type: String, nullable: true, description: "Public handle; null when the account has no profile." })
   username: string | null;
-
-  @ApiProperty({ description: "When an organizer removed them" })
-  bannedAt: Date;
 }
