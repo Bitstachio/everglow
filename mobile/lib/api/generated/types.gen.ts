@@ -601,6 +601,10 @@ export type InvitePreviewResponseDto = {
    */
   date: string;
   /**
+   * IANA time zone of the event, e.g. America/Toronto. The days its gallery opens and closes are days in this zone.
+   */
+  timezone: string;
+  /**
    * The invite's shareable link, as organizers share it: what the invite's QR code carries.
    */
   invitationUrl: string;

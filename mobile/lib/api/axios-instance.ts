@@ -5,8 +5,6 @@ import { env } from "@/lib/env";
 
 const RAW_BASE_URL = env.EXPO_PUBLIC_API_URL;
 
-export const API_BASE_URL = `${RAW_BASE_URL.replace(/\/+$/, "")}/api/v2`;
-
 let onUnauthorized: ((code: string | undefined) => void) | null = null;
 let onSuspended: (() => void) | null = null;
 

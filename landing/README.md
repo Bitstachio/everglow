@@ -114,6 +114,12 @@ curl -i -X POST http://127.0.0.1:8787 \
   -d '{"email":"you@example.com"}'
 ```
 
+Tests (nothing is sent to Resend):
+
+```bash
+pnpm --dir landing/workers/waitlist test
+```
+
 ### 3. Point the landing page at the worker
 
 1. GitHub repo → **Settings → Secrets and variables → Actions → Variables**.

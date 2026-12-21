@@ -21,8 +21,6 @@ export const NOTIFICATION_CHANNELS = [
   { id: "event_closing", name: "notes.channels.event_closing", importance: Notifications.AndroidImportance.HIGH },
 ] as const;
 
-export type NotificationChannelId = (typeof NOTIFICATION_CHANNELS)[number]["id"];
-
 /** Channels earlier builds created. Deleting a missing one is harmless. */
 const RETIRED_CHANNEL_IDS = ["default"];
 
