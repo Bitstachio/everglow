@@ -423,31 +423,40 @@ describe("under the event's name", () => {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   } as const;
 
   test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+  });
+
+  test("names the event's last day, not the phone's, when the event is in another time zone", async () => {
+    // 23:59 on the 27th in Nepal is already the 28th on clocks far east of it, and still the 27th west of it.
+    await renderScreen({
+      event: openEvent({ ...windowed, timezone: "Asia/Kathmandu", galleryClosesAt: "2026-11-27T18:14:59.999Z" }),
+    });
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
   test("shows the same close time on an upcoming event", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 
   test("an open-ended gallery has no close time under the name", async () => {
     await renderScreen({
       event: openEvent({
-        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+        galleryOpensAt: new Date(Date.UTC(2026, 10, 14, 12, 0)).toISOString(),
         galleryClosesAt: null,
         galleryWindowDays: null,
       }),
@@ -812,9 +821,9 @@ describe("closed (07.9)", () => {
   const cutEvent = () =>
     buildEvent({
       galleryState: "CLOSED",
-      galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
-      galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
+      galleryOpensAt: new Date(Date.UTC(2026, 9, 18, 16, 0)).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
+      deactivatedAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
       usage: { members: 24, storageBytes: "0" },
     });
 

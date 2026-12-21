@@ -36,7 +36,7 @@ export const useEventsScreen = () => {
   } = eventsQuery;
 
   // No network, or a connection error, keeps the last-loaded events on screen,
-  // from memory or from the phone after an offline launch. Offline the query
+  // from memory or from the phone at launch. Offline the query
   // pauses rather than fails, so the network state counts on its own.
   const isOnline = useIsOnline();
   const isOffline = !isOnline || (isError && isConnectionError(error));
@@ -135,9 +135,9 @@ export const useEventsScreen = () => {
     now,
     profileAvatar: { userId: user?.id ?? "", name: user?.details?.name, uri: user?.details?.avatarUrl },
     onRefresh,
-    onNewEvent: () => router.push("/events/create"),
-    onScan: () => router.push("/join"),
-    onOpenEvent: (event: Event) => router.push(`/events/${event.id}`),
-    onOpenCard: () => router.push("/account-settings"),
+    onNewEvent: () => router.navigate("/events/create"),
+    onScan: () => router.navigate("/join"),
+    onOpenEvent: (event: Event) => router.navigate(`/events/${event.id}`),
+    onOpenCard: () => router.navigate("/account-settings"),
   };
 };

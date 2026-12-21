@@ -73,6 +73,14 @@ The keys are in the shared `RequestKey` table, under the scope `EVENT_CREATE` ([
 
 Concurrent requests can't slip past a limit. Creates by the same person, and joins to the same event, take a Postgres advisory lock for their count and insert. Upload batches share the reservation's Serializable transaction.
 
+### Time zones
+
+An event has one time zone, the one it was created in, and everything about it follows that zone's clock and calendar.
+
+- **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
+- **No time of day is shown**, only days: "until Tue, 7 Jul". The time zone is never named; it is set once from the creator's phone and kept when the date moves.
+- **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
+
 ## Paid (proposed, later)
 
 **First: a one-time upgrade for a single event.** It's an in-app purchase by the host, and Apple takes 15% under the Small Business Program.

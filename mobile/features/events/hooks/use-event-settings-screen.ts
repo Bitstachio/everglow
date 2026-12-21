@@ -6,6 +6,7 @@ import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatDate, formatMonth } from "@/lib/format-date";
+import { calendarDayIn } from "@/lib/time-zone";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ import {
   startOfMonth,
   WEEKDAY_INITIALS,
 } from "../lib/new-event";
+import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
@@ -78,12 +80,12 @@ export const useEventSettingsScreen = () => {
   const subtitle = !event
     ? ""
     : isClosed
-      ? t("event:closed.top", { date: formatDate(closedOn(event)) })
+      ? t("event:closed.top", { date: formatEventDay(event, closedOn(event)) })
       : event.galleryState === "OPEN"
         ? event.galleryClosesAt
-          ? t("event:settings.openUntil", { until: formatDate(event.galleryClosesAt) })
+          ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
           : t("event:settings.open")
-        : t("event:settings.opens", { when: formatDate(event.galleryOpensAt) });
+        : t("event:settings.opens", { when: formatEventDay(event, event.date) });
 
   const whenValue = event ? formatDate(event.date) : "";
   const filmValue =
@@ -136,7 +138,8 @@ export const useEventSettingsScreen = () => {
         ? { value: t("event:settings.deleteUnderReview"), disabled: true }
         : { onPress: openDelete };
 
-  const now = new Date();
+  // The calendar counts in the event's days: today is the day it is there.
+  const now = calendarDayIn(new Date(), event?.timezone);
   const latest = parseEventDate(limitsQuery.data?.newEvent.latestDate ?? calendarDateString(now));
   const eventDate = event ? parseEventDate(event.date) : startOfDay(now);
   const filmDays = event?.galleryWindowDays ?? null;
