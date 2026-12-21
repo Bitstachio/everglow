@@ -10,6 +10,7 @@ import {
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
+import { trackBackgroundWork } from "src/common/shutdown/background-work";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { runExclusively } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -215,13 +216,15 @@ export class NotificationSenderService {
       this.rerun = true;
       return this.running;
     }
-    this.running = this.runSend().finally(() => {
-      this.running = null;
-      if (this.rerun) {
-        this.rerun = false;
-        this.kick();
-      }
-    });
+    this.running = trackBackgroundWork(
+      this.runSend().finally(() => {
+        this.running = null;
+        if (this.rerun) {
+          this.rerun = false;
+          this.kick();
+        }
+      }),
+    );
     return this.running;
   }
 

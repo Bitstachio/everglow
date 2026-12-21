@@ -21,3 +21,8 @@ test("renders a leading icon", async () => {
   await render(<Chip label="Filters" icon={<View testID="chip-icon" />} onPress={jest.fn()} />);
   expect(screen.getByTestId("chip-icon")).toBeOnTheScreen();
 });
+
+test("dims while a finger is on it", async () => {
+  await render(<Chip label="Filters" onPress={jest.fn()} />);
+  expect(screen.getByRole("button", { name: "Filters" })).toHaveProp("className", expect.stringContaining("active:"));
+});

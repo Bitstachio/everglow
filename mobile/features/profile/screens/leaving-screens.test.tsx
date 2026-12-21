@@ -7,10 +7,10 @@ import AccountSuspendedScreen from "./account-suspended-screen";
 import DeleteAccountScreen from "./delete-account-screen";
 
 const mockReplace = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 let mockParams: { apple?: string } = {};
 jest.mock("expo-router", () => ({
-  router: { replace: (href: unknown) => mockReplace(href), push: (href: unknown) => mockPush(href) },
+  router: { replace: (href: unknown) => mockReplace(href), navigate: (href: unknown) => mockNavigate(href) },
   useLocalSearchParams: () => mockParams,
 }));
 const mockLogout = jest.fn();
@@ -159,7 +159,7 @@ describe("14.13 Suspended account", () => {
     const user = userEvent.setup();
     await renderScreen(<AccountSuspendedScreen />);
     await user.press(screen.getByRole("button", { name: "Delete my account" }));
-    expect(mockPush).toHaveBeenCalledWith("/delete-account");
+    expect(mockNavigate).toHaveBeenCalledWith("/delete-account");
     await user.press(screen.getByRole("button", { name: "Sign out" }));
     expect(mockLogout).toHaveBeenCalledTimes(1);
   });

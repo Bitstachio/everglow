@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { savePendingInvite } from "@/lib/pending-invite";
@@ -51,6 +52,7 @@ export const useJoinInviteScreen = () => {
   const preview = useInvitePreviewQuery(canOpen ? token : undefined);
   const join = useJoinEventMutation();
   const unblock = useUnblockMutation();
+  const { start, finish } = useOneAtATime();
   const data = preview.data;
 
   // Signed in but not ready to join: finish onboarding first, with the invite
@@ -88,7 +90,7 @@ export const useJoinInviteScreen = () => {
   })();
 
   const joinNow = () => {
-    if (!token) return;
+    if (!token) return finish();
     join.mutate(
       { invitationUrl: token },
       {
@@ -97,7 +99,9 @@ export const useJoinInviteScreen = () => {
             pathname: "/events/[id]",
             params: { id: event.id, arrival: "joined", place: String(event.usage.members) },
           }),
+        // Joined: the event opens in this screen's place, so nothing here may join again.
         onError: (error) => {
+          finish();
           // The roll changed since the invite opened: show it as it is now.
           if (isNotFound(error) || REFUSAL_CODES.includes(getErrorCode(error) ?? "")) {
             void preview.refetch();
@@ -114,15 +118,17 @@ export const useJoinInviteScreen = () => {
   return {
     status,
     refusal,
-    invite: data
-      ? {
-          title: data.title,
-          startsAt: formatDate(data.date),
-          pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("invite.pickUpNever"),
-          admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
-          invitationUrl: data.invitationUrl,
-        }
-      : null,
+    /** What to write on the invite, or null when the event isn't named: it's suspended. */
+    invite:
+      data && data.title !== null
+        ? {
+            title: data.title,
+            startsAt: formatDate(data.date),
+            pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("invite.pickUpNever"),
+            admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
+            invitationUrl: data.invitationUrl,
+          }
+        : null,
     /** The organizer by first name, or null when their profile is gone. API field is still `host`. */
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
@@ -131,15 +137,18 @@ export const useJoinInviteScreen = () => {
     retryingLoad: preview.isFetching,
     isJoining: busy,
     onJoin: () => {
-      if (!busy) joinNow();
+      if (!busy && start()) joinNow();
     },
     // 06.13: the block is the caller's own, so lifting it is theirs too. Silent either way.
     onUnblockAndJoin: () => {
       const organizerId = data?.host?.userId;
-      if (busy || !organizerId) return;
+      if (busy || !organizerId || !start()) return;
       unblock.mutate(organizerId, {
         onSuccess: joinNow,
-        onError: (error) => Alert.alert(t("refused.blocked.unblockFailed"), getErrorMessage(error)),
+        onError: (error) => {
+          finish();
+          Alert.alert(t("refused.blocked.unblockFailed"), getErrorMessage(error));
+        },
       });
     },
     isSigningIn,

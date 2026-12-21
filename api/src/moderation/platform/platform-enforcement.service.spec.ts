@@ -37,6 +37,7 @@ describe("PlatformEnforcementService", () => {
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.report.findMany.mockResolvedValue([]);
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key: null } as never);
     prisma.event.update.mockResolvedValue({} as never);
     s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
@@ -282,6 +283,19 @@ describe("PlatformEnforcementService", () => {
         expect(prisma.user.findMany).not.toHaveBeenCalled();
       },
     );
+
+    it("counts an event the moderator organized while there was a report about it", async () => {
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.reportFormerOrganizer.findMany.mockResolvedValue([{ reportId: "a-report", userId: moderatorId }]);
+
+      await expect(service.restoreEvent(eventId, moderatorId)).rejects.toMatchObject({
+        response: { code: "CANNOT_DECIDE_OWN_CASE" },
+      });
+      expect(prisma.reportFormerOrganizer.findMany).toHaveBeenCalledWith({
+        where: { report: { eventId } },
+        select: { reportId: true, userId: true },
+      });
+    });
 
     it("counts an event the moderator organizes as theirs, with no report about it", async () => {
       prisma.report.findMany.mockResolvedValue([]);

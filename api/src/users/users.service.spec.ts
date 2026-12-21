@@ -1112,10 +1112,7 @@ describe("UsersService", () => {
 
       const result = await service.resolveByProviderSub(providerSub);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { providerSub },
-        include: userWithDetailsInclude,
-      });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { providerSub } });
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(prisma.user.create).not.toHaveBeenCalled();
       expect(result).toEqual(userWithDetails);
@@ -1137,10 +1134,7 @@ describe("UsersService", () => {
 
       const result = await service.resolveByProviderSub(providerSub);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { providerSub },
-        include: userWithDetailsInclude,
-      });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { providerSub } });
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.deletedProviderSub.findUnique).toHaveBeenCalledWith({
         where: { providerSubHash },

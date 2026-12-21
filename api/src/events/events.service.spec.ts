@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Test, TestingModule } from "@nestjs/testing";
@@ -129,6 +130,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date(createEventDto.date),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -156,6 +158,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date("2026-09-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -180,6 +183,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date("2026-08-01T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -504,6 +508,37 @@ describe("EventsService", () => {
       });
     });
 
+    it("stores a padded timezone trimmed", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, { ...createEventDto, date: "2026-11-14", timezone: "  Europe/Berlin " });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        timezone: "Europe/Berlin",
+        galleryOpensAt: new Date("2026-11-13T23:00:00.000Z"), // 00:00 on 14 Nov in Berlin (CET)
+      });
+    });
+
+    it("opens the gallery at local midnight of the event day in a zone away from UTC", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, {
+        ...createEventDto,
+        date: "2026-11-14",
+        timezone: "Asia/Tokyo",
+        galleryWindowDays: 7,
+      });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        // The calendar day is stored as given; only the gallery times follow the zone.
+        date: new Date("2026-11-14T00:00:00.000Z"),
+        timezone: "Asia/Tokyo",
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date("2026-11-13T15:00:00.000Z"), // 00:00 on 14 Nov in Tokyo
+        galleryClosesAt: new Date("2026-11-20T14:59:59.999Z"), // end of 20 Nov in Tokyo
+      });
+    });
+
     it("refuses a gallery length the plan doesn't offer, creating nothing", async () => {
       await expect(service.create(callerId, { ...createEventDto, galleryWindowDays: 10 })).rejects.toThrow(
         new BadRequestException('galleryWindowDays "10" must be one of 3, 7, 14, 30'),
@@ -581,6 +616,108 @@ describe("EventsService", () => {
         },
         "Event created",
       );
+    });
+
+    describe("with a request key", () => {
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const creatorAccess = { userId: creatorId, accessLevel: AccessLevel.ORGANIZER };
+
+      const keyId = { userId: creatorId, scope: "EVENT_CREATE", key: requestKey };
+
+      /** The request that made the event, as the database would return it; null when the event is gone. */
+      const earlierRequest = async (event: unknown) => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+        await service.create(creatorId, { ...createEventDto, requestKey });
+        const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+
+        prisma.event.create.mockClear();
+        logger.info.mockClear();
+        prisma.requestKey.createMany.mockResolvedValue({ count: 0 });
+        prisma.requestKey.findUniqueOrThrow.mockResolvedValue({ ...claim, resourceId: createdEvent.id } as never);
+        prisma.event.findUnique.mockResolvedValue(event as never);
+      };
+
+      it("ties the key to the event it creates, in the shared table", async () => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(prisma.requestKey.createMany).toHaveBeenCalledWith({
+          data: [{ ...keyId, detailsHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string }],
+          skipDuplicates: true,
+        });
+        expect(prisma.requestKey.update).toHaveBeenCalledWith({
+          where: { userId_scope_key: keyId },
+          data: { resourceId: createdEvent.id },
+        });
+      });
+
+      it("keeps the hash the old table stored for the same details", async () => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+        const { title, description, date, timezone, galleryWindowDays } = createEventDto;
+        const before = createHash("sha256")
+          .update(JSON.stringify([title, description ?? null, date, timezone, galleryWindowDays ?? null]))
+          .digest("hex");
+        expect(claim.detailsHash).toBe(before);
+      });
+
+      it("answers a repeat with the first event, past the limit it filled and without a second creation log", async () => {
+        await earlierRequest({ ...createdEvent, title: "Renamed since", eventAccesses: [creatorAccess] });
+        prisma.event.count.mockResolvedValue(2);
+
+        const repeated = await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(repeated).toEqual({ ...createdEvent, title: "Renamed since" });
+        expect(prisma.event.create).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledTimes(1);
+        expect(logger.info).toHaveBeenCalledWith(
+          { event: "event.create_repeated", eventId: createdEvent.id, creatorId },
+          "Event create repeated",
+        );
+      });
+
+      it.each<[string, Partial<CreateEventDto>]>([
+        ["title", { title: "Winter BBQ" }],
+        ["description", { description: "Bring a dish" }],
+        ["date", { date: "2026-08-16" }],
+        ["timezone", { timezone: "Europe/Berlin" }],
+        ["gallery length", { galleryWindowDays: 7 }],
+      ])("refuses the key with another %s", async (_, change) => {
+        await earlierRequest({ ...createdEvent, eventAccesses: [creatorAccess] });
+
+        await expect(service.create(creatorId, { ...createEventDto, ...change, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, unknown]>([
+        ["was deleted", null],
+        ["no longer has the creator in it", { ...createdEvent, eventAccesses: [] }],
+      ])("refuses the key once the event %s", async (_, event) => {
+        await earlierRequest(event);
+
+        await expect(service.create(creatorId, { ...createEventDto, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it("keeps no request for a create without a key", async () => {
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, createEventDto);
+
+        expect(prisma.requestKey.createMany).not.toHaveBeenCalled();
+        expect(prisma.requestKey.update).not.toHaveBeenCalled();
+      });
     });
 
     it("grants the creator organizer access when the event is created", async () => {
@@ -794,13 +931,13 @@ describe("EventsService", () => {
     });
 
     it("returns an empty array when the user has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(userWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const result = await service.findAllForUser(userId);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: userId },
-        include: userWithDetailsInclude,
+        where: { id: userId, details: { isNot: null } },
+        select: { id: true },
       });
       expect(result).toEqual([]);
       expect(prisma.event.findMany).not.toHaveBeenCalled();
@@ -1042,9 +1179,13 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
-    it("refuses a member an organizer removed, saying so plainly, before looking at blocks", async () => {
+    it.each([
+      ["nobody", []],
+      ["an organizer", [{ blockerId: "organizer-id", blocked: { details: null } }]],
+    ])("refuses a member an organizer removed, saying so plainly (blocked by %s)", async (_label, blocks) => {
       setupSuccessfulJoin();
       prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id", eventId, userId: callerId } as never);
+      prisma.userBlock.findMany.mockResolvedValue(blocks as never);
 
       const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
 
@@ -1056,7 +1197,6 @@ describe("EventsService", () => {
         code: "REMOVED_FROM_EVENT",
         message: resolveApiErrorMessage("REMOVED_FROM_EVENT"),
       });
-      expect(prisma.userBlock.findMany).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1071,8 +1211,6 @@ describe("EventsService", () => {
 
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_GALLERY_CLOSED" });
-      // Before the ban, review and block checks: it applies to everyone.
-      expect(prisma.eventBan.findUnique).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1117,6 +1255,7 @@ describe("EventsService", () => {
     });
 
     it.each([
+      ["closed", { galleryClosesAt: new Date(Date.now() - 60_000) }],
       ["suspended", { suspendedAt: new Date() }],
       ["under review", { underReviewAt: new Date() }],
     ])(
@@ -1406,12 +1545,23 @@ describe("EventsService", () => {
 
     it("answers the unknown-link 404 when an organizer blocked the caller, before saying anything about the event", async () => {
       setupPreview({ ...eventWithAccessOnly, galleryClosesAt: new Date(Date.now() - 60_000) });
-      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
       prisma.userBlock.findMany.mockResolvedValue([
         { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
       ] as never);
 
       await expect(service.previewInvite(callerId, invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("tells someone an organizer removed that they were removed, whatever else applies", async () => {
+      setupPreview();
+      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
+      prisma.userBlock.findMany.mockResolvedValue([
+        { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
+      ] as never);
+
+      await expect(service.previewInvite(callerId, invitationUrl)).resolves.toMatchObject({
+        state: "REMOVED_FROM_EVENT",
+      });
     });
 
     it("keeps the organizer's block hidden when the two have blocked each other", async () => {
@@ -1849,6 +1999,28 @@ describe("EventsService", () => {
         expect(prisma.event.update).not.toHaveBeenCalled();
       });
 
+      it("refuses a timezone that is not an IANA zone with 400, writing nothing", async () => {
+        await expect(service.update(eventId, callerId, { timezone: "Mars/Olympus_Mons" })).rejects.toThrow(
+          new BadRequestException('timezone "Mars/Olympus_Mons" must be a valid IANA time zone'),
+        );
+        expect(prisma.event.update).not.toHaveBeenCalled();
+      });
+
+      it("moves an upcoming event to another time zone, reopening its gallery at local midnight there", async () => {
+        await service.update(eventId, callerId, { timezone: "America/Toronto" });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({
+          where: stillUpcoming,
+          data: {
+            date: upcomingEvent.date,
+            timezone: "America/Toronto",
+            galleryWindowDays: 30,
+            galleryOpensAt: new Date("2026-11-01T04:00:00.000Z"), // 00:00 on 1 Nov in Toronto (EDT)
+            galleryClosesAt: new Date("2026-12-01T04:59:59.999Z"), // end of 30 Nov in Toronto (EST)
+          },
+        });
+      });
+
       it("checks the length against the event's own plan version, not the newest", async () => {
         prisma.plan.findUnique.mockResolvedValue({ ...freePlan, version: 1, galleryWindowOptions: [] });
 
@@ -1874,6 +2046,14 @@ describe("EventsService", () => {
         expect(failure).toBeInstanceOf(ApiException);
         expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SCHEDULE_LOCKED" });
         expect(prisma.event.update).not.toHaveBeenCalled();
+      });
+
+      it("takes a padded copy of the stored timezone as no change, even once the gallery has opened", async () => {
+        prisma.event.update.mockResolvedValue(openEvent);
+
+        await service.update(eventId, callerId, { timezone: " UTC " });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
       });
 
       it("takes the current date and length as no change, so a form that sends every field still works", async () => {
@@ -2826,72 +3006,51 @@ describe("EventsService", () => {
     });
   });
 
-  describe("listInvitesForCaller", () => {
+  describe("invitesForOrganizer", () => {
     const invites = [participantInvite, viewerInvite];
 
-    const gallery = (opensInMs: number, closesInMs: number) => ({
-      event: {
-        galleryOpensAt: new Date(Date.now() + opensInMs),
-        galleryClosesAt: new Date(Date.now() + closesInMs),
-        galleryClosedAt: null,
-      },
+    const withGallery = (opensInMs: number, closesInMs: number): Event => ({
+      ...eventCreatedByUser,
+      galleryOpensAt: new Date(Date.now() + opensInMs),
+      galleryClosesAt: new Date(Date.now() + closesInMs),
+      galleryClosedAt: null,
     });
-    const openGallery = gallery(-60_000, 60_000);
+    const openEvent = withGallery(-60_000, 60_000);
+    const as = (accessLevel: AccessLevel) => new Map([[openEvent.id, accessLevel]]);
 
     it("returns invites when the caller is an organizer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...openGallery } as never);
       prisma.eventInvite.findMany.mockResolvedValue(invites);
 
-      const result = await service.listInvitesForCaller(eventId, callerId);
+      const result = await service.invitesForOrganizer([openEvent], as(AccessLevel.ORGANIZER));
 
-      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: callerId, eventId } },
-        include: { event: { select: { galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true } } },
-      });
       expect(prisma.eventInvite.findMany).toHaveBeenCalledWith({
-        where: { eventId, accessLevel: { in: ["PARTICIPANT", "VIEWER"] } },
+        where: { eventId: { in: [eventId] }, accessLevel: { in: ["PARTICIPANT", "VIEWER"] } },
       });
-      expect(result).toEqual(invites);
+      expect(result).toEqual(new Map([[eventId, invites]]));
     });
 
     it("returns invites for an upcoming event, which people can join", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...gallery(60_000, DAY_MS) } as never);
       prisma.eventInvite.findMany.mockResolvedValue(invites);
 
-      await expect(service.listInvitesForCaller(eventId, callerId)).resolves.toEqual(invites);
+      await expect(
+        service.invitesForOrganizer([withGallery(60_000, DAY_MS)], as(AccessLevel.ORGANIZER)),
+      ).resolves.toEqual(new Map([[eventId, invites]]));
     });
 
     it("returns no invites for a closed event, even to an organizer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...gallery(-DAY_MS, -60_000) } as never);
-
-      await expect(service.listInvitesForCaller(eventId, callerId)).resolves.toEqual([]);
+      await expect(
+        service.invitesForOrganizer([withGallery(-DAY_MS, -60_000)], as(AccessLevel.ORGANIZER)),
+      ).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
 
-    it("returns an empty array when the caller is a participant", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(participantAccess);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
+    it.each([AccessLevel.PARTICIPANT, AccessLevel.VIEWER])("returns none to a %s", async (accessLevel) => {
+      await expect(service.invitesForOrganizer([openEvent], as(accessLevel))).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
 
-    it("returns an empty array when the caller is a viewer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(viewerAccess);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
-      expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
-    });
-
-    it("returns an empty array when the caller has no access", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(null);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
+    it("returns none when the caller has no access", async () => {
+      await expect(service.invitesForOrganizer([openEvent], new Map())).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
   });
@@ -3324,7 +3483,7 @@ describe("EventsService", () => {
       const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.ORGANIZER);
 
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
         data: { accessLevel: AccessLevel.ORGANIZER },
         include: eventAccessWithUserInclude(callerId),
       });
