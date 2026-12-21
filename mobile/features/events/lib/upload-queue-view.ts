@@ -19,6 +19,10 @@ export type UploadSummary = {
   rejected: number;
 };
 
+/** Photos that didn't go and won't on their own. */
+export const uploadsNeedAttention = (queue: UploadSummary) =>
+  queue.retryable + queue.noRoom + queue.closed + queue.rejected > 0;
+
 export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
   const summary: UploadSummary = {
     sendable: 0,

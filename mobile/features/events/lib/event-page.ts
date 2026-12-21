@@ -195,3 +195,15 @@ export const pickFirstShotNote = (notes: readonly string[], eventId: string): st
   if (notes.length === 0) return undefined;
   return notes[photoSeed(eventId) % notes.length];
 };
+
+/** What the sheet over the event's page shows: its menu or a question. */
+export type EventSheet =
+  | "menu"
+  | "leave"
+  | "needOrganizer"
+  | "room"
+  | "freeUpSpace"
+  | "fullNotice"
+  | "onHoldNotice"
+  | "closedSending"
+  | "deleteEvent";

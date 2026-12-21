@@ -66,6 +66,8 @@ export const usePhotoPager = ({
   const [height, setHeight] = useState(0);
   const position = useSharedValue(pageOffset(Math.max(0, index), stride));
   const start = useSharedValue(0);
+  // Where the finger came down.
+  const touch = useSharedValue({ x: 0, y: 0 });
   const mode = useSharedValue(IDLE);
   // From the moment a page drag starts until its spring settles.
   const tracking = useSharedValue(false);
@@ -198,6 +200,9 @@ export const usePhotoPager = ({
     .withTestId("photo-viewer-pan")
     .maxPointers(1)
     .minDistance(8)
+    .onBegin((event) => {
+      touch.set({ x: event.absoluteX, y: event.absoluteY });
+    })
     .onStart((event) => {
       if (scale.value > 1.01) {
         mode.set(PANNING_ZOOM);
@@ -205,7 +210,8 @@ export const usePhotoPager = ({
         startY.set(y.value);
         return;
       }
-      if (event.translationY > Math.abs(event.translationX)) {
+      // The translation starts again from zero here, so the way the drag goes is read from the finger's place.
+      if (event.absoluteY - touch.value.y > Math.abs(event.absoluteX - touch.value.x)) {
         mode.set(DISMISSING);
         return;
       }
