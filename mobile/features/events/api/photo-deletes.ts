@@ -11,10 +11,23 @@ import { eventsKeys } from "./keys";
 /** Enough to be quick, without holding up whatever else the app asks for. */
 const DELETES_AT_ONCE = 4;
 
-const NONE: PhotoResponseDto[] = [];
+/**
+ * The photos being deleted, and those of them still in the event's counts: a
+ * photo is counted out the moment it is gone, so an event read again after
+ * that, which no longer counts it, isn't counted down for it a second time.
+ */
+export type DeletingPhotos = { photos: PhotoResponseDto[]; counted: PhotoResponseDto[] };
 
-/** Deletes photos a few at a time, and answers with those that couldn't be. */
-const deletePhotos = async (photos: PhotoResponseDto[]): Promise<PhotoResponseDto[]> => {
+const NONE: DeletingPhotos = { photos: [], counted: [] };
+
+/**
+ * Deletes photos a few at a time, tells `onGone` of each as soon as it is gone,
+ * and answers with those that couldn't be.
+ */
+const deletePhotos = async (
+  photos: PhotoResponseDto[],
+  onGone: (photo: PhotoResponseDto) => void,
+): Promise<PhotoResponseDto[]> => {
   const refused: PhotoResponseDto[] = [];
   let signedOut = false;
   const unsubscribe = onAccountCleared(() => {
@@ -27,8 +40,12 @@ const deletePhotos = async (photos: PhotoResponseDto[]): Promise<PhotoResponseDt
         await photosControllerRemove({ path: { photoId: photo.id }, throwOnError: true });
       } catch (error) {
         // Another device may already have removed it. That is the requested outcome.
-        if (!isApiError(error) || error.status !== 404) refused.push(photo);
+        if (!isApiError(error) || error.status !== 404) {
+          refused.push(photo);
+          return;
+        }
       }
+      onGone(photo);
     }),
     DELETES_AT_ONCE,
   );
@@ -41,42 +58,50 @@ const deletePhotos = async (photos: PhotoResponseDto[]): Promise<PhotoResponseDt
  * the server refuses comes back. They are kept beside the lists they are in,
  * so a photo leaves both in one render, and deleting goes on if the page closes.
  */
-export const useDeletingPhotos = (eventId: string): PhotoResponseDto[] =>
-  useQuery<PhotoResponseDto[]>({ queryKey: eventsKeys.deletingPhotos(eventId), queryFn: skipToken }).data ?? NONE;
+export const useDeletingPhotos = (eventId: string): DeletingPhotos =>
+  useQuery<DeletingPhotos>({ queryKey: eventsKeys.deletingPhotos(eventId), queryFn: skipToken }).data ?? NONE;
 
 export const useDeletePhotosMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
-  const setDeleting = (update: (deleting: PhotoResponseDto[]) => PhotoResponseDto[]) =>
-    queryClient.setQueryData<PhotoResponseDto[]>(eventsKeys.deletingPhotos(eventId), (deleting) =>
+  const setDeleting = (update: (deleting: DeletingPhotos) => DeletingPhotos) =>
+    queryClient.setQueryData<DeletingPhotos>(eventsKeys.deletingPhotos(eventId), (deleting) =>
       update(deleting ?? NONE),
     );
+  const photosKey = eventsKeys.photos(eventId);
+  const eventKey = eventsKeys.detail(eventId);
+  const peopleKey = eventsKeys.participants(eventId);
+
+  /** Out of the event's counts the moment it is gone; the page shows it gone already. */
+  const countOut = (photo: PhotoResponseDto) => {
+    const gone = [photo];
+    notifyManager.batch(() => {
+      setDeleting(({ photos, counted }) => ({ photos, counted: without(counted, gone) }));
+      queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && eventWithoutPhotos(event, gone));
+      queryClient.setQueryData<EventParticipantResponseDto[]>(
+        peopleKey,
+        (people) => people && participantsWithoutPhotos(people, gone),
+      );
+    });
+  };
 
   return useMutation<PhotoResponseDto[], Error, PhotoResponseDto[]>({
     // Offline it fails at once and the photos come back, instead of waiting out of sight.
     networkMode: "always",
-    onMutate: (photos) => {
-      setDeleting((deleting) => [...deleting, ...photos]);
+    onMutate: (added) => {
+      setDeleting(({ photos, counted }) => ({ photos: [...photos, ...added], counted: [...counted, ...added] }));
     },
-    mutationFn: deletePhotos,
-    onSuccess: (refused, photos) => {
-      const gone = without(photos, refused);
-      const photosKey = eventsKeys.photos(eventId);
-      const eventKey = eventsKeys.detail(eventId);
-      const peopleKey = eventsKeys.participants(eventId);
+    mutationFn: (photos) => deletePhotos(photos, countOut),
+    onSuccess: (refused, asked) => {
+      const gone = without(asked, refused);
 
       notifyManager.batch(() => {
-        setDeleting((deleting) => without(deleting, photos));
+        setDeleting(({ photos, counted }) => ({ photos: without(photos, asked), counted: without(counted, asked) }));
         queryClient.setQueriesData<Gallery | PhotoResponseDto[]>({ queryKey: photosKey }, (list) => {
           if (!list) return list;
           if (Array.isArray(list)) return without(list, gone);
           return { ...list, pages: list.pages.map((page) => ({ ...page, items: without(page.items, gone) })) };
         });
-        queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && eventWithoutPhotos(event, gone));
-        queryClient.setQueryData<EventParticipantResponseDto[]>(
-          peopleKey,
-          (people) => people && participantsWithoutPhotos(people, gone),
-        );
       });
       // Once for all of them: the storage they freed, and why any were refused.
       for (const queryKey of [photosKey, eventKey, peopleKey]) void queryClient.invalidateQueries({ queryKey });
