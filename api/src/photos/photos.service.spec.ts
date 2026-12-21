@@ -16,6 +16,7 @@ import { UserWithDetails } from "src/users/users.types";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
 import { buildPhotoS3Key, PHOTO_HASH_TIMEOUT_MS, UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
+import { UploadReservationRow } from "./photo-upload-request";
 import { PhotosService } from "./photos.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -161,7 +162,11 @@ describe("PhotosService", () => {
       removeCopies: jest.fn().mockResolvedValue([]),
     };
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
-    photoStorageService = { reserveUploadBytes: jest.fn().mockResolvedValue(undefined) };
+    photoStorageService = {
+      reserveUploadBytes: jest.fn((_event: unknown, rows: UploadReservationRow[]) =>
+        Promise.resolve(rows.map((row) => ({ ...row, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS }))),
+      ),
+    };
     photoVisibilityService = {
       whereVisibleTo: jest.fn().mockResolvedValue(visibilityWhere),
       isVisibleTo: jest.fn().mockResolvedValue(true),
@@ -331,6 +336,34 @@ describe("PhotosService", () => {
         );
       },
     );
+
+    it("signs an earlier photo's own key for a file asked for again, for what is left of its hour", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("ORGANIZER")]) as never);
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+      const earlier = { id: photoId, s3Key: "photos/event/earlier", contentType: "image/jpeg", sizeBytes: 1024 };
+      photoStorageService.reserveUploadBytes.mockResolvedValue([{ ...earlier, urlSecondsLeft: 600 }]);
+
+      const before = Date.now();
+      const [slot] = await service.createUploadSlots(eventId, callerId, [{ ...files[0], requestKey }]);
+
+      const [, rows] = photoStorageService.reserveUploadBytes.mock.calls[0] as [unknown, UploadReservationRow[]];
+      expect(rows[0].requestKey).toBe(requestKey);
+      expect(slot.photoId).toBe(photoId);
+      expect(slot.expiresAt.getTime() - before).toBeGreaterThanOrEqual(600_000);
+      expect(slot.expiresAt.getTime() - before).toBeLessThan(605_000);
+      expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledWith({
+        key: earlier.s3Key,
+        contentType: earlier.contentType,
+        contentLength: earlier.sizeBytes,
+        expiresInSeconds: 600,
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "photo.upload_slots.repeated", eventId, callerId, repeated: 1, requested: 1 },
+        expect.any(String),
+      );
+    });
 
     it("answers EVENT_SUSPENDED, not EVENT_UNDER_REVIEW, when the event is both suspended and under review", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);

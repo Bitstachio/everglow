@@ -15,7 +15,7 @@ The three-step protocol this shares with avatars and event covers, and the per-p
 ### Steps
 
 1. **Mobile asks API for upload slots.**
-   `POST /events/:eventId/photos/upload-urls` with the list of files (just `contentType` and `sizeBytes` per file — not the bytes).
+   `POST /events/:eventId/photos/upload-urls` with the list of files (just `contentType` and `sizeBytes` per file — not the bytes), each with an optional `requestKey` that makes the request safe to send again ([uploads.md](./uploads.md#asking-for-upload-urls-again)).
 2. **API mints slots.**
    For each file, API:
    - validates contentType allowlist + size cap

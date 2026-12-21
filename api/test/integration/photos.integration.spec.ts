@@ -1,10 +1,11 @@
 import { prismaQuery } from "@casl/prisma";
 import { INestApplication, InternalServerErrorException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { Prisma, PrismaClient } from "generated/prisma/client";
+import { Photo, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
+import { hashRequestDetails } from "src/common/request-keys/request-keys";
 import { REMOVED_IMAGE_REPORTS } from "src/moderation/evidence/identical-copies.service";
 import { PhotoHashBackfillService } from "src/photos/photo-hash-backfill.service";
 import { STORAGE_RESERVATION_MAX_ATTEMPTS, buildPhotoS3Key } from "src/photos/photos.constants";
@@ -229,6 +230,67 @@ describe("PhotosController (integration)", () => {
         where: { eventId: TEST_EVENT_ID, status: { in: ["PENDING", "READY"] } },
         _sum: { sizeBytes: true },
       });
+    });
+
+    /** The key an earlier request kept for `photo`, as the database returns it. */
+    const uploadKey = (key: string, photo: Photo) => ({
+      userId: photo.addedById!,
+      scope: "UPLOAD_SLOT",
+      key,
+      detailsHash: hashRequestDetails([photo.eventId, photo.contentType, photo.sizeBytes]),
+      resourceId: photo.id,
+      createdAt: new Date(),
+    });
+
+    it("gives a file asked for again the photo already reserved, whatever the case of its key", async () => {
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const reserved = buildPhoto({ status: "PENDING", sizeBytes: 1024, createdAt: new Date() });
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+      prisma.requestKey.findMany.mockResolvedValue([uploadKey(requestKey, reserved)]);
+      prisma.photo.findMany.mockResolvedValue([reserved]);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: [{ ...payload.files[0], requestKey: requestKey.toUpperCase() }] })
+        .expect(201);
+
+      expect((response.body as WrappedResponse<UploadSlotBody[]>).data.map(({ photoId }) => photoId)).toEqual([
+        reserved.id,
+      ]);
+      expect(prisma.photo.createMany).not.toHaveBeenCalled();
+    });
+
+    it("returns 409 for a key that names another file", async () => {
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+      const reserved = buildPhoto({ status: "PENDING", sizeBytes: 2048, createdAt: new Date() });
+      prisma.requestKey.findMany.mockResolvedValue([uploadKey(requestKey, reserved)]);
+      prisma.photo.findMany.mockResolvedValue([reserved]);
+
+      const response = await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: [{ ...payload.files[0], requestKey }] })
+        .expect(409);
+
+      expectApiError(response.body, "UPLOAD_REQUEST_KEY_USED");
+      expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["that is not a UUID", ["again"]],
+      ["used for two files of one request", Array(2).fill("0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11") as string[]],
+      [
+        "used twice in different case",
+        ["0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11", "0B0A4A3E-5F0C-4C57-9A35-6F1D1A5E9C11"],
+      ],
+    ])("returns 400 for a key %s", async (_name, keys) => {
+      await request(httpServer)
+        .post(uploadUrlsPath())
+        .set(authHeader())
+        .send({ files: keys.map((requestKey) => ({ ...payload.files[0], requestKey })) })
+        .expect(400);
     });
 
     it("returns 400 for a disallowed contentType", async () => {
