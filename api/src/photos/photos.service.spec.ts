@@ -136,6 +136,7 @@ describe("PhotosService", () => {
     sizeBytes: 1024,
     status: "PENDING",
     sha256: null,
+    foundInS3At: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,
