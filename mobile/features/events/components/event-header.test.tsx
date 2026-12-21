@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react-native";
 import { EventHeader } from "./event-header";
 
-test("the line under the name is never cut: its end says whose time it is", async () => {
+test("the line under the name wraps instead of being cut", async () => {
   await render(
-    <EventHeader eventId="event-1" uri={null} title="Garden wedding" sub="Until Tue, 7 Jul, 23:59 Buenos Aires time" />,
+    <EventHeader eventId="event-1" uri={null} title="Garden wedding" sub="until Tue, 7 Jul" />,
   );
 
-  expect(screen.getByText("Until Tue, 7 Jul, 23:59 Buenos Aires time")).not.toHaveProp("numberOfLines");
+  expect(screen.getByText("until Tue, 7 Jul")).not.toHaveProp("numberOfLines");
 });
