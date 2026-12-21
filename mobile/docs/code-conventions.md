@@ -234,6 +234,7 @@ Do not extract a shared component for a one-off arrangement. A header that place
 - Cross-feature hooks (for example, `useReduceMotion`).
 - Feature screen and form hooks belong in `features/<name>/hooks/`, not here.
 - Hooks private to one UI component belong next to that component (same-named folder), not here. See [Component logic and hooks](#component-logic-and-hooks).
+- A list that can be pulled to refresh takes `refreshing` and `onRefresh` from `usePullRefresh`, never from a query's `isRefetching`: the spinner moves the list down, so it may only show for a pull.
 
 ### `lib/`: shared utilities and API client
 

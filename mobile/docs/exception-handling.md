@@ -146,6 +146,22 @@ person is a failed account deletion: without it they would think it went through
 Form submit feedback lives in form hooks; see [Forms](./forms.md). Screens
 must not call `Alert` directly where ESLint bans it under `features/**/screens/**`.
 
+### Reads that are tried again
+
+Every query follows one default rule, in
+[`lib/query/retry.ts`](../lib/query/retry.ts):
+
+| A read that failed with              | What happens                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| No answer, 408 or a 5xx              | Two more tries, after 1 and 2 seconds                                             |
+| 429 that asks for 10 seconds or less | Waits as long as `Retry-After` asks, then tries again, twice at most              |
+| 429 that asks for longer             | Not tried again: the screen shows its error instead of loading for up to a minute |
+| Any other 4xx, a refusal             | It is final: no second request, so the screen gets the error at once              |
+
+Don't repeat this rule in a query. Set `retry` on one only when it needs a
+different rule, and say why: the invite preview never retries a 429, because it
+shares its budget with joining. Mutations are never retried by default.
+
 ---
 
 ## Adding copy for a new API code

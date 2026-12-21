@@ -58,13 +58,12 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;
         showRateLimited();
-        return;
+      } else {
+        Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
       }
-      Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
-    } finally {
-      setIsPreparing(false);
-      inFlight.current = false;
     }
+    setIsPreparing(false);
+    inFlight.current = false;
   };
 
   const pickFrom = async (source: PhotoSource) => {
