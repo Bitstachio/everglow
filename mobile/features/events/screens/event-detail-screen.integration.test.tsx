@@ -733,7 +733,7 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByLabelText(/by You/)).toBeOnTheScreen();
   });
 
-  test("a filtered fetch that fails offers Try again next to Clear filters", async () => {
+  test("a filter that fails to load says so, with Try again and Clear filters", async () => {
     await renderScreen({
       event: openEvent({ photoCount: 2 }),
       participants: [
@@ -761,12 +761,33 @@ describe("open (07.4–07.8)", () => {
     await user.press(screen.getByRole("button", { name: "Done" }));
     await user.press(screen.getByRole("button", { name: "Apply" }));
 
-    expect(await screen.findByText("No matching photos.")).toBeOnTheScreen();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the photos. Try again.");
+    expect(screen.queryByText("No matching photos.")).not.toBeOnTheScreen();
+    // How many there are isn't known, so no number is given.
+    expect(screen.getByLabelText("Gallery")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^Gallery, \d/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeOnTheScreen();
     failFiltered = false;
     await user.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByLabelText(/by Grace/)).toBeOnTheScreen();
-    expect(screen.queryByText("No matching photos.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Couldn’t load the photos. Try again.")).not.toBeOnTheScreen();
+    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+  });
+
+  test("Clear filters after a filter that failed brings every photo back", async () => {
+    await renderScreen({ participants: bothPeople, photos: bothPhotos });
+    await screen.findByLabelText("Photo 2, by You");
+    mockListPhotos.mockImplementation(async ({ query }: { query?: { addedById?: string | string[] } }) => {
+      if (query?.addedById) throw createApiError("Server error", { code: "INTERNAL", status: 500 });
+      return { data: { data: { items: bothPhotos, nextCursor: null } } };
+    });
+    const user = await filterByGrace();
+    await screen.findByText("Couldn’t load the photos. Try again.");
+
+    await user.press(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+    expect(screen.queryByText("Couldn’t load the photos. Try again.")).not.toBeOnTheScreen();
   });
 
   test("a participant has no footer Invite or People; People lives on the band", async () => {
