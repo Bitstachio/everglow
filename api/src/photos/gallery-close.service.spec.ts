@@ -41,6 +41,9 @@ describe("GalleryCloseService", () => {
   const mockChunk = (photos: ReturnType<typeof photo>[], stillRemovable = photos) =>
     prisma.photo.findMany.mockResolvedValueOnce(photos as never).mockResolvedValueOnce(stillRemovable as never);
 
+  /** The updates that closed a gallery; the other one a run makes marks the emptied ones. */
+  const claims = () => prisma.event.updateMany.mock.calls.filter(([{ data }]) => "galleryClosedAt" in data);
+
   /** What a gallery holds when it is measured before anything is removed. */
   const mockHeld = (photos: number, bytes: number) =>
     prisma.photo.aggregate.mockResolvedValue({ _count: { _all: photos }, _sum: { sizeBytes: bytes } } as never);
@@ -98,8 +101,21 @@ describe("GalleryCloseService", () => {
       photosKept: 0,
       failed: 0,
     });
-    expect(prisma.event.updateMany).not.toHaveBeenCalled();
+    expect(claims()).toEqual([]);
     expect(purge.purgeObjects).not.toHaveBeenCalled();
+  });
+
+  it("marks galleries emptied once they hold no photo, kept ones included, and have been closed for half an hour", async () => {
+    await service.closeDueGalleries(now);
+
+    expect(prisma.event.updateMany).toHaveBeenCalledWith({
+      where: {
+        galleryEmptiedAt: null,
+        galleryClosedAt: { lte: new Date("2026-11-01T11:30:00.000Z") },
+        photos: { none: {} },
+      },
+      data: { galleryEmptiedAt: now },
+    });
   });
 
   describe("closing a due gallery", () => {
@@ -238,11 +254,16 @@ describe("GalleryCloseService", () => {
       bytesRemoved: "2500",
     });
     expect(prisma.event.findMany).toHaveBeenNthCalledWith(2, {
-      where: { galleryClosedAt: { not: null }, underReviewAt: null, photos: { some: removable } },
+      where: {
+        galleryEmptiedAt: null,
+        galleryClosedAt: { not: null },
+        underReviewAt: null,
+        photos: { some: removable },
+      },
       take: batchSize,
       select: { id: true },
     });
-    expect(prisma.event.updateMany).not.toHaveBeenCalled();
+    expect(claims()).toEqual([]);
     expect(logger.info).toHaveBeenCalledWith(
       expect.objectContaining({ event: "event.gallery.swept", eventId: "event-2", photosRemoved: 1, audit: true }),
       expect.any(String),
@@ -269,8 +290,8 @@ describe("GalleryCloseService", () => {
      */
     const answerFromClaimState = (removableLeft: () => boolean) => {
       let claimed = false;
-      prisma.event.updateMany.mockImplementation((() => {
-        claimed = true;
+      prisma.event.updateMany.mockImplementation((({ data }: { data: object }) => {
+        if ("galleryClosedAt" in data) claimed = true;
         return Promise.resolve({ count: 1 });
       }) as never);
       prisma.$transaction.mockImplementation((async (fn: (tx: typeof prisma) => Promise<unknown>) => {
@@ -353,7 +374,7 @@ describe("GalleryCloseService", () => {
         swept: 0,
         failed: 0,
       });
-      expect(prisma.event.updateMany).toHaveBeenCalledTimes(1);
+      expect(claims()).toHaveLength(1);
     });
   });
 });

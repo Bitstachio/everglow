@@ -289,13 +289,46 @@ describe("Refusals", () => {
     expect(screen.queryByText("Review", { includeHiddenElements: true })).not.toBeOnTheScreen();
   });
 
-  test("a suspended roll says so plainly", async () => {
-    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED" }));
+  test("a suspended event's invite says so and nothing about the event", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
     await renderScreen();
 
     expect(
       await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
     ).toBeOnTheScreen();
+    expect(stampText("Suspended")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
+    expect(screen.getByLabelText("Invite")).toBeOnTheScreen();
+    // The paper stays empty: no day, no end date.
+    expect(screen.queryByText("Sun, 18 Oct")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Tue, 17 Nov")).not.toBeOnTheScreen();
+
+    await press("Back to your events");
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
+  });
+
+  test("an event that closed while suspended says it closed, without naming it", async () => {
+    mockPreview.mockImplementation(() =>
+      previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED", title: null, host: null }),
+    );
+    await renderScreen();
+
+    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
+  });
+
+  test("an event suspended since its invite opened is no longer named", async () => {
+    await renderScreen();
+    expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+
+    mockJoin.mockImplementation(() => refused(403, "EVENT_SUSPENDED"));
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
+    await press("Join and add photos");
+
+    expect(
+      await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
   });
 
   describe("06.13 You blocked the organizer", () => {

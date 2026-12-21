@@ -110,30 +110,27 @@ describe("EventsController (integration)", () => {
   let prisma: DeepMockProxy<PrismaClient>;
   let httpServer: Server;
 
-  // The role on an event response is a separate lookup from the membership check.
-  // Membership checks have no select and stay empty; the response lookup asks for accessLevel.
-  const mockCallerRole = (access: ReturnType<typeof buildOrganizerAccess>) => {
-    prisma.eventAccess.findUnique.mockImplementation(((args: { select?: { accessLevel?: boolean } }) =>
-      Promise.resolve(args.select?.accessLevel ? access : null)) as never);
-  };
-
-  // Replaces the blanket-ORGANIZER role lookup of the list read, so GET /events can return other roles.
-  // An event missing from the map has no membership row for the caller.
-  const mockMemberRoles = (roles: Record<string, AccessLevel>) => {
+  // Event responses read the caller's role with one narrow select for all their events.
+  // Other membership lookups stay empty unless a test says who is a member.
+  const mockRoles = (roleOf: (eventId: string) => AccessLevel | undefined) => {
     prisma.eventAccess.findMany.mockImplementation(((args: {
       where?: { userId?: string; eventId?: { in?: string[] } };
       select?: { eventId?: boolean; accessLevel?: boolean };
     }) => {
       if (args.select?.accessLevel && args.select.eventId && args.where?.userId && args.where.eventId?.in) {
         return Promise.resolve(
-          args.where.eventId.in
-            .filter((eventId) => roles[eventId])
-            .map((eventId) => ({ eventId, accessLevel: roles[eventId] })),
+          args.where.eventId.in.filter(roleOf).map((eventId) => ({ eventId, accessLevel: roleOf(eventId) })),
         );
       }
       return Promise.resolve([]);
     }) as never);
   };
+
+  /** The caller has this row's role on every event they read. */
+  const mockCallerRole = ({ accessLevel }: { accessLevel: AccessLevel }) => mockRoles(() => accessLevel);
+
+  /** One role per event. An event missing from the map has no membership row for the caller. */
+  const mockMemberRoles = (roles: Record<string, AccessLevel>) => mockRoles((eventId) => roles[eventId]);
 
   const s3Service = {
     deleteObjects: jest.fn(),
@@ -164,7 +161,6 @@ describe("EventsController (integration)", () => {
     // Usage on event responses: nothing counted unless a test says so.
     prisma.eventAccess.groupBy.mockResolvedValue([] as never);
     prisma.photo.groupBy.mockResolvedValue([] as never);
-    // Photo counts on event responses: no events to count in unless a test says so.
     prisma.event.findMany.mockResolvedValue([]);
     prisma.report.groupBy.mockResolvedValue([] as never);
     // Interactive transactions run their callback against the same mock client.
@@ -174,19 +170,7 @@ describe("EventsController (integration)", () => {
     prisma.eventAccess.count.mockResolvedValue(1);
     // No open event reports: covers are visible.
     prisma.report.findMany.mockResolvedValue([]);
-    // Event responses read the caller's role with a narrow select. Other lookups stay empty
-    // unless a test says who the caller is.
-    prisma.eventAccess.findMany.mockImplementation(((args: {
-      where?: { userId?: string; eventId?: { in?: string[] } };
-      select?: { eventId?: boolean; accessLevel?: boolean };
-    }) => {
-      if (args.select?.accessLevel && args.select.eventId && args.where?.userId && args.where.eventId?.in) {
-        return Promise.resolve(
-          args.where.eventId.in.map((eventId) => ({ eventId, accessLevel: AccessLevel.ORGANIZER })),
-        );
-      }
-      return Promise.resolve([]);
-    }) as never);
+    prisma.eventAccess.findUnique.mockResolvedValue(null);
     mockCallerRole(buildOrganizerAccess());
     prisma.photo.findMany.mockResolvedValue([]);
     prisma.eventInvite.findMany.mockResolvedValue([]);
@@ -852,7 +836,7 @@ describe("EventsController (integration)", () => {
     type InvitePreviewBody = {
       state: string;
       eventId: string | null;
-      title: string;
+      title: string | null;
       date: string;
       invitationUrl: string;
       accessLevel: string;
@@ -861,7 +845,7 @@ describe("EventsController (integration)", () => {
       galleryClosesAt: string | null;
       memberCount: number;
       memberLimit: number | null;
-      host: { userId: string; name: string | null } | null;
+      host: { userId: string | null; name: string | null } | null;
     };
 
     const setupPreview = (event: Event = buildEvent(), invite = buildEventInvite({ eventId: event.id })) => {
@@ -895,7 +879,7 @@ describe("EventsController (integration)", () => {
       const response = await preview(200);
 
       expect((response.body as WrappedResponse<InvitePreviewBody>).data.host).toEqual({
-        userId: TEST_TARGET_USER_ID,
+        userId: null,
         name: "Target User",
       });
       expect(JSON.stringify(response.body)).not.toContain("Jane Doe");
@@ -920,7 +904,7 @@ describe("EventsController (integration)", () => {
         galleryClosesAt: "2099-11-17T00:00:00.000Z",
         memberCount: 24,
         memberLimit: 30,
-        host: { userId: TEST_USER_ID, name: "Jane Doe" },
+        host: { userId: null, name: "Jane Doe" },
       });
       expect(body.data).not.toHaveProperty("coverUrl");
       expect(body.data).not.toHaveProperty("description");
@@ -1005,6 +989,37 @@ describe("EventsController (integration)", () => {
       expect((response.body as WrappedResponse<InvitePreviewBody>).data).toMatchObject({ state, eventId: null });
     });
 
+    it.each([
+      ["open", {}, "EVENT_SUSPENDED"],
+      ["closed", { galleryClosesAt: new Date(Date.now() - 60_000) }, "EVENT_GALLERY_CLOSED"],
+    ])("doesn't name a suspended event or its host, with the gallery %s", async (_gallery, gallery, state) => {
+      const event = buildEvent({ suspendedAt: new Date(), ...gallery });
+      setupPreview(event);
+
+      const response = await preview(200);
+
+      expect((response.body as WrappedResponse<InvitePreviewBody>).data).toMatchObject({
+        state,
+        title: null,
+        host: null,
+      });
+      expect(JSON.stringify(response.body)).not.toContain(event.title);
+      expect(JSON.stringify(response.body)).not.toContain("Jane Doe");
+    });
+
+    it("still names a suspended event to its members", async () => {
+      const event = buildEvent({ suspendedAt: new Date() });
+      setupPreview(event);
+      prisma.eventAccess.findUnique.mockResolvedValue(buildParticipantAccess({ userId: TEST_OTHER_USER_ID }));
+
+      const response = await preview(200);
+
+      expect((response.body as WrappedResponse<InvitePreviewBody>).data).toMatchObject({
+        state: "ALREADY_A_MEMBER",
+        title: event.title,
+      });
+    });
+
     it("returns ORGANIZER_BLOCKED_BY_CALLER naming the organizer, so the app can unblock them", async () => {
       setupPreview();
       prisma.userBlock.findMany.mockResolvedValue([
@@ -1078,8 +1093,7 @@ describe("EventsController (integration)", () => {
       const event = buildEvent();
       const participant = buildParticipantAccess();
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [participant]));
-      // Both lookups of the caller's membership (role, and invites) find the participant row.
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...participant, event } as never);
+      mockCallerRole(participant);
       prisma.eventInvite.findMany.mockResolvedValue([buildEventInvite(), buildViewerEventInvite()]);
 
       const response = await request(httpServer).get(path()).set(authHeader()).expect(200);
@@ -1478,6 +1492,7 @@ describe("EventsController (integration)", () => {
 
     it("returns 422 when the sole organizer attempts to leave", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+      prisma.eventAccess.findUnique.mockResolvedValue(buildOrganizerAccess());
       prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer).post(path()).set(authHeader()).expect(422);
@@ -2005,10 +2020,9 @@ describe("EventsController (integration)", () => {
 
         const body = response.body as WrappedResponse<EventResponseBody[]>;
         expect(body.data).toEqual([expectedEventResponse(events[0], COVER_URL), expectedEventResponse(events[1])]);
-        // The caller lookup for the ability, the list itself, one load for every event's photo
-        // count, and one report check for all covers.
+        // The caller lookup for the ability, the list itself, and one report check for all covers.
         expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
-        expect(prisma.event.findMany).toHaveBeenCalledTimes(2);
+        expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
         expect(prisma.report.findMany).toHaveBeenCalledTimes(1);
         expect(prisma.event.findUnique).not.toHaveBeenCalled();
         expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(1);
@@ -2261,6 +2275,7 @@ describe("EventsController (integration)", () => {
 
     it("still refuses the creator leaving as the sole organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+      prisma.eventAccess.findUnique.mockResolvedValue(buildOrganizerAccess());
       prisma.eventAccess.count.mockResolvedValue(0);
 
       const response = await request(httpServer)

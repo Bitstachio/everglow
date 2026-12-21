@@ -48,7 +48,7 @@
     "turnOn": "Turn on notes"
   },
   "refused": {
-    "edgeNotValid": "Invite",
+    "edgeUnnamed": "Invite",
     "scanAnother": "Scan another",
     "full": {
       "stamp": "Event full",
