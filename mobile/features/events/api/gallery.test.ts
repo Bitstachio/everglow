@@ -110,4 +110,11 @@ describe("reading the list again", () => {
     // Its thumbnail has been written since.
     expect(keepHeldPhotos(read, gallery, MINUTE).items[0]!.thumbnailUrl).toBe("https://cdn/a-t?new");
   });
+
+  test("a photo that gains a link is replaced, whatever the link is called", () => {
+    const gallery = { pages: [page([signed("a", "old")], 0)], pageParams: [undefined] };
+    const withScreenLink = signed("a", "new", { displayUrl: "https://cdn/a-d?new" });
+    const read = page([withScreenLink], MINUTE);
+    expect(keepHeldPhotos(read, gallery, MINUTE).items[0]).toBe(withScreenLink);
+  });
 });
