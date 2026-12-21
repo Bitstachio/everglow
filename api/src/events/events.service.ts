@@ -17,6 +17,7 @@ import { hasControlCharacters } from "src/common/validation/is-readable-text.dec
 import { ImageUploadService } from "src/images/image-upload.service";
 import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isForeignKeyViolation, isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -932,6 +933,8 @@ export class EventsService {
       if (locked.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
       if (pending) throw new ApiException(pending);
 
+      // Deactivated and deleted within the hour, it was never seen by the close job.
+      await saveGallerySummary(tx, eventId);
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
       const deleted = await tx.event.delete({ where: { id: eventId } });
       return { photoKeys: photos.map((photo) => photo.s3Key), coverKey: deleted.coverS3Key };
