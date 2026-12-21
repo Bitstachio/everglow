@@ -1,10 +1,11 @@
 import { prismaQuery } from "@casl/prisma";
 import { INestApplication, InternalServerErrorException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { Prisma, PrismaClient } from "generated/prisma/client";
+import { Photo, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
+import { hashRequestDetails } from "src/common/request-keys/request-keys";
 import { REMOVED_IMAGE_REPORTS } from "src/moderation/evidence/identical-copies.service";
 import { PhotoHashBackfillService } from "src/photos/photo-hash-backfill.service";
 import { STORAGE_RESERVATION_MAX_ATTEMPTS, buildPhotoS3Key } from "src/photos/photos.constants";
@@ -231,10 +232,21 @@ describe("PhotosController (integration)", () => {
       });
     });
 
+    /** The key an earlier request kept for `photo`, as the database returns it. */
+    const uploadKey = (key: string, photo: Photo) => ({
+      userId: photo.addedById!,
+      scope: "UPLOAD_SLOT",
+      key,
+      detailsHash: hashRequestDetails([photo.eventId, photo.contentType, photo.sizeBytes]),
+      resourceId: photo.id,
+      createdAt: new Date(),
+    });
+
     it("gives a file asked for again the photo already reserved, whatever the case of its key", async () => {
       const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
-      const reserved = buildPhoto({ status: "PENDING", sizeBytes: 1024, requestKey, createdAt: new Date() });
+      const reserved = buildPhoto({ status: "PENDING", sizeBytes: 1024, createdAt: new Date() });
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
+      prisma.requestKey.findMany.mockResolvedValue([uploadKey(requestKey, reserved)]);
       prisma.photo.findMany.mockResolvedValue([reserved]);
 
       const response = await request(httpServer)
@@ -252,9 +264,9 @@ describe("PhotosController (integration)", () => {
     it("returns 409 for a key that names another file", async () => {
       const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
-      prisma.photo.findMany.mockResolvedValue([
-        buildPhoto({ status: "PENDING", sizeBytes: 2048, requestKey, createdAt: new Date() }),
-      ]);
+      const reserved = buildPhoto({ status: "PENDING", sizeBytes: 2048, createdAt: new Date() });
+      prisma.requestKey.findMany.mockResolvedValue([uploadKey(requestKey, reserved)]);
+      prisma.photo.findMany.mockResolvedValue([reserved]);
 
       const response = await request(httpServer)
         .post(uploadUrlsPath())

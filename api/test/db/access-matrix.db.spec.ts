@@ -172,19 +172,33 @@ describeDbSuite("access matrix")("Access matrix (Postgres)", () => {
     });
   });
 
-  it.each(["open", "suspended", "underReview"] as const)(
-    "answers someone an organizer blocked like an unknown link (%s event)",
-    async (state) => {
-      const world = await newWorld(state);
-      const answerTo = async (caller: Caller, token: string) => {
-        const join = await ask("POST", "/events/join", caller, world, { invitationUrl: token });
-        const preview = await ask("GET", `/events/invites/${token}/preview`, caller, world);
-        return [join, preview].map(({ status, body }) => [status, (body as ApiBody).code, (body as ApiBody).message]);
-      };
+  describe.each(["open", "closed", "suspended", "underReview"] as const)("an organizer's block, %s event", (state) => {
+    let world: World;
 
+    const answerTo = async (caller: Caller, token: string) => {
+      const join = await ask("POST", "/events/join", caller, world, { invitationUrl: token });
+      const preview = await ask("GET", `/events/invites/${token}/preview`, caller, world);
+      return [join, preview].map(({ status, body }) => {
+        const { data, code, message } = body as ApiBody;
+        return [status, code, message, (data as { state?: string } | null)?.state];
+      });
+    };
+
+    beforeAll(async () => {
+      world = await newWorld(state);
+    });
+
+    it("reads as an unknown link", async () => {
       expect(await answerTo("blocked", world.participantToken)).toEqual(await answerTo("stranger", "no-such-link"));
-    },
-  );
+    });
+
+    it("leaves what a removed person is told as it is", async () => {
+      const removed = await answerTo("banned", world.participantToken);
+      await client.userBlock.create({ data: { blockerId: world.ids.organizer, blockedId: world.ids.banned } });
+
+      expect(await answerTo("banned", world.participantToken)).toEqual(removed);
+    });
+  });
 
   it("leaves a photo only the platform may look at out of an organizer's reach", async () => {
     const world = await newWorld("open");

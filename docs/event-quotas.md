@@ -50,8 +50,26 @@ The API refuses with a 403 and a `code`, and the error carries nothing else. The
 | `EVENT_GALLERY_CLOSED`        | Uploading to a gallery whose close time has passed                                    |
 | `EVENT_GALLERY_NOT_OPEN`      | Uploading to an upcoming event, before its gallery opens                              |
 | `EVENT_SCHEDULE_LOCKED`       | Changing the date or the gallery length after the gallery has opened                  |
+| `EVENT_REQUEST_KEY_USED`      | Creating with a `requestKey` that already made an event (a 409, see below)            |
 | `EVENT_STILL_ACTIVE`          | Deleting an event that isn't deactivated and whose gallery hasn't closed              |
 | `EVENT_HAS_OPEN_REPORTS`      | Deleting an event while any report about it, its photos or its members is open        |
+
+### Sending a create again
+
+A phone that sends `POST /events` and never gets the answer can't tell whether the event was made. So the body takes an optional `requestKey`, a UUID the app makes for that one event and repeats when it tries again:
+
+- **The same key and the same details** answer 201 with the event already created, as it is now. Nothing is created or logged as created again, and the limit of 2 doesn't refuse it, even when that event took the last place. Two such requests at once make one event.
+- **The same key with other details** (title, description, date, timezone or gallery length) is refused with `EVENT_REQUEST_KEY_USED` (409). The details are compared with what was first asked for, so renaming the event in between changes nothing.
+- **The event was deleted, or its creator left it or was removed:** the same refusal. A late repeat must not bring back an event someone deleted. A new key creates a new event.
+- **The event is on hold or suspended:** it is returned, as `GET /events/:eventId` would. A suspended account is refused before any of this, as on every request.
+- **A refused create keeps no key**, so it can be sent again once the reason is gone, for example when another event closes.
+- **Keys belong to the person who sent them.** Someone else's equal key makes their own event. Without a key, every request creates an event.
+
+The app makes one key for each set of details it sends and keeps them while the form is open, so trying again repeats the key, and changing the details uses another. Leaving the form drops the keys, but Home reloads its list whenever it is shown, so an event whose answer was lost is there.
+
+The keys are in the shared `RequestKey` table, under the scope `EVENT_CREATE` ([request-keys.md](./request-keys.md)). The key is taken in the transaction that creates the event, which is what makes two requests one event. The row keeps a SHA-256 of the details, not the details, and goes with the account. Keys don't expire.
+
+### Two requests at once
 
 Concurrent requests can't slip past a limit. Creates by the same person, and joins to the same event, take a Postgres advisory lock for their count and insert. Upload batches share the reservation's Serializable transaction.
 

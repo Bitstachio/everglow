@@ -334,6 +334,39 @@ describe("EventsController (integration)", () => {
       expect(prisma.event.create).not.toHaveBeenCalled();
     });
 
+    it("returns 201 with the event already created when a request key is sent again", async () => {
+      const created = buildEvent();
+      const payload = { ...createEventPayload(), requestKey: "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11" };
+      prisma.requestKey.createMany.mockResolvedValueOnce({ count: 1 });
+      prisma.event.create.mockResolvedValue(created);
+      await request(httpServer).post(path).set(authHeader()).send(payload).expect(201);
+      const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+
+      prisma.requestKey.createMany.mockResolvedValue({ count: 0 });
+      prisma.requestKey.findUniqueOrThrow.mockResolvedValue({ ...claim, resourceId: created.id } as never);
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(created, [buildOrganizerAccess()]) as never);
+      const again = await request(httpServer).post(path).set(authHeader()).send(payload).expect(201);
+
+      expect((again.body as WrappedResponse<EventResponseBody>).data.id).toBe(created.id);
+      expect(prisma.event.create).toHaveBeenCalledTimes(1);
+
+      const changed = await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send({ ...payload, title: "Something else" })
+        .expect(409);
+      expect(changed.body).toMatchObject({ code: "EVENT_REQUEST_KEY_USED" });
+    });
+
+    it("returns 400 for a request key that is not a UUID", async () => {
+      await request(httpServer)
+        .post(path)
+        .set(authHeader())
+        .send({ ...createEventPayload(), requestKey: "again" })
+        .expect(400);
+      expect(prisma.event.create).not.toHaveBeenCalled();
+    });
+
     it("returns 201 and a mapped event response on success", async () => {
       const payload = createEventPayload();
       const createdEvent = buildEvent();
