@@ -78,7 +78,7 @@ Concurrent requests can't slip past a limit. Creates by the same person, and joi
 An event has one time zone, the one it was created in, and everything about it follows that zone's clock and calendar.
 
 - **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
-- **A time of day** is the event's as well. Where the phone's clock shows another time, the app names the place: "until Tue, 7 Jul, 23:59 Vancouver time". Where the two clocks agree it says nothing.
+- **No time of day is shown**, only days: "until Tue, 7 Jul". The time zone is never named; it is set once from the creator's phone and kept when the date moves.
 - **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
 
 ## Paid (proposed, later)
