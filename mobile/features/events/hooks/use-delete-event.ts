@@ -1,9 +1,10 @@
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
-import { formatDate } from "@/lib/format-date";
 import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteEventMutation } from "../api/mutations";
+import { formatEventDay } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 
@@ -23,18 +24,20 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
   const { t } = useTranslation("event");
   const router = useRouter();
   const mutation = useDeleteEventMutation();
+  const { start, finish } = useOneAtATime();
   // Once the roll is deleted its queries fail on the way out; that's not a load error.
   const deleted = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const isDeleted = useCallback(() => deleted.current, []);
 
   const onConfirm = () => {
-    if (!event || mutation.isPending) return;
+    if (!event || !start()) return;
     setError(null);
     deleted.current = true;
     mutation.mutate(event.id, {
       onSuccess: onDeleted,
       onError: (failure) => {
+        finish();
         deleted.current = false;
         setError(getErrorMessage(failure, t("settings.deleteEvent.failed")));
       },
@@ -55,7 +58,7 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
     isDeleting: mutation.isPending,
     slip: {
       edge: event
-        ? t("settings.deleteEvent.edge", { date: formatDate(closedOn(event)), count: event.usage.members })
+        ? t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
         : "",
       body: t("settings.deleteEvent.body", { count: event?.usage.members ?? 0 }),
       confirmLabel: t("settings.deleteEvent.confirm", { title: event?.title ?? "" }),
