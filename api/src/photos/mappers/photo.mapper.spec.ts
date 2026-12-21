@@ -13,6 +13,7 @@ describe("PhotoMapper", () => {
     sizeBytes: 1024,
     status: "READY",
     sha256: null,
+    foundInS3At: null,
     createdAt: now,
     updatedAt: now,
     url: "https://signed-get",

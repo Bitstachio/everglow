@@ -226,7 +226,10 @@ function printNextSteps(env, willStart) {
   const lan = lanAddress();
   console.log(`\n${green(bold("Ready."))}${willStart ? " Starting the API..." : ""}\n`);
   if (!willStart) console.log(`  Start the API:      ${bold("pnpm run start:dev")}`);
-  console.log(`  Swagger:            http://localhost:${port}/api/docs`);
+  const swagger = env.SWAGGER_ENABLED === "true" && env.NODE_ENV !== "production";
+  console.log(
+    `  Swagger:            ${swagger ? `http://localhost:${port}/api/docs` : "off (SWAGGER_ENABLED=true in .env turns it on)"}`,
+  );
   console.log(`\n  EXPO_PUBLIC_API_URL in mobile/.env:`);
   console.log(`    iOS simulator      http://localhost:${port}`);
   console.log(`    Android emulator   http://10.0.2.2:${port}`);

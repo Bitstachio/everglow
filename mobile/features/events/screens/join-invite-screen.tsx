@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
-import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { PaperScreen } from "@/components/ui/paper-screen";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
@@ -86,13 +86,14 @@ const JoinInviteScreen = () => {
   const isViewerInvite = invite?.admits === "viewer";
   const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn }) : null;
   const organizerName = organizer ?? t("open.theOrganizer");
-  const edge = refusal === "NOT_VALID" ? t("refused.edgeNotValid") : refusal ? invite?.title : undefined;
+  // An invite that doesn't open, or leads to a suspended event, has no name to print.
+  const refusedEdge = refusal === "NOT_VALID" || !invite ? t("refused.edgeUnnamed") : invite.title;
 
   if (status === "sealed") {
     return (
-      <SafeAreaView className="flex-1 bg-paper">
+      <PaperScreen>
         <View className="h-11 flex-row items-center px-5">
-          <Wordmark className="text-paper-ink" />
+          <Wordmark tone="paper" />
         </View>
         <View className="flex-1">
           <EventInvite
@@ -111,7 +112,7 @@ const JoinInviteScreen = () => {
         <View className="px-5 pb-1">
           <Button tone="paper" title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
         </View>
-      </SafeAreaView>
+      </PaperScreen>
     );
   }
 
@@ -131,10 +132,10 @@ const JoinInviteScreen = () => {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper">
+    <PaperScreen>
       <TopBar
         tone="paper"
-        title={edge}
+        title={refused ? refusedEdge : undefined}
         left={<BackButton accessibilityLabel={t("open.back")} onPress={onBack} tone="paper" />}
       />
 
@@ -153,7 +154,9 @@ const JoinInviteScreen = () => {
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
             ) : undefined
           }
-          accessibilityLabel={invite ? t("invite.label", { title: invite.title }) : t("invite.labelLoading")}
+          accessibilityLabel={
+            invite ? t("invite.label", { title: invite.title }) : refused ? refusedEdge : t("invite.labelLoading")
+          }
         />
 
         {refused ? (
@@ -168,7 +171,7 @@ const JoinInviteScreen = () => {
           <>
             <Button
               tone="paper"
-              title={t("refused.blocked.unblock", { organizer: organizerName })}
+              title={t("refused.blocked.unblock")}
               forward
               onPress={onUnblockAndJoin}
               isLoading={isJoining}
@@ -197,7 +200,7 @@ const JoinInviteScreen = () => {
           </>
         )}
       </View>
-    </SafeAreaView>
+    </PaperScreen>
   );
 };
 
