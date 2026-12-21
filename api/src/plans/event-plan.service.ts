@@ -11,6 +11,7 @@ import {
   AccountPlan,
   AccountPlanLimits,
   GALLERY_STATES,
+  GalleryState,
   galleryStateOf,
 } from "./plans.constants";
 
@@ -83,6 +84,13 @@ export const galleryNotClosed = (now: Date = new Date()): Prisma.EventWhereInput
   galleryClosedAt: null,
   OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: now } }],
 });
+
+/** Events whose gallery is in `state`: galleryStateOf as a filter. */
+export const eventsInGalleryState = (state: GalleryState, now: Date = new Date()): Prisma.EventWhereInput => {
+  if (state === GALLERY_STATES.CLOSED) return { NOT: galleryNotClosed(now) };
+  const opensAt = state === GALLERY_STATES.UPCOMING ? { gt: now } : { lte: now };
+  return { AND: [galleryNotClosed(now), { galleryOpensAt: opensAt }] };
+};
 
 /**
  * Events a user created that haven't closed: upcoming ones, from the moment
