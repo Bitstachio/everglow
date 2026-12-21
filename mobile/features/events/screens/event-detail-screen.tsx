@@ -138,7 +138,7 @@ const EventDetailScreen = () => {
             <ArrivalNote label={screen.arrivalNote} />
           </View>
         ) : null}
-        {/* A failed Leave, or someone an organizer took off the roll. */}
+        {/* A failed Leave, or someone who was taken off the roll. */}
         {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
         <Sheets screen={screen} />
         <NotesAsk {...screen.notesAsk} />
@@ -664,6 +664,8 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         draft={screen.draftFilters}
         participants={screen.participants}
         currentUserId={screen.currentUserId}
+        galleryOpensAt={event.galleryOpensAt}
+        timezone={event.timezone}
         onClose={screen.onCloseFilters}
         onToggleAddedBy={screen.onToggleFilterAddedBy}
         onSetAddedBy={screen.onSetFilterAddedBy}

@@ -199,7 +199,7 @@ When both are shown they sit side by side, Reset on the left and the primary act
 A task sheet may open one step for a choice that needs its own list, such as picking people from a long list. Steps go one level deep at most.
 
 - The step replaces the content of the same sheet. The title changes to name the step and a back button appears.
-- Choices made in a step join the draft as they are made. The step has nothing of its own to apply.
+- Choices made in a step join the draft as they are made. The step has nothing of its own to apply. Picking a day is the exception: the calendar's Set button puts the day in the draft, and Back keeps the day from before.
 - Back returns to the first view and keeps the choices. A "Done" button in a step, if shown, does the same as back.
 - The Android system back button goes back one step. From the first view it dismisses the sheet.
 - Every form of dismissal throws away the whole draft, including choices made in the step. The back button does not.

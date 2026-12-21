@@ -54,7 +54,8 @@ export const HomeEventsFiltersSheet = ({
     >
       <View className="gap-3">
         <FilterSheetLabel>{t("filters.status")}</FilterSheetLabel>
-        <View className="flex-row gap-2">
+        {/* Each chip is at least as wide as its word, and they share what is left of the row. */}
+        <View className="flex-row flex-wrap gap-2">
           {HOME_EVENTS_STATUS_OPTIONS.map((status) => {
             const label = t(`event.status.${STATUS_LABEL_KEY[status]}`);
             return (
@@ -64,7 +65,7 @@ export const HomeEventsFiltersSheet = ({
                 selected={draft.statuses.includes(status)}
                 accessibilityLabel={t("filters.statusA11y", { status: label })}
                 onPress={() => onToggleStatus(status)}
-                className="flex-1"
+                className="grow"
               />
             );
           })}
@@ -83,7 +84,7 @@ export const HomeEventsFiltersSheet = ({
                 selected={draft.roles.includes(role)}
                 accessibilityLabel={t("filters.roleA11y", { role: label })}
                 onPress={() => onToggleRole(role)}
-                className="flex-1"
+                className="grow"
               />
             );
           })}
