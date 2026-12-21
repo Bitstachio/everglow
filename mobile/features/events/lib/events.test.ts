@@ -1,5 +1,5 @@
 import { buildEvent } from "../testing/fixtures";
-import { groupEvents, hasClosed, isLastDay, eventPhotoCount, eventTime } from "./events";
+import { groupEvents, hasClosed, isLastDay, eventPhotoCount, eventTime, readsTheSame } from "./events";
 
 const NOW = new Date("2026-10-16T12:00:00.000Z");
 
@@ -63,7 +63,7 @@ describe("eventTime", () => {
 
   it("shows when an upcoming roll opens", () => {
     const event = buildEvent({ galleryState: "UPCOMING", galleryOpensAt: "2026-10-18T21:00:00.000Z" });
-    expect(eventTime(event, NOW)).toEqual({ kind: "opensOn", iso: "2026-10-18T21:00:00.000Z" });
+    expect(eventTime(event, NOW)).toEqual({ kind: "opensOn", day: event.date });
   });
 
   it("uses the cut date for a closed roll when present", () => {
@@ -119,5 +119,26 @@ describe("eventPhotoCount", () => {
     expect(eventPhotoCount(0, undefined)).toBe(0);
     expect(eventPhotoCount(4, undefined)).toBe(4);
     expect(eventPhotoCount(4, Number.NaN)).toBe(4);
+  });
+});
+
+describe("readsTheSame", () => {
+  const minute = new Date(NOW.getTime() + 60_000);
+  const closing = (galleryClosesAt: string | null) => buildEvent({ galleryState: "OPEN", galleryClosesAt });
+
+  it("holds while the line shows a date or no time at all", () => {
+    expect(readsTheSame(closing("2026-11-01T00:00:00.000Z"), NOW, minute)).toBe(true);
+    expect(readsTheSame(closing(null), NOW, minute)).toBe(true);
+    expect(readsTheSame(buildEvent({ galleryState: "UPCOMING" }), NOW, minute)).toBe(true);
+  });
+
+  it("ends as the last day begins, through it, and when the event closes", () => {
+    expect(readsTheSame(closing("2026-10-17T12:00:30.000Z"), NOW, minute)).toBe(false);
+    expect(readsTheSame(closing("2026-10-16T17:00:00.000Z"), NOW, minute)).toBe(false);
+    expect(readsTheSame(closing("2026-10-16T12:00:30.000Z"), NOW, minute)).toBe(false);
+  });
+
+  it("ends when the phone slept through the whole last day", () => {
+    expect(readsTheSame(closing("2026-10-18T00:00:00.000Z"), NOW, new Date("2026-10-19T00:00:00.000Z"))).toBe(false);
   });
 });

@@ -31,11 +31,13 @@ export type SignedPhoto = { photo: PhotoResponseDto; signedAt: number };
 type GalleryQuery = {
   eventId: string;
   filters: GalleryFilters;
+  /** The event's: its days bound the filter by day. */
+  timeZone: string | undefined;
 };
 
-const listQuery = (filters: GalleryFilters) => {
-  const createdAfter = galleryUploadedAfterIso(filters.uploadedFrom);
-  const createdBefore = galleryUploadedBeforeIso(filters.uploadedTo);
+const listQuery = ({ filters, timeZone }: GalleryQuery) => {
+  const createdAfter = galleryUploadedAfterIso(filters.uploadedFrom, timeZone);
+  const createdBefore = galleryUploadedBeforeIso(filters.uploadedTo, timeZone);
   return {
     ...(filters.addedByIds.length > 0 ? { addedById: filters.addedByIds } : {}),
     ...(createdAfter ? { createdAfter } : {}),
@@ -43,18 +45,14 @@ const listQuery = (filters: GalleryFilters) => {
   };
 };
 
-const readPage = async (
-  { eventId, filters }: GalleryQuery,
-  cursor?: string,
-  signal?: AbortSignal,
-): Promise<GalleryPage> => {
+const readPage = async (gallery: GalleryQuery, cursor?: string, signal?: AbortSignal): Promise<GalleryPage> => {
   const signedAt = Date.now();
   const { data } = await photosControllerListPhotos({
-    path: { eventId },
+    path: { eventId: gallery.eventId },
     query: {
       limit: cursor ? NEXT_PAGE_SIZE : FIRST_PAGE_SIZE,
       ...(cursor ? { cursor } : {}),
-      ...listQuery(filters),
+      ...listQuery(gallery),
     },
     signal,
     throwOnError: true,
@@ -119,13 +117,22 @@ const keepUnchanged = (previous: unknown, next: unknown): unknown => {
  * While another filter loads, the photos of the last one stay (as placeholder
  * data), so the grid never empties in between. Another event's photos don't.
  */
-export const useGalleryQuery = (eventId: string, enabled: boolean, filters: GalleryFilters = DEFAULT_GALLERY_FILTERS) =>
+export const useGalleryQuery = (
+  eventId: string,
+  enabled: boolean,
+  filters: GalleryFilters = DEFAULT_GALLERY_FILTERS,
+  timeZone?: string,
+) =>
   useInfiniteQuery({
+    // Without the time zone: an event's is fixed from the moment it can hold photos.
     queryKey: eventsKeys.gallery(eventId, filters),
     enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal, client, queryKey }) =>
-      keepHeldPhotos(await readPage({ eventId, filters }, pageParam, signal), client.getQueryData<Gallery>(queryKey)),
+      keepHeldPhotos(
+        await readPage({ eventId, filters, timeZone }, pageParam, signal),
+        client.getQueryData<Gallery>(queryKey),
+      ),
     structuralSharing: keepUnchanged,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: (previous, previousQuery) =>
@@ -140,12 +147,13 @@ export const readAllGalleryPhotos = async (
   eventId: string,
   signal: AbortSignal,
   filters: GalleryFilters = DEFAULT_GALLERY_FILTERS,
+  timeZone?: string,
 ): Promise<SignedPhoto[]> => {
   const photos = new Map<string, SignedPhoto>();
   const cursors = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await readPage({ eventId, filters }, cursor, signal);
+    const page = await readPage({ eventId, filters, timeZone }, cursor, signal);
     for (const photo of page.items) photos.set(photo.id, { photo, signedAt: page.signedAt });
     cursor = page.nextCursor ?? undefined;
     if (cursor && cursors.has(cursor)) throw new Error("Repeated photo cursor");

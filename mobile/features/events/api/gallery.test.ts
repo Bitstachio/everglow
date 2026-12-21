@@ -56,18 +56,19 @@ test("bulk enumeration passes several addedById values to the API", async () => 
   expect(photos.map((item) => item.photo.id)).toEqual(["keep"]);
 });
 
-test("bulk enumeration passes upload-day bounds", async () => {
+test("bulk enumeration passes the upload day as the event's day", async () => {
   mockList.mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
-  await readAllGalleryPhotos("event-1", new AbortController().signal, {
-    ...DEFAULT_GALLERY_FILTERS,
-    uploadedFrom: "2026-11-02",
-    uploadedTo: "2026-11-02",
-  });
+  await readAllGalleryPhotos(
+    "event-1",
+    new AbortController().signal,
+    { ...DEFAULT_GALLERY_FILTERS, uploadedFrom: "2026-07-01", uploadedTo: "2026-07-01" },
+    "America/Vancouver",
+  );
   expect(mockList).toHaveBeenCalledWith(
     expect.objectContaining({
       query: expect.objectContaining({
-        createdAfter: expect.stringMatching(/^2026-11-02/),
-        createdBefore: expect.stringMatching(/^2026-11-0[23]/),
+        createdAfter: "2026-07-01T07:00:00.000Z",
+        createdBefore: "2026-07-02T06:59:59.999Z",
       }),
     }),
   );
@@ -86,6 +87,7 @@ describe("reading the list again", () => {
       id,
       url: `https://cdn/${id}?${signature}`,
       thumbnailUrl: `https://cdn/${id}-t?${signature}`,
+      displayUrl: `https://cdn/${id}-d?${signature}`,
       ...overrides,
     });
   const page = (items: ReturnType<typeof buildPhoto>[], signedAt: number) => ({ items, nextCursor: null, signedAt });
@@ -112,7 +114,7 @@ describe("reading the list again", () => {
   });
 
   test("a photo that gains a link is replaced, whatever the link is called", () => {
-    const gallery = { pages: [page([signed("a", "old")], 0)], pageParams: [undefined] };
+    const gallery = { pages: [page([signed("a", "old", { displayUrl: null })], 0)], pageParams: [undefined] };
     const withScreenLink = signed("a", "new", { displayUrl: "https://cdn/a-d?new" });
     const read = page([withScreenLink], MINUTE);
     expect(keepHeldPhotos(read, gallery, MINUTE).items[0]).toBe(withScreenLink);

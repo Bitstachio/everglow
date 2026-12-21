@@ -1,3 +1,4 @@
+import { randomUuid } from "@/lib/uuid";
 import { MAX_PHOTO_SIZE_BYTES, type EventPhotoFile } from "../api/upload-event-photos";
 import type { UploadItem } from "./upload-queue";
 import type { PhotoResponseDto } from "../types";
@@ -31,6 +32,7 @@ export const toUploadItems = (files: PickedFile[], fallbackName: (index: number)
       uri,
       contentType,
       sizeBytes,
+      requestKey: randomUuid(),
       status: file.isVideo
         ? { kind: "rejected", reason: "video" }
         : sizeBytes > MAX_PHOTO_SIZE_BYTES
