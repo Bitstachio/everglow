@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Test, TestingModule } from "@nestjs/testing";
@@ -129,6 +130,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date(createEventDto.date),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -156,6 +158,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date("2026-09-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -180,6 +183,7 @@ describe("EventsService", () => {
     galleryOpensAt: new Date("2026-08-01T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -583,6 +587,108 @@ describe("EventsService", () => {
       );
     });
 
+    describe("with a request key", () => {
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const creatorAccess = { userId: creatorId, accessLevel: AccessLevel.ORGANIZER };
+
+      const keyId = { userId: creatorId, scope: "EVENT_CREATE", key: requestKey };
+
+      /** The request that made the event, as the database would return it; null when the event is gone. */
+      const earlierRequest = async (event: unknown) => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+        await service.create(creatorId, { ...createEventDto, requestKey });
+        const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+
+        prisma.event.create.mockClear();
+        logger.info.mockClear();
+        prisma.requestKey.createMany.mockResolvedValue({ count: 0 });
+        prisma.requestKey.findUniqueOrThrow.mockResolvedValue({ ...claim, resourceId: createdEvent.id } as never);
+        prisma.event.findUnique.mockResolvedValue(event as never);
+      };
+
+      it("ties the key to the event it creates, in the shared table", async () => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(prisma.requestKey.createMany).toHaveBeenCalledWith({
+          data: [{ ...keyId, detailsHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string }],
+          skipDuplicates: true,
+        });
+        expect(prisma.requestKey.update).toHaveBeenCalledWith({
+          where: { userId_scope_key: keyId },
+          data: { resourceId: createdEvent.id },
+        });
+      });
+
+      it("keeps the hash the old table stored for the same details", async () => {
+        prisma.requestKey.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        const [claim] = prisma.requestKey.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+        const { title, description, date, timezone, galleryWindowDays } = createEventDto;
+        const before = createHash("sha256")
+          .update(JSON.stringify([title, description ?? null, date, timezone, galleryWindowDays ?? null]))
+          .digest("hex");
+        expect(claim.detailsHash).toBe(before);
+      });
+
+      it("answers a repeat with the first event, past the limit it filled and without a second creation log", async () => {
+        await earlierRequest({ ...createdEvent, title: "Renamed since", eventAccesses: [creatorAccess] });
+        prisma.event.count.mockResolvedValue(2);
+
+        const repeated = await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(repeated).toEqual({ ...createdEvent, title: "Renamed since" });
+        expect(prisma.event.create).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledTimes(1);
+        expect(logger.info).toHaveBeenCalledWith(
+          { event: "event.create_repeated", eventId: createdEvent.id, creatorId },
+          "Event create repeated",
+        );
+      });
+
+      it.each<[string, Partial<CreateEventDto>]>([
+        ["title", { title: "Winter BBQ" }],
+        ["description", { description: "Bring a dish" }],
+        ["date", { date: "2026-08-16" }],
+        ["timezone", { timezone: "Europe/Berlin" }],
+        ["gallery length", { galleryWindowDays: 7 }],
+      ])("refuses the key with another %s", async (_, change) => {
+        await earlierRequest({ ...createdEvent, eventAccesses: [creatorAccess] });
+
+        await expect(service.create(creatorId, { ...createEventDto, ...change, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, unknown]>([
+        ["was deleted", null],
+        ["no longer has the creator in it", { ...createdEvent, eventAccesses: [] }],
+      ])("refuses the key once the event %s", async (_, event) => {
+        await earlierRequest(event);
+
+        await expect(service.create(creatorId, { ...createEventDto, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it("keeps no request for a create without a key", async () => {
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, createEventDto);
+
+        expect(prisma.requestKey.createMany).not.toHaveBeenCalled();
+        expect(prisma.requestKey.update).not.toHaveBeenCalled();
+      });
+    });
+
     it("grants the creator organizer access when the event is created", async () => {
       prisma.user.findUnique.mockResolvedValue(userWithDetails);
       prisma.event.create.mockResolvedValue(createdEvent);
@@ -794,13 +900,13 @@ describe("EventsService", () => {
     });
 
     it("returns an empty array when the user has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(userWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const result = await service.findAllForUser(userId);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: userId },
-        include: userWithDetailsInclude,
+        where: { id: userId, details: { isNot: null } },
+        select: { id: true },
       });
       expect(result).toEqual([]);
       expect(prisma.event.findMany).not.toHaveBeenCalled();
@@ -853,7 +959,8 @@ describe("EventsService", () => {
 
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_MEMBER_LIMIT_REACHED" });
-      expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId } });
+      // Everyone but the joiner, who may already be in through another request.
+      expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, userId: { not: callerId } } });
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
@@ -1041,9 +1148,13 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
-    it("refuses a member an organizer removed, saying so plainly, before looking at blocks", async () => {
+    it.each([
+      ["nobody", []],
+      ["an organizer", [{ blockerId: "organizer-id", blocked: { details: null } }]],
+    ])("refuses a member an organizer removed, saying so plainly (blocked by %s)", async (_label, blocks) => {
       setupSuccessfulJoin();
       prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id", eventId, userId: callerId } as never);
+      prisma.userBlock.findMany.mockResolvedValue(blocks as never);
 
       const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
 
@@ -1055,7 +1166,6 @@ describe("EventsService", () => {
         code: "REMOVED_FROM_EVENT",
         message: resolveApiErrorMessage("REMOVED_FROM_EVENT"),
       });
-      expect(prisma.userBlock.findMany).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1070,8 +1180,6 @@ describe("EventsService", () => {
 
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_GALLERY_CLOSED" });
-      // Before the ban, review and block checks: it applies to everyone.
-      expect(prisma.eventBan.findUnique).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1116,6 +1224,7 @@ describe("EventsService", () => {
     });
 
     it.each([
+      ["closed", { galleryClosesAt: new Date(Date.now() - 60_000) }],
       ["suspended", { suspendedAt: new Date() }],
       ["under review", { underReviewAt: new Date() }],
     ])(
@@ -1229,6 +1338,24 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
+    const foreignKeyViolation = Object.assign(new Error("foreign key"), { code: "P2003" });
+
+    it("answers as an unknown link when the event was deleted before the insert", async () => {
+      setupSuccessfulJoin();
+      prisma.eventAccess.create.mockRejectedValue(foreignKeyViolation);
+      prisma.event.count.mockResolvedValue(0);
+
+      await expect(service.joinByInvitationUrl(callerId, invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("re-throws a foreign key failure that is not about the event", async () => {
+      setupSuccessfulJoin();
+      prisma.eventAccess.create.mockRejectedValue(foreignKeyViolation);
+      prisma.event.count.mockResolvedValue(1);
+
+      await expect(service.joinByInvitationUrl(callerId, invitationUrl)).rejects.toBe(foreignKeyViolation);
+    });
+
     it("re-throws unexpected database errors when creating event access", async () => {
       setupSuccessfulJoin();
       const prismaError = new Error("Database connection lost");
@@ -1242,21 +1369,18 @@ describe("EventsService", () => {
       );
     });
 
-    // Known bug AE-3 / backlog BUG-031: the member check runs outside the transaction and the P2002 from the insert is never mapped. Flip to it() when fixed.
-    it.failing(
-      "answers 409 ALREADY_A_MEMBER, not 500, when a concurrent join by the same caller wins the insert",
-      async () => {
-        setupSuccessfulJoin();
-        // The membership read found nothing, but a double-tapped join inserted the row before this one.
-        prisma.eventAccess.create.mockRejectedValue(uniqueViolation());
+    it("answers 409 ALREADY_A_MEMBER, not 500, when a concurrent join by the same caller wins the insert", async () => {
+      setupSuccessfulJoin();
+      // The membership read found nothing, but a double-tapped join inserted the row before this one.
+      prisma.eventAccess.create.mockRejectedValue(uniqueViolation());
 
-        const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
+      const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
 
-        expect(failure).toBeInstanceOf(ApiException);
-        expect((failure as ApiException).getStatus()).toBe(409);
-        expect((failure as ApiException).getResponse()).toMatchObject({ code: "ALREADY_A_MEMBER" });
-      },
-    );
+      expect(failure).toBeInstanceOf(ApiException);
+      expect((failure as ApiException).getStatus()).toBe(409);
+      expect((failure as ApiException).getResponse()).toMatchObject({ code: "ALREADY_A_MEMBER" });
+      expect(logger.info).not.toHaveBeenCalled();
+    });
 
     it("allows the caller to read the event via findOne after joining", async () => {
       setupSuccessfulJoin();
@@ -1304,11 +1428,11 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId: eventWithAccessOnly.id } });
       expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          // An organizer being deleted is never named as the host.
+          // An organizer who is suspended or being deleted is never named as the host.
           where: {
             eventId: eventWithAccessOnly.id,
             accessLevel: AccessLevel.ORGANIZER,
-            user: { deletionStartedAt: null },
+            user: { suspendedAt: null, deletionStartedAt: null },
           },
           orderBy: { createdAt: "asc" },
         }),
@@ -1390,12 +1514,23 @@ describe("EventsService", () => {
 
     it("answers the unknown-link 404 when an organizer blocked the caller, before saying anything about the event", async () => {
       setupPreview({ ...eventWithAccessOnly, galleryClosesAt: new Date(Date.now() - 60_000) });
-      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
       prisma.userBlock.findMany.mockResolvedValue([
         { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
       ] as never);
 
       await expect(service.previewInvite(callerId, invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("tells someone an organizer removed that they were removed, whatever else applies", async () => {
+      setupPreview();
+      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
+      prisma.userBlock.findMany.mockResolvedValue([
+        { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
+      ] as never);
+
+      await expect(service.previewInvite(callerId, invitationUrl)).resolves.toMatchObject({
+        state: "REMOVED_FROM_EVENT",
+      });
     });
 
     it("keeps the organizer's block hidden when the two have blocked each other", async () => {
@@ -1736,6 +1871,15 @@ describe("EventsService", () => {
     });
 
     describe("while the event is upcoming", () => {
+      // A new schedule is only written to an event that hasn't opened or closed meanwhile.
+      const stillUpcoming = {
+        id: eventId,
+        AND: [
+          { galleryOpensAt: { gt: today } },
+          { galleryClosedAt: null, OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: today } }] },
+        ],
+      };
+
       beforeEach(() => {
         asOrganizerOf(upcomingEvent);
         prisma.event.update.mockResolvedValue(upcomingEvent);
@@ -1745,7 +1889,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: new Date("2026-11-14T00:00:00.000Z"),
             timezone: "UTC",
@@ -1760,7 +1904,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { galleryWindowDays: 7 });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: upcomingEvent.date,
             timezone: "UTC",
@@ -1796,7 +1940,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, updateAllFieldsDto);
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             title: updateAllFieldsDto.title,
             description: updateAllFieldsDto.description,
@@ -2154,6 +2298,29 @@ describe("EventsService", () => {
     });
   });
 
+  describe("an event deleted after it was read", () => {
+    beforeEach(() => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventInvite.findUnique.mockResolvedValue(participantInvite);
+      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+      prisma.event.update.mockRejectedValue(recordNotFound());
+      prisma.eventInvite.update.mockRejectedValue(recordNotFound());
+      prisma.event.findUniqueOrThrow.mockRejectedValue(recordNotFound());
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ["an edit", () => service.update(eventId, callerId, updateTitleDto)],
+      ["a deactivation", () => service.deactivate(eventId, callerId)],
+      ["a new participant link", () => service.regenerateInvite(eventId, callerId, AccessLevel.PARTICIPANT)],
+      ["a new viewer link", () => service.regenerateInvite(eventId, callerId, AccessLevel.VIEWER)],
+    ])("answers %s with 404, not 500", async (_, act) => {
+      await expect(act()).rejects.toThrow(
+        new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId)),
+      );
+      expect(logger.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe("delete", () => {
     /** Deactivated an hour ago, so closed: only a closed event can be deleted. */
     const deactivation = {
@@ -2386,10 +2553,11 @@ describe("EventsService", () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
-    // Known bug AE-5: lockPendingModeration returns null for a row that is gone, so the delete throws an unmapped P2025. Flip to it() when fixed.
-    it.failing("answers 404, not 500, when another organizer deleted the event first", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(deactivatedEvent, [organizerAccess]));
-      // The other delete committed while this one waited for the row lock: the lock finds no row, the delete none.
+    it("answers 404, not 500, when another organizer deleted the event first", async () => {
+      // The other delete committed while this one waited for the row lock: the lock finds no row, nor do reads after it.
+      prisma.event.findUnique
+        .mockResolvedValueOnce(eventWithCallerAccess(deactivatedEvent, [organizerAccess]))
+        .mockResolvedValue(null);
       prisma.$queryRaw.mockResolvedValue([]);
       prisma.event.delete.mockRejectedValue(recordNotFound());
 
@@ -2399,19 +2567,47 @@ describe("EventsService", () => {
       expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
     });
 
-    // Known bug AE-8 (rule to be confirmed by the product owner): delete never reads suspendedAt, unlike every other organizer change. Flip to it() when fixed.
-    it.failing("refuses to delete a suspended event with 403 EVENT_SUSPENDED", async () => {
+    it.each<[string, Partial<Event>]>([
       // Deactivating a suspended event is allowed, so it can be closed while the platform still holds it.
+      ["closed", deactivation],
+      // Not EVENT_STILL_ACTIVE, which would have the organizer close the gallery for nothing.
+      ["still open", {}],
+    ])("refuses to delete a suspended event that is %s with 403 EVENT_SUSPENDED", async (_, schedule) => {
       prisma.event.findUnique.mockResolvedValue(
-        eventWithCallerAccess({ ...deactivatedEvent, suspendedAt: new Date() }, [organizerAccess]),
+        eventWithCallerAccess({ ...eventCreatedByUser, ...schedule, suspendedAt: new Date() }, [organizerAccess]),
       );
-      prisma.event.delete.mockResolvedValue({ ...deactivatedEvent, suspendedAt: new Date() });
 
       const failure = await service.delete(eventId, callerId).catch((e: unknown) => e);
 
       expect(failure).toBeInstanceOf(ApiException);
+      expect((failure as ApiException).getStatus()).toBe(403);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_SUSPENDED" });
       expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    });
+
+    it("refuses an event suspended after it was read, which the read under the row lock sees", async () => {
+      prisma.event.findUnique
+        .mockResolvedValueOnce(eventWithCallerAccess(deactivatedEvent, [organizerAccess]))
+        .mockResolvedValue({ ...deactivatedEvent, suspendedAt: new Date() });
+      // Reports still open as well: the suspension is what the organizer is told.
+      prisma.report.count.mockResolvedValue(1);
+
+      await expect(service.delete(eventId, callerId)).rejects.toMatchObject({ response: { code: "EVENT_SUSPENDED" } });
+
+      expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.event.findUnique.mock.invocationCallOrder[1],
+      );
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    });
+
+    it("tells a member who is not an organizer only that, even when the event is suspended", async () => {
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...deactivatedEvent, suspendedAt: new Date() }, [participantAccess]),
+      );
+
+      await expect(service.delete(eventId, callerId)).rejects.toMatchObject({ response: { code: "ORGANIZER_ONLY" } });
     });
   });
 
@@ -2749,72 +2945,51 @@ describe("EventsService", () => {
     });
   });
 
-  describe("listInvitesForCaller", () => {
+  describe("invitesForOrganizer", () => {
     const invites = [participantInvite, viewerInvite];
 
-    const gallery = (opensInMs: number, closesInMs: number) => ({
-      event: {
-        galleryOpensAt: new Date(Date.now() + opensInMs),
-        galleryClosesAt: new Date(Date.now() + closesInMs),
-        galleryClosedAt: null,
-      },
+    const withGallery = (opensInMs: number, closesInMs: number): Event => ({
+      ...eventCreatedByUser,
+      galleryOpensAt: new Date(Date.now() + opensInMs),
+      galleryClosesAt: new Date(Date.now() + closesInMs),
+      galleryClosedAt: null,
     });
-    const openGallery = gallery(-60_000, 60_000);
+    const openEvent = withGallery(-60_000, 60_000);
+    const as = (accessLevel: AccessLevel) => new Map([[openEvent.id, accessLevel]]);
 
     it("returns invites when the caller is an organizer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...openGallery } as never);
       prisma.eventInvite.findMany.mockResolvedValue(invites);
 
-      const result = await service.listInvitesForCaller(eventId, callerId);
+      const result = await service.invitesForOrganizer([openEvent], as(AccessLevel.ORGANIZER));
 
-      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: callerId, eventId } },
-        include: { event: { select: { galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true } } },
-      });
       expect(prisma.eventInvite.findMany).toHaveBeenCalledWith({
-        where: { eventId, accessLevel: { in: ["PARTICIPANT", "VIEWER"] } },
+        where: { eventId: { in: [eventId] }, accessLevel: { in: ["PARTICIPANT", "VIEWER"] } },
       });
-      expect(result).toEqual(invites);
+      expect(result).toEqual(new Map([[eventId, invites]]));
     });
 
     it("returns invites for an upcoming event, which people can join", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...gallery(60_000, DAY_MS) } as never);
       prisma.eventInvite.findMany.mockResolvedValue(invites);
 
-      await expect(service.listInvitesForCaller(eventId, callerId)).resolves.toEqual(invites);
+      await expect(
+        service.invitesForOrganizer([withGallery(60_000, DAY_MS)], as(AccessLevel.ORGANIZER)),
+      ).resolves.toEqual(new Map([[eventId, invites]]));
     });
 
     it("returns no invites for a closed event, even to an organizer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue({ ...organizerAccess, ...gallery(-DAY_MS, -60_000) } as never);
-
-      await expect(service.listInvitesForCaller(eventId, callerId)).resolves.toEqual([]);
+      await expect(
+        service.invitesForOrganizer([withGallery(-DAY_MS, -60_000)], as(AccessLevel.ORGANIZER)),
+      ).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
 
-    it("returns an empty array when the caller is a participant", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(participantAccess);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
+    it.each([AccessLevel.PARTICIPANT, AccessLevel.VIEWER])("returns none to a %s", async (accessLevel) => {
+      await expect(service.invitesForOrganizer([openEvent], as(accessLevel))).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
 
-    it("returns an empty array when the caller is a viewer", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(viewerAccess);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
-      expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
-    });
-
-    it("returns an empty array when the caller has no access", async () => {
-      prisma.eventAccess.findUnique.mockResolvedValue(null);
-
-      const result = await service.listInvitesForCaller(eventId, callerId);
-
-      expect(result).toEqual([]);
+    it("returns none when the caller has no access", async () => {
+      await expect(service.invitesForOrganizer([openEvent], new Map())).resolves.toEqual(new Map());
       expect(prisma.eventInvite.findMany).not.toHaveBeenCalled();
     });
   });
@@ -2903,13 +3078,19 @@ describe("EventsService", () => {
 
     it("removes organizer access when another organizer remains", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.findUnique.mockResolvedValue(organizerAccess);
+      prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.delete.mockResolvedValue(organizerAccess);
 
       await expect(service.leaveEvent(eventId, callerId)).resolves.toBeUndefined();
 
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER, user: { deletionStartedAt: null } },
+        where: {
+          eventId,
+          accessLevel: AccessLevel.ORGANIZER,
+          userId: { not: callerId },
+          user: { suspendedAt: null, deletionStartedAt: null },
+        },
       });
       expect(prisma.eventAccess.delete).toHaveBeenCalled();
     });
@@ -2926,7 +3107,8 @@ describe("EventsService", () => {
 
     it("blocks the last organizer from leaving", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.findUnique.mockResolvedValue(organizerAccess);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({
         response: { code: "LAST_ORGANIZER" },
@@ -2984,13 +3166,21 @@ describe("EventsService", () => {
       });
     });
 
-    // Known bug AE-6: leaveEvent deletes the membership with eventAccess.delete, whose P2025 is never mapped. Flip to it() when fixed.
-    it.failing("answers NOT_A_MEMBER, not 500, when the membership is gone before the delete", async () => {
-      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [participantAccess]));
-      // An organizer removed the caller between the read and the delete.
+    it.each([
+      ["a participant", participantAccess],
+      ["an organizer", organizerAccess],
+    ])("answers %s with NOT_A_MEMBER, not 500, when the membership is gone before the delete", async (_, access) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [access]));
+      prisma.eventAccess.count.mockResolvedValue(1);
+      // Removed by an organizer, or left in another request, between the read and the delete.
       prisma.eventAccess.delete.mockRejectedValue(recordNotFound());
 
-      await expect(service.leaveEvent(eventId, callerId)).rejects.toMatchObject({ response: { code: "NOT_A_MEMBER" } });
+      await expect(service.leaveEvent(eventId, callerId, "DELETE")).rejects.toMatchObject({
+        response: { code: "NOT_A_MEMBER" },
+      });
+
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("denies findOne after the caller leaves the event", async () => {
@@ -3232,7 +3422,7 @@ describe("EventsService", () => {
       const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.ORGANIZER);
 
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
         data: { accessLevel: AccessLevel.ORGANIZER },
         include: eventAccessWithUserInclude(callerId),
       });
@@ -3256,7 +3446,7 @@ describe("EventsService", () => {
       prisma.eventAccess.findUnique.mockResolvedValue(
         eventAccessWithUser(targetOrganizerAccess, targetUserWithDetails),
       );
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
       prisma.eventAccess.update.mockResolvedValue(
         eventAccessWithUser({ ...targetOrganizerAccess, accessLevel: AccessLevel.PARTICIPANT }, targetUserWithDetails),
       );
@@ -3319,7 +3509,7 @@ describe("EventsService", () => {
       prisma.eventAccess.findUnique.mockResolvedValue(
         eventAccessWithUser({ ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER }, targetUserWithDetails),
       );
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(
         service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.PARTICIPANT),
@@ -3396,8 +3586,7 @@ describe("EventsService", () => {
       );
     });
 
-    // Known bug AE-6: updateUserAccessLevel writes with eventAccess.update, whose P2025 is never mapped. Flip to it() when fixed.
-    it.failing("answers TARGET_NOT_A_MEMBER, not 500, when the target leaves before the update", async () => {
+    it("answers TARGET_NOT_A_MEMBER, not 500, when the target leaves before the update", async () => {
       setupOrganizerUpdate();
       // The target left between the read and the update.
       prisma.eventAccess.update.mockRejectedValue(recordNotFound());
@@ -3527,6 +3716,18 @@ describe("EventsService", () => {
         },
         "Event member removed",
       );
+    });
+
+    it.each([
+      ["404 when the event was deleted", 0, { status: 404 }],
+      ["TARGET_NOT_A_MEMBER when only the target's account was", 1, { response: { code: "TARGET_NOT_A_MEMBER" } }],
+    ])("answers %s before the ban was written", async (_, eventsLeft, expected) => {
+      setupOrganizerRemove();
+      prisma.eventBan.upsert.mockRejectedValue(Object.assign(new Error("foreign key"), { code: "P2003" }));
+      prisma.event.count.mockResolvedValue(eventsLeft);
+
+      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).rejects.toMatchObject(expected);
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
     });
 
     it("closes the reports the removed member filed in the event, so they stop hiding photos", async () => {
@@ -3693,7 +3894,7 @@ describe("EventsService", () => {
 
     it("removes an organizer when another organizer remains", async () => {
       setupOrganizerRemove({ ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER });
-      prisma.eventAccess.count.mockResolvedValue(2);
+      prisma.eventAccess.count.mockResolvedValue(1);
 
       await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).resolves.toBeUndefined();
     });
@@ -3719,7 +3920,7 @@ describe("EventsService", () => {
 
     it("blocks removing the last organizer", async () => {
       setupOrganizerRemove({ ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER });
-      prisma.eventAccess.count.mockResolvedValue(1);
+      prisma.eventAccess.count.mockResolvedValue(0);
 
       await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).rejects.toMatchObject({
         response: { code: "LAST_ORGANIZER" },
@@ -3895,6 +4096,70 @@ describe("EventsService", () => {
         await expect(act()).rejects.toMatchObject({ response: { code: "LAST_ORGANIZER" } });
 
         expect(write()).not.toHaveBeenCalled();
+      },
+    );
+
+    it("can be removed by the only other organizer, who stays", async () => {
+      countOrganizersAmong([
+        { userId: callerId, deletionStartedAt: null },
+        { userId: targetUserId, deletionStartedAt },
+      ]);
+
+      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId)).resolves.toBeUndefined();
+
+      expect(prisma.eventAccess.deleteMany).toHaveBeenCalled();
+    });
+  });
+
+  describe("the last-organizer check", () => {
+    const targetOrganizerAccess: EventAccess = { ...targetParticipantAccess, accessLevel: AccessLevel.ORGANIZER };
+
+    beforeEach(() => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+      prisma.eventAccess.delete.mockResolvedValue(organizerAccess);
+      prisma.eventAccess.findUnique.mockResolvedValue(
+        eventAccessWithUser(targetOrganizerAccess, targetUserWithDetails),
+      );
+      prisma.eventAccess.update.mockResolvedValue(
+        eventAccessWithUser({ ...targetOrganizerAccess, accessLevel: AccessLevel.PARTICIPANT }, targetUserWithDetails),
+      );
+      prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.report.updateMany.mockResolvedValue({ count: 0 });
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.eventAccess.count.mockResolvedValue(1);
+    });
+
+    it.each([
+      {
+        action: "leave",
+        act: () => service.leaveEvent(eventId, callerId),
+        write: () => prisma.eventAccess.delete,
+      },
+      {
+        action: "demote",
+        act: () => service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.PARTICIPANT),
+        write: () => prisma.eventAccess.update,
+      },
+      {
+        action: "remove",
+        act: () => service.removeUserFromEvent(eventId, callerId, targetUserId),
+        write: () => prisma.eventAccess.deleteMany,
+      },
+    ])(
+      "counts the organizers under a per-event lock inside the transaction that writes, on $action",
+      async ({ act, write }) => {
+        await act();
+
+        expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+        const lockCall = prisma.$executeRaw.mock.calls.findIndex((call) =>
+          call.includes(`event-organizers:${eventId}`),
+        );
+        expect(lockCall).toBeGreaterThanOrEqual(0);
+        const order = (mock: jest.Mock, index = 0) => mock.mock.invocationCallOrder[index];
+        expect(order(prisma.$transaction)).toBeLessThan(order(prisma.$executeRaw, lockCall));
+        expect(order(prisma.$executeRaw, lockCall)).toBeLessThan(order(prisma.eventAccess.count));
+        expect(order(prisma.eventAccess.count)).toBeLessThan(order(write()));
+        expect(prisma.eventAccess.count).toHaveBeenCalledTimes(1);
       },
     );
   });

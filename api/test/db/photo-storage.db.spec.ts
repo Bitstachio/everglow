@@ -1,26 +1,32 @@
 /**
  * The gallery storage reservation against a real Postgres: the Serializable
  * transaction every other suite mocks. Separate PrismaClients stand in for
- * separate API instances, each with its own pool. Opt-in, and not in CI:
+ * separate API instances, each with its own pool. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
  * Point it at a database with every migration applied (prisma migrate deploy).
  */
+import { NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { AccessLevel, PhotoStatus, PrismaClient } from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
-import { PhotoStorageService, UploadReservationRow } from "src/photos/photo-storage.service";
+import { PhotoStorageService } from "src/photos/photo-storage.service";
+import { UploadReservationRow } from "src/photos/photo-upload-request";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
+import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import {
   addMember,
+  changedAfter,
   cleanUp,
   createEvent,
   createPhoto,
   createUser,
   describeDbSuite,
   newClient,
+  outcomeOf,
   quietLogger,
 } from "./helpers";
 
@@ -138,5 +144,25 @@ describeDb("photo storage reservations against Postgres", () => {
     for (const eventId of galleries) {
       expect(await a.photo.count({ where: { eventId, status: PhotoStatus.PENDING } })).toBe(2);
     }
+  });
+
+  it("answers 404 to an upload into an event that was deleted first", async () => {
+    const eventId = await createEvent(a);
+    eventIds.push(eventId);
+    await addMember(a, eventId, uploaderId, AccessLevel.PARTICIPANT);
+    const prisma = changedAfter(a, "Event", "findUnique", () => a.event.delete({ where: { id: eventId } }));
+    const photos = new PhotosService(
+      prisma as never,
+      new AbilityFactory(prisma as never),
+      {} as never,
+      reserverOn(a),
+      {} as never,
+      {} as never,
+      {} as never,
+      quietLogger() as never,
+    );
+
+    const files = [{ contentType: "image/jpeg" as const, sizeBytes: FILE_BYTES }];
+    expect(await outcomeOf(photos.createUploadSlots(eventId, uploaderId, files))).toBeInstanceOf(NotFoundException);
   });
 });
