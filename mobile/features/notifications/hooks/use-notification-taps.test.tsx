@@ -11,6 +11,7 @@ type Response = {
 
 const DEFAULT_ACTION = "expo.modules.notifications.actions.DEFAULT";
 const ROLL = "/events/11111111-1111-4111-8111-111111111111";
+const OTHER_ROLL = "/events/22222222-2222-4222-8222-222222222222";
 
 let mockResponse: Response | null = null;
 const mockSubscribers = new Set<() => void>();
@@ -18,7 +19,7 @@ const mockSetResponse = (response: Response | null) => {
   mockResponse = response;
   mockSubscribers.forEach((notify) => notify());
 };
-const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 let mockPathname = "/events";
 let mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false };
 
@@ -39,7 +40,7 @@ jest.mock("expo-notifications", () => {
   };
 });
 jest.mock("expo-router", () => ({
-  router: { navigate: (...args: unknown[]) => mockNavigate(...args) },
+  router: { push: (...args: unknown[]) => mockPush(...args) },
   usePathname: () => mockPathname,
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => mockAuth }));
@@ -52,7 +53,7 @@ const tap = (identifier: string, data: Record<string, unknown>, actionIdentifier
 beforeEach(() => {
   queryClient = new QueryClient();
   forgetTaps();
-  mockNavigate.mockReset();
+  mockPush.mockReset();
   mockPathname = "/events";
   mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false };
 });
@@ -70,7 +71,7 @@ test("a tap that woke the app opens its roll once Home is up, and is cleared", a
 
   await renderTaps();
 
-  expect(mockNavigate).toHaveBeenCalledWith(ROLL);
+  expect(mockPush).toHaveBeenCalledWith(ROLL);
   expect(mockResponse).toBeNull();
 });
 
@@ -79,7 +80,7 @@ test("a tap while the app is running opens its roll", async () => {
 
   await act(async () => mockSetResponse(tap("system-1", { url: `${ROLL}/uploads`, notificationId: "n1" })));
 
-  expect(mockNavigate).toHaveBeenCalledWith(`${ROLL}/uploads`);
+  expect(mockPush).toHaveBeenCalledWith(`${ROLL}/uploads`);
 });
 
 test("a tap about the screen already open loads what's new into it", async () => {
@@ -89,13 +90,34 @@ test("a tap about the screen already open loads what's new into it", async () =>
     queryFn: photos,
     staleTime: Infinity,
   }).subscribe(() => undefined);
+  mockPathname = ROLL;
   await renderTaps();
   expect(photos).toHaveBeenCalledTimes(1);
 
   await act(async () => mockSetResponse(tap("system-1", { url: ROLL, notificationId: "n1" })));
 
   expect(photos).toHaveBeenCalledTimes(2);
+  expect(mockPush).not.toHaveBeenCalled();
   stop();
+});
+
+test("a tap about another event opens it on top of the one that is open", async () => {
+  mockPathname = ROLL;
+  await renderTaps();
+
+  await act(async () => mockSetResponse(tap("system-1", { url: OTHER_ROLL, notificationId: "n1" })));
+
+  expect(mockPush).toHaveBeenCalledWith(OTHER_ROLL);
+});
+
+test("two taps about the event that is open don't open it again", async () => {
+  mockPathname = ROLL;
+  await renderTaps();
+
+  await act(async () => mockSetResponse(tap("system-1", { url: ROLL, notificationId: "n1" })));
+  await act(async () => mockSetResponse(tap("system-2", { url: ROLL, notificationId: "n2" })));
+
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("the same notification opens once, whichever way it reached the app", async () => {
@@ -104,7 +126,7 @@ test("the same notification opens once, whichever way it reached the app", async
 
   await act(async () => mockSetResponse(tap("listener-id", { url: ROLL, notificationId: "n1" })));
 
-  expect(mockNavigate).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenCalledTimes(1);
 });
 
 test("waits for the account, then opens", async () => {
@@ -112,15 +134,15 @@ test("waits for the account, then opens", async () => {
   mockPathname = "/";
   mockSetResponse(tap("system-1", { url: ROLL, notificationId: "n1" }));
   const { rerender } = await renderTaps();
-  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
 
   mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false };
   await rerender({});
-  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
 
   mockPathname = "/events";
   await rerender({});
-  expect(mockNavigate).toHaveBeenCalledWith(ROLL);
+  expect(mockPush).toHaveBeenCalledWith(ROLL);
 });
 
 test.each(["/", "/login", "/onboarding", "/onboarding/username", "/account-suspended"])(
@@ -131,7 +153,7 @@ test.each(["/", "/login", "/onboarding", "/onboarding/username", "/account-suspe
 
     await renderTaps();
 
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
     expect(mockResponse).not.toBeNull();
   },
 );
@@ -145,7 +167,7 @@ test.each([
 
   await renderTaps();
 
-  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("a tap the previous account left unopened never opens for the next one", async () => {
@@ -160,7 +182,7 @@ test("a tap the previous account left unopened never opens for the next one", as
   mockPathname = "/events";
   await rerender({});
 
-  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("a tap on a path it may not open is dropped", async () => {
@@ -168,7 +190,7 @@ test("a tap on a path it may not open is dropped", async () => {
 
   await renderTaps();
 
-  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
   expect(mockResponse).toBeNull();
 });
 
@@ -177,7 +199,7 @@ test("an action button opens nothing", async () => {
 
   await renderTaps();
 
-  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("without a notificationId, the system's id tells taps apart", async () => {
@@ -187,5 +209,5 @@ test("without a notificationId, the system's id tells taps apart", async () => {
   await act(async () => mockSetResponse(tap("system-1", { url: ROLL })));
   await act(async () => mockSetResponse(tap("system-2", { url: ROLL })));
 
-  expect(mockNavigate).toHaveBeenCalledTimes(2);
+  expect(mockPush).toHaveBeenCalledTimes(2);
 });

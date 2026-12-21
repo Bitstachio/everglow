@@ -32,8 +32,11 @@ export const useNotificationTaps = () => {
     const route = takeTap(response);
     clearLastTap();
     if (!route) return;
-    // A screen that is already on top stays, so load what's new into it.
-    router.navigate(route);
+    // The screen already on top stays, so a second tap doesn't open it twice.
+    // Another one opens on top, even for the same kind of screen: navigating
+    // to event B from event A's page would turn A's screen into B.
+    if (route !== pathname) router.push(route);
+    // Load what's new into the screen that shows it.
     void queryClient.invalidateQueries({ refetchType: "active" }, { cancelRefetch: false });
-  }, [ready, response, queryClient]);
+  }, [ready, response, pathname, queryClient]);
 };
