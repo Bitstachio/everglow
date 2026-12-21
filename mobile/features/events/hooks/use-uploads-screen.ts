@@ -34,6 +34,7 @@ export const useUploadsScreen = () => {
   }, [eventId, visible, photosQuery.data]);
 
   return {
+    eventId,
     title: event?.title ?? "",
     entries: queue.items.map((item) => {
       const status = item.status;
@@ -42,10 +43,6 @@ export const useUploadsScreen = () => {
       const photo = photoId ? uploaded.get(photoId) : undefined;
       // The roll can release a completed local file once its thumbnail loads.
       const previewable = visible && !(status.kind === "rejected" && status.reason === "video");
-      const progress =
-        status.kind === "sending"
-          ? Math.max(0, Math.min(1, item.sizeBytes > 0 ? status.bytesSent / item.sizeBytes : 0))
-          : undefined;
       // The event's preview under the same stable keys the photo grid caches it by;
       // otherwise the local file, which the row decodes at its own small size.
       const preview = previewable && photo ? photoPreview(photo) : undefined;
@@ -58,7 +55,6 @@ export const useUploadsScreen = () => {
         cacheKey: preview?.cacheKey,
         fallback: preview?.fallback,
         mayBeLate: preview?.mayBeLate,
-        progress,
       };
     }),
     summary: summarizeQueue(queue),

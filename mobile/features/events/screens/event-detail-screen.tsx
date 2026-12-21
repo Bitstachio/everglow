@@ -3,7 +3,6 @@ import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { PhotoTile } from "@/components/ui/photo-tile";
 import { Display } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -16,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { DotsThree } from "phosphor-react-native";
-import type { ReactNode } from "react";
+import { useDeferredValue, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { FlatList, RefreshControl, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,6 +24,7 @@ import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
+import { GalleryTile } from "../components/gallery-tile";
 import { EventStatsBar } from "../components/event-stats-bar";
 import { EventHeader } from "../components/event-header";
 import { EventFooter, type FooterAction, type EventFooterProps } from "../components/event-footer";
@@ -34,20 +34,19 @@ import { NeedOrganizerDialog } from "../components/need-organizer-dialog";
 import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
+import { UploadingTile } from "../components/uploading-tile";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { formatEventDay, formatEventRange } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import {
   bandStock,
   bandTime,
-  photoSeed,
   pickFirstShotNote,
   organizerName,
   storagePair,
   type Duration,
   type GalleryPhoto,
 } from "../lib/event-page";
-import { photoPreview } from "../lib/photo-preview";
 import { eventPhotoCount } from "../lib/events";
 import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { formatEventStorage, formatStorageBytes } from "../utils";
@@ -79,6 +78,9 @@ const EventDetailScreen = () => {
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
   const { event, frames, role, stage, now, lastDay } = screen;
+  // Every tile drops its "how to mark" hint while marking. That can follow a
+  // moment later: the tile that was pressed and the bars answer first.
+  const hidesMarkHints = useDeferredValue(screen.selecting);
 
   if (screen.loadFailure) {
     return (
@@ -303,59 +305,26 @@ const EventDetailScreen = () => {
     </View>
   );
 
-  const frameBy = (frame: GalleryPhoto) => frame.by ?? (frame.deleted ? t("photo.deletedAccount") : null);
-  const frameLabel = (frame: GalleryPhoto) => {
-    const by = frameBy(frame);
-    const label = by
-      ? t("photo.labelBy", { number: frame.number, name: by })
-      : t("photo.label", { number: frame.number });
-    return frame.isNew ? t("photo.new", { label }) : label;
-  };
-
-  const renderFrame = ({ item }: { item: SheetItem }) => (
-    <View className="w-1/3 p-0.5">
-      {item.kind === "photo" ? (
-        <PhotoTile
-          testID="gallery-photo"
-          {...photoPreview(item.frame.photo)}
-          placeholderUri={screen.localFileFor(item.frame.photo.id)}
-          onPreviewReady={() => screen.onPreviewReady(item.frame.photo.id)}
-          number={item.frame.number}
-          isNew={item.frame.isNew}
-          ringSeed={photoSeed(item.frame.photo.id)}
-          selected={screen.selectedIds.has(item.frame.photo.id)}
-          onLongPress={() => screen.onSelectFrame(item.frame)}
-          accessibilityLabel={frameLabel(item.frame)}
-          // Marking without a long press: an action for screen readers and switch control.
-          accessibilityHint={screen.selecting ? undefined : t("gallery.markHint")}
-          accessibilityActions={[
-            {
-              name: "mark",
-              label: screen.selectedIds.has(item.frame.photo.id) ? t("gallery.unmark") : t("gallery.mark"),
-            },
-          ]}
-          onAccessibilityAction={({ nativeEvent }) => {
-            if (nativeEvent.actionName === "mark") screen.onSelectFrame(item.frame);
-          }}
-          onPress={() => screen.onOpenFrame(item.frame)}
-        />
-      ) : (
-        <PhotoTile
-          testID="gallery-photo-uploading"
-          uri={item.frame.item.uri}
-          number={item.frame.number}
-          uploadProgress={item.frame.uploadProgress}
-          crossed={item.frame.crossed}
-          accessibilityLabel={
-            item.frame.crossed
-              ? t("queue.photoFailed", { number: item.frame.number })
-              : t("queue.photoUploading", { number: item.frame.number })
-          }
-          onPress={screen.onOpenUploads}
-        />
-      )}
-    </View>
-  );
+  const renderFrame = ({ item }: { item: SheetItem }) =>
+    item.kind === "photo" ? (
+      <GalleryTile
+        frame={item.frame}
+        placeholderUri={screen.localFileFor(item.frame.photo.id)}
+        selected={screen.selectedIds.has(item.frame.photo.id)}
+        hidesMarkHint={hidesMarkHints}
+        onOpen={screen.onOpenFrame}
+        onSelect={screen.onSelectFrame}
+        onPreviewReady={screen.onPreviewReady}
+      />
+    ) : (
+      <UploadingTile
+        eventId={event.id}
+        item={item.frame.item}
+        number={item.frame.number}
+        crossed={item.frame.crossed}
+        onPress={screen.onOpenUploads}
+      />
+    );
 
   const sheetItems: SheetItem[] = showsSheet
     ? [

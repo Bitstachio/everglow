@@ -1,5 +1,5 @@
 import { useEventGallery } from "./use-event-gallery";
-import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
+import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
@@ -9,7 +9,7 @@ import { openLegalPage } from "@/lib/website";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
@@ -145,6 +145,9 @@ const NOTICE_MS = 4000;
 /** How recently a roll closed for it to say "Closed just now". */
 const JUST_NOW_MS = 60 * 1000;
 
+const NO_PAGES: GalleryPage[] = [];
+const NO_PARTICIPANTS: EventParticipantResponseDto[] = [];
+
 /** 07.1–07.11: the roll, through its whole life, for each role. */
 export const useEventDetailScreen = () => {
   const { t } = useTranslation(["event", "report"]);
@@ -219,13 +222,23 @@ export const useEventDetailScreen = () => {
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
-  const pages = hasPhotos && !photosRevoked ? (photosQuery.data?.pages ?? []) : [];
+  const pages = (hasPhotos && !photosRevoked && photosQuery.data?.pages) || NO_PAGES;
+  // The grid's photos stay the same objects until the event's data changes, so
+  // a tap or a clock tick doesn't render hundreds of tiles again. The compiler
+  // skips this hook (it has try/finally), so that is held by hand.
   // Each frame once, with when its page's links were signed. Pages can shift
   // as frames are added, so the same frame can be listed twice.
-  const listed = new Map<string, SignedPhoto>(
-    pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
+  const listed = useMemo(
+    () =>
+      new Map<string, SignedPhoto>(
+        pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
+      ),
+    [pages],
   );
-  const photos = leftEvent?.photos ?? [...listed.values()].map((item) => item.photo);
+  const photos = useMemo(
+    () => leftEvent?.photos ?? [...listed.values()].map((item) => item.photo),
+    [leftEvent, listed],
+  );
   useEffect(() => {
     // A filtered page is not the full gallery: do not mark queue items uploaded from it.
     if (eventId && hasPhotos && !filtersActive && photosQuery.data)
@@ -234,9 +247,13 @@ export const useEventDetailScreen = () => {
         photosQuery.data.pages.flatMap((page) => page.items),
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
-  const participants = leftEvent?.participants ?? participantsQuery.data ?? [];
+  const participants = leftEvent?.participants ?? participantsQuery.data ?? NO_PARTICIPANTS;
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
-  const frames = galleryPhotos(photos, participants, user?.id, lastVisit, t("photo.you"));
+  const you = t("photo.you");
+  const frames = useMemo(
+    () => galleryPhotos(photos, participants, user?.id, lastVisit, you),
+    [photos, participants, user?.id, lastVisit, you],
+  );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
@@ -309,9 +326,9 @@ export const useEventDetailScreen = () => {
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
-  const openUploads = () => {
+  const openUploads = useCallback(() => {
     if (eventId) router.push(`/events/${eventId}/uploads`);
-  };
+  }, [eventId, router]);
 
   /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
   const sendToQueue = async (items: UploadItem[]) => {
