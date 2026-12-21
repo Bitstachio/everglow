@@ -700,6 +700,23 @@ export type EventBanListResponseDto = {
   items: Array<EventBanResponseDto>;
 };
 
+export type PublicInviteResponseDto = {
+  title: string;
+  description: string | null;
+  /**
+   * Calendar day of the event (YYYY-MM-DD), no time of day.
+   */
+  date: string;
+  /**
+   * The host's display name; null when no organizer is left or their profile is gone.
+   */
+  hostName: string | null;
+  /**
+   * CLOSED means nobody can join any more.
+   */
+  galleryState: GalleryState;
+};
+
 /**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
@@ -2640,6 +2657,41 @@ export type EventsControllerConfirmCoverUploadResponses = {
 
 export type EventsControllerConfirmCoverUploadResponse =
   EventsControllerConfirmCoverUploadResponses[keyof EventsControllerConfirmCoverUploadResponses];
+
+export type PublicInvitesControllerFindOneData = {
+  body?: never;
+  path: {
+    /**
+     * The invite token: the last path segment of an invitation link
+     */
+    token: string;
+  };
+  query?: never;
+  url: "/api/v2/events/invites/{token}/public";
+};
+
+export type PublicInvitesControllerFindOneErrors = {
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PublicInvitesControllerFindOneError =
+  PublicInvitesControllerFindOneErrors[keyof PublicInvitesControllerFindOneErrors];
+
+export type PublicInvitesControllerFindOneResponses = {
+  /**
+   * The event the invite leads to
+   */
+  200: {
+    data: PublicInviteResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type PublicInvitesControllerFindOneResponse =
+  PublicInvitesControllerFindOneResponses[keyof PublicInvitesControllerFindOneResponses];
 
 export type PlatformModerationControllerListReportsData = {
   body?: never;
