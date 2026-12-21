@@ -2,6 +2,7 @@ import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/format-date";
 import { router, useLocalSearchParams } from "expo-router";
@@ -34,6 +35,7 @@ export const useReportCheckScreen = () => {
   const [confirming, setConfirming] = useState<"frame" | "person" | null>(null);
   const resolve = useResolveReportMutation();
   const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -94,7 +96,7 @@ export const useReportCheckScreen = () => {
     for (const report of candidates) {
       try {
         await resolve.mutateAsync({ eventId, reportId: report.id, action, ...(photos ? { photos } : {}) });
-        onBack();
+        whenInFront(onBack);
         return;
       } catch (caught) {
         failure = caught;
@@ -105,7 +107,7 @@ export const useReportCheckScreen = () => {
     const code = getErrorCode(failure);
     // Another organizer decided first: the list has caught up, so go back to it.
     if (code === "REPORT_ALREADY_RESOLVED") {
-      onBack();
+      whenInFront(onBack);
       return;
     }
     // REPORT_ESCALATED: it moved to Everglow meanwhile; the refetch turns this into 10.10.

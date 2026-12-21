@@ -2,6 +2,7 @@ import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { savePendingInvite } from "@/lib/pending-invite";
@@ -53,6 +54,7 @@ export const useJoinInviteScreen = () => {
   const join = useJoinEventMutation();
   const unblock = useUnblockMutation();
   const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
   const data = preview.data;
 
   // Signed in but not ready to join: finish onboarding first, with the invite
@@ -69,8 +71,9 @@ export const useJoinInviteScreen = () => {
 
   const alreadyIn = data?.state === "ALREADY_A_MEMBER" ? data.eventId : null;
   useEffect(() => {
-    if (alreadyIn) router.replace({ pathname: "/events/[id]", params: { id: alreadyIn, arrival: "already" } });
-  }, [alreadyIn]);
+    if (!alreadyIn) return;
+    whenInFront(() => router.replace({ pathname: "/events/[id]", params: { id: alreadyIn, arrival: "already" } }));
+  }, [alreadyIn, whenInFront]);
 
   const refusal = ((): JoinRefusal | null => {
     if (isNotFound(preview.error)) return "NOT_VALID";
@@ -95,10 +98,12 @@ export const useJoinInviteScreen = () => {
       { invitationUrl: token },
       {
         onSuccess: (event) =>
-          router.replace({
-            pathname: "/events/[id]",
-            params: { id: event.id, arrival: "joined", place: String(event.usage.members) },
-          }),
+          whenInFront(() =>
+            router.replace({
+              pathname: "/events/[id]",
+              params: { id: event.id, arrival: "joined", place: String(event.usage.members) },
+            }),
+          ),
         // Joined: the event opens in this screen's place, so nothing here may join again.
         onError: (error) => {
           finish();
@@ -107,7 +112,7 @@ export const useJoinInviteScreen = () => {
             void preview.refetch();
             return;
           }
-          Alert.alert(t("open.joinFailed"), getErrorMessage(error));
+          whenInFront(() => Alert.alert(t("open.joinFailed"), getErrorMessage(error)));
         },
       },
     );
@@ -147,7 +152,7 @@ export const useJoinInviteScreen = () => {
         onSuccess: joinNow,
         onError: (error) => {
           finish();
-          Alert.alert(t("refused.blocked.unblockFailed"), getErrorMessage(error));
+          whenInFront(() => Alert.alert(t("refused.blocked.unblockFailed"), getErrorMessage(error)));
         },
       });
     },
