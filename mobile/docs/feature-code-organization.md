@@ -298,7 +298,8 @@ The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join
 lands on it with a note saying which member they are (06.6, `ArrivalNote`).
 Every other preview state, and a 404, is a returned envelope saying why
-(06.8–06.13). When a join is refused because the roll changed since it
+(06.8–06.13). The preview doesn't name a suspended event, so its paper stays
+empty. When a join is refused because the roll changed since it
 opened, the preview is fetched again and shows the new state. "Unblock and
 join" lifts the caller's own block on the organizer, then joins.
 

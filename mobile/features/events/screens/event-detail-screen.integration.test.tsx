@@ -18,6 +18,7 @@ import { createApiError, createConnectionError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
+import { makeQueryClient } from "@/lib/query/client";
 
 const mockFindOne = jest.fn();
 const mockListPhotos = jest.fn();
@@ -808,7 +809,6 @@ describe("closed (07.9)", () => {
       galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
       galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
       deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedById: "user-1",
       usage: { members: 24, storageBytes: "0" },
     });
 
@@ -2347,6 +2347,26 @@ test("photos that can't reach Everglow say you're offline in the gallery's place
 
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test.each([403, 404])("an event that answers %i says so after one request", async (status) => {
+  const refused = createApiError("Event not found", { status });
+  mockFindOne.mockRejectedValue(refused);
+  mockListPhotos.mockRejectedValue(refused);
+  mockGetParticipants.mockRejectedValue(refused);
+  // The app's own client: which failures it asks again about is what this is about.
+  const client = makeQueryClient();
+  clients.push(client);
+  client.setQueryData(eventsKeys.list("user-1"), [openEvent()]);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+  expect(mockFindOne).toHaveBeenCalledTimes(1);
 });
 
 test("a refresh that fails keeps the roll on screen and says so", async () => {

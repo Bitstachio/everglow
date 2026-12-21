@@ -250,7 +250,7 @@ describe("opened offline from the rolls saved on the phone", () => {
     const savedAt = Date.now() - 24 * 60 * 60 * 1000;
     source.setQueryData(eventsKeys.list("user-1"), events, { updatedAt: savedAt });
     // Kept until the screen mounts, as after a launch.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     hydrate(client, dehydrate(source));
     source.clear();
     return { client, savedAt };

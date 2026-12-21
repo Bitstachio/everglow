@@ -202,6 +202,8 @@ The limit applies **only where the reconciler is on** (`ACCOUNT_DELETION_RECONCI
 
 From the moment the flag is set the account is leaving, and if the deletion is abandoned it may stay flagged for a while. Its name, username and avatar should not linger on other people's screens meanwhile: `GET /events/:eventId/participants` leaves out members whose `deletionStartedAt` is set, and an invite preview never names such an organizer as the host (the next organizer is named, or none). Prep's organizer rules already ignore them as cover and as successors (§6). The member count on an invite still includes them, because joining still counts their membership until the row goes.
 
+Someone out of sight can't be picked from the list either: reporting them as a member or changing their role answers `TARGET_NOT_A_MEMBER`, as for someone who left. Removing them still works, so that a ban made while they are leaving is carried over to the tombstone with their other bans (§6a). Photos they leave behind can still be reported.
+
 **Recovering an abandoned deletion.** The counter is never reset automatically, so once the underlying cause is fixed the row has to be handed back to the job by hand:
 
 ```sql

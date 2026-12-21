@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
-import { AccountDeletionPhotoPolicy, Prisma } from "generated/prisma/client";
+import { AccountDeletionPhotoPolicy, Prisma, User } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
@@ -395,11 +395,8 @@ export class UsersService {
    * minted after the deletion signed in again, which is a new account rather
    * than a resurrection of the old one.
    */
-  async resolveByProviderSub(sub: string, issuedAt?: number): Promise<UserWithDetails> {
-    const existing = await this.prisma.user.findUnique({
-      where: { providerSub: sub },
-      include: userWithDetailsInclude,
-    });
+  async resolveByProviderSub(sub: string, issuedAt?: number): Promise<User> {
+    const existing = await this.prisma.user.findUnique({ where: { providerSub: sub } });
 
     // A row mid-deletion is returned as it is: JwtAuthGuard refuses it with
     // ACCOUNT_DELETION_IN_PROGRESS on every route but DELETE /users/me, which
