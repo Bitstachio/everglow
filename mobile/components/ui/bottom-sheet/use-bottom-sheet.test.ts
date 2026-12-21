@@ -94,3 +94,18 @@ test("does not unpresent when reopened before close finishes", async () => {
   });
   expect(result.current.presented).toBe(true);
 });
+
+test("opens and closes on the UI thread, with and without reduced motion", async () => {
+  const timing = jest.spyOn(Animated, "timing");
+  for (const reduceMotion of [false, true]) {
+    const { rerender } = await renderHook(
+      ({ visible }: { visible: boolean }) => useBottomSheetPresentation(visible, undefined, reduceMotion),
+      { initialProps: { visible: true } },
+    );
+    await act(async () => {
+      rerender({ visible: false });
+    });
+  }
+  // A scrim and a sheet each way, then the scrim alone each way.
+  expect(timing.mock.calls.map(([, config]) => config.useNativeDriver)).toEqual(Array(6).fill(true));
+});
