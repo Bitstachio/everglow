@@ -4564,6 +4564,11 @@
             "type": "number",
             "minimum": 1,
             "description": "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest."
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Names this create request, so it is safe to send again when the answer was lost. Make a new UUID for each event and repeat it only with the same details: the answer is then the event already created. 409 EVENT_REQUEST_KEY_USED when the details differ, or when that event was deleted or the caller left it."
           }
         },
         "required": [
@@ -5485,6 +5490,7 @@
               "EVENT_GALLERY_NOT_OPEN",
               "EVENT_HAS_OPEN_REPORTS",
               "EVENT_MEMBER_LIMIT_REACHED",
+              "EVENT_REQUEST_KEY_USED",
               "EVENT_SCHEDULE_LOCKED",
               "EVENT_STILL_ACTIVE",
               "EVENT_STORAGE_LIMIT_REACHED",

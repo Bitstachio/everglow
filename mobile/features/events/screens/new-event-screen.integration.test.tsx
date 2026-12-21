@@ -182,6 +182,7 @@ test("names the roll, sets when it happens and the film, then opens it", async (
       date: "2026-11-07",
       timezone: "America/Toronto",
       galleryWindowDays: 7,
+      requestKey: expect.any(String),
     },
     throwOnError: true,
   });
@@ -262,6 +263,26 @@ test("loads the roll even when its first frame didn't take", async () => {
     "The event is ready. Add the cover from its settings.",
   );
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
+});
+
+test("tries again after a lost answer with the same key, and adds the cover once", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  expect(await screen.findByText("Network unavailable")).toBeOnTheScreen();
+  expect(mockMintCover).not.toHaveBeenCalled();
+
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
+  const [first, second] = mockCreate.mock.calls.map(([{ body }]: [{ body: { requestKey?: string } }]) => body);
+  expect(first.requestKey).toEqual(expect.any(String));
+  expect(second).toEqual(first);
+  expect(mockConfirmCover).toHaveBeenCalledTimes(1);
 });
 
 test("sends the description", async () => {

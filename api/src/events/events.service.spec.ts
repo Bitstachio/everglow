@@ -586,6 +586,90 @@ describe("EventsService", () => {
       );
     });
 
+    describe("with a request key", () => {
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const creatorAccess = { userId: creatorId, accessLevel: AccessLevel.ORGANIZER };
+
+      /** The request that made the event, as the database would return it. */
+      const earlierRequest = async (event: unknown) => {
+        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+        await service.create(creatorId, { ...createEventDto, requestKey });
+        const [claim] = prisma.eventCreateRequest.createMany.mock.calls[0][0]!.data as { detailsHash: string }[];
+
+        prisma.event.create.mockClear();
+        logger.info.mockClear();
+        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 0 });
+        prisma.eventCreateRequest.findUniqueOrThrow.mockResolvedValue({ ...claim, event } as never);
+      };
+
+      it("ties the key to the event it creates", async () => {
+        prisma.eventCreateRequest.createMany.mockResolvedValue({ count: 1 });
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(prisma.eventCreateRequest.createMany).toHaveBeenCalledWith({
+          data: [{ creatorId, requestKey, detailsHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string }],
+          skipDuplicates: true,
+        });
+        expect(prisma.event.create.mock.calls[0][0].data.createRequest).toEqual({
+          connect: { creatorId_requestKey: { creatorId, requestKey } },
+        });
+      });
+
+      it("answers a repeat with the first event, past the limit it filled and without a second creation log", async () => {
+        await earlierRequest({ ...createdEvent, title: "Renamed since", eventAccesses: [creatorAccess] });
+        prisma.event.count.mockResolvedValue(2);
+
+        const repeated = await service.create(creatorId, { ...createEventDto, requestKey });
+
+        expect(repeated).toEqual({ ...createdEvent, title: "Renamed since" });
+        expect(prisma.event.create).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledTimes(1);
+        expect(logger.info).toHaveBeenCalledWith(
+          { event: "event.create_repeated", eventId: createdEvent.id, creatorId },
+          "Event create repeated",
+        );
+      });
+
+      it.each<[string, Partial<CreateEventDto>]>([
+        ["title", { title: "Winter BBQ" }],
+        ["description", { description: "Bring a dish" }],
+        ["date", { date: "2026-08-16" }],
+        ["timezone", { timezone: "Europe/Berlin" }],
+        ["gallery length", { galleryWindowDays: 7 }],
+      ])("refuses the key with another %s", async (_, change) => {
+        await earlierRequest({ ...createdEvent, eventAccesses: [creatorAccess] });
+
+        await expect(service.create(creatorId, { ...createEventDto, ...change, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, unknown]>([
+        ["was deleted", null],
+        ["no longer has the creator in it", { ...createdEvent, eventAccesses: [] }],
+      ])("refuses the key once the event %s", async (_, event) => {
+        await earlierRequest(event);
+
+        await expect(service.create(creatorId, { ...createEventDto, requestKey })).rejects.toThrow(
+          new ApiException("EVENT_REQUEST_KEY_USED"),
+        );
+        expect(prisma.event.create).not.toHaveBeenCalled();
+      });
+
+      it("keeps no request for a create without a key", async () => {
+        prisma.event.create.mockResolvedValue(createdEvent);
+
+        await service.create(creatorId, createEventDto);
+
+        expect(prisma.eventCreateRequest.createMany).not.toHaveBeenCalled();
+        expect(prisma.event.create.mock.calls[0][0].data).not.toHaveProperty("createRequest");
+      });
+    });
+
     it("grants the creator organizer access when the event is created", async () => {
       prisma.user.findUnique.mockResolvedValue(userWithDetails);
       prisma.event.create.mockResolvedValue(createdEvent);
@@ -1045,9 +1129,13 @@ describe("EventsService", () => {
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
-    it("refuses a member an organizer removed, saying so plainly, before looking at blocks", async () => {
+    it.each([
+      ["nobody", []],
+      ["an organizer", [{ blockerId: "organizer-id", blocked: { details: null } }]],
+    ])("refuses a member an organizer removed, saying so plainly (blocked by %s)", async (_label, blocks) => {
       setupSuccessfulJoin();
       prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id", eventId, userId: callerId } as never);
+      prisma.userBlock.findMany.mockResolvedValue(blocks as never);
 
       const failure = await service.joinByInvitationUrl(callerId, invitationUrl).catch((e: unknown) => e);
 
@@ -1059,7 +1147,6 @@ describe("EventsService", () => {
         code: "REMOVED_FROM_EVENT",
         message: resolveApiErrorMessage("REMOVED_FROM_EVENT"),
       });
-      expect(prisma.userBlock.findMany).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1074,8 +1161,6 @@ describe("EventsService", () => {
 
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_GALLERY_CLOSED" });
-      // Before the ban, review and block checks: it applies to everyone.
-      expect(prisma.eventBan.findUnique).not.toHaveBeenCalled();
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1120,6 +1205,7 @@ describe("EventsService", () => {
     });
 
     it.each([
+      ["closed", { galleryClosesAt: new Date(Date.now() - 60_000) }],
       ["suspended", { suspendedAt: new Date() }],
       ["under review", { underReviewAt: new Date() }],
     ])(
@@ -1409,12 +1495,23 @@ describe("EventsService", () => {
 
     it("answers the unknown-link 404 when an organizer blocked the caller, before saying anything about the event", async () => {
       setupPreview({ ...eventWithAccessOnly, galleryClosesAt: new Date(Date.now() - 60_000) });
-      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
       prisma.userBlock.findMany.mockResolvedValue([
         { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
       ] as never);
 
       await expect(service.previewInvite(callerId, invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("tells someone an organizer removed that they were removed, whatever else applies", async () => {
+      setupPreview();
+      prisma.eventBan.findUnique.mockResolvedValue({ id: "ban-id" } as never);
+      prisma.userBlock.findMany.mockResolvedValue([
+        { blockerId: otherUserId, blockedId: callerId, blocked: { details: null } },
+      ] as never);
+
+      await expect(service.previewInvite(callerId, invitationUrl)).resolves.toMatchObject({
+        state: "REMOVED_FROM_EVENT",
+      });
     });
 
     it("keeps the organizer's block hidden when the two have blocked each other", async () => {
