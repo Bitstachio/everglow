@@ -1,3 +1,4 @@
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -93,4 +94,21 @@ test("an account being deleted opens the welcome with a slip that says so, and n
 test("a normal visit has no slip", async () => {
   await renderWelcome();
   expect(screen.queryByText("Sign in again\nto see your events.")).not.toBeOnTheScreen();
+});
+
+test("two quick taps open one sign-in", async () => {
+  mockSignup.mockReturnValue(new Promise(() => {}));
+  await renderWelcome();
+  await pressTwice(screen.getByRole("button", { name: "Create an account" }));
+  expect(mockSignup).toHaveBeenCalledTimes(1);
+});
+
+test("the spinner sits on the button that was tapped", async () => {
+  mockLogin.mockReturnValue(new Promise(() => {}));
+  await renderWelcome();
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  mockIsLoading = true;
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeBusy());
+  expect(screen.getByRole("button", { name: "Create an account" })).not.toBeBusy();
+  expect(screen.getByRole("button", { name: "Create an account" })).toBeDisabled();
 });

@@ -48,8 +48,8 @@ export const useProfileScreen = () => {
       ? undefined
       : t("index.passwordManaged", { provider: t(`providers.${socialProvider(identity?.sub) ?? "other"}`) }),
     onOpenPassword: canChangePassword ? handleChangePassword : undefined,
-    onOpenUsage: () => router.push("/usage"),
-    onOpenBlocked: () => router.push("/blocked-people"),
+    onOpenUsage: () => router.navigate("/usage"),
+    onOpenBlocked: () => router.navigate("/blocked-people"),
     onOpenTerms: () => void openLegalPage("terms"),
     onOpenPrivacy: () => void openLegalPage("privacy"),
     onOpenChildSafety: () => void openLegalPage("childSafety"),
@@ -59,6 +59,6 @@ export const useProfileScreen = () => {
       setSignOutVisible(false);
       void logout();
     },
-    onDeleteAccount: () => router.push("/delete-account"),
+    onDeleteAccount: () => router.navigate("/delete-account"),
   };
 };
