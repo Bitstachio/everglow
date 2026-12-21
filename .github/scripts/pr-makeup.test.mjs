@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { describe, kindOf, MARKER } from "./pr-makeup.mjs";
+
+const file = (filename, additions = 0, deletions = 0) => ({ filename, additions, deletions });
+const warnings = (...files) => [...describe(files).matchAll(/⚠️ (.+)/g)].map((match) => match[1]);
+
+const PATHS = {
+  Generated: [
+    "api/pnpm-lock.yaml",
+    "landing/workers/waitlist/pnpm-lock.yaml",
+    "infra/.terraform.lock.hcl",
+    "api/openapi/openapi.json",
+    "mobile/lib/api/generated/core/auth.gen.ts",
+  ],
+  Docs: ["AGENTS.md", "docs/moderation.md", "mobile/docs/testing.md", "api/openapi/README.md"],
+  Tests: [
+    "api/src/events/events.service.spec.ts",
+    "api/test/db/helpers.ts",
+    "api/src/prisma/testing/job-lock.mock.ts",
+    "mobile/components/ui/button.test.tsx",
+    "mobile/.maestro/flows/profile.yaml",
+    "mobile/jest.config.js",
+    ".github/scripts/pr-makeup.test.mjs",
+  ],
+  "API code": ["api/src/events/events.service.ts", "api/prisma/schema.prisma", "api/package.json"],
+  "Mobile code": ["mobile/app/index.tsx", "mobile/locales/en/you.json"],
+  Other: ["landing/src/app/page.tsx", "infra/main.tf", "functions/image-processor/src/keys.ts", ".gitignore"],
+};
+
+for (const [kind, paths] of Object.entries(PATHS)) {
+  for (const path of paths) test(`${path} is ${kind}`, () => assert.equal(kindOf(path), kind));
+}
+
+test("the marker comes first, so the comment is found again", () => {
+  assert.ok(describe([file("api/src/main.ts", 1)]).startsWith(MARKER));
+});
+
+test("says how many of the lines are app code", () => {
+  const comment = describe([
+    file("api/src/a.ts", 1000, 200),
+    file("mobile/app/a.tsx", 3),
+    file("api/src/a.spec.ts", 500),
+    file("infra/main.tf", 7),
+  ]);
+  assert.match(comment, /### 1,203 of 1,710 changed lines are app code/);
+});
+
+test("draws only the kinds there are, largest first, each in its own color", () => {
+  const color = (comment, slice) => JSON.parse(comment.match(/init: (.+)}%%/)[1]).themeVariables[`pie${slice}`];
+  const testsFirst = describe([file("api/src/a.ts", 2), file("api/src/a.spec.ts", 8)]);
+  const codeFirst = describe([file("api/src/a.ts", 8), file("api/src/a.spec.ts", 2)]);
+
+  assert.match(testsFirst, /pie showData\n {4}"Tests" : 8\n {4}"API code" : 2\n```/);
+  assert.match(codeFirst, /pie showData\n {4}"API code" : 8\n {4}"Tests" : 2\n```/);
+  assert.equal(color(testsFirst, 1), color(codeFirst, 2));
+  assert.notEqual(color(testsFirst, 1), color(testsFirst, 2));
+});
+
+test("a very small part is not shown as nothing", () => {
+  assert.match(describe([file("api/src/a.ts", 1), file("api/src/a.spec.ts", 999)]), /\| API code \| 1 \| under 1% \|/);
+});
+
+test("only images: no pie", () => {
+  const comment = describe([file("mobile/assets/images/icon.png")]);
+  assert.match(comment, /No changed lines/);
+  assert.doesNotMatch(comment, /mermaid/);
+});
+
+test("warns about the database", () => {
+  assert.deepEqual(warnings(file("api/prisma/migrations/1_a/migration.sql", 3)), ["Changes the database"]);
+  assert.deepEqual(warnings(file("api/prisma/schema.prisma", 3)), ["Changes the database"]);
+});
+
+test("warns about sign-in and permissions, not about their tests or the rate limit", () => {
+  for (const path of [
+    "api/src/casl/authorize.ts",
+    "api/src/moderation/platform/platform-moderator.guard.ts",
+    "mobile/lib/auth.ts",
+  ]) {
+    assert.deepEqual(warnings(file(path, 3)), ["Changes sign-in or permissions"], path);
+  }
+  assert.deepEqual(warnings(file("api/src/casl/authorize.spec.ts", 3)), []);
+  assert.deepEqual(warnings(file("api/src/common/rate-limit/rate-limit.guard.ts", 3)), []);
+  assert.deepEqual(warnings(file("mobile/lib/api/generated/core/auth.gen.ts", 3)), []);
+});
+
+test("warns about infrastructure and workflows", () => {
+  for (const path of ["infra/main.tf", ".github/workflows/ci.yml", "api/Dockerfile"]) {
+    assert.deepEqual(warnings(file(path, 3)), ["Changes infrastructure or GitHub workflows"], path);
+  }
+});
+
+test("warns about app code that comes without tests", () => {
+  const untested = ["App code without tests"];
+  assert.deepEqual(warnings(file("api/src/a.ts", 20)), untested);
+  assert.deepEqual(warnings(file("api/src/a.ts", 20), file("api/src/b.spec.ts", 0, 30)), untested);
+  assert.deepEqual(warnings(file("api/src/a.ts", 20), file("api/src/a.spec.ts", 1)), []);
+  assert.deepEqual(warnings(file("api/src/a.ts", 19)), []);
+  assert.deepEqual(warnings(file("api/src/a.ts", 0, 200)), []);
+  assert.deepEqual(warnings(file("mobile/locales/en/you.json", 60)), []);
+});

@@ -406,6 +406,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
       <PhotoViewer
         frame={screen.openFrame}
         frames={screen.frames}
+        timeZone={event.timezone}
         canDelete={screen.openFrameIsDeletable}
         isOwn={!!screen.currentUserId && screen.openFrame?.photo.addedById === screen.currentUserId}
         busy={!!screen.busy}
