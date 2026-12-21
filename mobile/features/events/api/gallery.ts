@@ -69,12 +69,16 @@ const readPage = async (
 
 export type Gallery = InfiniteData<GalleryPage, string | undefined>;
 
-const sameButLinks = (a: PhotoResponseDto, b: PhotoResponseDto) =>
-  a.addedById === b.addedById &&
-  a.createdAt === b.createdAt &&
-  a.contentType === b.contentType &&
-  !a.url === !b.url &&
-  !a.thumbnailUrl === !b.thumbnailUrl;
+/**
+ * Every field matches, except that a link (`url` or any field named `…Url`) only has to
+ * be there on both or on neither: a link that has just appeared is taken.
+ */
+const sameButLinks = (a: PhotoResponseDto, b: PhotoResponseDto) => {
+  const [left, right] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) =>
+    /url$/i.test(key) ? !left[key] === !right[key] : left[key] === right[key],
+  );
+};
 
 /**
  * The API signs every link anew on each read. A photo already held keeps the
