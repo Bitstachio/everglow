@@ -1,4 +1,3 @@
-import { formatDate } from "@/lib/format-date";
 import { renderWithI18n } from "@/testing/render";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { buildEvent } from "../testing/fixtures";
@@ -40,7 +39,9 @@ test("marks an upcoming event with when it opens and leaves out photos", async (
   const event = buildEvent({
     title: "Friday at Sully’s",
     galleryState: "UPCOMING",
-    galleryOpensAt: "2026-10-23T21:00:00.000Z",
+    date: "2026-10-23",
+    timezone: "America/Halifax",
+    galleryOpensAt: "2026-10-23T03:00:00.000Z",
     photoCount: 0,
     usage: { members: 11, storageBytes: "0" },
   });
@@ -48,7 +49,7 @@ test("marks an upcoming event with when it opens and leaves out photos", async (
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
   expect(screen.getByText("Upcoming")).toBeOnTheScreen();
-  expect(screen.getByText(/^Opens /)).toBeOnTheScreen();
+  expect(screen.getByText("Opens Fri, 23 Oct")).toBeOnTheScreen();
   expect(screen.getByText("11 people")).toBeOnTheScreen();
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
@@ -57,7 +58,8 @@ test("marks a closed event and leaves out photos", async () => {
   const event = buildEvent({
     title: "Lake weekend",
     galleryState: "CLOSED",
-    galleryClosesAt: "2026-09-21T00:00:00.000Z",
+    timezone: "America/Vancouver",
+    galleryClosesAt: "2026-09-21T06:59:59.999Z",
     deactivatedAt: null,
     photoCount: 40,
     usage: { members: 11, storageBytes: "0" },
@@ -66,7 +68,7 @@ test("marks a closed event and leaves out photos", async () => {
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
   expect(screen.getByText("Closed")).toBeOnTheScreen();
-  expect(screen.getByText(/^Closed /)).toBeOnTheScreen();
+  expect(screen.getByText("Closed Sun, 20 Sep")).toBeOnTheScreen();
   expect(screen.getByText("11 people")).toBeOnTheScreen();
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
@@ -75,14 +77,15 @@ test("on the limit screen, shows the calendar day the gallery closes, in pencil"
   const event = buildEvent({
     title: "Friday at Sully’s",
     galleryState: "UPCOMING",
-    galleryOpensAt: "2026-10-23T21:00:00.000Z",
-    galleryClosesAt: "2026-11-06T21:00:00.000Z",
+    timezone: "America/Vancouver",
+    galleryOpensAt: "2026-10-23T07:00:00.000Z",
+    galleryClosesAt: "2026-11-06T06:59:59.999Z",
   });
 
   await renderWithI18n(<EventCard event={event} now={NOW} showUntil />);
 
   const until = screen.getByText(/^Until /);
-  expect(until).toHaveTextContent(`Until ${formatDate(event.galleryClosesAt!, NOW)}`);
+  expect(until).toHaveTextContent("Until Thu, 5 Nov");
   expect(until).not.toHaveTextContent(/\d{2}:\d{2}/);
   expect(until.props.className).toContain("text-pencil");
   expect(screen.queryByText(/^Opens /)).not.toBeOnTheScreen();
@@ -124,4 +127,19 @@ test("shows no letter on an event without a cover", async () => {
 
   expect(screen.queryByText("C")).not.toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+});
+
+test("names the event's own days to people anywhere", async () => {
+  // Open for a week from 12 October in Vancouver: its last minute is already the 19th further east.
+  const event = buildEvent({
+    galleryState: "OPEN",
+    date: "2026-10-12",
+    timezone: "America/Vancouver",
+    galleryOpensAt: "2026-10-12T07:00:00.000Z",
+    galleryClosesAt: "2026-10-19T06:59:59.999Z",
+  });
+
+  await renderWithI18n(<EventCard event={event} now={NOW} />);
+
+  expect(screen.getByText("Until Sun, 18 Oct")).toBeOnTheScreen();
 });

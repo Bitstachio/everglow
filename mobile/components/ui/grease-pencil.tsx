@@ -54,7 +54,8 @@ const Stroke = ({
       offset.setValue(0);
       return;
     }
-    const animation = Animated.timing(offset, { toValue: 0, duration: DRAW_MS, delay, useNativeDriver: false });
+    // On the UI thread: a ring is drawn while the gallery renders the selection that asked for it.
+    const animation = Animated.timing(offset, { toValue: 0, duration: DRAW_MS, delay, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
   }, [animate, delay, offset]);

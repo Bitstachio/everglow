@@ -56,11 +56,11 @@ export type EventTime =
   | { kind: "closingSoon"; hours: number; minutes: number }
   | { kind: "closesOn"; iso: string }
   | { kind: "open" }
-  | { kind: "opensOn"; iso: string }
+  | { kind: "opensOn"; /** An upcoming event opens as its day begins. */ day: string }
   | { kind: "closedOn"; iso: string };
 
 export const eventTime = (event: EventResponseDto, now: Date = new Date()): EventTime => {
-  if (event.galleryState === "UPCOMING") return { kind: "opensOn", iso: event.galleryOpensAt };
+  if (event.galleryState === "UPCOMING") return { kind: "opensOn", day: event.date };
   if (event.galleryState === "CLOSED") {
     return { kind: "closedOn", iso: event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt };
   }
