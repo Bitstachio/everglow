@@ -1,13 +1,12 @@
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
 import { tick } from "@/lib/haptics";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useRefreshEventAfterUpload } from "../api/mutations";
-import { useDeletePhotosMutation } from "../api/photo-deletes";
+import { useDeletePhotosMutation, useRefusedWhileAway } from "../api/photo-deletes";
 import { useRenewEventPhoto } from "../api/queries";
 import {
   isGonePhotoError,
@@ -58,6 +57,7 @@ export const useEventGallery = ({
   const { t } = useTranslation("event");
   const renewPhoto = useRenewEventPhoto(eventId);
   const deletePhotos = useDeletePhotosMutation(eventId);
+  const refusedWhileAway = useRefusedWhileAway(eventId);
   const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -105,6 +105,15 @@ export const useEventGallery = ({
       if (scopeRef.current === controller) scopeRef.current = null;
     };
   }, [scope]);
+
+  // Photos refused after the page closed came back while nobody looked: say so now.
+  const { count: refusedAway, clear: clearRefusedAway } = refusedWhileAway;
+  useEffect(() => {
+    if (!enabled || refusedAway === 0) return;
+    showNotice(t("gallery.deleteFailed", { count: refusedAway }));
+    clearRefusedAway();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each count held
+  }, [enabled, refusedAway]);
 
   // The grid's tiles render again only when what they're given changes. The
   // compiler skips this hook (it has try/finally), so that is held by hand.
@@ -280,7 +289,7 @@ export const useEventGallery = ({
   /**
    * The photos go at the tap, and the server is asked behind them, also if the
    * page closes. Any it refuses come back, still marked if marking goes on. With
-   * the page closed an alert says so: nobody would see the photos come back.
+   * the page closed, the event page says so the next time it shows.
    */
   const confirmDelete = async () => {
     const targets = deleteTargets?.filter(deletable) ?? [];
@@ -297,7 +306,7 @@ export const useEventGallery = ({
     unsubscribe();
     if (signedOut) return;
     if (!scopeRef.current) {
-      if (refused.length) Alert.alert(t("gallery.deleteFailed", { count: refused.length }));
+      if (refused.length) refusedWhileAway.hold(refused.length);
       return;
     }
     if (refused.length && live.current.selecting)
