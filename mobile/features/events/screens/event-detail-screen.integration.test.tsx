@@ -18,6 +18,7 @@ import { createApiError, createConnectionError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
+import { makeQueryClient } from "@/lib/query/client";
 
 const mockFindOne = jest.fn();
 const mockListPhotos = jest.fn();
@@ -208,6 +209,8 @@ const renderScreen = async (seed: DetailSeed = {}) => {
 };
 
 const IMAGE_BYTES = "image-bytes";
+/** The key each picked photo carries; a new random one per pick. */
+const REQUEST_KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 /** Each save downloads to a temporary file of its own, numbered after the photo's id. */
 const temporaryFile = (photoId: string, suffix = "jpg") =>
@@ -808,7 +811,6 @@ describe("closed (07.9)", () => {
       galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
       galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
       deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedById: "user-1",
       usage: { members: 24, storageBytes: "0" },
     });
 
@@ -1001,7 +1003,7 @@ describe("adding photos (08)", () => {
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
         // The file's size on disk, not the picker's fileSize.
-        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1262,7 +1264,9 @@ describe("adding photos (08)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Add photos" }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads"));
     expect(mockCreateUploadUrls).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] } }),
+      expect.objectContaining({
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
+      }),
     );
     await screen.rerender(
       <QueryClientProvider client={client}>
@@ -1311,7 +1315,7 @@ describe("adding photos (08)", () => {
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
-        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/jpeg", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -1471,7 +1475,7 @@ describe("adding photos (08)", () => {
     await waitFor(() =>
       expect(mockCreateUploadUrls).toHaveBeenCalledWith({
         path: { eventId: "event-1" },
-        body: { files: [{ contentType: "image/heic", sizeBytes: IMAGE_BYTES.length }] },
+        body: { files: [{ contentType: "image/heic", sizeBytes: IMAGE_BYTES.length, requestKey: REQUEST_KEY }] },
         signal: expect.any(Object),
         throwOnError: true,
       }),
@@ -2212,6 +2216,22 @@ describe("people and the menu", () => {
     expect(mockLeave).not.toHaveBeenCalled();
   });
 
+  // The API doesn't count a co-organizer who is suspended, and the app can't say that they are.
+  test("an organizer refused although the event has another is asked to make one more", async () => {
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    mockLeave.mockRejectedValueOnce(createApiError("", { status: 422, code: "LAST_ORGANIZER" }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await screen.findByRole("header", { name: /Leave / });
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+
+    expect(
+      await screen.findByText("Every event needs an organizer. Make one more person an organizer, then try again."),
+    ).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   test("End event now opens the cut screen once the menu has gone", async () => {
     await renderScreen({ photos: oneFrame });
     const user = userEvent.setup();
@@ -2331,6 +2351,26 @@ test("photos that can't reach Everglow say you're offline in the gallery's place
 
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test.each([403, 404])("an event that answers %i says so after one request", async (status) => {
+  const refused = createApiError("Event not found", { status });
+  mockFindOne.mockRejectedValue(refused);
+  mockListPhotos.mockRejectedValue(refused);
+  mockGetParticipants.mockRejectedValue(refused);
+  // The app's own client: which failures it asks again about is what this is about.
+  const client = makeQueryClient();
+  clients.push(client);
+  client.setQueryData(eventsKeys.list("user-1"), [openEvent()]);
+  await render(
+    <QueryClientProvider client={client}>
+      <EventDetailScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+  expect(mockFindOne).toHaveBeenCalledTimes(1);
 });
 
 test("a refresh that fails keeps the roll on screen and says so", async () => {

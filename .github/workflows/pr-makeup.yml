@@ -1,0 +1,47 @@
+name: PR makeup
+
+# Comments on a pull request with a pie of what its changed lines are. It only
+# informs: nothing waits for it, and a failure here never blocks a merge.
+on:
+  pull_request:
+    # "edited" covers a new base: a stacked pull request then has other changes.
+    types: [opened, reopened, synchronize, edited]
+
+# A newer push replaces a run that is still going. An edited title or text gets a
+# group of its own: its run does nothing, and must not cancel one that does.
+concurrency:
+  group: pr-makeup-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || 'comment' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  comment:
+    name: PR makeup
+    # A pull request from a fork gets a token that can't comment.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'edited' || github.event.changes.base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write # the comment
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Post what the changes are made of
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --slurp > "$RUNNER_TEMP/files.json"
+          node .github/scripts/pr-makeup.mjs "$RUNNER_TEMP/files.json" > "$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/upsert-pr-comment.sh "$RUNNER_TEMP/comment.md"
