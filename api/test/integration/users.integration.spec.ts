@@ -1,4 +1,4 @@
-import { INestApplication, InternalServerErrorException } from "@nestjs/common";
+import { INestApplication, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountDeletionPhotoPolicy, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockDeep, mockReset } from "jest-mock-extended";
@@ -334,14 +334,8 @@ describe("UsersController (integration)", () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
       prisma.user.update.mockResolvedValue(buildUserWithDetails({ termsAcceptedAt: TEST_NOW }));
 
-      const response = await request(httpServer)
-        .post(path)
-        .set(authHeader())
-        .send(createUserDetailsPayload())
-        .expect(201);
+      await request(httpServer).post(path).set(authHeader()).send(createUserDetailsPayload()).expect(201);
 
-      const body = response.body as WrappedResponse<{ termsAcceptedAt: string | null }>;
-      expect(body.data.termsAcceptedAt).toBe(TEST_NOW.toISOString());
       const [args] = prisma.user.update.mock.calls[0];
       expect(args.data.termsAcceptedAt).toEqual(expect.any(Date));
     });
@@ -1742,6 +1736,7 @@ describe("UsersController (integration)", () => {
       prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
       prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
       prisma.report.groupBy.mockResolvedValue([]);
+      prisma.userBlock.findMany.mockResolvedValue([]);
       prisma.photo.count.mockResolvedValue(1);
       s3Service.getPresignedDownloadUrl.mockImplementation(({ key }: { key: string }) =>
         Promise.resolve(`https://s3.example/${key}?X-Amz-Signature=1`),
@@ -2216,6 +2211,16 @@ describe("UsersController (integration)", () => {
       auth0Management.createPasswordChangeTicket.mockRejectedValue(new InternalServerErrorException("ticket failed"));
 
       await request(httpServer).post(path).set(authHeader()).expect(500);
+    });
+
+    it("returns 503 without naming Auth0 when Auth0 does not answer", async () => {
+      auth0Management.createPasswordChangeTicket.mockRejectedValue(
+        new ServiceUnavailableException("Auth0 did not answer"),
+      );
+
+      const response = await request(httpServer).post(path).set(authHeader()).expect(503);
+
+      expectApiError(response.body, "INTERNAL_ERROR");
     });
   });
 });

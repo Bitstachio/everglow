@@ -29,3 +29,10 @@ test("the wordmark is the name alone", async () => {
   await render(<Wordmark />);
   expect(screen.getByRole("header")).toHaveTextContent("Everglow");
 });
+
+test("on paper the wordmark is printed in ink", async () => {
+  await render(<Wordmark tone="paper" />);
+  const name = screen.getByRole("header");
+  expect(name).toHaveProp("className", expect.stringContaining("text-paper-ink"));
+  expect(name).not.toHaveProp("className", expect.stringContaining("text-text"));
+});

@@ -104,6 +104,7 @@ describe("ReportsService", () => {
     galleryOpensAt: new Date("2026-08-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -256,6 +257,7 @@ describe("ReportsService", () => {
     prisma.report.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.PARTICIPANT));
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     // Interactive transactions run their callback against the same mock client.
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
   });
@@ -389,7 +391,7 @@ describe("ReportsService", () => {
     });
 
     it("throws ForbiddenException when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
 
       await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toBeInstanceOf(ForbiddenException);
@@ -636,6 +638,7 @@ describe("ReportsService", () => {
 
       it("escalates a report of an organizer's photo", async () => {
         prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
+        prisma.eventAccess.count.mockResolvedValue(1);
         prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
 
         await service.reportPhoto(photoId, callerId, dto);
@@ -649,15 +652,23 @@ describe("ReportsService", () => {
         );
       });
 
-      it("also flags a report about an event's only organizer, whom nobody in the event can judge", async () => {
+      it("also flags a report about an organizer when no other one can act, so nobody in the event can judge it", async () => {
         prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
         prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.ORGANIZER));
-        prisma.eventAccess.count.mockResolvedValue(1);
+        prisma.eventAccess.count.mockResolvedValue(0);
         prisma.report.createManyAndReturn.mockResolvedValue([buildReport()]);
 
         await service.reportPhoto(photoId, callerId, { reason: ReportReason.SPAM });
 
-        expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, accessLevel: "ORGANIZER" } });
+        // A suspended organizer, or one whose account is being deleted, can't judge it either.
+        expect(prisma.eventAccess.count).toHaveBeenCalledWith({
+          where: {
+            eventId,
+            accessLevel: "ORGANIZER",
+            user: { suspendedAt: null, deletionStartedAt: null },
+            userId: { not: uploaderId },
+          },
+        });
         expect(logger.warn).toHaveBeenCalledWith(
           expect.objectContaining({ escalationReasons: ["target_is_organizer", "target_is_sole_organizer"] }),
           expect.any(String),
@@ -873,6 +884,16 @@ describe("ReportsService", () => {
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
+    });
+
+    it("takes turns with the event's organizers leaving it, before any other lock", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.VIEWER) as never);
+      prisma.report.createManyAndReturn.mockResolvedValue([eventReport()] as never);
+
+      await service.reportEvent(eventId, callerId, dto);
+
+      expect(prisma.$executeRaw.mock.calls[0]).toContain(`event-organizers:${eventId}`);
+      expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
     it("lets any member report the event itself, naming no photo and no member", async () => {
@@ -1176,7 +1197,7 @@ describe("ReportsService", () => {
 
       expect(result.targetType).toBe("MEMBER");
       expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId } },
+        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
       });
       expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
         data: [
@@ -2136,7 +2157,58 @@ describe("ReportsService", () => {
     beforeEach(() => {
       prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: ReportStatus.ACTIONED })]);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+    });
+
+    describe("a moderator's own case", () => {
+      const anotherModeratorId = "88888888-8888-8888-8888-888888888888";
+
+      beforeEach(() => {
+        prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+        prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: anotherModeratorId }] as never);
+      });
+
+      it.each([
+        ["filed one of the reports the verdict closes", { reporterId: moderatorId, reportedUserId: uploaderId }],
+        ["are reported in one of them", { reporterId: callerId, reportedUserId: moderatorId }],
+      ])("is another moderator's to settle when they %s", async (_case, report) => {
+        prisma.report.findMany.mockResolvedValue([report] as never);
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toMatchObject({
+          response: { code: "CANNOT_RESOLVE_OWN_REPORT" },
+        });
+        expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("is theirs to settle when no other moderator can, and the log says so", async () => {
+        prisma.report.findMany.mockResolvedValue([{ reporterId: moderatorId, reportedUserId: uploaderId }] as never);
+        prisma.user.findMany.mockResolvedValue([{ id: moderatorId }] as never);
+
+        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
+
+        expect(prisma.user.findMany).toHaveBeenCalledWith({
+          where: { platformRole: "MODERATOR", suspendedAt: null, deletionStartedAt: null },
+          select: { id: true },
+        });
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.resolved", moderatorId, ownCase: true }),
+          expect.any(String),
+        );
+      });
+
+      it("includes a report about an event they organize", async () => {
+        prisma.report.findUnique.mockResolvedValue(
+          loadedReport({ targetType: ReportTargetType.EVENT, photoId: null, reportedUserId: null }) as never,
+        );
+        prisma.eventAccess.findMany.mockResolvedValue([{ userId: moderatorId }] as never);
+
+        await expect(service.resolveAsPlatform(reportId, moderatorId, "DISMISS")).rejects.toMatchObject({
+          response: { code: "CANNOT_RESOLVE_OWN_REPORT" },
+        });
+      });
     });
 
     it("removes the photo and closes every OPEN report on it, in either queue, as the platform", async () => {

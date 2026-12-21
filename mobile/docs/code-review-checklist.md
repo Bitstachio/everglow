@@ -144,7 +144,7 @@ ESLint enforces relative imports inside a feature and blocks some cross-layer im
 See [API](./api.md). Spot-check:
 
 - [ ] `keys.ts` defines an `all` root key; mutations update or invalidate through that factory
-- [ ] Do not override default `staleTime` / refetch behavior without a reason
+- [ ] Do not override default `staleTime` / refetch / [retry](./exception-handling.md#reads-that-are-tried-again) behavior without a reason
 
 ## Shared infrastructure
 
