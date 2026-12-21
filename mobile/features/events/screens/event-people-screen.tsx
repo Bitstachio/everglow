@@ -4,6 +4,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { IconButton } from "@/components/ui/icon-button";
+import { Notice } from "@/components/ui/notice";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
@@ -171,6 +172,7 @@ const EventPeopleScreen = () => {
         </BottomSheet>
       )}
 
+      {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
       <FilmGrain />
     </SafeAreaView>
   );
