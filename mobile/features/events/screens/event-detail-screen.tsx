@@ -25,6 +25,7 @@ import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GalleryFiltersSheet } from "../components/gallery-filters-sheet";
 import { GallerySectionHeader } from "../components/gallery-section-header";
 import { GalleryTile } from "../components/gallery-tile";
+import { GalleryWaiting } from "../components/gallery-waiting";
 import { EventStatsBar } from "../components/event-stats-bar";
 import { EventHeader } from "../components/event-header";
 import { EventFooter, type FooterAction, type EventFooterProps } from "../components/event-footer";
@@ -96,7 +97,7 @@ const EventDetailScreen = () => {
     );
   }
 
-  if (screen.isLoading || !event) return <ScreenState state="loading" />;
+  if (!event) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const count = eventPhotoCount(frames.length, event.photoCount);
 
@@ -297,6 +298,7 @@ const EventDetailScreen = () => {
       {stage === "empty" || showsSheet ? (
         <GallerySectionHeader
           count={screen.galleryCount}
+          counting={screen.filtering}
           filterActive={screen.filterActive}
           showFilter={count > 0}
           onFilterPress={screen.onOpenFilters}
@@ -391,7 +393,9 @@ const EventDetailScreen = () => {
         // Selection only swaps overlay controls; keep the content height and scroll position unchanged.
         ListHeaderComponent={header}
         ListEmptyComponent={
-          screen.filterEmpty ? (
+          screen.photosWaiting && showsSheet ? (
+            <GalleryWaiting count={screen.galleryCount} />
+          ) : screen.filterEmpty ? (
             <View className="px-5 py-8">
               <Text className="font-sans text-body text-text">{t("gallery.filter.emptyTitle")}</Text>
               <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.filter.emptyBody")}</Text>
@@ -402,7 +406,7 @@ const EventDetailScreen = () => {
                 {/* Retrying only helps when the filtered fetch failed; an empty match stays empty. */}
                 {screen.galleryError ? (
                   <View className="flex-1">
-                    <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRefresh} />
+                    <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRetryGallery} />
                   </View>
                 ) : null}
               </View>
@@ -427,7 +431,7 @@ const EventDetailScreen = () => {
             </View>
           ) : screen.galleryError && !screen.filterEmpty ? (
             <View className="px-5">
-              <Button title={t("common:actions.retry")} onPress={screen.onRefresh} />
+              <Button title={t("common:actions.retry")} onPress={screen.onRetryGallery} />
             </View>
           ) : null
         }

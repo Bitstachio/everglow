@@ -8,6 +8,20 @@ Photos and the files handed to the share sheet; `useRenewEventPhoto` and
 Viewer presentation and original-loading state live in colocated component
 hooks under `components/photo-viewer/`.
 
+The page opens from what the app already has. Home's copy of the event
+(`useListedEvent`) draws the cover, name, band and controls at once, for the
+caller's own role, while the event, its people and its photos are asked for
+together. Empty tiles hold the photos' place, so nothing moves when they land.
+Home's copy also stays when the event can't be reached, with the reason where
+the photos would be; a 403 or 404 replaces it with the error state. Only an
+event Home doesn't list waits behind a spinner, which has a Back button.
+
+Applying a filter keeps the last photos on screen, with a spinner in place of
+the count, until the new ones arrive. Nothing can be opened or marked until
+then, since a photo may be about to go. Offline it says there is no connection
+instead. The refresh spinner follows a pull only (`usePullRefresh`): reloads
+after an upload, a deletion or a return to the app are silent.
+
 The contact sheet fetches 60 photos at a time. Only scrolling near the end
 requests another page. Select all and Save all deliberately enumerate the
 whole visible collection; if a later page fails, they keep the previous
