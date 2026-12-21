@@ -254,6 +254,14 @@ describeDb("notifications against Postgres", () => {
             dedupeKey: `recent:${userId}`,
             createdAt: hoursAgo(20),
           },
+          // Only an hour old, but the day it calls "tomorrow" has begun.
+          {
+            userId,
+            type: NotificationType.GALLERY_CLOSING,
+            data: { eventId, window: "1d", until: hoursAgo(0.5).toISOString() },
+            dedupeKey: `past-its-day:${userId}`,
+            createdAt: hoursAgo(1),
+          },
           {
             userId,
             type: NotificationType.TEST,
@@ -267,10 +275,10 @@ describeDb("notifications against Postgres", () => {
 
       const result = await senderOn(a, expo).sendPending();
 
-      expect(result).toMatchObject({ claimed: 32, skipped: 30, sent: 2 });
+      expect(result).toMatchObject({ claimed: 33, skipped: 31, sent: 2 });
       expect(expo.sent).toHaveLength(4);
       expect(await a.notification.count({ where: { status: NotificationStatus.SKIPPED, lastError: "expired" } })).toBe(
-        30,
+        31,
       );
       const messages = expo.send.mock.calls.flatMap(([batch]) => batch) as { ttl?: number }[];
       const ttls = messages.flatMap(({ ttl }) => (ttl === undefined ? [] : [ttl]));
@@ -279,6 +287,35 @@ describeDb("notifications against Postgres", () => {
         expect(ttl).toBeGreaterThan(4 * 3600 - 60);
         expect(ttl).toBeLessThanOrEqual(4 * 3600);
       }
+      await a.event.delete({ where: { id: eventId } });
+    });
+
+    it("goes by the recipient's role when it is sent, not when it was queued", async () => {
+      const eventId = await createEvent(a);
+      await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
+      const role = { userId_eventId: { userId, eventId } };
+      const queueOne = async (type: NotificationType, data: object) => {
+        const expo = fakeExpo(0);
+        await a.notification.create({
+          data: { userId, type, data: { eventId, ...data }, dedupeKey: `${type}:${userId}:${randomUUID()}` },
+        });
+        return { expo, deliver: () => senderOn(a, expo).sendPending() };
+      };
+      const shown = (expo: ReturnType<typeof fakeExpo>) => {
+        const [[message]] = expo.send.mock.calls[0] as unknown as [{ body: string; data: { url: string } }[]];
+        return [message.body, message.data.url];
+      };
+
+      const opened = await queueOne(NotificationType.GALLERY_OPENED, {});
+      await a.eventAccess.update({ where: role, data: { accessLevel: AccessLevel.VIEWER } });
+      await opened.deliver();
+      expect(shown(opened.expo)).toEqual(["See the photos as people add them.", `/events/${eventId}`]);
+
+      const removed = await queueOne(NotificationType.PHOTO_REMOVED, { photoId: randomUUID() });
+      await a.eventAccess.delete({ where: role });
+      await removed.deliver();
+      expect(shown(removed.expo)).toEqual(["One of your photos was removed from an event.", "/"]);
+
       await a.event.delete({ where: { id: eventId } });
     });
 

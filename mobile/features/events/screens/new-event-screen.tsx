@@ -18,8 +18,7 @@ import { GuestLine } from "../components/guest-line";
 import { EventCard } from "../components/event-card";
 import { EventNameField } from "../components/event-name-field";
 import { EventLimitReached } from "../components/event-limit-reached";
-import { WhenField } from "../components/when-field";
-import { DatePickerCard } from "../components/date-picker-card";
+import { WhenPicker } from "../components/when-picker";
 import { useNewEventScreen } from "../hooks/use-new-event-screen";
 
 /**
@@ -39,7 +38,6 @@ const NewEventScreen = () => {
     isLoading,
     error,
     onLoad,
-    whenField,
     guestLineRef,
     onNameSubmit,
     film,
@@ -145,13 +143,7 @@ const NewEventScreen = () => {
               )}
             />
 
-            <WhenField
-              testID="new-event-when"
-              heading={t("when.heading")}
-              disabled={isLoading}
-              onPress={when.onOpen}
-              {...whenField}
-            />
+            <WhenPicker disabled={isLoading} {...when} />
 
             <DurationChoice
               heading={t("duration.heading")}
@@ -194,19 +186,15 @@ const NewEventScreen = () => {
 
       <PhotoCropModal {...coverCrop} shape={{ aspect: COVER_ASPECT }} />
 
-      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={t("when.edge")}>
-        <DatePickerCard edge={t("when.edge")} {...when.slip} />
-      </BottomSheet>
-
       <BottomSheet
         visible={leave.visible}
         onClose={leave.onKeepEditing}
         kind="confirm"
-        accessibilityLabel={t("leave.title")}
+        accessibilityLabel={leave.copy.title}
       >
-        <DialogCard edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
+        <DialogCard edge={leave.copy.edge} title={leave.copy.title} body={leave.copy.body}>
           <Button title={t("leave.keep")} onPress={leave.onKeepEditing} />
-          <Button title={t("leave.throwAway")} variant="secondary" onPress={leave.onThrowAway} />
+          <Button title={leave.copy.confirm} variant="secondary" onPress={leave.onThrowAway} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

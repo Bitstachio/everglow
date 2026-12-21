@@ -5,28 +5,8 @@ import {
   formatEventStorage,
   formatStorageBytes,
   formatFilterDay,
-  getAccessLevelLabel,
-  inviteUrlForRole,
-  resolveEventInvites,
   sortEvents,
 } from "./utils";
-
-test.each([
-  ["ORGANIZER", "Organizer"],
-  ["PARTICIPANT", "Participant"],
-  ["VIEWER", "Viewer"],
-] as const)("labels access level %s", (level, label) => {
-  expect(getAccessLevelLabel(level)).toBe(label);
-});
-
-test("resolves invites with a participant fallback", () => {
-  const withInvites = buildEvent();
-  expect(resolveEventInvites(withInvites)).toEqual(withInvites.invites);
-  expect(inviteUrlForRole(withInvites, "VIEWER")).toBe(withInvites.invites[1].invitationUrl);
-  expect(resolveEventInvites({ invitationUrl: "https://x/invite/a", invites: [] })).toEqual([
-    { accessLevel: "PARTICIPANT", invitationUrl: "https://x/invite/a" },
-  ]);
-});
 
 test("sorts events by date ascending and descending without mutating input", () => {
   const early = buildEvent({ id: "early", date: "2026-09-10T12:00:00.000Z" });

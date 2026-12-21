@@ -49,21 +49,13 @@ jobs:
           test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN on the api-staging environment (infra README)."; exit 1; }
           test -n "$AWS_REGION" || { echo "Set AWS_REGION on the api-staging environment (infra README)."; exit 1; }
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Assume the GitHub deploy role
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: github-actions-api-staging
-          role-skip-session-tagging: true
-
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.25.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: pnpm
@@ -72,6 +64,29 @@ jobs:
       - name: Install API dependencies
         working-directory: api
         run: pnpm install --frozen-lockfile
+
+      - name: Install Copilot
+        env:
+          COPILOT_VERSION: v1.34.1
+          # Of the Linux amd64 binary in that release. Change both together.
+          COPILOT_SHA256: 620117da1445bceffecc51d7e73d1798938c4b68a242dc4eadd056aa48467a65
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/copilot"
+          curl -fsSL -o "$file" \
+            "https://github.com/aws/copilot-cli/releases/download/${COPILOT_VERSION}/copilot-linux-amd64-${COPILOT_VERSION}"
+          echo "$COPILOT_SHA256  $file" | sha256sum --check --strict
+          sudo install -m 0755 "$file" /usr/local/bin/copilot
+          copilot version
+
+      # After every download and install, so those run without AWS credentials in the environment.
+      - name: Assume the GitHub deploy role
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-actions-api-staging
+          role-skip-session-tagging: true
 
       - name: Read the staging database URL
         id: database-url
@@ -115,13 +130,6 @@ jobs:
             fi
             sleep $((i * 5))
           done
-
-      - name: Install Copilot
-        run: |
-          sudo curl -fsSL -o /usr/local/bin/copilot \
-            https://github.com/aws/copilot-cli/releases/download/v1.34.1/copilot-linux-amd64-v1.34.1
-          sudo chmod +x /usr/local/bin/copilot
-          copilot version
 
       - name: Deploy the API
         working-directory: api

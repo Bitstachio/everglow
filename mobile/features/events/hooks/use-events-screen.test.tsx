@@ -6,7 +6,7 @@ import { buildEvent } from "../testing/fixtures";
 import { useEventsScreen } from "./use-events-screen";
 
 const mockFindAll = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
@@ -16,7 +16,7 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada", avatarUrl: null } } }),
 }));
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ navigate: mockNavigate }),
   useFocusEffect: (callback: () => void) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
     useEffect(callback, [callback]);
@@ -55,7 +55,7 @@ const renderHome = async () => {
 
 beforeEach(() => {
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
@@ -84,11 +84,11 @@ test("routes to create, to the scanner and to a roll's page", async () => {
   await screen.findByText("Loaded");
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "New event" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/create");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/create");
   await user.press(screen.getByRole("button", { name: "Scan" }));
-  expect(mockPush).toHaveBeenCalledWith("/join");
+  expect(mockNavigate).toHaveBeenCalledWith("/join");
   await user.press(screen.getByRole("button", { name: "Open roll" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/roll-7");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/roll-7");
 });
 
 test("a connection failure shows the offline state without alerting", async () => {

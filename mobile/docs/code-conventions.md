@@ -143,6 +143,16 @@ components / ui / bottom - sheet / index.tsx;
 
 Expo Router keeps its own path conventions in `app/`: `_layout.tsx`, `[id].tsx`, and route groups like `(tabs)/`. Those are allowed; do not rename them to force kebab-case. The flat-file rule does not apply under `app/`.
 
+### Simplicity and smoothness
+
+The app is simple and smooth: every tap answers at once, and nothing stutters while it scrolls or moves. When a change could be simpler or do less work, make it so before adding to it.
+
+- **Keep state next to what it changes.** A tap renders the part that changes, not the screen. A calendar keeps the tapped day and hands it over when it is set (`DatePickerSheet`); a screen hook holds what the whole screen needs. Watch one form field, or only what you need from it (`useWatch` with `compute`), not every letter.
+- **Don't build what isn't on screen.** Long lists use `FlatList` or `SectionList`. Other months, closed sheets, and later pages cost nothing until they come near.
+- **Animate on the UI thread.** Use Reanimated shared values, or `useNativeDriver: true`. No `setState` for each frame of a scroll, drag, or animation.
+- **Every tap answers at once.** The control changes, or shows progress, before any request or heavy work finishes.
+- **Measure before optimizing.** Count renders with React's `Profiler` and say what changed in the PR. React Compiler already memoizes, so add `memo`, `useMemo`, or `useCallback` only where the count shows it helps. The compiler skips a component or hook that has `try … finally` in it; reset the state after the `catch` instead.
+
 ### Imports
 
 Use the `@/` path alias for cross-folder imports:
@@ -232,8 +242,11 @@ Do not extract a shared component for a one-off arrangement. A header that place
 ### `hooks/`: app-wide hooks
 
 - Cross-feature hooks (for example, `useReduceMotion`).
+- A finished request that goes back, opens a screen or shows an alert does it through `useWhenInFront`: never after the
+  screen was left, and only on the way back when another screen, such as one from a notification, covers it.
 - Feature screen and form hooks belong in `features/<name>/hooks/`, not here.
 - Hooks private to one UI component belong next to that component (same-named folder), not here. See [Component logic and hooks](#component-logic-and-hooks).
+- A list that can be pulled to refresh takes `refreshing` and `onRefresh` from `usePullRefresh`, never from a query's `isRefetching`: the spinner moves the list down, so it may only show for a pull.
 
 ### `lib/`: shared utilities and API client
 
@@ -261,7 +274,7 @@ Summary of what ESLint adds on top of codebase conventions:
 | Screen hooks              | `features/**/hooks/**`      | No SDK, screens, or components; named exports only         |
 | API hooks                 | `features/**/api/**`        | Named exports only                                         |
 
-Legacy exemptions (`features/events/**` screens via `legacyFeatureNames`, `app/events/**`, and a `legacyStyleSheetPaths` allowlist for `local/no-stylesheet`) exist so old code keeps passing lint until refactored to match `features/profile/` and NativeWind.
+Legacy exemptions (`features/events/**` screens via `legacyFeatureNames`, and `app/events/**`) exist so old code keeps passing lint until refactored to match `features/profile/` and NativeWind.
 
 ## 4. Code review
 
@@ -290,5 +303,4 @@ When refactoring `events`, gallery, or other pre-profile code:
 1. Match `features/profile/` structure and patterns.
 2. Convert `function` declarations to arrow `const` bindings.
 3. Keep file and folder names kebab-case (`local/kebab-case-filename`). Prefer flat component files; extract non-trivial component logic into a hook and colocate it in a same-named folder when private (`local/no-component-folder`).
-4. Replace `StyleSheet` with NativeWind `className` and remove the path from `legacyStyleSheetPaths` in `eslint.config.js`.
-5. Remove the relevant ESLint legacy exemptions in the same PR.
+4. Remove the relevant ESLint legacy exemptions in the same PR.

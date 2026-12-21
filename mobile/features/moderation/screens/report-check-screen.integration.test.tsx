@@ -1,6 +1,7 @@
 // Integration tests compose the real screens with their data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -11,7 +12,7 @@ import ReportCheckScreen from "./report-check-screen";
 import ReportsScreen from "./reports-screen";
 
 const mockParams = jest.fn();
-const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() };
+const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), navigate: jest.fn() };
 const mockListReports = jest.fn();
 const mockResolve = jest.fn();
 const mockEvent = buildEvent({ id: "event-1", title: "Sam & Jo’s wedding" });
@@ -52,6 +53,8 @@ jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "u-or
 jest.mock("expo-router", () => ({
   router: new Proxy({}, { get: (_target, key: keyof typeof mockRouter) => mockRouter[key] }),
   useLocalSearchParams: () => mockParams(),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 
 const initialMetrics = {
@@ -63,7 +66,6 @@ let next = 0;
 const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto => ({
   id: `report-${++next}`,
   eventId: "event-1",
-  eventTitle: "Sam & Jo’s wedding",
   targetType: "PHOTO",
   photoId: "photo-144",
   reportedUserId: "u-marcus",
@@ -71,9 +73,6 @@ const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto =
   note: null,
   status: "OPEN",
   queue: "ORGANIZERS",
-  closedReason: null,
-  closedByRole: null,
-  resolvedById: null,
   resolvedAt: null,
   createdAt: "2026-10-30T10:00:00.000Z",
   ...overrides,
@@ -101,6 +100,7 @@ const removeTheFrame = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEvent.timezone = "UTC";
   mockParticipants[1] = { ...mockParticipants[1], photoCount: 0 };
   mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-144" });
   mockResolve.mockResolvedValue({ data: { data: report({ status: "ACTIONED" }), meta: {} } });
@@ -125,7 +125,7 @@ test("10.8 lists one ticket per frame with its reasons, never who reported it", 
   expect(screen.getByText("Done · 1 this week")).toBeOnTheScreen();
 
   await userEvent.setup().press(screen.getByRole("button", { name: /Photo 2/ }));
-  expect(mockRouter.push).toHaveBeenCalledWith({
+  expect(mockRouter.navigate).toHaveBeenCalledWith({
     pathname: "/events/[id]/report-check",
     params: { id: "event-1", key: "frame:photo-144" },
   });
@@ -147,6 +147,15 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
   );
 });
 
+test("tells when a photo was added on the event's clock, and doesn't cut the label", async () => {
+  mockEvent.timezone = "Asia/Kathmandu";
+  mockListReports.mockImplementation(() => listed([report()]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByText(/^Marcus Bell · .*, \d\d:\d\d$/)).toBeOnTheScreen();
+  expect(String(screen.getByText("Added by").props.className).split(" ")).toContain("shrink-0");
+});
+
 test("a failed decision says so and stays", async () => {
   mockListReports.mockImplementation(() => listed([report()]));
   mockResolve.mockRejectedValue(createApiError("Network error. Please check your connection."));
@@ -166,6 +175,34 @@ test("a decision someone else already made just goes back", async () => {
   await removeTheFrame();
 
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+});
+
+describe("a photo without copies (HEIC)", () => {
+  const heic = buildPhoto({ id: "photo-144", addedById: "u-marcus", contentType: "image/heic", displayUrl: null });
+  const original = [{ uri: heic.url, cacheKey: "photo:photo-144:original" }];
+  const listedPhoto = mockPhotos[0];
+  beforeEach(() => {
+    mockPhotos[0] = heic;
+    mockListReports.mockImplementation(() => listed([report()]));
+  });
+  afterEach(() => {
+    mockPhotos[0] = listedPhoto;
+  });
+
+  test("shows its original in the list, never asking for a thumbnail", async () => {
+    mockParams.mockReturnValue({ id: "event-1" });
+    await renderWithClient(<ReportsScreen />);
+    expect((await screen.findByTestId("report-row-photo", { includeHiddenElements: true })).props.source).toEqual(
+      original,
+    );
+  });
+
+  test("shows its original on the ticket, blurred until the organizer looks", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const photo = await screen.findByTestId("report-check-photo", { includeHiddenElements: true });
+    expect(photo.props.source).toEqual(original);
+    expect(photo.props.blurRadius).toBe(40);
+  });
 });
 
 test("10.10 a frame with Everglow tells organizers no more than that", async () => {
@@ -348,4 +385,13 @@ test("10.8 reads every page of open reports, and only recent ones for Done", asy
   expect(screen.getByText("Done · 1 this week")).toBeOnTheScreen();
   const openCalls = mockListReports.mock.calls.filter(([options]) => options.query.status === "OPEN");
   expect(openCalls).toHaveLength(pages);
+});
+
+test("two quick taps decide once", async () => {
+  mockListReports.mockImplementation(() => listed([report()]));
+  mockResolve.mockReturnValue(new Promise(() => {}));
+  await renderWithClient(<ReportCheckScreen />);
+  await pressTwice(await screen.findByRole("button", { name: "Keep it, it’s fine" }));
+  await waitFor(() => expect(mockResolve).toHaveBeenCalled());
+  expect(mockResolve).toHaveBeenCalledTimes(1);
 });

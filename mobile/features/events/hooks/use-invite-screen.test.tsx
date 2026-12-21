@@ -51,7 +51,9 @@ beforeEach(() => {
     data: buildEvent({
       title: "Nadia turns 30",
       date: "2026-11-07",
-      galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+      // The last minute of 14 November in Vancouver: already the 15th in Toronto and Halifax.
+      timezone: "America/Vancouver",
+      galleryClosesAt: "2026-11-15T06:59:59.999Z",
       usage: { members: 18, storageBytes: "0" },
     }),
   };
@@ -70,7 +72,7 @@ test("fills the participant envelope in first", async () => {
     admits: "participant",
     accessibilityLabel: "Participant invite for Nadia turns 30",
   });
-  expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend");
+  expect(result.current.invitationUrl).toBe("https://everglow.social/join/weekend");
 });
 
 test("switches to the viewer envelope and its own link", async () => {
@@ -82,7 +84,7 @@ test("switches to the viewer envelope and its own link", async () => {
     admits: "viewer",
     accessibilityLabel: "Viewer invite for Nadia turns 30",
   });
-  expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend-viewer");
+  expect(result.current.invitationUrl).toBe("https://everglow.social/join/weekend-viewer");
 });
 
 test("a roll that never closes has no pick-up date", async () => {
@@ -133,7 +135,7 @@ test("05.3 shares the envelope's link through the share sheet", async () => {
   await act(() => result.current.onShare());
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://events.everglow.app/invite/weekend",
+    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend",
   });
 });
 
@@ -211,7 +213,8 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
   mockEvent = {
     data: buildEvent({
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      // Noon on the event's clock (UTC in the fixture), whatever the machine's.
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
       invites: [],
     }),
   };

@@ -1,5 +1,6 @@
-import { NotificationType } from "generated/prisma/client";
+import { AccessLevel, NotificationType } from "generated/prisma/client";
 import {
+  GALLERY_CLOSING_WINDOWS,
   NOTIFICATION_CATALOGUE,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_LOCALES,
@@ -27,8 +28,12 @@ const SAMPLES: { [T in NotificationType]: NotificationDataByType[T] } = {
     eventId: "11111111-1111-1111-1111-111111111111",
     reportId: "33333333-3333-3333-3333-333333333333",
   },
-  GALLERY_OPENED: { eventId: "11111111-1111-1111-1111-111111111111" },
-  GALLERY_CLOSING: { eventId: "11111111-1111-1111-1111-111111111111", window: "1d" },
+  GALLERY_OPENED: { eventId: "11111111-1111-1111-1111-111111111111", until: "2026-11-14T04:59:59.999Z" },
+  GALLERY_CLOSING: {
+    eventId: "11111111-1111-1111-1111-111111111111",
+    window: "1d",
+    until: "2026-11-13T04:59:59.999Z",
+  },
 };
 
 const cases = Object.values(NotificationType).flatMap((type) => NOTIFICATION_LOCALES.map((locale) => [type, locale]));
@@ -38,6 +43,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
     const rendered = notificationDefinitionOf(type as NotificationType).render(
       SAMPLES[type as NotificationType],
       locale as "en",
+      AccessLevel.ORGANIZER,
     );
 
     expect(rendered.title.length).toBeGreaterThan(0);
@@ -90,7 +96,10 @@ describe("NOTIFICATION_CATALOGUE", () => {
   ])("says %p waiting reports and %p hidden photos", (waiting, hiddenPhotos, title, body) => {
     const { render } = NOTIFICATION_CATALOGUE.REPORT_TO_CHECK;
 
-    expect(render({ ...SAMPLES.REPORT_TO_CHECK, waiting, hiddenPhotos }, "en")).toMatchObject({ title, body });
+    expect(render({ ...SAMPLES.REPORT_TO_CHECK, waiting, hiddenPhotos }, "en", AccessLevel.ORGANIZER)).toMatchObject({
+      title,
+      body,
+    });
   });
 
   it("replaces an event's earlier report push, with a key Apple accepts", () => {
@@ -99,6 +108,68 @@ describe("NOTIFICATION_CATALOGUE", () => {
     expect(key).toBe(`reports:${SAMPLES.REPORT_TO_CHECK.eventId}`);
     expect(Buffer.byteLength(key)).toBeLessThanOrEqual(64);
     expect(NOTIFICATION_CATALOGUE.PHOTO_HIDDEN.replaceKey?.(SAMPLES.PHOTO_HIDDEN)).toBe(key);
+  });
+
+  describe("a notice that is only true for a while", () => {
+    const eventId = "11111111-1111-1111-1111-111111111111";
+    const until = "2026-11-13T04:59:59.999Z";
+
+    it.each([NotificationType.GALLERY_OPENED, NotificationType.GALLERY_CLOSING])("%s is valid until then", (type) => {
+      const definition = notificationDefinitionOf(type);
+
+      expect(definition.validUntil?.({ eventId, window: "1d", until })).toEqual(new Date(until));
+      // Rows queued before `until` was added.
+      expect(definition.isData({ eventId, window: "1d" })).toBe(true);
+      expect(definition.validUntil?.({ eventId, window: "1d" })).toBeUndefined();
+      for (const wrong of ["soon", 5, null]) {
+        expect(definition.isData({ eventId, window: "1d", until: wrong })).toBe(false);
+      }
+    });
+  });
+
+  it.each([
+    [AccessLevel.ORGANIZER, "Add your photos."],
+    [AccessLevel.PARTICIPANT, "Add your photos."],
+    [AccessLevel.VIEWER, "See the photos as people add them."],
+  ])("asks for photos when an event opens only from people who can add them: %s", (access, body) => {
+    const { render } = NOTIFICATION_CATALOGUE.GALLERY_OPENED;
+
+    expect(render({ eventId: "e1" }, "en", access)).toEqual({ title: "An event is open", body, url: "/events/e1" });
+  });
+
+  it.each([NotificationType.PHOTO_REMOVED, NotificationType.MEMBER_REMOVED])(
+    "opens the event from %s only for someone who is in it",
+    (type) => {
+      const { render } = notificationDefinitionOf(type);
+
+      expect(render({ eventId: "e1" }, "en", null).url).toBe("/");
+      expect(render({ eventId: "e1" }, "en", AccessLevel.VIEWER).url).toBe("/events/e1");
+    },
+  );
+
+  it("tells someone they were removed without saying an organizer did it, since a moderator can have", () => {
+    const { render } = NOTIFICATION_CATALOGUE.MEMBER_REMOVED;
+
+    expect(render({ eventId: "e1", reportId: "r1" }, "en", null)).toEqual({
+      title: "You were removed from an event",
+      body: "Only an organizer can let you back in.",
+      url: "/",
+    });
+  });
+
+  it("names the day a gallery closes, and gives nobody both the day-before and the last-day reminder", () => {
+    const { render, dedupeKey } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING;
+    const eventId = "e1";
+
+    expect(
+      GALLERY_CLOSING_WINDOWS.map((window) => render({ eventId, window }, "en", AccessLevel.VIEWER).title),
+    ).toEqual(["An event closes today", "An event closes tomorrow", "An event closes in 7 days"]);
+    // The keys already stored for "1d" and "7d" keep working.
+    expect(GALLERY_CLOSING_WINDOWS.map((window) => dedupeKey("u1", { eventId, window }))).toEqual([
+      "gallery_closing:1d:e1:u1",
+      "gallery_closing:1d:e1:u1",
+      "gallery_closing:7d:e1:u1",
+    ]);
   });
 
   it("keeps TEST on the account channel with no ttl, so a test reaches a phone that was off", () => {

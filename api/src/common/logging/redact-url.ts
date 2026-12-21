@@ -8,8 +8,8 @@ import { createHash } from "crypto";
  */
 export const inviteTokenHash = (token: string): string => createHash("sha256").update(token).digest("hex");
 
-// GET /events/invites/:token/preview, under any prefix, with or without a query string.
-const INVITE_PREVIEW_PATH = /(\/events\/invites\/)([^/?#]+)(?=\/preview(?:[/?#]|$))/;
+// GET /events/invites/:token/preview and /public, under any prefix, with or without a query string.
+const INVITE_PREVIEW_PATH = /(\/events\/invites\/)([^/?#]+)(?=\/(?:preview|public)(?:[/?#]|$))/;
 
 const decoded = (segment: string): string => {
   try {
