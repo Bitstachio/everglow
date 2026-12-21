@@ -17,12 +17,15 @@ describe("PlatformModeratorGuard", () => {
     guard = new PlatformModeratorGuard(prisma as unknown as PrismaService);
   });
 
-  it("lets a platform moderator through, reading the role from the database", async () => {
-    prisma.user.findUnique.mockResolvedValue({ platformRole: "MODERATOR" } as never);
+  it.each(["MODERATOR", "ADMIN"])(
+    "lets a platform %s through, reading the role from the database",
+    async (platformRole) => {
+      prisma.user.findUnique.mockResolvedValue({ platformRole } as never);
 
-    await expect(guard.canActivate(contextFor({ id: userId }))).resolves.toBe(true);
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: userId }, select: { platformRole: true } });
-  });
+      await expect(guard.canActivate(contextFor({ id: userId }))).resolves.toBe(true);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: userId }, select: { platformRole: true } });
+    },
+  );
 
   it.each([
     ["an ordinary user", { platformRole: null }],

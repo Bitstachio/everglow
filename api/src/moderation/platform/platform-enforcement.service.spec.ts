@@ -383,10 +383,12 @@ describe("PlatformEnforcementService", () => {
     });
 
     it.each([
-      ["active", null],
-      ["already suspended", new Date()],
-    ])("refuses suspending another moderator whose account is %s", async (_label, suspendedAt) => {
-      prisma.user.findUnique.mockResolvedValue({ suspendedAt, platformRole: "MODERATOR" } as never);
+      ["moderator", "active", null],
+      ["moderator", "already suspended", new Date()],
+      ["admin", "active", null],
+      ["admin", "already suspended", new Date()],
+    ])("refuses suspending another %s whose account is %s", async (role, _label, suspendedAt) => {
+      prisma.user.findUnique.mockResolvedValue({ suspendedAt, platformRole: role.toUpperCase() } as never);
 
       await expect(service.suspendUser(userId, moderatorId)).rejects.toMatchObject({
         response: { code: "CANNOT_SUSPEND_MODERATOR" },
