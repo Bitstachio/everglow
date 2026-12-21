@@ -7,13 +7,12 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useUpdateProfileMutation } from "../api/mutations";
+import type { EditDisplayNameValues } from "../types";
 
 const makeEditDisplayNameSchema = (t: TFunction<"you">) =>
   z.object({
     name: z.string().trim().min(1, t("editCard.nameRequired")).max(255, t("editCard.nameTooLong")),
   });
-
-export type EditDisplayNameValues = z.infer<ReturnType<typeof makeEditDisplayNameSchema>>;
 
 type UseEditDisplayNameFormParams = {
   initialName: string;
