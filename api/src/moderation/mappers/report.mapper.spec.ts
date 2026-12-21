@@ -39,7 +39,6 @@ describe("ReportMapper", () => {
       expect(ReportMapper.toResponseDto(report)).toEqual({
         id: report.id,
         eventId: report.eventId,
-        eventTitle: "Ana & Ben",
         targetType: "PHOTO",
         photoId: report.photoId,
         reportedUserId: report.reportedUserId,
@@ -47,22 +46,24 @@ describe("ReportMapper", () => {
         note: report.note,
         status: "DISMISSED",
         queue: "ORGANIZERS",
-        closedReason: "DISMISSED",
-        closedByRole: "ORGANIZER",
-        resolvedById: report.resolvedById,
         resolvedAt: now,
         createdAt: now,
       });
     });
 
-    it("hides which moderator closed a report the platform closed", () => {
-      const dto = ReportMapper.toResponseDto({ ...report, closedByRole: "PLATFORM" });
+    it("never says who filed the report, nor why or by whom it was closed", () => {
+      const closures: Partial<Report>[] = [
+        { closedReason: "REPORTER_REMOVED" },
+        { status: "ACTIONED", closedReason: "ACCOUNT_SUSPENDED", closedByRole: "PLATFORM" },
+      ];
 
-      expect(dto.resolvedById).toBeNull();
-    });
+      for (const closure of closures) {
+        const dto = ReportMapper.toResponseDto({ ...report, ...closure });
 
-    it("never exposes who filed the report", () => {
-      expect(ReportMapper.toResponseDto(report)).not.toHaveProperty("reporterId");
+        for (const field of ["reporterId", "closedReason", "closedByRole", "resolvedById"]) {
+          expect(dto).not.toHaveProperty(field);
+        }
+      }
     });
   });
 

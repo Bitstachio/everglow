@@ -20,6 +20,12 @@ const headerOf = (token: string): { kid?: unknown; alg?: unknown } | undefined =
 };
 
 /**
+ * The refusal jsonwebtoken gives a token whose algorithm isn't in `algorithms`,
+ * so every algorithm but RS256 is logged with one reason.
+ */
+const invalidAlgorithm = (): Error => Object.assign(new Error("invalid algorithm"), { name: "JsonWebTokenError" });
+
+/**
  * Why a verified token still isn't the app's: a machine-to-machine grant, or
  * a token issued to another application of the tenant. Undefined when it is.
  */
@@ -51,8 +57,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         done: (err: Error | null, key?: string) => void,
       ) => {
         const header = headerOf(rawJwtToken);
-        // Not a JWT, or not RS256: no key, and jsonwebtoken says what is wrong with it.
-        if (header?.alg !== "RS256") return done(null);
+        // Not a JWT: no key, and jsonwebtoken says it is malformed.
+        if (!header) return done(null);
+        // Not RS256 (HS256 keyed with our public key, "none", …): refused here with
+        // jsonwebtoken's own reason. With no key, jsonwebtoken would blame a missing key.
+        if (header.alg !== "RS256") return done(invalidAlgorithm());
 
         // A key id the set doesn't have is the token's fault: refused with that
         // reason. No key set at all is ours (SigningKeysUnavailableError), and

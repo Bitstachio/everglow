@@ -1,33 +1,34 @@
-import { render, screen, userEvent, act, waitFor } from "@testing-library/react-native";
-import { Button } from "@/components/ui/button";
-import { FormField } from "@/components/ui/form-field";
-import { View, Text } from "react-native";
+import { SettingsTextEdit } from "@/components/ui/settings-text-edit";
+import { renderWithI18n } from "@/testing/render";
+import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { Controller } from "react-hook-form";
 import { useEditDisplayNameForm } from "./use-edit-display-name-form";
 
 const mockSave = jest.fn();
 jest.mock("../api/mutations", () => ({ useUpdateProfileMutation: () => ({ mutateAsync: mockSave }) }));
 
+/** The form with the field and button the sheet on You shows, without the sheet. */
 const Probe = ({ initialName = "Ada", onSuccess = jest.fn() }: { initialName?: string; onSuccess?: () => void }) => {
   const { form, onSubmit } = useEditDisplayNameForm({ initialName, onSuccess });
+  const { errors, isDirty, isSubmitting } = form.formState;
   return (
-    <View>
-      <FormField
-        control={form.control}
-        name="name"
-        label="Display Name"
-        accessibilityLabel="Display Name"
-        editable={!form.formState.isSubmitting}
-      />
-      {form.formState.errors.root?.server?.message ? (
-        <Text accessibilityRole="alert">{form.formState.errors.root.server.message}</Text>
-      ) : null}
-      <Button
-        title="Save"
-        onPress={onSubmit}
-        isLoading={form.formState.isSubmitting}
-        disabled={form.formState.isSubmitting || !form.formState.isDirty}
-      />
-    </View>
+    <Controller
+      control={form.control}
+      name="name"
+      render={({ field, fieldState }) => (
+        <SettingsTextEdit
+          value={field.value}
+          onChangeText={field.onChange}
+          onBlur={field.onBlur}
+          accessibilityLabel="Display Name"
+          error={fieldState.error?.message ?? errors.root?.server?.message}
+          saveLabel="Save"
+          onSave={onSubmit}
+          isDirty={isDirty}
+          isSubmitting={isSubmitting}
+        />
+      )}
+    />
   );
 };
 
@@ -44,14 +45,14 @@ const fillName = async (value: string) => {
 };
 
 test("prefills the display name and disables unchanged Save", async () => {
-  await render(<Probe />);
+  await renderWithI18n(<Probe />);
   expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Ada");
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
 test("saves only the trimmed name and then reports success", async () => {
   const success = jest.fn();
-  await render(<Probe onSuccess={success} />);
+  await renderWithI18n(<Probe onSuccess={success} />);
   const user = await fillName("  Ada Lovelace  ");
   await user.press(screen.getByRole("button", { name: "Save" }));
   expect(mockSave).toHaveBeenCalledWith({ name: "Ada Lovelace" });
@@ -63,7 +64,7 @@ test.each([
   ["   ", "Your photos need a name"],
   ["a".repeat(256), "255 characters at most"],
 ])("rejects invalid name %s", async (name, message) => {
-  await render(<Probe />);
+  await renderWithI18n(<Probe />);
   const user = await fillName(name);
   await user.press(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText(message)).toBeOnTheScreen();
@@ -73,7 +74,7 @@ test.each([
 test("preserves the draft after a failure and allows retry", async () => {
   const success = jest.fn();
   mockSave.mockRejectedValueOnce(new Error("Could not save"));
-  await render(<Probe onSuccess={success} />);
+  await renderWithI18n(<Probe onSuccess={success} />);
   const user = await fillName("Grace");
   await user.press(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save your card. Try again.");
@@ -83,25 +84,27 @@ test("preserves the draft after a failure and allows retry", async () => {
   expect(success).toHaveBeenCalledTimes(1);
 });
 
-test("disables saving and editing while the request is pending", async () => {
+test("saves once and ignores typing while the request is pending", async () => {
   let finish!: () => void;
   mockSave.mockReturnValue(
     new Promise<void>((resolve) => {
       finish = resolve;
     }),
   );
-  await render(<Probe />);
+  await renderWithI18n(<Probe />);
   const user = await fillName("Grace");
   await user.press(screen.getByRole("button", { name: "Save" }));
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  expect(screen.getByLabelText("Display Name")).toHaveProp("editable", false);
+  // Typing is ignored; the field stays on, so the keyboard stays up.
+  await user.paste(screen.getByLabelText("Display Name"), "Grace Hopper");
+  expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Grace");
   await user.press(screen.getByRole("button", { name: "Save" }));
   expect(mockSave).toHaveBeenCalledTimes(1);
   await act(async () => finish());
 });
 
 test("updates a pristine form from profile data without replacing a draft", async () => {
-  const { rerender } = await render(<Probe initialName="" />);
+  const { rerender } = await renderWithI18n(<Probe initialName="" />);
   await rerender(<Probe initialName="Ada" />);
   expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Ada");
   await fillName("Grace");
@@ -111,7 +114,7 @@ test("updates a pristine form from profile data without replacing a draft", asyn
 
 test("whitespace-only changes close without a request", async () => {
   const success = jest.fn();
-  await render(<Probe onSuccess={success} />);
+  await renderWithI18n(<Probe onSuccess={success} />);
   const user = await fillName(" Ada ");
   await user.press(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(success).toHaveBeenCalledTimes(1));

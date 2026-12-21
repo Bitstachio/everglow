@@ -1,5 +1,6 @@
 {
   "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE": "This photo can't be added.",
   "STORAGE_RESERVATION_CONFLICT": "Another batch is still uploading. Please try again in a moment.",
+  "UPLOAD_REQUEST_KEY_USED": "This upload couldn't start. Please try again.",
   "VIEWER_CANNOT_UPLOAD": "You joined this event to look, so you can't add photos to it."
 }

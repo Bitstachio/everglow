@@ -13,6 +13,14 @@ export const REPORT_NOTE_PATTERN = /^(?:\n|\P{Cc})*$/u;
 // again or to run out the organizers' 24 hours and reach the platform.
 export const REPORT_DISMISSAL_COOLDOWN_DAYS = 7;
 
+// New reports one member may file in one event in any
+// REPORT_DAILY_LIMIT_WINDOW_HOURS, unless REPORT_DAILY_LIMIT says otherwise
+// (429 REPORT_DAILY_LIMIT_REACHED, docs/moderation.md §2). Far more than a
+// person with real concerns needs, and few enough that one member can't bury
+// the organizers. PLATFORM_ONLY_REPORT_REASONS are never limited nor counted.
+export const DEFAULT_REPORT_DAILY_LIMIT = 20;
+export const REPORT_DAILY_LIMIT_WINDOW_HOURS = 24;
+
 // OPEN reports on one photo, each by a different member, that hide it from
 // everyone but the event's organizers. Three keeps a single member, or a pair
 // acting together, from taking a photo down for the whole event.

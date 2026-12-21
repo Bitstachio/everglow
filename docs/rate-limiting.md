@@ -15,9 +15,12 @@ One line on the handler, naming a tier:
 async join(...) {}
 ```
 
-That is the whole change. No numbers in controllers, no module imports (`RateLimitModule` is global), no
+That is the whole code change. No numbers in controllers, no module imports (`RateLimitModule` is global), no
 Swagger decorator (the 429 is documented centrally), no test changes (the integration suite runs with rate
 limiting off).
+
+Then list the route under its tier in the [Tiers](#tiers) table. `route-contract.integration.spec.ts` compares that table
+with the code and fails until they agree, so moving or removing a limit means editing the table too.
 
 To exempt a handler or a whole controller from every limit, the global default included:
 
@@ -27,9 +30,12 @@ To exempt a handler or a whole controller from every limit, the global default i
 getHello() {}
 ```
 
+Name the route in the table's `default` row as well, and in the same spec, which allows only `GET /api/v2` today.
+
 To add a tier, add one entry to `RATE_LIMIT_TIER_DEFAULTS` in
 [`rate-limit.constants.ts`](../api/src/common/rate-limit/rate-limit.constants.ts). The `@RateLimit` argument type,
-the env override names, and the config all derive from that object. Document the new env pair in `api/.env.example`.
+the env override names, and the config all derive from that object. Document the new env pair in `api/.env.example`, and
+add the tier's row to the table, in the same order as the object.
 
 ## Tiers
 
@@ -58,6 +64,10 @@ Changing a username after onboarding is limited to **2 changes per 14 days**, li
 - Each real change is recorded in `UsernameChange` (user, old and new username, time). Choosing the first username at onboarding and saving the same username do not count, and name-only updates are never limited.
 - Inside the update's transaction the user's row is locked (`SELECT … FOR UPDATE`) before counting, so changes sent at the same moment are counted one after another. On real Postgres, five simultaneous changes record exactly two; without the lock all five got through.
 - Over the limit, `PATCH /users/me` answers **429** with `code: USERNAME_CHANGE_LIMITED` and a message naming the time. There is no `Retry-After` header: instead, `GET /users/me` returns `details.usernameChangeAvailableAt` (null when a change is allowed now), so the app can show the date before the user tries.
+
+## Not a tier: the daily report limit
+
+One member may file **20 new reports per event in 24 hours** (`REPORT_DAILY_LIMIT`, an environment variable read in `api/src/config/moderation.config.ts`; anything but a whole number of at least 1 falls back to 20). It is a product rule as well: it counts saved reports, not requests, so a repeat or a refused request uses nothing. It lives in `ReportsService.saveReport`, under a lock per member and event. Over the limit, the three report endpoints answer **429** with `code: REPORT_DAILY_LIMIT_REACHED` and no `Retry-After`. What counts and what doesn't is in [moderation.md](./moderation.md) §2.
 
 ## Keying and guard order
 
@@ -157,17 +167,33 @@ client shares the proxy's address and the whole user base shares one `default` b
 any caller sets `X-Forwarded-For` and picks a fresh bucket per request. The app is not deployed yet; set this
 when the topology is known, and verify with a request through the real load balancer.
 
-## Storage, and the multi-instance caveat
+## Where the counts live
 
-Counters live behind throttler's `ThrottlerStorage` interface. The only place that chooses an implementation is
-`createRateLimitStorage()` in [`rate-limit.storage.ts`](../api/src/common/rate-limit/rate-limit.storage.ts), which
-`RateLimitModule` hands to `ThrottlerModule`. Today it returns throttler's in-memory store.
+`RateLimitStorage` ([`rate-limit.storage.ts`](../api/src/common/rate-limit/rate-limit.storage.ts)) implements throttler's
+`ThrottlerStorage` interface and picks a place by tier:
 
-In-memory counters are per process. With N API instances behind a load balancer each keeps its own count, so a
-caller effectively gets up to N times every limit, and a restart clears all counts. That is acceptable for a
-single instance. Before scaling out, return a shared store from `createRateLimitStorage()` (for example
-`@nest-lab/throttler-storage-redis`); guards, decorators, and controllers do not change. The log
-de-duplication is also per process, so N instances may each log a blocked bucket once.
+| Tier                   | Counted in                            | With N copies of the API                   | After a restart or deploy |
+| ---------------------- | ------------------------------------- | ------------------------------------------ | ------------------------- |
+| `sensitive`, `uploads` | Postgres, the `RateLimitBucket` table | The limit holds across all of them         | The count is kept         |
+| `default`, `lookup`    | Memory, by each copy for itself       | A caller can reach up to N times the limit | The count starts again    |
+
+`sensitive` and `uploads` guard what someone could guess and what costs us something, so their limit has to mean what it
+says. The other two stop floods, where being out by the number of copies is fine. `default` also applies to every request,
+and counting it in Postgres would add a write to each one.
+
+- **Counting is one statement** (`INSERT … ON CONFLICT DO UPDATE`), so requests at the same moment are counted one after
+  another by the row's lock.
+- **If the database cannot count**, the copy counts in memory and logs `rate_limit.shared_count_failed`. A limit is never
+  the reason a request fails.
+- **The table is `UNLOGGED`.** A database crash, or a hosted database going to sleep, empties it. That costs at most one
+  window of counting, and a count does not wait for the disk.
+- **Rows hold no id or address**, only the hashed key, the count and when the window ends. Expired rows are deleted about
+  once an hour while there is traffic.
+
+The log de-duplication is per process, so N copies may each log a blocked bucket once.
+
+A shared cache such as Redis becomes worth its cost when `default` has to hold across copies too, or when counting shows
+up in the database's load. `RateLimitStorage` is then the only thing to change.
 
 ## Testing
 
@@ -184,6 +210,8 @@ de-duplication is also per process, so N instances may each log a blocked bucket
   It covers the 429 envelope and `Retry-After`, per-user keying, the pre-auth IP tier, the skip path, and
   `TRUST_PROXY` on and off.
 
+- **On a real Postgres**, `api/test/db/rate-limits.db.spec.ts` sends requests to two copies at the same moment and checks that
+  exactly the limit passes.
 - **Unit tests** build the guards directly with a fake `ThrottlerStorage`
   (`rate-limit.guard.spec.ts`): tier resolution, user vs IP keying, per-route buckets, skip, disabled. Config
   parsing, the rejection logger, the OpenAPI documenter, and the filter's `code` passthrough have their own specs.

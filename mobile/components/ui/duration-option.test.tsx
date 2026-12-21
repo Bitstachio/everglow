@@ -16,3 +16,8 @@ test("prints the film's name above the number", async () => {
   expect(screen.getByText("3")).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Weekend, 3 days" })).not.toBeChecked();
 });
+
+test("dims while a finger is on it", async () => {
+  await render(<DurationOption days={7} label="days" accessibilityLabel="7 days" onPress={jest.fn()} />);
+  expect(screen.getByRole("radio", { name: "7 days" })).toHaveProp("className", expect.stringContaining("active:"));
+});

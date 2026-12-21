@@ -1,8 +1,7 @@
 {
   "menu": "Event menu",
   "sub": {
-    "schedule": "{{range}} · {{duration}}",
-    "scheduleOpenEnded": "{{when}}"
+    "until": "until {{when}}"
   },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",

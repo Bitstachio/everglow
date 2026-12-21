@@ -6,7 +6,7 @@ const privacy: LegalDocument = {
   title: "Privacy policy",
   description:
     "What Everglow collects, why, where it is kept, for how long, who can see it, and how to ask us about it.",
-  updated: "2026-12-18",
+  updated: "2026-12-19",
   intro: [
     "Everglow is an app for shared photo albums. Each event gets a roll: one album that the host and the people they invite add photos to, which closes after a set time.",
     "This policy says what we collect, why, where it is kept, for how long, who can see it, and what you can ask of us. It covers the Everglow app and this website.",
@@ -31,7 +31,7 @@ const privacy: LegalDocument = {
     {
       id: "what-we-collect",
       source:
-        "docs/authentication.md §1; docs/credential-changes.md; api/prisma/schema.prisma (User, UserDetails, Event, Photo, Report, UserBlock, EventBan); docs/photos-architecture.md §1, §2; docs/moderation.md §1, §10; landing/README.md (waitlist)",
+        "docs/authentication.md §1; docs/credential-changes.md; api/prisma/schema.prisma (User, UserDetails, UserDevice, Event, Photo, Report, UserBlock, EventBan); docs/photos-architecture.md §1, §2; docs/moderation.md §1, §10; landing/README.md (waitlist)",
       heading: "What we collect",
       blocks: [
         {
@@ -41,6 +41,7 @@ const privacy: LegalDocument = {
             "**Sign-in.** You sign in with an email and password, or with Apple or Google, through our sign-in provider, Auth0. Auth0 holds your email address and password. Everglow never sees your password, and our own database doesn't store your email address.",
             "**Rolls.** For each roll: its name, description, date, cover photo, how long it stays open, who is on it and their role (organizer, participant, or viewer), and its invite links.",
             "**Photos.** Each photo you add, as the original file, with its size, type, who added it and when. We also make a small preview and a display copy of each photo.",
+            "**Your phone, if you allow notifications.** The address notifications are sent to, whether it is an iPhone or an Android phone, its language and its time zone, so that reminders come in your morning.",
             "**Safety records.** Reports you file (the reason and any note you write), people you block, removals and bans from a roll, and account suspensions.",
             "**Technical records.** Our servers log each request: the time, what was asked for, the result, and the ids of the account, roll or photo involved. Our storage keeps a record of each photo upload and download, including the IP address it came from.",
             "**Website waitlist.** If you join the waitlist on this website, your email address. Nothing else.",
@@ -153,7 +154,7 @@ const privacy: LegalDocument = {
     {
       id: "retention",
       source:
-        "docs/moderation.md §7 (Retention); docs/account-deletion.md §6a; docs/photos-architecture.md §12; docs/event-quotas.md; docs/authentication.md §6 (tombstones, EV-200); docs/photo-privacy.md (logs, EV-199)",
+        "docs/moderation.md §7 (Retention); docs/account-deletion.md §6a; docs/photos-architecture.md §12; docs/event-quotas.md; docs/notifications.md §2, §5; docs/authentication.md §6 (tombstones, EV-200); docs/photo-privacy.md (logs, EV-199)",
       heading: "How long we keep it",
       blocks: [
         {
@@ -175,6 +176,11 @@ const privacy: LegalDocument = {
               "Your account (name, username, profile photo)",
               "Until you delete your account.",
               "Deleted. See [Deleting your account](#deleting-your-account).",
+            ],
+            [
+              "Your phone's notification address, language and time zone",
+              "Until you sign out on it or delete your account, or until the app has not been opened on it for nine months.",
+              "Deleted.",
             ],
             [
               "A roll",

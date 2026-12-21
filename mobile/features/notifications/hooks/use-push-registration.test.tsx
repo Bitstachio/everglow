@@ -50,7 +50,11 @@ jest.mock("expo-secure-store", () => ({
   setItem: jest.fn(),
   deleteItemAsync: () => Promise.resolve(),
 }));
-jest.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-CA" }] }));
+let mockTimeZone = "America/Halifax";
+jest.mock("expo-localization", () => ({
+  getLocales: () => [{ languageTag: "en-CA" }],
+  getCalendars: () => [{ timeZone: mockTimeZone }],
+}));
 jest.mock("@/lib/api/generated", () => ({
   devicesControllerRegister: jest.fn(),
   devicesControllerUnregister: jest.fn(),
@@ -80,6 +84,7 @@ beforeEach(() => {
   mockTokenListeners.clear();
   mockDeviceToken = { type: "ios", data: "apns-1" };
   mockPermission = { granted: true, status: "granted" };
+  mockTimeZone = "America/Halifax";
   device.isDevice = true;
   mockAuth = { user: { id: "ada" }, isOnboarded: true };
   register.mockResolvedValue({ data: { data: { id: "device-1" } } } as never);
@@ -199,6 +204,24 @@ test("coming back to the app once registered checks nothing again", async () => 
 
   expect(mockFetchDeviceToken).toHaveBeenCalledTimes(1);
   expect(register).toHaveBeenCalledTimes(1);
+});
+
+test("coming back to the app in another time zone registers the phone there, once", async () => {
+  await renderRegistration();
+  await flush(5);
+
+  mockTimeZone = "America/Vancouver";
+  for (let visit = 0; visit < 2; visit += 1) {
+    await act(async () => {
+      appStateListener?.("active");
+    });
+    await flush(5);
+  }
+
+  expect(register.mock.calls.map(([options]) => options.body.timezone)).toEqual([
+    "America/Halifax",
+    "America/Vancouver",
+  ]);
 });
 
 test("registers as soon as the person allows notifications in the app", async () => {

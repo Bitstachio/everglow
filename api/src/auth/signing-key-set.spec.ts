@@ -195,6 +195,82 @@ describe("SigningKeySet", () => {
     expect(fetches).toBe(2);
   });
 
+  describe("a published key that has no kid", () => {
+    /** A key set whose entries may lack a kid, which `serving` always sets. */
+    const servingJwks =
+      (...keys: { kid?: string; key: KeyObject }[]) =>
+      (res: ServerResponse) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify({
+            keys: keys.map(({ kid, key }) => ({ ...key.export({ format: "jwk" }), ...(kid && { kid }), use: "sig" })),
+          }),
+        );
+      };
+
+    it("is ignored, and the keys that have one still answer", async () => {
+      const logger = mockDeep<PinoLogger>();
+      keySet = new SigningKeySet({ getOrThrow: () => jwksUri } as unknown as ConfigService, logger);
+      answer = servingJwks({ key: secondKey.publicKey }, { kid: "first", key: firstKey.publicKey });
+
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "auth.signing_keys.loaded", keyIds: ["first"] },
+        "Loaded Auth0's signing keys",
+      );
+    });
+
+    it("counts as a failed fetch when no key has one: 503 while no set was ever loaded, and a retry heals it", async () => {
+      answer = servingJwks({ key: firstKey.publicKey });
+
+      await expect(keySet.keyFor("first")).rejects.toEqual(
+        expect.objectContaining({
+          name: "SigningKeysUnavailableError",
+          message: "Error: The key set has no key with an id (kid)",
+        }),
+      );
+      // Inside the retry window too: never the 401 that would sign everyone out.
+      await expect(keySet.keyFor("first")).rejects.toBeInstanceOf(SigningKeysUnavailableError);
+      expect(fetches).toBe(1);
+
+      answer = serving(["first", firstKey.publicKey]);
+      advance(SIGNING_KEYS_RETRY_MS);
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+    });
+
+    it("keeps the loaded set when a refresh brings no key with one, and logs the failed fetch", async () => {
+      const logger = mockDeep<PinoLogger>();
+      keySet = new SigningKeySet({ getOrThrow: () => jwksUri } as unknown as ConfigService, logger);
+      await keySet.keyFor("first");
+      answer = servingJwks({ key: firstKey.publicKey });
+
+      advance(SIGNING_KEYS_MAX_AGE_MS);
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+      await settle();
+
+      expect(fetches).toBe(2);
+      await expect(keySet.keyFor("first")).resolves.toBe(pemOf(firstKey.publicKey));
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "auth.signing_keys.fetch_failed", keySetLoaded: true }),
+        "Couldn't refresh Auth0's signing keys; keeping the set loaded",
+      );
+    });
+  });
+
+  it("answers SigningKeysUnavailableError (503) when Auth0 publishes no keys at all and no set was ever loaded", async () => {
+    answer = (res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ keys: [] }));
+    };
+
+    await expect(keySet.keyFor("first")).rejects.toEqual(
+      expect.objectContaining({
+        name: "SigningKeysUnavailableError",
+        message: "JwksError: The JWKS endpoint did not contain any keys",
+      }),
+    );
+  });
+
   it("refuses a token that names no key id, without fetching", async () => {
     await expect(keySet.keyFor(undefined)).rejects.toMatchObject({ name: "SigningKeyNotFoundError" });
     expect(fetches).toBe(0);

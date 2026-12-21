@@ -43,4 +43,12 @@ export const parseEnv = (raw: Record<string, string | undefined>): Env => {
   return result.data;
 };
 
-export const env = parseEnv(process.env);
+// Name every variable in full. A release build only fills in the ones it finds
+// written as `process.env.EXPO_PUBLIC_…`; `process.env` itself is empty there.
+export const env = parseEnv({
+  EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
+  EXPO_PUBLIC_AUTH0_DOMAIN: process.env.EXPO_PUBLIC_AUTH0_DOMAIN,
+  EXPO_PUBLIC_AUTH0_CLIENT_ID: process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID,
+  EXPO_PUBLIC_AUTH0_AUDIENCE: process.env.EXPO_PUBLIC_AUTH0_AUDIENCE,
+  EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL: process.env.EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL,
+});
