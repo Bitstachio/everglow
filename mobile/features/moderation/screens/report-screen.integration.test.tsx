@@ -1,6 +1,7 @@
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -210,3 +211,13 @@ test("the whole roll goes to Everglow (10.6)", async () => {
 });
 
 const user = () => userEvent.setup();
+
+test("two quick taps send one report", async () => {
+  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" });
+  mockReportPhoto.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await userEvent.setup().press(screen.getByRole("checkbox", { name: "Harassment" }));
+  await pressTwice(screen.getByRole("button", { name: "Send report" }));
+  await waitFor(() => expect(mockReportPhoto).toHaveBeenCalled());
+  expect(mockReportPhoto).toHaveBeenCalledTimes(1);
+});

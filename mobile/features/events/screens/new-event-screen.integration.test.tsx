@@ -517,7 +517,7 @@ const party = buildEvent({
   id: "party",
   title: "Nadia turns 30",
   galleryState: "OPEN",
-  galleryClosesAt: new Date(2026, 10, 14, 19).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
 });
 const wedding = buildEvent({ id: "wedding", title: "Sam & Jo", galleryState: "UPCOMING" });
 const full = {

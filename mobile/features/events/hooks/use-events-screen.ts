@@ -36,7 +36,7 @@ export const useEventsScreen = () => {
   } = eventsQuery;
 
   // No network, or a connection error, keeps the last-loaded events on screen,
-  // from memory or from the phone after an offline launch. Offline the query
+  // from memory or from the phone at launch. Offline the query
   // pauses rather than fails, so the network state counts on its own.
   const isOnline = useIsOnline();
   const isOffline = !isOnline || (isError && isConnectionError(error));

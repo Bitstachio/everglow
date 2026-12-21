@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
@@ -38,7 +39,7 @@ jest.mock("expo-router", () => ({
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
-  galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
   usage: { members: 18, storageBytes: "0" },
 });
 
@@ -269,7 +270,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
       invites: [],
     }),
@@ -309,4 +310,20 @@ test("a suspended roll says so plainly", async () => {
     await screen.findByText("This event was suspended for breaking our terms, so no one new can join."),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+});
+
+test("two quick taps open one share sheet", async () => {
+  share.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await pressTwice(await screen.findByRole("button", { name: "Share link" }));
+  expect(share).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps reset an invite once", async () => {
+  mockRegenerate.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Reset an invite" }));
+  await pressTwice(screen.getAllByRole("button", { name: /^Reset/ }).at(-1)!);
+  await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+  expect(mockRegenerate).toHaveBeenCalledTimes(1);
 });
