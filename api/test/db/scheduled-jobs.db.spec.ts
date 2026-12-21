@@ -90,7 +90,10 @@ const newInstance = () => {
     fakeS3 as never,
     config as never,
     logger as never,
-    { removeCopies: (ids: string[], now: Date) => copies.removeCopies(ids, now) } as never,
+    {
+      removeCopies: (ids: string[], now: Date) => copies.removeCopies(ids, now),
+      findReportsWithCopiesLeft: (now: Date) => copies.findReportsWithCopiesLeft(now),
+    } as never,
   );
   const copies = new IdenticalCopiesService(prisma, fakeS3 as never, config as never, evidence, logger as never);
   const backfill = new PhotoHashBackfillService(
@@ -111,7 +114,7 @@ const newInstance = () => {
       logger.info.mock.calls
         .map(([fields]) => fields as Record<string, unknown>)
         .filter((fields) => fields.event === event),
-    close: () => Promise.all([client.$disconnect(), lock.onModuleDestroy()]),
+    close: () => Promise.all([client.$disconnect(), lock.onApplicationShutdown()]),
   };
 };
 

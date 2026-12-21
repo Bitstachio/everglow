@@ -1,17 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, Min } from "class-validator";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
+import { IsReadableLine, IsReadableText } from "src/common/validation/is-readable-text.decorator";
 
 export class CreateEventDto {
   @ApiProperty({ maxLength: STRING_LIMITS.TITLE })
   @IsString()
   @IsNotEmpty()
+  @IsReadableLine()
   @MaxLength(STRING_LIMITS.TITLE)
   title: string;
 
   @ApiPropertyOptional({ maxLength: STRING_LIMITS.STANDARD })
   @IsOptional()
   @IsString()
+  @IsReadableText()
   @MaxLength(STRING_LIMITS.STANDARD)
   description?: string;
 
@@ -24,7 +27,7 @@ export class CreateEventDto {
       "`timezone`, or as soon as the event is created if that day has started.",
   })
   @IsString()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "date must be YYYY-MM-DD" })
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/, { message: "date must be YYYY-MM-DD" })
   date: string;
 
   @ApiProperty({
@@ -48,4 +51,15 @@ export class CreateEventDto {
   @IsInt()
   @Min(1)
   galleryWindowDays?: number;
+
+  @ApiPropertyOptional({
+    format: "uuid",
+    description:
+      "Names this create request, so it is safe to send again when the answer was lost. Make a new UUID for each " +
+      "event and repeat it only with the same details: the answer is then the event already created. " +
+      "409 EVENT_REQUEST_KEY_USED when the details differ, or when that event was deleted or the caller left it.",
+  })
+  @IsOptional()
+  @IsUUID()
+  requestKey?: string;
 }

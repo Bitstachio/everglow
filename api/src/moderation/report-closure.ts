@@ -1,5 +1,6 @@
 import {
   Prisma,
+  PrismaClient,
   ReportActorRole,
   ReportClosedReason,
   ReportEscalation,
@@ -8,6 +9,8 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
+import { lockOrganizers } from "src/events/last-organizer";
+import { lockForTransaction } from "src/prisma/advisory-lock";
 import { SEVERE_REPORT_REASONS } from "./moderation.constants";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
 
@@ -32,6 +35,74 @@ type OpenReport = {
   reporterId: string | null;
   reportedUserId: string | null;
 };
+
+/**
+ * Makes the requests that settle an event's reports take turns. Each writes
+ * several report rows, so two at once could each hold a row the other needs,
+ * and Postgres would end one of them with a deadlock. Take it before the first
+ * row the transaction locks or writes, and after assertNotLastOrganizer when
+ * both run. The one order everywhere: organizers, reports, then rows.
+ */
+export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: string | null): Promise<void> => {
+  // A report whose event is gone has no id to lock on; those few share one lock.
+  await lockForTransaction(tx, `event-reports:${eventId ?? "gone"}`);
+};
+
+/**
+ * The events whose OPEN reports match, for a change that settles reports in
+ * several events to lock (lockEvents).
+ */
+export const findReportedEventIds = async (
+  tx: Prisma.TransactionClient,
+  reports: Prisma.ReportWhereInput,
+): Promise<Array<string | null>> => {
+  const found = await tx.report.findMany({
+    where: { AND: [{ status: ReportStatus.OPEN }, reports] },
+    distinct: ["eventId"],
+    select: { eventId: true },
+  });
+  return found.map((report) => report.eventId);
+};
+
+/**
+ * Both locks for a change that touches several events at once, such as one to
+ * an account. Take them before the first row it locks or writes. They are
+ * always taken in one order, so two such changes never wait for each other.
+ */
+export const lockEvents = async (
+  tx: Prisma.TransactionClient,
+  eventIds: { organizers?: string[]; reports: Array<string | null> },
+): Promise<void> => {
+  const organizers = new Set<string | null>(eventIds.organizers ?? []);
+  const reports = new Set(eventIds.reports);
+  for (const eventId of [...new Set([...organizers, ...reports])].sort()) {
+    if (eventId && organizers.has(eventId)) await lockOrganizers(tx, eventId);
+    if (reports.has(eventId)) await lockEventReports(tx, eventId);
+  }
+};
+
+/**
+ * Writes the reports that match, except those another request is settling
+ * right now: their rows are locked, and this skips them instead of waiting.
+ * For the hourly check, which writes the reports of many events at once and
+ * would otherwise deadlock with a verdict on several of them. One it skipped
+ * that is still OPEN comes round again with the next run.
+ */
+export const writeFreeReports = async <T>(
+  prisma: Pick<PrismaClient, "$transaction">,
+  reports: Prisma.ReportWhereInput,
+  write: (tx: Prisma.TransactionClient, reportIds: string[]) => Promise<T>,
+): Promise<T> =>
+  prisma.$transaction(async (tx) => {
+    const found = await tx.report.findMany({ where: reports, select: { id: true } });
+    if (found.length === 0) return write(tx, []);
+    const free = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Report" WHERE "id" = ANY(${found.map((report) => report.id)}::uuid[]) FOR UPDATE SKIP LOCKED`;
+    return write(
+      tx,
+      free.map((report) => report.id),
+    );
+  });
 
 const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_REASONS.includes(report.reason);
 

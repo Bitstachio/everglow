@@ -1,5 +1,6 @@
 import { PinoLogger } from "nestjs-pino";
 import { AlertEvent } from "src/common/logging/alert-events.constants";
+import { trackBackgroundWork } from "src/common/shutdown/background-work";
 
 export interface ScheduledJob<TResult extends object> {
   /** Human name used in the log messages, e.g. "Pending photo cleanup". */
@@ -33,7 +34,7 @@ export const runScheduledJob = async <TResult extends object>(
 
   const startedAt = Date.now();
   try {
-    const result = await job.run();
+    const result = await trackBackgroundWork(job.run());
     logger.info(
       { ...result, event: job.completedEvent, durationMs: Date.now() - startedAt },
       `${job.name} run completed`,
