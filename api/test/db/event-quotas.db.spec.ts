@@ -169,6 +169,19 @@ describeDb("event quotas against Postgres", () => {
     expect(await a.event.count({ where: { creatorId: hostId } })).toBe(2);
   });
 
+  it("counts an event its creator has left, but names only one they are still in", async () => {
+    const [creatorId, otherId] = await Promise.all([createUser(), createUser()]);
+    const leftId = await createEvent(creatorId, [creatorId, otherId]);
+    await serviceOn(a).leaveEvent(leftId, creatorId);
+    const usage = () => new EventPlanService(a as never).accountUsageFor(creatorId);
+
+    expect(await usage()).toEqual({ activeEvents: 1, nextClosingEvent: null });
+
+    const keptId = await createEvent(creatorId);
+
+    expect(await usage()).toMatchObject({ activeEvents: 2, nextClosingEvent: { id: keptId } });
+  });
+
   it("admits exactly one of two concurrent joins for the last member place", async () => {
     const hostId = await createUser();
     const eventId = await createEvent(hostId);

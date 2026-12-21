@@ -36,7 +36,7 @@ Settings → Change Password. The user is already authenticated, so do not ask t
 
 1. The app calls the API with the bearer token it already uses.
 2. The API confirms the caller is `auth0|…` and asks Auth0 for a password-change ticket (`POST /api/v2/tickets/password-change`) for that user, passing only the native `client_id`. Do not send `result_url` with `client_id` — New Universal Login returns 400 (`result_url cannot be used together with client_id`).
-3. The API returns the ticket URL and nothing else.
+3. The API returns the ticket URL and nothing else. When Auth0 gives no answer within 5 seconds, fails (5xx) or is at its rate limit, the API answers 503, and trying again later can work. When Auth0 refuses the request, it answers 500: the tenant or our settings need fixing. The app gives up on the API after 10 seconds, so it always gets the answer.
 4. The app opens the URL in the system browser, the same class of browser Universal Login already uses (`webAuth.authorize` in `mobile/lib/auth0.ts`). Not a WebView.
 5. The user types the new password on Auth0's page. After success they dismiss the browser (or tap "Back to app" if the Native application's Application Login URI is set — Auth0 requires `https` for that field). The app then revalidates the local session.
 
