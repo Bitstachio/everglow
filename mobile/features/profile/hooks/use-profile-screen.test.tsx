@@ -2,13 +2,13 @@ import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { useProfileScreen } from "./use-profile-screen";
 
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
   router: {
-    push: (path: string) => mockPush(path),
+    navigate: (path: string) => mockNavigate(path),
     back: () => mockBack(),
     replace: (path: string) => mockReplace(path),
     canGoBack: () => mockCanGoBack,
@@ -77,7 +77,7 @@ test.each([
 ] as const)("%s opens %s", async (handler, path) => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
-  expect(mockPush).toHaveBeenCalledWith(path);
+  expect(mockNavigate).toHaveBeenCalledWith(path);
 });
 
 test.each([
@@ -88,14 +88,14 @@ test.each([
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
   expect(mockOpenBrowser).toHaveBeenCalledWith(url);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an email and password account opens Auth0's page for Password", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current.onOpenPassword?.();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an Apple or Google account's Password names the provider and opens nothing", async () => {
@@ -108,7 +108,7 @@ test("an Apple or Google account's Password names the provider and opens nothing
   await rerender({});
   expect(result.current.passwordProvider).toBe("Managed by Google");
   expect(result.current.onOpenPassword).toBeUndefined();
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an email and password account's Password row has no provider value", async () => {

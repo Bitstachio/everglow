@@ -128,13 +128,13 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 
 ## Shared folders outside `features/`
 
-| Location         | Role                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `components/ui/` | Shared controls (`Button`, `FilterButton`, `Input`, …). Search here before drawing a new one. Private component hooks colocate in a same-named folder when needed. |
-| `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                                                                |
-| `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                             |
-| `lib/`           | Shared utilities and the API client                                                                                                                                |
-| `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                     |
+| Location         | Role                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/` | Shared controls (`Button`, `FilterButton`, `RuledInput`, …). Search here before drawing a new one. Private component hooks colocate in a same-named folder when needed. |
+| `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                                                                     |
+| `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                                  |
+| `lib/`           | Shared utilities and the API client                                                                                                                                     |
+| `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                          |
 
 Feature hooks may depend on app-wide context. Avoid the reverse: context should not import from `features/`.
 
@@ -263,10 +263,9 @@ JPEG before `uploadImage`.
 `useSetEventCoverMutation` and `useRemoveEventCoverMutation` put the returned
 event in the detail cache and refresh the list. After a `409` that survives
 the retry, or a `403` because the caller is no longer an organizer, they
-refetch the event and its members so the screen reflects the change. The
-`EventCover` component shows the cover at 16:9 at the top of event cards and
-the detail screen, renders nothing when `coverUrl` is null, and caches by
-event id and uploaded object like `Avatar`.
+refetch the event and its members so the screen reflects the change. Covers
+are cached by event id and uploaded object (`getEventCoverCacheKey`), not by
+their signed URL, which changes on every fetch.
 
 A new roll's first frame (04.5) is picked before the roll exists:
 `useNewEventCover` crops and re-encodes it on the device, and once the create
@@ -298,7 +297,8 @@ The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join
 lands on it with a note saying which member they are (06.6, `ArrivalNote`).
 Every other preview state, and a 404, is a returned envelope saying why
-(06.8–06.13). When a join is refused because the roll changed since it
+(06.8–06.13). The preview doesn't name a suspended event, so its paper stays
+empty. When a join is refused because the roll changed since it
 opened, the preview is fetched again and shows the new state. "Unblock and
 join" lifts the caller's own block on the organizer, then joins.
 

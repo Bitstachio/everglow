@@ -1,6 +1,7 @@
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -35,6 +36,8 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("expo-router", () => ({
   router: new Proxy({}, { get: (_target, key: keyof typeof mockRouter) => mockRouter[key] }),
   useLocalSearchParams: () => mockParams(),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 
 const initialMetrics = {
@@ -129,6 +132,21 @@ describe("a frame (10.1–10.4)", () => {
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
 
+  test("someone at the day's limit hears when they can report again, and keeps the ticket", async () => {
+    mockReportPhoto.mockRejectedValue(createApiError("Too many", { status: 429, code: "REPORT_DAILY_LIMIT_REACHED" }));
+    await renderScreen();
+    await user().press(screen.getByRole("checkbox", { name: "Spam" }));
+    await user().press(screen.getByRole("button", { name: "Send report" }));
+
+    expect(
+      await screen.findByText(
+        "You've sent all the reports you can in this event today. Try again tomorrow. You can still report a child at risk or an intimate image.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
   test("an organizer goes on seeing a frame they report, and the ticket doesn't promise otherwise", async () => {
     mockUserId = "u-organizer";
     await renderScreen();
@@ -195,3 +213,13 @@ test("the whole roll goes to Everglow (10.6)", async () => {
 });
 
 const user = () => userEvent.setup();
+
+test("two quick taps send one report", async () => {
+  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" });
+  mockReportPhoto.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await userEvent.setup().press(screen.getByRole("checkbox", { name: "Harassment" }));
+  await pressTwice(screen.getByRole("button", { name: "Send report" }));
+  await waitFor(() => expect(mockReportPhoto).toHaveBeenCalled());
+  expect(mockReportPhoto).toHaveBeenCalledTimes(1);
+});

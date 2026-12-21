@@ -1,3 +1,4 @@
+import { startOfDayIn } from "@/lib/time-zone";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { parseFilterDay } from "../utils";
 import { eventPhotoCount } from "./events";
@@ -6,7 +7,7 @@ import { eventPhotoCount } from "./events";
 export type GalleryFilters = {
   /** Uploaders to include. Empty means everyone (no people filter). */
   addedByIds: string[];
-  /** Inclusive upload-day bounds as YYYY-MM-DD in the device calendar. Null = open. */
+  /** Inclusive upload-day bounds as YYYY-MM-DD on the event's calendar. Null = open. */
   uploadedFrom: string | null;
   uploadedTo: string | null;
 };
@@ -57,20 +58,19 @@ export const selectEveryoneAddedBy = (): string[] => [];
 export const toggleAddedByPerson = (draftIds: string[], userId: string): string[] =>
   draftIds.includes(userId) ? draftIds.filter((id) => id !== userId) : [...draftIds, userId];
 
-/** Start of `YYYY-MM-DD` in the device timezone, as an ISO instant for createdAfter. */
-export const galleryUploadedAfterIso = (day: string | null): string | undefined => {
+/** Start of `YYYY-MM-DD` on the event's clock, as an ISO instant for createdAfter. */
+export const galleryUploadedAfterIso = (day: string | null, timeZone?: string): string | undefined => {
   if (!day) return undefined;
   const date = parseFilterDay(day);
-  date.setHours(0, 0, 0, 0);
-  return date.toISOString();
+  return startOfDayIn(date.getFullYear(), date.getMonth(), date.getDate(), timeZone).toISOString();
 };
 
-/** End of `YYYY-MM-DD` in the device timezone, as an ISO instant for createdBefore. */
-export const galleryUploadedBeforeIso = (day: string | null): string | undefined => {
+/** End of `YYYY-MM-DD` on the event's clock, as an ISO instant for createdBefore. */
+export const galleryUploadedBeforeIso = (day: string | null, timeZone?: string): string | undefined => {
   if (!day) return undefined;
   const date = parseFilterDay(day);
-  date.setHours(23, 59, 59, 999);
-  return date.toISOString();
+  const nextDay = startOfDayIn(date.getFullYear(), date.getMonth(), date.getDate() + 1, timeZone);
+  return new Date(nextDay.getTime() - 1).toISOString();
 };
 
 /** Clamp a picked day so From stays ≤ To when both are set. */

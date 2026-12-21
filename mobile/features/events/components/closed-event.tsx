@@ -7,8 +7,8 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
 import { IndexRow } from "@/components/ui/index-row";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { formatDate, formatDateRange } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
+import { formatEventDay, formatEventRange } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 
@@ -35,11 +35,11 @@ export const ClosedEvent = ({
 }: ClosedEventProps) => {
   const { t } = useTranslation(["event", "common"]);
   const removedOn = closedOn(event);
-  const range = formatDateRange(event.galleryOpensAt, removedOn);
+  const range = formatEventRange(event, event.galleryOpensAt, removedOn);
   return (
     <>
       <TopBar
-        title={closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatDate(removedOn) })}
+        title={closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatEventDay(event, removedOn) })}
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
         right={
           <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={onOpenMenu}>

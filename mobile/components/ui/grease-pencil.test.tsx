@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react-native";
+import { Animated } from "react-native";
 import { GreasePencil } from "./grease-pencil";
 
 test("draws a cross in two strokes, hidden from assistive tech", async () => {
@@ -30,4 +31,14 @@ test("an explicit seed repeats a ring even on a fresh mount", async () => {
   await screen.unmount();
   await render(<GreasePencil mark="ring" width={132} height={132} seed={42} />);
   expect(JSON.stringify(screen.toJSON())).toBe(first);
+});
+
+test("draws on the UI thread, so a busy gallery can't make the stroke stutter", async () => {
+  const timing = jest.spyOn(Animated, "timing");
+  try {
+    await render(<GreasePencil mark="cross" width={40} height={40} drawOn />);
+    expect(timing.mock.calls.map(([, config]) => config.useNativeDriver)).toEqual([true, true]);
+  } finally {
+    timing.mockRestore();
+  }
 });

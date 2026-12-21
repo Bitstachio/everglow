@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { formatDate } from "@/lib/format-date";
+import { formatEventDay } from "../lib/event-clock";
 import { pickFirstShotNote, type MemberRole, type EventStage } from "../lib/event-page";
 import type { EventResponseDto } from "../types";
 import { EventFooter, type EventFooterProps, type FooterAction } from "./event-footer";
@@ -83,7 +83,7 @@ export const EventPageFooter = ({
         return {
           kind: "locked",
           // The band already says when it opens; keep the date only for a11y.
-          accessibilityLabel: t("footer.lockedLabel", { when: formatDate(event.galleryOpensAt) }),
+          accessibilityLabel: t("footer.lockedLabel", { when: formatEventDay(event, event.date) }),
           right: organizerRight,
         };
       case "underReview":
