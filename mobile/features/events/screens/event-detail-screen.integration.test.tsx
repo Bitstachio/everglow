@@ -186,6 +186,8 @@ type DetailSeed = {
   refetched?: ReturnType<typeof buildEvent>;
   /** The first page of photos fails with this. */
   photosError?: unknown;
+  /** Another client than the test one, such as the app's own. */
+  client?: QueryClient;
 };
 
 const openEvent = (overrides: Parameters<typeof buildEvent>[0] = {}) =>
@@ -212,9 +214,11 @@ const mockDetailResponses = ({
 };
 
 const renderScreen = async (seed: DetailSeed = {}) => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
-  });
+  const client =
+    seed.client ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
+    });
   clients.push(client);
   // As the API answers: the caller's own role, and how many photos there are.
   const caller = (seed.participants ?? [organizer]).find((member) => member.userId === mockUser?.id);
@@ -2928,15 +2932,17 @@ describe("chapter 09 gallery", () => {
   });
 
   describe("leaving the page while a photo is being deleted", () => {
-    const leaveWhileDeleting = async () => {
+    /** `client` for another client than the test one; `onLeaving` runs just before the page closes. */
+    const leaveWhileDeleting = async ({ client, onLeaving }: { client?: QueryClient; onLeaving?: () => void } = {}) => {
       const answer = deferred<unknown>();
       mockRemovePhoto.mockReturnValue(answer.promise);
-      await renderScreen({ photos: mixed, participants: [organizer, participant] });
+      await renderScreen({ photos: mixed, participants: [organizer, participant], client });
       const user = userEvent.setup();
       await user.longPress(await screen.findByLabelText("Photo 1, by You"));
       await user.press(screen.getByRole("button", { name: "Delete 1" }));
       await user.press(screen.getByRole("button", { name: "Delete it" }));
       await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
+      onLeaving?.();
       await screen.unmount();
       return answer;
     };
@@ -2961,6 +2967,25 @@ describe("chapter 09 gallery", () => {
       expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
       expect(screen.queryByText("One photo couldn’t be deleted. Try again.")).not.toBeOnTheScreen();
       expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    test("still says so when the page opens again long after, with the app's own client", async () => {
+      // The app's client lets go of what nothing shows after five minutes.
+      const answer = await leaveWhileDeleting({ client: makeQueryClient(), onLeaving: () => jest.useFakeTimers() });
+
+      try {
+        await act(async () => answer.reject(createApiError("Refused", { status: 403 })));
+        await act(async () => jest.advanceTimersByTime(6 * 60_000));
+      } finally {
+        jest.useRealTimers();
+      }
+
+      await render(
+        <QueryClientProvider client={clients.at(-1)!}>
+          <EventDetailScreen />
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();
     });
 
     test("says nothing when it is deleted", async () => {
