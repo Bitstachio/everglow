@@ -63,7 +63,7 @@ describe("eventTime", () => {
 
   it("shows when an upcoming roll opens", () => {
     const event = buildEvent({ galleryState: "UPCOMING", galleryOpensAt: "2026-10-18T21:00:00.000Z" });
-    expect(eventTime(event, NOW)).toEqual({ kind: "opensOn", iso: "2026-10-18T21:00:00.000Z" });
+    expect(eventTime(event, NOW)).toEqual({ kind: "opensOn", day: event.date });
   });
 
   it("uses the cut date for a closed roll when present", () => {
