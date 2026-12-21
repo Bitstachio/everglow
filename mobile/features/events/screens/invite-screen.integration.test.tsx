@@ -74,7 +74,7 @@ test("05.1 shows the participant envelope with its code", async () => {
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 14 Nov")).toBeOnTheScreen();
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
 test("05.2 switches to the viewer envelope", async () => {
@@ -86,7 +86,7 @@ test("05.2 switches to the viewer envelope", async () => {
 
   expect(screen.getByLabelText("Viewer invite for Nadia turns 30")).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Viewer", checked: true })).toBeOnTheScreen();
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend-viewer")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend-viewer")).toBeOnTheScreen();
 });
 
 test("Close is on the top bar's left, and Reset sits quietly right under Share", async () => {
@@ -189,12 +189,12 @@ test("05.3 shares the link of the envelope on the table", async () => {
   await user.press(screen.getByRole("button", { name: "Share link" }));
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://events.everglow.app/invite/weekend-viewer",
+    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend-viewer",
   });
 });
 
 test("05.5 resets the envelope after the slip, and the new code replaces the old", async () => {
-  const fresh = "https://events.everglow.app/invite/fresh";
+  const fresh = "https://everglow.social/join/fresh";
   mockRegenerate.mockResolvedValue({
     data: {
       data: {
@@ -229,7 +229,7 @@ test("05.5 resets the envelope after the slip, and the new code replaces the old
 });
 
 test("05.5 the slip can reset the other envelope, which then shows its new code", async () => {
-  const fresh = "https://events.everglow.app/invite/fresh-viewer";
+  const fresh = "https://everglow.social/join/fresh-viewer";
   mockRegenerate.mockResolvedValue({
     data: { data: { ...nadia, invites: [nadia.invites[0], { ...nadia.invites[1], invitationUrl: fresh }] } },
   });
@@ -256,7 +256,7 @@ test("keeping the envelope leaves the link as it was", async () => {
   await user.press(screen.getByRole("button", { name: "Keep it" }));
 
   expect(mockRegenerate).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
 test("a reset that fails says so and keeps the old code", async () => {
@@ -268,7 +268,7 @@ test("a reset that fails says so and keeps the old code", async () => {
   await user.press(screen.getByRole("button", { name: "Reset it" }));
 
   await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t reset the invite", expect.any(String)));
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
 test("05.6 a closed roll says no one new can join, with nothing to share", async () => {

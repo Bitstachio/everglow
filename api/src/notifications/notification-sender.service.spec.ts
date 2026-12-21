@@ -317,7 +317,7 @@ describe("NotificationSenderService", () => {
       await service.sendPending();
 
       expect(render).toHaveBeenCalledTimes(1);
-      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en");
+      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", null);
       const [messages] = expo.send.mock.calls[0] as [{ body: string }[]];
       expect(messages[0].body).toBe(messages[1].body);
     });
@@ -792,6 +792,34 @@ describe("NotificationSenderService", () => {
 
       expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
       expect(result).toMatchObject({ sent: 1, skipped: 0 });
+    });
+
+    describe("what it says and opens, by the recipient's role as it is sent", () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+      const sentMessage = async (type: NotificationType, role: AccessLevel | null) => {
+        claimOnce(claim({ type, data: { eventId, photoId: "p1", reportId: "r1" } }));
+        withMember(role === null ? [] : [{ eventId, accessLevel: role }]);
+        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-1" }]);
+        await service.sendPending();
+        return (expo.send.mock.calls as unknown as [[{ body: string; data: { url: string } }]][])[0][0][0];
+      };
+
+      it.each([
+        [AccessLevel.ORGANIZER, "Add your photos."],
+        [AccessLevel.PARTICIPANT, "Add your photos."],
+        [AccessLevel.VIEWER, "See the photos as people add them."],
+      ])("tells a %s that an event opened: %s", async (role, body) => {
+        expect((await sentMessage(NotificationType.GALLERY_OPENED, role)).body).toBe(body);
+      });
+
+      it.each([
+        [NotificationType.MEMBER_REMOVED, null, "/"],
+        [NotificationType.PHOTO_REMOVED, null, "/"],
+        [NotificationType.PHOTO_REMOVED, AccessLevel.PARTICIPANT, `/events/${eventId}`],
+      ])("opens from %s for role %s: %s", async (type, role, url) => {
+        expect((await sentMessage(type, role)).data.url).toBe(url);
+      });
     });
 
     const suspended = { ...liveEvent, suspendedAt: new Date("2026-11-05T11:00:00.000Z") };
