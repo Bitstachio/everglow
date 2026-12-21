@@ -2,8 +2,8 @@
  * Dates on a new roll: its default day, the days its gallery is open, and the
  * calendar in the "When it happens" slip. Plain functions so the screen hook
  * stays small and these stay testable. Event dates are calendar days only;
- * the device timezone is sent with create/update so the API can bound the
- * gallery in that zone.
+ * the device timezone is sent with create so the API can bound the gallery in
+ * that zone. Moving the event keeps the zone.
  */
 
 import { getCalendars } from "expo-localization";

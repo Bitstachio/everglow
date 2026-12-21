@@ -10,6 +10,10 @@ describe("redactUrl", () => {
     expect(redactUrl(`/api/v2/events/invites/${token}/preview`)).toBe(`/api/v2/events/invites/sha256:${hash}/preview`);
   });
 
+  it("replaces the token of the public invite route too", () => {
+    expect(redactUrl(`/api/v2/events/invites/${token}/public`)).toBe(`/api/v2/events/invites/sha256:${hash}/public`);
+  });
+
   it("keeps the query string", () => {
     expect(redactUrl(`/api/v2/events/invites/${token}/preview?x=1`)).toBe(
       `/api/v2/events/invites/sha256:${hash}/preview?x=1`,

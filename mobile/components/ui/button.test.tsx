@@ -17,6 +17,25 @@ test("shows a busy spinner and blocks presses while loading", async () => {
   expect(onPress).not.toHaveBeenCalled();
 });
 
+test("keeps its size while loading: the label holds its space behind the spinner", async () => {
+  await render(<Button title="Unblock" variant="ghost" fullWidth={false} isLoading />);
+  expect(screen.getByText("Unblock", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+});
+
+test("a long name takes a second line and the button grows with it", async () => {
+  await render(<Button title="Delete Alexandra and Christopher’s wedding weekend" variant="danger" />);
+  expect(screen.getByText(/^Delete/)).toHaveProp("numberOfLines", 2);
+  expect(screen.getByText(/^Delete/)).toHaveProp("className", expect.stringMatching(/(^| )shrink( |$)/));
+  expect(screen.getByRole("button")).toHaveProp("className", expect.stringContaining("min-h-14.5"));
+  expect(screen.getByRole("button")).not.toHaveProp("className", expect.stringMatching(/(^| )h-/));
+});
+
+test("a text button reaches a finger's 44pt past its drawn edges", async () => {
+  await render(<Button title="Reset" variant="ghost" />);
+  expect(screen.getByRole("button")).toHaveProp("hitSlop", { top: 3, bottom: 3 });
+});
+
 test("honors the disabled prop", async () => {
   const onPress = jest.fn();
   await render(<Button title="Join" disabled onPress={onPress} />);
