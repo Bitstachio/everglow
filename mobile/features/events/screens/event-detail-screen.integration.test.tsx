@@ -413,6 +413,7 @@ describe("info bar roles (open and upcoming)", () => {
 
 describe("under the event's name", () => {
   const windowed = {
+    // On the phone's own clock and in its zone, so no zone name is added.
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
@@ -449,7 +450,7 @@ describe("under the event's name", () => {
   test("an open-ended gallery has no close time under the name", async () => {
     await renderScreen({
       event: openEvent({
-        galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
+        galleryOpensAt: new Date(Date.UTC(2026, 10, 14, 12, 0)).toISOString(),
         galleryClosesAt: null,
         galleryWindowDays: null,
       }),
@@ -814,9 +815,9 @@ describe("closed (07.9)", () => {
   const cutEvent = () =>
     buildEvent({
       galleryState: "CLOSED",
-      galleryOpensAt: new Date(2026, 9, 18, 16, 0).toISOString(),
-      galleryClosesAt: new Date(2026, 10, 3, 12, 0).toISOString(),
-      deactivatedAt: new Date(2026, 10, 3, 12, 0).toISOString(),
+      galleryOpensAt: new Date(Date.UTC(2026, 9, 18, 16, 0)).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
+      deactivatedAt: new Date(Date.UTC(2026, 10, 3, 12, 0)).toISOString(),
       deactivatedById: "user-1",
       usage: { members: 24, storageBytes: "0" },
     });
