@@ -142,10 +142,10 @@ const removeLocation = (file: File) => {
   try {
     const size = handle.size ?? 0;
     const edits = photoLocationEdits((at, length) => {
-      // A damaged file can point past its end, and iOS crashes on a jump too far.
+      // A damaged file can ask for any place and any length, and iOS crashes on numbers too large.
       if (at >= size) return new Uint8Array();
       handle.offset = at;
-      return handle.readBytes(length);
+      return handle.readBytes(Math.max(0, Math.min(length, size - at)));
     });
     for (const { at, bytes } of edits) {
       handle.offset = at;

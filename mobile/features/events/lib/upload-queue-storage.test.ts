@@ -10,8 +10,8 @@ import { LOCATED_JPG } from "../testing/located-photos";
 
 const mockFiles = new Map<string, string>();
 const mockDirectories = new Set<string>();
-/** Every place in a file the app jumped to. */
-const mockOffsets: number[] = [];
+/** Every part of a file the app asked for. */
+const mockReads: { at: number; length: number }[] = [];
 jest.mock("expo-file-system", () => {
   const uri = (parts: ({ uri: string } | string)[]) =>
     parts.map((part) => (typeof part === "string" ? part : part.uri).replace(/\/+$/, "")).join("/");
@@ -39,19 +39,11 @@ jest.mock("expo-file-system", () => {
     /** The file's text is its bytes, one character each. */
     open() {
       const file = this;
-      let offset = 0;
       return {
-        get size() {
-          return file.textSync().length;
-        },
-        get offset() {
-          return offset;
-        },
-        set offset(at: number) {
-          mockOffsets.push(at);
-          offset = at;
-        },
+        offset: 0,
+        size: file.textSync().length,
         readBytes(length: number) {
+          mockReads.push({ at: this.offset, length });
           return Uint8Array.from(file.textSync().slice(this.offset, this.offset + length), (char) =>
             char.charCodeAt(0),
           );
@@ -106,7 +98,7 @@ beforeEach(() => {
   removeUploadStorage("account-b");
   mockFiles.clear();
   mockDirectories.clear();
-  mockOffsets.length = 0;
+  mockReads.length = 0;
   mockFiles.set("file://picker.jpg", "jpg");
 });
 
@@ -140,13 +132,18 @@ test("the copy that goes up has no location; the picked photo keeps its own", as
   expect(mockFiles.get("file://picker.jpg")).toBe(LOCATED_JPG);
 });
 
-test("a damaged photo that points far past its end still goes up as it is", async () => {
-  const damaged = "\0\0\0\x01ftyp\xff\xff\xff\xff\0\0\0\0more";
+test.each([
+  ["a place far past its end", "\0\0\0\x01ftyp\xff\xff\xff\xff\0\0\0\0more"],
+  ["a length far past its end", "\0\0\0\x0cftypheic\0\0\0\x01meta\xff\xff\xff\xff\0\0\0\0more"],
+  ["a length without end", "\0\0\0\x0cftypheic\0\0\0\0meta"],
+  ["a length below zero", "\xff\xd8\xff\xe1\0\0more bytes"],
+])("a damaged photo that asks for %s still goes up as it is", async (_what, damaged) => {
   mockFiles.set("file://picker.jpg", damaged);
 
   const [file] = await retainUploadFiles("account-a", [{ ...picked(), sizeBytes: damaged.length }]);
 
-  expect(mockOffsets.every((at) => at < damaged.length)).toBe(true);
+  expect(mockReads.length).toBeGreaterThan(0);
+  expect(mockReads.filter(({ at, length }) => at < 0 || length < 0 || at + length > damaged.length)).toEqual([]);
   expect(mockFiles.get(file!.uri)).toBe(damaged);
 });
 
