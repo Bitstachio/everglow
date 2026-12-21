@@ -416,7 +416,6 @@ describe("info bar roles (open and upcoming)", () => {
 
 describe("under the event's name", () => {
   const windowed = {
-    // On the phone's own clock and in its zone, so no zone name is added.
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
     galleryWindowDays: 14,
@@ -425,28 +424,28 @@ describe("under the event's name", () => {
 
   test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
-  test("says whose clock it is when the event is in another time zone", async () => {
-    // Nepal is a quarter of an hour off every other clock, so no phone running this test shares it.
+  test("names the event's last day, not the phone's, when the event is in another time zone", async () => {
+    // 23:59 on the 27th in Nepal is already the 28th on clocks far east of it, and still the 27th west of it.
     await renderScreen({
       event: openEvent({ ...windowed, timezone: "Asia/Kathmandu", galleryClosesAt: "2026-11-27T18:14:59.999Z" }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov, 23:59 Kathmandu time")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
   test("shows the same close time on an upcoming event", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov, 12:00")).toBeOnTheScreen();
+    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 

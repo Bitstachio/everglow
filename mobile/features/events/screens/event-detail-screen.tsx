@@ -35,7 +35,7 @@ import { EventMenu } from "../components/event-menu";
 import { EventNotice } from "../components/event-notice";
 import { UploadStatusLine } from "../components/upload-status-line";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
-import { formatEventDay, formatEventMoment, formatEventRange } from "../lib/event-clock";
+import { formatEventDay, formatEventRange } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import {
   bandStock,
@@ -182,9 +182,7 @@ const EventDetailScreen = () => {
       t(`band.${time.kind}`)
     );
 
-  const sub = event.galleryClosesAt
-    ? t("sub.until", { when: formatEventMoment(t, event, event.galleryClosesAt) })
-    : null;
+  const sub = event.galleryClosesAt ? t("sub.until", { when: formatEventDay(event, event.galleryClosesAt) }) : null;
 
   const save: FooterAction = {
     title:

@@ -88,16 +88,3 @@ export const startOfDayIn = (year: number, month: number, day: number, timeZone?
   const { day: wanted } = phoneFields(new Date(year, month, day));
   return new Date(shown === wanted ? start : start + 60 * 60 * 1000);
 };
-
-/** Whether a clock in `timeZone` shows something else than the phone's at `date`. Two zones can share a clock. */
-export const clockDiffers = (date: Date, timeZone: string): boolean => {
-  const there = clockFields(date, timeZone);
-  const here = phoneFields(date);
-  return there.day !== here.day || there.hour !== here.hour || there.minute !== here.minute;
-};
-
-/** The place a zone is named after: "Vancouver" for `America/Vancouver`. */
-export const timeZonePlace = (timeZone: string): string => {
-  const name = timeZone.slice(timeZone.lastIndexOf("/") + 1);
-  return name.replaceAll("_", " ");
-};
