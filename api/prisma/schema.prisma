@@ -269,7 +269,8 @@ model Plan {
   galleryWindowOptions Int[]     @default([])
   createdAt            DateTime  @default(now())
 
-  events Event[]
+  events           Event[]
+  gallerySummaries GallerySummary[]
 
   @@unique([code, version])
 }
@@ -331,11 +332,11 @@ model Event {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  creator        User?         @relation("CreatedEvents", fields: [creatorId], references: [id], onDelete: SetNull)
-  coverUpdatedBy User?         @relation("EventCoversSet", fields: [coverUpdatedById], references: [id], onDelete: SetNull)
-  deactivatedBy  User?         @relation("EventsDeactivated", fields: [deactivatedById], references: [id], onDelete: SetNull)
+  creator        User?           @relation("CreatedEvents", fields: [creatorId], references: [id], onDelete: SetNull)
+  coverUpdatedBy User?           @relation("EventCoversSet", fields: [coverUpdatedById], references: [id], onDelete: SetNull)
+  deactivatedBy  User?           @relation("EventsDeactivated", fields: [deactivatedById], references: [id], onDelete: SetNull)
   // Restrict: a plan version some event uses can never be deleted.
-  plan           Plan          @relation(fields: [planId], references: [id], onDelete: Restrict)
+  plan           Plan            @relation(fields: [planId], references: [id], onDelete: Restrict)
   photos         Photo[]
   eventAccesses  EventAccess[]
   invites        EventInvite[]
@@ -343,6 +344,7 @@ model Event {
   bans           EventBan[]
   // Bans of deleted accounts, waiting on their tombstone for a sign-in.
   carriedBans    CarriedBan[]
+  gallerySummary GallerySummary?
 
   @@index([creatorId])
   @@index([coverUpdatedById])
@@ -352,6 +354,37 @@ model Event {
   // closed galleries not known to be empty (docs/photos-architecture.md §12).
   @@index([galleryClosedAt, galleryClosesAt])
   @@index([galleryEmptiedAt, galleryClosedAt])
+}
+
+/// What a gallery held when it closed, for the admin dashboard
+/// (docs/usage-numbers.md): its photo rows go soon after. Numbers only, no title
+/// and no account ids. Written once per event, by saveGallerySummary.
+model GallerySummary {
+  id                String    @id @default(uuid()) @db.Uuid
+  // Null once the event is deleted: the numbers stay.
+  eventId           String?   @unique @db.Uuid
+  planId            String    @db.Uuid
+  // Null when the event was deactivated or deleted before its gallery opened.
+  openedAt          DateTime?
+  closedAt          DateTime
+  // An organizer closed it early.
+  deactivated       Boolean
+  // The limits it closed with, bonus storage included; null means no limit.
+  memberLimit       Int?
+  storageLimitBytes BigInt?
+  // Members of every role, organizers included.
+  members           Int
+  organizers        Int
+  // How many different people the photos below are from.
+  contributors      Int
+  // READY photos and their originals' bytes.
+  photos            Int
+  bytes             BigInt
+  createdAt         DateTime  @default(now())
+
+  event Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  // Restrict: the plan version stays for as long as a summary names it.
+  plan  Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
 }
 
 /// A key the app sent with a create, so the same request sent again gets what
