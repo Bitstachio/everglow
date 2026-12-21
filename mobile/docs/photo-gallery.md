@@ -15,7 +15,7 @@ selection and show an error instead of silently acting on an incomplete roll.
 Counts in the event header use the server's visible photo count. Each page
 records when its links were signed, so a download knows how old they are.
 
-Opening a photo requests its original. Swiping, the thumbnail strip, and the header’s screen-reader adjustment
+Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
 keys. Attribution comes from the participant list, with a fallback for a
 departed/deleted uploader.
@@ -32,15 +32,38 @@ tap or a screen-reader step glides there from the adjacent frame. The geometry
 `photo-viewer/paging.ts`.
 
 Only the current frame and two on each side are mounted, so a 1,000-frame roll
-renders five pages. The current frame and one on each side load originals;
+renders five pages. The current frame and one on each side load their photo;
 the outer two show thumbnails. Every page keeps its thumbnail mounted under
-the original, which fades in over it, so a frame is never blank while its
-original loads, reloads or renews. `expo-image` prefetching keys its cache by
+the photo, which fades in over it, so a frame is never blank while its
+photo loads, reloads or renews. `expo-image` prefetching keys its cache by
 URL and our signed URLs change on every read, so neighbours preload by
 mounting with the stable cache keys instead. A page keeps the URLs it started
 loading with; a gallery refetch (for example, after the Photos permission
-prompt) does not reload an open original. Only a new attempt, after a renewal
+prompt) does not reload an open photo. Only a new attempt, after a renewal
 or a neighbour's failure, takes new URLs.
+
+What a page loads is the photo's screen-sized copy (`displayUrl`, at most
+2,048 px on its long edge), about a fifth of the original's size. The original
+is for zooming, saving and sharing:
+
+- **No copy.** The API sends no link for HEIC, which the image worker can't
+  decode. One job writes the thumbnail and the copy, so a photo whose thumbnail
+  was given up on this session isn't asked for its copy either. Both open
+  their original straight away. Any other missing copy costs one failed
+  request, then the original takes over, and the copy isn't asked for again
+  this session.
+- **Zooming in** past 1.2× loads the original of the current frame and fades it
+  in over the copy (`use-zoomed-original.ts`). It sits inside the page that
+  carries the zoom, in exactly the copy's place, and the copy stays mounted
+  under it, so nothing moves, blinks or loses its place. It goes when another
+  frame becomes current; its download stays in the cache. If it can't be had,
+  its link is renewed once, and after that the copy simply stays.
+- **Its size on screen.** `expo-image` shrinks a picture to the size of its
+  view, so an original drawn at the screen's size is no sharper than its copy
+  when zoomed. The zoomed original is laid out two or three times larger and
+  scaled back down (`zoomedSize` in `paging.ts`). Don't turn
+  `allowDownscaling` off instead: Android can't draw a bitmap over 100 MB,
+  which a 50-megapixel photo is.
 
 Pinch and double tap zoom the current frame; paging is off until it is back
 at 1×. Dragging the photo down shrinks it and fades the chrome, then closes
@@ -120,18 +143,18 @@ summary and trailing action icons; its delete label distinguishes the caller’s
 own frame from an organizer removing somebody else’s. Visible frame numbers
 remain omitted.
 
-An original-image failure on the current frame automatically renews its
-signed URL once while the loading indicator and thumbnail stay visible, and
-loads the links the renewal returns without waiting for the contact sheet to
-re-render. Cached gallery URLs can expire before a photo is opened even when
+When the current frame's photo fails (its original, once a copy has given way
+to it), its signed URL is renewed automatically once while the loading indicator and thumbnail stay visible, and
+the links the renewal returns load without waiting for the contact sheet to
+re-render, starting from the copy again. Cached gallery URLs can expire before a photo is opened even when
 its thumbnail is still cached. A second failure, failed renewal, or 30 seconds
 without a byte arriving offers explicit retry; each progress event restarts
 that timer, so a slow download carries on. Only the current frame shows
 loading, failure or Try again, and only it has a stall timer: a neighbour
-loading its original has no deadline until it becomes current, and a
-neighbour whose original fails waits, then renews once it is current, since
+loading its photo has no deadline until it becomes current, and a
+neighbour whose photo fails waits, then renews once it is current, since
 renewal always targets the open frame. Each visit to a frame gets its own
-automatic renewal. Original cache keys stay stable across renewal.
+automatic renewal. Cache keys stay stable across renewal.
 
 On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears

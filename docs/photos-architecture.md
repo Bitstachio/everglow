@@ -142,9 +142,9 @@ We don't store image dimensions. Apple-Photos-style uniform square grid lets the
 
 ### Viewing, saving and caching
 
-Opening a frame mounts the original image; Save and Save all also download originals on explicit user action. Thumbnail and original cache keys must identify the variant separately (for example `photo:{id}:thumbnail` and `photo:{id}:original`), so a cached thumbnail can never satisfy a full-size request.
+Opening a frame loads its display copy, or the original when there is none. The original is downloaded when someone zooms in, and by Save, Save all and Share. Cache keys must identify the variant separately (`photo:{id}:thumbnail`, `photo:{id}:display` and `photo:{id}:original`), so a cached copy can never satisfy a full-size request. The viewer's rules are in [photo-gallery.md](../mobile/docs/photo-gallery.md).
 
-Presigned URLs change between API reads. Image components may use a stable per-photo, per-variant cache key rather than the changing signature. A photo whose thumbnail loads never downloads its original until it is opened or saved.
+Presigned URLs change between API reads. Image components may use a stable per-photo, per-variant cache key rather than the changing signature. A photo whose copies load never downloads its original until it is zoomed, saved or shared.
 
 On mobile, every small preview (the event's photo grid, the preview rows on the new-event and end-early screens, the viewer's thumbnail row, the upload list) loads through `photoPreview()` in `features/events/lib/photo-preview.ts` and `RetryingPhoto`. Failures are counted per cache key for the session, so a re-signed URL or a remounted preview doesn't start over:
 

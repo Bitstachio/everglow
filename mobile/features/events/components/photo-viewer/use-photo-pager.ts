@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { LayoutChangeEvent } from "react-native";
+import { PixelRatio, type LayoutChangeEvent } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import {
   ReduceMotion,
@@ -20,6 +20,7 @@ import {
   dragPan,
   focalTranslate,
   nearestIndex,
+  needsOriginal,
   pageOffset,
   pageStride,
   pinchScale,
@@ -27,6 +28,7 @@ import {
   settleIndex,
   shouldDismiss,
   snapSpring,
+  zoomedSize,
 } from "./paging";
 
 const IDLE = 0;
@@ -78,11 +80,14 @@ export const usePhotoPager = ({
   const dismiss = useSharedValue(0);
   const dismissX = useSharedValue(0);
   const dismissY = useSharedValue(0);
-  const metrics = useSharedValue({ count, stride, width, height, reduceMotion });
+  // The photo zoomed in on, until another one is current. Its id and not a flag,
+  // so the next photo can't take over the last one's zoom.
+  const zoomedPhotoId = useSharedValue<string | null>(null);
+  const metrics = useSharedValue({ count, stride, width, height, reduceMotion, frameId });
 
   useEffect(() => {
-    metrics.set({ count, stride, width, height, reduceMotion });
-  }, [metrics, count, stride, width, height, reduceMotion]);
+    metrics.set({ count, stride, width, height, reduceMotion, frameId });
+  }, [metrics, count, stride, width, height, reduceMotion, frameId]);
 
   const settleTarget = useSharedValue(-1);
   const handlers = useRef({ onSelect, onDismiss });
@@ -131,6 +136,7 @@ export const usePhotoPager = ({
     if (index < 0 || stride <= 0) return;
     if (before.frameId === null) {
       // Opening the viewer lands on the frame, at rest, without sliding.
+      zoomedPhotoId.set(null);
       scale.set(1);
       x.set(0);
       y.set(0);
@@ -140,6 +146,7 @@ export const usePhotoPager = ({
       scheduleOnUI(shiftBy, 0, pageOffset(index, stride));
     } else if (before.frameId !== frameId) {
       // A new frame always starts unzoomed.
+      zoomedPhotoId.set(null);
       scale.set(1);
       x.set(0);
       y.set(0);
@@ -149,7 +156,7 @@ export const usePhotoPager = ({
       scheduleOnUI(shiftBy, target - pageOffset(before.index, before.stride), target);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follow and shiftBy only read shared values
-  }, [frameId, index, stride, scale, x, y, dismiss, dismissX, dismissY]);
+  }, [frameId, index, stride, scale, x, y, dismiss, dismissX, dismissY, zoomedPhotoId]);
 
   // Report the frame under the middle of the screen as a swipe passes halfway.
   useAnimatedReaction(
@@ -267,6 +274,7 @@ export const usePhotoPager = ({
     .onUpdate((event) => {
       const next = pinchScale(startScale.value, event.scale);
       scale.set(next);
+      if (needsOriginal(next)) zoomedPhotoId.set(metrics.value.frameId);
       x.set(focalTranslate(focal.value.x, startX.value, startScale.value, next));
       y.set(focalTranslate(focal.value.y, startY.value, startScale.value, next));
     })
@@ -296,6 +304,7 @@ export const usePhotoPager = ({
       const { width: across, height: tall, reduceMotion: still } = metrics.value;
       const spring = { ...snapSpring(still), reduceMotion: ReduceMotion.Never };
       scale.set(withSpring(DOUBLE_TAP_ZOOM, spring));
+      zoomedPhotoId.set(metrics.value.frameId);
       x.set(withSpring(doubleTapTranslate(event.x - across / 2, across, DOUBLE_TAP_ZOOM), spring));
       y.set(withSpring(doubleTapTranslate(event.y - tall / 2, tall, DOUBLE_TAP_ZOOM), spring));
     });
@@ -308,7 +317,8 @@ export const usePhotoPager = ({
     chromeStyle,
     gesture: Gesture.Race(doubleTap, Gesture.Simultaneous(pinch, pan)),
     stripStyle,
-    zoom: { scale, x, y, dismissX, dismissY, dismiss },
+    zoom: { scale, x, y, dismissX, dismissY, dismiss, photoId: zoomedPhotoId },
+    zoomedSize: zoomedSize(width, height, PixelRatio.get()),
     onLayout: (event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height),
   };
 };
@@ -332,3 +342,16 @@ export const usePhotoPageStyle = (zoom: Zoom, active: boolean) =>
       ],
     };
   }, [active]);
+
+/** Whether this photo has been zoomed in on since it became the current one. */
+export const usePhotoZoomed = (zoom: Zoom, photoId: string) => {
+  const [zoomed, setZoomed] = useState(false);
+  useAnimatedReaction(
+    () => zoom.photoId.value === photoId,
+    (current, last) => {
+      if (current !== (last ?? false)) scheduleOnRN(setZoomed, current);
+    },
+    [photoId],
+  );
+  return zoomed;
+};

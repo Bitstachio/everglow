@@ -12,6 +12,9 @@ export const THUMBNAIL_LATE_MS = 10 * 60_000;
 /** Cache identity of a photo's thumbnail, independent of its URL signature. */
 export const thumbnailCacheKey = (photoId: string) => `photo:${photoId}:thumbnail`;
 
+/** Cache identity of the screen-sized copy the viewer opens. */
+export const displayCacheKey = (photoId: string) => `photo:${photoId}:display`;
+
 /** Cache identity of a photo's original. The viewer loads it under the same key, so one download serves both. */
 export const originalCacheKey = (photoId: string) => `photo:${photoId}:original`;
 
