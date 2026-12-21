@@ -17,17 +17,18 @@ export const createSent = (details: string, requestKey: string) => {
   unanswered.set(details, { requestKey, tries: (unanswered.get(details)?.tries ?? 0) + 1 });
 };
 
-/** One send was turned down and made nothing. Others without an answer still may have. */
-export const createRefused = (details: string) => {
+/** One send with this key was turned down and made nothing. Others without an answer still may have. */
+export const createRefused = (details: string, requestKey: string) => {
   const sent = unanswered.get(details);
-  if (!sent) return;
+  // A late answer about an older key leaves a newer one alone.
+  if (!sent || sent.requestKey !== requestKey) return;
   if (sent.tries > 1) unanswered.set(details, { ...sent, tries: sent.tries - 1 });
   else unanswered.delete(details);
 };
 
-/** Settled: the event these details made is known, or gone. */
-export const createAnswered = (details: string) => {
-  unanswered.delete(details);
+/** Settled: the event these details made is known, or gone. With a key, only when that key is still the one kept. */
+export const createAnswered = (details: string, requestKey?: string) => {
+  if (requestKey === undefined || unanswered.get(details)?.requestKey === requestKey) unanswered.delete(details);
 };
 
 /** True when the API turned the request down, so that request made nothing. A 5xx may come after the event was made. */

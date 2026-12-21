@@ -73,12 +73,12 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
         setMayExist(true);
         const event = await mutation.mutateAsync({ ...body, requestKey }).catch((error: unknown) => {
           if (getErrorCode(error) === "EVENT_REQUEST_KEY_USED") {
-            // The event it made is gone, so the next try is for a new one.
-            requestKeys.current.delete(details);
-            createAnswered(details);
+            // The event it made is gone, so the next try is for a new one. A newer key for the same details stays.
+            if (requestKeys.current.get(details) === requestKey) requestKeys.current.delete(details);
+            createAnswered(details, requestKey);
             madeEarlier.current = true;
           } else if (isRefusal(error)) {
-            createRefused(details);
+            createRefused(details, requestKey);
           }
           const unanswered = [...requestKeys.current.keys()].some((sent) => unansweredKey(sent) !== undefined);
           setMayExist(unanswered || madeEarlier.current);
