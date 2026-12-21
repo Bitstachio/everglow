@@ -2,6 +2,7 @@ import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@
 import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -32,6 +33,7 @@ export const useReportCheckScreen = () => {
   /** A removal waits for its confirm: the frame (09.10's slip) or the person (11.4's). */
   const [confirming, setConfirming] = useState<"frame" | "person" | null>(null);
   const resolve = useResolveReportMutation();
+  const { start, finish } = useOneAtATime();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -84,7 +86,7 @@ export const useReportCheckScreen = () => {
 
   const decide = async (action: ResolveReportDto["action"], photos?: MemberPhotos) => {
     const candidates = group?.decidable ?? [];
-    if (!candidates.length || resolve.isPending) return;
+    if (!candidates.length || !start()) return;
     setError(null);
     let failure: unknown;
     // An organizer can't decide on a report they filed themselves, but another
@@ -99,6 +101,7 @@ export const useReportCheckScreen = () => {
         if (getErrorCode(caught) !== "CANNOT_RESOLVE_OWN_REPORT") break;
       }
     }
+    finish();
     const code = getErrorCode(failure);
     // Another organizer decided first: the list has caught up, so go back to it.
     if (code === "REPORT_ALREADY_RESOLVED") {

@@ -49,10 +49,12 @@ export const BottomSheetShell = ({
   }, [visible]);
 
   const dismiss = dismissible ? onClose : undefined;
-  const { offset, panHandlers, reset } = useSheetDrag(onClose, dismissible);
+  const { offset, panHandlers, reset, hold } = useSheetDrag(onClose, dismissible);
+  // A sheet dragged shut slides away from where the finger left it, and opens at rest next time.
   useEffect(() => {
-    if (!visible) reset();
-  }, [visible, reset]);
+    if (visible) reset();
+    else hold();
+  }, [visible, reset, hold]);
 
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
 

@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,8 +17,13 @@ export const useWelcomeScreen = () => {
   const { t } = useTranslation(["start", "common"]);
   const { signedOut, deleting } = useLocalSearchParams<{ signedOut?: string; deleting?: string }>();
   const [dialogDismissed, setDialogDismissed] = useState(false);
+  const { start, finish } = useOneAtATime();
+  // Both ways in share the account's loading state; the spinner belongs on the one that was tapped.
+  const [tapped, setTapped] = useState<"create" | "signIn" | null>(null);
 
-  const run = (action: () => Promise<void>) => async () => {
+  const run = (way: "create" | "signIn", action: () => Promise<void>) => async () => {
+    if (!start()) return;
+    setTapped(way);
     try {
       await action();
     } catch (err) {
@@ -25,14 +31,19 @@ export const useWelcomeScreen = () => {
         t("start:welcome.failedTitle"),
         err instanceof Error && err.message ? err.message : t("common:actions.tryAgain"),
       );
+    } finally {
+      finish();
+      setTapped(null);
     }
   };
 
-  const onSignIn = run(login);
+  const onSignIn = run("signIn", login);
 
   return {
     isLoading,
-    onCreateAccount: run(signup),
+    isCreating: isLoading && tapped !== "signIn",
+    isSigningIn: isLoading && tapped === "signIn",
+    onCreateAccount: run("create", signup),
     onSignIn,
     showSignedOut: signedOut === "1" && deleting !== "1" && !dialogDismissed,
     showDeleting: deleting === "1" && !dialogDismissed,
