@@ -26,9 +26,9 @@ export const createRefused = (details: string, requestKey: string) => {
   else unanswered.delete(details);
 };
 
-/** Settled: the event these details made is known, or gone. With a key, only when that key is still the one kept. */
-export const createAnswered = (details: string, requestKey?: string) => {
-  if (requestKey === undefined || unanswered.get(details)?.requestKey === requestKey) unanswered.delete(details);
+/** Settled: the event this key made is known, or gone. A newer key for the same details stays. */
+export const createAnswered = (details: string, requestKey: string) => {
+  if (unanswered.get(details)?.requestKey === requestKey) unanswered.delete(details);
 };
 
 /** True when the API turned the request down, so that request made nothing. A 5xx may come after the event was made. */
