@@ -15,6 +15,7 @@
     "notAllowed": "No {{list}}",
     "spaces": "spaces",
     "listOr": "{{head}} or {{last}}",
+    "tooShort": "At least 3 characters",
     "tooLong": "30 characters at most",
     "takenFree": "Someone has @{{username}}. These are free:",
     "takenTryAnother": "Someone has @{{username}}. Try another.",
