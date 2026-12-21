@@ -9,8 +9,9 @@ import {
   dragOffset,
   dragPan,
   focalTranslate,
-  loadsOriginal,
+  loadsPhoto,
   nearestIndex,
+  needsOriginal,
   pageOffset,
   pageStride,
   pageWindow,
@@ -20,6 +21,7 @@ import {
   settleIndex,
   shouldDismiss,
   snapSpring,
+  zoomedSize,
 } from "./paging";
 
 const width = 400;
@@ -119,12 +121,32 @@ describe("pageWindow", () => {
     expect(pageWindow(-1, 5)).toEqual({ first: 0, last: -1 });
   });
 
-  test("loads originals one frame either side and thumbnails beyond", () => {
-    expect([498, 499, 500, 501, 502].map((page) => loadsOriginal(page, 500))).toEqual([false, true, true, true, false]);
+  test("loads photos one frame either side and thumbnails beyond", () => {
+    expect([498, 499, 500, 501, 502].map((page) => loadsPhoto(page, 500))).toEqual([false, true, true, true, false]);
   });
 });
 
 describe("zoom", () => {
+  test("the original is needed once the zoom shows, not for a twitch of two fingers", () => {
+    expect([0.8, 1, 1.1, 1.3, MAX_ZOOM].map(needsOriginal)).toEqual([false, false, false, true, true]);
+  });
+
+  test("a zoomed original keeps a 12-megapixel photo's detail on a phone, within what Android can draw", () => {
+    // An iPhone's photo area, 1,179 by about 1,830 pixels: three times that is wider than the photo's 3,024.
+    expect(zoomedSize(393, 610, 3)).toBe(3);
+    // A large Android phone and a tablet get less, or a 50-megapixel photo would be over the limit.
+    for (const [w, h, ratio] of [
+      [411, 720, 3.5],
+      [800, 1200, 2],
+    ]) {
+      const size = zoomedSize(w, h, ratio);
+      expect(size).toBe(2);
+      expect(w * h * ratio ** 2 * size ** 2 * 4).toBeLessThan(100 * 1024 * 1024);
+    }
+    // Before the photo's area is measured.
+    expect(zoomedSize(393, 0, 3)).toBe(3);
+  });
+
   test("a pinch gives a little past its limits and rests inside them", () => {
     expect(pinchScale(1, 0.5)).toBe(0.75);
     expect(pinchScale(2, 10)).toBe(MAX_ZOOM + 0.25);

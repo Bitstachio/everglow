@@ -15,6 +15,10 @@ type GalleryFilterProps = {
   applied: GalleryFilters;
   participants: EventParticipantResponseDto[];
   currentUserId?: string;
+  /** When the gallery opened: nothing was uploaded before that day. */
+  galleryOpensAt: string;
+  /** The event's time zone: the days that can be picked are its days. */
+  timezone: string;
   onClose: () => void;
   onApply: (filters: GalleryFilters) => void;
 };
@@ -28,6 +32,8 @@ export const GalleryFilter = ({
   applied,
   participants,
   currentUserId,
+  galleryOpensAt,
+  timezone,
   onClose,
   onApply,
 }: GalleryFilterProps) => {
@@ -47,6 +53,8 @@ export const GalleryFilter = ({
       draft={draft}
       participants={participants}
       currentUserId={currentUserId}
+      galleryOpensAt={galleryOpensAt}
+      timezone={timezone}
       onClose={onClose}
       onToggleAddedBy={(userId) => setAddedBy((current) => toggleAddedByPerson(current, userId))}
       onSetAddedBy={(userIds) => setAddedBy(() => userIds)}

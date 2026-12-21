@@ -6,7 +6,7 @@ const privacy: LegalDocument = {
   title: "Privacy policy",
   description:
     "What Everglow collects, why, where it is kept, for how long, who can see it, and how to ask us about it.",
-  updated: "2026-12-19",
+  updated: "2026-12-21",
   intro: [
     "Everglow is an app for shared photo albums. Each event gets a roll: one album that the host and the people they invite add photos to, which closes after a set time.",
     "This policy says what we collect, why, where it is kept, for how long, who can see it, and what you can ask of us. It covers the Everglow app and this website.",
@@ -49,7 +49,7 @@ const privacy: LegalDocument = {
         },
         {
           kind: "p",
-          text: "If your camera saved details inside a photo, such as when and where it was taken, they stay in the original file, which members of the roll can open and save. Our previews and display copies leave them out. If you don't want to share where a photo was taken, turn off location for your camera, or remove it before you add the photo.",
+          text: "If your camera saved where a photo was taken, the app removes that location from the copy you add, before it leaves your phone. The photo in your library keeps it. Other details your camera saved, such as when the photo was taken and with which camera, stay in the original file, which members of the roll can open and save. Our previews and display copies leave them out.",
         },
         {
           kind: "p",
