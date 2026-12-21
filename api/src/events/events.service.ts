@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
 import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "src/plans/gallery-schedule";
+import { countRefusal } from "src/plans/limit-refusals";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -93,7 +94,7 @@ export class EventsService {
 
     // The active-event check and the insert share a transaction, so two
     // creates by the same person can't both pass it (docs/event-quotas.md).
-    const { event, repeated } = await this.prisma.$transaction(async (tx) => {
+    const creating = this.prisma.$transaction(async (tx) => {
       const request = dto.requestKey
         ? { userId: creatorId, scope: REQUEST_KEY_SCOPES.EVENT_CREATE, key: dto.requestKey }
         : null;
@@ -131,6 +132,10 @@ export class EventsService {
       });
       if (request) await recordRequestKeyResource(tx, request, created.id);
       return { event: created, repeated: false };
+    });
+    const { event, repeated } = await creating.catch((error: unknown) => {
+      countRefusal(this.prisma, this.logger, error);
+      throw error;
     });
 
     if (repeated) {
@@ -233,6 +238,7 @@ export class EventsService {
       .catch(async (error: unknown) => {
         // Deleted by an organizer since the read above: the link now leads nowhere.
         if (isForeignKeyViolation(error) && !(await this.eventExists(event.id))) throw inviteNotFound(invitationUrl);
+        countRefusal(this.prisma, this.logger, error, event.id);
         throw error;
       });
 
