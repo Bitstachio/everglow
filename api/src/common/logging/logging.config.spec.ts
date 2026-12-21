@@ -47,9 +47,13 @@ const completedRequest = async (
     respond(res, req);
   });
 
+  // On 127.0.0.1, where supertest calls it: on all interfaces, macOS may share the port with another program.
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
   const response = await request(server).get(path).set(headers);
   // The completion line is written when the response finishes.
   await new Promise((resolve) => setImmediate(resolve));
+  server.close();
   return { lines, responseRequestId: response.headers["x-request-id"] };
 };
 
@@ -167,6 +171,39 @@ describe("buildLoggerConfig", () => {
       expect(line).toMatchObject({ kept: "visible" });
       expect(JSON.stringify(lines)).not.toContain(SECRET);
     });
+  });
+
+  // The shape Prisma gives the message; test/db/prisma-errors.db.spec.ts checks the real one.
+  it("drops the query, and the values in it, from an error Prisma made about one", async () => {
+    class PrismaClientValidationError extends Error {}
+    const refused = new PrismaClientValidationError(
+      "\nInvalid `prisma.user.update()` invocation:\n\n" +
+        '{\n  data: {\n    name: "Jane Doe",\n    username: 5\n  }\n}\n\n' +
+        "Argument `username`: Invalid value provided. Expected String, provided Int.",
+    );
+
+    const lines = await logLinesFor((res, req) => {
+      req.log.error({ err: refused }, "Unhandled exception");
+      ok(res);
+    });
+
+    expect(JSON.stringify(lines)).not.toContain("Jane Doe");
+    expect(lines[0].err).toMatchObject({
+      type: "PrismaClientValidationError",
+      message:
+        "Invalid `prisma.user.update()` invocation: " +
+        "Argument `username`: Invalid value provided. Expected String, provided Int.",
+      stack: expect.stringContaining("logging.config.spec.ts") as string,
+    });
+  });
+
+  it("leaves every other error as it is", async () => {
+    const lines = await logLinesFor((res, req) => {
+      req.log.error({ err: new TypeError("one\n\ntwo\n\nthree") }, "Unhandled exception");
+      ok(res);
+    });
+
+    expect(lines[0].err).toMatchObject({ type: "TypeError", message: "one\n\ntwo\n\nthree" });
   });
 
   describe("the request id", () => {

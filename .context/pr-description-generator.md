@@ -113,9 +113,25 @@ New or changed endpoints with method, path, status codes and the fields added or
 - `POST /events/:eventId/cover/upload-url` → `{ uploadId, uploadUrl, expiresAt }` (201; 400, 403, 404, 429)
 - `coverUrl` added to `EventResponseDto`, nullable
 
-## Screenshots (only for mobile UI changes)
+## Screenshots (required when the app or the website looks different)
 
-Before and after screenshots, or a short screen recording for flows. Name the device and OS.
+Show the change before and after, side by side, for every PR that changes what someone sees in `mobile/` or `landing/`. A flow or an animation gets a short screen recording instead.
+
+```
+| Before | After |
+| --- | --- |
+| <img src="…/before.png?raw=true" width="300" alt="Invite screen with a Ready stamp, before"> | <img src="…/after.png?raw=true" width="300" alt="Invite screen without the stamp, after"> |
+```
+
+- Take both with the same data, the same size and the same state, so the only difference is the change. Before is the base branch, after is this branch.
+- Say above the table how they were taken: the device and OS, or the web build and its size.
+- A new screen has no before. Show the after and say it is new.
+- If something can't be shown truthfully, such as a native control in a web build, say so. Never draw or imitate a screenshot.
+- Use made-up names, events and photos. The repository is public, and so are the images.
+- Keep the images on the `pr-assets` branch, one folder per PR, and link them by commit hash so they don't change later. That branch is never merged. Don't add them to the PR's own branch.
+- Take them again when a later push changes how the screen looks.
+
+Leave the section out when nothing looks different (API, refactor, tests, docs, performance). For a mobile or landing PR, say in Notes that nothing should look different.
 
 ## Notes
 
@@ -166,6 +182,7 @@ Before posting, check:
 - Every branch commit subject on this PR starts with a lowercase letter, has no trailing period, and has no extended description under it.
 - Summary, Why and Test plan exist; every other section present has real content.
 - Every ticked box was actually run on the final state.
+- A change someone can see has before and after screenshots that match the final state, or Notes says why not.
 - A contract change is called out in Notes together with the mobile client regeneration.
 - The Linear line links the right issues with markdown links, and the issue has the PR attached. Skip the line only when the requester said not to file an issue.
 - The posted PR body has no agent stamp (`Made with Cursor` or the other forbidden phrases), and `git log <base>..HEAD` has no agent `Co-authored-by`. Re-read both after create; edit or rewrite if the tool added one.

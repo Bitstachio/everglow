@@ -1,3 +1,4 @@
+import { useIsMounted } from "@/hooks/use-is-mounted";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useState } from "react";
@@ -16,6 +17,7 @@ export const useNewEventCover = () => {
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const picker = usePickPhoto();
+  const isMounted = useIsMounted();
 
   const pick = async (source: PhotoSource) => {
     try {
@@ -32,7 +34,7 @@ export const useNewEventCover = () => {
     try {
       setCover(await prepareCoverImage(photo, crop));
     } catch {
-      Alert.alert(t("cover.failed"));
+      if (isMounted()) Alert.alert(t("cover.failed"));
     } finally {
       setIsPreparing(false);
     }
