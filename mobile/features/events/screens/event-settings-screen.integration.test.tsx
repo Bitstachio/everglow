@@ -181,7 +181,9 @@ test("a member list that fails to load is a failed load too, not an endless spin
 test("upcoming: every schedule row can still change", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
-    galleryOpensAt: "2026-11-07T19:00:00.000Z",
+    date: "2026-11-07",
+    timezone: "America/Halifax",
+    galleryOpensAt: "2026-11-07T04:00:00.000Z",
     galleryWindowDays: 7,
     coverUrl: null,
     description: null,
@@ -190,7 +192,7 @@ test("upcoming: every schedule row can still change", async () => {
 
   expect(await screen.findByText("Event settings")).toBeOnTheScreen();
   expect(screen.getByText(event.title)).toBeOnTheScreen();
-  expect(screen.getByText(`Opens ${formatDate(event.galleryOpensAt)}`)).toBeOnTheScreen();
+  expect(screen.getByText(`Opens ${formatDate(event.date)}`)).toBeOnTheScreen();
 
   expect(screen.getByRole("button", { name: `Name, ${event.title}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Add" })).toBeOnTheScreen();
@@ -214,7 +216,9 @@ test("open: date and film are locked and explain why", async () => {
   });
   await renderScreen(event);
 
-  expect(await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!)}`)).toBeOnTheScreen();
+  expect(
+    await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!, new Date(), event.timezone)}`),
+  ).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Change" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Note for guests, Black tie" })).toBeOnTheScreen();
   expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
@@ -355,6 +359,20 @@ test("moves the event to another day and keeps it in its own time zone", async (
   );
 });
 
+test("names the days the event opens and closes where it is, not where the phone is", async () => {
+  const vancouver = { date: "2030-07-01", timezone: "America/Vancouver", galleryWindowDays: 7 } as const;
+  await renderScreen(
+    buildEvent({
+      ...vancouver,
+      galleryState: "OPEN",
+      galleryOpensAt: "2030-07-01T07:00:00.000Z",
+      galleryClosesAt: "2030-07-08T06:59:59.999Z",
+    }),
+  );
+
+  expect(await screen.findByText(/until Sun, 7 Jul 2030/i)).toBeOnTheScreen();
+});
+
 test("saves a new film from the slip", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
@@ -470,7 +488,7 @@ describe("a closed roll", () => {
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
     });
 

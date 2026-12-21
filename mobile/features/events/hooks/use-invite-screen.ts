@@ -2,13 +2,13 @@ import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
-import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useRegenerateInviteMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { formatEventDay } from "../lib/event-clock";
 import {
   closedOn,
   ENVELOPE_KINDS,
@@ -61,8 +61,8 @@ export const useInviteScreen = () => {
 
   const pickUpBy = () => {
     if (!event) return undefined;
-    if (state === "closed") return formatDate(closedOn(event));
-    return event.galleryClosesAt ? formatDate(event.galleryClosesAt) : t("pickUp.never");
+    if (state === "closed") return formatEventDay(event, closedOn(event));
+    return event.galleryClosesAt ? formatEventDay(event, event.galleryClosesAt) : t("pickUp.never");
   };
 
   const invite =
@@ -70,7 +70,7 @@ export const useInviteScreen = () => {
       ? {
           title: event.title,
           from: user?.details?.name,
-          startsAt: formatDate(event.date),
+          startsAt: formatEventDay(event, event.date),
           pickUpBy: pickUpBy(),
           admits: shown,
           accessibilityLabel: t(`label.${shown}`, { title: event.title }),
@@ -85,7 +85,7 @@ export const useInviteScreen = () => {
           state,
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
-          date: state === "closed" ? formatDate(closedOn(event)) : undefined,
+          date: state === "closed" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;
 

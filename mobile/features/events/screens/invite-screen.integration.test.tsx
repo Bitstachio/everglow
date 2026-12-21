@@ -39,7 +39,7 @@ jest.mock("expo-router", () => ({
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
-  galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
   usage: { members: 18, storageBytes: "0" },
 });
 
@@ -270,7 +270,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
       invites: [],
     }),
