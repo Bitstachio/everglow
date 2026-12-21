@@ -60,7 +60,13 @@
     "title": "Throw this event away?",
     "body": "Nothing has been created. You can start again any time.",
     "keep": "Keep editing",
-    "throwAway": "Throw it away"
+    "throwAway": "Throw it away",
+    "unanswered": {
+      "edge": "It may already exist",
+      "title": "Leave this page?",
+      "body": "The event may have been created, or may still be. Check your events before you create it again.",
+      "confirm": "Leave"
+    }
   },
   "full": {
     "edge": "{{plan}} · {{used}} of {{limit}} running",

@@ -30,8 +30,9 @@ const RootLayout = () => (
         <UploadQueueProvider />
         <AppThemeProvider>
           <NotificationsProvider />
-          <RootNavigator />
+          {/* Before the screens: the last one mounted wins, and paper asks for a dark one. */}
           <StatusBar style="light" />
+          <RootNavigator />
         </AppThemeProvider>
       </AuthProvider>
     </QueryProvider>

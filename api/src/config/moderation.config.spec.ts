@@ -1,11 +1,17 @@
 import moderationConfig from "./moderation.config";
+import { DEFAULT_REPORT_DAILY_LIMIT } from "src/moderation/moderation.constants";
 import {
   DEFAULT_EVIDENCE_JOB_BATCH_SIZE,
   DEFAULT_REPORT_RETENTION_DAYS,
 } from "src/moderation/evidence/evidence.constants";
 
 describe("moderationConfig", () => {
-  const MANAGED_VARS = ["MODERATION_EVIDENCE_JOB_ENABLED", "REPORT_RETENTION_DAYS", "EVIDENCE_JOB_BATCH_SIZE"] as const;
+  const MANAGED_VARS = [
+    "MODERATION_EVIDENCE_JOB_ENABLED",
+    "REPORT_RETENTION_DAYS",
+    "EVIDENCE_JOB_BATCH_SIZE",
+    "REPORT_DAILY_LIMIT",
+  ] as const;
   const original = new Map(MANAGED_VARS.map((name) => [name, process.env[name]]));
 
   beforeEach(() => {
@@ -48,5 +54,16 @@ describe("moderationConfig", () => {
   it("reads the retention window from REPORT_RETENTION_DAYS", () => {
     process.env.REPORT_RETENTION_DAYS = "400";
     expect(moderationConfig().reportRetentionDays).toBe(400);
+  });
+
+  it("reads the daily report limit from REPORT_DAILY_LIMIT", () => {
+    process.env.REPORT_DAILY_LIMIT = "5";
+    expect(moderationConfig().reportDailyLimit).toBe(5);
+  });
+
+  it.each([undefined, "", "0", "-1", "many"])("limits reports to 20 a day for %p", (value) => {
+    if (value !== undefined) process.env.REPORT_DAILY_LIMIT = value;
+    expect(moderationConfig().reportDailyLimit).toBe(DEFAULT_REPORT_DAILY_LIMIT);
+    expect(DEFAULT_REPORT_DAILY_LIMIT).toBe(20);
   });
 });

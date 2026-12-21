@@ -93,12 +93,13 @@ test("retains exact bytes independently of the picker cache and restores interru
 });
 
 test("a photo still queued when the app stopped comes back queued, not interrupted", async () => {
-  const [queued] = await retainUploadFiles("account-a", [picked()]);
+  const [queued] = await retainUploadFiles("account-a", [{ ...picked(), requestKey: "key-1" }]);
   persistUploadQueues("account-a", new Map([["event", queue([queued!])]]));
 
   const restored = restoreUploadQueues("account-a").get("event")!;
 
-  expect(restored.items[0]).toMatchObject({ key: "picked-1", status: { kind: "waiting" } });
+  // With its key: the app may have stopped after the API reserved its space and before the answer came.
+  expect(restored.items[0]).toMatchObject({ key: "picked-1", requestKey: "key-1", status: { kind: "waiting" } });
   expect(restored.items[0]!.minted).toBeUndefined();
 });
 

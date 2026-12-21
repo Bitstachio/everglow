@@ -92,6 +92,7 @@ export const InviteCard = ({
                 accessibilityRole={option.onPress ? "radio" : undefined}
                 accessibilityState={option.onPress ? { checked: option.checked } : undefined}
                 accessibilityLabel={option.label}
+                hitSlop={{ top: 3, bottom: 3 }}
                 className="min-h-11 flex-row items-center gap-1.5 active:opacity-60"
               >
                 <PaperBox checked={option.checked} />
