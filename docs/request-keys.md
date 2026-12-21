@@ -17,12 +17,15 @@ A phone can send a create, have it succeed, and never get the answer. If it send
 2. In the create's transaction, call `claimRequestKey` before any limit check (the thing the first request made may have filled it), and `recordRequestKeyResource` after the insert.
 3. Decide and test what a repeat gets when the details differ and when the thing is gone, then write it down in that create's doc.
 
+A create that takes several keys at once, like an upload batch, uses `earlierRequestKeys` and `addRequestKeys` in a Serializable transaction instead: a second request with one of the same keys at once fails with a serialization failure and is retried, so it then finds the first one's keys. `forgetRequestKeys` frees keys whose row is gone.
+
 Only creates need this. Most other writes are safe to repeat as they are: setting a value twice gives the same result, and deleting twice finds nothing the second time.
 
 ## Where it is used
 
-| Scope          | Route          | What a repeat gets                                                                                                                    |
-| -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `EVENT_CREATE` | `POST /events` | The event, as it is now; 409 when it was deleted or the creator left it ([event-quotas.md](./event-quotas.md#sending-a-create-again)) |
+| Scope          | Route                                                        | What a repeat gets                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UPLOAD_SLOT`  | `POST /events/:eventId/photos/upload-urls`, one key per file | The photo already reserved, its URL renewed if it ran out; a new photo when that one is gone; 409 when the key named another file or the photo is in the event ([uploads.md](./uploads.md#asking-for-upload-urls-again)) |
+| `EVENT_CREATE` | `POST /events`                                               | The event, as it is now; 409 when it was deleted or the creator left it ([event-quotas.md](./event-quotas.md#sending-a-create-again))                                                                                    |
 
 `requestKey` is a body field, not an `Idempotency-Key` header, so it is validated and typed for the app like the rest of the request.
