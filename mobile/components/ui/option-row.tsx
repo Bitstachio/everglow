@@ -31,7 +31,7 @@ export const OptionRow = ({
     accessibilityRole={multiple ? "checkbox" : "radio"}
     accessibilityState={{ checked: selected }}
     accessibilityLabel={description ? `${title}. ${description}` : meta ? `${title} ${meta}` : title}
-    className={`min-h-12 flex-row items-start gap-3 border-t border-sprocket py-3.5 ${className}`.trim()}
+    className={`min-h-12 flex-row items-start gap-3 border-t border-sprocket py-3.5 active:opacity-60 ${className}`.trim()}
     {...props}
   >
     <View

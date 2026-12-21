@@ -31,6 +31,8 @@ type Props = {
   listed: Map<string, SignedPhoto>;
   /** Applied gallery filters — Save all / Select all follow the same scope. */
   filters?: GalleryFilters;
+  /** The event's time zone, for the filter by day. */
+  timeZone?: string;
   showNotice: (message: string) => void;
 };
 
@@ -49,6 +51,7 @@ export const useEventGallery = ({
   frames,
   listed,
   filters,
+  timeZone,
   showNotice,
 }: Props) => {
   const { t } = useTranslation("event");
@@ -267,7 +270,7 @@ export const useEventGallery = ({
     const task = start("prepare");
     if (!task) return;
     try {
-      const photos = await readAllGalleryPhotos(eventId, task.signal, filters);
+      const photos = await readAllGalleryPhotos(eventId, task.signal, filters, timeZone);
       if (!task.active()) return;
       photos.forEach((item) => bulk.current.set(item.photo.id, item));
       const all = photos.map((item) => item.photo);

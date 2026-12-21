@@ -195,3 +195,20 @@ test("the menu reads in sentence case", async () => {
     "Cancel",
   ]);
 });
+
+test.each([
+  ["fails", createApiError("down", { status: 500 })],
+  ["is turned away for too many requests", createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" })],
+])("says nothing when the upload %s after the screen was left", async (_, error) => {
+  let fail!: (reason: Error) => void;
+  mockSetAvatar.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(result, "Choose from Photos");
+  await use(result);
+  expect(mockSetAvatar).toHaveBeenCalledTimes(1);
+  await unmount();
+
+  await act(async () => fail(error));
+
+  expect(alert).not.toHaveBeenCalled();
+});
