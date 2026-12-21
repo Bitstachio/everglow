@@ -12,8 +12,8 @@ import { addMonths, monthsBetween, startOfMonth } from "../../lib/new-event";
 type UseDatePickerCardParams = {
   /** The day chosen when the calendar opens. */
   day: Date;
-  /** The first day that can be picked: the event's today. A new event has none yet, so it is the phone's. */
-  today?: Date;
+  /** Today when left out. */
+  earliest?: Date;
   latest: Date;
   onPick?: (day: Date) => void;
 };
@@ -23,12 +23,13 @@ type UseDatePickerCardParams = {
  * months are drawn. It lives here so a tap redraws the calendar and not the
  * screen that opened it.
  */
-export const useDatePickerCard = ({ day, today: firstDay, latest, onPick }: UseDatePickerCardParams) => {
+export const useDatePickerCard = ({ day, earliest, latest, onPick }: UseDatePickerCardParams) => {
   const reduceMotion = useReduceMotion();
-  const [today] = useState(() => firstDay ?? new Date());
+  const [today] = useState(() => new Date());
   const [pickedTime, setPickedTime] = useState(() => day.getTime());
 
-  const firstMonth = startOfMonth(today);
+  const firstDay = earliest ?? today;
+  const firstMonth = startOfMonth(firstDay);
   const lastIndex = Math.max(0, monthsBetween(firstMonth, latest));
   const opensOn = Math.max(0, monthsBetween(firstMonth, day));
   const [monthIndex, setMonthIndex] = useState(Math.min(opensOn, lastIndex));
@@ -70,7 +71,7 @@ export const useDatePickerCard = ({ day, today: firstDay, latest, onPick }: UseD
   );
 
   return {
-    today,
+    firstDay,
     picked: new Date(pickedTime),
     pick,
     month: addMonths(firstMonth, monthIndex),

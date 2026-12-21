@@ -316,7 +316,7 @@ export const useEventSettingsScreen = () => {
       },
       edge: t("event:settings.editWhen.edge"),
       day: eventDate,
-      today: now,
+      earliest: now,
       latest,
       windowFor: (day: Date) => galleryWindow(day, filmDays, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,

@@ -48,7 +48,7 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
   const days = calendarMonth(at(2026, 11, 1), {
     selected: at(2026, 11, 7),
     window: { opensAt: at(2026, 11, 7), closesAt: at(2026, 11, 13, 23, 59, 59) },
-    today: at(2026, 11, 3, 10),
+    earliest: at(2026, 11, 3, 10),
     latest: at(2026, 11, 28, 10),
   });
   const state = (day: number) => days.find((cell) => cell.date?.getDate() === day)?.state;
@@ -65,7 +65,7 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
   const december = calendarMonth(at(2026, 12, 1), {
     selected: at(2026, 12, 25),
     window: { opensAt: at(2026, 12, 25), closesAt: null },
-    today: at(2026, 12, 1),
+    earliest: at(2026, 12, 1),
     latest: at(2027, 12, 1),
   });
   // 1 December 2026 is a Tuesday: two blank cells first.

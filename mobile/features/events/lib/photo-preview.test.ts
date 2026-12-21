@@ -1,5 +1,5 @@
 import { buildPhoto } from "../testing/fixtures";
-import { photoPreview, THUMBNAIL_LATE_MS } from "./photo-preview";
+import { copiesMayBeLate, photoPreview, THUMBNAIL_LATE_MS } from "./photo-preview";
 
 const now = Date.parse("2026-11-11T12:00:00.000Z");
 const addedAgo = (ms: number) => buildPhoto({ id: "p1", createdAt: new Date(now - ms).toISOString() });
@@ -14,9 +14,11 @@ test("previews a photo by its thumbnail, with the original under the viewer's ca
   });
 });
 
-test("a photo added moments ago may still be waiting for its thumbnail", () => {
+test("a photo added moments ago may still be waiting for its thumbnail and copy", () => {
   expect(photoPreview(addedAgo(5_000), now).mayBeLate).toBe(true);
   expect(photoPreview(addedAgo(THUMBNAIL_LATE_MS - 1), now).mayBeLate).toBe(true);
+  expect(copiesMayBeLate(addedAgo(THUMBNAIL_LATE_MS - 1), now)).toBe(true);
+  expect(copiesMayBeLate(addedAgo(THUMBNAIL_LATE_MS), now)).toBe(false);
 });
 
 test("a photo with an unreadable date is treated as new", () => {
