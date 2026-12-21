@@ -232,6 +232,8 @@ Do not extract a shared component for a one-off arrangement. A header that place
 ### `hooks/`: app-wide hooks
 
 - Cross-feature hooks (for example, `useReduceMotion`).
+- A finished request that goes back, opens a screen or shows an alert does it through `useWhenInFront`: never after the
+  screen was left, and only on the way back when another screen, such as one from a notification, covers it.
 - Feature screen and form hooks belong in `features/<name>/hooks/`, not here.
 - Hooks private to one UI component belong next to that component (same-named folder), not here. See [Component logic and hooks](#component-logic-and-hooks).
 - A list that can be pulled to refresh takes `refreshing` and `onRefresh` from `usePullRefresh`, never from a query's `isRefetching`: the spinner moves the list down, so it may only show for a pull.

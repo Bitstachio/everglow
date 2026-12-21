@@ -135,9 +135,9 @@ export const useEventsScreen = () => {
     now,
     profileAvatar: { userId: user?.id ?? "", name: user?.details?.name, uri: user?.details?.avatarUrl },
     onRefresh,
-    onNewEvent: () => router.push("/events/create"),
-    onScan: () => router.push("/join"),
-    onOpenEvent: (event: Event) => router.push(`/events/${event.id}`),
-    onOpenCard: () => router.push("/account-settings"),
+    onNewEvent: () => router.navigate("/events/create"),
+    onScan: () => router.navigate("/join"),
+    onOpenEvent: (event: Event) => router.navigate(`/events/${event.id}`),
+    onOpenCard: () => router.navigate("/account-settings"),
   };
 };
