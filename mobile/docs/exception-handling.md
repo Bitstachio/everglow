@@ -136,8 +136,31 @@ Retry / refetch heuristics may still key off status when that is the shared
 protocol (e.g. one retry on 409 for optimistic image confirms). **Display**
 still goes through the translation table for the specific code.
 
+A request can finish after the person has left the screen. Code after
+`await mutateAsync()` still runs then, so ask `useIsMounted()`
+(`hooks/use-is-mounted.ts`) before an alert or anything that opens, or
+`navigation.isFocused()` before navigating. Callbacks given to `mutate()`
+already stay quiet once the screen is gone. The one alert that does follow the
+person is a failed account deletion: without it they would think it went through.
+
 Form submit feedback lives in form hooks; see [Forms](./forms.md). Screens
 must not call `Alert` directly where ESLint bans it under `features/**/screens/**`.
+
+### Reads that are tried again
+
+Every query follows one default rule, in
+[`lib/query/retry.ts`](../lib/query/retry.ts):
+
+| A read that failed with              | What happens                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| No answer, 408 or a 5xx              | Two more tries, after 1 and 2 seconds                                             |
+| 429 that asks for 10 seconds or less | Waits as long as `Retry-After` asks, then tries again, twice at most              |
+| 429 that asks for longer             | Not tried again: the screen shows its error instead of loading for up to a minute |
+| Any other 4xx, a refusal             | It is final: no second request, so the screen gets the error at once              |
+
+Don't repeat this rule in a query. Set `retry` on one only when it needs a
+different rule, and say why: the invite preview never retries a 429, because it
+shares its budget with joining. Mutations are never retried by default.
 
 ---
 

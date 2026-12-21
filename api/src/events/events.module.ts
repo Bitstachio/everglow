@@ -11,10 +11,11 @@ import { EventsController } from "./events.controller";
 import { EventsService } from "./events.service";
 import { GalleryOpenNotifyScheduler } from "./gallery-open-notify.scheduler";
 import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
+import { PublicInvitesController } from "./public-invites.controller";
 
 @Module({
   imports: [CaslModule, PhotosModule, ImagesModule, ModerationModule, NotificationsModule, PlansModule],
-  controllers: [EventsController],
+  controllers: [EventsController, PublicInvitesController],
   providers: [
     EventsService,
     EventCoverService,

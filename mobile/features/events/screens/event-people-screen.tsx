@@ -4,6 +4,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { IconButton } from "@/components/ui/icon-button";
+import { Notice } from "@/components/ui/notice";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
@@ -24,7 +25,9 @@ import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common", "report"]);
   const screen = useEventPeopleScreen();
-  const sheet = screen.sheet;
+  // Read on its own: calling `screen.onOpenPerson` would tie every row to the whole hook result,
+  // and redraw them all each time a sheet opens or a role is picked.
+  const { sheet, onOpenPerson } = screen;
   const personName = screen.person?.name || t("event:people.unknown");
   const dismissible = !(
     (sheet === "role" && screen.isChangingRole) ||
@@ -105,7 +108,7 @@ const EventPeopleScreen = () => {
                 youMark={isYou ? t("event:people.youMark") : undefined}
                 roleLabel={t(ROLE_KEY[participant.accessLevel])}
                 disabled={isYou}
-                onPress={isYou ? undefined : () => screen.onOpenPerson(participant)}
+                onPress={isYou ? undefined : () => onOpenPerson(participant)}
               />
             );
           })}
@@ -171,6 +174,7 @@ const EventPeopleScreen = () => {
         </BottomSheet>
       )}
 
+      {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
       <FilmGrain />
     </SafeAreaView>
   );

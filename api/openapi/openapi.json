@@ -898,7 +898,7 @@
     },
     "/api/v2/photos/{photoId}/reports": {
       "post": {
-        "description": "Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.",
+        "description": "Any member of the photo's event. The photo is hidden from the reporter at once. Idempotent: while the caller's earlier report on the photo is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportPhoto",
         "parameters": [
           {
@@ -963,7 +963,7 @@
     },
     "/api/v2/events/{eventId}/participants/{targetUserId}/reports": {
       "post": {
-        "description": "Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed.",
+        "description": "Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportMember",
         "parameters": [
           {
@@ -1036,7 +1036,7 @@
     },
     "/api/v2/events/{eventId}/reports": {
       "post": {
-        "description": "Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed.",
+        "description": "Any member of the event, about the event itself: its cover, title or description, or the event as a whole (the note can say which). Reviewed by the platform, never by the event's organizers. Idempotent: while the caller's earlier report on the event is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on it being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportEvent",
         "parameters": [
           {
@@ -2488,9 +2488,57 @@
         ]
       }
     },
+    "/api/v2/events/invites/{token}/public": {
+      "get": {
+        "description": "Public: no access token. Anyone with the link gets the event's title, description, date and host name; no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are the same 404.",
+        "operationId": "PublicInvitesController_findOne",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The invite token: the last path segment of an invitation link",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event the invite leads to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PublicInviteResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "What an invite leads to, for someone who isn't signed in",
+        "tags": [
+          "events"
+        ]
+      }
+    },
     "/api/v2/admin/reports": {
       "get": {
-        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event.",
+        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
         "operationId": "PlatformModerationController_listReports",
         "parameters": [
           {
@@ -2588,6 +2636,7 @@
     },
     "/api/v2/admin/reports/{reportId}": {
       "get": {
+        "description": "Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_getReport",
         "parameters": [
           {
@@ -2643,7 +2692,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -2711,7 +2760,7 @@
     },
     "/api/v2/admin/reports/{reportId}/evidence": {
       "get": {
-        "description": "Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded.",
+        "description": "Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_evidence",
         "parameters": [
           {
@@ -2758,6 +2807,7 @@
     },
     "/api/v2/admin/reports/{reportId}/hold": {
       "put": {
+        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_setHold",
         "parameters": [
           {
@@ -2823,6 +2873,7 @@
         ]
       },
       "delete": {
+        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_releaseHold",
         "parameters": [
           {
@@ -2880,7 +2931,7 @@
     },
     "/api/v2/admin/reports/{reportId}/authority-report": {
       "put": {
-        "description": "Stores the reference and holds the report and its evidence for a year from the submission.",
+        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_recordAuthorityReport",
         "parameters": [
           {
@@ -2948,7 +2999,7 @@
     },
     "/api/v2/admin/events/{eventId}/lift-review": {
       "post": {
-        "description": "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately.",
+        "description": "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_liftReview",
         "parameters": [
           {
@@ -2987,7 +3038,7 @@
     },
     "/api/v2/admin/events/{eventId}/suspend": {
       "post": {
-        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent.",
+        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_suspendEvent",
         "parameters": [
           {
@@ -3026,7 +3077,7 @@
     },
     "/api/v2/admin/events/{eventId}/restore": {
       "post": {
-        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself.",
+        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_restoreEvent",
         "parameters": [
           {
@@ -3065,6 +3116,7 @@
     },
     "/api/v2/admin/events/{eventId}": {
       "patch": {
+        "description": "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_editEvent",
         "parameters": [
           {
@@ -3111,7 +3163,7 @@
         ]
       },
       "delete": {
-        "description": "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it.",
+        "description": "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.",
         "operationId": "PlatformModerationController_deleteEvent",
         "parameters": [
           {
@@ -3150,6 +3202,7 @@
     },
     "/api/v2/admin/events/{eventId}/cover": {
       "delete": {
+        "description": "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_removeCover",
         "parameters": [
           {
@@ -3188,7 +3241,7 @@
     },
     "/api/v2/admin/users/{userId}/suspend": {
       "post": {
-        "description": "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR).",
+        "description": "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.",
         "operationId": "PlatformModerationController_suspendUser",
         "parameters": [
           {
@@ -3227,6 +3280,7 @@
     },
     "/api/v2/admin/users/{userId}/unsuspend": {
       "post": {
+        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
         "operationId": "PlatformModerationController_unsuspendUser",
         "parameters": [
           {
@@ -3336,17 +3390,12 @@
           },
           "details": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/UserDetailsResponseDto"
               }
             ]
-          },
-          "termsAcceptedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When the user accepted the terms of use; null if they have not been asked yet."
           },
           "suspendedAt": {
             "format": "date-time",
@@ -3367,7 +3416,6 @@
           "id",
           "isOnboarded",
           "details",
-          "termsAcceptedAt",
           "suspendedAt",
           "createdAt",
           "updatedAt"
@@ -3585,7 +3633,8 @@
           },
           "nextClosingEvent": {
             "nullable": true,
-            "description": "The caller's active event whose gallery closes first, which frees a place for a new one; null when none of their active events is set to close.",
+            "description": "The caller's active event whose gallery closes first, which frees a place for a new one. Only an event they are still in; null when none of those is set to close.",
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ClosingEventResponseDto"
@@ -3789,6 +3838,11 @@
             "minimum": 1,
             "maximum": 26214400,
             "example": 1048576
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Names this file, so the request is safe to send again when the answer was lost. Make a new UUID for each file and repeat it with the same file: the answer is then the photo already reserved, not a second one. 409 UPLOAD_REQUEST_KEY_USED when it names another file, or a photo that is already in an event."
           }
         },
         "required": [
@@ -3884,6 +3938,12 @@
             "maxLength": 2048,
             "description": "Presigned WebP thumbnail URL. May return 404 until asynchronous generation completes, or for older/unsupported uploads. Show a placeholder rather than fetching the original automatically."
           },
+          "displayUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "nullable": true,
+            "description": "Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null when the photo's format never gets one (HEIC, HEIF). May return 404 like `thumbnailUrl`: show the original then."
+          },
           "contentType": {
             "type": "string",
             "enum": [
@@ -3906,6 +3966,7 @@
           "addedById",
           "url",
           "thumbnailUrl",
+          "displayUrl",
           "contentType",
           "createdAt"
         ]
@@ -4036,31 +4097,6 @@
         ],
         "description": "Who handles the report: ORGANIZERS, or PLATFORM once it is about an organizer, the gallery has closed, organizers left it for 24 hours, or an organizer dismissed a severe report. Organizers can't close PLATFORM reports (403 REPORT_ESCALATED)."
       },
-      "ReportClosedReason": {
-        "type": "string",
-        "enum": [
-          "PHOTO_REMOVED",
-          "MEMBER_REMOVED",
-          "ACCOUNT_SUSPENDED",
-          "EVENT_SUSPENDED",
-          "EVENT_DELETED",
-          "DISMISSED",
-          "PHOTO_DELETED",
-          "ACCOUNT_DELETED",
-          "REPORTER_REMOVED"
-        ],
-        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
-      },
-      "ReportActorRole": {
-        "type": "string",
-        "enum": [
-          "ORGANIZER",
-          "PLATFORM",
-          "SUBJECT",
-          "SYSTEM"
-        ],
-        "description": "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded."
-      },
       "ReportResponseDto": {
         "type": "object",
         "properties": {
@@ -4073,10 +4109,6 @@
             "format": "uuid",
             "nullable": true,
             "description": "Null once the event has been deleted; only closed reports outlive their event."
-          },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event's title when the report was filed."
           },
           "targetType": {
             "allOf": [
@@ -4125,30 +4157,6 @@
               }
             ]
           },
-          "closedReason": {
-            "nullable": true,
-            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportClosedReason"
-              }
-            ]
-          },
-          "closedByRole": {
-            "nullable": true,
-            "description": "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportActorRole"
-              }
-            ]
-          },
-          "resolvedById": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted."
-          },
           "resolvedAt": {
             "format": "date-time",
             "type": "string",
@@ -4162,7 +4170,6 @@
         "required": [
           "id",
           "eventId",
-          "eventTitle",
           "targetType",
           "photoId",
           "reportedUserId",
@@ -4170,9 +4177,6 @@
           "note",
           "status",
           "queue",
-          "closedReason",
-          "closedByRole",
-          "resolvedById",
           "resolvedAt",
           "createdAt"
         ]
@@ -4255,17 +4259,12 @@
             "type": "string",
             "nullable": true,
             "description": "Public handle; null when the blocked account has no profile."
-          },
-          "blockedAt": {
-            "format": "date-time",
-            "type": "string"
           }
         },
         "required": [
           "userId",
           "name",
-          "username",
-          "blockedAt"
+          "username"
         ]
       },
       "BlockedUserListResponseDto": {
@@ -4307,17 +4306,12 @@
           "locale": {
             "type": "string",
             "nullable": true
-          },
-          "lastSeenAt": {
-            "format": "date-time",
-            "type": "string"
           }
         },
         "required": [
           "id",
           "platform",
-          "locale",
-          "lastSeenAt"
+          "locale"
         ]
       },
       "RegisterDeviceDto": {
@@ -4341,6 +4335,12 @@
             "description": "The phone's language as a BCP 47 tag, e.g. en-CA. Kept for translated notifications.",
             "example": "en-CA",
             "maxLength": 35
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. One the API does not know counts as none. Never returned.",
+            "example": "America/Halifax",
+            "maxLength": 64
           }
         },
         "required": [
@@ -4477,7 +4477,7 @@
           "invitationUrl": {
             "type": "string",
             "nullable": true,
-            "description": "Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL."
+            "description": "Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL."
           },
           "invites": {
             "description": "Per-role invitation links. Populated for organizers; empty for other members so invite tokens are not leaked.",
@@ -4545,12 +4545,6 @@
             "nullable": true,
             "description": "When an organizer deactivated the event, closing its gallery early; null otherwise."
           },
-          "deactivatedById": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "The organizer who deactivated the event; null if nobody did, or once that account has been deleted."
-          },
           "limits": {
             "$ref": "#/components/schemas/EventLimitsResponseDto"
           },
@@ -4591,7 +4585,6 @@
           "galleryWindowDays",
           "galleryWindowOptions",
           "deactivatedAt",
-          "deactivatedById",
           "limits",
           "usage",
           "photoCount",
@@ -4626,6 +4619,11 @@
             "type": "number",
             "minimum": 1,
             "description": "How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest."
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Names this create request, so it is safe to send again when the answer was lost. Make a new UUID for each event and repeat it only with the same details: the answer is then the event already created. 409 EVENT_REQUEST_KEY_USED when the details differ, or when that event was deleted or the caller left it."
           }
         },
         "required": [
@@ -4674,7 +4672,9 @@
         "properties": {
           "userId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true,
+            "description": "The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise."
           },
           "name": {
             "type": "string",
@@ -4706,13 +4706,20 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 100
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Null while the event is suspended, for anyone who isn't a member."
           },
           "date": {
             "type": "string",
             "format": "date",
             "example": "2026-04-10",
             "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the event, e.g. America/Toronto. The days its gallery opens and closes are days in this zone.",
+            "example": "America/Toronto"
           },
           "invitationUrl": {
             "type": "string",
@@ -4755,7 +4762,8 @@
           },
           "host": {
             "nullable": true,
-            "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.",
+            "description": "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.",
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/InviteHostResponseDto"
@@ -4768,6 +4776,7 @@
           "eventId",
           "title",
           "date",
+          "timezone",
           "invitationUrl",
           "accessLevel",
           "galleryState",
@@ -4891,18 +4900,12 @@
             "type": "string",
             "nullable": true,
             "description": "Public handle; null when the account has no profile."
-          },
-          "bannedAt": {
-            "format": "date-time",
-            "type": "string",
-            "description": "When an organizer removed them"
           }
         },
         "required": [
           "userId",
           "name",
-          "username",
-          "bannedAt"
+          "username"
         ]
       },
       "EventBanListResponseDto": {
@@ -4919,6 +4922,71 @@
         "required": [
           "items"
         ]
+      },
+      "PublicInviteResponseDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "Calendar day of the event (YYYY-MM-DD), no time of day."
+          },
+          "hostName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The host's display name; null when no organizer is left or their profile is gone."
+          },
+          "galleryState": {
+            "description": "CLOSED means nobody can join any more.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "date",
+          "hostName",
+          "galleryState"
+        ]
+      },
+      "ReportClosedReason": {
+        "type": "string",
+        "enum": [
+          "PHOTO_REMOVED",
+          "MEMBER_REMOVED",
+          "ACCOUNT_SUSPENDED",
+          "EVENT_SUSPENDED",
+          "EVENT_DELETED",
+          "DISMISSED",
+          "PHOTO_DELETED",
+          "ACCOUNT_DELETED",
+          "REPORTER_REMOVED"
+        ],
+        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
+      },
+      "ReportActorRole": {
+        "type": "string",
+        "enum": [
+          "ORGANIZER",
+          "PLATFORM",
+          "SUBJECT",
+          "SYSTEM"
+        ],
+        "description": "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded."
       },
       "ReportEscalation": {
         "type": "string",
@@ -5000,10 +5068,6 @@
             "nullable": true,
             "description": "Null once the event has been deleted; only closed reports outlive their event."
           },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event's title when the report was filed."
-          },
           "targetType": {
             "allOf": [
               {
@@ -5051,6 +5115,25 @@
               }
             ]
           },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null once that account is deleted."
+          },
+          "eventTitle": {
+            "type": "string",
+            "description": "The event's title when the report was filed."
+          },
           "closedReason": {
             "nullable": true,
             "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
@@ -5073,22 +5156,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted."
-          },
-          "resolvedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "reporterId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Null once that account is deleted."
+            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
           },
           "escalationReasons": {
             "type": "array",
@@ -5130,6 +5198,7 @@
           },
           "evidence": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportEvidenceSummaryDto"
@@ -5140,7 +5209,6 @@
         "required": [
           "id",
           "eventId",
-          "eventTitle",
           "targetType",
           "photoId",
           "reportedUserId",
@@ -5148,12 +5216,13 @@
           "note",
           "status",
           "queue",
-          "closedReason",
-          "closedByRole",
-          "resolvedById",
           "resolvedAt",
           "createdAt",
           "reporterId",
+          "eventTitle",
+          "closedReason",
+          "closedByRole",
+          "resolvedById",
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
@@ -5161,6 +5230,43 @@
           "holdUntil",
           "holdReason",
           "evidence"
+        ]
+      },
+      "ReportAboutCallerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "removalDueAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "The legal removal deadline, null when it has none."
+          },
+          "waitsForAnotherModerator": {
+            "type": "boolean",
+            "description": "True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "createdAt",
+          "removalDueAt",
+          "waitsForAnotherModerator"
         ]
       },
       "PlatformReportListResponseDto": {
@@ -5172,6 +5278,13 @@
               "$ref": "#/components/schemas/PlatformReportListItemDto"
             }
           },
+          "aboutCaller": {
+            "description": "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportAboutCallerDto"
+            }
+          },
           "nextCursor": {
             "type": "string",
             "nullable": true,
@@ -5180,6 +5293,7 @@
         },
         "required": [
           "items",
+          "aboutCaller",
           "nextCursor"
         ]
       },
@@ -5196,10 +5310,6 @@
             "nullable": true,
             "description": "Null once the event has been deleted; only closed reports outlive their event."
           },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event's title when the report was filed."
-          },
           "targetType": {
             "allOf": [
               {
@@ -5247,6 +5357,25 @@
               }
             ]
           },
+          "resolvedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reporterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null once that account is deleted."
+          },
+          "eventTitle": {
+            "type": "string",
+            "description": "The event's title when the report was filed."
+          },
           "closedReason": {
             "nullable": true,
             "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
@@ -5269,22 +5398,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), when the platform closed it, and once that account has been deleted."
-          },
-          "resolvedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "reporterId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true,
-            "description": "Null once that account is deleted."
+            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
           },
           "escalationReasons": {
             "type": "array",
@@ -5326,6 +5440,7 @@
           },
           "evidence": {
             "nullable": true,
+            "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportEvidenceSummaryDto"
@@ -5341,7 +5456,6 @@
         "required": [
           "id",
           "eventId",
-          "eventTitle",
           "targetType",
           "photoId",
           "reportedUserId",
@@ -5349,12 +5463,13 @@
           "note",
           "status",
           "queue",
-          "closedReason",
-          "closedByRole",
-          "resolvedById",
           "resolvedAt",
           "createdAt",
           "reporterId",
+          "eventTitle",
+          "closedReason",
+          "closedByRole",
+          "resolvedById",
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
@@ -5463,6 +5578,8 @@
               "BAD_REQUEST",
               "CANNOT_BLOCK_SELF",
               "CANNOT_CHANGE_OWN_ROLE",
+              "CANNOT_DECIDE_OWN_CASE",
+              "CANNOT_HANDLE_OWN_REPORT",
               "CANNOT_REMOVE_SELF",
               "CANNOT_REPORT_SELF",
               "CANNOT_RESOLVE_OWN_REPORT",
@@ -5474,6 +5591,7 @@
               "EVENT_GALLERY_NOT_OPEN",
               "EVENT_HAS_OPEN_REPORTS",
               "EVENT_MEMBER_LIMIT_REACHED",
+              "EVENT_REQUEST_KEY_USED",
               "EVENT_SCHEDULE_LOCKED",
               "EVENT_STILL_ACTIVE",
               "EVENT_STORAGE_LIMIT_REACHED",
@@ -5503,6 +5621,7 @@
               "REPORTED_PHOTO_GONE",
               "REPORT_ALREADY_RESOLVED",
               "REPORT_CHANGED_CONCURRENTLY",
+              "REPORT_DAILY_LIMIT_REACHED",
               "REPORT_ESCALATED",
               "REPORT_RECENTLY_DISMISSED",
               "STORAGE_RESERVATION_CONFLICT",
@@ -5511,6 +5630,7 @@
               "TOO_MANY_REQUESTS",
               "UNAUTHORIZED",
               "UNPROCESSABLE_ENTITY",
+              "UPLOAD_REQUEST_KEY_USED",
               "USERNAME_CHANGE_LIMITED",
               "USERNAME_RESERVED",
               "USERNAME_TAKEN",

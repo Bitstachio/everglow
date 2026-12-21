@@ -1,4 +1,4 @@
-import { InternalServerErrorException } from "@nestjs/common";
+import { InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { ManagementClient, ManagementError } from "auth0";
@@ -364,12 +364,47 @@ describe("Auth0ManagementService", () => {
       await expect(service.createPasswordChangeTicket("auth0|abc123")).resolves.toEqual({
         ticketUrl: "https://auth0.example/ticket",
       });
-      expect(mockChangePassword).toHaveBeenCalledWith({
-        user_id: "auth0|abc123",
-        client_id: "native-client-id",
-        mark_email_as_verified: false,
-        ttl_sec: 300,
-      });
+      expect(mockChangePassword).toHaveBeenCalledWith(
+        {
+          user_id: "auth0|abc123",
+          client_id: "native-client-id",
+          mark_email_as_verified: false,
+          ttl_sec: 300,
+        },
+        { abortSignal: expect.any(AbortSignal) as AbortSignal },
+      );
+      // Every call of this client, the ones of account deletion included.
+      expect(ManagementClient).toHaveBeenCalledWith(expect.objectContaining({ timeoutInSeconds: 5 }));
+    });
+
+    it("answers 503 and stops waiting after 5 seconds when Auth0 never answers", async () => {
+      const limit = new AbortController();
+      const timeout = jest.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+      try {
+        mockChangePassword.mockReturnValue(new Promise(() => undefined));
+
+        const ticket = service.createPasswordChangeTicket("auth0|abc123");
+        limit.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+        await expect(ticket).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(timeout).toHaveBeenCalledWith(5000);
+        const [, options] = mockChangePassword.mock.calls[0] as [unknown, { abortSignal: AbortSignal }];
+        expect(options.abortSignal.aborted).toBe(true);
+      } finally {
+        timeout.mockRestore();
+      }
+    });
+
+    it.each([
+      ["a connection that fails", new ManagementError({ message: "fetch failed" })],
+      ["a server error", new ManagementError({ message: "boom", statusCode: 502 })],
+      ["its rate limit", new ManagementError({ message: "slow down", statusCode: 429 })],
+    ])("answers 503 on %s", async (_name, failure) => {
+      mockChangePassword.mockRejectedValue(failure);
+
+      await expect(service.createPasswordChangeTicket("auth0|abc123")).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
     });
 
     it("fails when the native client id is missing", async () => {
@@ -395,8 +430,8 @@ describe("Auth0ManagementService", () => {
       );
     });
 
-    it("maps Auth0 errors to a client-safe InternalServerErrorException", async () => {
-      mockChangePassword.mockRejectedValue(new ManagementError({ message: "boom", statusCode: 500 }));
+    it("answers a client-safe 500 when Auth0 refuses the request, since waiting won't help", async () => {
+      mockChangePassword.mockRejectedValue(new ManagementError({ message: "Insufficient scope", statusCode: 403 }));
 
       await expect(service.createPasswordChangeTicket("auth0|abc123")).rejects.toBeInstanceOf(
         InternalServerErrorException,

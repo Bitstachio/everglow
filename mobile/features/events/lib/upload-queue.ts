@@ -257,10 +257,11 @@ const run = async (eventId: string) => {
       if (waiting.length === 0) break;
       await uploadEventPhotos(
         eventId,
-        waiting.map(({ uri, contentType, sizeBytes, minted }) => ({
+        waiting.map(({ uri, contentType, sizeBytes, requestKey, minted }) => ({
           uri,
           contentType,
           sizeBytes,
+          requestKey,
           resumePhotoId: minted?.photoId,
         })),
         {
