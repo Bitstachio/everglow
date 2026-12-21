@@ -2010,7 +2010,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { timezone: "America/Toronto" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: { id: eventId },
+          where: stillUpcoming,
           data: {
             date: upcomingEvent.date,
             timezone: "America/Toronto",
