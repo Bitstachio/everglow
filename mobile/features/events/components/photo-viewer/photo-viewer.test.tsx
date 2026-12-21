@@ -599,11 +599,12 @@ test("hides More when the sheet would have no actions", async () => {
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
 });
 
-test("tells when a photo was added on the event's clock, and whose clock that is", async () => {
+test("tells when a photo was added on the event's clock, without naming the place", async () => {
   const input = props();
   input.frame!.photo.createdAt = "2026-07-08T05:12:00.000Z";
   // Nepal is a quarter of an hour off every other clock, so no phone running this test shares it.
   await render(<PhotoViewer {...input} timeZone="Asia/Kathmandu" />);
 
-  expect(screen.getByText(/Wed, 8 Jul( 2026)?, 10:57 Kathmandu time/)).not.toHaveProp("numberOfLines");
+  expect(screen.getByText(/Wed, 8 Jul( 2026)?, 10:57/)).toBeOnTheScreen();
+  expect(screen.queryByText(/Kathmandu/)).toBeNull();
 });

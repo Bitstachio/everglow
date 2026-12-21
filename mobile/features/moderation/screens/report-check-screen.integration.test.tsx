@@ -144,12 +144,12 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
   );
 });
 
-test("says whose clock a photo's time is on, and cuts neither that nor the label", async () => {
+test("tells when a photo was added on the event's clock, and doesn't cut the label", async () => {
   mockEvent.timezone = "Asia/Kathmandu";
   mockListReports.mockImplementation(() => listed([report()]));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByText(/^Marcus Bell · .* Kathmandu time$/)).not.toHaveProp("numberOfLines");
+  expect(await screen.findByText(/^Marcus Bell · .*, \d\d:\d\d$/)).toBeOnTheScreen();
   expect(String(screen.getByText("Added by").props.className).split(" ")).toContain("shrink-0");
 });
 

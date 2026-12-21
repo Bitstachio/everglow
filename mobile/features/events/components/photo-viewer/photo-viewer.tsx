@@ -103,7 +103,7 @@ export const PhotoViewer = (props: Props) => {
   const uploader = frame?.uploader;
   const name =
     uploader?.name ?? frame?.by ?? (frame?.deleted ? t("photo.deletedAccount") : t("gallery.unknownUploader"));
-  const time = frame ? formatEventMoment(t, { timezone: props.timeZone }, frame.photo.createdAt) : "";
+  const time = frame ? formatEventMoment({ timezone: props.timeZone }, frame.photo.createdAt) : "";
   // Access changes clear the viewer immediately; ordinary closes retain its
   // contents until the native fade completes and invokes onDismiss.
   if (!frame) return null;

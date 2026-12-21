@@ -23,7 +23,6 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  */
 export const useReportCheckScreen = () => {
   const { t } = useTranslation("report");
-  const { t: tEvent } = useTranslation("event");
   const { user } = useAuth();
   const params = useLocalSearchParams<Params>();
   const eventId = first(params.id) ?? "";
@@ -78,7 +77,7 @@ export const useReportCheckScreen = () => {
             : t("decide.topPhotoNoNumber", { count })
           : t("decide.topPerson", { name, count });
 
-  const addedAt = photo && eventQuery.data ? formatEventMoment(tEvent, eventQuery.data, photo.createdAt) : null;
+  const addedAt = photo && eventQuery.data ? formatEventMoment(eventQuery.data, photo.createdAt) : null;
 
   const onBack = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });
