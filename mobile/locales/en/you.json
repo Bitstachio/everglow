@@ -2,7 +2,6 @@
   "title": "You",
   "edit": "Edit",
   "index": {
-    "username": "Username",
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
@@ -65,7 +64,6 @@
     "editA11y": "Edit username",
     "checking": "Checking…",
     "available": "Available",
-    "taken": "Taken",
     "body": "Your unique handle on Everglow. You can change it twice every 14 days.",
     "change": "Change to @{{username}}",
     "failed": "Couldn’t change your username. Try again.",
@@ -109,7 +107,9 @@
     "choose": "Choose what happens to your photos first",
     "failedTitle": "Couldn’t delete your account",
     "unavailableTitle": "Can’t delete your account right now",
-    "failedBody": "The deletion started but didn’t finish. Try again to finish it."
+    "failedBody": "The deletion started but didn’t finish. Try again to finish it.",
+    "unconfirmedTitle": "We couldn’t confirm your account was deleted",
+    "unconfirmedBody": "You were signed out first. Sign in again to check. If your account is still there, delete it again."
   },
   "deleted": {
     "stamp": "Closed",

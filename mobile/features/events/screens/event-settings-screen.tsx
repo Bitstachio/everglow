@@ -116,6 +116,7 @@ const EventSettingsScreen = () => {
         onClose={when.onClose}
         edge={when.edge}
         day={when.day}
+        today={when.today}
         latest={when.latest}
         windowFor={when.windowFor}
         note={

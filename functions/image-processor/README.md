@@ -21,7 +21,7 @@ The Nest API owns authorization, upload reservations and confirmation, Prisma ro
 
 Paths in the final two rows are relative to the repository root. The Lambda does not import API source files. The handler reuses its SDK client across warm invocations; each message gets a service with a correlated logger. Domain processing throws failures, and each is logged once:
 
-- **Undecodable** originals (`UndecodablePhotoError`) are acknowledged, not retried: the same bytes fail the same way. That covers an empty object, a format the upload API does not accept (including HEVC HEIC, which Sharp's prebuilt libvips cannot decode until EV-5), corrupt data, and more than `MAX_INPUT_PIXELS` (128 MP).
+- **Undecodable** originals (`UndecodablePhotoError`) are acknowledged, not retried: the same bytes fail the same way. That covers an empty object, a format the upload API does not accept (including HEVC HEIC, which Sharp's prebuilt libvips cannot decode until EV-5), corrupt data, and an image that is too large to decode safely (`pixel_limit`): more than `MAX_INPUT_PIXELS` (128 MP), or more than `MAX_DECODED_BYTES` (512 MB) once decoded, counting channels and bit depth. Every 8-bit photo within the pixel cap fits; a 16-bit one fits up to 85 MP, or 64 MP with transparency. Both are read from the header, before any decode.
 - **Anything else** (S3/SDK, network, unrecognised Sharp errors) returns the SQS message ID for retry. After 5 receives the message moves to the DLQ, whose depth alarm notifies the alerts topic.
 
 Missing originals trigger cleanup; denied access remains a failure.
@@ -56,4 +56,4 @@ Pino is configured here because this runtime has no Nest HTTP middleware. The AP
 
 Build `dist/function.zip` before planning the Terraform in `infra/`, using the latest shared dev state. The build installs Sharp's Linux ARM64 (glibc) binaries from `pnpm-lock.yaml` with `--frozen-lockfile` and writes a deterministic ZIP (sorted entries, fixed timestamps and modes), then prints its SHA-256. Two builds of the same commit produce the same bytes, so Terraform's `source_code_hash` changes only with the code or lockfile. Building is local; deploying requires a separate Terraform apply. Ship the API orphan source with its reconciler enabled as well as the worker/removal notification changes to activate both cleanup paths.
 
-Generation runs on S3 object creation, before upload confirmation, and does not make an image visible in the API. API derivative URL fields, mobile use, HEIC decoding and backfill remain part of EV-5.
+Generation runs on S3 object creation, before upload confirmation, and does not make an image visible in the API. The API signs both copies (`thumbnailUrl`, `displayUrl`). HEIC decoding and backfill remain part of EV-5; the API sends no display link for HEIC and HEIF until then (`canHavePhotoCopies` in `api/src/photos/photos.constants.ts`).

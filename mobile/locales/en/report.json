@@ -76,7 +76,6 @@
   "menu": {
     "reportPhoto": "Report this photo",
     "block": "Block {{name}}",
-    "unblock": "Unblock {{name}}",
     "unblocked": "{{name}} is unblocked",
     "reportPerson": "Report",
     "blockPerson": "Block",

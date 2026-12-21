@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
-import { AccountDeletionPhotoPolicy, Prisma } from "generated/prisma/client";
+import { AccountDeletionPhotoPolicy, Prisma, User } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
@@ -27,13 +27,6 @@ import { normalizeUsername, USERNAME_SUGGESTION_COUNT, usernameCandidates, usern
 type TombstoneWithBans = Prisma.DeletedProviderSubGetPayload<{
   include: { bans: { select: { eventId: true; bannedAt: true } } };
 }>;
-
-/** What a sign-in took over from the tombstone of the identity's deleted account. */
-interface CarriedSanctions {
-  formerUserId: string;
-  suspendedAt: Date | null;
-  eventIds: string[];
-}
 
 @Injectable()
 export class UsersService {
@@ -134,7 +127,7 @@ export class UsersService {
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
-        if (newUsername) await this.recordUsernameChange(tx, id, current.details.username, newUsername);
+        if (newUsername) await this.recordUsernameChange(tx, id, newUsername);
 
         return tx.user.update({
           where: { id },
@@ -402,11 +395,8 @@ export class UsersService {
    * minted after the deletion signed in again, which is a new account rather
    * than a resurrection of the old one.
    */
-  async resolveByProviderSub(sub: string, issuedAt?: number): Promise<UserWithDetails> {
-    const existing = await this.prisma.user.findUnique({
-      where: { providerSub: sub },
-      include: userWithDetailsInclude,
-    });
+  async resolveByProviderSub(sub: string, issuedAt?: number): Promise<User> {
+    const existing = await this.prisma.user.findUnique({ where: { providerSub: sub } });
 
     // A row mid-deletion is returned as it is: JwtAuthGuard refuses it with
     // ACCOUNT_DELETION_IN_PROGRESS on every route but DELETE /users/me, which
@@ -421,11 +411,9 @@ export class UsersService {
       { event: "user.resolve.rejected_tombstone", formerUserId, audit: true },
       "Rejected JIT provisioning for tombstoned providerSub",
     );
-    // The client gets the generic 401, never told the account was deleted; the
-    // reason only reaches the log line.
-    throw new UnauthorizedException(
-      RESPONSE_TEMPLATES.TOKEN_REJECTED("the token was issued before this identity's account was deleted"),
-    );
+    // Said with a code of its own, so the app never has to guess from a bare
+    // 401 whether a deletion went through (docs/account-deletion.md §4).
+    throw new ApiException("ACCOUNT_DELETED");
   }
 
   /**
@@ -456,11 +444,14 @@ export class UsersService {
           this.rejectTombstoned(tombstone.formerUserId);
         }
 
+        const suspendedAt = tombstone && (await this.takeSuspension(tx, tombstone));
         const user = await tx.user.create({
-          data: { providerSub: sub, ...(tombstone?.suspendedAt && { suspendedAt: tombstone.suspendedAt }) },
+          data: { providerSub: sub, ...(suspendedAt && { suspendedAt }) },
           include: userWithDetailsInclude,
         });
-        return { created: user, carried: tombstone ? await this.carrySanctionsOver(tx, tombstone, user.id) : null };
+        if (!tombstone) return { created: user, carried: null };
+        const eventIds = await this.carryBansOver(tx, tombstone, user.id);
+        return { created: user, carried: { formerUserId: tombstone.formerUserId, suspendedAt, eventIds } };
       });
 
       this.logger.info({ event: "user.provisioned", userId: created.id }, "Provisioned new user on first login");
@@ -490,8 +481,6 @@ export class UsersService {
       }
       return created;
     } catch (error) {
-      if (error instanceof UnauthorizedException) throw error;
-
       // Lost race with another JIT create (or a delete that already tombstoned).
       if (isUniqueConstraintViolation(error)) {
         return this.resolveAfterProvisionRace(sub, issuedAt);
@@ -502,30 +491,36 @@ export class UsersService {
   }
 
   /**
-   * Moves a deleted account's suspension and event bans onto the account just
-   * created for the same identity, in the caller's transaction. Bans only
-   * exist here for events that still exist: they cascade with the event.
+   * Takes a deleted account's suspension off its tombstone, for the account
+   * about to be created for the same identity. Null when there is none any
+   * more: a moderator may have lifted it since the tombstone was read.
    */
-  private async carrySanctionsOver(
+  private async takeSuspension(tx: Prisma.TransactionClient, tombstone: TombstoneWithBans): Promise<Date | null> {
+    if (!tombstone.suspendedAt) return null;
+    const { count } = await tx.deletedProviderSub.updateMany({
+      where: { providerSubHash: tombstone.providerSubHash, suspendedAt: { not: null } },
+      data: { suspendedAt: null },
+    });
+    return count > 0 ? tombstone.suspendedAt : null;
+  }
+
+  /**
+   * Moves a deleted account's event bans onto the account just created for the
+   * same identity, in the caller's transaction, and returns their events. Bans
+   * only exist here for events that still exist: they cascade with the event.
+   */
+  private async carryBansOver(
     tx: Prisma.TransactionClient,
-    tombstone: TombstoneWithBans,
+    { providerSubHash, bans }: TombstoneWithBans,
     userId: string,
-  ): Promise<CarriedSanctions> {
-    const { providerSubHash, formerUserId, suspendedAt, bans } = tombstone;
-    if (!suspendedAt && bans.length === 0) return { formerUserId, suspendedAt: null, eventIds: [] };
-
-    if (bans.length > 0) {
-      await tx.eventBan.createMany({
-        data: bans.map((ban) => ({ eventId: ban.eventId, userId, createdAt: ban.bannedAt })),
-        skipDuplicates: true,
-      });
-      await tx.carriedBan.deleteMany({ where: { providerSubHash } });
-    }
-    if (suspendedAt) {
-      await tx.deletedProviderSub.update({ where: { providerSubHash }, data: { suspendedAt: null } });
-    }
-
-    return { formerUserId, suspendedAt, eventIds: bans.map((ban) => ban.eventId) };
+  ): Promise<string[]> {
+    if (bans.length === 0) return [];
+    await tx.eventBan.createMany({
+      data: bans.map((ban) => ({ eventId: ban.eventId, userId, createdAt: ban.bannedAt })),
+      skipDuplicates: true,
+    });
+    await tx.carriedBan.deleteMany({ where: { providerSubHash } });
+    return bans.map((ban) => ban.eventId);
   }
 
   private async resolveAfterProvisionRace(sub: string, issuedAt?: number): Promise<UserWithDetails> {
@@ -585,16 +580,18 @@ export class UsersService {
   /**
    * Enforces the limit and records the change, in the caller's transaction.
    * The user's row is locked first, so two changes sent at once are counted
-   * one after the other and cannot both slip under the limit. If the update
+   * one after the other and cannot both slip under the limit. The current name
+   * is read under that lock too: the same change sent twice (a double tap, a
+   * retry) is one change, and the second is not refused over it. If the update
    * then fails (the new name is taken), the record rolls back with it.
    */
-  private async recordUsernameChange(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    oldUsername: string,
-    newUsername: string,
-  ): Promise<void> {
+  private async recordUsernameChange(tx: Prisma.TransactionClient, userId: string, newUsername: string): Promise<void> {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+    const { username: oldUsername } = await tx.userDetails.findUniqueOrThrow({
+      where: { userId },
+      select: { username: true },
+    });
+    if (oldUsername === newUsername) return;
 
     const availableAt = await this.usernameChangeAvailableAt(userId, tx);
     if (availableAt) throw new ApiException("USERNAME_CHANGE_LIMITED", { availableAt });

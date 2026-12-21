@@ -251,7 +251,12 @@ describe("EventPlanService", () => {
       });
       expect(prisma.event.count).toHaveBeenCalledWith({ where: activeEventsCreatedBy(userId, now) });
       expect(prisma.event.findFirst).toHaveBeenCalledWith({
-        where: { AND: [activeEventsCreatedBy(userId, now), { galleryClosesAt: { not: null } }] },
+        where: {
+          AND: [
+            activeEventsCreatedBy(userId, now),
+            { galleryClosesAt: { not: null }, eventAccesses: { some: { userId } } },
+          ],
+        },
         orderBy: [{ galleryClosesAt: "asc" }, { id: "asc" }],
         select: { id: true, title: true, galleryClosesAt: true },
       });
@@ -314,14 +319,44 @@ describe("EventPlanService", () => {
     it("refuses a member past the plan version's limit", async () => {
       prisma.eventAccess.count.mockResolvedValue(30);
 
-      await expect(service.assertCanJoin(prisma, event)).rejects.toBeInstanceOf(ApiException);
+      await expect(service.assertCanJoin(prisma, event, "joiner")).rejects.toBeInstanceOf(ApiException);
     });
 
     it("never counts members on a plan without a member limit", async () => {
       prisma.plan.findUnique.mockResolvedValue({ ...freeV1, memberLimit: null });
 
-      await expect(service.assertCanJoin(prisma, event)).resolves.toBeUndefined();
+      await expect(service.assertCanJoin(prisma, event, "joiner")).resolves.toBeUndefined();
       expect(prisma.eventAccess.count).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("assertGalleryHasRoom", () => {
+    const MIB = 1024n ** 2n;
+    const heldBytes = (bytes: bigint | null) =>
+      prisma.photo.aggregate.mockResolvedValue({ _sum: { sizeBytes: bytes } } as never);
+
+    it("never counts storage on a plan without a storage limit", async () => {
+      prisma.plan.findUnique.mockResolvedValue({ ...freeV1, storageLimitBytes: null });
+
+      await expect(service.assertGalleryHasRoom(prisma, event, 100n * GIB)).resolves.toBeUndefined();
+      expect(prisma.photo.aggregate).not.toHaveBeenCalled();
+    });
+
+    it("adds the event's bonus storage to the room a batch can use", async () => {
+      // 3 GiB plan + 1 GiB bonus, with 3.5 GiB held: 512 MiB of room.
+      const withBonus = { ...event, bonusStorageBytes: GIB };
+      heldBytes(3n * GIB + 512n * MIB);
+
+      await expect(service.assertGalleryHasRoom(prisma, withBonus, 512n * MIB)).resolves.toBeUndefined();
+      const failure = await service.assertGalleryHasRoom(prisma, withBonus, 512n * MIB + 1n).catch((e: unknown) => e);
+      expect(failure).toBeInstanceOf(ApiException);
+      expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_STORAGE_LIMIT_REACHED" });
+      // Without the bonus the same gallery is already past its 3 GiB.
+      await expect(service.assertGalleryHasRoom(prisma, event, 1n)).rejects.toBeInstanceOf(ApiException);
+      expect(prisma.photo.aggregate).toHaveBeenCalledWith({
+        where: { eventId: event.id, status: { in: ["PENDING", "READY"] } },
+        _sum: { sizeBytes: true },
+      });
     });
   });
 });

@@ -284,6 +284,26 @@ test("a file whose link ran out goes back in line and gets a fresh one, releasin
   expect(settle).toHaveBeenCalledTimes(1);
 });
 
+test("sends a photo again with its own key after a lost answer, whatever was picked since", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "failed", reason: "connection" });
+  });
+  addToQueue("event-1", [{ ...item("a"), requestKey: "key-a" }], settle);
+  await flush();
+
+  addToQueue("event-1", [{ ...item("b"), requestKey: "key-b" }], settle);
+  await flush();
+  retryQueue("event-1");
+  await flush();
+
+  expect(mockUpload.mock.calls.map(([, files]) => files.map((file) => file.requestKey))).toEqual([
+    ["key-a"],
+    ["key-b"],
+    ["key-a"],
+  ]);
+  expect(getQueue("event-1").items).toEqual([]);
+});
+
 test("removing the last connection failure clears its scheduled retry", async () => {
   jest.useFakeTimers();
   try {

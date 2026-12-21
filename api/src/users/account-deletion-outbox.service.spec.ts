@@ -1,3 +1,4 @@
+import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import { AccountDeletionOutboxAction, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
@@ -6,13 +7,14 @@ import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { AccountDeletionOutboxService } from "./account-deletion-outbox.service";
-import { ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS } from "./users.constants";
+import { ACCOUNT_DELETION_OUTBOX_MAX_ATTEMPTS, ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS } from "./users.constants";
 
 describe("AccountDeletionOutboxService", () => {
   let service: AccountDeletionOutboxService;
   let prisma: DeepMockProxy<PrismaClient>;
   let photoPurge: { purgeObjects: jest.Mock };
-  let logger: { setContext: jest.Mock; error: jest.Mock; warn: jest.Mock };
+  let logger: { setContext: jest.Mock; info: jest.Mock; error: jest.Mock; warn: jest.Mock };
+  let reconcilerEnabled: boolean;
   let s3Service: { copyObject: jest.Mock; headObject: jest.Mock; deleteObjects: jest.Mock };
 
   const userId = "11111111-1111-1111-1111-111111111111";
@@ -30,7 +32,8 @@ describe("AccountDeletionOutboxService", () => {
     prisma = mockDeep<PrismaClient>();
     prisma.accountDeletionOutbox.findMany.mockResolvedValue([]);
     photoPurge = { purgeObjects: jest.fn().mockResolvedValue(purged()) };
-    logger = { setContext: jest.fn(), error: jest.fn(), warn: jest.fn() };
+    logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn(), warn: jest.fn() };
+    reconcilerEnabled = false;
     s3Service = {
       copyObject: jest.fn().mockResolvedValue({ sha256: null }),
       headObject: jest.fn().mockResolvedValue({ exists: true }),
@@ -44,6 +47,12 @@ describe("AccountDeletionOutboxService", () => {
         { provide: PrismaService, useValue: prisma },
         { provide: PhotoPurgeService, useValue: photoPurge },
         { provide: S3Service, useValue: s3Service },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string) => (key === "users.accountDeletionReconcilerEnabled" ? reconcilerEnabled : undefined),
+          },
+        },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
@@ -280,6 +289,130 @@ describe("AccountDeletionOutboxService", () => {
           expect.objectContaining({ event: "user.account.photo_rekey_conflict", photoId }),
           expect.any(String),
         );
+      });
+    });
+
+    describe("a large account's drain", () => {
+      const eventId = "66666666-6666-6666-6666-666666666666";
+      const BATCH = 500;
+      /** One photo's move takes this long, so a pass has time for a few. */
+      const MOVE_MS = ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS / 5;
+      const LEFT_EVENT = "user.account.deletion_outbox.left_for_reconciler";
+
+      type Row = { id: string; action: string; s3Key: string; photoId: string | null; targetS3Key: string | null };
+      let queue: Row[];
+      let clock: number;
+
+      const id = (i: number) => String(i).padStart(6, "0");
+      const purges = (count: number): Row[] =>
+        Array.from({ length: count }, (_, i) => ({
+          id: id(i),
+          action: "PURGE",
+          s3Key: `photos/purge-${i}`,
+          photoId: null,
+          targetS3Key: null,
+        }));
+      const moves = (count: number): Row[] =>
+        Array.from({ length: count }, (_, i) => ({
+          id: id(i),
+          action: "REKEY",
+          s3Key: `photos/${userId}/${eventId}/${i}`,
+          photoId: String(i),
+          targetS3Key: `photos/${eventId}/${i}`,
+        }));
+      const left = (action: string) => queue.filter((row) => row.action === action).length;
+
+      beforeEach(() => {
+        queue = [];
+        clock = Date.now();
+        jest.spyOn(Date, "now").mockImplementation(() => clock);
+        prisma.accountDeletionOutbox.findMany.mockImplementation(((args: {
+          where: { action: string; id?: { gt: string } };
+          take: number;
+        }) =>
+          Promise.resolve(
+            queue
+              .filter((row) => row.action === args.where.action && row.id > (args.where.id?.gt ?? ""))
+              .slice(0, args.take)
+              .map((row) => ({ ...row, userId, attempts: 0 })),
+          )) as never);
+        prisma.accountDeletionOutbox.deleteMany.mockImplementation(((args: { where: { id: { in: string[] } } }) => {
+          const gone = new Set(args.where.id.in);
+          queue = queue.filter((row) => !gone.has(row.id));
+          return Promise.resolve({ count: gone.size });
+        }) as never);
+        prisma.photo.findUnique.mockImplementation(((args: { where: { id: string } }) =>
+          Promise.resolve({ s3Key: `photos/${userId}/${eventId}/${args.where.id}` })) as never);
+        prisma.photo.updateMany.mockResolvedValue({ count: 1 });
+        prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
+        s3Service.headObject.mockResolvedValue({ exists: false });
+        s3Service.copyObject.mockImplementation(() => {
+          clock += MOVE_MS;
+          return Promise.resolve({ sha256: null });
+        });
+      });
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("stops at the time budget when the reconciler is on, and leaves the rest queued as it was", async () => {
+        reconcilerEnabled = true;
+        queue = moves(8);
+
+        await expect(service.drain({ userId })).resolves.toEqual({ done: 5, failed: 0, givenUp: 0 });
+
+        expect(left("REKEY")).toBe(3);
+        // Never tried, so no attempt is counted against them.
+        expect(prisma.accountDeletionOutbox.updateMany).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.objectContaining({ event: LEFT_EVENT, userId, done: 5 }),
+          expect.any(String),
+        );
+      });
+
+      it("moves every photo when the reconciler is off: nobody else would finish", async () => {
+        queue = moves(BATCH + 8);
+
+        await expect(service.drain({ userId })).resolves.toEqual({ done: BATCH + 8, failed: 0, givenUp: 0 });
+
+        expect(queue).toEqual([]);
+        expect(logger.info).not.toHaveBeenCalled();
+      });
+
+      it("has no budget in the reconciler's own drain, which takes what passes left", async () => {
+        reconcilerEnabled = true;
+        queue = moves(BATCH + 8);
+
+        await expect(service.drain({ createdBefore: new Date(clock) })).resolves.toMatchObject({ done: BATCH + 8 });
+
+        expect(queue).toEqual([]);
+        expect(logger.info).not.toHaveBeenCalled();
+      });
+
+      it("finishes a small account in the pass, and says nothing about leftovers", async () => {
+        reconcilerEnabled = true;
+        queue = [...purges(2), ...moves(2).map((row) => ({ ...row, id: `m${row.id}` }))];
+
+        await expect(service.drain({ userId })).resolves.toMatchObject({ done: 4 });
+
+        expect(queue).toEqual([]);
+        expect(logger.info).not.toHaveBeenCalled();
+      });
+
+      it("purges before it moves, and stops purging at the budget between batches too", async () => {
+        reconcilerEnabled = true;
+        queue = [...purges(2 * BATCH), ...moves(1).map((row) => ({ ...row, id: `m${row.id}` }))];
+        photoPurge.purgeObjects.mockImplementation(() => {
+          clock += ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS;
+          return Promise.resolve(purged());
+        });
+
+        await expect(service.drain({ userId })).resolves.toMatchObject({ done: BATCH });
+
+        expect(left("PURGE")).toBe(BATCH);
+        expect(left("REKEY")).toBe(1);
+        expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ event: LEFT_EVENT }), expect.any(String));
       });
     });
 
