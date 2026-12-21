@@ -25,6 +25,12 @@ export type EventPhotoFile = {
   contentType: UploadFileDto["contentType"];
   /** The exact length of the file's bytes: the upload URL is signed for it. */
   sizeBytes: number;
+  /**
+   * Names this file to the API. Asking for its upload link again, because the
+   * answer was lost, then gets the same reservation instead of a second one
+   * (`docs/uploads.md`). A file queued by an older app version has none.
+   */
+  requestKey?: string;
   /** Check this prior reservation before minting another after interruption. */
   resumePhotoId?: string;
 };
@@ -211,7 +217,12 @@ const onPhoneClock = (slots: UploadSlotResponseDto[], serverDate: unknown): Uplo
 /**
  * Mints one slot per file. A reservation conflict means concurrent batches for
  * this gallery kept colliding, so the batch is retried once; a 429 is waited
- * out. Everything else, a full or closed gallery included, is thrown.
+ * out. A key the API has for a photo already on the roll can't get a link. Only
+ * a file that had a reservation before can have one, so those go once more
+ * without their keys, and confirm finds the copy; the others keep theirs, or
+ * their earlier reservations would count a second time. Should that still be
+ * refused, the whole batch goes once without keys. Everything else, a full or
+ * closed gallery included, is thrown.
  */
 const mintSlots = async (
   eventId: string,
@@ -221,6 +232,14 @@ const mintSlots = async (
   requestSignal?: AbortSignal,
 ): Promise<UploadSlotResponseDto[]> => {
   let conflictRetried = false;
+  // Who still sends a key: everyone, then the files that weren't reserved before, then no one.
+  const keyed = (reservedBefore: boolean) =>
+    files.some((file) => file.requestKey && Boolean(file.resumePhotoId) === reservedBefore);
+  const keyless: ((file: EventPhotoFile) => boolean)[] = [
+    ...(keyed(true) && keyed(false) ? [(file: EventPhotoFile) => Boolean(file.resumePhotoId)] : []),
+    () => true,
+  ];
+  let dropKey = (_file: EventPhotoFile) => false;
   let rateLimitWaits = 0;
 
   for (;;) {
@@ -229,7 +248,13 @@ const mintSlots = async (
     try {
       const { data, headers } = await photosControllerCreateUploadUrls({
         path: { eventId },
-        body: { files: files.map(({ contentType, sizeBytes }) => ({ contentType, sizeBytes })) },
+        body: {
+          files: files.map((file) => ({
+            contentType: file.contentType,
+            sizeBytes: file.sizeBytes,
+            ...(file.requestKey && !dropKey(file) ? { requestKey: file.requestKey } : {}),
+          })),
+        },
         signal: requestSignal ?? signal,
         throwOnError: true,
       });
@@ -241,6 +266,12 @@ const mintSlots = async (
         conflictRetried = true;
         continue;
       }
+      const next = keyless.shift();
+      if (getErrorCode(error) === "UPLOAD_REQUEST_KEY_USED" && next) {
+        dropKey = next;
+        continue;
+      }
+      if (next) keyless.unshift(next);
       if (isApiError(error) && error.status === 429 && rateLimitWaits < MAX_RATE_LIMIT_WAITS) {
         rateLimitWaits += 1;
         await sleep((error.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS) * 1000, signal);

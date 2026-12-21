@@ -15,7 +15,7 @@ The three-step protocol this shares with avatars and event covers, and the per-p
 ### Steps
 
 1. **Mobile asks API for upload slots.**
-   `POST /events/:eventId/photos/upload-urls` with the list of files (just `contentType` and `sizeBytes` per file — not the bytes).
+   `POST /events/:eventId/photos/upload-urls` with the list of files (just `contentType` and `sizeBytes` per file — not the bytes), each with an optional `requestKey` that makes the request safe to send again ([uploads.md](./uploads.md#asking-for-upload-urls-again)).
 2. **API mints slots.**
    For each file, API:
    - validates contentType allowlist + size cap
@@ -97,16 +97,16 @@ We create the row _before_ the upload happens (so we have a `photoId` to sign ag
 
 ```json
 {
-  "items": [{ "id": "...", "url": "https://s3...original", "thumbnailUrl": "https://s3...thumb.webp", "contentType": "image/jpeg", "createdAt": "..." }],
+  "items": [{ "id": "...", "url": "https://s3...original", "thumbnailUrl": "https://s3...thumb.webp", "displayUrl": "https://s3...large.jpg", "contentType": "image/jpeg", "createdAt": "..." }],
   "nextCursor": "..."
 }
 ```
 
-Each `url` is a freshly signed original-image URL (TTL ~15 min); `thumbnailUrl` signs the 512 px WebP copy at `derived/{originalKey}/thumb.webp`. Both use the same authorized, caller-visible photo rows. No raw keys are exposed, and signing adds no database query or S3 existence lookup per photo. URLs are not stored.
+Each `url` is a freshly signed original-image URL (TTL ~15 min); `thumbnailUrl` signs the 512 px WebP copy at `derived/{originalKey}/thumb.webp` and `displayUrl` the 2048 px JPEG copy at `derived/{originalKey}/large.jpg`, for the same time. `displayUrl` is null for HEIC and HEIF: the worker can't decode an iPhone's HEIC, so there is no copy, and the photo's stored content type says so (`canHavePhotoCopies`). All of them use the same authorized, caller-visible photo rows. No raw keys are exposed, and signing adds no database query or S3 existence lookup per photo. URLs are not stored.
 
 ### Derivative generation (EV-5)
 
-PR #251 added S3 → SQS → Lambda generation in `functions/image-processor`. New objects under `photos/` produce a 512 px WebP thumbnail and a 2048 px JPEG display copy at `derived/{originalKey}/thumb.webp` and `derived/{originalKey}/large.jpg`. Rotation is baked in and metadata is stripped. Generation starts on object creation, before API confirmation; the API exposes thumbnail and original URLs, while display-copy URLs remain a follow-up. HEIC decoding and backfill remain EV-5 work.
+PR #251 added S3 → SQS → Lambda generation in `functions/image-processor`. New objects under `photos/` produce a 512 px WebP thumbnail and a 2048 px JPEG display copy at `derived/{originalKey}/thumb.webp` and `derived/{originalKey}/large.jpg`. Rotation is baked in and metadata is stripped. Generation starts on object creation, before API confirmation; the API exposes a URL for each. HEIC decoding and backfill remain EV-5 work; whoever adds the decoding also lets `canHavePhotoCopies` say yes to those types.
 
 **The API deletes both copies itself.** Every path that deletes a photo original sends its `thumb.webp` and `large.jpg` keys in the same S3 `DeleteObjects` batch (`deleteObjectsWithDerivatives` in `api/src/photos/photo-object-deletion.ts`): `DELETE /photos/:photoId`, a `MISMATCHED` confirm, the stale-PENDING sweep (§10), a moderator's `REMOVE_PHOTO`, `PhotoPurgeService.purgeObjects()` (event delete, gallery close, leaving or being removed with `photos=DELETE`, account deletion, platform enforcement) and the evidence job's delete of an original once its copy exists. Derived keys come from one helper, `buildPhotoDerivativeS3Keys()` in `photos.constants.ts`, and `photos.constants.spec.ts` imports `functions/image-processor/src/keys.ts` to pin the two layouts together. A derived key that was never written (HEIC, or not processed yet) is a no-op in `DeleteObjects`. A derived key S3 refuses does not fail its original: the backstops below reclaim it.
 
@@ -120,7 +120,7 @@ The worker keeps SQS transport handling separate from the S3 lifecycle service a
 
 The Lambda package uses the exact Sharp version installed from the lockfile. CI runs processor tests/build and Terraform validation before passing the aggregate check.
 
-Generation can finish after a new photo is listed. A signed thumbnail URL is not a guarantee that the object exists. Older or unsupported uploads, and photos whose processing failed, have only an original until HEIC decoding and backfill land. Clients wait briefly for a new photo's thumbnail, then show the original in its place (EV-222), so an event full of such photos doesn't show a grid of empty tiles. The display copy would be the cheaper fallback, but the API doesn't expose it yet, and a photo without a thumbnail almost never has one: both are written by the same job.
+Generation can finish after a new photo is listed. A signed thumbnail URL is not a guarantee that the object exists. Older or unsupported uploads, and photos whose processing failed, have only an original until HEIC decoding and backfill land. Clients wait briefly for a new photo's thumbnail, then show the original in its place (EV-222), so an event full of such photos doesn't show a grid of empty tiles. The display copy is no cheaper fallback: a photo without a thumbnail almost never has one, since both are written by the same job.
 
 ### Why square grid + `object-fit: cover`
 
@@ -138,7 +138,7 @@ We don't store image dimensions. Apple-Photos-style uniform square grid lets the
 
 - Returns single photo metadata + presigned GET URL (TTL ~15min).
 - Applies the same moderation filter as the list: a photo that is hidden from the caller there is a **404** here ([moderation.md](./moderation.md#the-shared-filter)).
-- Returns both `url` (original) and `thumbnailUrl`, using the same filtering and signing as the list.
+- Returns `url` (original), `thumbnailUrl` and `displayUrl`, using the same filtering and signing as the list.
 
 ### Viewing, saving and caching
 
@@ -368,7 +368,7 @@ Upload slots that are never confirmed leave `PENDING` rows (and may leave S3 obj
 - **Service:** `PhotoPendingCleanupService.cleanupStalePendingPhotos()`
 - **Schedule:** hourly via `PhotoPendingCleanupScheduler` (`@nestjs/schedule`)
 - **Stale tier:** rows older than `PHOTO_PENDING_CLEANUP_MAX_AGE_HOURS` (default **24h**, must exceed the 1h presigned upload TTL) are deleted whatever S3 holds: the row first, guarded on `status = PENDING` so a late confirm that made the photo `READY` since the scan keeps it, then the object in one `DeleteObjects` batch with its thumbnail and display copy (an object that landed may already have been rendered). An object S3 refuses to delete is an orphan for §11
-- **Expired tier:** rows younger than that but older than `EXPIRED_UPLOAD_SLOT_AGE_SECONDS` (the 1h URL TTL plus a 15 minute grace, so a PUT that started before expiry has finished streaming) get a `HeadObject`. No object means nothing can ever land on the key, and the row is deleted, guarded on `status = PENDING` so a confirm that verified a late object in the meantime keeps its photo. An object means the uploader may still confirm; the row is kept, re-checked on each run, and falls to the stale tier at 24h
+- **Expired tier:** rows younger than that but older than `EXPIRED_UPLOAD_SLOT_AGE_SECONDS` (the 1h URL TTL plus a 15 minute grace, so a PUT that started before expiry has finished streaming) get a `HeadObject`. No object means nothing can ever land on the key, and the row is deleted, guarded on `status = PENDING` so a confirm that verified a late object in the meantime keeps its photo. An object means the uploader may still confirm: the row is kept and falls to the stale tier at 24h. That answer is final, because the expired URL accepts no other PUT, so it is written on the row (`Photo.foundInS3At`) and later runs don't ask S3 about it or count it in their batch
 - **Batch:** up to `PHOTO_PENDING_CLEANUP_BATCH_SIZE` rows per tier per run (default **100**)
 - **Disable:** set `PHOTO_PENDING_CLEANUP_ENABLED=false`
 
@@ -438,8 +438,9 @@ A gallery closes at `Event.galleryClosesAt`: it opens on the event's date, or wh
 - **Sweep pass:** galleries closed earlier that still hold photos no OPEN report needs, up to the same batch size: their reports were resolved since, the event's review was lifted, an upload landed late, or a run stopped half way.
 - **Removal:** every photo without an OPEN report, `PENDING` slots included, `GALLERY_CLOSE_PHOTO_CHUNK_SIZE` (500) at a time: the rows are locked, checked again and deleted in one short transaction, then their objects purged (`event.gallery.photos_purged`), the order an event delete uses (§5). A photo reported since the chunk was picked stays. A run that stops half way leaves the rest to the next sweep, and an object that cannot be deleted is an orphan for §11.
 - **Kept photos:** a photo with an OPEN report stays, hidden, as evidence, and every photo of an event under review stays until the platform lifts the review ([moderation.md §7](./moderation.md#7-evidence-deletes-and-retention)). The close pass still marks such a gallery closed. The job never closes reports or lifts reviews; once nothing holds a photo, the next sweep removes it. How long evidence may be kept is [EV-61](https://linear.app/mehrshadfb/issue/EV-61).
+- **Emptied:** every run ends by marking the closed galleries that hold no photo at all (`Event.galleryEmptiedAt`), and the sweep skips those from then on, so a run costs what is left to do and not how many galleries ever closed. A gallery with a kept photo is not marked and comes back every hour until nothing holds it. A gallery is marked only once it has been closed for half an hour (`GALLERY_EMPTIED_AFTER_MS`): an upload slot is reserved while the gallery is open, in a transaction of seconds, so after that nothing can land any more. Null means "not known to be empty", so galleries closed before the column existed are marked by the first run.
 - **Enable:** `GALLERY_CLOSE_ENABLED=true`. Off unless set to exactly that, for the orphan reconciler's reason (§11): the job deletes from `AWS_S3_BUCKET` for rows in `DATABASE_URL`, and a database copied from another environment would delete that environment's photos. When it is off the API warns at boot (`event.gallery_close.disabled`): closed galleries still show nothing, but their photos are never removed.
 
 Every close logs `event.gallery.closed` with `audit: true` and what the gallery held when it closed: the plan and its version, members, photos and bytes, and how many photos were removed and kept. That is the usage the paid plans' prices are set from. A sweep logs `event.gallery.swept`. A gallery that throws logs `event.gallery_close.failed` and is retried next run, and every run ends with the `event.gallery_close.run_completed` heartbeat and its totals (`closed`, `swept`, `photosRemoved`, `bytesRemoved`, `photosKept`, `failed`).
 
-It runs on one API instance at a time, under the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)). If the lock is ever lost during a run, the claim still lets only one instance close a gallery; two sweeps of the same gallery can purge the same keys twice, which S3 accepts. Both lookups use the `Event(galleryClosedAt, galleryClosesAt)` index. The sweep's lookup grows with the number of closed galleries; if that ever matters, removing a kept photo when its last OPEN report is resolved can replace it.
+It runs on one API instance at a time, under the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)). If the lock is ever lost during a run, the claim still lets only one instance close a gallery; two sweeps of the same gallery can purge the same keys twice, which S3 accepts. The close pass finds its galleries through the `Event(galleryClosedAt, galleryClosesAt)` index, the sweep through `Event(galleryEmptiedAt, galleryClosedAt)`.

@@ -7,6 +7,7 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // Inspect what the cut refreshes at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
@@ -26,6 +27,8 @@ jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser })
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => ({ id: "event-1" }),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
@@ -191,4 +194,12 @@ test("offline, it says you're offline, and Back leaves", async () => {
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps end the event once", async () => {
+  mockDeactivate.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await pressTwice(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+  await waitFor(() => expect(mockDeactivate).toHaveBeenCalled());
+  expect(mockDeactivate).toHaveBeenCalledTimes(1);
 });

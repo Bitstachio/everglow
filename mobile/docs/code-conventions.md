@@ -242,6 +242,8 @@ Do not extract a shared component for a one-off arrangement. A header that place
 ### `hooks/`: app-wide hooks
 
 - Cross-feature hooks (for example, `useReduceMotion`).
+- A finished request that goes back, opens a screen or shows an alert does it through `useWhenInFront`: never after the
+  screen was left, and only on the way back when another screen, such as one from a notification, covers it.
 - Feature screen and form hooks belong in `features/<name>/hooks/`, not here.
 - Hooks private to one UI component belong next to that component (same-named folder), not here. See [Component logic and hooks](#component-logic-and-hooks).
 - A list that can be pulled to refresh takes `refreshing` and `onRefresh` from `usePullRefresh`, never from a query's `isRefetching`: the spinner moves the list down, so it may only show for a pull.
@@ -272,7 +274,7 @@ Summary of what ESLint adds on top of codebase conventions:
 | Screen hooks              | `features/**/hooks/**`      | No SDK, screens, or components; named exports only         |
 | API hooks                 | `features/**/api/**`        | Named exports only                                         |
 
-Legacy exemptions (`features/events/**` screens via `legacyFeatureNames`, `app/events/**`, and a `legacyStyleSheetPaths` allowlist for `local/no-stylesheet`) exist so old code keeps passing lint until refactored to match `features/profile/` and NativeWind.
+Legacy exemptions (`features/events/**` screens via `legacyFeatureNames`, and `app/events/**`) exist so old code keeps passing lint until refactored to match `features/profile/` and NativeWind.
 
 ## 4. Code review
 
@@ -301,5 +303,4 @@ When refactoring `events`, gallery, or other pre-profile code:
 1. Match `features/profile/` structure and patterns.
 2. Convert `function` declarations to arrow `const` bindings.
 3. Keep file and folder names kebab-case (`local/kebab-case-filename`). Prefer flat component files; extract non-trivial component logic into a hook and colocate it in a same-named folder when private (`local/no-component-folder`).
-4. Replace `StyleSheet` with NativeWind `className` and remove the path from `legacyStyleSheetPaths` in `eslint.config.js`.
-5. Remove the relevant ESLint legacy exemptions in the same PR.
+4. Remove the relevant ESLint legacy exemptions in the same PR.

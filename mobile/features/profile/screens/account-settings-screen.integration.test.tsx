@@ -15,7 +15,7 @@ const mockOpenTicket = jest.fn();
 const mockSessionStillValid = jest.fn();
 const mockEndExpiredSession = jest.fn();
 const mockReplace = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 let mockAuth0Sub: string | undefined = "auth0|user-1";
 const mockUser = {
   id: "user-1",
@@ -70,7 +70,7 @@ jest.mock("@/lib/auth0-identity", () => ({
 }));
 jest.mock("expo-router", () => ({
   router: {
-    push: (...args: unknown[]) => mockPush(...args),
+    navigate: (...args: unknown[]) => mockNavigate(...args),
     replace: (...args: unknown[]) => mockReplace(...args),
   },
 }));
@@ -140,7 +140,7 @@ test("a social account's Password row names the provider and isn't a button", as
   expect(row).not.toHaveProp("accessibilityRole", "button");
   expect(screen.queryByRole("button", { name: /^Password/ })).not.toBeOnTheScreen();
   await userEvent.setup().press(row);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
   expect(mockCreateTicket).not.toHaveBeenCalled();
 });
 
@@ -152,7 +152,7 @@ test("the lab card shows name and username, and Usage opens from the index", asy
   expect(screen.queryByText(/running/)).not.toBeOnTheScreen();
 
   await userEvent.setup().press(await screen.findByRole("button", { name: "Usage, 1 / 2 events" }));
-  expect(mockPush).toHaveBeenCalledWith("/usage");
+  expect(mockNavigate).toHaveBeenCalledWith("/usage");
 });
 
 test("ticket failures surface an alert without opening the browser", async () => {

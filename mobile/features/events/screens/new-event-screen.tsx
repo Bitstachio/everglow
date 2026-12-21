@@ -190,11 +190,11 @@ const NewEventScreen = () => {
         visible={leave.visible}
         onClose={leave.onKeepEditing}
         kind="confirm"
-        accessibilityLabel={t("leave.title")}
+        accessibilityLabel={leave.copy.title}
       >
-        <DialogCard edge={t("leave.edge")} title={t("leave.title")} body={t("leave.body")}>
+        <DialogCard edge={leave.copy.edge} title={leave.copy.title} body={leave.copy.body}>
           <Button title={t("leave.keep")} onPress={leave.onKeepEditing} />
-          <Button title={t("leave.throwAway")} variant="secondary" onPress={leave.onThrowAway} />
+          <Button title={leave.copy.confirm} variant="secondary" onPress={leave.onThrowAway} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>

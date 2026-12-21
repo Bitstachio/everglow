@@ -16,6 +16,7 @@ import { UserWithDetails } from "src/users/users.types";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
 import { buildPhotoS3Key, PHOTO_HASH_TIMEOUT_MS, UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
+import { UploadReservationRow } from "./photo-upload-request";
 import { PhotosService } from "./photos.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -91,6 +92,7 @@ describe("PhotosService", () => {
     galleryOpensAt: new Date("2026-08-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -135,6 +137,7 @@ describe("PhotosService", () => {
     sizeBytes: 1024,
     status: "PENDING",
     sha256: null,
+    foundInS3At: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -147,7 +150,13 @@ describe("PhotosService", () => {
       getPresignedDownloadUrl: jest
         .fn()
         .mockImplementation(({ key }: { key: string }) =>
-          Promise.resolve(key.startsWith("derived/") ? "https://signed-thumb" : "https://signed-get"),
+          Promise.resolve(
+            !key.startsWith("derived/")
+              ? "https://signed-get"
+              : key.endsWith("/large.jpg")
+                ? "https://signed-display"
+                : "https://signed-thumb",
+          ),
         ),
       headObject: jest.fn(),
       deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
@@ -159,7 +168,11 @@ describe("PhotosService", () => {
       removeCopies: jest.fn().mockResolvedValue([]),
     };
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
-    photoStorageService = { reserveUploadBytes: jest.fn().mockResolvedValue(undefined) };
+    photoStorageService = {
+      reserveUploadBytes: jest.fn((_event: unknown, rows: UploadReservationRow[]) =>
+        Promise.resolve(rows.map((row) => ({ ...row, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS }))),
+      ),
+    };
     photoVisibilityService = {
       whereVisibleTo: jest.fn().mockResolvedValue(visibilityWhere),
       isVisibleTo: jest.fn().mockResolvedValue(true),
@@ -329,6 +342,34 @@ describe("PhotosService", () => {
         );
       },
     );
+
+    it("signs an earlier photo's own key for a file asked for again, for what is left of its hour", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("ORGANIZER")]) as never);
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+      const earlier = { id: photoId, s3Key: "photos/event/earlier", contentType: "image/jpeg", sizeBytes: 1024 };
+      photoStorageService.reserveUploadBytes.mockResolvedValue([{ ...earlier, urlSecondsLeft: 600 }]);
+
+      const before = Date.now();
+      const [slot] = await service.createUploadSlots(eventId, callerId, [{ ...files[0], requestKey }]);
+
+      const [, rows] = photoStorageService.reserveUploadBytes.mock.calls[0] as [unknown, UploadReservationRow[]];
+      expect(rows[0].requestKey).toBe(requestKey);
+      expect(slot.photoId).toBe(photoId);
+      expect(slot.expiresAt.getTime() - before).toBeGreaterThanOrEqual(600_000);
+      expect(slot.expiresAt.getTime() - before).toBeLessThan(605_000);
+      expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledWith({
+        key: earlier.s3Key,
+        contentType: earlier.contentType,
+        contentLength: earlier.sizeBytes,
+        expiresInSeconds: 600,
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "photo.upload_slots.repeated", eventId, callerId, repeated: 1, requested: 1 },
+        expect.any(String),
+      );
+    });
 
     it("answers EVENT_SUSPENDED, not EVENT_UNDER_REVIEW, when the event is both suspended and under review", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
@@ -1171,7 +1212,12 @@ describe("PhotosService", () => {
       const page = await service.listPhotos(eventId, callerId, {});
 
       expect(page.items).toEqual(
-        photos.map((photo) => ({ ...photo, url: "https://signed-get", thumbnailUrl: "https://signed-thumb" })),
+        photos.map((photo) => ({
+          ...photo,
+          url: "https://signed-get",
+          thumbnailUrl: "https://signed-thumb",
+          displayUrl: "https://signed-display",
+        })),
       );
       expect(page.nextCursor).toBeNull();
       expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith({
@@ -1180,7 +1226,7 @@ describe("PhotosService", () => {
       });
     });
 
-    it("signs both variants for a legacy key without checking S3 existence", async () => {
+    it("signs the original and both copies for a legacy key without checking S3 existence", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
       const original = `photos/${eventId}/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb`;
@@ -1193,10 +1239,33 @@ describe("PhotosService", () => {
         key: `derived/${original}/thumb.webp`,
         expiresInSeconds: 900,
       });
-      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(2);
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith({
+        key: `derived/${original}/large.jpg`,
+        expiresInSeconds: 900,
+      });
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(3);
       expect(s3Service.headObject).not.toHaveBeenCalled();
       expect(prisma.photo.findMany).toHaveBeenCalledTimes(1);
     });
+
+    it.each(["image/heic", "image/heif"])(
+      "gives no display link for %s, which never gets a copy",
+      async (contentType) => {
+        prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+        prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
+        prisma.photo.findMany.mockResolvedValue([
+          buildPhoto("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", { status: "READY", contentType }),
+        ]);
+
+        const page = await service.listPhotos(eventId, callerId, {});
+
+        expect(page.items[0]).toMatchObject({ url: "https://signed-get", displayUrl: null });
+        expect(s3Service.getPresignedDownloadUrl).not.toHaveBeenCalledWith(
+          expect.objectContaining({ key: expect.stringMatching(/large\.jpg$/) as string }),
+        );
+        expect(s3Service.headObject).not.toHaveBeenCalled();
+      },
+    );
 
     it("queries only READY photos newest first with the default page size", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
@@ -1332,7 +1401,7 @@ describe("PhotosService", () => {
       expect(page.items).toHaveLength(2);
       // The cursor is the keyset of the last item on the page, not its id.
       expect(page.nextCursor).toBe(encodeKeysetCursor(photos[1]));
-      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(4);
+      expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledTimes(6);
     });
 
     it("applies the cursor as a (createdAt, id) keyset filter rather than a Prisma cursor", async () => {
@@ -1458,6 +1527,7 @@ describe("PhotosService", () => {
         ...buildPhoto(photoId, { status: "READY" }),
         url: "https://signed-get",
         thumbnailUrl: "https://signed-thumb",
+        displayUrl: "https://signed-display",
       });
       expect(result).not.toHaveProperty("event");
       expect(s3Service.getPresignedDownloadUrl).toHaveBeenCalledWith({

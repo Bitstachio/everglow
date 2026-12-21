@@ -16,7 +16,7 @@ import { buildEvent, deferred } from "../testing/fixtures";
 const mockCreate = jest.fn();
 const mockLimits = jest.fn();
 const mockReplace = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -54,8 +54,8 @@ const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ replace: mockReplace, push: mockPush, back: mockBack }),
-  useNavigation: () => ({ dispatch: mockDispatch }),
+  useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
+  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
@@ -124,7 +124,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({ data: { data: buildEvent({ id: "roll-1" }) } });
   mockLimits.mockReset().mockResolvedValue(limits());
   mockReplace.mockReset();
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   mockBack.mockReset();
   mockDispatch.mockReset();
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
@@ -182,6 +182,7 @@ test("names the roll, sets when it happens and the film, then opens it", async (
       date: "2026-11-07",
       timezone: "America/Toronto",
       galleryWindowDays: 7,
+      requestKey: expect.any(String),
     },
     throwOnError: true,
   });
@@ -279,6 +280,26 @@ test("loads the roll even when its first frame didn't take", async () => {
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
 });
 
+test("tries again after a lost answer with the same key, and adds the cover once", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  expect(await screen.findByText("Network unavailable")).toBeOnTheScreen();
+  expect(mockMintCover).not.toHaveBeenCalled();
+
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
+  const [first, second] = mockCreate.mock.calls.map(([{ body }]: [{ body: { requestKey?: string } }]) => body);
+  expect(first.requestKey).toEqual(expect.any(String));
+  expect(second).toEqual(first);
+  expect(mockConfirmCover).toHaveBeenCalledTimes(1);
+});
+
 test("sends the description", async () => {
   await renderScreen();
   const user = userEvent.setup();
@@ -308,7 +329,9 @@ test("offers only the days the API allows", async () => {
 
 test("chooses the plan's default film when the limits are already loaded", async () => {
   mockLimits.mockResolvedValue(limits({ defaultGalleryWindowDays: 7 }));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { gcTime: 0 } },
+  });
   client.setQueryData(profileKeys.limits(), limits({ defaultGalleryWindowDays: 7 }).data.data);
   await renderWithI18n(
     <QueryClientProvider client={client}>
@@ -355,7 +378,7 @@ test("waits for the film, and offers to try again if it can't be had", async () 
   const first = deferred<unknown>();
   mockLimits.mockReturnValueOnce(first.promise);
   await renderWithI18n(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
       <NewEventScreen />
     </QueryClientProvider>,
   );
@@ -372,7 +395,9 @@ test("offline, the options say so instead of spinning", async () => {
   onlineManager.setOnline(false);
   try {
     await renderWithI18n(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}
+      >
         <NewEventScreen />
       </QueryClientProvider>,
     );
@@ -422,6 +447,65 @@ test("asks before throwing away a roll with anything filled in", async () => {
   expect(mockDispatch).toHaveBeenCalledWith(back);
 });
 
+const NOTHING_CREATED = "Nothing has been created. You can start again any time.";
+const MAY_EXIST = "The event may have been created, or may still be. Check your events before you create it again.";
+
+test.each([
+  ["no answer", createApiError("Network unavailable", { cause: { request: {} } })],
+  ["a gateway timeout", createApiError("Something went wrong", { status: 504 })],
+])("after %s, closing says the event may have been created", async (_, error) => {
+  mockCreate.mockRejectedValueOnce(error);
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await screen.findByRole("alert");
+
+  await leaveScreen();
+  expect(await screen.findByText("Leave this page?")).toBeOnTheScreen();
+  expect(screen.getByText(MAY_EXIST)).toBeOnTheScreen();
+  expect(screen.queryByText(NOTHING_CREATED)).not.toBeOnTheScreen();
+
+  await user.press(screen.getByRole("button", { name: "Leave" }));
+  expect(mockDispatch).toHaveBeenCalledWith(back);
+});
+
+test("while the event is being created, closing says it may have been", async () => {
+  mockCreate.mockReturnValueOnce(deferred<unknown>().promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await leaveScreen();
+  expect(await screen.findByText(MAY_EXIST)).toBeOnTheScreen();
+});
+
+test("after hearing the event was already created, closing doesn't say nothing was", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Request key used", { status: 409, code: "EVENT_REQUEST_KEY_USED" }));
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await screen.findByRole("alert");
+
+  await leaveScreen();
+  expect(await screen.findByText(MAY_EXIST)).toBeOnTheScreen();
+  expect(screen.queryByText(NOTHING_CREATED)).not.toBeOnTheScreen();
+});
+
+test("after a refusal, closing says nothing has been created", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Too many requests", { status: 429 }));
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "A picnic");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await screen.findByRole("alert");
+
+  await leaveScreen();
+  expect(await screen.findByText(NOTHING_CREATED)).toBeOnTheScreen();
+});
+
 test("counts a first frame as something to lose", async () => {
   await renderScreen();
   await chooseCover();
@@ -448,7 +532,7 @@ const party = buildEvent({
   id: "party",
   title: "Nadia turns 30",
   galleryState: "OPEN",
-  galleryClosesAt: new Date(2026, 10, 14, 19).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
 });
 const wedding = buildEvent({ id: "wedding", title: "Sam & Jo", galleryState: "UPCOMING" });
 const full = {
@@ -460,7 +544,7 @@ test("shows the open events as cards instead of the form when the plan's slots a
   mockLimits.mockResolvedValue(limits({}, full));
   mockFindAll.mockResolvedValue({ data: { data: [party, wedding] } });
   await renderWithI18n(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
       <NewEventScreen />
     </QueryClientProvider>,
   );
@@ -478,7 +562,7 @@ test("shows the open events as cards instead of the form when the plan's slots a
 
   const user = userEvent.setup();
   await user.press(screen.getByLabelText(/Nadia turns 30,/));
-  expect(mockPush).toHaveBeenCalledWith("/events/party");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/party");
 
   await user.press(screen.getByRole("button", { name: "Back to your events" }));
   expect(mockBack).toHaveBeenCalledTimes(1);

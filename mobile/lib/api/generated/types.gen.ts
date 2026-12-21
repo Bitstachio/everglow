@@ -208,6 +208,10 @@ export type UploadSlotResponseDto = {
 export type UploadFileDto = {
   contentType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
   sizeBytes: number;
+  /**
+   * Names this file, so the request is safe to send again when the answer was lost. Make a new UUID for each file and repeat it with the same file: the answer is then the photo already reserved, not a second one. 409 UPLOAD_REQUEST_KEY_USED when it names another file, or a photo that is already in an event.
+   */
+  requestKey?: string;
 };
 
 export type CreateUploadUrlsDto = {
@@ -245,6 +249,10 @@ export type PhotoResponseDto = {
    * Presigned WebP thumbnail URL. May return 404 until asynchronous generation completes, or for older/unsupported uploads. Show a placeholder rather than fetching the original automatically.
    */
   thumbnailUrl: string;
+  /**
+   * Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null when the photo's format never gets one (HEIC, HEIF). May return 404 like `thumbnailUrl`: show the original then.
+   */
+  displayUrl: string | null;
   contentType: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
   createdAt: string;
 };
@@ -533,6 +541,10 @@ export type CreateEventDto = {
    * How many days the gallery stays open once it opens: one of newEvent.galleryWindowOptions on GET /users/me/limits. Day 1 is the open day. Defaults to two weeks when offered, otherwise the longest.
    */
   galleryWindowDays?: number;
+  /**
+   * Names this create request, so it is safe to send again when the answer was lost. Make a new UUID for each event and repeat it only with the same details: the answer is then the event already created. 409 EVENT_REQUEST_KEY_USED when the details differ, or when that event was deleted or the caller left it.
+   */
+  requestKey?: string;
 };
 
 export type JoinEventDto = {
@@ -580,7 +592,10 @@ export type InvitePreviewResponseDto = {
    * The event's id, only when the caller is already a member (ALREADY_A_MEMBER); null otherwise.
    */
   eventId: string | null;
-  title: string;
+  /**
+   * Null while the event is suspended, for anyone who isn't a member.
+   */
+  title: string | null;
   /**
    * Calendar day of the event (YYYY-MM-DD), no time of day.
    */
@@ -611,7 +626,7 @@ export type InvitePreviewResponseDto = {
    */
   memberLimit: number | null;
   /**
-   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left.
+   * Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, so they can be unblocked; otherwise the creator while they organize it, or the longest-standing organizer. Null when no organizer is left, and wherever the title is.
    */
   host: InviteHostResponseDto | null;
 };
@@ -970,6 +985,7 @@ export type ApiErrorDto = {
     | "EVENT_GALLERY_NOT_OPEN"
     | "EVENT_HAS_OPEN_REPORTS"
     | "EVENT_MEMBER_LIMIT_REACHED"
+    | "EVENT_REQUEST_KEY_USED"
     | "EVENT_SCHEDULE_LOCKED"
     | "EVENT_STILL_ACTIVE"
     | "EVENT_STORAGE_LIMIT_REACHED"
@@ -1008,6 +1024,7 @@ export type ApiErrorDto = {
     | "TOO_MANY_REQUESTS"
     | "UNAUTHORIZED"
     | "UNPROCESSABLE_ENTITY"
+    | "UPLOAD_REQUEST_KEY_USED"
     | "USERNAME_CHANGE_LIMITED"
     | "USERNAME_RESERVED"
     | "USERNAME_TAKEN"
