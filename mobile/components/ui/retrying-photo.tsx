@@ -145,3 +145,11 @@ export const RetryingPhoto = ({ uri, cacheKey, fallback, mayBeLate = true, ...pr
   }
   return fallback ? <FallbackPhoto {...props} fallback={fallback} /> : null;
 };
+
+/** Whether an image failed so often this session that it isn't asked for again. */
+export const gaveUpOnImage = (cacheKey: string) => (failedLoads.get(cacheKey) ?? 0) >= GAVE_UP;
+
+/** Don't ask for this image again this session: it isn't there. */
+export const giveUpOnImage = (cacheKey: string) => {
+  failedLoads.set(cacheKey, GAVE_UP);
+};

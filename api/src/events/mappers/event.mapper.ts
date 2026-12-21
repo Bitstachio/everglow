@@ -8,9 +8,10 @@ import { EventInviteResponseDto } from "../dto/event-invite-response.dto";
 import { EventParticipantResponseDto } from "../dto/event-participant-response.dto";
 import { EventResponseDto } from "../dto/event-response.dto";
 import { InvitePreviewResponseDto } from "../dto/invite-preview-response.dto";
+import { PublicInviteResponseDto } from "../dto/public-invite-response.dto";
 import { EVENT_STATUSES, INVITE_PREVIEW_STATES } from "../events.constants";
 import { buildInvitationUrl } from "../events.invitation";
-import { EventBanWithUser, EventParticipant, InvitePreview } from "../events.types";
+import { EventBanWithUser, EventParticipant, InvitePreview, PublicInvite } from "../events.types";
 
 const INVITE_SORT_ORDER: Record<string, number> = {
   PARTICIPANT: 0,
@@ -89,6 +90,7 @@ export class EventMapper {
       eventId: isMember ? event.id : null,
       title: isNamed ? event.title : null,
       date: calendarDateOf(event.date),
+      timezone: event.timezone,
       invitationUrl: buildInvitationUrl(preview.token),
       accessLevel: preview.accessLevel,
       galleryState: galleryStateOf(event),
@@ -97,6 +99,16 @@ export class EventMapper {
       memberCount: preview.memberCount,
       memberLimit: preview.memberLimit,
       host: isNamed && host ? { userId: canUnblockHost ? host.userId : null, name: host.name } : null,
+    };
+  }
+
+  static toPublicInviteResponseDto({ event, hostName }: PublicInvite): PublicInviteResponseDto {
+    return {
+      title: event.title,
+      description: event.description,
+      date: calendarDateOf(event.date),
+      hostName,
+      galleryState: galleryStateOf(event),
     };
   }
 

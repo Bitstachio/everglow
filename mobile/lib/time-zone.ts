@@ -70,3 +70,21 @@ export const calendarDayIn = (date: Date, timeZone?: string): Date => {
   const { year, month, day } = clockFields(date, timeZone);
   return new Date(year, month, day);
 };
+
+/** The moment day `day` of `month` (0 to 11) begins in `timeZone`, or on the phone when the zone is unknown. */
+export const startOfDayIn = (year: number, month: number, day: number, timeZone?: string): Date => {
+  if (!timeZone || !formatterFor(timeZone)) return new Date(year, month, day);
+
+  const midnight = Date.UTC(year, month, day);
+  /** The moment a clock in the zone shows midnight, if it is as far from UTC then as it is at `time`. */
+  const asFarFromUtcAs = (time: number): number => {
+    const { year: y, month: m, day: d, hour, minute } = clockFields(new Date(time), timeZone);
+    return midnight - (Date.UTC(y, m, d, hour, minute) - time);
+  };
+  // Twice: the clocks may change between midnight in UTC and midnight there.
+  const start = asFarFromUtcAs(asFarFromUtcAs(midnight));
+  // Where the clocks go forward at midnight the day begins at 01:00.
+  const { day: shown } = clockFields(new Date(start), timeZone);
+  const { day: wanted } = phoneFields(new Date(year, month, day));
+  return new Date(shown === wanted ? start : start + 60 * 60 * 1000);
+};

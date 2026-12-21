@@ -3,7 +3,7 @@ import { AccessLevel } from "generated/prisma/client";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { inviteTokenHash } from "src/common/logging/redact-url";
 
-export const EVENT_INVITATION_BASE_URL = process.env.EVENT_INVITATION_BASE_URL ?? "https://events.everglow.app/invite";
+export const EVENT_INVITATION_BASE_URL = process.env.EVENT_INVITATION_BASE_URL ?? "https://everglow.social/join";
 
 /**
  * Roles that get a join link on every event. Never ORGANIZER: a link can be
