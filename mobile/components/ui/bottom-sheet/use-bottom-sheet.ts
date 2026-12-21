@@ -9,6 +9,7 @@ const CLOSE_DURATION_MS = { scrim: 200, sheet: 250 };
 /**
  * `onClosed` runs once the sheet has fully gone, so whatever opens next (a picker) isn't dropped by iOS.
  * With reduced motion the sheet stays put and the scrim fades; otherwise the sheet slides.
+ * Both run on the UI thread, so they stay smooth while the sheet's content is still rendering.
  */
 export const useBottomSheetPresentation = (visible: boolean, onClosed?: () => void, reduceMotion = false) => {
   const [presented, setPresented] = useState(visible);
@@ -34,18 +35,18 @@ export const useBottomSheetPresentation = (visible: boolean, onClosed?: () => vo
         ? Animated.timing(scrimOpacity, {
             toValue: 1,
             duration: OPEN_DURATION_MS.scrim,
-            useNativeDriver: false,
+            useNativeDriver: true,
           })
         : Animated.parallel([
             Animated.timing(scrimOpacity, {
               toValue: 1,
               duration: OPEN_DURATION_MS.scrim,
-              useNativeDriver: false,
+              useNativeDriver: true,
             }),
             Animated.timing(sheetTranslateY, {
               toValue: 0,
               duration: OPEN_DURATION_MS.sheet,
-              useNativeDriver: false,
+              useNativeDriver: true,
             }),
           ]);
       animation.current.start();
@@ -58,18 +59,18 @@ export const useBottomSheetPresentation = (visible: boolean, onClosed?: () => vo
       ? Animated.timing(scrimOpacity, {
           toValue: 0,
           duration: CLOSE_DURATION_MS.scrim,
-          useNativeDriver: false,
+          useNativeDriver: true,
         })
       : Animated.parallel([
           Animated.timing(scrimOpacity, {
             toValue: 0,
             duration: CLOSE_DURATION_MS.scrim,
-            useNativeDriver: false,
+            useNativeDriver: true,
           }),
           Animated.timing(sheetTranslateY, {
             toValue: SHEET_SLIDE_DISTANCE,
             duration: CLOSE_DURATION_MS.sheet,
-            useNativeDriver: false,
+            useNativeDriver: true,
           }),
         ]);
     animation.current.start(({ finished }) => {
