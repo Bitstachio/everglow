@@ -419,6 +419,26 @@ test("names the days the event opens and closes where it is, not where the phone
   expect(await screen.findByText(/until Sun, 7 Jul 2030/i)).toBeOnTheScreen();
 });
 
+test("two quick taps move the event once, and a failed move can be tried again", async () => {
+  const now = new Date();
+  const day = (of: number) => new Date(now.getFullYear(), now.getMonth() + 1, of);
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: calendarDateString(day(7)) }));
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(day(7))}` }));
+  await user.press(screen.getByRole("button", { name: formatDate(day(9)) }));
+
+  let refuse = (_error: Error) => {};
+  mockUpdate.mockReset().mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+  await pressTwice(screen.getByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+  expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ body: { date: calendarDateString(day(9)) } }));
+
+  await act(async () => refuse(createConnectionError(new Error("offline"))));
+  await user.press(await screen.findByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+});
+
 test("saves a new film from the slip", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
