@@ -143,8 +143,8 @@ model User {
   devices           UserDevice[]
   notifications     Notification[]
 
-  // Request keys of created events. Cascade with the account.
-  eventCreateRequests EventCreateRequest[]
+  // Keys that make a create safe to send again. Cascade with the account.
+  requestKeys       RequestKey[]
   // Reports about events the account no longer organizes. Cascade as well.
   formerlyOrganized ReportFormerOrganizer[]
 
@@ -344,9 +344,6 @@ model Event {
   // Bans of deleted accounts, waiting on their tombstone for a sign-in.
   carriedBans    CarriedBan[]
 
-  // Null for an event created without a request key.
-  createRequest EventCreateRequest?
-
   @@index([creatorId])
   @@index([coverUpdatedById])
   @@index([deactivatedById])
@@ -361,19 +358,24 @@ model Event {
 // with the event it made instead of a second one (docs/event-quotas.md).
 // Written in the transaction that creates the event; keys belong to their
 // creator, and the primary key is what makes two requests at once one event.
-model EventCreateRequest {
-  creatorId   String   @db.Uuid
-  requestKey  String   @db.Uuid
+/// A key the app sent with a create, so the same request sent again gets what
+/// the first one made (docs/request-keys.md). One table for every kind of
+/// create; the row is written in the transaction that creates the thing.
+model RequestKey {
+  userId      String   @db.Uuid
+  // What it protects: one of REQUEST_KEY_SCOPES (src/common/request-keys).
+  scope       String   @db.VarChar(32)
+  key         String   @db.Uuid
   // Hex SHA-256 of the details asked for: the same key with others is refused.
   detailsHash String   @db.Char(64)
-  // Null once the event is deleted, so its key never makes another one.
-  eventId     String?  @unique @db.Uuid
+  // The row it made. No foreign key, since it can be in any table; one that is
+  // gone since is looked up as missing.
+  resourceId  String?  @db.Uuid
   createdAt   DateTime @default(now())
 
-  creator User   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  event   Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@id([creatorId, requestKey])
+  @@id([userId, scope, key])
 }
 
 /// One shareable join token per access level for an event. Joining via the

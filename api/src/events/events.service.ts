@@ -10,6 +10,7 @@ import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { claimRequestKey, recordRequestKeyResource, REQUEST_KEY_SCOPES } from "src/common/request-keys/request-keys";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
@@ -23,7 +24,7 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
-import { claimCreateRequest, eventCreatedBy } from "./event-create-request";
+import { eventCreatedBy, hashEventDetails } from "./event-create-request";
 import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
@@ -92,10 +93,13 @@ export class EventsService {
     // The active-event check and the insert share a transaction, so two
     // creates by the same person can't both pass it (docs/event-quotas.md).
     const { event, repeated } = await this.prisma.$transaction(async (tx) => {
-      const request = dto.requestKey ? { creatorId, requestKey: dto.requestKey } : null;
+      const request = dto.requestKey
+        ? { userId: creatorId, scope: REQUEST_KEY_SCOPES.EVENT_CREATE, key: dto.requestKey }
+        : null;
       // Before the limit, which the event this request already made may have filled.
-      if (request && !(await claimCreateRequest(tx, request, { ...dto, date, timezone }))) {
-        return { event: await eventCreatedBy(tx, request, { ...dto, date, timezone }), repeated: true };
+      if (request) {
+        const claim = await claimRequestKey(tx, request, hashEventDetails({ ...dto, date, timezone }));
+        if (!claim.claimed) return { event: await eventCreatedBy(tx, creatorId, claim), repeated: true };
       }
 
       await this.eventPlanService.assertCanCreateEvent(tx, creatorId);
@@ -122,9 +126,9 @@ export class EventsService {
               { token: randomUUID(), accessLevel: AccessLevel.VIEWER },
             ],
           },
-          ...(request && { createRequest: { connect: { creatorId_requestKey: request } } }),
         },
       });
+      if (request) await recordRequestKeyResource(tx, request, created.id);
       return { event: created, repeated: false };
     });
 
