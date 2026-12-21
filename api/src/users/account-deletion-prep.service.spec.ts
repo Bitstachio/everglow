@@ -25,6 +25,7 @@ describe("AccountDeletionPrepService", () => {
   const emptySummary = {
     eventsDeleted: 0,
     eventsHandedOver: 0,
+    eventsSuspended: 0,
     eventsKeptForModeration: 0,
     photosKept: 0,
     photosDeleted: 0,
@@ -211,10 +212,14 @@ describe("AccountDeletionPrepService", () => {
       const result = await service.prepareRelatedData(userId, AccountDeletionPhotoPolicy.KEEP);
 
       expect(prisma.eventAccess.findFirst).toHaveBeenCalledWith({
-        where: { eventId: sharedEventId, userId: { not: userId }, user: { deletionStartedAt: null } },
+        where: {
+          eventId: sharedEventId,
+          userId: { not: userId },
+          user: { suspendedAt: null, deletionStartedAt: null },
+        },
         // Participants before viewers, then oldest membership: deterministic, not random.
         orderBy: [{ accessLevel: "asc" }, { createdAt: "asc" }],
-        select: { id: true },
+        select: { id: true, accessLevel: true },
       });
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({
         where: { id: "successor-access" },
@@ -303,7 +308,7 @@ describe("AccountDeletionPrepService", () => {
           eventId: sharedEventId,
           accessLevel: AccessLevel.ORGANIZER,
           userId: { not: userId },
-          user: { deletionStartedAt: null },
+          user: { suspendedAt: null, deletionStartedAt: null },
         },
       });
       expect(prisma.eventAccess.update).toHaveBeenCalledWith({

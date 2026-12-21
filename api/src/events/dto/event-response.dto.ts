@@ -49,7 +49,7 @@ export class EventResponseDto {
     nullable: true,
     type: String,
     description:
-      "Participant invitation link; null for viewers so upload-capable invite tokens are not leaked. Prefer `invites` when present; kept for older clients that expect a single URL.",
+      "Participant invitation link; null for viewers, so upload-capable invite tokens are not leaked, and once the gallery is closed, since the event can't be joined. Prefer `invites` when present; kept for older clients that expect a single URL.",
   })
   invitationUrl: string | null;
 
@@ -135,14 +135,6 @@ export class EventResponseDto {
     description: "When an organizer deactivated the event, closing its gallery early; null otherwise.",
   })
   deactivatedAt: Date | null;
-
-  @ApiProperty({
-    format: "uuid",
-    nullable: true,
-    type: String,
-    description: "The organizer who deactivated the event; null if nobody did, or once that account has been deleted.",
-  })
-  deactivatedById: string | null;
 
   @ApiProperty({ type: EventLimitsResponseDto })
   limits: EventLimitsResponseDto;

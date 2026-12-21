@@ -145,6 +145,55 @@ test("retries a batch once after a storage reservation conflict", async () => {
   expect(mockCreateUploadUrls).toHaveBeenCalledTimes(2);
 });
 
+/** The request keys of each mint so far, in the order of its files. */
+const mintedKeys = () =>
+  mockCreateUploadUrls.mock.calls.map(([request]) =>
+    (request as { body: { files: { requestKey?: string }[] } }).body.files.map((file) => file.requestKey),
+  );
+
+test("names each file by its key, again when the batch is retried", async () => {
+  const conflict = createApiError("Conflict", { status: 409, code: "STORAGE_RESERVATION_CONFLICT" });
+  mockCreateUploadUrls.mockRejectedValueOnce(conflict);
+  const files = photoFiles(2).map((file, index) => ({ ...file, requestKey: `key-${index}` }));
+
+  await uploadEventPhotos("event-1", files, { put });
+
+  expect(mintedKeys()).toEqual([
+    ["key-0", "key-1"],
+    ["key-0", "key-1"],
+  ]);
+});
+
+test("drops only the keys of files reserved before when one names a photo already on the roll", async () => {
+  const used = createApiError("Key used", { status: 409, code: "UPLOAD_REQUEST_KEY_USED" });
+  mockCreateUploadUrls.mockRejectedValueOnce(used).mockRejectedValueOnce(used);
+  const files = photoFiles(3).map((file, index) => ({ ...file, requestKey: `key-${index}` }));
+  files[1] = { ...files[1]!, resumePhotoId: "photo-before" };
+  // Its reservation is gone, so it is minted again; it goes first.
+  mockConfirmUploads.mockResolvedValueOnce({ data: { data: [{ photoId: "photo-before", status: "NOT_FOUND" }] } });
+
+  await uploadEventPhotos("event-1", files, { put });
+
+  expect(mintedKeys()).toEqual([
+    ["key-1", "key-0", "key-2"],
+    [undefined, "key-0", "key-2"],
+    [undefined, undefined, undefined],
+  ]);
+});
+
+test("asks without keys once when one names a photo that is already on the roll", async () => {
+  const used = createApiError("Key used", { status: 409, code: "UPLOAD_REQUEST_KEY_USED" });
+  mockCreateUploadUrls.mockRejectedValueOnce(used);
+  const files = photoFiles(2).map((file, index) => ({ ...file, requestKey: `key-${index}` }));
+
+  await expect(uploadEventPhotos("event-1", files, { put })).resolves.toEqual({ total: 2, uploaded: 2, error: null });
+
+  expect(mintedKeys()).toEqual([
+    ["key-0", "key-1"],
+    [undefined, undefined],
+  ]);
+});
+
 test("stops when the retried batch conflicts again", async () => {
   const conflict = createApiError("Conflict", { status: 409, code: "STORAGE_RESERVATION_CONFLICT" });
   mockCreateUploadUrls.mockRejectedValue(conflict);

@@ -118,15 +118,17 @@ export const useJoinInviteScreen = () => {
   return {
     status,
     refusal,
-    invite: data
-      ? {
-          title: data.title,
-          startsAt: formatDate(data.date),
-          pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("invite.pickUpNever"),
-          admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
-          invitationUrl: data.invitationUrl,
-        }
-      : null,
+    /** What to write on the invite, or null when the event isn't named: it's suspended. */
+    invite:
+      data && data.title !== null
+        ? {
+            title: data.title,
+            startsAt: formatDate(data.date),
+            pickUpBy: data.galleryClosesAt ? formatDate(data.galleryClosesAt) : t("invite.pickUpNever"),
+            admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),
+            invitationUrl: data.invitationUrl,
+          }
+        : null,
     /** The organizer by first name, or null when their profile is gone. API field is still `host`. */
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
