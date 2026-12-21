@@ -9,63 +9,44 @@ import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
-import * as ImagePicker from "expo-image-picker";
-import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
-import type { EventPhotoFile } from "../api/upload-event-photos";
+import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
-import { retainUploadFiles, releaseUploadFile } from "../lib/upload-queue-storage";
-import {
-  roomShortfall,
-  toUploadItems,
-  queuePendingBytes,
-  type PickedFile,
-  type RoomShortfall,
-} from "../lib/picked-photos";
 import { closedOn } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
-  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
   filteredPhotoCount,
   hasActiveGalleryFilters,
-  selectEveryoneAddedBy,
-  toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
 import {
   hasOpened,
-  isEventLastDay,
   memberRole,
   eventStage,
   galleryPhotos,
   sameNumbersTotal,
+  type EventSheet,
   type PhotoNumbering,
 } from "../lib/event-page";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
-  addToQueue,
   dismissClosed,
-  fitsOfflineQueue,
-  getQueue,
-  isQueueOnline,
   localFileFor,
   reconcileQueuePhotos,
-  ownsUploadQueues,
   releaseLocalFile,
   useUploadQueue,
   useQueueOnline,
-  type UploadItem,
 } from "../lib/upload-queue";
 import type { EventParticipantResponseDto, EventResponseDto, MemberPhotos, PhotoResponseDto } from "../types";
 import { eventStorageLeftBytes } from "../utils";
+import { useAddPhotos } from "./use-add-photos";
 import { useArrivalNote } from "./use-arrival-note";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
@@ -78,69 +59,6 @@ type EventOnScreen = {
   participants: EventParticipantResponseDto[];
 };
 
-// 08.1: event photos upload as picked: no crop step and no re-encode, so group
-// shots and portraits keep their original aspect ratio. Only avatars and covers
-// crop. A selectionLimit of 0 allows as many as the platform's picker does; the
-// queue sends them 20 at a time, and the room check bounds a selection.
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
-  mediaTypes: ["images"],
-  quality: 1,
-  allowsMultipleSelection: true,
-  selectionLimit: 0,
-};
-
-type PhotoContentType = EventPhotoFile["contentType"];
-
-const MIME_TYPES_BY_EXTENSION: Record<string, PhotoContentType> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  heic: "image/heic",
-  heif: "image/heif",
-};
-
-const PHOTO_CONTENT_TYPES = new Set<string>(Object.values(MIME_TYPES_BY_EXTENSION));
-
-const isPhotoContentType = (value: string): value is PhotoContentType => PHOTO_CONTENT_TYPES.has(value);
-
-/**
- * The picker's own mimeType when it reports one. Otherwise the file extension,
- * case-insensitively: iOS names camera-roll files `IMG_0001.HEIC`. Anything the
- * API does not list is sent as JPEG.
- */
-const photoContentType = (asset: ImagePicker.ImagePickerAsset): PhotoContentType => {
-  const extension = asset.uri.split(".").pop()?.toLowerCase() ?? "";
-  const reported = asset.mimeType?.toLowerCase() ?? MIME_TYPES_BY_EXTENSION[extension];
-  return reported && isPhotoContentType(reported) ? reported : "image/jpeg";
-};
-
-/**
- * The file's length on disk, which is what gets uploaded. The picker's
- * fileSize is the fallback; the upload checks the real bytes against it again.
- */
-const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
-  try {
-    const size = new File(asset.uri).size;
-    if (size > 0) return size;
-  } catch {
-    // Not a file:// URI the file system can stat.
-  }
-  return asset.fileSize ?? 0;
-};
-
-/** What the sheet over the roll shows: the menu or a slip. */
-export type EventSheet =
-  | "menu"
-  | "leave"
-  | "needOrganizer"
-  | "room"
-  | "freeUpSpace"
-  | "fullNotice"
-  | "onHoldNotice"
-  | "closedSending"
-  | "deleteEvent";
-
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
 type BlockTarget = { userId: string; name: string };
 
@@ -148,9 +66,6 @@ type BlockTarget = { userId: string; name: string };
 const REPORTED = ["frame", "person", "roll"] as const;
 const REPORTED_COPY_KEY = { frame: "photo", person: "person", roll: "event" } as const;
 type ReportReturn = { reported?: (typeof REPORTED)[number]; resume?: string };
-
-/** 08.6: picked photos that don't all fit, waiting on Send or Pick again. */
-type RoomCheck = RoomShortfall & { items: UploadItem[]; leftBytes: number };
 
 /** How recently a roll closed for it to say "Closed just now". */
 const JUST_NOW_MS = 60 * 1000;
@@ -185,10 +100,9 @@ export const useEventDetailScreen = () => {
   );
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
-  // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
+  // The gallery's filter. Empty = everyone's photos, from any day.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
-  const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
   const photosQuery = useGalleryQuery(
@@ -201,7 +115,6 @@ export const useEventDetailScreen = () => {
 
   const leaveEventMutation = useLeaveEventMutation();
   const whenInFront = useWhenInFront();
-  const refreshEvent = useRefreshEventAfterUpload();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
   // After joining, or opening an invite you're already on (06.6, 06.7).
@@ -213,10 +126,6 @@ export const useEventDetailScreen = () => {
   const [lastVisit] = useState(() => (eventId && user ? readLastVisit(user.id, eventId) : null));
   const [now, setNow] = useState(() => new Date());
 
-  // From the moment the picker closes until its photos are in the queue: iOS
-  // copies every selected photo into the app first, which takes a while.
-  const [preparing, setPreparing] = useState(false);
-  const [roomCheck, setRoomCheck] = useState<RoomCheck | null>(null);
   const { notice, showNotice } = useNotice();
 
   // One sheet over the roll whose content changes, so one modal never opens
@@ -245,8 +154,7 @@ export const useEventDetailScreen = () => {
   const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
   const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
   // The grid's photos stay the same objects until the event's data changes, so
-  // a tap or a clock tick doesn't render hundreds of tiles again. The compiler
-  // skips this hook (it has try/finally), so that is held by hand.
+  // a tap or a clock tick doesn't render hundreds of tiles again.
   // Each frame once, with when its page's links were signed. Pages can shift
   // as frames are added, so the same frame can be listed twice.
   const listed = useMemo(
@@ -359,79 +267,25 @@ export const useEventDetailScreen = () => {
     if (eventId) router.navigate(`/events/${eventId}/uploads`);
   }, [eventId, router]);
 
-  /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
-  const sendToQueue = async (items: UploadItem[]) => {
-    if (!eventId || !user || items.length === 0) return;
-    // Offline the picks wait on the phone; past the limit they're not copied at all.
-    if (!isQueueOnline() && !fitsOfflineQueue(items)) {
-      showNotice(t("queue.full"));
-      return;
-    }
-    const retained = await retainUploadFiles(user.id, items);
-    if (!ownsUploadQueues(user.id)) {
-      retained.forEach((item) => releaseUploadFile(user.id, item.uri));
-      return;
-    }
-    addToQueue(eventId, retained, () => refreshEvent(eventId));
-    if (items.some((item) => item.status.kind === "rejected" || item.status.kind === "failed")) openUploads();
-  };
+  const addPhotos = useAddPhotos({
+    eventId,
+    userId: user?.id,
+    leftBytes,
+    photos,
+    showNotice,
+    onNoRoom: () => setSheet("room"),
+    onNeedsAttention: openUploads,
+  });
 
-  const onAddPhotos = async () => {
-    if (!eventId) return;
-
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        showNotice(t("result.photosAccess"));
-        return;
-      }
-
-      setPreparing(true);
-      const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-      if (result.canceled || !result.assets?.length) return;
-
-      const picked: PickedFile[] = result.assets.map((asset) => ({
-        uri: asset.uri,
-        contentType: photoContentType(asset),
-        sizeBytes: photoSizeBytes(asset),
-        fileName: asset.fileName ?? null,
-        isVideo: asset.type === "video",
-      }));
-      const items = toUploadItems(picked, (index) => t("queue.fallbackName", { number: index + 1 }));
-
-      // The queue as it is now that the picker has closed: photos still sending
-      // take room the roll's numbers don't show yet.
-      const roomLeft =
-        leftBytes === null ? null : Math.max(0, leftBytes - queuePendingBytes(getQueue(eventId).items, photos));
-      const shortfall = roomShortfall(items, roomLeft);
-      if (shortfall && roomLeft !== null) {
-        setRoomCheck({ ...shortfall, items, leftBytes: roomLeft });
-        setSheet("room");
-        return;
-      }
-      await sendToQueue(items);
-    } catch (error) {
-      showNotice(getErrorMessage(error, t("result.didntTake")));
-    } finally {
-      setPreparing(false);
-    }
-  };
-
-  /** 08.6 "Send 3": the smallest that fit go; the rest are dropped, and anything rejected still says why. */
   const onSendWhatFits = () => {
-    if (!roomCheck) return;
-    const fits = new Set(roomCheck.fits.map((item) => item.key));
     closeSheet();
-    void sendToQueue(roomCheck.items.filter((item) => fits.has(item.key) || item.status.kind === "rejected")).catch(
-      (error) => showNotice(getErrorMessage(error, t("result.didntTake"))),
-    );
-    setRoomCheck(null);
+    addPhotos.sendWhatFits();
   };
 
   const onPickAgain = () => {
     closeSheet();
-    setRoomCheck(null);
-    afterSheetCloses.current = () => void onAddPhotos();
+    addPhotos.dropRoomCheck();
+    afterSheetCloses.current = addPhotos.pick;
   };
 
   const onSheetClosed = () => {
@@ -644,7 +498,6 @@ export const useEventDetailScreen = () => {
     role,
     stage,
     now,
-    lastDay: event ? isEventLastDay(event, now) : false,
     loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
@@ -660,8 +513,8 @@ export const useEventDetailScreen = () => {
     closedWhileSending,
     isFull,
     leftBytes,
-    roomCheck,
-    preparing,
+    roomCheck: addPhotos.roomCheck,
+    preparing: addPhotos.preparing,
     notice: queue.storageError
       ? t("result.localStorage")
       : (notice ?? sentNotice ?? (suspendedCutNotice ? t("result.cut") : null)),
@@ -676,48 +529,24 @@ export const useEventDetailScreen = () => {
     leaveError,
     blockTarget,
     viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
-    draftFilters,
+    appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
     galleryCount,
     filterEmpty,
-    onOpenFilters: () => {
-      setDraftFilters(appliedFilters);
-      setFiltersOpen(true);
-    },
+    onOpenFilters: () => setFiltersOpen(true),
     onCloseFilters: () => setFiltersOpen(false),
-    onToggleFilterAddedBy: (userId: string) =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: toggleAddedByPerson(current.addedByIds, userId),
-      })),
-    onSetFilterAddedBy: (userIds: string[]) =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: userIds,
-      })),
-    onResetAddedByFilter: () =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: selectEveryoneAddedBy(),
-      })),
-    onChangeUploadedFrom: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
-    onChangeUploadedTo: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
-    onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
-    onApplyFilters: () => {
-      setAppliedFilters(draftFilters);
+    onApplyFilters: (filters: GalleryFilters) => {
+      setAppliedFilters(filters);
       setFiltersOpen(false);
     },
     onClearFilters: () => {
-      setDraftFilters(DEFAULT_GALLERY_FILTERS);
       setAppliedFilters(DEFAULT_GALLERY_FILTERS);
       setFiltersOpen(false);
     },
     onRefresh,
     onBack,
-    onAddPhotos: () => void onAddPhotos(),
+    onAddPhotos: addPhotos.pick,
     onOpenUploads: openUploads,
     onSendWhatFits,
     onPickAgain,

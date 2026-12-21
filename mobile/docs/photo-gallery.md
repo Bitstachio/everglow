@@ -1,7 +1,13 @@
 # Looking and saving (chapter 09)
 
 The event screen composes the contact sheet, selection controls and viewer.
-`useEventGallery` owns photo actions. `api/gallery.ts` owns the paged contact
+Each part of the page takes only what it shows (`EventPageHeader`,
+`EventPageFooter`, `EventDialog`, `GalleryFilter`), so a change renders that
+part and not the rest. That holds while React Compiler covers the hooks behind
+the page. It skips a whole hook that has `try…finally` in it, or a condition
+inside a `try`; end a job with `.finally()` on its promise instead.
+`useAddPhotos` picks photos and queues them, and `useEventGallery` owns photo
+actions. `api/gallery.ts` owns the paged contact
 sheet and the bulk read; `api/save-event-photos.ts` owns downloads, saving to
 Photos and the files handed to the share sheet; `useRenewEventPhoto` and
 `useDeletePhotosMutation` renew one frame's links and delete frames.
