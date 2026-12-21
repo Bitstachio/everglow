@@ -1807,7 +1807,7 @@ describe("saving and deleting photos", () => {
     expect(mockDownloadFile).toHaveBeenCalledTimes(2);
   });
 
-  /** An older photo's thumbnail fails for good: once, then again on its one retry two seconds later. */
+  /** An older photo's thumbnail fails for good: once, then again on its one retry 1.5 seconds later. */
   const failThumbnailForGood = async () => {
     const thumbnail = await screen.findByTestId("photo-tile-photo");
     jest.useFakeTimers();
@@ -1860,6 +1860,17 @@ describe("saving and deleting photos", () => {
     await renderScreen({ photos: [heic] });
     const original = [{ uri: heic.url, cacheKey: "photo:photo-heic:original" }];
     expect((await screen.findByTestId("photo-tile-photo")).props.source).toEqual(original);
+    // Its thumbnail is never asked for, however long the tile stays up.
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        jest.advanceTimersByTime(5 * 60_000);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(screen.getByTestId("photo-tile-photo").props.source).toEqual(original);
+    expect(screen.queryByTestId("photo-tile-photo-late", { includeHiddenElements: true })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
     expect(screen.getAllByTestId("viewer-thumbnail-photo")[0]!.props.source).toEqual(original);
   });

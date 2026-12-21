@@ -52,7 +52,15 @@ is for zooming, saving and sharing:
   whose thumbnail was given up on this session isn't asked for its copy. Both open
   their original straight away. Any other missing copy costs one failed
   request, then the original takes over, and the copy isn't asked for again
-  this session.
+  this session, unless the photo is under ten minutes old: then its copy may
+  still be on its way, and the next visit asks again.
+- **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
+  4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
+  Then it shows the original and keeps asking for the thumbnail, out of
+  sight, at about 20, 40, 70 and 130 s; the thumbnail takes the original's
+  place once it loads. Only after that does the session give up on it
+  (`retrying-photo.tsx`). A photo over ten minutes old is asked for once
+  more, then shows its original.
 - **Zooming in** past 1.2× loads the original of the current frame and fades it
   in over the copy (`use-zoomed-original.ts`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted
