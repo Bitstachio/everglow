@@ -12,8 +12,17 @@ import { useWelcomeScreen } from "../hooks/use-welcome-screen";
 /** Welcome: the pitch and the way in — create an account or sign in. */
 const WelcomeScreen = () => {
   const { t } = useTranslation(["start", "common"]);
-  const { isLoading, onCreateAccount, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
-    useWelcomeScreen();
+  const {
+    isLoading,
+    isCreating,
+    isSigningIn,
+    onCreateAccount,
+    onSignIn,
+    showSignedOut,
+    showDeleting,
+    onDismissSignedOut,
+    onSignInAgain,
+  } = useWelcomeScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -27,11 +36,18 @@ const WelcomeScreen = () => {
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.createAccount")} forward onPress={onCreateAccount} isLoading={isLoading} />
+        <Button
+          title={t("welcome.createAccount")}
+          forward
+          onPress={onCreateAccount}
+          isLoading={isCreating}
+          disabled={isLoading}
+        />
         <Button
           title={t("welcome.signIn")}
           variant="secondary"
           onPress={onSignIn}
+          isLoading={isSigningIn}
           disabled={isLoading}
           testID="login-submit"
         />

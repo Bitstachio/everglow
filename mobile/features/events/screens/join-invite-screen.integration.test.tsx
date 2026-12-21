@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 import { createApiError } from "@/lib/api/errors";
 import { clearPendingInvite, takePendingInvite } from "@/lib/pending-invite";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
@@ -38,6 +39,8 @@ jest.mock("expo-router", () => ({
     canGoBack: () => mockRouter.canGoBack(),
   },
   useLocalSearchParams: () => ({ token: mockToken }),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 
 const previewed = (overrides: Partial<InvitePreviewResponseDto> = {}) =>
@@ -160,6 +163,25 @@ describe("06.6 Joining", () => {
 
     expect(mockJoin).toHaveBeenCalledTimes(1);
     pending.resolve({ data: { data: buildEvent({ id: "roll-1" }) } });
+  });
+
+  test("joins once when two taps land together", async () => {
+    mockJoin.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    await pressTwice(screen.getByRole("button", { name: "Join and add photos" }));
+    await waitFor(() => expect(mockJoin).toHaveBeenCalled());
+    expect(mockJoin).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed join can be tried again", async () => {
+    mockJoin.mockRejectedValueOnce(new Error("Offline"));
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    await press("Join and add photos");
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await press("Join and add photos");
+    await waitFor(() => expect(mockJoin).toHaveBeenCalledTimes(2));
   });
 
   test("shows the roll as it is now when it changed since the envelope opened", async () => {
@@ -289,13 +311,46 @@ describe("Refusals", () => {
     expect(screen.queryByText("Review", { includeHiddenElements: true })).not.toBeOnTheScreen();
   });
 
-  test("a suspended roll says so plainly", async () => {
-    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED" }));
+  test("a suspended event's invite says so and nothing about the event", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
     await renderScreen();
 
     expect(
       await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
     ).toBeOnTheScreen();
+    expect(stampText("Suspended")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
+    expect(screen.getByLabelText("Invite")).toBeOnTheScreen();
+    // The paper stays empty: no day, no end date.
+    expect(screen.queryByText("Sun, 18 Oct")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Tue, 17 Nov")).not.toBeOnTheScreen();
+
+    await press("Back to your events");
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
+  });
+
+  test("an event that closed while suspended says it closed, without naming it", async () => {
+    mockPreview.mockImplementation(() =>
+      previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED", title: null, host: null }),
+    );
+    await renderScreen();
+
+    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
+  });
+
+  test("an event suspended since its invite opened is no longer named", async () => {
+    await renderScreen();
+    expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+
+    mockJoin.mockImplementation(() => refused(403, "EVENT_SUSPENDED"));
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
+    await press("Join and add photos");
+
+    expect(
+      await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
   });
 
   describe("06.13 You blocked the organizer", () => {

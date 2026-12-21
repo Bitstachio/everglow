@@ -52,7 +52,8 @@ export const useReportsScreen = () => {
       blurred: group.hidden || group.withEverglow,
       photo: group.photoId ? (photos.get(group.photoId) ?? null) : null,
       person: person ?? null,
-      onPress: () => router.push({ pathname: "/events/[id]/report-check", params: { id: eventId, key: group.key } }),
+      onPress: () =>
+        router.navigate({ pathname: "/events/[id]/report-check", params: { id: eventId, key: group.key } }),
     };
   });
 

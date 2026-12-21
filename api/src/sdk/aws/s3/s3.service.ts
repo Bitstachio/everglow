@@ -12,10 +12,19 @@ import {
 } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
+import {
+  S3_BULK_DELETE_KEYS,
+  S3_BULK_REQUEST_TIMEOUT_MS,
+  S3_CONNECT_TIMEOUT_MS,
+  S3_REQUEST_TIMEOUT_MS,
+  S3_STREAM_TIMEOUT_MS,
+} from "./s3.timeouts";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Injectable, InternalServerErrorException, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, InternalServerErrorException, OnApplicationShutdown } from "@nestjs/common";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { ConfigService } from "@nestjs/config";
 import { PinoLogger } from "nestjs-pino";
+import { DownloadUrlSigner } from "./download-url-signer";
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 
 export interface PutObjectInput {
@@ -94,9 +103,10 @@ export const presignedUrlExpiresAt = (expiresInSeconds: number, now = Date.now()
   new Date(now + expiresInSeconds * 1000);
 
 @Injectable()
-export class S3Service implements OnModuleDestroy {
+export class S3Service implements OnApplicationShutdown {
   private readonly client: S3Client;
   private readonly bucket: string;
+  private readonly downloadUrls: DownloadUrlSigner;
 
   constructor(
     configService: ConfigService,
@@ -118,11 +128,18 @@ export class S3Service implements OnModuleDestroy {
 
     this.client = new S3Client({
       region,
+      requestHandler: {
+        connectionTimeout: S3_CONNECT_TIMEOUT_MS,
+        requestTimeout: S3_REQUEST_TIMEOUT_MS,
+        throwOnRequestTimeout: true,
+      },
       ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
     });
+    this.downloadUrls = new DownloadUrlSigner(this.client, bucket);
   }
 
-  onModuleDestroy(): void {
+  async onApplicationShutdown(): Promise<void> {
+    await backgroundWorkDone();
     this.client.destroy();
   }
 
@@ -160,6 +177,7 @@ export class S3Service implements OnModuleDestroy {
           Key: destinationKey,
           ChecksumAlgorithm: "SHA256",
         }),
+        { requestTimeout: S3_BULK_REQUEST_TIMEOUT_MS },
       );
       const checksum = response.CopyObjectResult?.ChecksumSHA256;
       return { sha256: checksum ? Buffer.from(checksum, "base64").toString("hex") : null };
@@ -216,6 +234,7 @@ export class S3Service implements OnModuleDestroy {
             // Quiet: the response lists only the keys that failed.
             Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
           }),
+          { requestTimeout: batch.length > S3_BULK_DELETE_KEYS ? S3_BULK_REQUEST_TIMEOUT_MS : S3_REQUEST_TIMEOUT_MS },
         );
         const errors = (response.Errors ?? []).flatMap((error) =>
           error.Key ? [{ key: error.Key, code: error.Code, message: error.Message }] : [],
@@ -252,11 +271,14 @@ export class S3Service implements OnModuleDestroy {
   /**
    * Opens an object for reading through the API, for the few reads that must
    * be attributable to a person rather than handed out as a URL (moderators
-   * reviewing evidence). Null when the object does not exist.
+   * reviewing evidence). Null when the object does not exist. The stream fails
+   * if it has not ended within `S3_STREAM_TIMEOUT_MS`.
    */
   async getObjectStream(key: string): Promise<ObjectStream | null> {
     try {
-      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+        abortSignal: AbortSignal.timeout(S3_STREAM_TIMEOUT_MS),
+      });
       if (!(response.Body instanceof Readable)) throw new Error("S3 returned a body that isn't a Node stream");
       return { body: response.Body, contentType: response.ContentType, contentLength: response.ContentLength };
     } catch (error) {
@@ -322,9 +344,7 @@ export class S3Service implements OnModuleDestroy {
     expiresInSeconds = DEFAULT_PRESIGNED_URL_TTL_SECONDS,
   }: PresignedDownloadInput): Promise<string> {
     try {
-      return await getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
-        expiresIn: expiresInSeconds,
-      });
+      return await this.downloadUrls.sign(key, expiresInSeconds);
     } catch (error) {
       this.logger.error({ err: error as Error, key }, "s3 getPresignedDownloadUrl failed");
       throw new InternalServerErrorException(S3_SERVICE_ERRORS.PRESIGN_FAILED(key));
