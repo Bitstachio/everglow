@@ -185,7 +185,7 @@ export const useEventDetailScreen = () => {
     () => leftEvent?.participants ?? participantsWithoutPhotos(participantsQuery.data ?? NO_PARTICIPANTS, stillCounted),
     [leftEvent, participantsQuery.data, stillCounted],
   );
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event) : "viewer";
   const you = t("photo.you");
   const galleryCount = filteredPhotoCount(appliedFilters, photos.length, event, participants);
   const [numbering, setNumbering] = useState<PhotoNumbering>({ photos, total: galleryCount });

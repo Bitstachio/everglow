@@ -1,4 +1,3 @@
-import { useAuth } from "@/context/auth-context";
 import { useEventParticipantsQuery, useEventQuery } from "@/features/events/api/queries";
 import { firstName as firstNameOf } from "@/features/events/lib/event-page";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -57,10 +56,7 @@ export const useReportScreen = () => {
   const subjectId = target === "frame" ? photo?.addedById : userId;
   const subject = participants.find((participant) => participant.userId === subjectId) ?? null;
   // Organizers go on seeing a frame they report in their own roll: they're the ones who judge it.
-  const { user } = useAuth();
-  const isOrganizer = participants.some(
-    (participant) => participant.userId === user?.id && participant.accessLevel === "ORGANIZER",
-  );
+  const isOrganizer = event?.accessLevel === "ORGANIZER";
   // Until the roll call loads, or for someone who has left it.
   const name = subject?.name || t("event:people.unknown");
   const firstName = firstNameOf(name) || name;

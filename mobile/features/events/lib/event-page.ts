@@ -24,15 +24,8 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-/** The caller's role, from the people list, or from the event itself until that has loaded. */
-export const memberRole = (
-  event: Pick<EventResponseDto, "accessLevel">,
-  participants: EventParticipantResponseDto[],
-  userId: string | undefined,
-): MemberRole => {
-  if (!userId) return "viewer";
-  const accessLevel =
-    participants.find((participant) => participant.userId === userId)?.accessLevel ?? event.accessLevel;
+/** The caller's role, as the event itself gives it: no need to wait for, or ask for, the people list. */
+export const memberRole = ({ accessLevel }: Pick<EventResponseDto, "accessLevel">): MemberRole => {
   if (accessLevel === "ORGANIZER") return "organizer";
   return accessLevel === "VIEWER" ? "viewer" : "participant";
 };
