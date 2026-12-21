@@ -9,7 +9,7 @@ import {
 import {
   buildPhotoDerivativeS3Keys,
   buildPhotoS3Key,
-  buildPhotoThumbnailS3Key,
+  canHavePhotoCopies,
   hasPhotoDerivatives,
   isPhotoS3Key,
   PHOTO_DERIVED_S3_KEY_PREFIX,
@@ -56,7 +56,16 @@ describe("photo derivative keys", () => {
 
   it.each([original, legacyOriginal])("builds the keys the image processor writes for %s", (key) => {
     expect(buildPhotoDerivativeS3Keys(key)).toEqual(derivedKeysForOriginal(key));
-    expect(buildPhotoThumbnailS3Key(key)).toBe(derivedKeysForOriginal(key).thumb);
+  });
+
+  it.each([
+    ["image/jpeg", true],
+    ["image/png", true],
+    ["image/webp", true],
+    ["image/heic", false],
+    ["image/heif", false],
+  ])("knows whether the image processor can write copies of %s: %s", (contentType, expected) => {
+    expect(canHavePhotoCopies(contentType)).toBe(expected);
   });
 
   it("pins the layout", () => {
