@@ -15,7 +15,6 @@ import {
   addMonths,
   calendarDateString,
   calendarMonth,
-  deviceTimeZone,
   galleryWindow,
   monthsBetween,
   onDay,
@@ -199,7 +198,8 @@ export const useEventSettingsScreen = () => {
     setWhenSaving(true);
     setWhenError(null);
     try {
-      await updateMutation.mutateAsync({ date: calendarDateString(whenDraft), timezone: deviceTimeZone() });
+      // The date alone: the event stays in the time zone it was created in, wherever the organizer is now.
+      await updateMutation.mutateAsync({ date: calendarDateString(whenDraft) });
       setWhenVisible(false);
     } catch (error) {
       setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));

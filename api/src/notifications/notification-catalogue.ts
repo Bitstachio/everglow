@@ -52,10 +52,18 @@ export type NotificationDataByType = {
   PHOTO_REMOVED: { eventId: string; photoId: string };
   /** `reportId` keeps a later removal (after a rejoin) a separate occasion. */
   MEMBER_REMOVED: { eventId: string; reportId: string };
-  GALLERY_OPENED: { eventId: string };
-  /** `window` is which reminder: one day before close, or seven days before. */
-  GALLERY_CLOSING: { eventId: string; window: "1d" | "7d" };
+  /** `until` is when the gallery closes; missing when it never does, and on rows queued before it was added. */
+  GALLERY_OPENED: { eventId: string; until?: string };
+  /**
+   * `window` is which reminder: on the gallery's last day, the day before it,
+   * or seven days before it. `until` is when that stops being true, the end of
+   * the day it was queued on; missing on rows queued before it was added.
+   */
+  GALLERY_CLOSING: { eventId: string; window: GalleryClosingWindow; until?: string };
 };
+
+export const GALLERY_CLOSING_WINDOWS = ["today", "1d", "7d"] as const;
+export type GalleryClosingWindow = (typeof GALLERY_CLOSING_WINDOWS)[number];
 
 export interface NotificationDefinition<TData> {
   /**
@@ -79,6 +87,11 @@ export interface NotificationDefinition<TData> {
    * about 4 weeks).
    */
   ttlSeconds?: number;
+  /**
+   * The moment its copy stops being true, when that depends on the event
+   * ("closes tomorrow" ends with the day). Cuts `ttlSeconds` short.
+   */
+  validUntil?: (data: TData) => Date | undefined;
   /**
    * Whether stored data still has this type's shape. Rows are written by
    * older code too, so the sender checks before rendering and FAILs a row
@@ -107,6 +120,15 @@ const hasStringFields = <K extends string>(data: unknown, ...keys: K[]): data is
   data !== null &&
   !Array.isArray(data) &&
   keys.every((key) => typeof (data as Record<string, unknown>)[key] === "string");
+
+/** `until` is optional, but when there it must be a moment. */
+const hasValidUntil = (data: object): boolean => {
+  const { until } = data as { until?: unknown };
+  return until === undefined || (typeof until === "string" && !Number.isNaN(Date.parse(until)));
+};
+
+const validUntil = ({ until }: { until?: string }): Date | undefined =>
+  until === undefined ? undefined : new Date(until);
 
 const TEST_COPY: Record<NotificationLocale, RenderedNotification> = {
   en: {
@@ -149,14 +171,20 @@ const MEMBER_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification,
 const GALLERY_OPENED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
   en: {
     title: "An event is open",
-    body: "Add the first photo.",
+    body: "Add your photos.",
   },
 };
 
 const GALLERY_CLOSING_COPY: Record<
-  NotificationDataByType["GALLERY_CLOSING"]["window"],
+  GalleryClosingWindow,
   Record<NotificationLocale, Omit<RenderedNotification, "url">>
 > = {
+  today: {
+    en: {
+      title: "An event closes today",
+      body: "The photos are removed when it closes. Save the ones you want.",
+    },
+  },
   "1d": {
     en: {
       title: "An event closes tomorrow",
@@ -171,7 +199,8 @@ const GALLERY_CLOSING_COPY: Record<
   },
 };
 
-const isGalleryClosingWindow = (value: unknown): value is "1d" | "7d" => value === "1d" || value === "7d";
+const isGalleryClosingWindow = (value: unknown): value is GalleryClosingWindow =>
+  (GALLERY_CLOSING_WINDOWS as readonly unknown[]).includes(value);
 
 /** The latest count of an event's reports is the one that matters. */
 const reportsReplaceKey = ({ eventId }: { eventId: string }): string => `reports:${eventId}`;
@@ -246,7 +275,9 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     channel: "event_opens",
     // Stale once the opening moment has passed; keep trying for a day.
     ttlSeconds: 24 * 60 * 60,
-    isData: (data): data is NotificationDataByType["GALLERY_OPENED"] => hasStringFields(data, "eventId"),
+    validUntil,
+    isData: (data): data is NotificationDataByType["GALLERY_OPENED"] =>
+      hasStringFields(data, "eventId") && hasValidUntil(data),
     dedupeKey: (userId, { eventId }) => `gallery_opened:${eventId}:${userId}`,
     render: ({ eventId }, locale) => ({
       ...GALLERY_OPENED_COPY[locale],
@@ -257,11 +288,14 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     required: false,
     needsLiveEvent: true,
     channel: "event_closing",
-    // Pointless once the roll has closed; keep trying for a day.
+    // "Tomorrow" is wrong from midnight on, so `until` cuts this short.
     ttlSeconds: 24 * 60 * 60,
+    validUntil,
     isData: (data): data is NotificationDataByType["GALLERY_CLOSING"] =>
-      hasStringFields(data, "eventId", "window") && isGalleryClosingWindow((data as { window: unknown }).window),
-    dedupeKey: (userId, { eventId, window }) => `gallery_closing:${window}:${eventId}:${userId}`,
+      hasStringFields(data, "eventId", "window") && isGalleryClosingWindow(data.window) && hasValidUntil(data),
+    // The last day's reminder is for people the day before's did not reach, so the two share a key.
+    dedupeKey: (userId, { eventId, window }) =>
+      `gallery_closing:${window === "today" ? "1d" : window}:${eventId}:${userId}`,
     render: ({ eventId, window }, locale) => ({
       ...GALLERY_CLOSING_COPY[window][locale],
       url: `/events/${eventId}`,

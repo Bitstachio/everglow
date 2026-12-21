@@ -5,6 +5,7 @@ import { act, render, screen, userEvent, waitFor } from "@testing-library/react-
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
+import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
@@ -337,6 +338,26 @@ test("opens when and film slips while upcoming", async () => {
   await user.press(screen.getByRole("button", { name: "Duration, 7 days" }));
   expect(await screen.findByLabelText("A week, 7 days")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Save" })).toBeOnTheScreen();
+});
+
+test("moves the event to another day and keeps it in its own time zone", async () => {
+  const today = new Date();
+  const nextMonth = (day: number) => calendarDateString(new Date(today.getFullYear(), today.getMonth() + 1, day));
+  // The phone (native-mocks.tsx) is in Toronto, the event in Vancouver.
+  const event = buildEvent({ galleryState: "UPCOMING", date: nextMonth(10), timezone: "America/Vancouver" });
+  mockUpdate.mockResolvedValue({ data: { data: { ...event, date: nextMonth(12) } } });
+  await renderScreen(event);
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(nextMonth(10))}` }));
+  await user.press(await screen.findByLabelText(formatDate(nextMonth(12))));
+  await user.press(screen.getByRole("button", { name: `Move to ${formatDate(nextMonth(12))}` }));
+
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: { eventId: "event-1" }, body: { date: nextMonth(12) } }),
+    ),
+  );
 });
 
 test("saves a new film from the slip", async () => {

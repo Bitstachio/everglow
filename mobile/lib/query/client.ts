@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { readRetryDelay, shouldRetryRead } from "./retry";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -19,7 +20,8 @@ export const makeQueryClient = () =>
       queries: {
         staleTime: 60_000,
         gcTime: 5 * 60_000,
-        retry: 2,
+        retry: shouldRetryRead,
+        retryDelay: readRetryDelay,
         refetchOnWindowFocus: true,
       },
       mutations: {
