@@ -24,7 +24,7 @@ The URL is signed with `If-None-Match: *`, an S3 conditional write ([EV-201](htt
 A phone that asks for upload URLs and never gets the answer can't tell whether its photos were reserved. So each entry of `files` takes an optional `requestKey`, a UUID the app makes for that one file and repeats when it asks again:
 
 - **The same key and the same file** (event, type and size) get the photo already reserved: the same `photoId`, the same key in S3, and a URL that ends when the first one would have. Nothing is reserved again, so a repeat works even when the batch filled the gallery. Two such requests at once reserve once.
-- **The URL has run out:** the old `PENDING` photo is deleted and a new one reserved in the same transaction, so the space counts once. Bytes that did land on the old key have no row left, and the orphan reconciler removes them.
+- **The URL has run out:** the same `PENDING` photo is renewed, with a full new URL to the same storage key. Its space counts once, and bytes that did land on that key stay with their photo. The hourly cleanup counts the photo's age from the renewal.
 - **The slot was released** (refused at confirm, or swept): the key is free again and reserves a new photo.
 - **The key names another file, or a photo that is already `READY`:** 409 `UPLOAD_REQUEST_KEY_USED`, and nothing of the request is reserved. The same key twice in one request is a 400.
 - **Keys belong to the person who sent them**, and a file without a key is reserved every time, as before. Old app versions send none.

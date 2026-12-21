@@ -17,8 +17,9 @@ const urlSecondsLeft = ({ createdAt }: Photo): number =>
  * The photos earlier requests reserved for these files, by request key. The
  * same files asked for again get them back, so their space is taken once.
  *
- * One whose upload URL has run out is deleted here, to be reserved anew: in the
- * same transaction, so its space never counts twice. A key that names another
+ * One whose upload URL has run out is renewed: the same photo, with a full new
+ * URL. It keeps its row and its storage key, so its space counts once, and a
+ * file that did land on that key stays with its photo. A key that names another
  * file, or a photo that is already in an event, is refused. Keys belong to the
  * person who sent them: one batch is one person's.
  */
@@ -32,7 +33,7 @@ export const reservedEarlier = async (
   const photos = await tx.photo.findMany({
     where: { addedById: rows[0].addedById, requestKey: { in: [...asked.keys()] } },
   });
-  const expired: string[] = [];
+  const expired: Photo[] = [];
   const reserved = new Map<string, UploadReservation>();
   for (const photo of photos) {
     const row = asked.get(photo.requestKey!)!;
@@ -42,9 +43,17 @@ export const reservedEarlier = async (
 
     const secondsLeft = urlSecondsLeft(photo);
     if (secondsLeft > 0) reserved.set(photo.requestKey!, { ...photo, urlSecondsLeft: secondsLeft });
-    else expired.push(photo.id);
+    else expired.push(photo);
   }
-  // Guarded on status: a confirm that made one READY since the read keeps it.
-  if (expired.length > 0) await tx.photo.deleteMany({ where: { id: { in: expired }, status: PhotoStatus.PENDING } });
+  if (expired.length > 0) {
+    // The hourly cleanup reads createdAt as when the URL was signed, so it leaves the photo alone for the new URL's life.
+    const { count } = await tx.photo.updateMany({
+      where: { id: { in: expired.map(({ id }) => id) }, status: PhotoStatus.PENDING },
+      data: { createdAt: new Date() },
+    });
+    // A confirm made one READY since the read: it is in the event now.
+    if (count < expired.length) throw new ApiException("UPLOAD_REQUEST_KEY_USED");
+    for (const photo of expired) reserved.set(photo.requestKey!, { ...photo, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS });
+  }
   return reserved;
 };

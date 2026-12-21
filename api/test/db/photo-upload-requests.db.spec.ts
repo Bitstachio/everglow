@@ -111,7 +111,7 @@ describeDbSuite("photo upload requests")("photo upload requests against Postgres
     expect(await held()).toEqual({ photos: 3, bytes: 3 * FILE_BYTES });
   });
 
-  it("gives the space back and reserves anew once the first URL has run out", async () => {
+  it("renews the same photo once the first URL has run out, on two API instances at once", async () => {
     const [file] = files(1);
     const [first] = await serviceOn(a).createUploadSlots(eventId, uploader, [file]);
     const ranOut = new Date(Date.now() - UPLOAD_URL_TTL_SECONDS * 1000);
@@ -121,9 +121,9 @@ describeDbSuite("photo upload requests")("photo upload requests against Postgres
       clients.map((client) => serviceOn(client).createUploadSlots(eventId, uploader, [file])),
     );
 
-    const ids = new Set(answers.flatMap(idsOf));
-    expect(ids.size).toBe(1);
-    expect(ids).not.toContain(first.photoId);
+    expect(new Set(answers.flatMap(idsOf))).toEqual(new Set([first.photoId]));
+    const renewed = await a.photo.findUniqueOrThrow({ where: { id: first.photoId } });
+    expect(renewed.createdAt.getTime()).toBeGreaterThan(ranOut.getTime());
     expect(await held()).toEqual({ photos: 1, bytes: FILE_BYTES });
   });
 
