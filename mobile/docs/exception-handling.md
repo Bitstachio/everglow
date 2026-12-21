@@ -136,6 +136,13 @@ Retry / refetch heuristics may still key off status when that is the shared
 protocol (e.g. one retry on 409 for optimistic image confirms). **Display**
 still goes through the translation table for the specific code.
 
+A request can finish after the person has left the screen. Code after
+`await mutateAsync()` still runs then, so ask `useIsMounted()`
+(`hooks/use-is-mounted.ts`) before an alert or anything that opens, or
+`navigation.isFocused()` before navigating. Callbacks given to `mutate()`
+already stay quiet once the screen is gone. The one alert that does follow the
+person is a failed account deletion: without it they would think it went through.
+
 Form submit feedback lives in form hooks; see [Forms](./forms.md). Screens
 must not call `Alert` directly where ESLint bans it under `features/**/screens/**`.
 
