@@ -175,6 +175,16 @@ describe("opening and closing", () => {
     expect(last()).toMatchObject({ from: 180, to: 0 });
   });
 
+  test("closed before it was measured, it stays out of sight", async () => {
+    const { result, set, y } = await renderSheet();
+    await set(false);
+    expect(last()).toMatchObject({ from: Dimensions.get("window").height, to: Dimensions.get("window").height });
+
+    await act(async () => last().finish());
+    expect(result.current.presented).toBe(false);
+    expect(y()).toBe(Dimensions.get("window").height);
+  });
+
   test("every move runs on the UI thread", async () => {
     const sheet = await openSheet();
     await (
@@ -214,6 +224,20 @@ describe("dragging", () => {
 
     // 100 points in 50 ms, then the 200 that are left.
     expect(last().config.duration).toBe(200);
+  });
+
+  test("after a flick, the next close takes as long as a tap", async () => {
+    const sheet = await openSheet(300);
+    const letGo = await drag(sheet, 100, 50);
+    sheet.onDismiss.mockImplementation(() => void sheet.rerender({ visible: false, draggable: true }));
+    await letGo();
+    await act(async () => last().finish());
+
+    await sheet.set(true);
+    await sheet.measure(300);
+    await act(async () => last().finish());
+    await sheet.set(false);
+    expect(last().config.duration).toBe(250);
   });
 
   test("a short drag comes back up", async () => {

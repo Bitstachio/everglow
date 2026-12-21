@@ -22,6 +22,9 @@ export const closeDuration = (distance: number, velocity: number) =>
 /** Out of sight, however tall the sheet turns out to be. */
 const hidden = () => Dimensions.get("window").height;
 
+/** No drag to carry into the next move. */
+const STILL = { distance: 0, velocity: 0 };
+
 type SheetMotion = {
   visible: boolean;
   /** Dragged or flicked down far enough. */
@@ -43,7 +46,7 @@ export const useBottomSheetMotion = ({ visible, onDismiss, onClosed, draggable }
   // 0 until the content has been laid out: only then is it known how far to slide.
   const [height, setHeight] = useState(0);
   const [atRest, setAtRest] = useState(false);
-  const [release, setRelease] = useState({ distance: 0, velocity: 0 });
+  const [release, setRelease] = useState(STILL);
   const [position] = useState(() => new Animated.Value(hidden()));
   const travel = useRef(0);
   const measured = height > 0;
@@ -66,18 +69,25 @@ export const useBottomSheetMotion = ({ visible, onDismiss, onClosed, draggable }
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       });
-      opening.start(({ finished }) => finished && setAtRest(true));
+      opening.start(({ finished }) => {
+        if (!finished) return;
+        setAtRest(true);
+        setRelease(STILL);
+      });
       return () => opening.stop();
     }
+    // Closed before it was measured: it is still out of sight, so it stays there.
+    const end = measured ? travel.current : hidden();
     const closing = Animated.timing(position, {
-      toValue: travel.current,
-      duration: closeDuration(travel.current - release.distance, release.velocity),
+      toValue: end,
+      duration: closeDuration(end - release.distance, release.velocity),
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     });
     closing.start(({ finished }) => {
       if (!finished) return;
       position.setValue(hidden());
+      setRelease(STILL);
       setPresented(false);
       setHeight(0);
       setAtRest(false);
