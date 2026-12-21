@@ -88,17 +88,36 @@ describe("PlatformReportMapper", () => {
     }
   });
 
-  it("shows the platform which moderator closed a report, which the organizer mapping hides", () => {
-    const closed = report({
-      status: "ACTIONED",
+  it("shows the platform how and by whom a report was closed, which organizers are not sent", () => {
+    const closure = {
       closedReason: "PHOTO_REMOVED",
       closedByRole: "PLATFORM",
       resolvedById: moderatorId,
-      resolvedAt: now,
+    } as const;
+    const closed = report({ ...closure, status: "ACTIONED", resolvedAt: now });
+
+    expect(PlatformReportMapper.toListItemDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    expect(PlatformReportMapper.toResponseDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    for (const field of Object.keys(closure)) {
+      expect(ReportMapper.toResponseDto(closed)).not.toHaveProperty(field);
+    }
+  });
+
+  it("gives a moderator only the id, status, age, deadline and turn of a report about them", () => {
+    const page = PlatformReportMapper.toListResponseDto({
+      items: [],
+      aboutCaller: [{ report: report({ note: "Look at this" }), waitsForAnotherModerator: true }],
+      nextCursor: null,
     });
 
-    expect(PlatformReportMapper.toListItemDto(closed).resolvedById).toBe(moderatorId);
-    expect(PlatformReportMapper.toResponseDto(closed).resolvedById).toBe(moderatorId);
-    expect(ReportMapper.toResponseDto(closed).resolvedById).toBeNull();
+    expect(page.aboutCaller).toEqual([
+      {
+        id: reportId,
+        status: "OPEN",
+        createdAt: now,
+        removalDueAt: new Date("2026-06-12T12:00:00.000Z"),
+        waitsForAnotherModerator: true,
+      },
+    ]);
   });
 });
