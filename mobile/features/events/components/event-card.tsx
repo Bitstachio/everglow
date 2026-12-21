@@ -2,13 +2,12 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { formatDate } from "@/lib/format-date";
 import { LinearGradient } from "expo-linear-gradient";
 import { styled } from "nativewind";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { describeTime } from "../lib/describe-time";
-import { eventTime } from "../lib/events";
+import { formatEventDay } from "../lib/event-clock";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
 import { ROLE_KEY } from "../lib/role-labels";
@@ -97,8 +96,10 @@ export const EventCard = ({ event, onPress, now = new Date(), savedAt = null, sh
   const { t } = useTranslation(["home", "common"]);
   const closed = event.galleryState === "CLOSED";
 
-  const timeText = describeTime(t, eventTime(event, now));
-  const untilText = event.galleryClosesAt ? t("time.until", { date: formatDate(event.galleryClosesAt, now) }) : null;
+  const timeText = describeTime(t, event, now);
+  const untilText = event.galleryClosesAt
+    ? t("time.until", { date: formatEventDay(event, event.galleryClosesAt, now) })
+    : null;
   const untilLine = showUntil && savedAt === null ? untilText : null;
   // Offline the timing would be stale, so the card says when it was loaded instead.
   const timingLine = savedAt ? t("offline.asOf", { time: savedAt }) : (untilLine ?? timeText);

@@ -31,18 +31,43 @@ test.each(["load", "error"])("hides the native splash once its image fires %s, n
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
 });
 
+const drawWordmark = () => fireEvent(screen.getByTestId("launch-wordmark"), "load");
+
 test("the curtain covers the start route and lifts once the first screen is reached", async () => {
-  const { rerender } = await renderWithI18n(<LaunchCurtain />);
-  expect(screen.getByRole("progressbar")).toBeOnTheScreen();
+  const { rerender } = await renderWithI18n(<LaunchCurtain ready={false} />);
+  await drawWordmark();
+  const wordmark = screen.getByTestId("launch-wordmark");
+  await rerender(<LaunchCurtain ready />);
+  // The same picture all along: a second one would blink while it loads.
+  expect(screen.getByTestId("launch-wordmark")).toBe(wordmark);
 
   mockPathname = "/login";
-  await rerender(<LaunchCurtain />);
+  await rerender(<LaunchCurtain ready />);
   await act(async () => jest.advanceTimersByTime(400));
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
 });
 
+test("a session known before the picture has drawn doesn't lift the curtain behind the native splash", async () => {
+  mockPathname = "/events";
+  await renderWithI18n(<LaunchCurtain ready />);
+  await act(async () => jest.advanceTimersByTime(400));
+  expect(screen.getByRole("progressbar")).toBeOnTheScreen();
+
+  await drawWordmark();
+  await act(async () => jest.advanceTimersByTime(400));
+  expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
+});
+
+test("the curtain stays while the session is still being checked", async () => {
+  mockPathname = "/events";
+  await renderWithI18n(<LaunchCurtain ready={false} />);
+  await drawWordmark();
+  await act(async () => jest.advanceTimersByTime(10_000));
+  expect(screen.getByRole("progressbar")).toBeOnTheScreen();
+});
+
 test("the curtain lifts anyway if the start route never redirects", async () => {
-  await renderWithI18n(<LaunchCurtain />);
+  await renderWithI18n(<LaunchCurtain ready />);
   await act(async () => jest.advanceTimersByTime(1600));
   expect(screen.getByRole("progressbar")).toBeOnTheScreen();
   await act(async () => jest.advanceTimersByTime(400));

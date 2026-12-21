@@ -2,7 +2,7 @@ import { Photo } from "generated/prisma/client";
 import { PhotoListResponseDto } from "../dto/photo-list-response.dto";
 import { PhotoResponseDto } from "../dto/photo-response.dto";
 
-export type PhotoWithUrl = Photo & { url: string; thumbnailUrl: string };
+export type PhotoWithUrl = Photo & { url: string; thumbnailUrl: string; displayUrl: string | null };
 
 export class PhotoMapper {
   static toResponseDto(photo: PhotoWithUrl): PhotoResponseDto {
@@ -12,6 +12,7 @@ export class PhotoMapper {
       addedById: photo.addedById,
       url: photo.url,
       thumbnailUrl: photo.thumbnailUrl,
+      displayUrl: photo.displayUrl,
       contentType: photo.contentType,
       createdAt: photo.createdAt,
     };

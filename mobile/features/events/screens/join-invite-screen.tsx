@@ -86,7 +86,8 @@ const JoinInviteScreen = () => {
   const isViewerInvite = invite?.admits === "viewer";
   const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn }) : null;
   const organizerName = organizer ?? t("open.theOrganizer");
-  const edge = refusal === "NOT_VALID" ? t("refused.edgeNotValid") : refusal ? invite?.title : undefined;
+  // An invite that doesn't open, or leads to a suspended event, has no name to print.
+  const refusedEdge = refusal === "NOT_VALID" || !invite ? t("refused.edgeUnnamed") : invite.title;
 
   if (status === "sealed") {
     return (
@@ -134,7 +135,7 @@ const JoinInviteScreen = () => {
     <PaperScreen>
       <TopBar
         tone="paper"
-        title={edge}
+        title={refused ? refusedEdge : undefined}
         left={<BackButton accessibilityLabel={t("open.back")} onPress={onBack} tone="paper" />}
       />
 
@@ -153,7 +154,9 @@ const JoinInviteScreen = () => {
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
             ) : undefined
           }
-          accessibilityLabel={invite ? t("invite.label", { title: invite.title }) : t("invite.labelLoading")}
+          accessibilityLabel={
+            invite ? t("invite.label", { title: invite.title }) : refused ? refusedEdge : t("invite.labelLoading")
+          }
         />
 
         {refused ? (

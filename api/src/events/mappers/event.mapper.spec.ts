@@ -26,6 +26,7 @@ describe("EventMapper", () => {
     galleryOpensAt: new Date("2026-09-15T00:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -320,6 +321,19 @@ describe("EventMapper", () => {
     it("gives the event's id only to someone already on it", () => {
       expect(EventMapper.toInvitePreviewResponseDto({ ...preview, state: "ALREADY_A_MEMBER" }).eventId).toBe(event.id);
       expect(EventMapper.toInvitePreviewResponseDto({ ...preview, state: "REMOVED_FROM_EVENT" }).eventId).toBeNull();
+    });
+
+    it("names a suspended event and its host to its members only", () => {
+      const suspended = { ...preview, event: { ...preview.event, suspendedAt: new Date() } };
+
+      for (const state of Object.values(INVITE_PREVIEW_STATES)) {
+        const { title, host } = EventMapper.toInvitePreviewResponseDto({ ...suspended, state });
+        expect({ state, title, host }).toEqual(
+          state === "ALREADY_A_MEMBER"
+            ? { state, title: "Summer BBQ", host: { userId: null, name: "Sam" } }
+            : { state, title: null, host: null },
+        );
+      }
     });
 
     it("keeps a null host", () => {

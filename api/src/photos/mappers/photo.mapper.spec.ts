@@ -13,10 +13,12 @@ describe("PhotoMapper", () => {
     sizeBytes: 1024,
     status: "READY",
     sha256: null,
+    foundInS3At: null,
     createdAt: now,
     updatedAt: now,
     url: "https://signed-get",
     thumbnailUrl: "https://signed-thumb",
+    displayUrl: "https://signed-display",
   };
 
   it("maps a photo to a response DTO without leaking the s3Key or status", () => {
@@ -26,6 +28,7 @@ describe("PhotoMapper", () => {
       addedById: photo.addedById,
       url: photo.url,
       thumbnailUrl: photo.thumbnailUrl,
+      displayUrl: photo.displayUrl,
       contentType: photo.contentType,
       createdAt: photo.createdAt,
     });

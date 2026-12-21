@@ -10,6 +10,7 @@ import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { claimRequestKey, recordRequestKeyResource, REQUEST_KEY_SCOPES } from "src/common/request-keys/request-keys";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
@@ -23,6 +24,7 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
+import { eventCreatedBy, hashEventDetails } from "./event-create-request";
 import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
@@ -90,9 +92,18 @@ export class EventsService {
 
     // The active-event check and the insert share a transaction, so two
     // creates by the same person can't both pass it (docs/event-quotas.md).
-    const event = await this.prisma.$transaction(async (tx) => {
+    const { event, repeated } = await this.prisma.$transaction(async (tx) => {
+      const request = dto.requestKey
+        ? { userId: creatorId, scope: REQUEST_KEY_SCOPES.EVENT_CREATE, key: dto.requestKey }
+        : null;
+      // Before the limit, which the event this request already made may have filled.
+      if (request) {
+        const claim = await claimRequestKey(tx, request, hashEventDetails({ ...dto, date, timezone }));
+        if (!claim.claimed) return { event: await eventCreatedBy(tx, creatorId, claim), repeated: true };
+      }
+
       await this.eventPlanService.assertCanCreateEvent(tx, creatorId);
-      return tx.event.create({
+      const created = await tx.event.create({
         data: {
           title: dto.title,
           date: new Date(`${date}T00:00:00.000Z`),
@@ -117,7 +128,14 @@ export class EventsService {
           },
         },
       });
+      if (request) await recordRequestKeyResource(tx, request, created.id);
+      return { event: created, repeated: false };
     });
+
+    if (repeated) {
+      this.logger.info({ event: "event.create_repeated", eventId: event.id, creatorId }, "Event create repeated");
+      return event;
+    }
 
     this.logger.info(
       { event: "event.created", eventId: event.id, creatorId, galleryWindowDays, galleryOpensAt: event.galleryOpensAt },
@@ -158,28 +176,24 @@ export class EventsService {
       throw new ApiException("ALREADY_A_MEMBER", { eventId: event.id });
     }
 
-    // A closed event can't be joined: its photos are gone, and it stays only
-    // as a record for the people who were there (docs/event-quotas.md). An
-    // upcoming one can. Checked first, since it is true for everyone whatever
-    // else applies.
-    this.eventPlanService.assertGalleryNotClosed(event);
-
-    // Removed by an organizer: said plainly, since they already know. Checked
-    // before blocks so a removed member is not told about a block instead.
-    const ban = await this.prisma.eventBan.findUnique({
-      where: { eventId_userId: { eventId: event.id, userId: callerId } },
-    });
-    if (ban) {
-      throw new ApiException("REMOVED_FROM_EVENT");
+    const [ban, blocks] = await Promise.all([
+      this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
+      this.findBlocksWithOrganizers(event.id, callerId),
+    ]);
+    // An organizer's block reads as an unknown link, whatever state the event
+    // is in. Someone an organizer removed hears what anyone removed does, below.
+    if (blocks.byOrganizer && !ban) {
+      throw inviteNotFound(invitationUrl);
     }
 
-    // An organizer's block is the unknown-link 404, checked before anything
-    // else about the event's state (suspended, under review) is told, as the
-    // invite preview does. The joiner's own block is explained later, in the
-    // preview's order.
-    const blocks = await this.findBlocksWithOrganizers(event.id, callerId);
-    if (blocks.byOrganizer) {
-      throw inviteNotFound(invitationUrl);
+    // A closed event can't be joined: its photos are gone, and it stays only
+    // as a record for the people who were there (docs/event-quotas.md). An
+    // upcoming one can.
+    this.eventPlanService.assertGalleryNotClosed(event);
+
+    // Removed by an organizer: said plainly, since they already know.
+    if (ban) {
+      throw new ApiException("REMOVED_FROM_EVENT");
     }
 
     // Suspended or under review: members keep access, but no one new comes in
@@ -284,9 +298,8 @@ export class EventsService {
   /**
    * What an invite leads to, and whether the caller could join with it now
    * (EV-77). The state is the first refusal `joinByInvitationUrl` would give,
-   * checked in the same order, or JOINABLE. Two differences, both stricter:
-   * an organizer's block on a non-member is a 404 before anything about the
-   * event is returned, and onboarding is not required, so an invite can open
+   * checked in the same order, or JOINABLE; an organizer's block is the same
+   * 404. One difference: onboarding is not required, so an invite can open
    * before the last onboarding step. The member count is read without the
    * join lock; join still enforces the limit.
    */
@@ -309,7 +322,7 @@ export class EventsService {
       this.eventPlanService.limitsOf(event),
     ]);
 
-    if (!membership && blocks.byOrganizer) {
+    if (blocks.byOrganizer && !membership && !ban) {
       throw inviteNotFound(token);
     }
 
@@ -556,10 +569,7 @@ export class EventsService {
     return updated;
   }
 
-  /**
-   * The caller's role on each event. Events the caller can read always have a
-   * membership row; a missing row is a bug in the call site.
-   */
+  /** The caller's role on each event. An event they are not, or no longer, a member of is missing. */
   async accessLevelsForCaller(eventIds: string[], callerId: string): Promise<Map<string, AccessLevel>> {
     if (eventIds.length === 0) return new Map();
     const rows = await this.prisma.eventAccess.findMany({
@@ -569,35 +579,10 @@ export class EventsService {
     return new Map(rows.map((row) => [row.eventId, row.accessLevel]));
   }
 
-  async accessLevelForCaller(eventId: string, callerId: string): Promise<AccessLevel> {
-    const access = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: callerId, eventId } },
-      select: { accessLevel: true },
-    });
-    if (!access) throw new ApiException("NOT_A_MEMBER", { eventId });
-    return access.accessLevel;
-  }
-
   /**
-   * Invite rows for organizers only. Non-organizers get an empty list so
-   * invite tokens are not leaked on event responses. A closed event has no
-   * invites to share, since it can't be joined.
-   */
-  async listInvitesForCaller(eventId: string, callerId: string): Promise<EventInvite[]> {
-    const access = await this.prisma.eventAccess.findUnique({
-      where: { userId_eventId: { userId: callerId, eventId } },
-      include: { event: { select: { galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true } } },
-    });
-    if (!access || access.accessLevel !== AccessLevel.ORGANIZER) return [];
-    if (galleryStateOf(access.event) === GALLERY_STATES.CLOSED) return [];
-
-    return this.prisma.eventInvite.findMany({ where: { eventId, accessLevel: { in: EVENT_INVITE_ACCESS_LEVELS } } });
-  }
-
-  /**
-   * The invite rows of a list of events in one query, for the events where
-   * `accessLevels` makes the caller an organizer and the gallery has not
-   * closed. The same rule as `listInvitesForCaller`; other events get none.
+   * The invite rows of these events in one query, for organizers only:
+   * everyone else gets none, so invite tokens are not leaked on event
+   * responses. A closed event has none to share, since it can't be joined.
    */
   async invitesForOrganizer(
     events: Event[],

@@ -1,6 +1,7 @@
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
@@ -128,4 +129,12 @@ test("offline, it says so", async () => {
 
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test("two quick taps unblock once", async () => {
+  mockUnblock.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await pressTwice(await screen.findByRole("button", { name: "Unblock Leila Haddad" }));
+  await waitFor(() => expect(mockUnblock).toHaveBeenCalled());
+  expect(mockUnblock).toHaveBeenCalledTimes(1);
 });

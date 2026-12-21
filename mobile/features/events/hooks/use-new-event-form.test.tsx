@@ -23,6 +23,11 @@ const NEW_EVENT: NewEventResponseDto = {
   latestDate: "2027-10-19",
 };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The request keys sent so far, one per try. */
+const sentKeys = () => mockCreate.mock.calls.map(([body]: [{ requestKey?: string }]) => body.requestKey);
+
 const Probe = ({
   newEvent = NEW_EVENT,
   onCreated = jest.fn(),
@@ -74,6 +79,7 @@ test("creates the roll with the trimmed name, the calendar day and the plan's de
     date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     timezone: "America/Toronto",
     galleryWindowDays: 14,
+    requestKey: expect.stringMatching(UUID),
   });
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "roll-1" }));
 });
@@ -101,6 +107,7 @@ test("leaves the length to the API on a plan that never closes", async () => {
     title: "Nadia turns 30",
     date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     timezone: "America/Toronto",
+    requestKey: expect.stringMatching(UUID),
   });
 });
 
@@ -140,4 +147,97 @@ test("reports a refused create when every roll the plan allows is running", asyn
   await user.press(screen.getByRole("button", { name: "Load" }));
 
   expect(onLimitReached).toHaveBeenCalledTimes(1);
+});
+
+test("repeats the key when the same event is tried again, so a lost answer can't make two", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
+  await renderWithI18n(<Probe />);
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+  await user.press(screen.getByRole("button", { name: "Load" }));
+
+  const [first, second] = sentKeys();
+  expect(first).toMatch(UUID);
+  expect(second).toBe(first);
+});
+
+test("takes a new key when the details changed, and the old one again when they are changed back", async () => {
+  mockCreate.mockRejectedValue(createApiError("Network unavailable"));
+  await renderWithI18n(<Probe />);
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+  await user.paste(screen.getByLabelText("Line"), "Bring a jacket");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+  await user.clear(screen.getByLabelText("Line"));
+  await user.press(screen.getByRole("button", { name: "Load" }));
+
+  const [first, changed, back] = sentKeys();
+  expect(changed).toMatch(UUID);
+  expect(changed).not.toBe(first);
+  expect(back).toBe(first);
+});
+
+test("repeats the key of a lost answer when the same event is typed again in a new form", async () => {
+  const typeAndLoad = async () => {
+    const user = userEvent.setup();
+    await user.paste(screen.getByLabelText("Name"), "Sam & Jo");
+    await user.press(screen.getByRole("button", { name: "Load" }));
+  };
+  mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
+  const { unmount } = await renderWithI18n(<Probe />);
+  await typeAndLoad();
+  await unmount();
+
+  // Turned away before the API looked at the key: the first try may still have made the event.
+  mockCreate.mockRejectedValueOnce(createApiError("Too many requests", { status: 429 }));
+  const second = await renderWithI18n(<Probe />);
+  await typeAndLoad();
+  await second.unmount();
+
+  const third = await renderWithI18n(<Probe />);
+  await typeAndLoad();
+  await third.unmount();
+
+  // Answered now, so the same details are another event.
+  await renderWithI18n(<Probe />);
+  await typeAndLoad();
+
+  const [lost, refused, answered, next] = sentKeys();
+  expect(lost).toMatch(UUID);
+  expect(refused).toBe(lost);
+  expect(answered).toBe(lost);
+  expect(next).toMatch(UUID);
+  expect(next).not.toBe(lost);
+});
+
+test("takes a new key in a new form after a refusal, which made nothing", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Too many requests", { status: 429 }));
+  const { unmount } = await renderWithI18n(<Probe />);
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Name"), "A picnic");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+  await unmount();
+
+  await renderWithI18n(<Probe />);
+  await user.paste(screen.getByLabelText("Name"), "A picnic");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+
+  const [refused, next] = sentKeys();
+  expect(next).toMatch(UUID);
+  expect(next).not.toBe(refused);
+});
+
+test("takes a new key once the event the old one made is gone", async () => {
+  mockCreate.mockRejectedValueOnce(createApiError("Request key used", { status: 409, code: "EVENT_REQUEST_KEY_USED" }));
+  await renderWithI18n(<Probe />);
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Load" }));
+  await user.press(screen.getByRole("button", { name: "Load" }));
+
+  const [used, next] = sentKeys();
+  expect(next).toMatch(UUID);
+  expect(next).not.toBe(used);
 });

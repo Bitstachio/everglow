@@ -148,7 +148,7 @@ ESLint enforces relative imports inside a feature and blocks some cross-layer im
 See [API](./api.md). Spot-check:
 
 - [ ] `keys.ts` defines an `all` root key; mutations update or invalidate through that factory
-- [ ] Do not override default `staleTime` / refetch behavior without a reason
+- [ ] Do not override default `staleTime` / refetch / [retry](./exception-handling.md#reads-that-are-tried-again) behavior without a reason
 
 ## Shared infrastructure
 
@@ -162,7 +162,6 @@ Legacy areas are exempt from some ESLint rules so existing code keeps passing. T
 
 - [ ] New features match `features/profile/`, not older `features/events/` screen/component patterns
 - [ ] New code does not introduce `component/` folders, screen logic, or SDK calls from UI layers
-- [ ] New code does not add paths to `legacyStyleSheetPaths`; migrate StyleSheet call sites toward NativeWind instead
 - [ ] Legacy refactors move toward the profile pattern and remove ESLint exemptions in the same PR
 
 ## Quick review flow
