@@ -14,6 +14,7 @@ import { JwtStrategy } from "./jwt.strategy";
 import { Reflector } from "@nestjs/core";
 import { PinoLogger } from "nestjs-pino";
 import { AllowDeletionInProgress, AllowSuspended } from "./allow-suspended.decorator";
+import { DashboardOnly } from "./dashboard-only.decorator";
 import { SigningKeySet } from "./signing-key-set";
 
 // jwks-rsa's jose can't load under Jest; see testing/jose-stand-in.ts.
@@ -30,6 +31,7 @@ describe("JwtAuthGuard", () => {
   const ISSUER = "https://test.example.auth0.com/";
   const AUDIENCE = "https://api.test.example.com";
   const NATIVE_CLIENT_ID = "native-app-client-id";
+  const ADMIN_CLIENT_ID = "dashboard-client-id";
   const KEY_ID = "test-key";
   const userId = "11111111-1111-1111-1111-111111111111";
   const providerSub = "auth0|abc123";
@@ -71,10 +73,10 @@ describe("JwtAuthGuard", () => {
       .update(unsigned)
       .digest("base64url");
 
-  /** A context for `handler` on `controller`, carrying a valid token. */
-  const contextOn = (controller: new () => unknown, handler: () => void) =>
+  /** A context for `handler` on `controller`, carrying a valid token of `client`. */
+  const contextOn = (controller: new () => unknown, handler: () => void, client = NATIVE_CLIENT_ID) =>
     new ExecutionContextHost(
-      [{ headers: { authorization: `Bearer ${signToken(validClaims())}` } }, {}],
+      [{ headers: { authorization: `Bearer ${signToken({ ...validClaims(), azp: client })}` } }, {}],
       controller,
       handler,
     );
@@ -92,7 +94,7 @@ describe("JwtAuthGuard", () => {
   const verdictFor = async (authorization?: string): Promise<unknown> => {
     const request = { headers: authorization ? { authorization } : {} };
     try {
-      return await guard.canActivate(new ExecutionContextHost([request, {}]));
+      return await guard.canActivate(new ExecutionContextHost([request, {}], class Plain {}, () => undefined));
     } catch (error) {
       return error;
     }
@@ -107,15 +109,18 @@ describe("JwtAuthGuard", () => {
   };
 
   /** Registers a strategy with passport as "jwt", with a fresh key set that has never been fetched. */
-  const useStrategyFetchingFrom = (uri: string) => {
-    const config: Record<string, string> = {
+  const useStrategyFetchingFrom = (uri: string, adminClientId?: string) => {
+    const config: Record<string, string | undefined> = {
       "auth0.domain": "test.example.auth0.com",
       "auth0.audience": AUDIENCE,
       "auth0.jwksUri": uri,
       "auth0.nativeClientId": NATIVE_CLIENT_ID,
+      "auth0.adminClientId": adminClientId,
     };
-    const configService = { getOrThrow: (key: string) => config[key] } as unknown as ConfigService;
-    new JwtStrategy(configService, usersService, new SigningKeySet(configService, mockDeep<PinoLogger>()));
+    const read = (key: string) => config[key];
+    const configService = { get: read, getOrThrow: read } as unknown as ConfigService;
+    const logger = mockDeep<PinoLogger>();
+    new JwtStrategy(configService, usersService, new SigningKeySet(configService, logger), logger);
   };
 
   beforeAll(async () => {
@@ -163,6 +168,62 @@ describe("JwtAuthGuard", () => {
       rejection("issued to client web-client, not the app"),
     );
     expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+  });
+
+  describe("a route marked @DashboardOnly()", () => {
+    @DashboardOnly()
+    class DashboardController {}
+    class AppController {}
+    const handler = () => undefined;
+    const codeOf = (context: ExecutionContextHost) =>
+      Promise.resolve(guard.canActivate(context)).then(
+        (passed) => passed,
+        (error: ApiException) => error.code,
+      );
+
+    it("takes the dashboard's token and refuses the app's with 403, once the dashboard's client is configured", async () => {
+      useStrategyFetchingFrom(jwksUri, ADMIN_CLIENT_ID);
+      usersService.findByProviderSub.mockResolvedValue({ id: userId, providerSub } as UserWithDetails);
+
+      await expect(guard.canActivate(contextOn(DashboardController, handler, ADMIN_CLIENT_ID))).resolves.toBe(true);
+      await expect(guard.canActivate(contextOn(DashboardController, handler))).rejects.toEqual(
+        new ApiException("TOKEN_NOT_FOR_ROUTE", { issuedTo: "app", takes: "dashboard" }),
+      );
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("leaves every other route to the app's token, and refuses the dashboard's there with 403", async () => {
+      useStrategyFetchingFrom(jwksUri, ADMIN_CLIENT_ID);
+
+      await expect(guard.canActivate(contextOn(AppController, handler))).resolves.toBe(true);
+      await expect(guard.canActivate(contextOn(AppController, handler, ADMIN_CLIENT_ID))).rejects.toEqual(
+        new ApiException("TOKEN_NOT_FOR_ROUTE", { issuedTo: "dashboard", takes: "app" }),
+      );
+      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("applies the account rules to a dashboard token: deleting, suspended, deleted, no account", async () => {
+      useStrategyFetchingFrom(jwksUri, ADMIN_CLIENT_ID);
+      const account = { id: userId, providerSub } as UserWithDetails;
+      const answer = () => codeOf(contextOn(DashboardController, handler, ADMIN_CLIENT_ID));
+
+      usersService.findByProviderSub.mockResolvedValueOnce({ ...account, deletionStartedAt: new Date() });
+      expect(await answer()).toBe("ACCOUNT_DELETION_IN_PROGRESS");
+      usersService.findByProviderSub.mockResolvedValueOnce({ ...account, suspendedAt: new Date() });
+      expect(await answer()).toBe("ACCOUNT_SUSPENDED");
+      usersService.findByProviderSub.mockRejectedValueOnce(new ApiException("ACCOUNT_DELETED"));
+      expect(await answer()).toBe("ACCOUNT_DELETED");
+      usersService.findByProviderSub.mockResolvedValueOnce(null);
+      expect(await answer()).toBe("PLATFORM_MODERATOR_ONLY");
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("takes the app's token while the dashboard's client is not configured, and no other", async () => {
+      await expect(guard.canActivate(contextOn(DashboardController, handler))).resolves.toBe(true);
+      await expect(guard.canActivate(contextOn(DashboardController, handler, ADMIN_CLIENT_ID))).rejects.toEqual(
+        rejection(`issued to client ${ADMIN_CLIENT_ID}, not the app`),
+      );
+    });
   });
 
   it("refuses a suspended account with 403 ACCOUNT_SUSPENDED on a route that doesn't allow it", async () => {
