@@ -89,6 +89,7 @@ export class EventMapper {
       eventId: isMember ? event.id : null,
       title: isNamed ? event.title : null,
       date: calendarDateOf(event.date),
+      timezone: event.timezone,
       invitationUrl: buildInvitationUrl(preview.token),
       accessLevel: preview.accessLevel,
       galleryState: galleryStateOf(event),
