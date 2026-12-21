@@ -4,6 +4,8 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
+import { photoPreview } from "@/features/events/lib/photo-preview";
+import type { PhotoResponseDto } from "@/features/events/types";
 import { View } from "react-native";
 
 type ReportSubjectProps = {
@@ -12,7 +14,10 @@ type ReportSubjectProps = {
   /** Circle it in pencil, as a reported frame is (10.1). */
   circled?: boolean;
 } & (
-  | { kind: "frame"; photoId: string | undefined; uri: string | null | undefined }
+  | {
+      kind: "frame";
+      photo: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "displayUrl" | "createdAt"> | null | undefined;
+    }
   | { kind: "cover"; eventId: string; uri: string | null | undefined }
   | { kind: "person"; userId: string; name: string | null | undefined; avatarUrl: string | null | undefined }
 );
@@ -44,8 +49,8 @@ export const ReportSubject = (props: ReportSubjectProps) => {
         <View className="flex-1 overflow-hidden bg-frame-empty">
           {props.kind === "frame" ? (
             <RetryingPhoto
-              uri={props.uri ?? undefined}
-              cacheKey={props.photoId ? `photo:${props.photoId}:thumbnail` : undefined}
+              {...(props.photo ? photoPreview(props.photo) : {})}
+              testID="report-subject-photo"
               className="h-full w-full"
               contentFit="cover"
             />

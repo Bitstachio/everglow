@@ -3,8 +3,8 @@ import { closedOn, inviteAccessLevel, inviteCount, inviteState, inviteUrl } from
 
 test("each envelope carries the invite for its access level", () => {
   const event = buildEvent();
-  expect(inviteUrl(event, "participant")).toBe("https://events.everglow.app/invite/weekend");
-  expect(inviteUrl(event, "viewer")).toBe("https://events.everglow.app/invite/weekend-viewer");
+  expect(inviteUrl(event, "participant")).toBe("https://everglow.social/join/weekend");
+  expect(inviteUrl(event, "viewer")).toBe("https://everglow.social/join/weekend-viewer");
   expect(inviteAccessLevel("participant")).toBe("PARTICIPANT");
   expect(inviteAccessLevel("viewer")).toBe("VIEWER");
 });
@@ -31,7 +31,7 @@ test("a closed roll closed when an organizer cut it, or when its window ran out"
 test("counts the envelopes the API listed an invite for, leaving out any other role", () => {
   expect(inviteCount(buildEvent())).toBe(2);
   expect(
-    inviteCount(buildEvent({ invites: [{ accessLevel: "VIEWER", invitationUrl: "https://events.everglow.app/v" }] })),
+    inviteCount(buildEvent({ invites: [{ accessLevel: "VIEWER", invitationUrl: "https://everglow.social/join/v" }] })),
   ).toBe(1);
   expect(inviteCount(buildEvent({ invites: [] }))).toBe(0);
 });

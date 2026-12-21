@@ -23,7 +23,7 @@ export const PREVIEW_PHOTOS = 4;
 
 /** A roll's latest photos, newest first, as its strip on Home shows them. */
 export const toEventPhotos = (
-  photos: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "createdAt">[],
+  photos: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "displayUrl" | "createdAt">[],
   now: number = Date.now(),
 ): EventPhoto[] => photos.slice(0, PREVIEW_PHOTOS).map((photo) => photoPreview(photo, now));
 
@@ -87,6 +87,12 @@ export const hasClosed = (event: EventResponseDto, now: Date = new Date()): bool
 /** On its last day, an open roll's time is circled in pencil (03.3). */
 export const isLastDay = (event: EventResponseDto, now: Date = new Date()): boolean =>
   eventTime(event, now).kind === "closingSoon";
+
+/** Whether an event's timing line reads the same at both times. Only its last day is counted in minutes. */
+export const readsTheSame = (event: EventResponseDto, before: Date, now: Date): boolean => {
+  const { kind } = eventTime(event, now);
+  return kind !== "closingSoon" && kind === eventTime(event, before).kind;
+};
 
 /**
  * How many frames a roll holds: the roll's `photoCount`, or the frames loaded so far when more

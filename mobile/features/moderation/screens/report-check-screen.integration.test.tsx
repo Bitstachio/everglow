@@ -100,6 +100,7 @@ const removeTheFrame = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEvent.timezone = "UTC";
   mockParticipants[1] = { ...mockParticipants[1], photoCount: 0 };
   mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-144" });
   mockResolve.mockResolvedValue({ data: { data: report({ status: "ACTIONED" }), meta: {} } });
@@ -146,6 +147,15 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
   );
 });
 
+test("tells when a photo was added on the event's clock, and doesn't cut the label", async () => {
+  mockEvent.timezone = "Asia/Kathmandu";
+  mockListReports.mockImplementation(() => listed([report()]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByText(/^Marcus Bell · .*, \d\d:\d\d$/)).toBeOnTheScreen();
+  expect(String(screen.getByText("Added by").props.className).split(" ")).toContain("shrink-0");
+});
+
 test("a failed decision says so and stays", async () => {
   mockListReports.mockImplementation(() => listed([report()]));
   mockResolve.mockRejectedValue(createApiError("Network error. Please check your connection."));
@@ -165,6 +175,34 @@ test("a decision someone else already made just goes back", async () => {
   await removeTheFrame();
 
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+});
+
+describe("a photo without copies (HEIC)", () => {
+  const heic = buildPhoto({ id: "photo-144", addedById: "u-marcus", contentType: "image/heic", displayUrl: null });
+  const original = [{ uri: heic.url, cacheKey: "photo:photo-144:original" }];
+  const listedPhoto = mockPhotos[0];
+  beforeEach(() => {
+    mockPhotos[0] = heic;
+    mockListReports.mockImplementation(() => listed([report()]));
+  });
+  afterEach(() => {
+    mockPhotos[0] = listedPhoto;
+  });
+
+  test("shows its original in the list, never asking for a thumbnail", async () => {
+    mockParams.mockReturnValue({ id: "event-1" });
+    await renderWithClient(<ReportsScreen />);
+    expect((await screen.findByTestId("report-row-photo", { includeHiddenElements: true })).props.source).toEqual(
+      original,
+    );
+  });
+
+  test("shows its original on the ticket, blurred until the organizer looks", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const photo = await screen.findByTestId("report-check-photo", { includeHiddenElements: true });
+    expect(photo.props.source).toEqual(original);
+    expect(photo.props.blurRadius).toBe(40);
+  });
 });
 
 test("10.10 a frame with Everglow tells organizers no more than that", async () => {

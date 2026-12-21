@@ -225,6 +225,33 @@ export const ROUTES: MatrixRoute[] = [
     },
   ),
   event("GET /events/invites/:token/preview", { everyone: "200", blocked: "404 NOT_FOUND" }),
+  // The public invite page: no sign-in, so every caller gets the same answer.
+  event(
+    "GET /events/invites/:token/public",
+    { everyone: "200", signedOut: "200", suspended: "200", deleting: "200" },
+    {
+      when: {
+        suspended: {
+          everyone: "404 NOT_FOUND",
+          signedOut: "404 NOT_FOUND",
+          suspended: "404 NOT_FOUND",
+          deleting: "404 NOT_FOUND",
+        },
+        underReview: {
+          everyone: "404 NOT_FOUND",
+          signedOut: "404 NOT_FOUND",
+          suspended: "404 NOT_FOUND",
+          deleting: "404 NOT_FOUND",
+        },
+        deleted: {
+          everyone: "404 NOT_FOUND",
+          signedOut: "404 NOT_FOUND",
+          suspended: "404 NOT_FOUND",
+          deleting: "404 NOT_FOUND",
+        },
+      },
+    },
+  ),
 
   event("GET /events/:eventId", { ...MEMBERS_ONLY, members: "200", organizers: "200" }),
   event(
