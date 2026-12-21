@@ -213,7 +213,8 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
   mockEvent = {
     data: buildEvent({
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      // Noon on the event's clock (UTC in the fixture), whatever the machine's.
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
       invites: [],
     }),
   };

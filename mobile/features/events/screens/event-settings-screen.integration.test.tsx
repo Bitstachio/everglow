@@ -215,7 +215,9 @@ test("open: date and film are locked and explain why", async () => {
   });
   await renderScreen(event);
 
-  expect(await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!)}`)).toBeOnTheScreen();
+  expect(
+    await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!, new Date(), event.timezone)}`),
+  ).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Change" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Note for guests, Black tie" })).toBeOnTheScreen();
   expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
@@ -564,7 +566,7 @@ describe("a closed roll", () => {
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
     });
 

@@ -50,9 +50,9 @@ export const Display = ({
   </Text>
 );
 
-/** The name alone, in the header. No mark beside it. */
-export const Wordmark = ({ className = "" }: { className?: string }) => (
-  <Text accessibilityRole="header" className={`font-display text-wordmark text-text ${className}`.trim()}>
+/** The name alone, in the header. No mark beside it. `paper` prints it in ink. */
+export const Wordmark = ({ tone = "ground" }: Pick<DisplayProps, "tone">) => (
+  <Text accessibilityRole="header" className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}>
     Everglow
   </Text>
 );

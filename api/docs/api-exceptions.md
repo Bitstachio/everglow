@@ -183,10 +183,11 @@ opaque:
   `RESPONSE_TEMPLATES.TOKEN_REJECTED(reason)`: `JwtAuthGuard` gives
   passport's reason for every token it refuses, and `UsersService` the
   account's.
-- `ServiceUnavailableException` — only `JwtAuthGuard`, when Auth0's signing
-  keys can't be fetched to check a token, with
-  `RESPONSE_TEMPLATES.SIGNING_KEYS_UNAVAILABLE(reason)`. The client gets
-  `INTERNAL_ERROR` and keeps its session; a 401 would sign it out.
+- `ServiceUnavailableException` — Auth0 gives no answer. `JwtAuthGuard` throws
+  it when the signing keys can't be fetched to check a token, with
+  `RESPONSE_TEMPLATES.SIGNING_KEYS_UNAVAILABLE(reason)`: a 401 would sign the
+  client out. `Auth0ManagementService` throws it for a password-change ticket.
+  The client gets `INTERNAL_ERROR`, keeps its session and can try again.
 
 There is no generic 403, 409 or 422 to throw. A 403 is `authorize()` or an
 `ApiException`, and a 409 or 422 always means a product rule the app explains,
@@ -282,7 +283,8 @@ Rules:
   records `errorCode` and `errorReason` on the response, and the request's
   completion line carries them, at `warn` for a 4xx and `error` for a 5xx (see
   [logging-conventions.md](./logging-conventions.md) §2). The reason is the
-  exception's own message, or a validation failure's field errors.
+  exception's own message, its code's `logMessage` when the message names a
+  person, or a validation failure's field errors.
 - An uncoded **5xx** also gets its own **error** line with the stack and
   `REQUEST_UNHANDLED_ERROR`, the same alert path as an unhandled throw.
 - Unhandled non-HTTP failures still log server-side at **error**; the client
