@@ -88,6 +88,12 @@ export const hasClosed = (event: EventResponseDto, now: Date = new Date()): bool
 export const isLastDay = (event: EventResponseDto, now: Date = new Date()): boolean =>
   eventTime(event, now).kind === "closingSoon";
 
+/** Whether an event's timing line reads the same at both times. Only its last day is counted in minutes. */
+export const readsTheSame = (event: EventResponseDto, before: Date, now: Date): boolean => {
+  const { kind } = eventTime(event, now);
+  return kind !== "closingSoon" && kind === eventTime(event, before).kind;
+};
+
 /**
  * How many frames a roll holds: the roll's `photoCount`, or the frames loaded so far when more
  * have landed since it was read. An API from before `photoCount` leaves it out, so the loaded

@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -25,6 +26,7 @@ export const useEndEarlyScreen = () => {
   const participantsQuery = useEventParticipantsQuery(eventId);
   const deactivate = useDeactivateEventMutation();
   const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
   const [error, setError] = useState<string | null>(null);
 
   const event = eventQuery.data ?? null;
@@ -63,7 +65,7 @@ export const useEndEarlyScreen = () => {
     setError(null);
     deactivate.mutate(eventId, {
       // Back to the event, which shows it closed just now.
-      onSuccess: () => router.back(),
+      onSuccess: () => whenInFront(() => router.back()),
       onError: (failure) => {
         finish();
         setError(getErrorMessage(failure, t("cut.failed")));

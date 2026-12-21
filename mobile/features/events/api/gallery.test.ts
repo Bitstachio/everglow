@@ -56,18 +56,19 @@ test("bulk enumeration passes several addedById values to the API", async () => 
   expect(photos.map((item) => item.photo.id)).toEqual(["keep"]);
 });
 
-test("bulk enumeration passes upload-day bounds", async () => {
+test("bulk enumeration passes the upload day as the event's day", async () => {
   mockList.mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
-  await readAllGalleryPhotos("event-1", new AbortController().signal, {
-    ...DEFAULT_GALLERY_FILTERS,
-    uploadedFrom: "2026-11-02",
-    uploadedTo: "2026-11-02",
-  });
+  await readAllGalleryPhotos(
+    "event-1",
+    new AbortController().signal,
+    { ...DEFAULT_GALLERY_FILTERS, uploadedFrom: "2026-07-01", uploadedTo: "2026-07-01" },
+    "America/Vancouver",
+  );
   expect(mockList).toHaveBeenCalledWith(
     expect.objectContaining({
       query: expect.objectContaining({
-        createdAfter: expect.stringMatching(/^2026-11-02/),
-        createdBefore: expect.stringMatching(/^2026-11-0[23]/),
+        createdAfter: "2026-07-01T07:00:00.000Z",
+        createdBefore: "2026-07-02T06:59:59.999Z",
       }),
     }),
   );
