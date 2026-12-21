@@ -365,8 +365,8 @@ model EventInvite {
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
+  // Also serves lookups by event alone.
   @@unique([eventId, accessLevel])
-  @@index([eventId])
 }
 
 model EventAccess {
