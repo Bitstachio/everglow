@@ -16,7 +16,7 @@ import {
   UPLOAD_URL_TTL_SECONDS,
 } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
-import { photoRow, UploadReservationRow } from "./photo-upload-request";
+import { photoRow, UploadReservationRow } from "./photo-request-key";
 
 describe("PhotoStorageService", () => {
   let service: PhotoStorageService;
