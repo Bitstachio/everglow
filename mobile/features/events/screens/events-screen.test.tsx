@@ -1,0 +1,98 @@
+import "../testing/native-mocks";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { DEFAULT_HOME_EVENTS_FILTERS } from "../lib/home-events-filters";
+import { buildEvent } from "../testing/fixtures";
+import type { useEventsScreen } from "../hooks/use-events-screen";
+import EventsScreen from "./events-screen";
+
+const mockCards: string[] = [];
+jest.mock("../components/event-card", () => {
+  const { EventCard } = jest.requireActual<typeof import("../components/event-card")>("../components/event-card");
+  return {
+    EventCard: (props: Parameters<typeof EventCard>[0]) => {
+      mockCards.push(props.event.title);
+      return EventCard(props);
+    },
+  };
+});
+let mockScreen: ReturnType<typeof useEventsScreen>;
+jest.mock("../hooks/use-events-screen", () => ({ useEventsScreen: () => mockScreen }));
+
+const NOW = new Date("2026-10-16T12:00:00.000Z");
+const later = (hours: number) => new Date(NOW.getTime() + hours * 60 * 60 * 1000);
+const lastDay = buildEvent({ id: "a", title: "Tonight", galleryClosesAt: later(5).toISOString() });
+const nextWeek = buildEvent({ id: "b", title: "Next week", galleryClosesAt: later(25).toISOString() });
+const ended = buildEvent({ id: "c", title: "Ended", galleryState: "CLOSED" });
+
+const idle = jest.fn();
+const home = (change: Partial<typeof mockScreen> = {}): typeof mockScreen => ({
+  groups: { live: [lastDay, nextWeek], upcoming: [], closed: [ended] },
+  leavingEventPreview: null,
+  hasEvents: true,
+  filtersEmpty: false,
+  filters: {
+    appliedFilters: DEFAULT_HOME_EVENTS_FILTERS,
+    draftFilters: DEFAULT_HOME_EVENTS_FILTERS,
+    filtersActive: false,
+    filtersVisible: false,
+    openFilters: idle,
+    closeFilters: idle,
+    toggleStatus: idle,
+    toggleRole: idle,
+    setSortDirection: idle,
+    resetFilters: idle,
+    clearFilters: idle,
+    applyFilters: idle,
+  },
+  isLoading: false,
+  loadFailure: null,
+  retryingLoad: false,
+  isRefreshing: false,
+  isOffline: false,
+  savedAtLabel: null,
+  now: NOW,
+  profileAvatar: { userId: "user-1", name: "Ada", uri: null },
+  onRefresh: idle,
+  onNewEvent: idle,
+  onScan: idle,
+  onOpenEvent: mockOpen,
+  onOpenCard: idle,
+  ...change,
+});
+const mockOpen = jest.fn();
+
+/** Shows Home, then changes it, and says which cards rendered for the change. */
+const cardsRenderedBy = async (change: Partial<typeof mockScreen>) => {
+  mockScreen = home();
+  await render(<EventsScreen />);
+  mockCards.length = 0;
+  mockScreen = home(change);
+  await screen.rerender(<EventsScreen />);
+  return mockCards;
+};
+
+test("a refresh renders no card", async () => {
+  expect(await cardsRenderedBy({ retryingLoad: true, isRefreshing: true })).toEqual([]);
+});
+
+test("a minute passing renders only the event on its last day", async () => {
+  expect(await cardsRenderedBy({ now: later(1 / 60) })).toEqual(["Tonight"]);
+  expect(screen.getByText("4h 59m left")).toBeOnTheScreen();
+});
+
+test("an event that enters its last day starts to count down, and one that ends says so", async () => {
+  expect(await cardsRenderedBy({ now: later(2) })).toEqual(["Tonight", "Next week"]);
+  expect(screen.getByText("23h 0m left")).toBeOnTheScreen();
+
+  mockScreen = home({ now: later(30) });
+  await screen.rerender(<EventsScreen />);
+  expect(screen.queryByText(/left$/)).toBeNull();
+});
+
+test("the event being left can't be opened, and the others can", async () => {
+  await cardsRenderedBy({ leavingEventPreview: { id: "a", photos: [] } });
+  await fireEvent.press(screen.getByRole("button", { name: /Tonight/ }));
+  expect(mockOpen).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole("button", { name: /Next week/ }));
+  expect(mockOpen).toHaveBeenCalledWith(nextWeek);
+});

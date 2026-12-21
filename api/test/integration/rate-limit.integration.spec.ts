@@ -124,6 +124,16 @@ describe("Rate limiting (integration)", () => {
     expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
   });
 
+  it("limits the public invite route by address, with no access token", async () => {
+    await boot();
+    const read = () => request(httpServer).get(`/${API_GLOBAL_PREFIX}/events/invites/guessed-token/public`);
+    await exhaust(read, SENSITIVE_LIMIT);
+
+    const response = await read().expect(429);
+
+    expect((response.body as ErrorBody).code).toBe("RATE_LIMIT_EXCEEDED");
+  });
+
   it("limits a moderator's evidence reads on the sensitive tier", async () => {
     const context = await createTestApp((builder) =>
       builder.overrideProvider(rateLimitConfig.KEY).useValue(buildConfig()),

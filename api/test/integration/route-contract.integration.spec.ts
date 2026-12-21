@@ -21,6 +21,10 @@ import {
 const PREFIX = `/${API_GLOBAL_PREFIX}`;
 /** The health probe: the one route with no user and no rate limit. */
 const PUBLIC_ROUTE = `GET ${PREFIX}`;
+/** The invite web page's lookup: no user, but rate limited by address. */
+const PUBLIC_INVITE_ROUTE = `GET ${PREFIX}/events/invites/:token/public`;
+/** Every route served without JwtAuthGuard. */
+const UNGUARDED_ROUTES = [PUBLIC_ROUTE, PUBLIC_INVITE_ROUTE];
 const BEARER_SCHEME = "access-token";
 
 const byKey = (a: string, b: string) => a.localeCompare(b);
@@ -60,15 +64,17 @@ describe("Route contract (integration)", () => {
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
   });
 
-  it(`guards every route with JwtAuthGuard, at class or handler level, except GET ${PREFIX}`, () => {
+  it(`guards every route with JwtAuthGuard, at class or handler level, except ${UNGUARDED_ROUTES.join(" and ")}`, () => {
     const unguarded = routes.filter((route) => !guardChain(route).includes(JwtAuthGuard.name));
+    const chainOf = (key: string) => guardChain(unguarded.find((route) => route.key === key)!);
 
-    expect(unguarded.map(describeRoute)).toEqual([`${PUBLIC_ROUTE} (AppController.getHello)`]);
-    expect(guardChain(unguarded[0])).toEqual([]);
+    expect(unguarded.map((route) => route.key).sort(byKey)).toEqual([...UNGUARDED_ROUTES].sort(byKey));
+    expect(chainOf(PUBLIC_ROUTE)).toEqual([]);
+    expect(chainOf(PUBLIC_INVITE_ROUTE)).toEqual([UserRateLimitGuard.name]);
   });
 
   it("runs JwtAuthGuard first on every controller, before PlatformModeratorGuard on /admin", () => {
-    const guarded = routes.filter((route) => route.key !== PUBLIC_ROUTE);
+    const guarded = routes.filter((route) => !UNGUARDED_ROUTES.includes(route.key));
     const isAdmin = (route: RouteEntry) => route.path.startsWith(`${PREFIX}/admin/`);
     // Nest runs class guards, then handler guards, in declaration order.
     const lead = (route: RouteEntry) =>

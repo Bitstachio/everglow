@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "title": "You're invited · Everglow",
+    "description": "Open the invite to see the event and add your photos."
+  },
+  "loading": "Opening the invite",
+  "heading": "You're invited.",
+  "body": "Everyone at the event adds their photos to one gallery. Join to see them and add yours.",
+  "open": "Open in the app",
+  "paper": {
+    "title": "Invite",
+    "event": "Event",
+    "from": "From",
+    "date": "Date"
+  },
+  "getApp": {
+    "heading": "Don't have Everglow yet?",
+    "body": "Get the app, then come back to this page and tap Open in the app. Or scan the code again.",
+    "appStore": "App Store",
+    "playStore": "Google Play",
+    "notYet": "It isn't in the app stores yet. Leave your email and we'll tell you when it is."
+  },
+  "closed": {
+    "heading": "This event has closed.",
+    "body": "{title} isn't taking new guests or photos any more."
+  },
+  "gone": {
+    "heading": "This invite doesn't work any more.",
+    "body": "Ask the person who sent it for a new one."
+  },
+  "notFound": {
+    "heading": "Page not found.",
+    "home": "Go to Everglow"
+  }
+}

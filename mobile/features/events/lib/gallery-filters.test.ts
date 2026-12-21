@@ -30,28 +30,23 @@ test("hasActiveGalleryFilters is true for people or upload-day bounds", () => {
   expect(hasActiveGalleryFilters({ ...DEFAULT_GALLERY_FILTERS, uploadedFrom: "2026-11-02" })).toBe(true);
 });
 
-test("upload-day bounds map to start and end of day in the device timezone", () => {
-  expect(galleryUploadedAfterIso(null)).toBeUndefined();
-  expect(galleryUploadedBeforeIso(null)).toBeUndefined();
+test("upload-day bounds are the event's day, also when its clocks change", () => {
+  expect(galleryUploadedAfterIso(null, "America/Halifax")).toBeUndefined();
+  expect(galleryUploadedBeforeIso(null, "America/Halifax")).toBeUndefined();
 
-  const after = galleryUploadedAfterIso("2026-11-02")!;
-  const before = galleryUploadedBeforeIso("2026-11-02")!;
-  const afterDate = new Date(after);
-  const beforeDate = new Date(before);
+  const day = (value: string, timeZone: string) => [
+    galleryUploadedAfterIso(value, timeZone),
+    galleryUploadedBeforeIso(value, timeZone),
+  ];
+  expect(day("2026-07-01", "America/Halifax")).toEqual(["2026-07-01T03:00:00.000Z", "2026-07-02T02:59:59.999Z"]);
+  expect(day("2026-07-01", "America/St_Johns")).toEqual(["2026-07-01T02:30:00.000Z", "2026-07-02T02:29:59.999Z"]);
+  expect(day("2026-03-08", "America/Toronto")).toEqual(["2026-03-08T05:00:00.000Z", "2026-03-09T03:59:59.999Z"]);
+  expect(day("2026-11-01", "America/Toronto")).toEqual(["2026-11-01T04:00:00.000Z", "2026-11-02T04:59:59.999Z"]);
+});
 
-  expect(afterDate.getFullYear()).toBe(2026);
-  expect(afterDate.getMonth()).toBe(10);
-  expect(afterDate.getDate()).toBe(2);
-  expect(afterDate.getHours()).toBe(0);
-  expect(afterDate.getMinutes()).toBe(0);
-
-  expect(beforeDate.getFullYear()).toBe(2026);
-  expect(beforeDate.getMonth()).toBe(10);
-  expect(beforeDate.getDate()).toBe(2);
-  expect(beforeDate.getHours()).toBe(23);
-  expect(beforeDate.getMinutes()).toBe(59);
-  expect(beforeDate.getSeconds()).toBe(59);
-  expect(beforeDate.getTime()).toBeGreaterThan(afterDate.getTime());
+test("without the event's time zone the bounds are the phone's day", () => {
+  expect(galleryUploadedAfterIso("2026-11-02")).toBe(new Date(2026, 10, 2).toISOString());
+  expect(galleryUploadedBeforeIso("2026-11-02")).toBe(new Date(2026, 10, 2, 23, 59, 59, 999).toISOString());
 });
 
 test("clamping keeps From on or before To", () => {

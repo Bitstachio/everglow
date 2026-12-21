@@ -1,12 +1,12 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
@@ -24,6 +24,8 @@ const mockListReports = jest.fn();
 
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockEventId: string | string[] = "event-1";
+/** False while another screen covers this one. */
+let mockInFront = true;
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
@@ -38,6 +40,8 @@ jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser })
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack, navigate: mockNavigate, dismissAll: mockDismissAll, replace: mockReplace }),
   useLocalSearchParams: () => ({ id: mockEventId }),
+  useNavigation: () => ({ isFocused: () => mockInFront }),
+  useFocusEffect: jest.fn(),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
@@ -99,6 +103,7 @@ const renderScreen = async (
 beforeEach(() => {
   mockUser = { id: "user-1" };
   mockEventId = "event-1";
+  mockInFront = true;
   mockFindOne.mockReset();
   mockGetParticipants.mockReset();
   mockUpdate.mockReset();
@@ -453,7 +458,7 @@ describe("the invites value comes from the roll's invites", () => {
     await renderScreen(
       buildEvent({
         galleryState: "UPCOMING",
-        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" }],
+        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://everglow.social/join/weekend" }],
       }),
     );
     expect(await screen.findByLabelText("Invites, One active")).toBeOnTheScreen();
@@ -544,6 +549,25 @@ describe("a closed roll", () => {
     });
     expect(mockReplace).toHaveBeenCalledWith("/events");
     expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-1" } }));
+  });
+
+  test("a delete that ends under another screen doesn't go Home over it", async () => {
+    const deleting = deferred<object>();
+    mockRemove.mockReturnValue(deleting.promise);
+    await renderScreen(closed());
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event" }));
+    const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
+    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
+
+    mockInFront = false;
+    await act(async () => deleting.resolve({ data: undefined }));
+    await waitFor(() => expect(screen.queryByTestId("delete-event-dialog")).toBeNull());
+    await act(async () => onDismiss());
+
+    expect(mockDismissAll).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   test("a refused delete says why and stays", async () => {
