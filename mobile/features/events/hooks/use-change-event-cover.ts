@@ -49,9 +49,10 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     try {
       await action();
     } catch (error) {
-      // A 403 also closes settings by itself, once the event says they are no
-      // longer an organizer. This alert is then all that explains it.
-      const lostAccess = isApiError(error) && error.status === 403;
+      // The API's 403 also closes settings by itself, once the event says they
+      // are no longer an organizer. This alert is then all that explains it. A
+      // refusal from photo storage carries no code, and stays quiet.
+      const lostAccess = isApiError(error) && error.status === 403 && getErrorCode(error) !== undefined;
       if (!isMounted() && !lostAccess) return;
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;

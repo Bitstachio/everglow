@@ -173,7 +173,20 @@ test("still explains a lost organizer role, which closes the screen by itself", 
   await useFrame(result);
   await unmount();
 
-  await act(async () => fail(createApiError("no longer an organizer", { status: 403 })));
+  await act(async () => fail(createApiError("no longer an organizer", { status: 403, code: "ORGANIZER_ONLY" })));
 
   expect(alert).toHaveBeenCalledTimes(1);
+});
+
+test("says nothing when photo storage refuses the upload after the screen was left", async () => {
+  let fail!: (reason: Error) => void;
+  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result, unmount } = await renderCover("event-1", false);
+  await choose(result, "Choose from Photos");
+  await useFrame(result);
+  await unmount();
+
+  await act(async () => fail(createApiError("Storage refused", { status: 403 })));
+
+  expect(alert).not.toHaveBeenCalled();
 });
