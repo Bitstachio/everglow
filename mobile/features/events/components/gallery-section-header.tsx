@@ -1,9 +1,12 @@
 import { FilterButton } from "@/components/ui/filter-button";
+import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 type GallerySectionHeaderProps = {
   count: number;
+  /** Photos for another filter are on their way, so how many there are isn't known yet. */
+  counting?: boolean;
   onFilterPress: () => void;
   filterActive?: boolean;
   /** Hide Filter when the gallery has nothing to narrow. */
@@ -16,6 +19,7 @@ type GallerySectionHeaderProps = {
  */
 export const GallerySectionHeader = ({
   count,
+  counting = false,
   onFilterPress,
   filterActive = false,
   showFilter = true,
@@ -27,11 +31,15 @@ export const GallerySectionHeader = ({
       <View
         accessible
         accessibilityRole="header"
-        accessibilityLabel={t("gallery.sectionLabel", { count })}
+        accessibilityLabel={counting ? t("gallery.sectionTitle") : t("gallery.sectionLabel", { count })}
         className="min-w-0 flex-1 flex-row items-baseline gap-1.5"
       >
         <Text className="font-display text-title-sheet text-text">{t("gallery.sectionTitle")}</Text>
-        <Text className="font-sans text-body text-text-2">{t("gallery.sectionCount", { count })}</Text>
+        {counting ? (
+          <Spinner tone="muted" />
+        ) : (
+          <Text className="font-sans text-body text-text-2">{t("gallery.sectionCount", { count })}</Text>
+        )}
       </View>
       {showFilter ? (
         <FilterButton

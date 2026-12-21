@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { hashKey, useInfiniteQuery } from "@tanstack/react-query";
 import { photosControllerListPhotos } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { eventsKeys } from "./keys";
@@ -56,6 +56,10 @@ const readPage = async (gallery: GalleryQuery, cursor?: string, signal?: AbortSi
   };
 };
 
+/**
+ * While another filter loads, the photos of the last one stay (as placeholder
+ * data), so the grid never empties in between. Another event's photos don't.
+ */
 export const useGalleryQuery = (
   eventId: string,
   enabled: boolean,
@@ -69,6 +73,11 @@ export const useGalleryQuery = (
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => readPage({ eventId, filters, timeZone }, pageParam, signal),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery &&
+      hashKey(previousQuery.queryKey.slice(0, -1)) === hashKey(eventsKeys.gallery(eventId).slice(0, -1))
+        ? previous
+        : undefined,
   });
 
 /** A deliberate bulk action reads the complete, currently visible collection. */

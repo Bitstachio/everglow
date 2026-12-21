@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gaveUpOnImage, giveUpOnImage } from "@/components/ui/retrying-photo";
-import { displayCacheKey, originalCacheKey, thumbnailCacheKey, thumbnailUri } from "../../lib/photo-preview";
+import {
+  copiesMayBeLate,
+  displayCacheKey,
+  originalCacheKey,
+  thumbnailCacheKey,
+  thumbnailUri,
+} from "../../lib/photo-preview";
 import type { PhotoResponseDto } from "../../types";
 
 /** How long a photo may go without a byte arriving before the viewer offers Try again. */
@@ -51,7 +57,8 @@ const sourcesFor = (photoId: string, attempt: number, links: Links): Sources => 
  * cancels what has arrived so far.
  *
  * A copy that fails gives way to the original at once; a photo that turns out
- * to have none isn't asked for it again this session.
+ * to have none isn't asked for it again this session, unless it is new enough
+ * that its copy may still be on its way.
  *
  * A cached contact sheet can outlive its signed links, so the current frame's
  * first failed original on each visit renews the links once by itself, with
@@ -199,8 +206,10 @@ export const useViewerPhoto = ({
     },
     onDisplay: () => {
       failedWhileInactive.current = false;
-      // The original loads with a link as old as the copy's, so the copy isn't expired but missing.
-      if (copyFailed.current && !sources.copy) giveUpOnImage(displayCacheKey(photoId));
+      // The original loads with a link as old as the copy's, so the copy isn't
+      // expired but missing. A new photo's may not be written yet, so the next
+      // visit asks for it again.
+      if (copyFailed.current && !sources.copy && !copiesMayBeLate(photo)) giveUpOnImage(displayCacheKey(photoId));
       copyFailed.current = false;
       setStatus("loaded");
     },

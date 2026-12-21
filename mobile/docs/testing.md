@@ -90,6 +90,9 @@ gestures can be driven with `fireGestureHandler` and `getByGestureTestId` from
 `react-native-gesture-handler/jest-utils`. Use fake timers and advance them once after render so
 the pager's UI-thread reactions start, and again after a gesture so its springs settle.
 
+The photo filter's upload dates are picked in the app's own calendar, so `gallery-filters-sheet.test.tsx`
+taps its days like any other button; only the clock is faked.
+
 Create, detail and join routes are separate from this page; this suite tests navigation to those routes.
 
 ## Join (chapter 06)

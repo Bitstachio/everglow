@@ -1,5 +1,5 @@
 import { onAccountCleared } from "@/lib/account-cleared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -102,7 +102,9 @@ export const useEventGallery = ({
     };
   }, [scope]);
 
-  const visibleFrames = frames.filter((frame) => !deleted.has(frame.photo.id));
+  // The grid's tiles render again only when what they're given changes. The
+  // compiler skips this hook (it has try/finally), so that is held by hand.
+  const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
   const selectedPhotos = enabled ? selected.filter((photo) => !deleted.has(photo.id)) : [];
   const deletable = (photo: PhotoResponseDto) =>
@@ -311,15 +313,30 @@ export const useEventGallery = ({
     return renewPhoto(openFrame.photo.id, signal);
   };
 
-  const toggle = (frame: GalleryPhoto) => {
-    if (!enabled || busy) return;
-    setSelecting(true);
-    setSelected((previous) =>
-      previous.some((photo) => photo.id === frame.photo.id)
-        ? previous.filter((photo) => photo.id !== frame.photo.id)
-        : [...previous, frame.photo],
-    );
-  };
+  const toggle = useCallback(
+    (frame: GalleryPhoto) => {
+      if (!enabled || busy) return;
+      setSelecting(true);
+      setSelected((previous) =>
+        previous.some((photo) => photo.id === frame.photo.id)
+          ? previous.filter((photo) => photo.id !== frame.photo.id)
+          : [...previous, frame.photo],
+      );
+    },
+    [enabled, busy],
+  );
+  // Read when a tile is tapped, so starting to mark doesn't hand every tile a new handler.
+  const marking = useRef(selecting);
+  useLayoutEffect(() => {
+    marking.current = selecting;
+  }, [selecting]);
+  const onOpenFrame = useCallback(
+    (frame: GalleryPhoto) => {
+      if (marking.current) toggle(frame);
+      else setOpenId(frame.photo.id);
+    },
+    [toggle],
+  );
   const saveCandidates = saveAllPhotos?.filter((photo) => includeMine || photo.addedById !== userId) ?? [];
   return {
     visibleFrames,
@@ -338,15 +355,12 @@ export const useEventGallery = ({
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
     openFrameIsDeletable: !!openFrame && deletable(openFrame.photo),
-    onOpenFrame: (frame: GalleryPhoto) => {
-      if (selecting) toggle(frame);
-      else setOpenId(frame.photo.id);
-    },
+    onOpenFrame,
     onCloseFrame: () => {
       setOpenId(null);
       setDeleteTargets(null);
     },
-    onMoveFrame: (id: string) => setOpenId(id),
+    onMoveFrame: setOpenId as (id: string) => void,
     onRetryFrame,
     onSelectFrame: toggle,
     /** Selection with nothing marked yet, such as to free up space. */

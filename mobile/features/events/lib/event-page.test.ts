@@ -27,8 +27,12 @@ describe("memberRole", () => {
     expect(memberRole(event, participants, "viewer")).toBe("viewer");
   });
 
-  it("treats the creator as organizer until the roll call loads", () => {
-    expect(memberRole(buildEvent({ creatorId: "user-1" }), [], "user-1")).toBe("organizer");
+  it.each([
+    ["ORGANIZER", "organizer"],
+    ["PARTICIPANT", "participant"],
+    ["VIEWER", "viewer"],
+  ] as const)("goes by the event's own access level until the roll call loads: %s", (accessLevel, role) => {
+    expect(memberRole(buildEvent({ creatorId: "user-1", accessLevel }), [], "user-1")).toBe(role);
   });
 
   it("goes by the roll call over the creator: a creator demoted to participant is a participant", () => {

@@ -8,11 +8,28 @@ Photos and the files handed to the share sheet; `useRenewEventPhoto` and
 Viewer presentation and original-loading state live in colocated component
 hooks under `components/photo-viewer/`.
 
+The page opens from what the app already has. Home's copy of the event
+(`useListedEvent`) draws the cover, name, band and controls at once, for the
+caller's own role, while the event, its people and its photos are asked for
+together. Empty tiles hold the photos' place, so nothing moves when they land.
+Home's copy also stays when the event can't be reached, with the reason where
+the photos would be; a 403 or 404 replaces it with the error state. Only an
+event Home doesn't list waits behind a spinner, which has a Back button.
+
+Applying a filter keeps the last photos on screen, with a spinner in place of
+the count, until the new ones arrive. Nothing can be opened or marked until
+then, since a photo may be about to go. Offline it says there is no connection
+instead. The refresh spinner follows a pull only (`usePullRefresh`): reloads
+after an upload, a deletion or a return to the app are silent.
+
 The contact sheet fetches 60 photos at a time. Only scrolling near the end
 requests another page. Select all and Save all deliberately enumerate the
 whole visible collection; if a later page fails, they keep the previous
 selection and show an error instead of silently acting on an incomplete roll.
-Counts in the event header use the server's visible photo count. Each page
+Counts in the event header use the server's visible photo count. Hundreds of
+tiles can be mounted, so each (`gallery-tile.tsx`, `uploading-tile.tsx`) is
+memoized: marking one photo renders one tile. That only holds while the screen
+hooks hand over the same frames and handlers between renders. Each page
 records when its links were signed, so a download knows how old they are.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
@@ -52,7 +69,15 @@ is for zooming, saving and sharing:
   whose thumbnail was given up on this session isn't asked for its copy. Both open
   their original straight away. Any other missing copy costs one failed
   request, then the original takes over, and the copy isn't asked for again
-  this session.
+  this session, unless the photo is under ten minutes old: then its copy may
+  still be on its way, and the next visit asks again.
+- **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
+  4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
+  Then it shows the original and keeps asking for the thumbnail, out of
+  sight, at about 20, 40, 70 and 130 s; the thumbnail takes the original's
+  place once it loads. Only after that does the session give up on it
+  (`retrying-photo.tsx`). A photo over ten minutes old is asked for once
+  more, then shows its original.
 - **Zooming in** past 1.2× loads the original of the current frame and fades it
   in over the copy (`use-zoomed-original.ts`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted

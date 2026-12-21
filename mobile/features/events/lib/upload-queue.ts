@@ -78,6 +78,8 @@ const clearRetry = (eventId: string) => {
 /** Refreshes the roll once a run ends: its photos and storage changed. */
 const settlers = new Map<string, () => Promise<unknown>>();
 const listeners = new Set<() => void>();
+/** Told about byte progress too, many times a second, so only what draws one file's progress listens here. */
+const progressListeners = new Set<() => void>();
 /** Told when a roll stopped taking this account's photos for good, and how many it dropped. */
 const droppedListeners = new Set<(dropped: { eventId: string; count: number }) => void>();
 /** The local file of each photo this phone added, so its frame never blanks while the roll's copy loads. */
@@ -90,19 +92,23 @@ export const localFileFor = (photoId: string): string | undefined => localFiles.
 /** Counts mints across every roll, so a later batch always sorts as newer. */
 let mintSeq = 0;
 
-const emit = () => {
+const emit = (onlyProgress = false) => {
   for (const [eventId, session] of sessions) {
     session.snapshot = retainCompletedQueueRows(session.snapshot, getQueue(eventId));
   }
-  listeners.forEach((listener) => listener());
+  if (!onlyProgress) listeners.forEach((listener) => listener());
+  progressListeners.forEach((listener) => listener());
 };
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
+const subscribeTo = (set: Set<() => void>) => (listener: () => void) => {
+  set.add(listener);
   return () => {
-    listeners.delete(listener);
+    set.delete(listener);
   };
 };
+
+const subscribe = subscribeTo(listeners);
+const subscribeToProgress = subscribeTo(progressListeners);
 
 export const getQueue = (eventId: string): UploadQueue => queues.get(eventId) ?? EMPTY_QUEUE;
 
@@ -144,7 +150,8 @@ const setQueue = (eventId: string, update: (queue: UploadQueue) => UploadQueue, 
   }
   if (next.items.length === 0 && !next.running && next.closed === null && !next.storageError) queues.delete(eventId);
   else queues.set(eventId, next);
-  emit();
+  // Only a file's next whole percent is written without saving the queue.
+  emit(!durable);
 };
 
 const mapItems = (eventId: string, map: (item: UploadItem) => UploadItem | null, durable = true) =>
@@ -599,8 +606,20 @@ export const releaseLocalFile = (photoId: string) => {
 
 onAccountCleared(clearUploadQueues);
 
+/**
+ * An event's queue. It doesn't re-render as bytes go out, only when a file or
+ * the queue changes state: `useUploadProgress` is for what draws the progress.
+ */
 export const useUploadQueue = (eventId: string | undefined): UploadQueue =>
   useSyncExternalStore(subscribe, () => (eventId ? getQueue(eventId) : EMPTY_QUEUE));
 
 export const useUploadQueueSession = (eventId: string | undefined): UploadQueue =>
   useSyncExternalStore(subscribe, () => (eventId ? getQueueSession(eventId) : EMPTY_QUEUE));
+
+/** One file of the queue with how much of it has been sent, kept up to date while it sends. */
+export const useUploadProgress = (eventId: string | undefined, item: UploadItem): UploadItem =>
+  useSyncExternalStore(subscribeToProgress, () =>
+    eventId && item.status.kind === "sending"
+      ? (getQueue(eventId).items.find(({ key }) => key === item.key) ?? item)
+      : item,
+  );

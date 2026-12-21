@@ -254,7 +254,7 @@ These are explicitly **not** being built now. Listed so we know what we're skipp
 
 - **Thumbnail generation** (server-side via `sharp` at confirm time, or on-the-fly via S3 Object Lambda + CloudFront). Add when grid scroll feels slow on cellular.
 - **CloudFront distribution** with signed cookies. Replaces per-request presigned URLs with stable CDN URLs that cache well on mobile.
-- **EXIF stripping** for privacy (location data on photos).
+- ~~**EXIF stripping** for privacy (location data on photos).~~ Implemented in the app: it takes the location out of its copy before the upload ([photo-uploads.md](../mobile/docs/photo-uploads.md#app-lifecycle)). The API stores what it is sent.
 - **Width/height stored at confirm** if mobile ever needs non-square layouts.
 
 ### Reliability

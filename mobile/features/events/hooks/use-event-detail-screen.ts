@@ -1,20 +1,21 @@
 import { useEventGallery } from "./use-event-gallery";
-import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
+import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import { useDeleteEvent } from "./use-delete-event";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
 import { retainUploadFiles, releaseUploadFile } from "../lib/upload-queue-storage";
 import {
   roomShortfall,
@@ -145,6 +146,9 @@ const NOTICE_MS = 4000;
 /** How recently a roll closed for it to say "Closed just now". */
 const JUST_NOW_MS = 60 * 1000;
 
+const NO_PAGES: GalleryPage[] = [];
+const NO_PARTICIPANTS: EventParticipantResponseDto[] = [];
+
 /** 07.1–07.11: the roll, through its whole life, for each role. */
 export const useEventDetailScreen = () => {
   const { t } = useTranslation(["event", "report"]);
@@ -159,7 +163,11 @@ export const useEventDetailScreen = () => {
   const leavingEventPreview = leftEvent !== null;
 
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
-  const event = leftEvent?.event ?? eventQuery.data ?? null;
+  const listedEvent = useListedEvent(eventId);
+  // Home's copy stands in until the event answers, and while it can't be reached. Once the
+  // server says it's gone (404) or not yours (403), nothing does.
+  const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
+  const event = leftEvent?.event ?? eventQuery.data ?? (eventRevoked ? null : listedEvent);
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
   // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
@@ -209,7 +217,7 @@ export const useEventDetailScreen = () => {
   const afterSheetCloses = useRef<(() => void) | null>(null);
   const closeSheet = () => setSheet(null);
   // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
-  const deleteEvent = useDeleteEvent(eventQuery.data ?? null, {
+  const deleteEvent = useDeleteEvent(event, {
     onDeleted: () => {
       afterSheetCloses.current = deleteEvent.leaveIfDeleted;
       closeSheet();
@@ -219,13 +227,25 @@ export const useEventDetailScreen = () => {
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
-  const pages = hasPhotos && !photosRevoked ? (photosQuery.data?.pages ?? []) : [];
+  // Offline, another filter's photos can't come: say so instead of showing the last filter's as if they matched.
+  const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
+  const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
+  // The grid's photos stay the same objects until the event's data changes, so
+  // a tap or a clock tick doesn't render hundreds of tiles again. The compiler
+  // skips this hook (it has try/finally), so that is held by hand.
   // Each frame once, with when its page's links were signed. Pages can shift
   // as frames are added, so the same frame can be listed twice.
-  const listed = new Map<string, SignedPhoto>(
-    pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
+  const listed = useMemo(
+    () =>
+      new Map<string, SignedPhoto>(
+        pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
+      ),
+    [pages],
   );
-  const photos = leftEvent?.photos ?? [...listed.values()].map((item) => item.photo);
+  const photos = useMemo(
+    () => leftEvent?.photos ?? [...listed.values()].map((item) => item.photo),
+    [leftEvent, listed],
+  );
   useEffect(() => {
     // A filtered page is not the full gallery: do not mark queue items uploaded from it.
     if (eventId && hasPhotos && !filtersActive && photosQuery.data)
@@ -234,9 +254,13 @@ export const useEventDetailScreen = () => {
         photosQuery.data.pages.flatMap((page) => page.items),
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
-  const participants = leftEvent?.participants ?? participantsQuery.data ?? [];
+  const participants = leftEvent?.participants ?? participantsQuery.data ?? NO_PARTICIPANTS;
   const role = event ? memberRole(event, participants, user?.id) : "viewer";
-  const frames = galleryPhotos(photos, participants, user?.id, lastVisit, t("photo.you"));
+  const you = t("photo.you");
+  const frames = useMemo(
+    () => galleryPhotos(photos, participants, user?.id, lastVisit, you),
+    [photos, participants, user?.id, lastVisit, you],
+  );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
@@ -247,11 +271,6 @@ export const useEventDetailScreen = () => {
   const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
-
-  const isLoading =
-    !leavingEventPreview &&
-    (eventQuery.isLoading || participantsQuery.isLoading || (hasPhotos && photosQuery.isLoading));
-  const refreshing = eventQuery.isRefetching || photosQuery.isRefetching || participantsQuery.isRefetching;
 
   useEffect(() => {
     if (eventId && user?.id) writeLastVisit(user.id, eventId);
@@ -264,7 +283,9 @@ export const useEventDetailScreen = () => {
   }, []);
 
   // A roll that opens or closes while it's on screen is fetched again, so it moves on to its next stage.
-  const turned = event !== null && (hasOpened(event, now) || hasClosed(event, now));
+  // Home's copy doesn't count: the event is already being fetched behind it.
+  const fetchedEvent = eventQuery.data;
+  const turned = !!fetchedEvent && (hasOpened(fetchedEvent, now) || hasClosed(fetchedEvent, now));
   const refetchEvent = eventQuery.refetch;
   useEffect(() => {
     if (turned) void refetchEvent({ cancelRefetch: false });
@@ -283,8 +304,13 @@ export const useEventDetailScreen = () => {
   // The first page of photos failing, with none on screen, is a failed load in the gallery's place.
   // A failed next page keeps the photos above it, and a filtered fetch has its own empty state.
   const galleryFailure = useLoadFailure(
-    photosQuery,
-    !hasPhotos || photosRevoked || leavingEventPreview || filtersActive || pages.length > 0,
+    {
+      isPending: photosQuery.isPending || filterOffline,
+      isError: photosQuery.isError,
+      error: photosQuery.error,
+      fetchStatus: photosQuery.fetchStatus,
+    },
+    !hasPhotos || photosRevoked || leavingEventPreview || (filtersActive && !filterOffline) || pages.length > 0,
   );
 
   const showNotice = (message: string) => {
@@ -293,25 +319,24 @@ export const useEventDetailScreen = () => {
     noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
   };
 
-  const onRefresh = () => {
+  const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());
-    void Promise.all([
+    const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
-    ]).then(([refreshed]) => {
-      // The roll stays on screen; say the refresh failed instead of leaving.
-      if (refreshed.isError) {
-        showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
-      }
-    });
-  };
+    ]);
+    // The roll stays on screen; say the refresh failed instead of leaving.
+    if (refreshed.isError) {
+      showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+    }
+  });
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
-  const openUploads = () => {
-    if (eventId) router.push(`/events/${eventId}/uploads`);
-  };
+  const openUploads = useCallback(() => {
+    if (eventId) router.navigate(`/events/${eventId}/uploads`);
+  }, [eventId, router]);
 
   /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
   const sendToQueue = async (items: UploadItem[]) => {
@@ -428,7 +453,7 @@ export const useEventDetailScreen = () => {
   // Cut the roll is a screen of its own over the roll; it can't open over a closing sheet.
   const onCut = () => {
     if (!eventId) return;
-    const openCut = () => router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+    const openCut = () => router.navigate({ pathname: "/events/[id]/end-early", params: { id: eventId } });
     if (sheet === null) {
       openCut();
       return;
@@ -457,7 +482,9 @@ export const useEventDetailScreen = () => {
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    enabled: hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked,
+    // Nor on the last filter's photos while the next one's load.
+    enabled:
+      hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked && !photosQuery.isPlaceholderData,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,
@@ -478,11 +505,16 @@ export const useEventDetailScreen = () => {
   // No frames for the applied filter (empty page or a failed fetch while filtered).
   const filterEmpty =
     filtersActive &&
+    !filterOffline &&
     hasPhotos &&
     !photosQuery.isLoading &&
     !photosQuery.isFetching &&
     frames.length === 0 &&
     uploading.length === 0;
+
+  // The first photos are on their way and there are none to show yet.
+  const photosWaiting =
+    hasPhotos && !leavingEventPreview && photosQuery.isPending && !galleryFailure && uploading.length === 0;
 
   // 10.4: a sent report says so on the roll for a few seconds, then the
   // param goes so coming back doesn't repeat it, as the arrival note does.
@@ -526,7 +558,7 @@ export const useEventDetailScreen = () => {
   }, [resume, router]);
 
   const openReport = (params: { photoId?: string; userId?: string; number?: string }) => {
-    if (eventId) router.push({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
+    if (eventId) router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
   };
 
   /** After the sheet has gone: the report opens over the roll, and iOS drops it over a closing sheet. */
@@ -588,7 +620,13 @@ export const useEventDetailScreen = () => {
     galleryError: photosQuery.isError,
     galleryFailure,
     retryingGallery: photosQuery.isFetching,
-    onRetryGallery: () => void photosQuery.refetch(),
+    onRetryGallery: () => {
+      void photosQuery.refetch();
+      if (eventQuery.isError) void eventQuery.refetch();
+    },
+    photosWaiting,
+    /** Another filter's photos are on their way; the last one's stay until then. */
+    filtering: photosQuery.isPlaceholderData && !filterOffline && !leavingEventPreview,
     event,
     participants,
     frames: gallery.visibleFrames,
@@ -596,7 +634,6 @@ export const useEventDetailScreen = () => {
     stage,
     now,
     lastDay: event ? isEventLastDay(event, now) : false,
-    isLoading,
     loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
@@ -689,16 +726,16 @@ export const useEventDetailScreen = () => {
     onSheetClosed,
     onOpenPeople: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/people`);
+      if (eventId) router.navigate(`/events/${eventId}/people`);
     },
     // Organizer invite screen: from Send the invite and Invite on the roll.
     onOpenInvite: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/invite`);
+      if (eventId) router.navigate(`/events/${eventId}/invite`);
     },
     onOpenSettings: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/settings`);
+      if (eventId) router.navigate(`/events/${eventId}/settings`);
     },
     onLeave: () => {
       if (leaveState === "needOrganizer") {
@@ -724,7 +761,7 @@ export const useEventDetailScreen = () => {
     reportsToCheck,
     onOpenReports: () => {
       closeSheet();
-      if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
+      if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
     },
     // 10.6: anyone but an organizer can report the roll from its menu.
     onReportEvent: () => reportAfterSheet({}),
