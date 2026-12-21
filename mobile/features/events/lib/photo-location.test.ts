@@ -85,6 +85,26 @@ test("takes the location out of a WebP", () => {
   expect(exifTags(without(before))).toEqual(tags);
 });
 
+test("takes the location out of a raw photo", () => {
+  const start = LOCATED_JPG.indexOf("MM\0*");
+  const before = LOCATED_JPG.slice(start, LOCATED_JPG.indexOf("\xff\xda"));
+
+  const tags = exifTags(before);
+  tags.delete(GPS);
+  const after = without(before);
+  expect(exifTags(after)).toEqual(tags);
+  expect(after).toHaveLength(before.length);
+});
+
+test("a location that points at the file's own header costs the photo nothing else", () => {
+  const at = LOCATED_JPG.indexOf("\x88\x25\0\x04") + 8;
+  const after = without(`${LOCATED_JPG.slice(0, at)}\0\0\0\0${LOCATED_JPG.slice(at + 4)}`);
+
+  const tags = exifTags(LOCATED_JPG);
+  tags.delete(GPS);
+  expect(exifTags(after)).toEqual(tags);
+});
+
 test("blanks a location an editor or a drone wrote as text, and nothing else", () => {
   const body =
     "http://ns.adobe.com/xap/1.0/\0" +

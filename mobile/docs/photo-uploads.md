@@ -35,8 +35,8 @@ credentials. Disk-copy failure prevents enqueueing and shows an error.
 
 The copy is as picked but for where it was taken: every member can save the
 original, and it could show them someone's home. `photo-location.ts` cuts the
-GPS list from the Exif and blanks GPS values in XMP, for JPEG, HEIC, PNG and
-WebP. Nothing is encoded again and the file keeps its length, so the size
+GPS list from the Exif and blanks GPS values in XMP, for JPEG, HEIC, PNG,
+WebP and raw (DNG) files. Nothing is encoded again and the file keeps its length, so the size
 measured at the pick still holds; the date, camera and rotation stay. It reads
 a few kilobytes per photo. A file too damaged to read goes up as it is. The
 photo in the person's library keeps its location.

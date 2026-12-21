@@ -14,6 +14,8 @@ export type PhotoEdit = { at: number; bytes: Uint8Array };
 /** Reads `length` bytes from `at`; fewer at the end of the file. */
 export type ReadPhoto = (at: number, length: number) => Uint8Array;
 
+/** No photo that goes up is larger (`MAX_PHOTO_SIZE_BYTES`). */
+const WHOLE_FILE_BYTES = 25 * 1024 * 1024;
 const GPS_TAG = 0x8825;
 /** Bytes per value of each TIFF type, by its number. */
 const TIFF_TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
@@ -41,7 +43,8 @@ const cutExifLocation = (tiff: Uint8Array): boolean => {
     if (data.getUint16(entry, little) !== GPS_TAG) continue;
 
     const gps = data.getUint32(entry + 8, little);
-    if (gps + 2 <= tiff.length) {
+    // The file's own header takes the first 8 bytes: a pointer into it is wrong.
+    if (gps >= 8 && gps + 2 <= tiff.length) {
       const gpsEnd = Math.min(gps + 2 + data.getUint16(gps, little) * 12, tiff.length);
       for (let value = gps + 2; value + 12 <= gpsEnd; value += 12) {
         const size = (TIFF_TYPE_BYTES[data.getUint16(value + 2, little)] ?? 0) * data.getUint32(value + 4, little);
@@ -214,8 +217,8 @@ const readHeic = (read: ReadPhoto, edit: OnEdit) => {
 
 /**
  * The edits that take the location out of a photo; none when it has none. A
- * file that can't be read as a photo gets what was found up to there: it still
- * goes up, and the server turns down what isn't a photo.
+ * file that can't be read as a photo gets what was found up to there, and still
+ * goes up.
  */
 export const photoLocationEdits = (read: ReadPhoto): PhotoEdit[] => {
   const edits: PhotoEdit[] = [];
@@ -226,6 +229,11 @@ export const photoLocationEdits = (read: ReadPhoto): PhotoEdit[] => {
     else if (head.startsWith("\x89PNG")) readPng(read, edit);
     else if (head.startsWith("RIFF") && head.endsWith("WEBP")) readWebp(read, edit);
     else if (head.slice(4, 8) === "ftyp") readHeic(read, edit);
+    else if (head.startsWith("II*\0") || head.startsWith("MM\0*")) {
+      // A raw photo (DNG) is one Exif block from its first byte, and its lists can be anywhere in it.
+      const raw = read(0, WHOLE_FILE_BYTES);
+      if (cutExifLocation(raw)) edit(0, raw);
+    }
   } catch {
     // Cut short or damaged.
   }
