@@ -77,6 +77,9 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  MetricsControllerAppHealthData,
+  MetricsControllerAppHealthErrors,
+  MetricsControllerAppHealthResponses,
   MetricsControllerEventsData,
   MetricsControllerEventsErrors,
   MetricsControllerEventsResponses,
@@ -1412,5 +1415,19 @@ export const metricsControllerSafety = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<MetricsControllerSafetyResponses, MetricsControllerSafetyErrors, ThrowOnError>({
     responseType: "json",
     url: "/api/v2/admin/metrics/safety",
+    ...options,
+  });
+
+/**
+ * Get whether the background work is getting done (platform moderators)
+ *
+ * How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each request uses the database, which sleeps when nobody does, so don't ask on a short timer.
+ */
+export const metricsControllerAppHealth = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerAppHealthData, ThrowOnError>,
+): RequestResult<MetricsControllerAppHealthResponses, MetricsControllerAppHealthErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerAppHealthResponses, MetricsControllerAppHealthErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/app-health",
     ...options,
   });

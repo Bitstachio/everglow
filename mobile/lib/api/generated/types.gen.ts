@@ -1594,6 +1594,86 @@ export type SafetyMetricsResponseDto = {
   days: Array<SafetyDayDto>;
 };
 
+/**
+ * LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.
+ */
+export type JobStatus = "LATE" | "FAILING" | "NOT_SEEN" | "RUNNING" | "HEALTHY" | "SWITCHED_OFF";
+
+export type JobHealthDto = {
+  /**
+   * Its lasting name, as in api/docs/alerting.md.
+   */
+  job: string;
+  /**
+   * LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.
+   */
+  status: JobStatus;
+  /**
+   * When it runs, as a cron expression, with or without seconds.
+   */
+  cron: string;
+  /**
+   * The time zone the expression is in.
+   */
+  timeZone: string;
+  /**
+   * The first time it was due after its latest run. Null when nothing is recorded, or it is off.
+   */
+  expectedAt: string | null;
+  lastStartedAt: string | null;
+  lastSucceededAt: string | null;
+  lastFailedAt: string | null;
+  /**
+   * The longest run of the latest day it ran, in milliseconds.
+   */
+  longestMs: number | null;
+  /**
+   * Runs that ended in the last 7 days, today included.
+   */
+  runsLast7Days: number;
+  /**
+   * Those of them that failed.
+   */
+  failuresLast7Days: number;
+};
+
+export type NotificationDeliveriesDto = {
+  /**
+   * Accepted by Apple or Google.
+   */
+  delivered: number;
+  failed: number;
+  /**
+   * Sent, and not known yet.
+   */
+  waiting: number;
+};
+
+export type StuckWorkDto = {
+  /**
+   * Account deletions that used up their tries.
+   */
+  accountDeletions: number;
+  /**
+   * Copies of reported images that failed and wait for the next try.
+   */
+  evidenceCopies: number;
+  /**
+   * Notifications of the last 7 days that were given up on.
+   */
+  notifications: number;
+};
+
+export type AppHealthResponseDto = {
+  checkedAt: string;
+  /**
+   * Every scheduled job, worst first, then by name.
+   */
+  jobs: Array<JobHealthDto>;
+  notifications: NotificationDeliveriesDto;
+  stuck: StuckWorkDto;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -4160,3 +4240,40 @@ export type MetricsControllerSafetyResponses = {
 };
 
 export type MetricsControllerSafetyResponse = MetricsControllerSafetyResponses[keyof MetricsControllerSafetyResponses];
+
+export type MetricsControllerAppHealthData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/admin/metrics/app-health";
+};
+
+export type MetricsControllerAppHealthErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerAppHealthError = MetricsControllerAppHealthErrors[keyof MetricsControllerAppHealthErrors];
+
+export type MetricsControllerAppHealthResponses = {
+  /**
+   * How things are now
+   */
+  200: {
+    data: AppHealthResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerAppHealthResponse =
+  MetricsControllerAppHealthResponses[keyof MetricsControllerAppHealthResponses];

@@ -36,6 +36,7 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  metricsControllerAppHealth,
   metricsControllerEvents,
   metricsControllerGrowth,
   metricsControllerOverview,
@@ -155,6 +156,9 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  MetricsControllerAppHealthData,
+  MetricsControllerAppHealthError,
+  MetricsControllerAppHealthResponse,
   MetricsControllerEventsData,
   MetricsControllerEventsError,
   MetricsControllerEventsResponse,
@@ -2385,4 +2389,31 @@ export const metricsControllerSafetyOptions = (options?: Options<MetricsControll
       return data;
     },
     queryKey: metricsControllerSafetyQueryKey(options),
+  });
+
+export const metricsControllerAppHealthQueryKey = (options?: Options<MetricsControllerAppHealthData>) =>
+  createQueryKey("metricsControllerAppHealth", options);
+
+/**
+ * Get whether the background work is getting done (platform moderators)
+ *
+ * How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each request uses the database, which sleeps when nobody does, so don't ask on a short timer.
+ */
+export const metricsControllerAppHealthOptions = (options?: Options<MetricsControllerAppHealthData>) =>
+  queryOptions<
+    MetricsControllerAppHealthResponse,
+    AxiosError<MetricsControllerAppHealthError>,
+    MetricsControllerAppHealthResponse,
+    ReturnType<typeof metricsControllerAppHealthQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerAppHealth({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerAppHealthQueryKey(options),
   });
