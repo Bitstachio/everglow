@@ -46,7 +46,7 @@ A new way to delete an event has to call it too, in the same transaction and bef
 
 One row per day for the whole app. `DailyTotalsService` writes it at 00:20 in Toronto, 20 minutes after the day ends.
 
-**A day is a calendar day in Toronto** (`REPORTING_TIME_ZONE`, `api/src/totals/reporting-day.ts`), from one midnight to the next. Photos arrive mostly in the evening, and a UTC day would cut a Canadian or American evening in two. The two days a year when the clocks change last 23 and 25 hours and are counted whole. Rows already written keep the zone they were counted in, so don't change it.
+**A day is a calendar day in Toronto** (`REPORTING_TIME_ZONE`, `api/src/common/utils/reporting-day.ts`), from one midnight to the next. Photos arrive mostly in the evening, and a UTC day would cut a Canadian or American evening in two. The two days a year when the clocks change last 23 and 25 hours and are counted whole. Rows already written keep the zone they were counted in, so don't change it.
 
 **What happened that day** is counted from the rows' own times, and is never null:
 

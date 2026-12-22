@@ -3,9 +3,9 @@ import { Cron } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { REPORTING_TIME_ZONE } from "src/common/utils/reporting-day";
 import { JobLockService } from "src/prisma/job-lock.service";
 import { DailyTotalsService } from "./daily-totals.service";
-import { REPORTING_TIME_ZONE } from "./reporting-day";
 
 const LOCK_KEY = "totals:daily";
 const LOCK_TIMEOUT_MS = 60 * 60_000;

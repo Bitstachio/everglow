@@ -1,10 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { PhotoStatus, Prisma, ReportStatus } from "generated/prisma/client";
+import { REPORTING_TIME_ZONE } from "src/common/utils/reporting-day";
 import { eventsInGalleryState } from "src/plans/event-plan.service";
 import { calendarDateOf } from "src/plans/gallery-schedule";
 import { GALLERY_STATES } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
-import { lastFullDays, REPORTING_TIME_ZONE } from "./reporting-day";
+import { lastFullDays } from "./reporting-day";
 
 /**
  * How far back a run looks for nights that were missed, last night included.

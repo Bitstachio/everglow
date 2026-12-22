@@ -1,5 +1,5 @@
 import { AccessLevel, PhotoStatus, Prisma } from "generated/prisma/client";
-import { REPORTING_TIME_ZONE } from "src/totals/reporting-day";
+import { REPORTING_TIME_ZONE } from "src/common/utils/reporting-day";
 
 /**
  * Saves what the event's gallery holds, for the admin dashboard
