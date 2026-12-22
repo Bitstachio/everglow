@@ -252,6 +252,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-frame-label`    | 9.5  | 12   | 0.95     | mono          | Labels under frames, uppercase                  |
 | `text-counter`        | 64   | 64   | 0        | mono-semibold | The frame counter                               |
 | `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
+| `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
 | `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                        |
 | `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                         |
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
