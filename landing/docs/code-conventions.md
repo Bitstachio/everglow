@@ -68,16 +68,16 @@ Components stay mostly presentational. Do **not** grow sophisticated logic in th
 
 A folder that only wraps the component and its test must stay flat (`local/no-component-folder`). Use a same-named folder when colocating a private hook, util, or subcomponent.
 
-| Kind      | File name                | Export                         |
-| --------- | ------------------------ | ------------------------------ |
-| Page      | `src/app/.../page.tsx`   | default (`HomePage`)           |
-| Layout    | `src/app/.../layout.tsx` | default (`RootLayout`)         |
-| Component | `hero.tsx`               | `Hero` (named)                 |
-| Hook      | `use-hero.ts`            | `useHero` (named)              |
-| Test      | `hero.test.tsx`          | (mirrors the unit under test)  |
-| Shared util | `cn.ts`                | camelCase named exports        |
+| Kind        | File name                | Export                        |
+| ----------- | ------------------------ | ----------------------------- |
+| Page        | `src/app/.../page.tsx`   | default (`HomePage`)          |
+| Layout      | `src/app/.../layout.tsx` | default (`RootLayout`)        |
+| Component   | `hero.tsx`               | `Hero` (named)                |
+| Hook        | `use-hero.ts`            | `useHero` (named)             |
+| Test        | `hero.test.tsx`          | (mirrors the unit under test) |
+| Shared util | `cn.ts`                  | camelCase named exports       |
 
-```ts
+```text
 // Preferred — flat when the component is self-contained
 src/components/ui/button.tsx
 src/components/sections/hero.tsx
@@ -171,11 +171,11 @@ This site is a static marketing page. There is no `features/` tree, no API clien
 
 ## Quick reference
 
-| I am writing…                    | Follow                                      |
-| -------------------------------- | ------------------------------------------- |
-| Any TS/TSX file                  | Codebase conventions (this doc)             |
-| A route in `src/app/`            | Area: `src/app/` + codebase                 |
-| Shared UI in `src/components/ui` | Area: `components/` + codebase              |
-| A page section                   | `src/components/sections/` + codebase       |
-| A translation string             | `src/messages/<locale>/`                    |
-| Reviewing a PR                   | Checklist + `pnpm lint`                     |
+| I am writing…                    | Follow                                |
+| -------------------------------- | ------------------------------------- |
+| Any TS/TSX file                  | Codebase conventions (this doc)       |
+| A route in `src/app/`            | Area: `src/app/` + codebase           |
+| Shared UI in `src/components/ui` | Area: `components/` + codebase        |
+| A page section                   | `src/components/sections/` + codebase |
+| A translation string             | `src/messages/<locale>/`              |
+| Reviewing a PR                   | Checklist + `pnpm lint`               |
