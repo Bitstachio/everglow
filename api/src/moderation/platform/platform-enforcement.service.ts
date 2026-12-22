@@ -14,6 +14,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { WORKING_ORGANIZER } from "src/events/last-organizer";
+import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -163,6 +164,8 @@ export class PlatformEnforcementService {
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
         select: { id: true },
       });
+      // Its gallery may still be open; the numbers stay, as for one that closed.
+      await saveGallerySummary(tx, eventId);
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
       const deleted = await tx.event
         .delete({ where: { id: eventId } })
