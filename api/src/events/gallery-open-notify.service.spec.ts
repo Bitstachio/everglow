@@ -1,5 +1,6 @@
 import { NotificationType } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { noticeMemberSelect } from "src/plans/gallery-notice-hours";
@@ -237,6 +238,13 @@ describe("GalleryOpenNotifyService", () => {
       const [query] = prisma.event.findMany.mock.calls[0] as [{ where: unknown }];
       expect(query.where).toMatchObject({ id: "e1", galleryClosedAt: null, suspendedAt: null, underReviewAt: null });
       expect(notifications.kick).toHaveBeenCalledTimes(1);
+    });
+
+    it("is finished before a stopping API closes the database", async () => {
+      service.kick("e1");
+      await backgroundWorkDone();
+
+      expect(notifications.notify).toHaveBeenCalledTimes(1);
     });
 
     it("logs a failure instead of throwing: the next pass finds the gallery again", async () => {

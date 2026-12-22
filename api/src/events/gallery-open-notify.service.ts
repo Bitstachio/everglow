@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Event, NotificationType, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { trackBackgroundWork } from "src/common/shutdown/background-work";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { membersToNotify, noticeMemberSelect } from "src/plans/gallery-notice-hours";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
@@ -47,10 +48,13 @@ export class GalleryOpenNotifyService {
 
   /**
    * After an event was moved to today and its gallery opened with it: announce
-   * it now rather than at the next pass. Never throws and never waits.
+   * it now rather than at the next pass. Never throws and never waits; a
+   * stopping API does wait for it.
    */
   kick(eventId: string): void {
-    this.notifyOpenedGalleries(new Date(), eventId).catch((error: unknown) => this.logFailure(error, eventId));
+    trackBackgroundWork(this.notifyOpenedGalleries(new Date(), eventId)).catch((error: unknown) =>
+      this.logFailure(error, eventId),
+    );
   }
 
   /** One pass over every gallery that opened lately, or over one event's. */
