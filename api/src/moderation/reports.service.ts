@@ -4,6 +4,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { ConfigService } from "@nestjs/config";
 import {
   AccessLevel,
+  AdminAuditAction,
   Event,
   EventAccess,
   NotificationType,
@@ -38,6 +39,7 @@ import { lockForTransaction, runExclusively } from "src/prisma/advisory-lock";
 import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
+import { recordAdminAction } from "./admin-audit";
 import { CreateReportDto } from "./dto/create-report.dto";
 import { EvidenceService, EvidenceSnapshot } from "./evidence/evidence.service";
 import { ListReportsQueryDto } from "./dto/list-reports-query.dto";
@@ -125,6 +127,13 @@ const STALE_CHECK_LOCK_KEY = "moderation:stale-reports";
 const STALE_CHECK_LOCK_TIMEOUT_MS = 30 * 60_000;
 
 const isGalleryClosed = (event: Event): boolean => galleryStateOf(event) === GALLERY_STATES.CLOSED;
+
+/** What the platform's audit log calls each verdict. */
+const VERDICT_AUDIT_ACTION = {
+  REMOVE_PHOTO: "REPORT_PHOTO_REMOVED",
+  REMOVE_MEMBER: "REPORT_MEMBER_REMOVED",
+  DISMISS: "REPORT_DISMISSED",
+} as const satisfies Record<ReportResolutionAction, AdminAuditAction>;
 
 /** How a failed step after the commit is logged (ReportsService.afterCommit). */
 interface AfterCommitFailure {
@@ -790,7 +799,7 @@ export class ReportsService {
         ? await tx.report.updateManyAndReturn({ where: settledWithIt, data: resolution, select: { id: true } })
         : [];
 
-      if (photo) await tx.photo.deleteMany({ where: { id: photo.id } });
+      const reportedPhoto = photo ? await tx.photo.deleteMany({ where: { id: photo.id } }) : { count: 0 };
       const member = removedMemberId
         ? await removeMemberInTransaction(tx, {
             eventId: loaded.eventId!,
@@ -815,9 +824,24 @@ export class ReportsService {
             })
           : { count: 0 };
 
+      const closedIds = [reportId, ...others.map((other) => other.id)];
+      await recordAdminAction(tx, {
+        action: VERDICT_AUDIT_ACTION[action],
+        actorId: moderatorId,
+        reportId,
+        eventId: loaded.eventId,
+        targetUserId: removedMemberId,
+        ownCase,
+        details: {
+          closedReports: closedIds.length,
+          deletedPhotos: reportedPhoto.count + (member?.photosDeleted ?? 0),
+          reviewLifted: reviewLiftedFrom !== null,
+        },
+      });
+
       return {
         resolved: acted,
-        closedIds: [reportId, ...others.map((other) => other.id)],
+        closedIds,
         removedMember: member,
         coverRemoved: cover.count > 0,
         queued: loaded.eventId

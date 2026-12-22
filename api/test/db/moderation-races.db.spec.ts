@@ -595,6 +595,18 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     });
   });
 
+  it("answers 404 to the platform deleting an event that another request is deleting", async () => {
+    let platform!: Promise<unknown>;
+    // Deleted but not committed until later: the platform's delete finds the event and has to wait for it.
+    await b.$transaction(async (tx) => {
+      await tx.event.delete({ where: { id: eventId } });
+      platform = outcomeOf(enforcementOn(a).deleteEvent(eventId, organizerId));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(await platform).toBeInstanceOf(NotFoundException);
+  });
+
   describe("suspending an account that was just deleted", () => {
     const deletedAfterRead = () =>
       enforcementOn(changedAfter(a, "User", "findUnique", () => b.user.delete({ where: { id: memberId } })));

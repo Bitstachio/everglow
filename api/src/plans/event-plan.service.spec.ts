@@ -275,6 +275,9 @@ describe("EventPlanService", () => {
 
         await expect(service.assertCanCreateEvent(prisma, userId)).rejects.toMatchObject({
           response: { code: "ACTIVE_EVENT_LIMIT_REACHED" },
+          limit: "ACTIVE_EVENTS",
+          // No plan version: an account's limits are not in the catalog.
+          refused: { planId: null, limitValue: 2n },
         });
       });
 
@@ -319,7 +322,9 @@ describe("EventPlanService", () => {
     it("refuses a member past the plan version's limit", async () => {
       prisma.eventAccess.count.mockResolvedValue(30);
 
-      await expect(service.assertCanJoin(prisma, event, "joiner")).rejects.toBeInstanceOf(ApiException);
+      const failure = await service.assertCanJoin(prisma, event, "joiner").catch((e: unknown) => e);
+      expect(failure).toBeInstanceOf(ApiException);
+      expect(failure).toMatchObject({ limit: "EVENT_MEMBERS", refused: { planId: freeV1.id, limitValue: 30n } });
     });
 
     it("never counts members on a plan without a member limit", async () => {
@@ -351,6 +356,7 @@ describe("EventPlanService", () => {
       const failure = await service.assertGalleryHasRoom(prisma, withBonus, 512n * MIB + 1n).catch((e: unknown) => e);
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_STORAGE_LIMIT_REACHED" });
+      expect(failure).toMatchObject({ limit: "EVENT_STORAGE", refused: { planId: freeV1.id, limitValue: 4n * GIB } });
       // Without the bonus the same gallery is already past its 3 GiB.
       await expect(service.assertGalleryHasRoom(prisma, event, 1n)).rejects.toBeInstanceOf(ApiException);
       expect(prisma.photo.aggregate).toHaveBeenCalledWith({

@@ -16,3 +16,16 @@ export const expectApiError = <C extends ApiErrorCode>(body: unknown, code: C, .
     message: resolveApiErrorMessage(code, ...params),
   });
 };
+
+/** Like expectApiError, and the answer holds nothing else: what the server keeps for itself stays out of it. */
+export const expectOnlyApiError = <C extends ApiErrorCode>(
+  body: unknown,
+  code: C,
+  ...params: ApiErrorArgs<C>
+): void => {
+  expect(body).toEqual({
+    code,
+    message: resolveApiErrorMessage(code, ...params),
+    meta: { timestamp: expect.any(String) as string, path: expect.any(String) as string },
+  });
+};

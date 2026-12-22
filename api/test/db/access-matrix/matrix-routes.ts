@@ -118,10 +118,10 @@ const inDays = (days: number): string => new Date(Date.now() + days * 24 * 60 * 
 const image = { contentType: "image/jpeg", sizeBytes: 1024 };
 
 /** A platform route about an event: whoever isn't a moderator hears only that, whatever became of the event. */
-const platform = (key: string, body?: MatrixRoute["body"]): MatrixRoute =>
+const platform = (key: string, body?: MatrixRoute["body"], answer: Answer = "204"): MatrixRoute =>
   event(
     key,
-    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    { ...MODERATORS_ONLY, dashboardModerator: answer },
     { body, when: { deleted: { dashboardModerator: "404 NOT_FOUND" } } },
   );
 
@@ -424,6 +424,21 @@ export const ROUTES: MatrixRoute[] = [
   account("GET /admin/metrics/growth", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/metrics/events", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/metrics/plans", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/users", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account(
+    "GET /admin/users/:userId",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    { path: (world) => `/admin/users/${world.ids.target}` },
+  ),
+  account(
+    "GET /admin/users/:userId/events",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    { path: (world) => `/admin/users/${world.ids.target}/events` },
+  ),
+  account("GET /admin/events", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  platform("GET /admin/events/:eventId", undefined, "200"),
+  platform("GET /admin/events/:eventId/members", undefined, "200"),
+  account("GET /admin/audit-log", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/reports", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   platformReport("GET /admin/reports/:reportId"),
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {
