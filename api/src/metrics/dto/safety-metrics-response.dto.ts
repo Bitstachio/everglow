@@ -68,16 +68,30 @@ export class PlatformReportsDto extends DecidedReportsDto {
   previous: DecidedReportsDto | null;
 }
 
-/** Decided reports of an intimate image, which the law gives a deadline (docs/moderation.md §7). */
+/** Reports of an intimate image, which the law gives a deadline (docs/moderation.md §7). */
 export class IntimateImageReportsDto {
   @ApiProperty({ type: "integer", description: "The legal limit, from when the report was filed." })
   limitHours: number;
 
-  @ApiProperty({ type: "integer" })
-  decided: number;
+  @ApiProperty({
+    type: "integer",
+    description:
+      "Those that closed in the range. One that closed because its target was gone counts too: that takes a year, so " +
+      "nobody acted in time.",
+  })
+  closed: number;
 
-  @ApiProperty({ type: "integer" })
+  @ApiProperty({ type: "integer", description: "Those of them that closed within the limit. The others were late." })
   inTime: number;
+
+  @ApiProperty({ type: "integer", description: "Open right now, whatever the range. `overdue` ones included." })
+  open: number;
+
+  @ApiProperty({
+    type: "integer",
+    description: "Open right now and past the limit, whatever the range: a deadline is being missed.",
+  })
+  overdue: number;
 }
 
 /** What became of reports, as they stand now. */
@@ -132,8 +146,19 @@ export class SafetyMetricsResponseDto {
   @ApiProperty({ type: IntimateImageReportsDto })
   intimateImages: IntimateImageReportsDto;
 
-  @ApiProperty({ type: [ReportsByReasonDto], description: "Reports filed in the range. Every reason is there." })
+  @ApiProperty({
+    type: [ReportsByReasonDto],
+    description: "Reports filed in the range, without the ones in `aboutCaller`. Every reason is there.",
+  })
   byReason: ReportsByReasonDto[];
+
+  @ApiProperty({
+    type: "integer",
+    description:
+      "Reports filed in the range that are about the caller, as in GET /admin/reports. `byReason` leaves them out, " +
+      "since it would give their reason away. Everything else counts them.",
+  })
+  aboutCaller: number;
 
   @ApiProperty({ type: [SafetyDayDto], description: "Every day of the range, oldest first." })
   days: SafetyDayDto[];

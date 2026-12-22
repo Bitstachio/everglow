@@ -21,7 +21,11 @@ export class PlanTermsDto {
   galleryDayOptions: number[];
 }
 
-/** How often each limit refused a request. One person trying five times counts five times. */
+/**
+ * How often the API refused a request for each limit. One person trying five
+ * times counts five times, and whoever the app stopped before it sent anything
+ * isn't counted (docs/usage-numbers.md).
+ */
 export class RefusalTotalsDto {
   @ApiProperty({ type: PeriodTotalDto })
   activeEvents: PeriodTotalDto;
@@ -33,7 +37,7 @@ export class RefusalTotalsDto {
   eventStorage: PeriodTotalDto;
 }
 
-/** How many different events a limit refused something in, over the range. Nothing says how many people. */
+/** How many different events the API refused a request in, over the range. Nothing says how many people. */
 export class RefusedEventsDto {
   @ApiProperty({ type: "integer" })
   eventMembers: number;
@@ -150,7 +154,12 @@ export class PlanMetricsResponseDto {
   @ApiProperty({ type: PlanTermsDto })
   plan: PlanTermsDto;
 
-  @ApiProperty({ type: RefusalTotalsDto })
+  @ApiProperty({
+    type: RefusalTotalsDto,
+    description:
+      "Requests the API refused, per limit. The app stops people before it sends one where it can, and they aren't in it: the " +
+      "real numbers are higher, and which limit matters most can't be told by comparing the three.",
+  })
   refusals: RefusalTotalsDto;
 
   @ApiProperty({ type: RefusedEventsDto })

@@ -24,10 +24,10 @@ export class DailyTotalsScheduler {
     this.logger.setContext(this.constructor.name);
   }
 
-  // 20 minutes past midnight in the reporting zone, so how things stand is close
-  // to how the day ended. That is 04:20 or 05:20 UTC, clear of the jobs that
-  // start on the hour, and the database is awake for the 5-minute job anyway.
-  @Cron("20 0 * * *", { timeZone: REPORTING_TIME_ZONE, name: jobKey(ALERT_EVENTS.DAILY_TOTALS_RUN_COMPLETED) })
+  // Half an hour past midnight in the reporting zone, so how things stand is close
+  // to how the day ended. That is 04:30 or 05:30 UTC, clear of the jobs that start
+  // on the hour, and the gallery jobs use the database on every quarter hour anyway.
+  @Cron("30 0 * * *", { timeZone: REPORTING_TIME_ZONE, name: jobKey(ALERT_EVENTS.DAILY_TOTALS_RUN_COMPLETED) })
   async handleNight(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Daily totals",

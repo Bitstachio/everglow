@@ -1,7 +1,7 @@
 import { colorTokens } from "@/theme/tokens";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import Svg, { Line, Polygon } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
@@ -133,22 +133,43 @@ export const InviteCard = ({
   );
 };
 
+// The flap in the back's 160 x 100 box, stretched to the paper; its point is rounded.
+const FLAP = "M0 0 H160 L83.5 53.6 Q80 56 76.5 53.6 Z";
+// A soft shade along the flap's edge: strokes laid over each other, widest first. An SVG blur isn't drawn the same on every phone.
+const FLAP_SHADE = [12, 9, 6, 3];
+
 /**
  * The back of a sealed invite: the flap folded down to a point with the
- * stamp sealing it, and nothing written on it. For an invite that opens only
+ * seal across it, and no event details on it. For an invite that opens only
  * once you sign in (06.3); the filled-in `InviteCard` is its front.
  */
 export const InviteCardBack = ({ stamp, accessibilityLabel }: { stamp?: ReactNode; accessibilityLabel: string }) => (
   <View accessible accessibilityLabel={accessibilityLabel} className="flex-1 overflow-hidden bg-paper">
     <View className="absolute inset-0">
       <Svg width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="none">
-        {/* The side folds under the flap, meeting where the flap's point lands. */}
-        <Line x1="0" y1="100" x2="80" y2="52" stroke={colorTokens.paperRule} strokeWidth="0.6" />
-        <Line x1="160" y1="100" x2="80" y2="52" stroke={colorTokens.paperRule} strokeWidth="0.6" />
-        <Polygon points="0,0 160,0 80,58" fill={colorTokens.paperFlap} />
+        {/* The side folds, meeting under the flap's point. */}
+        <Path
+          d="M0 100 L80 50 L160 100"
+          fill="none"
+          stroke={colorTokens.paperRule}
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
+        />
+        {FLAP_SHADE.map((width) => (
+          <Path
+            key={width}
+            d={FLAP}
+            fill="none"
+            stroke={colorTokens.paperInk}
+            strokeOpacity="0.03"
+            strokeWidth={width}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        <Path d={FLAP} fill={colorTokens.paperFlap} />
       </Svg>
     </View>
-    {/* The stamp seals the flap's point, like wax. */}
+    {/* The seal sits across the flap's point. */}
     {stamp ? <View className="absolute inset-0 items-center justify-center pt-6">{stamp}</View> : null}
   </View>
 );

@@ -56,7 +56,7 @@ neither line, so a heartbeat rule belongs only in an environment where the job i
 | Notification send            | `notification.send.run_completed`               | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false`  |
 | Notification receipts        | `notification.receipts.run_completed`           | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false`  |
 | Notification retention       | `notification.retention.run_completed`          | daily, 05:00 | always on                                       |
-| Daily totals                 | `totals.daily.run_completed`                    | daily, 00:20 Toronto | always on                               |
+| Daily totals                 | `totals.daily.run_completed`                    | daily, 00:30 Toronto | always on                               |
 
 The send tick logs its heartbeat every minute but reads the database only when a notification may be due, at least every
 15 minutes ([notifications.md §4](../../docs/notifications.md#4-the-sender)). So an unreachable database shows there as
@@ -119,7 +119,7 @@ What it counts and when it writes:
 - **Few writes.** Runs are gathered in memory, and a job is written with its first run in each quarter of an hour.
   Those are the minutes the gallery and receipt jobs use the database anyway, so the job that ticks every minute
   writes 4 times an hour instead of 60 and does not keep a database awake that sleeps when idle. A failure is
-  written at once, and a stopping API writes what it holds.
+  written at once, so is the end of a run that went on for over a minute, and a stopping API writes what it holds.
 - **It can't hurt a job.** The job does not wait for the write, and its heartbeat line is the same with or without it.
   A write that fails is logged as `job_run.save_failed` and tried again with the job's next tick, so failures during a
   database outage show up after it.
@@ -198,7 +198,7 @@ builds a rule on them and nobody wonders whether one is missing.
 | `user.resolve.rejected_tombstone`, and requests answered 401 `ACCOUNT_DELETED` or `ACCOUNT_DELETION_IN_PROGRESS` (their `errorCode` on the access log line)                                | info  | A deleted or deleting account tried to sign in and was refused, as designed.                                                                                                    |
 | `photo.upload_slots.rejected` at `info`                                                                                                                               | info  | A confirm found missing or mismatched uploads and released their slots: a client problem, handled.                                                                              |
 | `photo.upload_slots.repeated`                                                                                                                                         | info  | A phone asked for upload URLs again, usually because it lost the answer, and got the photos it had already reserved.                                                            |
-| `report.created`, `report.moved_to_platform`, `report.listed`, `report.viewed`, `report.resolved`, `report.retention.open_closed`, `event.memberless.deleted`, `event.review.lifted`, `user.block.created`, `user.block.removed` | info  | Audit records of moderation working as designed, with the identities the alert lines leave out. The alerts are `report.escalated`, logged next to `report.created` or `report.moved_to_platform` when a report needs the platform owner, `report.stale` and the removal deadlines. |
+| `report.created`, `report.moved_to_platform`, `report.listed`, `report.viewed`, `admin.audit_log.listed`, `user.listed`, `user.viewed`, `user.events.listed`, `event.listed`, `event.viewed`, `event.members.listed`, `report.resolved`, `report.retention.open_closed`, `event.memberless.deleted`, `event.review.lifted`, `user.block.created`, `user.block.removed` | info  | Audit records of moderation working as designed, with the identities the alert lines leave out. The alerts are `report.escalated`, logged next to `report.created` or `report.moved_to_platform` when a report needs the platform owner, `report.stale` and the removal deadlines. |
 | `plan.limit_refusal.count_failed` | error | A refused plan limit was not counted for the admin dashboard (docs/event-quotas.md, "Counting refusals"). The person got the right answer; only the number is one short. |
 | `notification.expo.request_failed`                                                                                                                                   | warn  | Expo refused or did not answer one push request; its notifications are retried with backoff. The alert is `notification.given_up`, when the retries run out. |
 | `notification.failed`, `notification.render_failed`                                                                                                                  | info, error | One notification every phone refused (`error` names Expo's code), or whose stored data no longer renders. Per item; a pattern shows on the send heartbeat's `failed` count. |

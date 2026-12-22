@@ -3,6 +3,18 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from "./client";
 import { client } from "./client.gen";
 import type {
+  AccountLookupControllerListEventsData,
+  AccountLookupControllerListEventsErrors,
+  AccountLookupControllerListEventsResponses,
+  AccountLookupControllerOpenData,
+  AccountLookupControllerOpenErrors,
+  AccountLookupControllerOpenResponses,
+  AccountLookupControllerSearchData,
+  AccountLookupControllerSearchErrors,
+  AccountLookupControllerSearchResponses,
+  AdminAuditLogControllerListData,
+  AdminAuditLogControllerListErrors,
+  AdminAuditLogControllerListResponses,
   AppControllerGetHelloData,
   AppControllerGetHelloResponses,
   BlocksControllerBlockData,
@@ -20,6 +32,15 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterErrors,
   DevicesControllerUnregisterResponses,
+  EventLookupControllerListMembersData,
+  EventLookupControllerListMembersErrors,
+  EventLookupControllerListMembersResponses,
+  EventLookupControllerOpenData,
+  EventLookupControllerOpenErrors,
+  EventLookupControllerOpenResponses,
+  EventLookupControllerSearchData,
+  EventLookupControllerSearchErrors,
+  EventLookupControllerSearchResponses,
   EventsControllerConfirmCoverUploadData,
   EventsControllerConfirmCoverUploadErrors,
   EventsControllerConfirmCoverUploadResponses,
@@ -1032,6 +1053,151 @@ export const platformAccountControllerGetMe = <ThrowOnError extends boolean = fa
   });
 
 /**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<AccountLookupControllerSearchData, ThrowOnError>,
+): RequestResult<AccountLookupControllerSearchResponses, AccountLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AccountLookupControllerSearchResponses,
+    AccountLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users",
+    ...options,
+  });
+
+/**
+ * Get an account in context (platform moderators)
+ *
+ * Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).
+ */
+export const accountLookupControllerOpen = <ThrowOnError extends boolean = false>(
+  options: Options<AccountLookupControllerOpenData, ThrowOnError>,
+): RequestResult<AccountLookupControllerOpenResponses, AccountLookupControllerOpenErrors, ThrowOnError> =>
+  (options.client ?? client).get<AccountLookupControllerOpenResponses, AccountLookupControllerOpenErrors, ThrowOnError>(
+    {
+      responseType: "json",
+      url: "/api/v2/admin/users/{userId}",
+      ...options,
+    },
+  );
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEvents = <ThrowOnError extends boolean = false>(
+  options: Options<AccountLookupControllerListEventsData, ThrowOnError>,
+): RequestResult<AccountLookupControllerListEventsResponses, AccountLookupControllerListEventsErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    AccountLookupControllerListEventsResponses,
+    AccountLookupControllerListEventsErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users/{userId}/events",
+    ...options,
+  });
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<EventLookupControllerSearchData, ThrowOnError>,
+): RequestResult<EventLookupControllerSearchResponses, EventLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    EventLookupControllerSearchResponses,
+    EventLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/events",
+    ...options,
+  });
+
+/**
+ * Delete an event (platform moderators)
+ *
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
+ */
+export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerDeleteEventResponses,
+  PlatformModerationControllerDeleteEventErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    PlatformModerationControllerDeleteEventResponses,
+    PlatformModerationControllerDeleteEventErrors,
+    ThrowOnError
+  >({ url: "/api/v2/admin/events/{eventId}", ...options });
+
+/**
+ * Get an event in context (platform moderators)
+ *
+ * Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, description or invite links. Every request is logged with the moderator's id (event.viewed).
+ */
+export const eventLookupControllerOpen = <ThrowOnError extends boolean = false>(
+  options: Options<EventLookupControllerOpenData, ThrowOnError>,
+): RequestResult<EventLookupControllerOpenResponses, EventLookupControllerOpenErrors, ThrowOnError> =>
+  (options.client ?? client).get<EventLookupControllerOpenResponses, EventLookupControllerOpenErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/events/{eventId}",
+    ...options,
+  });
+
+/**
+ * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ */
+export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerEditEventResponses,
+  PlatformModerationControllerEditEventErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PlatformModerationControllerEditEventResponses,
+    PlatformModerationControllerEditEventErrors,
+    ThrowOnError
+  >({
+    url: "/api/v2/admin/events/{eventId}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembers = <ThrowOnError extends boolean = false>(
+  options: Options<EventLookupControllerListMembersData, ThrowOnError>,
+): RequestResult<EventLookupControllerListMembersResponses, EventLookupControllerListMembersErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    EventLookupControllerListMembersResponses,
+    EventLookupControllerListMembersErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/events/{eventId}/members",
+    ...options,
+  });
+
+/**
  * List reports across events (platform moderators)
  *
  * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
@@ -1252,49 +1418,6 @@ export const platformModerationControllerRestoreEvent = <ThrowOnError extends bo
   >({ url: "/api/v2/admin/events/{eventId}/restore", ...options });
 
 /**
- * Delete an event (platform moderators)
- *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
- */
-export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
-  options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
-): RequestResult<
-  PlatformModerationControllerDeleteEventResponses,
-  PlatformModerationControllerDeleteEventErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).delete<
-    PlatformModerationControllerDeleteEventResponses,
-    PlatformModerationControllerDeleteEventErrors,
-    ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}", ...options });
-
-/**
- * Fix a reported event's title or description (platform moderators)
- *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
- */
-export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
-  options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
-): RequestResult<
-  PlatformModerationControllerEditEventResponses,
-  PlatformModerationControllerEditEventErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).patch<
-    PlatformModerationControllerEditEventResponses,
-    PlatformModerationControllerEditEventErrors,
-    ThrowOnError
-  >({
-    url: "/api/v2/admin/events/{eventId}",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-/**
  * Remove a reported event's cover (platform moderators)
  *
  * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
@@ -1347,6 +1470,24 @@ export const platformModerationControllerUnsuspendUser = <ThrowOnError extends b
     PlatformModerationControllerUnsuspendUserErrors,
     ThrowOnError
   >({ url: "/api/v2/admin/users/{userId}/unsuspend", ...options });
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerList = <ThrowOnError extends boolean = false>(
+  options?: Options<AdminAuditLogControllerListData, ThrowOnError>,
+): RequestResult<AdminAuditLogControllerListResponses, AdminAuditLogControllerListErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AdminAuditLogControllerListResponses,
+    AdminAuditLogControllerListErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/audit-log",
+    ...options,
+  });
 
 /**
  * Get the headline numbers (platform moderators)
@@ -1407,7 +1548,7 @@ export const metricsControllerPlans = <ThrowOnError extends boolean = false>(
 /**
  * Get whether moderation keeps up (platform moderators)
  *
- * Reports filed in the range and what became of them, and how long moderators took. `open` is about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
+ * Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
  */
 export const metricsControllerSafety = <ThrowOnError extends boolean = false>(
   options?: Options<MetricsControllerSafetyData, ThrowOnError>,

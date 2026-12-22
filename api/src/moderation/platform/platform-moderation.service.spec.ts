@@ -234,6 +234,26 @@ describe("PlatformModerationService", () => {
     });
   });
 
+  describe("openReport", () => {
+    it("records the look before it answers", async () => {
+      prisma.report.findUnique.mockResolvedValue(report() as never);
+
+      await expect(service.openReport(reportId, moderatorId)).resolves.toMatchObject({ id: reportId });
+
+      expect(prisma.adminAuditEntry.create).toHaveBeenCalledWith({
+        data: { action: "REPORT_VIEWED", actorId: moderatorId, reportId, eventId, ownCase: false },
+      });
+    });
+
+    it("keeps the report shut when the look can't be recorded", async () => {
+      prisma.report.findUnique.mockResolvedValue(report() as never);
+      prisma.adminAuditEntry.create.mockRejectedValue(new Error("no database"));
+
+      await expect(service.openReport(reportId, moderatorId)).rejects.toThrow("no database");
+      expect(logger.info).not.toHaveBeenCalled();
+    });
+  });
+
   describe("openEvidence", () => {
     const now = new Date("2026-11-01T12:00:00.000Z");
     const body = Readable.from([Buffer.from("jpeg")]);
@@ -268,6 +288,43 @@ describe("PlatformModerationService", () => {
         },
         expect.any(String),
       );
+    });
+
+    it("records the look before it hands the image out", async () => {
+      prisma.report.findUnique.mockResolvedValue(report() as never);
+
+      await service.openEvidence(reportId, moderatorId, now);
+
+      expect(prisma.adminAuditEntry.create).toHaveBeenCalledWith({
+        data: { action: "REPORT_EVIDENCE_VIEWED", actorId: moderatorId, reportId, eventId, ownCase: false },
+      });
+    });
+
+    it("keeps the image shut, and closes it, when the look can't be recorded", async () => {
+      const unseen = Readable.from([Buffer.from("jpeg")]);
+      s3Service.getObjectStream.mockResolvedValue({ body: unseen });
+      prisma.report.findUnique.mockResolvedValue(report() as never);
+      prisma.adminAuditEntry.create.mockRejectedValue(new Error("no database"));
+
+      await expect(service.openEvidence(reportId, moderatorId, now)).rejects.toThrow("no database");
+
+      expect(unseen.destroyed).toBe(true);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("survives an image that breaks off while the look is being recorded", async () => {
+      const broken = Readable.from([Buffer.from("jpeg")]);
+      s3Service.getObjectStream.mockResolvedValue({ body: broken });
+      prisma.report.findUnique.mockResolvedValue(report() as never);
+      prisma.adminAuditEntry.create.mockImplementation((() => {
+        broken.destroy(new Error("connection reset"));
+        // Past the tick the stream reports its error on.
+        return new Promise((resolve) => setImmediate(resolve));
+      }) as never);
+
+      const evidence = await service.openEvidence(reportId, moderatorId, now);
+
+      expect(evidence.body.destroyed).toBe(true);
     });
 
     it("streams the live object while there is no copy yet", async () => {
