@@ -4,8 +4,10 @@ import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
 import { PlatformModeratorGuard } from "src/moderation/platform/platform-moderator.guard";
+import { GrowthMetricsResponseDto } from "./dto/growth-metrics-response.dto";
 import { MetricsRangeQueryDto } from "./dto/metrics-range-query.dto";
 import { OverviewMetricsResponseDto } from "./dto/overview-metrics-response.dto";
+import { GrowthMetricsService } from "./growth-metrics.service";
 import { OverviewMetricsService } from "./overview-metrics.service";
 
 /** The numbers behind the admin dashboard's charts (docs/usage-numbers.md). Counts only: nothing here names anyone. */
@@ -21,7 +23,10 @@ import { OverviewMetricsService } from "./overview-metrics.service";
     "app's, where only the dashboard's are accepted.",
 })
 export class MetricsController {
-  constructor(private readonly overviewMetrics: OverviewMetricsService) {}
+  constructor(
+    private readonly overviewMetrics: OverviewMetricsService,
+    private readonly growthMetrics: GrowthMetricsService,
+  ) {}
 
   @Get("overview")
   @ApiOperation({
@@ -33,5 +38,15 @@ export class MetricsController {
   @ApiWrappedResponse(OverviewMetricsResponseDto, "The numbers of the range")
   async overview(@Query() query: MetricsRangeQueryDto): Promise<OverviewMetricsResponseDto> {
     return this.overviewMetrics.overview(query);
+  }
+
+  @Get("growth")
+  @ApiOperation({
+    summary: "Get where new accounts come from (platform moderators)",
+    description: "The accounts made in the range, by how their first event came about and how far they have come.",
+  })
+  @ApiWrappedResponse(GrowthMetricsResponseDto, "The numbers of the range")
+  async growth(@Query() query: MetricsRangeQueryDto): Promise<GrowthMetricsResponseDto> {
+    return this.growthMetrics.growth(query);
   }
 }
