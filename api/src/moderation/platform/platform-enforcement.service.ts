@@ -12,7 +12,7 @@ import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { WORKING_ORGANIZER } from "src/events/last-organizer";
+import { findEventsWithoutWorkingOrganizer } from "src/events/last-organizer";
 import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isRecordNotFound } from "src/prisma/prisma.errors";
@@ -297,11 +297,18 @@ export class PlatformEnforcementService {
         where: { ...aboutMember, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
+      // Read again under the locks: who organizes what may have changed since
+      // the read that chose them.
+      const organized = await tx.eventAccess.findMany({
+        where: { userId, accessLevel: AccessLevel.ORGANIZER },
+        select: { eventId: true },
+      });
+      const unorganized = await findEventsWithoutWorkingOrganizer(
+        tx,
+        organized.map((access) => access.eventId),
+      );
       const suspended = await tx.event.updateMany({
-        where: {
-          suspendedAt: null,
-          eventAccesses: { some: { userId, accessLevel: AccessLevel.ORGANIZER }, none: WORKING_ORGANIZER },
-        },
+        where: { id: { in: unorganized }, suspendedAt: null },
         data: { suspendedAt: now },
       });
       await recordAdminAction(tx, {
