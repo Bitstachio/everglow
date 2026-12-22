@@ -1483,14 +1483,14 @@ export type OverviewTotalsDto = {
 };
 
 /**
- * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+ * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
  */
-export type MetricsDayStatus = "COUNTED" | "COUNTED_LATE" | "MISSING" | "BEFORE_COLLECTION";
+export type MetricsDayStatus = "COUNTED" | "COUNTED_LATE" | "PARTIAL" | "MISSING" | "BEFORE_COLLECTION";
 
 export type OverviewDayDto = {
   day: string;
   /**
-   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
    */
   status: MetricsDayStatus;
   newAccounts: number | null;
@@ -1514,6 +1514,345 @@ export type OverviewMetricsResponseDto = {
    * Every day of the range, oldest first.
    */
   days: Array<OverviewDayDto>;
+};
+
+export type GrowthTotalsDto = {
+  newAccounts: PeriodTotalDto;
+  newEvents: PeriodTotalDto;
+  /**
+   * People who joined someone else's event.
+   */
+  joins: PeriodTotalDto;
+};
+
+export type FirstStepsDto = {
+  /**
+   * The first event they are in is someone else's.
+   */
+  invited: number;
+  /**
+   * The first event they are in is their own.
+   */
+  created: number;
+  /**
+   * In no event, or no longer.
+   */
+  neither: number;
+  /**
+   * All of them: `invited`, `created` and `neither` together.
+   */
+  accounts: number;
+  /**
+   * Those who picked a name and a username.
+   */
+  onboarded: number;
+  /**
+   * Those who did, and are in an event.
+   */
+  inAnEvent: number;
+};
+
+export type GrowthDayDto = {
+  /**
+   * The first event they are in is someone else's.
+   */
+  invited: number;
+  /**
+   * The first event they are in is their own.
+   */
+  created: number;
+  /**
+   * In no event, or no longer.
+   */
+  neither: number;
+  day: string;
+};
+
+export type GrowthMetricsResponseDto = {
+  range: MetricsRangeDto;
+  totals: GrowthTotalsDto;
+  /**
+   * Counted from the accounts themselves, so it also covers days before `collectedFrom`. A little lower than `totals.newAccounts`: accounts deleted since aren't in it.
+   */
+  firstSteps: FirstStepsDto;
+  /**
+   * The same for the accounts made in the days right before.
+   */
+  previousFirstSteps: FirstStepsDto;
+  /**
+   * Every day of the range, oldest first. Zero means none.
+   */
+  days: Array<GrowthDayDto>;
+};
+
+export type EventTotalsDto = {
+  /**
+   * Galleries that closed. One that never opened isn't counted.
+   */
+  closed: PeriodTotalDto;
+  /**
+   * Those with photos from at least `liveContributors` people.
+   */
+  live: PeriodTotalDto;
+  /**
+   * Their members when they closed, without the organizers.
+   */
+  guests: PeriodTotalDto;
+  /**
+   * Their photos when they closed.
+   */
+  photos: PeriodTotalDto;
+};
+
+export type EventStepsDto = {
+  closed: number;
+  /**
+   * More than one member.
+   */
+  hadGuest: number;
+  fiveOrMoreMembers: number;
+  /**
+   * Can be lower than `totals.live`: a gallery with fewer than five members can be live too.
+   */
+  fiveOrMoreMembersAndLive: number;
+};
+
+export type LiveShareDto = {
+  galleries: number;
+  /**
+   * How many of them were live.
+   */
+  live: number;
+};
+
+export type FirstGuestDto = {
+  dayBeforeOrEarlier: LiveShareDto;
+  onTheDay: LiveShareDto;
+  afterOrNever: LiveShareDto;
+};
+
+export type PhotoArrivalDto = {
+  galleryDays: number;
+  galleries: number;
+  photos: number;
+  /**
+   * Photos per day, the day the gallery opened first.
+   */
+  byDay: Array<number>;
+};
+
+export type GalleriesBySizeDto = {
+  /**
+   * Fewest members.
+   */
+  from: number;
+  /**
+   * Most members, included. Null for no upper end.
+   */
+  to: number | null;
+  galleries: number;
+};
+
+export type OpenGalleriesDto = {
+  /**
+   * Members an event may have on the plan new events get. Null for no limit.
+   */
+  memberLimit: number | null;
+  /**
+   * Those with room for more members.
+   */
+  bySize: Array<GalleriesBySizeDto>;
+  /**
+   * Those at the member limit of their own plan. In no size above.
+   */
+  full: number;
+};
+
+export type EventDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  closed: number | null;
+  live: number | null;
+};
+
+export type EventMetricsResponseDto = {
+  range: MetricsRangeDto;
+  /**
+   * From how many people a gallery needs photos to count as live.
+   */
+  liveContributors: number;
+  totals: EventTotalsDto;
+  steps: EventStepsDto;
+  firstGuest: FirstGuestDto;
+  /**
+   * One per gallery length, shortest first. Without galleries closed early or whose event is deleted.
+   */
+  photoArrival: Array<PhotoArrivalDto>;
+  openGalleries: OpenGalleriesDto;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<EventDayDto>;
+};
+
+export type PlanTermsDto = {
+  /**
+   * Active events per account. Null for no limit.
+   */
+  maxActiveEvents: number | null;
+  /**
+   * Members per event. Null for no limit.
+   */
+  memberLimit: number | null;
+  /**
+   * Storage per gallery, in bytes as a decimal string. Null for no limit.
+   */
+  storageLimitBytes: string | null;
+  /**
+   * The gallery lengths a host can pick, shortest first.
+   */
+  galleryDayOptions: Array<number>;
+};
+
+export type RefusalTotalsDto = {
+  activeEvents: PeriodTotalDto;
+  eventMembers: PeriodTotalDto;
+  eventStorage: PeriodTotalDto;
+};
+
+export type RefusedEventsDto = {
+  eventMembers: number;
+  eventStorage: number;
+};
+
+export type StoredDto = {
+  day: string;
+  /**
+   * Bytes of the photos' originals.
+   */
+  photoBytes: string;
+  openEvents: number;
+};
+
+export type PeriodBytesDto = {
+  /**
+   * Null when no day of the range was counted.
+   */
+  value: string | null;
+  /**
+   * The same over the days right before. Null unless every day of both periods was counted.
+   */
+  previous: string | null;
+};
+
+export type GalleriesByShareDto = {
+  /**
+   * Percent of the gallery's own limit, included.
+   */
+  fromPercent: number;
+  /**
+   * Not included. Null for no upper end.
+   */
+  toPercent: number | null;
+  galleries: number;
+};
+
+export type StorageBySizeDto = {
+  /**
+   * Fewest members.
+   */
+  from: number;
+  /**
+   * Most members, included. Null for no upper end.
+   */
+  to: number | null;
+  galleries: number;
+  /**
+   * Bytes per gallery. Null when there are none.
+   */
+  averageBytes: string | null;
+};
+
+export type ClosedGalleriesDto = {
+  galleries: number;
+  /**
+   * Null when no gallery closed.
+   */
+  averageBytes: string | null;
+  /**
+   * Half of them held no more. Null when none closed.
+   */
+  medianBytes: string | null;
+  /**
+   * How much of its limit each used, extra storage included.
+   */
+  byShareOfLimit: Array<GalleriesByShareDto>;
+  /**
+   * Those with no storage limit. In none of the shares.
+   */
+  withoutLimit: number;
+  bySize: Array<StorageBySizeDto>;
+};
+
+export type GalleryLengthDto = {
+  /**
+   * Null for a gallery that never closes.
+   */
+  days: number | null;
+  events: number;
+};
+
+export type PlanDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  activeEvents: number | null;
+  eventMembers: number | null;
+  eventStorage: number | null;
+  /**
+   * What the galleries that closed that day held, in bytes.
+   */
+  freedBytes: string | null;
+  /**
+   * Stored at the end of the day, in bytes. Null when it wasn't measured, whatever the status.
+   */
+  photoBytes: string | null;
+};
+
+export type PlanMetricsResponseDto = {
+  range: MetricsRangeDto;
+  plan: PlanTermsDto;
+  /**
+   * Requests the API refused, per limit. The app stops people before it sends one where it can, and they aren't in it: the real numbers are higher, and which limit matters most can't be told by comparing the three.
+   */
+  refusals: RefusalTotalsDto;
+  refusedEvents: RefusedEventsDto;
+  /**
+   * At the end of the latest measured day of the range. Null when none was measured.
+   */
+  storage: StoredDto | null;
+  /**
+   * At the end of the day before the range. Null when that day wasn't measured.
+   */
+  storageBefore: StoredDto | null;
+  /**
+   * What the galleries that closed held.
+   */
+  freedBytes: PeriodBytesDto;
+  closedGalleries: ClosedGalleriesDto;
+  /**
+   * Events made in the range that still exist, by the length picked. Counted from the events, so it also covers days before `collectedFrom`. Every option of the plan is there.
+   */
+  galleryLengths: Array<GalleryLengthDto>;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<PlanDayDto>;
 };
 
 export type ApiErrorDto = {
@@ -4276,3 +4615,138 @@ export type MetricsControllerOverviewResponses = {
 
 export type MetricsControllerOverviewResponse =
   MetricsControllerOverviewResponses[keyof MetricsControllerOverviewResponses];
+
+export type MetricsControllerGrowthData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/growth";
+};
+
+export type MetricsControllerGrowthErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerGrowthError = MetricsControllerGrowthErrors[keyof MetricsControllerGrowthErrors];
+
+export type MetricsControllerGrowthResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: GrowthMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerGrowthResponse = MetricsControllerGrowthResponses[keyof MetricsControllerGrowthResponses];
+
+export type MetricsControllerEventsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/events";
+};
+
+export type MetricsControllerEventsErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerEventsError = MetricsControllerEventsErrors[keyof MetricsControllerEventsErrors];
+
+export type MetricsControllerEventsResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: EventMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerEventsResponse = MetricsControllerEventsResponses[keyof MetricsControllerEventsResponses];
+
+export type MetricsControllerPlansData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/plans";
+};
+
+export type MetricsControllerPlansErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerPlansError = MetricsControllerPlansErrors[keyof MetricsControllerPlansErrors];
+
+export type MetricsControllerPlansResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: PlanMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerPlansResponse = MetricsControllerPlansResponses[keyof MetricsControllerPlansResponses];

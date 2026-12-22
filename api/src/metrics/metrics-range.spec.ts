@@ -37,6 +37,7 @@ describe("resolveMetricsRange", () => {
     expect(resolveMetricsRange({ from: "2024-03-01", to: "2024-03-02" }, NOW)).toMatchObject({
       previousFrom: "2024-02-28",
       previousTo: "2024-02-29",
+      previousDays: ["2024-02-28", "2024-02-29"],
     });
   });
 

@@ -43,7 +43,10 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  metricsControllerEvents,
+  metricsControllerGrowth,
   metricsControllerOverview,
+  metricsControllerPlans,
   type Options,
   photosControllerConfirmUploads,
   photosControllerCreateUploadUrls,
@@ -179,9 +182,18 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  MetricsControllerEventsData,
+  MetricsControllerEventsError,
+  MetricsControllerEventsResponse,
+  MetricsControllerGrowthData,
+  MetricsControllerGrowthError,
+  MetricsControllerGrowthResponse,
   MetricsControllerOverviewData,
   MetricsControllerOverviewError,
   MetricsControllerOverviewResponse,
+  MetricsControllerPlansData,
+  MetricsControllerPlansError,
+  MetricsControllerPlansResponse,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsError,
   PhotosControllerConfirmUploadsResponse,
@@ -2714,4 +2726,85 @@ export const metricsControllerOverviewOptions = (options?: Options<MetricsContro
       return data;
     },
     queryKey: metricsControllerOverviewQueryKey(options),
+  });
+
+export const metricsControllerGrowthQueryKey = (options?: Options<MetricsControllerGrowthData>) =>
+  createQueryKey("metricsControllerGrowth", options);
+
+/**
+ * Get where new accounts come from (platform moderators)
+ *
+ * The accounts made in the range, by how their first event came about and how far they have come.
+ */
+export const metricsControllerGrowthOptions = (options?: Options<MetricsControllerGrowthData>) =>
+  queryOptions<
+    MetricsControllerGrowthResponse,
+    AxiosError<MetricsControllerGrowthError>,
+    MetricsControllerGrowthResponse,
+    ReturnType<typeof metricsControllerGrowthQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerGrowth({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerGrowthQueryKey(options),
+  });
+
+export const metricsControllerEventsQueryKey = (options?: Options<MetricsControllerEventsData>) =>
+  createQueryKey("metricsControllerEvents", options);
+
+/**
+ * Get how events turn out (platform moderators)
+ *
+ * Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.
+ */
+export const metricsControllerEventsOptions = (options?: Options<MetricsControllerEventsData>) =>
+  queryOptions<
+    MetricsControllerEventsResponse,
+    AxiosError<MetricsControllerEventsError>,
+    MetricsControllerEventsResponse,
+    ReturnType<typeof metricsControllerEventsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerEvents({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerEventsQueryKey(options),
+  });
+
+export const metricsControllerPlansQueryKey = (options?: Options<MetricsControllerPlansData>) =>
+  createQueryKey("metricsControllerPlans", options);
+
+/**
+ * Get where the plan gets in the way (platform moderators)
+ *
+ * How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.
+ */
+export const metricsControllerPlansOptions = (options?: Options<MetricsControllerPlansData>) =>
+  queryOptions<
+    MetricsControllerPlansResponse,
+    AxiosError<MetricsControllerPlansError>,
+    MetricsControllerPlansResponse,
+    ReturnType<typeof metricsControllerPlansQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerPlans({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerPlansQueryKey(options),
   });
