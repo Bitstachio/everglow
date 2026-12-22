@@ -33,7 +33,7 @@ export class PhotoResponseDto {
     nullable: true,
     type: String,
     description:
-      "Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null when the photo's format never gets one (HEIC, HEIF). May return 404 like `thumbnailUrl`: show the original then.",
+      "Presigned URL of a JPEG at most 2048 px on its long edge, to show the photo on a screen; `url` stays the original. Null for a photo that never gets one; every format does at present. May return 404 like `thumbnailUrl`: show the original then.",
   })
   displayUrl: string | null;
 

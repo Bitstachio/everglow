@@ -32,7 +32,6 @@ import { PHOTO_ACTIONS, PHOTO_SUBJECT } from "./photos.abilities";
 import {
   buildPhotoDerivativeS3Keys,
   buildPhotoS3Key,
-  canHavePhotoCopies,
   CONFIRM_PHOTO_STATUSES,
   ConfirmPhotoStatus,
   DOWNLOAD_URL_TTL_SECONDS,
@@ -542,7 +541,7 @@ export class PhotosService {
     const [url, thumbnailUrl, displayUrl] = await Promise.all([
       sign(photo.s3Key),
       sign(copies.thumb),
-      canHavePhotoCopies(photo.contentType) ? sign(copies.large) : null,
+      sign(copies.large),
     ]);
     return { ...photo, url, thumbnailUrl, displayUrl };
   }
