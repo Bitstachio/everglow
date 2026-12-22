@@ -5,10 +5,12 @@ import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.d
 /** `contains` hands the text to LIKE as it is, where these three are not themselves. */
 const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
 
+export const statusesOf = (query: ListPlatformReportsQueryDto): ReportStatus[] => query.status ?? [ReportStatus.OPEN];
+
 /** The filters whose answer a moderator may have about a report on themselves: where it waits, and its state. */
 const placeFilters = (query: ListPlatformReportsQueryDto): Prisma.ReportWhereInput => ({
   queue: { in: query.queue ?? [ReportQueue.PLATFORM] },
-  status: { in: query.status ?? [ReportStatus.OPEN] },
+  status: { in: statusesOf(query) },
   eventId: query.eventId,
 });
 
