@@ -1,0 +1,78 @@
+import { Prisma, ReportHoldReason } from "generated/prisma/client";
+
+/**
+ * Each action with what its entry has to say. Ids, dates, counts, flags and
+ * enum values only, since an entry is kept for good: never a name, a title, a
+ * note, an authority reference or anything else a person wrote. It names an
+ * account only when the action was on that account. Who filed a report and whom
+ * it is about stay on the report, for as long as that is kept
+ * (docs/moderation.md §7, §8).
+ */
+type AdminAction =
+  | { action: "REPORT_VIEWED" | "REPORT_EVIDENCE_VIEWED"; reportId: string; eventId: string | null }
+  | {
+      action: "REPORT_DISMISSED" | "REPORT_PHOTO_REMOVED" | "REPORT_MEMBER_REMOVED";
+      reportId: string;
+      eventId: string | null;
+      /** The removed member. */
+      targetUserId: string | null;
+      details: {
+        /** The report itself and the others the verdict settled. */
+        closedReports: number;
+        deletedPhotos: number;
+        /** Dismissing the event's last open report ended its review. */
+        reviewLifted: boolean;
+      };
+    }
+  | {
+      action: "REPORT_HOLD_SET";
+      reportId: string;
+      eventId: string | null;
+      details: { holdUntil: Date; holdReason: ReportHoldReason };
+    }
+  | {
+      action: "REPORT_HOLD_RELEASED";
+      reportId: string;
+      eventId: string | null;
+      /** Set when a report to the authorities keeps it held. */
+      details: { holdUntil: Date | null };
+    }
+  | {
+      action: "REPORT_AUTHORITY_REPORTED";
+      reportId: string;
+      eventId: string | null;
+      details: { authorityReportedAt: Date; holdUntil: Date | null };
+    }
+  | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean; descriptionChanged: boolean } }
+  | { action: "EVENT_COVER_REMOVED" | "EVENT_REVIEW_LIFTED"; eventId: string }
+  | { action: "EVENT_SUSPENDED" | "EVENT_RESTORED"; eventId: string; details: { closedReports: number } }
+  | { action: "EVENT_DELETED"; eventId: string; details: { closedReports: number; deletedPhotos: number } }
+  | {
+      action: "ACCOUNT_SUSPENDED";
+      targetUserId: string;
+      /** Events left with nobody to run them are suspended with the account. */
+      details: { closedReports: number; suspendedEvents: number };
+    }
+  | { action: "ACCOUNT_UNSUSPENDED"; targetUserId: string };
+
+export type AdminAuditRecord = AdminAction & {
+  /** The moderator or admin who acted. */
+  actorId: string;
+  /** What assertNotOwnCase or assertNotAboutModerator returned. */
+  ownCase?: boolean;
+};
+
+/**
+ * Writes one entry of the permanent audit log (docs/moderation.md §8). The
+ * log line with `audit: true` stays next to it: alerts read that one.
+ *
+ * - An action that changes data passes its own transaction, so the change and
+ *   its entry are saved together or not at all.
+ * - One that only looks passes the client, and waits for the entry before it
+ *   hands anything out: what can't be recorded isn't shown.
+ *
+ * The database refuses to change or delete an entry.
+ */
+export const recordAdminAction = async (db: Prisma.TransactionClient, record: AdminAuditRecord): Promise<void> => {
+  await db.adminAuditEntry.create({ data: record });
+};
