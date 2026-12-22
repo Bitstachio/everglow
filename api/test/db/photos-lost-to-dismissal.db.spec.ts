@@ -90,6 +90,7 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
   /** Closed by the job an hour ago. */
   const closed = () => ({ galleryClosesAt: anHourAgo(), galleryClosedAt: anHourAgo() });
   const underReview = () => ({ underReviewAt: anHourAgo() });
+  const suspended = () => ({ suspendedAt: anHourAgo() });
 
   const newReport = async (eventId: string, data: Partial<Prisma.ReportUncheckedCreateInput> = {}) => {
     const { id } = await prisma.report.create({
@@ -213,13 +214,26 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
 
       expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toBe(0);
     });
+  });
 
-    // The number isn't written down: it is whatever the close job does with a suspended event.
-    it("agrees with the close job about a suspended event", async () => {
-      const eventId = await newEvent({ ...closed(), suspendedAt: anHourAgo() });
+  describe("a suspended event whose gallery has closed", () => {
+    it("counts none for a report on a photo: the suspension holds every photo", async () => {
+      const eventId = await newEvent({ ...closed(), ...suspended() });
       const photoId = await newPhoto(eventId);
+      await newPhoto(eventId);
 
-      await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)));
+      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toBe(0);
+      expect(await prisma.photo.count({ where: { eventId } })).toBe(2);
+    });
+
+    it("counts none for the last report that keeps a review up: the suspension outlives the review", async () => {
+      const eventId = await newEvent({ ...closed(), ...underReview(), ...suspended() });
+      await newPhoto(eventId);
+
+      expect(await checkedWarning(eventId, await newReport(eventId))).toBe(0);
+      expect(await prisma.photo.count({ where: { eventId } })).toBe(1);
+      const { underReviewAt } = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
+      expect(underReviewAt).toBeNull();
     });
   });
 
@@ -238,6 +252,13 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
 
       expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toBe(2);
       expect(await prisma.event.count({ where: { id: eventId } })).toBe(0);
+    });
+
+    it("counts them in a suspended event too: a suspension doesn't keep an event nobody is in", async () => {
+      const eventId = await newEvent({ ...closed(), ...suspended() }, false);
+      await newPhoto(eventId);
+
+      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toBe(1);
     });
 
     it("counts none while another report keeps it", async () => {
