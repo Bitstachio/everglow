@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
@@ -38,6 +38,7 @@ describe("PlatformModerationService", () => {
     prisma = mockDeep<PrismaClient>();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
     s3Service = { getObjectStream: jest.fn() };
     evidenceService = buildEvidenceServiceMock();
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn() };
@@ -49,61 +50,55 @@ describe("PlatformModerationService", () => {
     );
   });
 
+  // What each filter finds is in test/db/platform-report-list.db.spec.ts.
   describe("listReports", () => {
+    /** Answers the page and the caller's own reports apart, as the database would. */
+    const databaseHolds = (reports: { id: string }[], own: { id: string }[] = []) => {
+      prisma.report.findMany.mockImplementation(((query: Prisma.ReportFindManyArgs) => {
+        if (!query.include) return Promise.resolve(own.map(({ id }) => ({ id })));
+        return Promise.resolve(JSON.stringify(query.where).includes("notIn") ? reports : own);
+      }) as never);
+    };
+    /** The query for the page itself. */
+    const pageQuery = () =>
+      prisma.report.findMany.mock.calls.map(([query]) => query!).find((query) => query.take === LIMIT + 1)!;
+    const LIMIT = 2;
+
     it("lists the platform's OPEN reports, oldest first, with their evidence", async () => {
-      prisma.report.findMany.mockResolvedValue([]);
+      databaseHolds([]);
 
-      await service.listReports(moderatorId, {});
+      await service.listReports(moderatorId, { limit: LIMIT });
 
-      expect(prisma.report.findMany).toHaveBeenCalledWith({
-        where: { AND: [{ queue: "PLATFORM", status: "OPEN" }] },
+      expect(pageQuery()).toMatchObject({
         include: { evidence: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        take: 51,
       });
+      expect(JSON.stringify(pageQuery().where)).toContain('"queue":{"in":["PLATFORM"]},"status":{"in":["OPEN"]}');
     });
 
-    it("filters by queue, status and event when asked", async () => {
-      prisma.report.findMany.mockResolvedValue([]);
-
-      await service.listReports(moderatorId, { queue: "ORGANIZERS", status: "DISMISSED", eventId, limit: 5 });
-
-      expect(prisma.report.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { AND: [{ queue: "ORGANIZERS", status: "DISMISSED", eventId }] },
-          take: 6,
-        }),
-      );
-    });
-
-    it("continues oldest first after a cursor and returns nextCursor when more reports remain", async () => {
+    it("continues after a cursor and returns nextCursor when more reports remain", async () => {
       const after = { createdAt: new Date("2026-10-01T00:00:00.000Z"), id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
       const rows = [1, 2, 3].map((day) => ({
+        ...report(),
         id: `0000000${day}-0000-4000-8000-000000000000`,
         createdAt: new Date(`2026-10-0${day + 1}T00:00:00.000Z`),
       }));
-      prisma.report.findMany.mockResolvedValue(rows as never);
+      databaseHolds(rows);
 
-      const page = await service.listReports(moderatorId, { cursor: encodeKeysetCursor(after), limit: 2 });
+      const page = await service.listReports(moderatorId, { cursor: encodeKeysetCursor(after), limit: LIMIT });
 
-      expect(prisma.report.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            AND: [
-              { queue: "PLATFORM", status: "OPEN" },
-              { OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] },
-            ],
-          },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          take: 3,
-        }),
-      );
+      expect(pageQuery().where).toEqual({
+        AND: [
+          expect.anything(),
+          { OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] },
+        ],
+      });
       // The third row only says there is more: the next page starts after the second.
       expect(page).toEqual({ items: rows.slice(0, 2), aboutCaller: [], nextCursor: encodeKeysetCursor(rows[1]) });
     });
 
     it("logs which reports it showed, by id only", async () => {
-      prisma.report.findMany.mockResolvedValue([report({ note: "Look at this" })] as never);
+      databaseHolds([report({ note: "Look at this" })]);
 
       await service.listReports(moderatorId, {});
 
@@ -121,7 +116,7 @@ describe("PlatformModerationService", () => {
         reportedUserId: null,
         evidence: { subjectUserId: null },
       });
-      prisma.report.findMany.mockResolvedValue([aboutThem, report(), aboutBoth] as never);
+      databaseHolds([report()], [aboutThem, aboutBoth]);
       prisma.eventAccess.findMany.mockResolvedValue([
         { eventId, userId: moderatorId },
         { eventId, userId: otherModeratorId },
@@ -141,11 +136,11 @@ describe("PlatformModerationService", () => {
       );
     });
 
-    it("logs nothing when it showed no report", async () => {
-      prisma.report.findMany.mockResolvedValue([report({ reportedUserId: moderatorId })] as never);
+    it("drops one that became theirs while the list was read, and logs nothing when it showed no report", async () => {
+      databaseHolds([report({ reportedUserId: moderatorId })]);
       prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: otherModeratorId }] as never);
 
-      await service.listReports(moderatorId, {});
+      await expect(service.listReports(moderatorId, {})).resolves.toMatchObject({ items: [], aboutCaller: [] });
 
       expect(logger.info).not.toHaveBeenCalled();
     });

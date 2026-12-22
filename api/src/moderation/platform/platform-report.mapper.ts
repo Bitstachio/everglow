@@ -1,6 +1,7 @@
 import { Report, ReportEvidence } from "generated/prisma/client";
 import { KeysetPage } from "src/common/pagination/keyset-cursor";
 import { ReportMapper } from "../mappers/report.mapper";
+import { dueAtOf } from "../report-deadlines";
 import {
   PlatformReportListItemDto,
   PlatformReportListResponseDto,
@@ -35,6 +36,7 @@ export class PlatformReportMapper {
       escalationReasons: report.escalationReasons,
       escalatedAt: report.escalatedAt,
       removalDueAt: report.removalDueAt,
+      dueAt: dueAtOf(report),
       authorityReportedAt: report.authorityReportedAt,
       holdUntil: report.holdUntil,
       holdReason: report.holdReason,

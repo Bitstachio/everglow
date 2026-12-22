@@ -1136,6 +1136,10 @@ export type PlatformReportListItemDto = {
    */
   removalDueAt: string | null;
   /**
+   * When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed.
+   */
+  dueAt: string | null;
+  /**
    * When it was reported to NCMEC or the police. It is held at least a year from then.
    */
   authorityReportedAt: string | null;
@@ -1164,7 +1168,7 @@ export type ReportAboutCallerDto = {
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
   /**
-   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   * The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, subjectUserId or search is used: finding one that way would tell the caller what it says.
    */
   aboutCaller: Array<ReportAboutCallerDto>;
   /**
@@ -1172,6 +1176,8 @@ export type PlatformReportListResponseDto = {
    */
   nextCursor: string | null;
 };
+
+export type PlatformReportSort = "OLDEST" | "TIME_LEFT" | "RECENTLY_CLOSED";
 
 export type PlatformReportResponseDto = {
   id: string;
@@ -1229,6 +1235,10 @@ export type PlatformReportResponseDto = {
    * The legal removal deadline: 48 hours from filing for an intimate image, null otherwise.
    */
   removalDueAt: string | null;
+  /**
+   * When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed.
+   */
+  dueAt: string | null;
   /**
    * When it was reported to NCMEC or the police. It is held at least a year from then.
    */
@@ -4155,14 +4165,37 @@ export type PlatformModerationControllerListReportsData = {
     cursor?: string;
     limit?: number;
     /**
-     * Whose queue. The platform can read the organizers' queue too.
+     * OLDEST: first filed first. TIME_LEFT: child safety and intimate images first, then whatever is due soonest (dueAt); for OPEN reports alone. RECENTLY_CLOSED: last closed first; for closed reports alone. 400 with any other status, and for a cursor from another order.
      */
-    queue?: ReportQueue;
-    status?: ReportStatus;
+    sort?: PlatformReportSort;
+    /**
+     * Whose queue (OR). The platform can read the organizers' queue too.
+     */
+    queue?: Array<ReportQueue>;
+    /**
+     * Only reports with one of these statuses (OR).
+     */
+    status?: Array<ReportStatus>;
+    /**
+     * Only reports filed for one of these reasons (OR).
+     */
+    reason?: Array<ReportReason>;
     /**
      * Only this event's reports.
      */
     eventId?: string;
+    /**
+     * Only reports this account filed.
+     */
+    reporterId?: string;
+    /**
+     * Only reports about this account: it was reported, or its photo, or a cover it set. Reports about an event it organizes are not found by this; ask for them by eventId.
+     */
+    subjectUserId?: string;
+    /**
+     * Only reports whose event title, as reported, contains this, whatever the case, or with exactly this id.
+     */
+    search?: string;
   };
   url: "/api/v2/admin/reports";
 };
@@ -4187,7 +4220,7 @@ export type PlatformModerationControllerListReportsError =
 
 export type PlatformModerationControllerListReportsResponses = {
   /**
-   * Reports, oldest first
+   * Reports, in the order asked for
    */
   200: {
     data: PlatformReportListResponseDto;
