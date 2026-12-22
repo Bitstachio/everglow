@@ -77,6 +77,9 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  MetricsControllerOverviewData,
+  MetricsControllerOverviewErrors,
+  MetricsControllerOverviewResponses,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsErrors,
   PhotosControllerConfirmUploadsResponses,
@@ -1329,3 +1332,17 @@ export const platformModerationControllerUnsuspendUser = <ThrowOnError extends b
     PlatformModerationControllerUnsuspendUserErrors,
     ThrowOnError
   >({ url: "/api/v2/admin/users/{userId}/unsuspend", ...options });
+
+/**
+ * Get the headline numbers (platform moderators)
+ *
+ * New accounts, events, joins and photos per day, and how things stood last night. A number is null when the day wasn't counted, never zero.
+ */
+export const metricsControllerOverview = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerOverviewData, ThrowOnError>,
+): RequestResult<MetricsControllerOverviewResponses, MetricsControllerOverviewErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerOverviewResponses, MetricsControllerOverviewErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/overview",
+    ...options,
+  });
