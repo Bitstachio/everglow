@@ -466,7 +466,7 @@ describe("06.3 Not signed in yet", () => {
     expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "You’ve been invited\nto an event." })).toBeOnTheScreen();
     expect(screen.getByText("Sign in to open the invite and see whose it is.")).toBeOnTheScreen();
-    expect(stampText("Sealed")).toBeOnTheScreen();
+    expect(stampText("for you")).toBeOnTheScreen();
     expect(screen.queryByText("— — —")).not.toBeOnTheScreen();
     expect(mockPreview).not.toHaveBeenCalled();
   });

@@ -271,6 +271,7 @@ model Plan {
 
   events           Event[]
   gallerySummaries GallerySummary[]
+  limitRefusals    LimitRefusalDay[]
 
   @@unique([code, version])
 }
@@ -283,21 +284,33 @@ enum PlanLimit {
   EVENT_STORAGE
 }
 
-// How often a plan limit refused someone, per reporting day and, for an
-// event's own limits, per event (docs/event-quotas.md, "Counting refusals").
+// How often a plan limit refused someone, per reporting day, limit value and,
+// for an event's own limits, event and plan version (docs/event-quotas.md,
+// "Counting refusals").
 // Counts only: nothing says who was refused. Written by countRefusal, in SQL.
 model LimitRefusalDay {
-  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   // A calendar day in REPORTING_TIME_ZONE (src/common/utils/reporting-day.ts).
-  day     DateTime  @db.Date
-  limit   PlanLimit
+  day        DateTime  @db.Date
+  limit      PlanLimit
   // Null for ACTIVE_EVENTS, which is about an account (a check constraint holds
   // it). No foreign key: the count outlives the event.
-  eventId String?   @db.Uuid
-  count   Int
+  eventId    String?   @db.Uuid
+  // The event's plan version then: the event may have moved to another since.
+  // Null for ACTIVE_EVENTS (a check constraint holds it), and where the
+  // refusal is older than this column and its event was already deleted.
+  planId     String?   @db.Uuid
+  // The limit that refused, bonus storage included. Null only where it is older
+  // than this column and can't be known: a plan without a limit never refuses.
+  limitValue BigInt?
+  count      Int
 
-  @@unique([day, limit, eventId])
-  @@unique([day, limit], where: { eventId: null })
+  // Restrict: the plan version stays for as long as a refusal names it.
+  plan Plan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  // A limit that changes during a day gets a row of its own.
+  @@unique([day, limit, eventId, planId, limitValue])
+  @@unique([day, limit, limitValue], where: { eventId: null })
 }
 
 model Event {
