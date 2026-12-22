@@ -1932,8 +1932,22 @@ export type IntimateImageReportsDto = {
    * The legal limit, from when the report was filed.
    */
   limitHours: number;
-  decided: number;
+  /**
+   * Those that closed in the range. One that closed because its target was gone counts too: that takes a year, so nobody acted in time.
+   */
+  closed: number;
+  /**
+   * Those of them that closed within the limit. The others were late.
+   */
   inTime: number;
+  /**
+   * Open right now, whatever the range. `overdue` ones included.
+   */
+  open: number;
+  /**
+   * Open right now and past the limit, whatever the range: a deadline is being missed.
+   */
+  overdue: number;
 };
 
 export type ReportsByReasonDto = {
@@ -1994,9 +2008,13 @@ export type SafetyMetricsResponseDto = {
   platform: PlatformReportsDto;
   intimateImages: IntimateImageReportsDto;
   /**
-   * Reports filed in the range. Every reason is there.
+   * Reports filed in the range, without the ones in `aboutCaller`. Every reason is there.
    */
   byReason: Array<ReportsByReasonDto>;
+  /**
+   * Reports filed in the range that are about the caller, as in GET /admin/reports. `byReason` leaves them out, since it would give their reason away. Everything else counts them.
+   */
+  aboutCaller: number;
   /**
    * Every day of the range, oldest first.
    */

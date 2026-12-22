@@ -1545,7 +1545,7 @@ export const metricsControllerPlans = <ThrowOnError extends boolean = false>(
 /**
  * Get whether moderation keeps up (platform moderators)
  *
- * Reports filed in the range and what became of them, and how long moderators took. `open` is about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
+ * Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
  */
 export const metricsControllerSafety = <ThrowOnError extends boolean = false>(
   options?: Options<MetricsControllerSafetyData, ThrowOnError>,

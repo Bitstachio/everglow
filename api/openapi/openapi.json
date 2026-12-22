@@ -4242,7 +4242,7 @@
     },
     "/api/v2/admin/metrics/safety": {
       "get": {
-        "description": "Reports filed in the range and what became of them, and how long moderators took. `open` is about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.",
+        "description": "Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.",
         "operationId": "MetricsController_safety",
         "parameters": [
           {
@@ -8653,17 +8653,29 @@
             "type": "integer",
             "description": "The legal limit, from when the report was filed."
           },
-          "decided": {
-            "type": "integer"
+          "closed": {
+            "type": "integer",
+            "description": "Those that closed in the range. One that closed because its target was gone counts too: that takes a year, so nobody acted in time."
           },
           "inTime": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Those of them that closed within the limit. The others were late."
+          },
+          "open": {
+            "type": "integer",
+            "description": "Open right now, whatever the range. `overdue` ones included."
+          },
+          "overdue": {
+            "type": "integer",
+            "description": "Open right now and past the limit, whatever the range: a deadline is being missed."
           }
         },
         "required": [
           "limitHours",
-          "decided",
-          "inTime"
+          "closed",
+          "inTime",
+          "open",
+          "overdue"
         ]
       },
       "ReportsByReasonDto": {
@@ -8791,11 +8803,15 @@
             "$ref": "#/components/schemas/IntimateImageReportsDto"
           },
           "byReason": {
-            "description": "Reports filed in the range. Every reason is there.",
+            "description": "Reports filed in the range, without the ones in `aboutCaller`. Every reason is there.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReportsByReasonDto"
             }
+          },
+          "aboutCaller": {
+            "type": "integer",
+            "description": "Reports filed in the range that are about the caller, as in GET /admin/reports. `byReason` leaves them out, since it would give their reason away. Everything else counts them."
           },
           "days": {
             "description": "Every day of the range, oldest first.",
@@ -8812,6 +8828,7 @@
           "platform",
           "intimateImages",
           "byReason",
+          "aboutCaller",
           "days"
         ]
       },
