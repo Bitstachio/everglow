@@ -48,8 +48,8 @@ const merge = (a: JobRuns, b: JobRuns): JobRuns => ({
  * (docs/alerting.md, "Job runs in the database"). It hears about the runs from
  * runScheduledJob, so a scheduler has nothing to do for it.
  *
- * Runs are gathered in memory and written rarely; a failure is written at
- * once. Nothing here throws into a job or makes one wait.
+ * Runs are gathered in memory and written rarely; a failure and the end of a
+ * long run are written at once. Nothing here throws into a job or makes one wait.
  */
 @Injectable()
 export class JobRunRecorder implements JobRunObserver, OnModuleInit, BeforeApplicationShutdown, OnApplicationShutdown {
@@ -92,7 +92,11 @@ export class JobRunRecorder implements JobRunObserver, OnModuleInit, BeforeAppli
   started(job: string, startedAt: Date): (outcome: JobRunOutcome, durationMs: number) => void {
     // A run belongs to the day it started on, also when it ends after midnight.
     const run = { job, day: reportingDay(startedAt), lastStartedAt: startedAt };
-    const longRun = setTimeout(() => this.add({ ...run, runs: 0, failures: 0 }), LONG_RUN_MS);
+    let startWritten = false;
+    const longRun = setTimeout(() => {
+      startWritten = true;
+      this.add({ ...run, runs: 0, failures: 0 });
+    }, LONG_RUN_MS);
     longRun.unref();
 
     return (outcome, durationMs) => {
@@ -101,17 +105,19 @@ export class JobRunRecorder implements JobRunObserver, OnModuleInit, BeforeAppli
       if (outcome === "elsewhere") return;
       const endedAt = new Date(startedAt.getTime() + durationMs);
       if (outcome === "succeeded") {
-        this.add({ ...run, runs: 1, failures: 0, lastSucceededAt: endedAt, longestMs: durationMs });
+        // Its start alone reads as cut off, and the next tick of a daily job is a day away.
+        this.add({ ...run, runs: 1, failures: 0, lastSucceededAt: endedAt, longestMs: durationMs }, startWritten);
       } else {
         this.add({ ...run, runs: 1, failures: 1, lastFailedAt: endedAt, longestMs: durationMs });
       }
     };
   }
 
-  private add(change: JobRuns): void {
+  private add(change: JobRuns, atOnce = false): void {
     this.hold(change);
     const window = Math.floor(Date.now() / WRITE_WINDOW_MS);
-    if (this.writtenIn.get(change.job) === window && change.failures === 0 && !this.stopping) return;
+    const canWait = change.failures === 0 && !atOnce && !this.stopping;
+    if (canWait && this.writtenIn.get(change.job) === window) return;
 
     this.writtenIn.set(change.job, window);
     this.write(change.job);

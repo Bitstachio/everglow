@@ -357,6 +357,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         {} as never,
         {} as never,
         {} as never,
+        { kick: jest.fn() } as never,
         quietLogger() as never,
       );
 
@@ -592,6 +593,18 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBe("succeeded");
       expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt).toEqual(newer);
     });
+  });
+
+  it("answers 404 to the platform deleting an event that another request is deleting", async () => {
+    let platform!: Promise<unknown>;
+    // Deleted but not committed until later: the platform's delete finds the event and has to wait for it.
+    await b.$transaction(async (tx) => {
+      await tx.event.delete({ where: { id: eventId } });
+      platform = outcomeOf(enforcementOn(a).deleteEvent(eventId, organizerId));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(await platform).toBeInstanceOf(NotFoundException);
   });
 
   describe("suspending an account that was just deleted", () => {

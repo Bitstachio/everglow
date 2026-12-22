@@ -171,6 +171,36 @@ export const findReportsAbout = async (
 };
 
 /**
+ * Every report about the moderator, OPEN or closed: findSubjects' rule asked
+ * the other way round, for a list that has to leave them out before it knows
+ * which reports it holds. A database test holds the two to the same answer.
+ */
+export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderatorId: string): Promise<string[]> => {
+  const [named, theirPhotoOrCover, organized] = await Promise.all([
+    tx.report.findMany({ where: { reportedUserId: moderatorId }, select: { id: true } }),
+    tx.reportEvidence.findMany({ where: { subjectUserId: moderatorId }, select: { reportId: true } }),
+    tx.report.findMany({
+      where: {
+        targetType: ReportTargetType.EVENT,
+        event: { eventAccesses: { some: { userId: moderatorId, accessLevel: AccessLevel.ORGANIZER } } },
+      },
+      select: { id: true },
+    }),
+  ]);
+  // After the organizers, for the reason findFormerOrganizers gives.
+  const former = await tx.reportFormerOrganizer.findMany({
+    where: { userId: moderatorId, report: { targetType: ReportTargetType.EVENT } },
+    select: { reportId: true },
+  });
+  return [
+    ...new Set([
+      ...[...named, ...organized].map(({ id }) => id),
+      ...[...theirPhotoOrCover, ...former].map(({ reportId }) => reportId),
+    ]),
+  ];
+};
+
+/**
  * Keeps a report about the moderator shut to them while it waits for another
  * one: who filed it, the note, its evidence and its hold (docs/moderation.md
  * §8). The exception is assertNotOwnCase's, logged as `ownCase` too.
