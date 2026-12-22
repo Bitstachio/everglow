@@ -116,8 +116,9 @@ export class PlatformReportListResponseDto {
   @ApiProperty({
     type: [ReportAboutCallerDto],
     description:
-      "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. " +
-      "They are left out of items, and count towards the limit.",
+      "The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are " +
+      "never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, " +
+      "subjectUserId or search is used: finding one that way would tell the caller what it says.",
   })
   aboutCaller: ReportAboutCallerDto[];
 
