@@ -27,7 +27,7 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
 
 - [ ] **The database answers.** In the Neon console, open the staging project's SQL Editor and run `SELECT 1;`.
   - If it doesn't: look at the compute hours under Billing. They come back with the next billing period or a paid plan.
-- [ ] **The six new secrets exist in staging.** [#771](https://github.com/Bitstachio/everglow/pull/771) adds them to the manifest. Follow the "Secrets" section it adds to `deployment.md`, then merge it. This lists the names, without the values:
+- [ ] **The six new secrets exist in staging.** The manifest lists them since [#771](https://github.com/Bitstachio/everglow/pull/771), so they have to be there before the next deploy. The "Secrets" section of `deployment.md` says what each one is and how to create it. This lists the names, without the values:
 
   ```sh
   aws ssm get-parameters-by-path --path /copilot/everglow/staging/secrets \
