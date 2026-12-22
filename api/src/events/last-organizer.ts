@@ -22,6 +22,32 @@ export const lockOrganizers = (tx: Prisma.TransactionClient, eventId: string): P
   lockForTransaction(tx, `event-organizers:${eventId}`);
 
 /**
+ * Which of these events have no WORKING_ORGANIZER. Two reads by id, not one
+ * filter across the tables: Postgres picks the order of a join from table
+ * statistics, and while those are missing or out of date (after an import or
+ * a restore, until autovacuum has run) it can go through every event and
+ * organizer there is. Take lockEvents or lockOrganizers first, so the answer
+ * holds until the transaction ends.
+ */
+export const findEventsWithoutWorkingOrganizer = async (
+  tx: Prisma.TransactionClient,
+  eventIds: string[],
+): Promise<string[]> => {
+  if (eventIds.length === 0) return [];
+  const organizers = await tx.eventAccess.findMany({
+    where: { eventId: { in: eventIds }, accessLevel: WORKING_ORGANIZER.accessLevel },
+    select: { eventId: true, userId: true },
+  });
+  const working = await tx.user.findMany({
+    where: { id: { in: [...new Set(organizers.map(({ userId }) => userId))] }, ...WORKING_ORGANIZER.user },
+    select: { id: true },
+  });
+  const workingIds = new Set(working.map(({ id }) => id));
+  const covered = new Set(organizers.filter(({ userId }) => workingIds.has(userId)).map(({ eventId }) => eventId));
+  return eventIds.filter((eventId) => !covered.has(eventId));
+};
+
+/**
  * Refuses a change that would leave the event without an organizer, once
  * `departingId` no longer is one. Run it in the transaction that makes the
  * change: the per-event lock makes two such changes count one after the

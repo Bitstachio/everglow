@@ -5,6 +5,8 @@ import { Server } from "http";
 import request from "supertest";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { BAD_REQUEST_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
+import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { jobKey } from "src/common/scheduling/run-scheduled-job";
 import { OrphanSourceRegistry } from "src/storage/orphan-source.registry";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { createTestApp } from "./helpers/create-test-app";
@@ -56,6 +58,13 @@ describe("AppController (integration)", () => {
 
     expect(jobs.length).toBeGreaterThan(0);
     expect(jobs.filter((job) => job.isActive)).toEqual([]);
+  });
+
+  // GET /admin/metrics/app-health finds a job's runs by this name.
+  it("names every scheduled job after its heartbeat", () => {
+    const heartbeats = Object.values(ALERT_EVENTS).filter((event) => event.endsWith(".run_completed"));
+
+    expect([...app.get(SchedulerRegistry).getCronJobs().keys()].sort()).toEqual(heartbeats.map(jobKey).sort());
   });
 
   it("listens on 127.0.0.1, where the requests go, so no other program can answer them", () => {
