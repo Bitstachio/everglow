@@ -8,6 +8,7 @@ import { lockEventReports } from "src/moderation/report-closure";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { saveGallerySummary } from "./gallery-summary";
 import { PhotoPurgeService } from "./photo-purge.service";
 import { GALLERY_CLOSE_PHOTO_CHUNK_SIZE, GALLERY_EMPTIED_AFTER_MS } from "./photos.constants";
 
@@ -57,9 +58,9 @@ const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
  * Each run makes two passes, each over at most `photos.galleryCloseBatchSize`
  * galleries:
  *
- * 1. Close: claim each due gallery by setting `galleryClosedAt` and move its
- *    open organizer reports to the platform in one transaction, then remove
- *    its photos.
+ * 1. Close: claim each due gallery by setting `galleryClosedAt`, save what it
+ *    held (docs/usage-numbers.md) and move its open organizer reports to the
+ *    platform in one transaction, then remove its photos.
  * 2. Sweep: empty galleries closed earlier that still hold photos no OPEN
  *    report needs: their reports were resolved since, the event's review was
  *    lifted, an upload landed late, or a run stopped half way. One that holds
@@ -157,11 +158,12 @@ export class GalleryCloseService {
    * time moved later since the gallery was picked, or another instance closing
    * it first, leaves it alone (null).
    *
-   * The claim and the escalation commit together: an escalation that fails
+   * The claim, the summary and the escalation commit together: one that fails
    * undoes the claim, so the gallery is due again and the next run retries it.
+   * Photos only go after that, so none goes without the summary.
    */
   private async closeGallery(gallery: DueGallery, now: Date): Promise<{ removed: RemovedPhotos; kept: number } | null> {
-    const escalated = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const claimed = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await lockEventReports(tx, gallery.id);
       const claim = await tx.event.updateMany({
         where: { id: gallery.id, galleryClosedAt: null, galleryClosesAt: { lte: now } },
@@ -169,32 +171,27 @@ export class GalleryCloseService {
       });
       if (claim.count === 0) return null;
 
+      await saveGallerySummary(tx, gallery.id, now);
+      const summary = await tx.gallerySummary.findUniqueOrThrow({ where: { eventId: gallery.id } });
+
       // Organizers can't see a closed gallery's photos, so they can't judge its
       // reports any more: the open ones go to the platform (docs/moderation.md §3).
       const open = await tx.report.findMany({
         where: { eventId: gallery.id, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
         select: { id: true },
       });
-      return escalateToPlatform(
+      const escalated = await escalateToPlatform(
         tx,
         open.map((report) => report.id),
         ReportEscalation.GALLERY_CLOSED,
       );
+      return { summary, escalated };
     });
-    if (escalated === null) return null;
+    if (claimed === null) return null;
+    const { summary, escalated } = claimed;
     logEscalations(this.logger, escalated, ReportEscalation.GALLERY_CLOSED);
 
-    // What the gallery held when it closed, measured before anything goes:
-    // the usage the paid plans' prices are set from (docs/event-quotas.md).
-    const [members, held, plan] = await Promise.all([
-      this.prisma.eventAccess.count({ where: { eventId: gallery.id } }),
-      this.prisma.photo.aggregate({
-        where: { eventId: gallery.id },
-        _count: { _all: true },
-        _sum: { sizeBytes: true },
-      }),
-      this.eventPlanService.planFor(gallery.planId),
-    ]);
+    const plan = await this.eventPlanService.planFor(gallery.planId);
     const removed = await this.removePhotos(gallery.id);
     const kept = await this.prisma.photo.count({ where: { eventId: gallery.id } });
 
@@ -205,9 +202,9 @@ export class GalleryCloseService {
         plan: plan.code,
         planVersion: plan.version,
         galleryClosesAt: gallery.galleryClosesAt,
-        members,
-        photos: held._count._all,
-        bytes: BigInt(held._sum.sizeBytes ?? 0).toString(),
+        members: summary.members,
+        photos: summary.photos,
+        bytes: summary.bytes.toString(),
         photosRemoved: removed.photos,
         photosKept: kept,
         audit: true,

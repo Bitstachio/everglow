@@ -17,6 +17,7 @@ import {
   findReportedEventIds,
   lockEvents,
 } from "src/moderation/report-closure";
+import { saveGallerySummary } from "src/photos/gallery-summary";
 import { uploaderIdInPhotoS3Key } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { AccountDeletionOutboxService } from "./account-deletion-outbox.service";
@@ -373,6 +374,8 @@ export class AccountDeletionPrepService {
    * the cover's for the purge. Returns how many rows went.
    */
   private async deleteAbandonedEvent(tx: Prisma.TransactionClient, eventId: string, s3Keys: string[]): Promise<number> {
+    // Its gallery ends here, open or not; a preview's rollback undoes this too.
+    await saveGallerySummary(tx, eventId);
     const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
     s3Keys.push(...photos.map((photo) => photo.s3Key));
     // Its cover goes to the same purge; the column disappears with the row.
