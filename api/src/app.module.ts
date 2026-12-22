@@ -30,6 +30,7 @@ import { AppleSiwaModule } from "./sdk/apple/apple-siwa.module";
 import { Auth0ManagementModule } from "./sdk/auth0/auth0-management.module";
 import { S3Module } from "./sdk/aws/s3/s3.module";
 import { ExpoPushModule } from "./sdk/expo/expo-push.module";
+import { TotalsModule } from "./totals/totals.module";
 import { UsersModule } from "./users/users.module";
 
 @Module({
@@ -71,6 +72,7 @@ import { UsersModule } from "./users/users.module";
     ModerationModule,
     EvidenceModule,
     PlatformModerationModule,
+    TotalsModule,
   ],
 
   controllers: [AppController],
