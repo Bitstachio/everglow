@@ -20,6 +20,8 @@ import {
   blocksControllerUnblock,
   devicesControllerRegister,
   devicesControllerUnregister,
+  eventLookupControllerListMembers,
+  eventLookupControllerOpen,
   eventLookupControllerSearch,
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -106,6 +108,12 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterError,
   DevicesControllerUnregisterResponse,
+  EventLookupControllerListMembersData,
+  EventLookupControllerListMembersError,
+  EventLookupControllerListMembersResponse,
+  EventLookupControllerOpenData,
+  EventLookupControllerOpenError,
+  EventLookupControllerOpenResponse,
   EventLookupControllerSearchData,
   EventLookupControllerSearchError,
   EventLookupControllerSearchResponse,
@@ -2009,6 +2017,168 @@ export const eventLookupControllerSearchInfiniteOptions = (options?: Options<Eve
   return opts as Omit<typeof opts, "initialData">;
 };
 
+/**
+ * Delete an event (platform moderators)
+ *
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
+ */
+export const platformModerationControllerDeleteEventMutation = (
+  options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
+): UseMutationOptions<
+  PlatformModerationControllerDeleteEventResponse,
+  AxiosError<PlatformModerationControllerDeleteEventError>,
+  Options<PlatformModerationControllerDeleteEventData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PlatformModerationControllerDeleteEventResponse,
+    AxiosError<PlatformModerationControllerDeleteEventError>,
+    Options<PlatformModerationControllerDeleteEventData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await platformModerationControllerDeleteEvent({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const eventLookupControllerOpenQueryKey = (options: Options<EventLookupControllerOpenData>) =>
+  createQueryKey("eventLookupControllerOpen", options);
+
+/**
+ * Get an event in context (platform moderators)
+ *
+ * Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, description or invite links. Every request is logged with the moderator's id (event.viewed).
+ */
+export const eventLookupControllerOpenOptions = (options: Options<EventLookupControllerOpenData>) =>
+  queryOptions<
+    EventLookupControllerOpenResponse,
+    AxiosError<EventLookupControllerOpenError>,
+    EventLookupControllerOpenResponse,
+    ReturnType<typeof eventLookupControllerOpenQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await eventLookupControllerOpen({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: eventLookupControllerOpenQueryKey(options),
+  });
+
+/**
+ * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ */
+export const platformModerationControllerEditEventMutation = (
+  options?: Partial<Options<PlatformModerationControllerEditEventData>>,
+): UseMutationOptions<
+  PlatformModerationControllerEditEventResponse,
+  AxiosError<PlatformModerationControllerEditEventError>,
+  Options<PlatformModerationControllerEditEventData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PlatformModerationControllerEditEventResponse,
+    AxiosError<PlatformModerationControllerEditEventError>,
+    Options<PlatformModerationControllerEditEventData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await platformModerationControllerEditEvent({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const eventLookupControllerListMembersQueryKey = (options: Options<EventLookupControllerListMembersData>) =>
+  createQueryKey("eventLookupControllerListMembers", options);
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembersOptions = (options: Options<EventLookupControllerListMembersData>) =>
+  queryOptions<
+    EventLookupControllerListMembersResponse,
+    AxiosError<EventLookupControllerListMembersError>,
+    EventLookupControllerListMembersResponse,
+    ReturnType<typeof eventLookupControllerListMembersQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await eventLookupControllerListMembers({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: eventLookupControllerListMembersQueryKey(options),
+  });
+
+export const eventLookupControllerListMembersInfiniteQueryKey = (
+  options: Options<EventLookupControllerListMembersData>,
+): QueryKey<Options<EventLookupControllerListMembersData>> =>
+  createQueryKey("eventLookupControllerListMembers", options, true);
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembersInfiniteOptions = (
+  options: Options<EventLookupControllerListMembersData>,
+) => {
+  const opts = infiniteQueryOptions<
+    EventLookupControllerListMembersResponse,
+    AxiosError<EventLookupControllerListMembersError>,
+    InfiniteData<EventLookupControllerListMembersResponse>,
+    QueryKey<Options<EventLookupControllerListMembersData>>,
+    string | Pick<QueryKey<Options<EventLookupControllerListMembersData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<EventLookupControllerListMembersData>>[0],
+          "body" | "headers" | "path" | "query"
+        > =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await eventLookupControllerListMembers({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: eventLookupControllerListMembersInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
 export const platformModerationControllerListReportsQueryKey = (
   options?: Options<PlatformModerationControllerListReportsData>,
 ) => createQueryKey("platformModerationControllerListReports", options);
@@ -2343,64 +2513,6 @@ export const platformModerationControllerRestoreEventMutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await platformModerationControllerRestoreEvent({
-        ...options,
-        ...fnOptions,
-        throwOnError: true,
-      });
-      return data;
-    },
-  };
-  return mutationOptions;
-};
-
-/**
- * Delete an event (platform moderators)
- *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
- */
-export const platformModerationControllerDeleteEventMutation = (
-  options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
-): UseMutationOptions<
-  PlatformModerationControllerDeleteEventResponse,
-  AxiosError<PlatformModerationControllerDeleteEventError>,
-  Options<PlatformModerationControllerDeleteEventData>
-> => {
-  const mutationOptions: UseMutationOptions<
-    PlatformModerationControllerDeleteEventResponse,
-    AxiosError<PlatformModerationControllerDeleteEventError>,
-    Options<PlatformModerationControllerDeleteEventData>
-  > = {
-    mutationFn: async (fnOptions) => {
-      const { data } = await platformModerationControllerDeleteEvent({
-        ...options,
-        ...fnOptions,
-        throwOnError: true,
-      });
-      return data;
-    },
-  };
-  return mutationOptions;
-};
-
-/**
- * Fix a reported event's title or description (platform moderators)
- *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
- */
-export const platformModerationControllerEditEventMutation = (
-  options?: Partial<Options<PlatformModerationControllerEditEventData>>,
-): UseMutationOptions<
-  PlatformModerationControllerEditEventResponse,
-  AxiosError<PlatformModerationControllerEditEventError>,
-  Options<PlatformModerationControllerEditEventData>
-> => {
-  const mutationOptions: UseMutationOptions<
-    PlatformModerationControllerEditEventResponse,
-    AxiosError<PlatformModerationControllerEditEventError>,
-    Options<PlatformModerationControllerEditEventData>
-  > = {
-    mutationFn: async (fnOptions) => {
-      const { data } = await platformModerationControllerEditEvent({
         ...options,
         ...fnOptions,
         throwOnError: true,

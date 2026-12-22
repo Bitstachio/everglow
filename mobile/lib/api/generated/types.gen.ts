@@ -929,6 +929,100 @@ export type EventListResponseDto = {
   nextCursor: string | null;
 };
 
+export type EventOpenReportsDto = {
+  /**
+   * In the queue of the event's organizers.
+   */
+  organizers: number;
+  /**
+   * In the platform's queue.
+   */
+  platform: number;
+};
+
+export type EventMemberDto = {
+  userId: string;
+  name: string | null;
+  username: string | null;
+  /**
+   * Their role in the event.
+   */
+  accessLevel: AccessLevel;
+  joinedAt: string;
+  /**
+   * When the platform suspended the account.
+   */
+  suspendedAt: string | null;
+  /**
+   * When the account's deletion started.
+   */
+  deletionStartedAt: string | null;
+};
+
+export type EventMemberListResponseDto = {
+  items: Array<EventMemberDto>;
+  /**
+   * Opaque cursor for the next page (GET /admin/events/:eventId/members); null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type EventDetailResponseDto = {
+  id: string;
+  title: string;
+  createdAt: string;
+  /**
+   * The moderation status. SUSPENDED also when the event is under review as well.
+   */
+  status: EventStatus;
+  /**
+   * When it went under review; null when it isn't.
+   */
+  underReviewAt: string | null;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  galleryState: GalleryState;
+  galleryOpensAt: string;
+  /**
+   * Null on a plan that never closes.
+   */
+  galleryClosesAt: string | null;
+  /**
+   * IANA time zone the event's days are in.
+   */
+  timezone: string;
+  plan: EventPlan;
+  limits: EventLimitsResponseDto;
+  usage: EventUsageResponseDto;
+  /**
+   * Calendar day of the event (YYYY-MM-DD).
+   */
+  date: string;
+  /**
+   * How many days the gallery stays open, as the host picked. Null on a plan that never closes.
+   */
+  galleryWindowDays: number | null;
+  /**
+   * When the hourly job closed the gallery and removed the photos no open report needs. galleryState is CLOSED from galleryClosesAt on, before the job gets there.
+   */
+  galleryClosedAt: string | null;
+  /**
+   * When an organizer closed the event early; null otherwise.
+   */
+  deactivatedAt: string | null;
+  openReports: EventOpenReportsDto;
+  /**
+   * The 50 longest-standing organizers, longest first. They are among the members too.
+   */
+  organizers: Array<EventMemberDto>;
+  /**
+   * The first page of its members in every role, first joined first. usage.members has their number.
+   */
+  members: EventMemberListResponseDto;
+};
+
 /**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
@@ -3146,6 +3240,173 @@ export type EventLookupControllerSearchResponses = {
 export type EventLookupControllerSearchResponse =
   EventLookupControllerSearchResponses[keyof EventLookupControllerSearchResponses];
 
+export type PlatformModerationControllerDeleteEventData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/events/{eventId}";
+};
+
+export type PlatformModerationControllerDeleteEventErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PlatformModerationControllerDeleteEventError =
+  PlatformModerationControllerDeleteEventErrors[keyof PlatformModerationControllerDeleteEventErrors];
+
+export type PlatformModerationControllerDeleteEventResponses = {
+  /**
+   * Event deleted (empty data envelope at runtime)
+   */
+  204: void;
+};
+
+export type PlatformModerationControllerDeleteEventResponse =
+  PlatformModerationControllerDeleteEventResponses[keyof PlatformModerationControllerDeleteEventResponses];
+
+export type EventLookupControllerOpenData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/events/{eventId}";
+};
+
+export type EventLookupControllerOpenErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No event with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type EventLookupControllerOpenError = EventLookupControllerOpenErrors[keyof EventLookupControllerOpenErrors];
+
+export type EventLookupControllerOpenResponses = {
+  /**
+   * The event
+   */
+  200: {
+    data: EventDetailResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type EventLookupControllerOpenResponse =
+  EventLookupControllerOpenResponses[keyof EventLookupControllerOpenResponses];
+
+export type PlatformModerationControllerEditEventData = {
+  body: EditEventAsPlatformDto;
+  path: {
+    eventId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/events/{eventId}";
+};
+
+export type PlatformModerationControllerEditEventErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PlatformModerationControllerEditEventError =
+  PlatformModerationControllerEditEventErrors[keyof PlatformModerationControllerEditEventErrors];
+
+export type PlatformModerationControllerEditEventResponses = {
+  /**
+   * Event updated (empty data envelope at runtime)
+   */
+  204: void;
+};
+
+export type PlatformModerationControllerEditEventResponse =
+  PlatformModerationControllerEditEventResponses[keyof PlatformModerationControllerEditEventResponses];
+
+export type EventLookupControllerListMembersData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v2/admin/events/{eventId}/members";
+};
+
+export type EventLookupControllerListMembersErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No event with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type EventLookupControllerListMembersError =
+  EventLookupControllerListMembersErrors[keyof EventLookupControllerListMembersErrors];
+
+export type EventLookupControllerListMembersResponses = {
+  /**
+   * Members, first joined first
+   */
+  200: {
+    data: EventMemberListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type EventLookupControllerListMembersResponse =
+  EventLookupControllerListMembersResponses[keyof EventLookupControllerListMembersResponses];
+
 export type PlatformModerationControllerListReportsData = {
   body?: never;
   path?: never;
@@ -3546,80 +3807,6 @@ export type PlatformModerationControllerRestoreEventResponses = {
 
 export type PlatformModerationControllerRestoreEventResponse =
   PlatformModerationControllerRestoreEventResponses[keyof PlatformModerationControllerRestoreEventResponses];
-
-export type PlatformModerationControllerDeleteEventData = {
-  body?: never;
-  path: {
-    eventId: string;
-  };
-  query?: never;
-  url: "/api/v2/admin/events/{eventId}";
-};
-
-export type PlatformModerationControllerDeleteEventErrors = {
-  /**
-   * Missing or invalid access token
-   */
-  401: unknown;
-  /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
-   */
-  403: unknown;
-  /**
-   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
-   */
-  429: ApiErrorDto;
-};
-
-export type PlatformModerationControllerDeleteEventError =
-  PlatformModerationControllerDeleteEventErrors[keyof PlatformModerationControllerDeleteEventErrors];
-
-export type PlatformModerationControllerDeleteEventResponses = {
-  /**
-   * Event deleted (empty data envelope at runtime)
-   */
-  204: void;
-};
-
-export type PlatformModerationControllerDeleteEventResponse =
-  PlatformModerationControllerDeleteEventResponses[keyof PlatformModerationControllerDeleteEventResponses];
-
-export type PlatformModerationControllerEditEventData = {
-  body: EditEventAsPlatformDto;
-  path: {
-    eventId: string;
-  };
-  query?: never;
-  url: "/api/v2/admin/events/{eventId}";
-};
-
-export type PlatformModerationControllerEditEventErrors = {
-  /**
-   * Missing or invalid access token
-   */
-  401: unknown;
-  /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
-   */
-  403: unknown;
-  /**
-   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
-   */
-  429: ApiErrorDto;
-};
-
-export type PlatformModerationControllerEditEventError =
-  PlatformModerationControllerEditEventErrors[keyof PlatformModerationControllerEditEventErrors];
-
-export type PlatformModerationControllerEditEventResponses = {
-  /**
-   * Event updated (empty data envelope at runtime)
-   */
-  204: void;
-};
-
-export type PlatformModerationControllerEditEventResponse =
-  PlatformModerationControllerEditEventResponses[keyof PlatformModerationControllerEditEventResponses];
 
 export type PlatformModerationControllerRemoveCoverData = {
   body?: never;

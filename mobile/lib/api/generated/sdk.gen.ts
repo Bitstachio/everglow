@@ -29,6 +29,12 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterErrors,
   DevicesControllerUnregisterResponses,
+  EventLookupControllerListMembersData,
+  EventLookupControllerListMembersErrors,
+  EventLookupControllerListMembersResponses,
+  EventLookupControllerOpenData,
+  EventLookupControllerOpenErrors,
+  EventLookupControllerOpenResponses,
   EventLookupControllerSearchData,
   EventLookupControllerSearchErrors,
   EventLookupControllerSearchResponses,
@@ -1096,6 +1102,81 @@ export const eventLookupControllerSearch = <ThrowOnError extends boolean = false
   });
 
 /**
+ * Delete an event (platform moderators)
+ *
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
+ */
+export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerDeleteEventResponses,
+  PlatformModerationControllerDeleteEventErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    PlatformModerationControllerDeleteEventResponses,
+    PlatformModerationControllerDeleteEventErrors,
+    ThrowOnError
+  >({ url: "/api/v2/admin/events/{eventId}", ...options });
+
+/**
+ * Get an event in context (platform moderators)
+ *
+ * Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, description or invite links. Every request is logged with the moderator's id (event.viewed).
+ */
+export const eventLookupControllerOpen = <ThrowOnError extends boolean = false>(
+  options: Options<EventLookupControllerOpenData, ThrowOnError>,
+): RequestResult<EventLookupControllerOpenResponses, EventLookupControllerOpenErrors, ThrowOnError> =>
+  (options.client ?? client).get<EventLookupControllerOpenResponses, EventLookupControllerOpenErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/events/{eventId}",
+    ...options,
+  });
+
+/**
+ * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ */
+export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerEditEventResponses,
+  PlatformModerationControllerEditEventErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PlatformModerationControllerEditEventResponses,
+    PlatformModerationControllerEditEventErrors,
+    ThrowOnError
+  >({
+    url: "/api/v2/admin/events/{eventId}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembers = <ThrowOnError extends boolean = false>(
+  options: Options<EventLookupControllerListMembersData, ThrowOnError>,
+): RequestResult<EventLookupControllerListMembersResponses, EventLookupControllerListMembersErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    EventLookupControllerListMembersResponses,
+    EventLookupControllerListMembersErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/events/{eventId}/members",
+    ...options,
+  });
+
+/**
  * List reports across events (platform moderators)
  *
  * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
@@ -1314,49 +1395,6 @@ export const platformModerationControllerRestoreEvent = <ThrowOnError extends bo
     PlatformModerationControllerRestoreEventErrors,
     ThrowOnError
   >({ url: "/api/v2/admin/events/{eventId}/restore", ...options });
-
-/**
- * Delete an event (platform moderators)
- *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
- */
-export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
-  options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
-): RequestResult<
-  PlatformModerationControllerDeleteEventResponses,
-  PlatformModerationControllerDeleteEventErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).delete<
-    PlatformModerationControllerDeleteEventResponses,
-    PlatformModerationControllerDeleteEventErrors,
-    ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}", ...options });
-
-/**
- * Fix a reported event's title or description (platform moderators)
- *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
- */
-export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
-  options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
-): RequestResult<
-  PlatformModerationControllerEditEventResponses,
-  PlatformModerationControllerEditEventErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).patch<
-    PlatformModerationControllerEditEventResponses,
-    PlatformModerationControllerEditEventErrors,
-    ThrowOnError
-  >({
-    url: "/api/v2/admin/events/{eventId}",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
 
 /**
  * Remove a reported event's cover (platform moderators)
