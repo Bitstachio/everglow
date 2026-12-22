@@ -18,6 +18,8 @@ export interface MetricsRange {
   days: string[];
   previousFrom: string;
   previousTo: string;
+  /** Every day from `previousFrom` to `previousTo`, oldest first. */
+  previousDays: string[];
 }
 
 /** `day` moved by `days` on the calendar. */
@@ -30,6 +32,13 @@ export const startOfReportingDay = (day: string): Date =>
 
 /** A day as Prisma reads and writes a `@db.Date` column. */
 export const dateColumn = (day: string): Date => new Date(`${day}T00:00:00.000Z`);
+
+/** Every day from `from` to `to`, both included. */
+const daysBetween = (from: string, to: string): string[] => {
+  const days: string[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) days.push(day);
+  return days;
+};
 
 const parseDay = (name: string, value: string): string => {
   const day = parseCalendarDate(value);
@@ -56,7 +65,8 @@ export const resolveMetricsRange = (query: { from?: string; to?: string }, now: 
     );
   }
 
-  const days: string[] = [];
-  for (let day = from; day <= to; day = addDays(day, 1)) days.push(day);
-  return { from, to, days, previousFrom: addDays(from, -days.length), previousTo: addDays(from, -1) };
+  const days = daysBetween(from, to);
+  const previousFrom = addDays(from, -days.length);
+  const previousTo = addDays(from, -1);
+  return { from, to, days, previousFrom, previousTo, previousDays: daysBetween(previousFrom, previousTo) };
 };
