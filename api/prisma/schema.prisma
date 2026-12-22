@@ -761,6 +761,56 @@ model ReportFormerOrganizer {
   @@index([userId])
 }
 
+// What someone on the platform's team did under /admin (docs/moderation.md §8).
+// A stable code: the dashboard puts it into words. Codes are only ever added,
+// since entries that carry them are never rewritten.
+enum AdminAuditAction {
+  REPORT_VIEWED
+  REPORT_EVIDENCE_VIEWED
+  REPORT_DISMISSED
+  REPORT_PHOTO_REMOVED
+  REPORT_MEMBER_REMOVED
+  REPORT_HOLD_SET
+  REPORT_HOLD_RELEASED
+  REPORT_AUTHORITY_REPORTED
+  EVENT_EDITED
+  EVENT_COVER_REMOVED
+  EVENT_SUSPENDED
+  EVENT_RESTORED
+  EVENT_REVIEW_LIFTED
+  EVENT_DELETED
+  ACCOUNT_SUSPENDED
+  ACCOUNT_UNSUSPENDED
+}
+
+// The permanent record of those actions. No foreign keys, on purpose: an entry
+// outlives the account, event and report it names, and never stops one from
+// being deleted. It holds ids, never a name, a title or anything a person
+// wrote, so once an account is deleted its entries name nobody. A trigger
+// refuses every UPDATE, DELETE and TRUNCATE. Written only through
+// recordAdminAction (api/src/moderation/admin-audit.ts).
+model AdminAuditEntry {
+  id           String           @id @default(uuid()) @db.Uuid
+  createdAt    DateTime         @default(now())
+  // The moderator or admin who acted.
+  actorId      String           @db.Uuid
+  action       AdminAuditAction
+  // What it was done to, and where: a report's entry also has its event.
+  reportId     String?          @db.Uuid
+  eventId      String?          @db.Uuid
+  // The account acted on. Never who filed a report, nor whom it is about.
+  targetUserId String?          @db.Uuid
+  // The moderator was part of the case, and nobody else could take it.
+  ownCase      Boolean          @default(false)
+  // Dates, counts, flags and enum values that belong to the action.
+  details      Json?
+
+  // Newest first: the whole log, one person's, or one action's.
+  @@index([createdAt, id])
+  @@index([actorId, createdAt, id])
+  @@index([action, createdAt, id])
+}
+
 // Who handles a report (docs/moderation.md §3).
 enum ReportQueue {
   ORGANIZERS
