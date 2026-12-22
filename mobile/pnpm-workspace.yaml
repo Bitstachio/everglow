@@ -16,6 +16,10 @@ nodeLinker: hoisted
 # css-select and svgo, which read the styles inside SVG files we bundle, ask for
 # a css-what with known flaws. Drop these once react-native-svg and
 # react-native-svg-transformer bring in css-what 8.1 or later by themselves.
+#
+# simple-plist, which Expo uses to read our own iOS project files at build time,
+# asks for a plist with a known flaw. Drop this once `pnpm why plist` shows that
+# its parent asks for 5.0.1 or later by itself.
 overrides:
   lightningcss: 1.30.1
   "@hey-api/shared>cross-spawn": 7.1.2
@@ -25,6 +29,7 @@ overrides:
   "@typescript-eslint/typescript-estree>minimatch": ^11.0.8
   "css-select@5>css-what": ^8.1.0
   "svgo@3>css-what": ^8.1.0
+  "simple-plist>plist": ^5.0.1
 
 allowBuilds:
   "@parcel/watcher": true
