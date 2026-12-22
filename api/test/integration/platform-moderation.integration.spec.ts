@@ -95,6 +95,38 @@ describe("Platform moderation (integration)", () => {
     expect(JSON.stringify(body)).not.toContain("photos/u/e/p");
   });
 
+  // What each filter finds is in test/db/platform-report-list.db.spec.ts.
+  it.each([
+    ["one queue and status", "queue=ORGANIZERS&status=DISMISSED"],
+    ["several", "queue=PLATFORM&queue=ORGANIZERS&status=ACTIONED&status=TARGET_GONE&reason=SPAM&reason=OTHER"],
+    ["an empty search", "search=%20"],
+    [
+      "everything else",
+      `eventId=${TEST_EVENT_ID}&reporterId=${TEST_USER_ID}&subjectUserId=${TEST_USER_ID}&search=lake`,
+    ],
+  ])("filters the list by %s", async (_what, query) => {
+    asModerator(prisma);
+
+    await request(httpServer)
+      .get(adminPath(`reports?${query}`))
+      .set(authHeader())
+      .expect(200);
+  });
+
+  it.each(["queue=NOBODY", "status=OPEN&status=LOST", "reason=BORING", "reporterId=me", "subjectUserId=me"])(
+    "answers 400 to ?%s, reading no report",
+    async (query) => {
+      asModerator(prisma);
+
+      await request(httpServer)
+        .get(adminPath(`reports?${query}`))
+        .set(authHeader())
+        .expect(400);
+
+      expect(prisma.report.findMany).not.toHaveBeenCalled();
+    },
+  );
+
   describe("every /admin route", () => {
     const routeLabel = (method: string, path: string) => `${method.toUpperCase()} /admin/${path}`;
     const send = (method: (typeof ADMIN_ROUTES)[number][0], path: string, body?: object) =>
