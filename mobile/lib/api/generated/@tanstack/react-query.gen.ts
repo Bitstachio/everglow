@@ -43,6 +43,7 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  metricsControllerGrowth,
   metricsControllerOverview,
   type Options,
   photosControllerConfirmUploads,
@@ -179,6 +180,9 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  MetricsControllerGrowthData,
+  MetricsControllerGrowthError,
+  MetricsControllerGrowthResponse,
   MetricsControllerOverviewData,
   MetricsControllerOverviewError,
   MetricsControllerOverviewResponse,
@@ -2714,4 +2718,31 @@ export const metricsControllerOverviewOptions = (options?: Options<MetricsContro
       return data;
     },
     queryKey: metricsControllerOverviewQueryKey(options),
+  });
+
+export const metricsControllerGrowthQueryKey = (options?: Options<MetricsControllerGrowthData>) =>
+  createQueryKey("metricsControllerGrowth", options);
+
+/**
+ * Get where new accounts come from (platform moderators)
+ *
+ * The accounts made in the range, by how their first event came about and how far they have come.
+ */
+export const metricsControllerGrowthOptions = (options?: Options<MetricsControllerGrowthData>) =>
+  queryOptions<
+    MetricsControllerGrowthResponse,
+    AxiosError<MetricsControllerGrowthError>,
+    MetricsControllerGrowthResponse,
+    ReturnType<typeof metricsControllerGrowthQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerGrowth({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerGrowthQueryKey(options),
   });

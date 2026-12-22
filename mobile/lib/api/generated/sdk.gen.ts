@@ -98,6 +98,9 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  MetricsControllerGrowthData,
+  MetricsControllerGrowthErrors,
+  MetricsControllerGrowthResponses,
   MetricsControllerOverviewData,
   MetricsControllerOverviewErrors,
   MetricsControllerOverviewResponses,
@@ -1485,5 +1488,19 @@ export const metricsControllerOverview = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<MetricsControllerOverviewResponses, MetricsControllerOverviewErrors, ThrowOnError>({
     responseType: "json",
     url: "/api/v2/admin/metrics/overview",
+    ...options,
+  });
+
+/**
+ * Get where new accounts come from (platform moderators)
+ *
+ * The accounts made in the range, by how their first event came about and how far they have come.
+ */
+export const metricsControllerGrowth = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerGrowthData, ThrowOnError>,
+): RequestResult<MetricsControllerGrowthResponses, MetricsControllerGrowthErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerGrowthResponses, MetricsControllerGrowthErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/growth",
     ...options,
   });

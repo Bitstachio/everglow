@@ -4023,6 +4023,78 @@
           "admin"
         ]
       }
+    },
+    "/api/v2/admin/metrics/growth": {
+      "get": {
+        "description": "The accounts made in the range, by how their first event came about and how far they have come.",
+        "operationId": "MetricsController_growth",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GrowthMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get where new accounts come from (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -7476,6 +7548,136 @@
           "standing",
           "standingBefore",
           "totals",
+          "days"
+        ]
+      },
+      "GrowthTotalsDto": {
+        "type": "object",
+        "properties": {
+          "newAccounts": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "newEvents": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "joins": {
+            "description": "People who joined someone else's event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "newAccounts",
+          "newEvents",
+          "joins"
+        ]
+      },
+      "FirstStepsDto": {
+        "type": "object",
+        "properties": {
+          "invited": {
+            "type": "integer",
+            "description": "The first event they are in is someone else's."
+          },
+          "created": {
+            "type": "integer",
+            "description": "The first event they are in is their own."
+          },
+          "neither": {
+            "type": "integer",
+            "description": "In no event, or no longer."
+          },
+          "accounts": {
+            "type": "integer",
+            "description": "All of them: `invited`, `created` and `neither` together."
+          },
+          "onboarded": {
+            "type": "integer",
+            "description": "Those who picked a name and a username."
+          },
+          "inAnEvent": {
+            "type": "integer",
+            "description": "Those who did, and are in an event."
+          }
+        },
+        "required": [
+          "invited",
+          "created",
+          "neither",
+          "accounts",
+          "onboarded",
+          "inAnEvent"
+        ]
+      },
+      "GrowthDayDto": {
+        "type": "object",
+        "properties": {
+          "invited": {
+            "type": "integer",
+            "description": "The first event they are in is someone else's."
+          },
+          "created": {
+            "type": "integer",
+            "description": "The first event they are in is their own."
+          },
+          "neither": {
+            "type": "integer",
+            "description": "In no event, or no longer."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          }
+        },
+        "required": [
+          "invited",
+          "created",
+          "neither",
+          "day"
+        ]
+      },
+      "GrowthMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/GrowthTotalsDto"
+          },
+          "firstSteps": {
+            "description": "Counted from the accounts themselves, so it also covers days before `collectedFrom`. A little lower than `totals.newAccounts`: accounts deleted since aren't in it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FirstStepsDto"
+              }
+            ]
+          },
+          "previousFirstSteps": {
+            "description": "The same for the accounts made in the days right before.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FirstStepsDto"
+              }
+            ]
+          },
+          "days": {
+            "description": "Every day of the range, oldest first. Zero means none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrowthDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "totals",
+          "firstSteps",
+          "previousFirstSteps",
           "days"
         ]
       },
