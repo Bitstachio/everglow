@@ -2,7 +2,7 @@
 
 Numbers the API keeps for the admin dashboard's charts, because they are gone otherwise: closing a gallery deletes its photo rows, and nothing else says what the app looked like on a past day. They are counts only. No table here holds an account id, a title or anything a person wrote, and nothing follows what one account does.
 
-Nothing reads them yet. The dashboard's endpoints come later ([EV-130](https://linear.app/mehrshadfb/issue/EV-130)).
+The dashboard reads them through `/admin/metrics` ([below](#reading-them-adminmetrics)).
 
 ## When a gallery closes: `GallerySummary`
 
@@ -81,3 +81,26 @@ One row per day for the whole app. `DailyTotalsService` writes it at 00:20 in To
 - more of the same on a day filled in later, because there was more time to delete. `createdAt` says when the row was written.
 
 Deleting something later never changes a row that is already written.
+
+## Reading them: `/admin/metrics`
+
+Read only, for platform moderators and admins, one route per dashboard screen (`api/src/metrics/`). Every answer is counts: no account ids, no names, and nothing about when anyone last used the app.
+
+| Route                         | Answers                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `GET /admin/metrics/overview` | What happened per day, and how things stood at the end of the latest measured day. |
+
+**The range** is `from` and `to`, both included, in the days above. It ends yesterday at the latest, because today isn't over, and holds at most 90 days (`METRICS_MAX_DAYS`), enough for twelve weeks. Without either, it is the last 30 days.
+
+**A gap never looks like a zero.** Every day of the range is in `days`, with a `status`:
+
+| `status`            | The day                                                                                              | Its numbers                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `COUNTED`           | was counted the night after                                                                          | all there                                       |
+| `COUNTED_LATE`      | was missed and filled in by a later run                                                              | what happened is there, how things stood is not |
+| `MISSING`           | has no row though counting had begun. A run may still fill it in, and yesterday has none until 00:20 | null                                            |
+| `BEFORE_COLLECTION` | is before the first row there is                                                                     | null                                            |
+
+A total adds up the days that were counted, and `range.daysCounted` says how many those are. `previous`, the same number of days right before, is null unless every day of both periods was counted: 30 days next to 3 would read as growth.
+
+**They are cheap enough for every page load.** They read the stored tables, never the photos or the events themselves.
