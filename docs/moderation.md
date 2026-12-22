@@ -240,7 +240,7 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
 | The reporter   | `ReportReceiptResponseDto` from the `POST`s, the repeat included: `id`, `targetType`, `reason`, `note`, `status`, `createdAt`                                                      | the queue, the subject, who handles it or how it closed (§13)                                                      |
 | Organizers     | `ReportResponseDto` in the list and from `PATCH`: the target, the subject, the reason and note, the queue, the status and when it closed                                           | the reporter; why and by whom it closed; reports about themselves, about the event, or with a platform-only reason |
 | Platform, list | `PlatformReportListItemDto` on `GET /admin/reports`: the organizers' fields plus the event's title, the reporter, how and by whom it closed, escalation, hold and evidence summary | `authorityReference`                                                                                               |
-| Platform, one  | `PlatformReportResponseDto` on `GET /admin/reports/:reportId` and the action responses: the list fields plus `authorityReference`                                                  | the evidence object's key or a URL (§7)                                                                            |
+| Platform, one  | `PlatformReportResponseDto` on `GET /admin/reports/:reportId` and the action responses: the list fields plus `authorityReference`, and `photosDeletedIfDismissed` (§4)             | the evidence object's key or a URL (§7)                                                                            |
 
 - **Reporting is allowed after the gallery closes**, for members and the event. Photos can't be reported then, since none can be seen (§5).
 - The list uses the same keyset pagination as the photo list (`api/src/common/pagination`).
@@ -394,6 +394,15 @@ While an event is under review:
 The report that puts the event under review is escalated with `event_under_review` (§9); later reports are not, since the event is already there. The update only matches an event not yet under review, so of two reports that cross the threshold together exactly one says so.
 
 **Only the platform lifts it**: with `POST /admin/events/:eventId/lift-review` or a restore (§8), or by dismissing the last OPEN event report (`PATCH /admin/reports/:reportId` with `DISMISS`), which lifts the review in the same transaction and logs `event.review.lifted` with `trigger: "dismissal"`. A single false child-safety report therefore no longer freezes an event past its dismissal. Organizers resolving other reports do not lift it.
+
+**A dismissal can delete photos, and the answer warns of it.** After the gallery has closed, a report on a photo, or the review an event report keeps up, is all that holds photos back from the close job (§7). Dismissing the last one lets them go, which nothing in the word "dismiss" says. So `GET /admin/reports/:reportId`, and every answer with a single report, has `photosDeletedIfDismissed`:
+
+- the number of photos the dismissal would cause to be deleted for good: within the hour, or within a day when the event has no members left and goes as a whole (§7);
+- 0 when nothing would go: the gallery is open, another report or the review still holds them, or they are about to go anyway;
+- null once the report is closed, and on a report about the moderator who asks (§8), since the number depends on the event's other reports;
+- as things are at that moment. It is a warning to show before the decision, not a promise.
+
+The close job and this number read the same rule, `removablePhotos` (`api/src/photos/removable-photos.ts`), so whatever else comes to hold a closed gallery's photos belongs there. The other verdicts have no such number: they delete what they name.
 
 ---
 

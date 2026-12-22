@@ -95,7 +95,7 @@ To go back, unset it and deploy.
 2. Look at the evidence if the reason needs it.
 3. Decide with `PATCH /admin/reports/:reportId`:
    - **Violates the terms:** `REMOVE_PHOTO` for a photo, `REMOVE_MEMBER` for a person (`photos: DELETE` to remove all their photos in the event). On a photo that is already gone, `REMOVE_PHOTO` upholds the report.
-   - **Doesn't:** `DISMISS`. A photo hidden by its reports comes back.
+   - **Doesn't:** `DISMISS`. A photo hidden by its reports comes back. After the gallery has closed it is deleted instead, as are all the event's photos once its last event report is dismissed: `photosDeletedIfDismissed` on the report says how many.
 4. For a report about the event itself, decide on the event:
    - **Fine:** `POST /admin/events/:eventId/restore` dismisses its event reports and lifts the review. Dismissing the last OPEN event report with `PATCH` lifts the review as well.
    - **Fixable:** fix the title or description, or remove the cover, then restore.
