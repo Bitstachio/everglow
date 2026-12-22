@@ -742,6 +742,8 @@ model ReportEvidence {
   @@index([quarantineFailedAt])
   // Confirm refuses a photo whose hash matches a removed intimate image.
   @@index([sha256])
+  // Which reports are about a moderator's photo or cover (findReportIdsAbout).
+  @@index([subjectUserId])
 }
 
 // Someone who organized the event of a report about it, and no longer does, or

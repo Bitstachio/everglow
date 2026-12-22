@@ -11,6 +11,7 @@ import type { AxiosError } from "axios";
 
 import { client } from "../client.gen";
 import {
+  adminAuditLogControllerList,
   appControllerGetHello,
   blocksControllerBlock,
   blocksControllerList,
@@ -77,6 +78,9 @@ import {
   usersControllerUpdateMe,
 } from "../sdk.gen";
 import type {
+  AdminAuditLogControllerListData,
+  AdminAuditLogControllerListError,
+  AdminAuditLogControllerListResponse,
   AppControllerGetHelloData,
   BlocksControllerBlockData,
   BlocksControllerBlockError,
@@ -2230,4 +2234,75 @@ export const platformModerationControllerUnsuspendUserMutation = (
     },
   };
   return mutationOptions;
+};
+
+export const adminAuditLogControllerListQueryKey = (options?: Options<AdminAuditLogControllerListData>) =>
+  createQueryKey("adminAuditLogControllerList", options);
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerListOptions = (options?: Options<AdminAuditLogControllerListData>) =>
+  queryOptions<
+    AdminAuditLogControllerListResponse,
+    AxiosError<AdminAuditLogControllerListError>,
+    AdminAuditLogControllerListResponse,
+    ReturnType<typeof adminAuditLogControllerListQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await adminAuditLogControllerList({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: adminAuditLogControllerListQueryKey(options),
+  });
+
+export const adminAuditLogControllerListInfiniteQueryKey = (
+  options?: Options<AdminAuditLogControllerListData>,
+): QueryKey<Options<AdminAuditLogControllerListData>> => createQueryKey("adminAuditLogControllerList", options, true);
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerListInfiniteOptions = (options?: Options<AdminAuditLogControllerListData>) => {
+  const opts = infiniteQueryOptions<
+    AdminAuditLogControllerListResponse,
+    AxiosError<AdminAuditLogControllerListError>,
+    InfiniteData<AdminAuditLogControllerListResponse>,
+    QueryKey<Options<AdminAuditLogControllerListData>>,
+    string | Pick<QueryKey<Options<AdminAuditLogControllerListData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<QueryKey<Options<AdminAuditLogControllerListData>>[0], "body" | "headers" | "path" | "query"> =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await adminAuditLogControllerList({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: adminAuditLogControllerListInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
 };
