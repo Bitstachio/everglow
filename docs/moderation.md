@@ -33,6 +33,7 @@ Everything lives in `api/src/moderation/`. The `events` and `photos` modules gai
 | Child-safety images: identical-copy removal and refusing re-uploads (§7)                                 | Built                   | [EV-239](https://linear.app/mehrshadfb/issue/EV-239)                                                                                                                                                         |
 | Platform tools: act on any report, evidence links, holds, lift reviews (§8)                              | Built                   | [EV-59](https://linear.app/mehrshadfb/issue/EV-59)                                                                                                                                                           |
 | Suspending accounts and events, fixing and deleting events (§8)                                          | Built                   | [EV-58](https://linear.app/mehrshadfb/issue/EV-58)                                                                                                                                                           |
+| A permanent record of what moderators do (§8, The audit log)                                             | Built for reports       | [EV-123](https://linear.app/mehrshadfb/issue/EV-123)                                                                                                                                                         |
 | Upload screening (§11)                                                                                   | Planned                 | Filed once this design is agreed                                                                                                                                                                             |
 | Telling organizers about reports and uploaders about removals                                            | Planned                 | [EV-33](https://linear.app/mehrshadfb/issue/EV-33)                                                                                                                                                           |
 
@@ -572,6 +573,7 @@ Deletes waiting for moderation ([EV-106](https://linear.app/mehrshadfb/issue/EV-
 | `note`                                        | As its report                                             | Never logged ([logging-conventions.md §3](../api/docs/logging-conventions.md#3-redaction--pii-the-non-negotiable-rule))             |
 | A deleted subject's username on evidence      | Nulled at account deletion; kept only while a `CHILD_SAFETY` or `LAW_ENFORCEMENT` hold runs | Nulled by the daily evidence job once the hold ends                                                                  |
 | Who used to organize a reported event (`ReportFormerOrganizer`) | As its report, or until their account is deleted | Deleted by cascade; nothing is kept |
+| What moderators did (`AdminAuditEntry`, §8) | For good, with no maximum yet: pending the legal review in [EV-62](https://linear.app/mehrshadfb/issue/EV-62) | Nothing deletes an entry. It holds ids and no personal details, so it says nothing about someone whose account is gone |
 | Blocks                                        | Until unblocked, or either account is deleted             | Deleted by cascade; nothing is kept                                                                                                 |
 | Event bans                                    | Until an organizer lifts them, or the event is deleted    | Survive account deletion on the tombstone (`CarriedBan`) and come back on a sign-in with the same identity ([account-deletion.md §6a](./account-deletion.md#6a-what-happens-to-the-accounts-data)) |
 | Account deletion tombstones                   | 30 days; with a suspension or a ban, at least 1 year after the deletion and while any report about the account is kept | Purged by the account-deletion reconciler ([authentication.md §6](./authentication.md#6-tombstones))                     |
@@ -669,6 +671,19 @@ This holds only while someone else can decide: another moderator who is not susp
 - **Only the database writes the table**, at the moment someone stops organizing the event (§1). No API answer or log line carries it: another moderator never learns from it who organized the event.
 - **It starts with the migration.** Reports filed before it are covered from then on, for everyone who still organized the event. Who had left before it was never recorded, so it is not guessed.
 - **An event without a report about it** leaves nothing to remember: a moderator who left it decides on it like any other.
+
+### The audit log
+
+Log lines are deleted after 90 days, and nobody can page through them. `AdminAuditEntry` is the permanent record: who did what, to which report, event or account, and when. The log lines (§9) stay as they are next to it, because the alerts read those.
+
+**What gets an entry:** opening a report, looking at its evidence, a verdict, setting or releasing a hold, and recording a report to the authorities. The actions on events and accounts are still only log lines. Listing the queue isn't an action and stays a log line too (`report.listed`). So does a request that was refused.
+
+- **An action and its entry are saved together.** A change writes its entry in its own transaction (`recordAdminAction`), so there is never one without the other.
+- **What can't be recorded isn't shown.** Opening a report and its evidence wait for the entry. If it can't be saved, the request fails and the image is closed unread.
+- **An entry holds ids and facts:** the moderator, the action's code, the report, its event, `ownCase`, and what belongs to the action (a hold's date and reason, how many reports a verdict closed). Never a name, a title, a note, an authority reference or an object's key.
+- **It names an account only when the action was on that account**, such as a member removed by a verdict. Who filed a report and whom it is about are not in it; they stay on the report, for as long as the report is kept (§7).
+- **Entries outlive what they name.** They have no foreign keys, so deleting an account, an event or a report changes no entry, and no entry holds up a delete. The id of a deleted account stays, and leads to nobody once its tombstone and the evidence about it are gone ([account-deletion.md §6a](./account-deletion.md#what-outlives-the-account)).
+- **Nobody edits or deletes one.** No route does, and a trigger refuses every `UPDATE`, `DELETE` and `TRUNCATE` on the table. That stops bugs and slips, not someone with the database owner's password, who could drop the trigger.
 
 **The target: act within 24 hours of a report reaching the platform**, and within 48 hours of an intimate-image request. Apple's reviewers expect the 24 hours, and the TAKE IT DOWN Act requires the 48. The overdue alert (§9) is the safety net.
 
@@ -785,5 +800,5 @@ The two list endpoints stay on the global default. The platform's endpoints (§8
 - **Appeals.** A removed photo or member has no appeal flow. When one comes, it goes to the platform, never back to the organizer who decided.
 - **Automatic removal.** No number of reports deletes a photo or removes a member. Hiding is the strongest automatic effect, and deleting is always someone's verdict.
 - **Hiding members.** A block filters photos. The blocked member still appears in the participants list, flagged for the blocker.
-- **A separate decision table.** One verdict writes the same outcome on every report it closes, and the logs carry the audit trail. A table of decisions, with appeals and overrulings linked to it, is for when appeals exist.
+- **A separate decision table.** One verdict writes the same outcome on every report it closes, and the audit log (§8) says who gave it. A table of decisions, with appeals and overrulings linked to it, is for when appeals exist.
 - **EU and UK duties.** These are DSA statements of reasons, its notice-and-action rules, and the UK Online Safety Act's risk assessment and records. They come with those markets.
