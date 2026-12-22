@@ -425,6 +425,7 @@ export const ROUTES: MatrixRoute[] = [
   account("GET /admin/metrics/events", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/metrics/plans", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/metrics/safety", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/app-health", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/reports", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   platformReport("GET /admin/reports/:reportId"),
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {

@@ -1,4 +1,5 @@
 import { INestApplication } from "@nestjs/common";
+import { SchedulerRegistry } from "@nestjs/schedule";
 import { PlatformRole, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
@@ -107,6 +108,47 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
 
     expectApiError(response.body, "BAD_REQUEST");
     expect(prisma.dailyTotals.findMany).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 PLATFORM_MODERATOR_ONLY to an account with no role", async () => {
+    prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
+
+    const response = await request(httpServer).get(path).set(authHeader()).expect(403);
+
+    expectApiError(response.body, "PLATFORM_MODERATOR_ONLY");
+  });
+});
+
+describe("GET /admin/metrics/app-health (integration)", () => {
+  const path = `/${API_GLOBAL_PREFIX}/admin/metrics/app-health`;
+  let app: INestApplication;
+  let prisma: DeepMockProxy<PrismaClient>;
+  let httpServer: Server;
+
+  beforeAll(async () => {
+    ({ app, prisma } = await createTestApp());
+    httpServer = app.getHttpServer() as Server;
+  });
+
+  afterAll(() => app.close());
+
+  beforeEach(() => {
+    mockReset(prisma);
+    prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: PlatformRole.MODERATOR });
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.notificationDelivery.groupBy.mockResolvedValue([] as never);
+    prisma.user.count.mockResolvedValue(0);
+    prisma.reportEvidence.count.mockResolvedValue(0);
+    prisma.notification.count.mockResolvedValue(0);
+  });
+
+  it("lists every scheduled job, also when nothing is recorded yet", async () => {
+    const response = await request(httpServer).get(path).set(authHeader()).expect(200);
+
+    const { data } = response.body as { data: { jobs: { job: string; status: string }[]; stuck: object } };
+    expect(data.jobs.map(({ job }) => job)).toEqual([...app.get(SchedulerRegistry).getCronJobs().keys()].sort());
+    expect(new Set(data.jobs.map(({ status }) => status))).toEqual(new Set(["NOT_SEEN"]));
+    expect(data.stuck).toEqual({ accountDeletions: 0, evidenceCopies: 0, notifications: 0 });
   });
 
   it("answers 403 PLATFORM_MODERATOR_ONLY to an account with no role", async () => {
