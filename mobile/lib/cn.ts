@@ -21,6 +21,7 @@ const TEXT_SIZES = [
   "leader-label",
   "name",
   "note",
+  "seal",
   "text-button",
   "title-event",
   "title-launch",
