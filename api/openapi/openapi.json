@@ -3581,6 +3581,78 @@
           "admin"
         ]
       }
+    },
+    "/api/v2/admin/metrics/plans": {
+      "get": {
+        "description": "How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.",
+        "operationId": "MetricsController_plans",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlanMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get where the plan gets in the way (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -6505,6 +6577,348 @@
           "firstGuest",
           "photoArrival",
           "openGalleries",
+          "days"
+        ]
+      },
+      "PlanTermsDto": {
+        "type": "object",
+        "properties": {
+          "maxActiveEvents": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Active events per account. Null for no limit."
+          },
+          "memberLimit": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Members per event. Null for no limit."
+          },
+          "storageLimitBytes": {
+            "type": "string",
+            "nullable": true,
+            "example": "3221225472",
+            "description": "Storage per gallery, in bytes as a decimal string. Null for no limit."
+          },
+          "galleryDayOptions": {
+            "description": "The gallery lengths a host can pick, shortest first.",
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "maxActiveEvents",
+          "memberLimit",
+          "storageLimitBytes",
+          "galleryDayOptions"
+        ]
+      },
+      "RefusalTotalsDto": {
+        "type": "object",
+        "properties": {
+          "activeEvents": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "eventMembers": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "eventStorage": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          }
+        },
+        "required": [
+          "activeEvents",
+          "eventMembers",
+          "eventStorage"
+        ]
+      },
+      "RefusedEventsDto": {
+        "type": "object",
+        "properties": {
+          "eventMembers": {
+            "type": "integer"
+          },
+          "eventStorage": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "eventMembers",
+          "eventStorage"
+        ]
+      },
+      "StoredDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "photoBytes": {
+            "type": "string",
+            "example": "286000000000",
+            "description": "Bytes of the photos' originals."
+          },
+          "openEvents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "photoBytes",
+          "openEvents"
+        ]
+      },
+      "PeriodBytesDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when no day of the range was counted."
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true,
+            "description": "The same over the days right before. Null unless every day of both periods was counted."
+          }
+        },
+        "required": [
+          "value",
+          "previous"
+        ]
+      },
+      "GalleriesByShareDto": {
+        "type": "object",
+        "properties": {
+          "fromPercent": {
+            "type": "integer",
+            "description": "Percent of the gallery's own limit, included."
+          },
+          "toPercent": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Not included. Null for no upper end."
+          },
+          "galleries": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromPercent",
+          "toPercent",
+          "galleries"
+        ]
+      },
+      "StorageBySizeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "description": "Fewest members."
+          },
+          "to": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Most members, included. Null for no upper end."
+          },
+          "galleries": {
+            "type": "integer"
+          },
+          "averageBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bytes per gallery. Null when there are none."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "galleries",
+          "averageBytes"
+        ]
+      },
+      "ClosedGalleriesDto": {
+        "type": "object",
+        "properties": {
+          "galleries": {
+            "type": "integer"
+          },
+          "averageBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when no gallery closed."
+          },
+          "medianBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Half of them held no more. Null when none closed."
+          },
+          "byShareOfLimit": {
+            "description": "How much of its limit each used, extra storage included.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleriesByShareDto"
+            }
+          },
+          "withoutLimit": {
+            "type": "integer",
+            "description": "Those with no storage limit. In none of the shares."
+          },
+          "bySize": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageBySizeDto"
+            }
+          }
+        },
+        "required": [
+          "galleries",
+          "averageBytes",
+          "medianBytes",
+          "byShareOfLimit",
+          "withoutLimit",
+          "bySize"
+        ]
+      },
+      "GalleryLengthDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null for a gallery that never closes."
+          },
+          "events": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "events"
+        ]
+      },
+      "PlanDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "activeEvents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "eventMembers": {
+            "type": "integer",
+            "nullable": true
+          },
+          "eventStorage": {
+            "type": "integer",
+            "nullable": true
+          },
+          "freedBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the galleries that closed that day held, in bytes."
+          },
+          "photoBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Stored at the end of the day, in bytes. Null when it wasn't measured, whatever the status."
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "activeEvents",
+          "eventMembers",
+          "eventStorage",
+          "freedBytes",
+          "photoBytes"
+        ]
+      },
+      "PlanMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanTermsDto"
+          },
+          "refusals": {
+            "$ref": "#/components/schemas/RefusalTotalsDto"
+          },
+          "refusedEvents": {
+            "$ref": "#/components/schemas/RefusedEventsDto"
+          },
+          "storage": {
+            "nullable": true,
+            "description": "At the end of the latest measured day of the range. Null when none was measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StoredDto"
+              }
+            ]
+          },
+          "storageBefore": {
+            "nullable": true,
+            "description": "At the end of the day before the range. Null when that day wasn't measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StoredDto"
+              }
+            ]
+          },
+          "freedBytes": {
+            "description": "What the galleries that closed held.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodBytesDto"
+              }
+            ]
+          },
+          "closedGalleries": {
+            "$ref": "#/components/schemas/ClosedGalleriesDto"
+          },
+          "galleryLengths": {
+            "description": "Events made in the range that still exist, by the length picked. Counted from the events, so it also covers days before `collectedFrom`. Every option of the plan is there.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleryLengthDto"
+            }
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "plan",
+          "refusals",
+          "refusedEvents",
+          "storage",
+          "storageBefore",
+          "freedBytes",
+          "closedGalleries",
+          "galleryLengths",
           "days"
         ]
       },
