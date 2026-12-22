@@ -28,7 +28,7 @@ type ChecklistCardProps = {
  * option is a checkbox for assistive tech.
  */
 export const ChecklistCard = ({ title, number, options, divider, footer, writeIn }: ChecklistCardProps) => (
-  <Paper tilt="right">
+  <Paper>
     <PaperHead title={title} number={number} />
     {options.map((option) => (
       <View key={option.key}>
