@@ -36,6 +36,7 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  metricsControllerEvents,
   metricsControllerGrowth,
   metricsControllerOverview,
   type Options,
@@ -152,6 +153,9 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  MetricsControllerEventsData,
+  MetricsControllerEventsError,
+  MetricsControllerEventsResponse,
   MetricsControllerGrowthData,
   MetricsControllerGrowthError,
   MetricsControllerGrowthResponse,
@@ -2292,4 +2296,31 @@ export const metricsControllerGrowthOptions = (options?: Options<MetricsControll
       return data;
     },
     queryKey: metricsControllerGrowthQueryKey(options),
+  });
+
+export const metricsControllerEventsQueryKey = (options?: Options<MetricsControllerEventsData>) =>
+  createQueryKey("metricsControllerEvents", options);
+
+/**
+ * Get how events turn out (platform moderators)
+ *
+ * Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.
+ */
+export const metricsControllerEventsOptions = (options?: Options<MetricsControllerEventsData>) =>
+  queryOptions<
+    MetricsControllerEventsResponse,
+    AxiosError<MetricsControllerEventsError>,
+    MetricsControllerEventsResponse,
+    ReturnType<typeof metricsControllerEventsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerEvents({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerEventsQueryKey(options),
   });

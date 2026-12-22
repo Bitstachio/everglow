@@ -77,6 +77,9 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  MetricsControllerEventsData,
+  MetricsControllerEventsErrors,
+  MetricsControllerEventsResponses,
   MetricsControllerGrowthData,
   MetricsControllerGrowthErrors,
   MetricsControllerGrowthResponses,
@@ -1361,5 +1364,19 @@ export const metricsControllerGrowth = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<MetricsControllerGrowthResponses, MetricsControllerGrowthErrors, ThrowOnError>({
     responseType: "json",
     url: "/api/v2/admin/metrics/growth",
+    ...options,
+  });
+
+/**
+ * Get how events turn out (platform moderators)
+ *
+ * Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.
+ */
+export const metricsControllerEvents = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerEventsData, ThrowOnError>,
+): RequestResult<MetricsControllerEventsResponses, MetricsControllerEventsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerEventsResponses, MetricsControllerEventsErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/events",
     ...options,
   });
