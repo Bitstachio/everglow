@@ -111,7 +111,7 @@ What it counts and when it writes:
 - **Few writes.** Runs are gathered in memory, and a job is written with its first run in each quarter of an hour.
   Those are the minutes the gallery and receipt jobs use the database anyway, so the job that ticks every minute
   writes 4 times an hour instead of 60 and does not keep a database awake that sleeps when idle. A failure is
-  written at once, and a stopping API writes what it holds.
+  written at once, so is the end of a run that went on for over a minute, and a stopping API writes what it holds.
 - **It can't hurt a job.** The job does not wait for the write, and its heartbeat line is the same with or without it.
   A write that fails is logged as `job_run.save_failed` and tried again with the job's next tick, so failures during a
   database outage show up after it.
