@@ -17,7 +17,7 @@ UPDATE "User" SET "platformRole" = NULL WHERE id = '<user id>';
 | `MODERATOR` | Whoever moderates         | Everything on this page                                         |
 | `ADMIN`     | Whoever runs the platform | The same. What only an admin may do will come with its endpoint |
 
-Everything here about a moderator holds for an admin too: their own case goes to someone else, and either can take the other's. Grant `ADMIN` only after a release that knows the role is running everywhere; an older one doesn't let the account in.
+Everything here about a moderator holds for an admin too: their own case goes to someone else, and either can take the other's. Grant `ADMIN` only after a release that knows the role is running everywhere. An older one fails on every request that reads the account, other people's included, such as the member list of an event the admin is in. So before going back to an older release, set every `ADMIN` to `MODERATOR`.
 
 **Give the role to the account the moderator signs in to with Google.** The dashboard allows only Google, and someone who also has a password sign-in has two accounts with two ids. They sign in to the phone app with Google once, which creates the account, and this shows whether an id is that one:
 
@@ -25,7 +25,7 @@ Everything here about a moderator holds for an admin too: their own case goes to
 SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "User" WHERE id = '<user id>';
 ```
 
-The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id.
+The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id, and everything but listing the queue is also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)).
 
 A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
@@ -66,6 +66,7 @@ To go back, unset it and deploy.
 | `GET /admin/me`                                 | Who you are signed in as, and your role: `MODERATOR` or `ADMIN` |
 | `GET /admin/users`                              | Find an account: `?q=` a part of its username or its id, `?status=SUSPENDED` or `DELETING`. Newest first. Logged with your id (`user.listed`), without the search text |
 | `GET /admin/users/:userId`                      | One account: its events and roles, its bans, and how many reports and blocks it made and received. `/events` lists its further events. Logged with your id (`user.viewed`, `user.events.listed`) |
+| `GET /admin/audit-log`                          | What moderators and admins did, newest first. `?actorId=`, `?action=` (repeat it for several), `?createdAfter=` and `?createdBefore=`. What others did to a report about you is left out |
 | `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=ORGANIZERS`, `?status=`, `?eventId=` to look elsewhere. Reports about you come apart, under `aboutCaller` |
 | `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt`. Logged with your id (`report.viewed`) |
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |

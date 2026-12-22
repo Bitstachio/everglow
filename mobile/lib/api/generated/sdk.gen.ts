@@ -12,6 +12,9 @@ import type {
   AccountLookupControllerSearchData,
   AccountLookupControllerSearchErrors,
   AccountLookupControllerSearchResponses,
+  AdminAuditLogControllerListData,
+  AdminAuditLogControllerListErrors,
+  AdminAuditLogControllerListResponses,
   AppControllerGetHelloData,
   AppControllerGetHelloResponses,
   BlocksControllerBlockData,
@@ -1390,3 +1393,21 @@ export const platformModerationControllerUnsuspendUser = <ThrowOnError extends b
     PlatformModerationControllerUnsuspendUserErrors,
     ThrowOnError
   >({ url: "/api/v2/admin/users/{userId}/unsuspend", ...options });
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerList = <ThrowOnError extends boolean = false>(
+  options?: Options<AdminAuditLogControllerListData, ThrowOnError>,
+): RequestResult<AdminAuditLogControllerListResponses, AdminAuditLogControllerListErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AdminAuditLogControllerListResponses,
+    AdminAuditLogControllerListErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/audit-log",
+    ...options,
+  });

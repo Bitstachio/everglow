@@ -44,6 +44,13 @@ export const NOTIFICATION_SEND_BATCH_SIZE = 50;
 /** Batches one sender run handles before leaving the rest to the next run. */
 export const NOTIFICATION_SEND_MAX_BATCHES_PER_RUN = 20;
 
+/**
+ * With nothing due, the sender still looks in the outbox on every multiple of
+ * this: the same minutes as the gallery and receipt jobs, so a database that
+ * sleeps when idle is woken once for all of them (docs/notifications.md §4).
+ */
+export const NOTIFICATION_IDLE_LOOK_MS = 15 * 60_000;
+
 /** How long a sender pass holds the notifications it claimed. Longer than any normal send. */
 export const NOTIFICATION_CLAIM_LEASE_SECONDS = 300;
 
