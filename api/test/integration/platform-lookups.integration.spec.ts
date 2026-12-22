@@ -10,6 +10,7 @@ import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
 import { buildEvent } from "./helpers/events.fixtures";
 import { TEST_BLOCK_ID, asModerator } from "./helpers/moderation.fixtures";
+import { buildFreePlan } from "./helpers/plans.fixtures";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 // Who may ask is in test/db/access-matrix; what a search finds is in the lookup suites of test/db.
@@ -135,5 +136,59 @@ describe("Platform lookups (integration)", () => {
         expectApiError(response.body, BAD_REQUEST_CODE);
       },
     );
+  });
+
+  describe("GET /admin/events", () => {
+    it("answers with exactly the contract, and nothing else of the event", async () => {
+      const event = buildEvent({
+        description: "Bring a dish",
+        coverS3Key: "event-covers/e/c",
+        bonusStorageBytes: 1024n,
+        galleryClosedAt: TEST_NOW,
+      });
+      prisma.event.findMany.mockResolvedValue([event]);
+      prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
+      (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([{ eventId: event.id, _count: { _all: 28 } }]);
+      (prisma.photo.groupBy as jest.Mock).mockResolvedValue([{ eventId: event.id, _sum: { sizeBytes: 2048 } }]);
+      (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ eventId: event.id, _count: { _all: 2 } }]);
+      prisma.eventAccess.findMany.mockResolvedValue([{ eventId: event.id, user: buildUserWithDetails() }] as never);
+
+      const response = await get("events", { q: "test", status: "ACTIVE", galleryState: "CLOSED" }).expect(200);
+
+      expect((response.body as { data: unknown }).data).toEqual({
+        items: [
+          {
+            id: event.id,
+            title: event.title,
+            createdAt: event.createdAt.toISOString(),
+            status: "ACTIVE",
+            underReviewAt: null,
+            suspendedAt: null,
+            galleryState: "CLOSED",
+            galleryOpensAt: event.galleryOpensAt.toISOString(),
+            galleryClosesAt: event.galleryClosesAt?.toISOString() ?? null,
+            timezone: event.timezone,
+            plan: "FREE",
+            limits: { members: 30, storageBytes: String(3 * 1024 ** 3 + 1024) },
+            usage: { members: 28, storageBytes: "2048" },
+            organizer: { userId: TEST_USER_ID, name: "Jane Doe", username: "jane.doe" },
+            openReportCount: 2,
+          },
+        ],
+        nextCursor: null,
+      });
+    });
+
+    it.each([
+      ["a blank search", { q: " " }],
+      ["a search longer than any title", { q: "a".repeat(101) }],
+      ["an unknown status", { status: "OPEN" }],
+      ["an unknown gallery state", { galleryState: "ACTIVE" }],
+    ])("refuses %s with 400, before it looks", async (_what, query) => {
+      const response = await get("events", query as Record<string, string>).expect(400);
+
+      expectApiError(response.body, BAD_REQUEST_CODE);
+      expect(prisma.event.findMany).not.toHaveBeenCalled();
+    });
   });
 });
