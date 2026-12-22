@@ -7,6 +7,8 @@ export const METRICS_DAY_STATUSES = {
   COUNTED: "COUNTED",
   /** Filled in by a later run: how things stood at its end was never measured. */
   COUNTED_LATE: "COUNTED_LATE",
+  /** The day recording began: what came earlier that day is missing. */
+  PARTIAL: "PARTIAL",
   /** No row, though counting had begun. */
   MISSING: "MISSING",
   /** Before the first day that was counted. */
@@ -72,8 +74,9 @@ export class MetricsDayDto {
     enum: METRICS_DAY_STATUSES,
     enumName: "MetricsDayStatus",
     description:
-      "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not " +
-      "counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+      "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: " +
+      "recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: " +
+      "before counting began. The day's numbers are null for the last two.",
   })
   status: MetricsDayStatus;
 }

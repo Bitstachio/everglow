@@ -86,22 +86,28 @@ Deleting something later never changes a row that is already written.
 
 Read only, for platform moderators and admins, one route per dashboard screen (`api/src/metrics/`). Every answer is counts: no account ids, no names, and nothing about when anyone last used the app.
 
-| Route                         | Answers                                                                                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/metrics/overview` | What happened per day, and how things stood at the end of the latest measured day.                                                             |
-| `GET /admin/metrics/growth`   | The accounts made in the range: whether their first event was someone else's or their own, how many have a name, and how many are in an event. |
+| Route                         | Answers                                                                                                                                                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /admin/metrics/overview` | What happened per day, and how things stood at the end of the latest measured day.                                                                                                                                             |
+| `GET /admin/metrics/growth`   | The accounts made in the range: whether their first event was someone else's or their own, how many have a name, and how many are in an event.                                                                                 |
+| `GET /admin/metrics/events`   | The galleries that closed in the range: how many were live (photos from at least 3 people), how many guests they had, when the first guest joined and on which day photos came. Also how big the galleries open right now are. |
 
 **The range** is `from` and `to`, both included, in the days above. It ends yesterday at the latest, because today isn't over, and holds at most 90 days (`METRICS_MAX_DAYS`), enough for twelve weeks. Without either, it is the last 30 days.
 
 **A gap never looks like a zero.** Every day of the range is in `days`, with a `status`:
 
-| `status`            | The day                                                                                              | Its numbers                                     |
-| ------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `COUNTED`           | was counted the night after                                                                          | all there                                       |
-| `COUNTED_LATE`      | was missed and filled in by a later run                                                              | what happened is there, how things stood is not |
-| `MISSING`           | has no row though counting had begun. A run may still fill it in, and yesterday has none until 00:20 | null                                            |
-| `BEFORE_COLLECTION` | is before the first row there is                                                                     | null                                            |
+| `status`            | The day                                                                                                                                | Its numbers                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `COUNTED`           | was counted the night after                                                                                                            | all there                                       |
+| `COUNTED_LATE`      | was missed and filled in by a later run                                                                                                | what happened is there, how things stood is not |
+| `PARTIAL`           | is the first day of `DailyTotals`. Recording began during it, so what came earlier that day is missing. Only for galleries that closed | there, and maybe too low                        |
+| `MISSING`           | has no row though counting had begun. A run may still fill it in, and yesterday has none until 00:20                                   | null                                            |
+| `BEFORE_COLLECTION` | is before the first row there is                                                                                                       | null                                            |
 
 A total adds up the days that were counted, and `range.daysCounted` says how many those are. `previous`, the same number of days right before, is null unless every day of both periods was counted: 30 days next to 3 would read as growth.
+
+**What is written the moment it happens has no row for a quiet day.** `GallerySummary` can't say by itself whether a day without rows had no galleries closing or was before it existed. It began in the same release as `DailyTotals`, so the first day of those says which: a later day without rows is a real zero.
+
+**Events are told by the galleries that closed**, not by those created in the range. Only a summary says how many people added photos without reading the photos, and an event that just opened has not had its chance yet. One that was called off before it opened isn't counted. When the first guest joined, and the length of a gallery, come from the event itself, so those leave out events deleted since. Photos are kept by Toronto day while a gallery's days are those of its event, so near midnight a photo can count toward the day next to its own.
 
 **They are cheap enough for every page load.** They read the stored tables, never the photos. The one exception is where new accounts come from, which nothing stores: it is counted from the accounts of the range that still exist, so it also covers days before the first row, and is a little lower than `newAccounts`, which was counted that night. Someone who left their only event, or whose event was deleted, counts as being in none.

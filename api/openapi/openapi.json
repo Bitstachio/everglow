@@ -4095,6 +4095,78 @@
           "admin"
         ]
       }
+    },
+    "/api/v2/admin/metrics/events": {
+      "get": {
+        "description": "Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.",
+        "operationId": "MetricsController_events",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EventMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get how events turn out (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -7459,10 +7531,11 @@
         "enum": [
           "COUNTED",
           "COUNTED_LATE",
+          "PARTIAL",
           "MISSING",
           "BEFORE_COLLECTION"
         ],
-        "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two."
+        "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two."
       },
       "OverviewDayDto": {
         "type": "object",
@@ -7473,7 +7546,7 @@
             "example": "2026-12-20"
           },
           "status": {
-            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MetricsDayStatus"
@@ -7678,6 +7751,265 @@
           "totals",
           "firstSteps",
           "previousFirstSteps",
+          "days"
+        ]
+      },
+      "EventTotalsDto": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "description": "Galleries that closed. One that never opened isn't counted.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "live": {
+            "description": "Those with photos from at least `liveContributors` people.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "guests": {
+            "description": "Their members when they closed, without the organizers.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "photos": {
+            "description": "Their photos when they closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "closed",
+          "live",
+          "guests",
+          "photos"
+        ]
+      },
+      "EventStepsDto": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "integer"
+          },
+          "hadGuest": {
+            "type": "integer",
+            "description": "More than one member."
+          },
+          "fiveOrMoreMembers": {
+            "type": "integer"
+          },
+          "fiveOrMoreMembersAndLive": {
+            "type": "integer",
+            "description": "Can be lower than `totals.live`: a gallery with fewer than five members can be live too."
+          }
+        },
+        "required": [
+          "closed",
+          "hadGuest",
+          "fiveOrMoreMembers",
+          "fiveOrMoreMembersAndLive"
+        ]
+      },
+      "LiveShareDto": {
+        "type": "object",
+        "properties": {
+          "galleries": {
+            "type": "integer"
+          },
+          "live": {
+            "type": "integer",
+            "description": "How many of them were live."
+          }
+        },
+        "required": [
+          "galleries",
+          "live"
+        ]
+      },
+      "FirstGuestDto": {
+        "type": "object",
+        "properties": {
+          "dayBeforeOrEarlier": {
+            "$ref": "#/components/schemas/LiveShareDto"
+          },
+          "onTheDay": {
+            "$ref": "#/components/schemas/LiveShareDto"
+          },
+          "afterOrNever": {
+            "$ref": "#/components/schemas/LiveShareDto"
+          }
+        },
+        "required": [
+          "dayBeforeOrEarlier",
+          "onTheDay",
+          "afterOrNever"
+        ]
+      },
+      "PhotoArrivalDto": {
+        "type": "object",
+        "properties": {
+          "galleryDays": {
+            "type": "integer",
+            "example": 14
+          },
+          "galleries": {
+            "type": "integer"
+          },
+          "photos": {
+            "type": "integer"
+          },
+          "byDay": {
+            "description": "Photos per day, the day the gallery opened first.",
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "galleryDays",
+          "galleries",
+          "photos",
+          "byDay"
+        ]
+      },
+      "GalleriesBySizeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "description": "Fewest members."
+          },
+          "to": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Most members, included. Null for no upper end."
+          },
+          "galleries": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "galleries"
+        ]
+      },
+      "OpenGalleriesDto": {
+        "type": "object",
+        "properties": {
+          "memberLimit": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Members an event may have on the plan new events get. Null for no limit."
+          },
+          "bySize": {
+            "description": "Those with room for more members.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleriesBySizeDto"
+            }
+          },
+          "full": {
+            "type": "integer",
+            "description": "Those at the member limit of their own plan. In no size above."
+          }
+        },
+        "required": [
+          "memberLimit",
+          "bySize",
+          "full"
+        ]
+      },
+      "EventDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "closed": {
+            "type": "integer",
+            "nullable": true
+          },
+          "live": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "closed",
+          "live"
+        ]
+      },
+      "EventMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "liveContributors": {
+            "type": "integer",
+            "description": "From how many people a gallery needs photos to count as live."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/EventTotalsDto"
+          },
+          "steps": {
+            "$ref": "#/components/schemas/EventStepsDto"
+          },
+          "firstGuest": {
+            "$ref": "#/components/schemas/FirstGuestDto"
+          },
+          "photoArrival": {
+            "description": "One per gallery length, shortest first. Without galleries closed early or whose event is deleted.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoArrivalDto"
+            }
+          },
+          "openGalleries": {
+            "$ref": "#/components/schemas/OpenGalleriesDto"
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "liveContributors",
+          "totals",
+          "steps",
+          "firstGuest",
+          "photoArrival",
+          "openGalleries",
           "days"
         ]
       },
