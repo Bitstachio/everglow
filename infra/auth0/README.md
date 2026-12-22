@@ -24,7 +24,9 @@ finished and the outputs are in the environment.
 
 - Tenant friendly name, locale, support contact, and logo
 - New Universal Login
-- Attack protection
+- Attack protection: brute-force protection and suspicious IP throttling.
+  Breached password detection stays off; Auth0 includes it on Professional,
+  and these tenants are on Essentials.
 - `Everglow Mobile` (native, authorization code + rotating refresh tokens)
 - `Everglow Management` (machine-to-machine) and its Management API scopes
 - `Everglow API`, with a user grant for the mobile app and no machine grant
