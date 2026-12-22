@@ -89,6 +89,9 @@ import type {
   MetricsControllerPlansData,
   MetricsControllerPlansErrors,
   MetricsControllerPlansResponses,
+  MetricsControllerSafetyData,
+  MetricsControllerSafetyErrors,
+  MetricsControllerSafetyResponses,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsErrors,
   PhotosControllerConfirmUploadsResponses,
@@ -1395,5 +1398,19 @@ export const metricsControllerPlans = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<MetricsControllerPlansResponses, MetricsControllerPlansErrors, ThrowOnError>({
     responseType: "json",
     url: "/api/v2/admin/metrics/plans",
+    ...options,
+  });
+
+/**
+ * Get whether moderation keeps up (platform moderators)
+ *
+ * Reports filed in the range and what became of them, and how long moderators took. `open` is about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
+ */
+export const metricsControllerSafety = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerSafetyData, ThrowOnError>,
+): RequestResult<MetricsControllerSafetyResponses, MetricsControllerSafetyErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerSafetyResponses, MetricsControllerSafetyErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/safety",
     ...options,
   });

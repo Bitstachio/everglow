@@ -1446,6 +1446,154 @@ export type PlanMetricsResponseDto = {
   days: Array<PlanDayDto>;
 };
 
+export type SafetyTotalsDto = {
+  filed: PeriodTotalDto;
+  /**
+   * Reports that closed, for any reason.
+   */
+  closed: PeriodTotalDto;
+  /**
+   * To see reports against how much was shared.
+   */
+  photosAdded: PeriodTotalDto;
+};
+
+export type OpenReportsDto = {
+  /**
+   * With the organizers of their event.
+   */
+  organizers: number;
+  /**
+   * With the platform's moderators.
+   */
+  platform: number;
+  /**
+   * When the one that has been with the moderators the longest reached them. Null when they have none.
+   */
+  oldestPlatformSince: string | null;
+};
+
+export type ReportsByHoursDto = {
+  /**
+   * Took longer than this.
+   */
+  fromHours: number;
+  /**
+   * Took no longer than this. Null for no upper end.
+   */
+  toHours: number | null;
+  reports: number;
+};
+
+export type DecidedReportsDto = {
+  decided: number;
+  /**
+   * Those decided within `goalHours`.
+   */
+  withinGoal: number;
+  /**
+   * Half took no longer. Null when none was decided.
+   */
+  medianMinutes: number | null;
+};
+
+export type PlatformReportsDto = {
+  decided: number;
+  /**
+   * Those decided within `goalHours`.
+   */
+  withinGoal: number;
+  /**
+   * Half took no longer. Null when none was decided.
+   */
+  medianMinutes: number | null;
+  /**
+   * After how many hours a report with the moderators is overdue.
+   */
+  goalHours: number;
+  byHours: Array<ReportsByHoursDto>;
+  /**
+   * The same over the days right before. Null when reports from then may have been deleted.
+   */
+  previous: DecidedReportsDto | null;
+};
+
+export type IntimateImageReportsDto = {
+  /**
+   * The legal limit, from when the report was filed.
+   */
+  limitHours: number;
+  decided: number;
+  inTime: number;
+};
+
+export type ReportsByReasonDto = {
+  open: number;
+  /**
+   * Judged, and something was removed or suspended.
+   */
+  removed: number;
+  /**
+   * Judged, and left as it was.
+   */
+  dismissed: number;
+  /**
+   * Closed because what it was about was deleted. Not a verdict.
+   */
+  targetGone: number;
+  reason: ReportReason;
+  /**
+   * The four below together.
+   */
+  filed: number;
+};
+
+export type ReportOutcomesDto = {
+  open: number;
+  /**
+   * Judged, and something was removed or suspended.
+   */
+  removed: number;
+  /**
+   * Judged, and left as it was.
+   */
+  dismissed: number;
+  /**
+   * Closed because what it was about was deleted. Not a verdict.
+   */
+  targetGone: number;
+};
+
+export type SafetyDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  filed: number | null;
+  photosAdded: number | null;
+  /**
+   * Read from the reports themselves, so never unknown.
+   */
+  outcomes: ReportOutcomesDto;
+};
+
+export type SafetyMetricsResponseDto = {
+  range: MetricsRangeDto;
+  totals: SafetyTotalsDto;
+  open: OpenReportsDto;
+  platform: PlatformReportsDto;
+  intimateImages: IntimateImageReportsDto;
+  /**
+   * Reports filed in the range. Every reason is there.
+   */
+  byReason: Array<ReportsByReasonDto>;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<SafetyDayDto>;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -3967,3 +4115,48 @@ export type MetricsControllerPlansResponses = {
 };
 
 export type MetricsControllerPlansResponse = MetricsControllerPlansResponses[keyof MetricsControllerPlansResponses];
+
+export type MetricsControllerSafetyData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/safety";
+};
+
+export type MetricsControllerSafetyErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerSafetyError = MetricsControllerSafetyErrors[keyof MetricsControllerSafetyErrors];
+
+export type MetricsControllerSafetyResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: SafetyMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerSafetyResponse = MetricsControllerSafetyResponses[keyof MetricsControllerSafetyResponses];
