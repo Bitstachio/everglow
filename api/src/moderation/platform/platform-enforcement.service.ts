@@ -121,7 +121,7 @@ export class PlatformEnforcementService {
   ): Promise<void> {
     await this.findEvent(eventId);
     // Which of the two changed, never what they said or say now.
-    const edited = { title: edit.title !== undefined, description: edit.description !== undefined };
+    const [titleChanged, descriptionChanged] = [edit.title !== undefined, edit.description !== undefined];
     const ownCase = await this.prisma.$transaction(async (tx) => {
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
       await tx.event
@@ -133,7 +133,13 @@ export class PlatformEnforcementService {
           },
         })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
-      await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, ownCase, details: edited });
+      await recordAdminAction(tx, {
+        action: "EVENT_EDITED",
+        actorId: moderatorId,
+        eventId,
+        ownCase,
+        details: { titleChanged, descriptionChanged },
+      });
       return ownCase;
     });
     this.logger.info(
@@ -141,7 +147,8 @@ export class PlatformEnforcementService {
         event: "event.edited_by_platform",
         eventId,
         moderatorId,
-        ...edited,
+        title: titleChanged,
+        description: descriptionChanged,
         ownCase,
         audit: true,
       },

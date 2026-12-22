@@ -43,7 +43,7 @@ type AdminAction =
       eventId: string | null;
       details: { authorityReportedAt: Date; holdUntil: Date | null };
     }
-  | { action: "EVENT_EDITED"; eventId: string; details: { title: boolean; description: boolean } }
+  | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean; descriptionChanged: boolean } }
   | { action: "EVENT_COVER_REMOVED" | "EVENT_REVIEW_LIFTED"; eventId: string }
   | { action: "EVENT_SUSPENDED" | "EVENT_RESTORED"; eventId: string; details: { closedReports: number } }
   | { action: "EVENT_DELETED"; eventId: string; details: { closedReports: number; deletedPhotos: number } }
