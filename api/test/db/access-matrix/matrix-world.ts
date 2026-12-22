@@ -8,6 +8,21 @@ export const SUB_PREFIX = "dbtest|matrix|";
 const { ORGANIZER, PARTICIPANT, VIEWER } = AccessLevel;
 const DAY_MS = 24 * 60 * 60_000;
 
+/** Callers signed in to the admin dashboard. Everyone else who signs in uses the phone app. */
+export const DASHBOARD_CALLERS = [
+  /** A platform moderator, as they should come. */
+  "dashboardModerator",
+  /** An onboarded account with no role on the platform. */
+  "dashboardNoRole",
+  /** Someone who never opened the app: Auth0 knows them, we have no row for them. */
+  "dashboardNoAccount",
+  /** A moderator the platform suspended. */
+  "dashboardSuspended",
+  /** A moderator whose account deletion has started. */
+  "dashboardDeleting",
+] as const;
+export type DashboardCaller = (typeof DASHBOARD_CALLERS)[number];
+
 /** Every kind of caller, in the column order of the tables. `signedOut` sends no token. */
 export const CALLERS = [
   "signedOut",
@@ -39,10 +54,13 @@ export const CALLERS = [
   "suspended",
   /** An organizer whose account deletion has started. */
   "deleting",
-  /** A platform moderator who is not in the event. */
+  /** A platform moderator who is not in the event, signed in to the phone app. */
   "moderator",
+  ...DASHBOARD_CALLERS,
 ] as const;
 export type Caller = (typeof CALLERS)[number];
+
+export const isDashboardCaller = (caller: Caller): boolean => (DASHBOARD_CALLERS as readonly Caller[]).includes(caller);
 
 export const EVENT_STATES = [
   "open",
@@ -58,6 +76,12 @@ export type EventState = (typeof EVENT_STATES)[number];
 /** People the routes act on, who never call themselves. */
 type Extra = "host" | "target";
 type Person = Exclude<Caller, "signedOut"> | Extra;
+
+/** Who has a `User` row. The others only have an id their sign-in id is made of. */
+const hasAccount = (person: Person): boolean => person !== "dashboardNoAccount";
+const MODERATORS: Person[] = ["moderator", "dashboardModerator", "dashboardSuspended", "dashboardDeleting"];
+const SUSPENDED: Person[] = ["suspended", "dashboardSuspended"];
+const DELETING: Person[] = ["deleting", "dashboardDeleting"];
 
 const MEMBERS: Partial<Record<Person, AccessLevel>> = {
   host: ORGANIZER,
@@ -124,18 +148,18 @@ export const createWorld = async (
   const now = new Date();
 
   await client.user.createMany({
-    data: people.map((person) => ({
+    data: people.filter(hasAccount).map((person) => ({
       id: ids[person],
       providerSub: `${SUB_PREFIX}${ids[person]}`,
       termsAcceptedAt: person === "noTerms" || person === "notOnboarded" ? null : now,
-      suspendedAt: person === "suspended" ? now : null,
-      deletionStartedAt: person === "deleting" ? now : null,
-      platformRole: person === "moderator" ? "MODERATOR" : null,
+      suspendedAt: SUSPENDED.includes(person) ? now : null,
+      deletionStartedAt: DELETING.includes(person) ? now : null,
+      platformRole: MODERATORS.includes(person) ? "MODERATOR" : null,
     })),
   });
   await client.userDetails.createMany({
     data: people
-      .filter((person) => person !== "notOnboarded")
+      .filter((person) => person !== "notOnboarded" && hasAccount(person))
       .map((person) => ({ userId: ids[person], username: `mx${ids[person].slice(0, 8)}`, name: `Matrix ${person}` })),
   });
 
@@ -265,6 +289,8 @@ export const deleteWorlds = async (client: PrismaClient, worlds: World[]): Promi
 /** A hash of every row a request could change in the world, so "nothing changed" is one comparison. */
 export const fingerprint = async (client: PrismaClient, world: World): Promise<string> => {
   const people = Object.values(world.ids);
+  // By sign-in id as well, so an account created for someone who had none counts as a change.
+  const subs = people.map((id) => `${SUB_PREFIX}${id}`);
   const [row] = await client.$queryRaw<{ hash: string }[]>`
     SELECT md5(string_agg(line, '|' ORDER BY line)) AS hash FROM (
       SELECT e::text AS line FROM "Event" e WHERE e.id = ${world.eventId}::uuid OR e."creatorId" = ANY(${people}::uuid[])
@@ -275,7 +301,7 @@ export const fingerprint = async (client: PrismaClient, world: World): Promise<s
       UNION ALL SELECT r::text FROM "Report" r WHERE r.id = ANY(${Object.values(world.reports)}::uuid[]) OR r."eventId" = ${world.eventId}::uuid
       UNION ALL SELECT k::text FROM "UserBlock" k WHERE k."blockerId" = ANY(${people}::uuid[])
       UNION ALL SELECT d::text FROM "UserDevice" d WHERE d."userId" = ANY(${people}::uuid[])
-      UNION ALL SELECT u::text FROM "User" u WHERE u.id = ANY(${people}::uuid[])
+      UNION ALL SELECT u::text FROM "User" u WHERE u.id = ANY(${people}::uuid[]) OR u."providerSub" = ANY(${subs})
       UNION ALL SELECT t::text FROM "UserDetails" t WHERE t."userId" = ANY(${people}::uuid[])
     ) rows`;
   return row.hash;

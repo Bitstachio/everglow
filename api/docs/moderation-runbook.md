@@ -11,6 +11,12 @@ UPDATE "User" SET "platformRole" = 'MODERATOR' WHERE id = '<user id>';
 UPDATE "User" SET "platformRole" = NULL WHERE id = '<user id>';
 ```
 
+**Give the role to the account the moderator signs in to with Google.** The dashboard allows only Google, and someone who also has a password sign-in has two accounts with two ids. They sign in to the phone app with Google once, which creates the account, and this shows whether an id is that one:
+
+```sql
+SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "User" WHERE id = '<user id>';
+```
+
 The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id.
 
 A moderator can't be suspended, by themselves or by another moderator (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
@@ -24,6 +30,26 @@ A moderator can't be suspended, by themselves or by another moderator (403 `CANN
 1. Reach the other moderator by phone, with the report id.
 2. If you can't, the owner gives someone else the role (the SQL above). They can act at once.
 3. If there is nobody to give it to, the owner revokes the role of the moderator who can't be reached. With nobody else left, the report opens to you (`waitsForAnotherModerator: false`), and everything you do on it is logged with `ownCase: true`.
+
+## Signing in to /admin
+
+- **Where `AUTH0_ADMIN_CLIENT_ID` is set**, `/admin` takes only a token of the admin dashboard. The phone app's token answers 403 `TOKEN_NOT_FOR_ROUTE` there, whoever holds it.
+- **Where it isn't**, there is no dashboard yet: work by hand with the access token of a moderator's phone app sign-in. The API logs `auth.dashboard_client.not_configured` at boot as a reminder.
+
+Signing in to the dashboard never creates an Everglow account. Someone without one gets 403 `PLATFORM_MODERATOR_ONLY`, like an account without the role ([authentication.md §2.2](../../docs/authentication.md#22-whose-tokens-each-route-takes)).
+
+### Setting up the dashboard's sign-in
+
+Once per Auth0 tenant, by the owner:
+
+1. **Create the application**: Applications → Create Application → **Regular Web Application**. Its callback and logout URLs are in the dashboard's own repository.
+2. **Authorize it for the API**: in our API's application access settings, allow the new application **user access**. Don't give it client (machine-to-machine) access: the API refuses those tokens anyway.
+3. **Leave only Google on**: the application's Connections tab. A new application starts with every connection of the tenant switched on, so switch off the password database, Apple and anything else.
+4. **Turn on 2-Step Verification for every staff Google account.** Auth0 can't check this and neither can the API, so look at each account yourself. It is the only second factor the dashboard has.
+5. **Prepare each moderator**: they sign in to the phone app with that Google account, and you give that account the role (above). A role on their password account doesn't count.
+6. **Set `AUTH0_ADMIN_CLIENT_ID`** to the application's client id on the API and deploy. The dashboard's sign-in works from then on, and phone app tokens stop working there, so finish step 5 for at least one moderator first. The API doesn't start if it equals `AUTH0_NATIVE_CLIENT_ID`.
+
+To go back, unset it and deploy.
 
 ## The tools
 

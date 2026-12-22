@@ -28,6 +28,7 @@ import type { Response } from "express";
 import { pipeline } from "node:stream/promises";
 import type { AuthenticatedUser } from "src/auth/auth.types";
 import { CurrentUser } from "src/auth/current-user.decorator";
+import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { RateLimit } from "src/common/rate-limit/rate-limit.decorator";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
@@ -64,9 +65,14 @@ const OWN_REPORT =
 @ApiTags("admin")
 @ApiBearerAuth("access-token")
 @Controller("admin")
+@DashboardOnly()
 @UseGuards(JwtAuthGuard, PlatformModeratorGuard)
 @ApiUnauthorizedResponse({ description: "Missing or invalid access token" })
-@ApiForbiddenResponse({ description: "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator" })
+@ApiForbiddenResponse({
+  description:
+    "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone " +
+    "app's, where only the dashboard's are accepted.",
+})
 export class PlatformModerationController {
   constructor(
     private readonly platformModerationService: PlatformModerationService,

@@ -15,6 +15,7 @@ import {
   EVENT_STATES,
   EventState,
   fingerprint,
+  isDashboardCaller,
   SUB_PREFIX,
   World,
 } from "./access-matrix/matrix-world";
@@ -52,9 +53,9 @@ describeDbSuite("access matrix")("Access matrix (Postgres)", () => {
     const call = request(app.getHttpServer())
       [method.toLowerCase() as "get"](`/${API_GLOBAL_PREFIX}${path === "/" ? "" : path}`)
       .send(body);
-    return caller === "signedOut"
-      ? call
-      : call.set("Authorization", `Bearer ${tokenFor(`${SUB_PREFIX}${world.ids[caller]}`)}`);
+    if (caller === "signedOut") return call;
+    const client = isDashboardCaller(caller) ? process.env.AUTH0_ADMIN_CLIENT_ID : process.env.AUTH0_NATIVE_CLIENT_ID;
+    return call.set("Authorization", `Bearer ${tokenFor(`${SUB_PREFIX}${world.ids[caller]}`, client)}`);
   };
 
   beforeAll(async () => {

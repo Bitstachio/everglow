@@ -54,6 +54,8 @@ refused request changed nothing, and that the answer carries nothing its reader 
   changes in a closed, suspended or other event.
 - **A rule that changes** changes its row in the same pull request, next to [moderation.md](../../docs/moderation.md) or
   whichever doc states it.
+- **A route under `/admin`** takes only the dashboard's tokens, so its row names the `dashboard…` callers; every other
+  route refuses them without a word in its row. `moderator` is a moderator holding a phone app token.
 - **Something only some people may be sent** (a link, a name, an id) goes in `access-matrix/matrix-secrets.ts`, and is
   then looked for in every answer.
 
