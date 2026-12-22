@@ -5,6 +5,7 @@ import { Event, EventPlan, PhotoStatus, Plan, Prisma } from "generated/prisma/cl
 import { latestEventDate } from "src/events/events.constants";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
+import { PlanLimitException } from "./plan-limit.exception";
 import {
   ACCOUNT_PLAN_LIMITS,
   ACCOUNT_PLANS,
@@ -288,7 +289,8 @@ export class EventPlanService {
 
     // The error envelope carries only code and message; the app reads the
     // counts and the next event to close from GET /users/me/limits.
-    throw new ApiException("ACTIVE_EVENT_LIMIT_REACHED", { limit: maxActiveEvents });
+    const refused = { planId: null, limitValue: BigInt(maxActiveEvents) };
+    throw new PlanLimitException("ACTIVE_EVENT_LIMIT_REACHED", refused, { limit: maxActiveEvents });
   }
 
   /**
@@ -305,7 +307,8 @@ export class EventPlanService {
     const others = await tx.eventAccess.count({ where: { eventId: event.id, userId: { not: joinerId } } });
     if (others < memberLimit) return;
 
-    throw new ApiException("EVENT_MEMBER_LIMIT_REACHED", { limit: memberLimit });
+    const refused = { planId: event.planId, limitValue: BigInt(memberLimit) };
+    throw new PlanLimitException("EVENT_MEMBER_LIMIT_REACHED", refused, { limit: memberLimit });
   }
 
   /** Refuses photos for a gallery that hasn't opened yet, or has closed. */
@@ -347,6 +350,9 @@ export class EventPlanService {
     const bytes = BigInt(held._sum.sizeBytes ?? 0);
     if (bytes + requestedBytes <= storageLimitBytes) return;
 
-    throw new ApiException("EVENT_STORAGE_LIMIT_REACHED");
+    throw new PlanLimitException("EVENT_STORAGE_LIMIT_REACHED", {
+      planId: event.planId,
+      limitValue: storageLimitBytes,
+    });
   }
 }
