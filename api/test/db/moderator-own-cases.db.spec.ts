@@ -451,7 +451,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       const reportId = await arrange();
       const { status } = await prisma.report.findUniqueOrThrow({ where: { id: reportId } });
       const list = async (callerId: string) =>
-        PlatformReportMapper.toListResponseDto(await moderation.listReports(callerId, { eventId, status }));
+        PlatformReportMapper.toListResponseDto(await moderation.listReports(callerId, { eventId, status: [status] }));
 
       const own = await list(moderatorId);
       expect(own.items).toEqual([]);

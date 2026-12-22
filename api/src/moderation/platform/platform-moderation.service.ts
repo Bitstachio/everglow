@@ -1,19 +1,20 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, ReportHoldReason, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, ReportHoldReason, ReportReason, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { Readable } from "node:stream";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
-import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY_OLDEST, keysetAfterOldest, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
-import { assertNotAboutModerator, assertNotOwnEvent, findReportsAbout } from "../own-case";
+import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
+import { matchingAboutCaller, matchingReports } from "./platform-report-filters";
 import { PlatformReportPage, ReportWithEvidence } from "./platform-report.mapper";
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
@@ -62,31 +63,27 @@ export class PlatformModerationService {
   }
 
   /**
-   * A queue across events, oldest first: the platform's OPEN reports unless
-   * asked otherwise. The ones about the moderator come apart, without their
-   * details, even when nobody else can act: they open on their own page,
-   * which logs it.
+   * Reports across events, oldest first: the platform's OPEN ones unless asked
+   * otherwise. The ones about the moderator are in no page. They come apart
+   * with the first one, without their details, even when nobody else can act:
+   * they open on their own page, which logs it.
    */
   async listReports(moderatorId: string, query: ListPlatformReportsQueryDto): Promise<PlatformReportPage> {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
-    const reports = await this.prisma.report.findMany({
-      where: {
-        AND: [
-          {
-            queue: query.queue ?? ReportQueue.PLATFORM,
-            status: query.status ?? ReportStatus.OPEN,
-            ...(query.eventId && { eventId: query.eventId }),
-          },
-          ...keysetAfterOldest(query.cursor),
-        ],
-      },
-      include: { evidence: true },
-      orderBy: KEYSET_ORDER_BY_OLDEST,
-      take: limit + 1,
-    });
-
+    const after = keysetAfterOldest(query.cursor);
+    const aboutCaller = await findReportIdsAbout(this.prisma, moderatorId);
+    const [reports, own] = await Promise.all([
+      this.prisma.report.findMany({
+        where: { AND: [matchingReports(query, aboutCaller), ...after] },
+        include: { evidence: true },
+        orderBy: KEYSET_ORDER_BY_OLDEST,
+        take: limit + 1,
+      }),
+      this.findAboutCaller(query, aboutCaller),
+    ]);
     const page = toKeysetPage(reports, limit);
-    const aboutThem = await findReportsAbout(this.prisma, moderatorId, page.items);
+    // Asked again of what was read: one may have become theirs since the ids were.
+    const aboutThem = await findReportsAbout(this.prisma, moderatorId, [...page.items, ...own]);
     const items = page.items.filter((report) => !aboutThem.has(report.id));
     if (items.length > 0) {
       this.logger.info(
@@ -96,12 +93,27 @@ export class PlatformModerationService {
     }
     return {
       items,
-      aboutCaller: page.items.flatMap((report) => {
-        const waitsForAnotherModerator = aboutThem.get(report.id);
-        return waitsForAnotherModerator === undefined ? [] : [{ report, waitsForAnotherModerator }];
-      }),
+      aboutCaller: own.map((report) => ({
+        report,
+        waitsForAnotherModerator: aboutThem.get(report.id) ?? false,
+      })),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /** The matching reports about the caller, on the first page. A moderator has few, if any. */
+  private async findAboutCaller(
+    query: ListPlatformReportsQueryDto,
+    reportIds: string[],
+  ): Promise<ReportWithEvidence[]> {
+    const where = matchingAboutCaller(query, reportIds);
+    if (query.cursor || !where || reportIds.length === 0) return [];
+    return this.prisma.report.findMany({
+      where,
+      include: { evidence: true },
+      orderBy: KEYSET_ORDER_BY_OLDEST,
+      take: MAX_PAGE_SIZE,
+    });
   }
 
   /** Opens a report with who filed it and what they wrote, once who looked is recorded (`report.viewed`). */
