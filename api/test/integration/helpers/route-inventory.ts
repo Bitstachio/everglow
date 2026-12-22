@@ -5,6 +5,7 @@ import { MetadataScanner, ModulesContainer } from "@nestjs/core";
 import { readdirSync } from "fs";
 import { join, resolve } from "path";
 import { ALLOW_DELETION_IN_PROGRESS_KEY, ALLOW_SUSPENDED_KEY } from "src/auth/allow-suspended.decorator";
+import { DASHBOARD_ONLY_KEY } from "src/auth/dashboard-only.decorator";
 import { RATE_LIMIT_SKIP_METADATA, RATE_LIMIT_TIER_METADATA } from "src/common/rate-limit/rate-limit.constants";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 
@@ -36,6 +37,8 @@ export type RouteEntry = {
   /** Handler value, falling back to the class, as `JwtAuthGuard` reads it. */
   allowSuspended: boolean;
   allowDeletionInProgress: boolean;
+  /** The same, for whose tokens the route takes: the dashboard's, or the phone app's. */
+  dashboardOnly: boolean;
   params: RouteParam[];
   /** Swagger security requirement names, class and handler. */
   classSecurity: string[];
@@ -125,6 +128,7 @@ export const collectRoutes = (app: INestApplication): RouteEntry[] => {
               skip: flag(RATE_LIMIT_SKIP_METADATA, handler, controller),
               allowSuspended: flag(ALLOW_SUSPENDED_KEY, handler, controller),
               allowDeletionInProgress: flag(ALLOW_DELETION_IN_PROGRESS_KEY, handler, controller),
+              dashboardOnly: flag(DASHBOARD_ONLY_KEY, handler, controller),
               params: pathParams(controller, methodName),
               classSecurity: securityNames(controller),
               handlerSecurity: securityNames(handler),

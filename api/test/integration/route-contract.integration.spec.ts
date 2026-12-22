@@ -29,6 +29,8 @@ const BEARER_SCHEME = "access-token";
 
 const byKey = (a: string, b: string) => a.localeCompare(b);
 const names = (classes: Type[]) => classes.map((type) => type.name).sort(byKey);
+/** Under `/admin`, whichever controller serves it. */
+const isAdmin = (route: RouteEntry) => `${route.path}/`.startsWith(`${PREFIX}/admin/`);
 const guardChain = (route: RouteEntry) => [...route.classGuards, ...route.handlerGuards];
 
 // Reads every route's guards, rate-limit tier and account-state allowances from
@@ -75,7 +77,6 @@ describe("Route contract (integration)", () => {
 
   it("runs JwtAuthGuard first on every controller, before PlatformModeratorGuard on /admin", () => {
     const guarded = routes.filter((route) => !UNGUARDED_ROUTES.includes(route.key));
-    const isAdmin = (route: RouteEntry) => route.path.startsWith(`${PREFIX}/admin/`);
     // Nest runs class guards, then handler guards, in declaration order.
     const lead = (route: RouteEntry) =>
       isAdmin(route) ? [JwtAuthGuard.name, PlatformModeratorGuard.name] : [JwtAuthGuard.name];
@@ -91,6 +92,15 @@ describe("Route contract (integration)", () => {
 
     expect(guarded.filter(isAdmin).length).toBeGreaterThan(0);
     expect(misordered.map((route) => `${describeRoute(route)}: ${guardChain(route).join(" > ")}`)).toEqual([]);
+  });
+
+  // Without the marker an /admin route would take the phone app's tokens and
+  // refuse the dashboard's; with it, any other route would refuse the app's.
+  it("marks every route under /admin, and no other, @DashboardOnly()", () => {
+    const wrong = routes.filter((route) => route.dashboardOnly !== isAdmin(route));
+
+    expect(routes.filter(isAdmin).length).toBeGreaterThan(0);
+    expect(wrong.map(describeRoute)).toEqual([]);
   });
 
   // A class-level user guard could run before the class-level JwtAuthGuard and

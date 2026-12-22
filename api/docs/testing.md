@@ -33,7 +33,8 @@ photo ([uploads.md](../../docs/uploads.md#the-same-photo-twice)), the account-de
 sign-in provisioning, how joins, leaves, role changes and event deletes answer when another request got there
 first, how verdicts, holds, suspensions, photo deletes, gallery closes, the hourly report check, the evidence job
 and account deletion meet each other
-([moderation.md](../../docs/moderation.md) §7 and §9), or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
+([moderation.md](../../docs/moderation.md) §7 and §9), how refused plan limits are counted
+([event-quotas.md](../../docs/event-quotas.md#counting-refusals)), or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due
    notification in it, and refuses to start if it holds any account it did not create.
@@ -53,6 +54,8 @@ refused request changed nothing, and that the answer carries nothing its reader 
   changes in a closed, suspended or other event.
 - **A rule that changes** changes its row in the same pull request, next to [moderation.md](../../docs/moderation.md) or
   whichever doc states it.
+- **A route under `/admin`** takes only the dashboard's tokens, so its row names the `dashboard…` callers; every other
+  route refuses them without a word in its row. `moderator` is a moderator holding a phone app token.
 - **Something only some people may be sent** (a link, a name, an id) goes in `access-matrix/matrix-secrets.ts`, and is
   then looked for in every answer.
 
