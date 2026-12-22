@@ -8,7 +8,7 @@ import request from "supertest";
 import { TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
-import { buildEvent } from "./helpers/events.fixtures";
+import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
 import { TEST_BLOCK_ID, asModerator } from "./helpers/moderation.fixtures";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
@@ -190,5 +190,61 @@ describe("Platform lookups (integration)", () => {
       expectApiError(response.body, BAD_REQUEST_CODE);
       expect(prisma.event.findMany).not.toHaveBeenCalled();
     });
+  });
+
+  describe("GET /admin/events/:eventId", () => {
+    it("answers with exactly the contract", async () => {
+      const event = buildEvent({ underReviewAt: TEST_NOW, galleryClosedAt: TEST_NOW });
+      const member = { id: TEST_BLOCK_ID, createdAt: TEST_NOW, accessLevel: "ORGANIZER", user: buildUserWithDetails() };
+      prisma.event.findUnique.mockResolvedValue(event);
+      prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
+      (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([{ eventId: event.id, _count: { _all: 1 } }]);
+      (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
+      (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ queue: "PLATFORM", _count: { _all: 2 } }]);
+      prisma.eventAccess.findMany.mockResolvedValue([member] as never);
+
+      const response = await get(`events/${event.id}`).expect(200);
+
+      const expectedMember = {
+        userId: TEST_USER_ID,
+        name: "Jane Doe",
+        username: "jane.doe",
+        accessLevel: "ORGANIZER",
+        joinedAt: TEST_NOW.toISOString(),
+        suspendedAt: null,
+        deletionStartedAt: null,
+      };
+      expect((response.body as { data: unknown }).data).toEqual({
+        id: event.id,
+        title: event.title,
+        createdAt: event.createdAt.toISOString(),
+        status: "UNDER_REVIEW",
+        underReviewAt: TEST_NOW.toISOString(),
+        suspendedAt: null,
+        galleryState: "CLOSED",
+        galleryOpensAt: event.galleryOpensAt.toISOString(),
+        galleryClosesAt: event.galleryClosesAt?.toISOString() ?? null,
+        galleryClosedAt: TEST_NOW.toISOString(),
+        galleryWindowDays: event.galleryWindowDays,
+        deactivatedAt: null,
+        date: event.date.toISOString().slice(0, 10),
+        timezone: event.timezone,
+        plan: "FREE",
+        limits: { members: 30, storageBytes: String(3 * 1024 ** 3) },
+        usage: { members: 1, storageBytes: "0" },
+        openReports: { organizers: 0, platform: 2 },
+        organizers: [expectedMember],
+        members: { items: [expectedMember], nextCursor: null },
+      });
+    });
+
+    it.each(["events/not-a-uuid", "events/not-a-uuid/members", `events/${TEST_EVENT_ID}/members?limit=101`])(
+      "refuses %s with 400",
+      async (path) => {
+        const response = await get(path).expect(400);
+
+        expectApiError(response.body, BAD_REQUEST_CODE);
+      },
+    );
   });
 });

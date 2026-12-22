@@ -1,11 +1,23 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
-import { ApiBearerAuth, ApiForbiddenResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from "@nestjs/swagger";
+import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from "@nestjs/common";
+import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from "@nestjs/swagger";
 import type { AuthenticatedUser } from "src/auth/auth.types";
 import { CurrentUser } from "src/auth/current-user.decorator";
 import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
+import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
-import { EventListResponseDto } from "./dto/event-lookup-response.dto";
+import {
+  EventDetailResponseDto,
+  EventListResponseDto,
+  EventMemberListResponseDto,
+} from "./dto/event-lookup-response.dto";
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
 import { EventLookupService } from "./event-lookup.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
@@ -38,5 +50,38 @@ export class EventLookupController {
     @Query() query: SearchEventsQueryDto,
   ): Promise<EventListResponseDto> {
     return this.eventLookupService.search(user.id, query);
+  }
+
+  @Get(":eventId")
+  @ApiOperation({
+    summary: "Get an event in context (platform moderators)",
+    description:
+      "Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, " +
+      "description or invite links. Every request is logged with the moderator's id (event.viewed).",
+  })
+  @ApiWrappedResponse(EventDetailResponseDto, "The event")
+  @ApiNotFoundResponse({ description: "No event with this id, or it has been deleted" })
+  async open(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+  ): Promise<EventDetailResponseDto> {
+    return this.eventLookupService.open(user.id, eventId);
+  }
+
+  @Get(":eventId/members")
+  @ApiOperation({
+    summary: "List an event's members (platform moderators)",
+    description:
+      "In every role, first joined first. The event itself comes with the first page. Every request is logged with " +
+      "the moderator's id (event.members.listed).",
+  })
+  @ApiWrappedResponse(EventMemberListResponseDto, "Members, first joined first")
+  @ApiNotFoundResponse({ description: "No event with this id, or it has been deleted" })
+  async listMembers(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Query() query: CursorPageQueryDto,
+  ): Promise<EventMemberListResponseDto> {
+    return this.eventLookupService.listMembers(user.id, eventId, query);
   }
 }

@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { EventPlan } from "generated/prisma/client";
+import { AccessLevel, EventPlan } from "generated/prisma/client";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { EVENT_STATUSES, type EventStatus } from "src/events/events.constants";
 import { EventLimitsResponseDto, EventUsageResponseDto } from "src/plans/dto/event-limits-response.dto";
@@ -86,4 +86,84 @@ export class EventListResponseDto {
 
   @ApiProperty({ type: String, nullable: true, description: "Opaque cursor for the next page; null on the last." })
   nextCursor: string | null;
+}
+
+/** A member of an event, whatever became of the account since: the app's roster leaves out one being deleted. */
+export class EventMemberDto extends EventPersonDto {
+  @ApiProperty({ enum: AccessLevel, enumName: "AccessLevel", description: "Their role in the event." })
+  accessLevel: AccessLevel;
+
+  @ApiProperty()
+  joinedAt: Date;
+
+  @ApiProperty({ type: Date, nullable: true, description: "When the platform suspended the account." })
+  suspendedAt: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true, description: "When the account's deletion started." })
+  deletionStartedAt: Date | null;
+}
+
+export class EventMemberListResponseDto {
+  @ApiProperty({ type: [EventMemberDto] })
+  items: EventMemberDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "Opaque cursor for the next page (GET /admin/events/:eventId/members); null on the last.",
+  })
+  nextCursor: string | null;
+}
+
+/** OPEN reports about the event, its photos or its members, by who handles them. */
+export class EventOpenReportsDto {
+  @ApiProperty({ description: "In the queue of the event's organizers." })
+  organizers: number;
+
+  @ApiProperty({ description: "In the platform's queue." })
+  platform: number;
+}
+
+/** One event, with what it takes to judge it in context. */
+export class EventDetailResponseDto extends EventSummaryDto {
+  @ApiProperty({ format: "date", example: "2026-04-10", description: "Calendar day of the event (YYYY-MM-DD)." })
+  date: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "How many days the gallery stays open, as the host picked. Null on a plan that never closes.",
+  })
+  galleryWindowDays: number | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When the hourly job closed the gallery and removed the photos no open report needs. galleryState is CLOSED " +
+      "from galleryClosesAt on, before the job gets there.",
+  })
+  galleryClosedAt: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: "When an organizer closed the event early; null otherwise.",
+  })
+  deactivatedAt: Date | null;
+
+  @ApiProperty({ type: EventOpenReportsDto })
+  openReports: EventOpenReportsDto;
+
+  @ApiProperty({
+    type: [EventMemberDto],
+    description: "The 50 longest-standing organizers, longest first. They are among the members too.",
+  })
+  organizers: EventMemberDto[];
+
+  @ApiProperty({
+    type: EventMemberListResponseDto,
+    description: "The first page of its members in every role, first joined first. usage.members has their number.",
+  })
+  members: EventMemberListResponseDto;
 }
