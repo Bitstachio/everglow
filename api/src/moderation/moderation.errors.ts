@@ -63,7 +63,7 @@ export const MODERATION_API_ERRORS = {
   },
   CANNOT_SUSPEND_MODERATOR: {
     status: HttpStatus.FORBIDDEN,
-    message: "Platform moderators, the caller included, cannot be suspended",
+    message: "Platform moderators and admins, the caller included, cannot be suspended",
   },
   REPORTED_MEMBER_GONE: {
     status: HttpStatus.UNPROCESSABLE_ENTITY,

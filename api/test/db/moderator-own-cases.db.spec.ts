@@ -136,7 +136,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   beforeAll(async () => {
     await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: PlatformRole.MODERATOR } })).toBe(0);
+    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -313,6 +313,45 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
       expect(await outcomeOf(reports.resolveAsPlatform(reportId, moderatorId, "DISMISS"))).toBe("succeeded");
       expect(loggedOwnCase()).toBe(true);
+    });
+  });
+
+  // One rule for both roles: an admin is excused from nothing, and can take a moderator's case.
+  describe.each([
+    ["an admin", PlatformRole.ADMIN, "a moderator", PlatformRole.MODERATOR],
+    ["a moderator", PlatformRole.MODERATOR, "an admin", PlatformRole.ADMIN],
+    ["an admin", PlatformRole.ADMIN, "another admin", PlatformRole.ADMIN],
+  ])("%s (%s) whose own case %s could take", (_who, role, _other, anotherRole) => {
+    beforeEach(async () => {
+      await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: role } });
+      await prisma.user.update({ where: { id: anotherModeratorId }, data: { platformRole: anotherRole } });
+    });
+
+    it("leaves it to them", async () => {
+      const filed = await newReport({ reporterId: moderatorId });
+      const aboutThem = await newReport({ reportedUserId: moderatorId });
+      await newReport({ ...aboutEvent(), reporterId: moderatorId });
+      const before = await state();
+
+      expect(await outcomeOf(verdict(filed, "DISMISS")(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await outcomeOf(moderation.openReport(aboutThem, moderatorId))).toBe("CANNOT_HANDLE_OWN_REPORT");
+      expect(await outcomeOf(enforcement.suspendEvent(eventId, moderatorId))).toBe("CANNOT_DECIDE_OWN_CASE");
+      expect(await state()).toEqual(before);
+
+      expect(await outcomeOf(verdict(filed, "DISMISS")(anotherModeratorId))).toBe("succeeded");
+      expect(await outcomeOf(moderation.openReport(aboutThem, anotherModeratorId))).toBe("succeeded");
+      expect(await outcomeOf(enforcement.suspendEvent(eventId, anotherModeratorId))).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(false);
+    });
+
+    it("can't suspend them, nor be suspended by them", async () => {
+      const suspend = (userId: string, callerId: string) => outcomeOf(enforcement.suspendUser(userId, callerId));
+
+      expect(await suspend(anotherModeratorId, moderatorId)).toBe("CANNOT_SUSPEND_MODERATOR");
+      expect(await suspend(moderatorId, anotherModeratorId)).toBe("CANNOT_SUSPEND_MODERATOR");
+      expect(
+        await prisma.user.count({ where: { suspendedAt: { not: null }, providerSub: { startsWith: SUB_PREFIX } } }),
+      ).toBe(0);
     });
   });
 

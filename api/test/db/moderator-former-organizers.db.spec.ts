@@ -131,7 +131,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
   beforeAll(async () => {
     await cleanUp(a, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await a.user.count({ where: { platformRole: PlatformRole.MODERATOR } })).toBe(0);
+    expect(await a.user.count({ where: { platformRole: { not: null } } })).toBe(0);
   });
 
   beforeEach(async () => {
