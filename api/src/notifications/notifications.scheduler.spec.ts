@@ -8,7 +8,7 @@ describe("NotificationsScheduler", () => {
   let enabled: boolean;
   let sender: {
     isEnabled: jest.Mock;
-    sendPending: jest.Mock;
+    sendDue: jest.Mock;
     checkReceipts: jest.Mock;
     purgeExpired: jest.Mock;
   };
@@ -18,7 +18,7 @@ describe("NotificationsScheduler", () => {
     enabled = true;
     sender = {
       isEnabled: jest.fn(() => enabled),
-      sendPending: jest.fn().mockResolvedValue({ claimed: 3, sent: 2 }),
+      sendDue: jest.fn().mockResolvedValue({ claimed: 3, sent: 2 }),
       checkReceipts: jest.fn().mockResolvedValue({ checked: 5, delivered: 4 }),
       purgeExpired: jest.fn().mockResolvedValue({ notifications: 7, devices: 1 }),
     };
@@ -64,7 +64,7 @@ describe("NotificationsScheduler", () => {
       await scheduler.handleSend();
       await scheduler.handleReceipts();
 
-      expect(sender.sendPending).not.toHaveBeenCalled();
+      expect(sender.sendDue).not.toHaveBeenCalled();
       expect(sender.checkReceipts).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
       expect(logger.error).not.toHaveBeenCalled();
@@ -86,7 +86,7 @@ describe("NotificationsScheduler", () => {
       [
         "send",
         (s: NotificationsScheduler) => s.handleSend(),
-        "sendPending",
+        "sendDue",
         "notification.send.run_completed",
         "notification.send.run_failed",
       ],

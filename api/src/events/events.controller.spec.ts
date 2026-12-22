@@ -13,6 +13,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { EventCoverService } from "./event-cover.service";
 import { EventsController } from "./events.controller";
 import { EventsService } from "./events.service";
+import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 
 type Handler = keyof EventsController;
 
@@ -145,6 +146,7 @@ describe("EventsController", () => {
         {} as ImageUploadService,
         eventPlanService as unknown as EventPlanService,
         photoVisibilityService as unknown as PhotoVisibilityService,
+        {} as GalleryOpenNotifyService,
         logger as unknown as PinoLogger,
       );
       jest.spyOn(eventsService, "findAllForUser").mockResolvedValue(events);

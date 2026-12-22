@@ -56,6 +56,7 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
       { getDownloadUrl: jest.fn(() => Promise.resolve(null)) } as never,
       plansOn(client),
       { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
 
