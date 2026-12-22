@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PlatformModeratorGuard } from "src/moderation/platform/platform-moderator.guard";
 import { PlansModule } from "src/plans/plans.module";
+import { AppHealthService } from "./app-health.service";
 import { EventMetricsService } from "./event-metrics.service";
 import { GrowthMetricsService } from "./growth-metrics.service";
 import { MetricsController } from "./metrics.controller";
@@ -18,6 +19,7 @@ import { SafetyMetricsService } from "./safety-metrics.service";
     EventMetricsService,
     PlanMetricsService,
     SafetyMetricsService,
+    AppHealthService,
     PlatformModeratorGuard,
   ],
 })

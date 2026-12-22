@@ -6,6 +6,8 @@ import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
 import { PlatformModeratorGuard } from "src/moderation/platform/platform-moderator.guard";
+import { AppHealthService } from "./app-health.service";
+import { AppHealthResponseDto } from "./dto/app-health-response.dto";
 import { EventMetricsResponseDto } from "./dto/event-metrics-response.dto";
 import { GrowthMetricsResponseDto } from "./dto/growth-metrics-response.dto";
 import { MetricsRangeQueryDto } from "./dto/metrics-range-query.dto";
@@ -37,6 +39,7 @@ export class MetricsController {
     private readonly eventMetrics: EventMetricsService,
     private readonly planMetrics: PlanMetricsService,
     private readonly safetyMetrics: SafetyMetricsService,
+    private readonly health: AppHealthService,
   ) {}
 
   @Get("overview")
@@ -98,5 +101,17 @@ export class MetricsController {
     @Query() query: MetricsRangeQueryDto,
   ): Promise<SafetyMetricsResponseDto> {
     return this.safetyMetrics.safety(user.id, query);
+  }
+
+  @Get("app-health")
+  @ApiOperation({
+    summary: "Get whether the background work is getting done (platform moderators)",
+    description:
+      "How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each " +
+      "request uses the database, which sleeps when nobody does, so don't ask on a short timer.",
+  })
+  @ApiWrappedResponse(AppHealthResponseDto, "How things are now")
+  async appHealth(): Promise<AppHealthResponseDto> {
+    return this.health.appHealth();
   }
 }
