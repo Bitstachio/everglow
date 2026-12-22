@@ -3365,6 +3365,119 @@
           "admin"
         ]
       }
+    },
+    "/api/v2/admin/audit-log": {
+      "get": {
+        "description": "Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.",
+        "operationId": "AdminAuditLogController_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "description": "Only what this moderator or admin did.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "description": "Only these actions (OR). Omit for all of them.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditAction"
+              }
+            }
+          },
+          {
+            "name": "createdAfter",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive lower bound on when it was done.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBefore",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive upper bound on when it was done.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminAuditListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List what moderators did (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -5649,6 +5762,251 @@
             "description": "A new description, or null to remove it."
           }
         }
+      },
+      "AdminAuditAction": {
+        "type": "string",
+        "enum": [
+          "REPORT_VIEWED",
+          "REPORT_EVIDENCE_VIEWED",
+          "REPORT_DISMISSED",
+          "REPORT_PHOTO_REMOVED",
+          "REPORT_MEMBER_REMOVED",
+          "REPORT_HOLD_SET",
+          "REPORT_HOLD_RELEASED",
+          "REPORT_AUTHORITY_REPORTED",
+          "EVENT_EDITED",
+          "EVENT_COVER_REMOVED",
+          "EVENT_SUSPENDED",
+          "EVENT_RESTORED",
+          "EVENT_REVIEW_LIFTED",
+          "EVENT_DELETED",
+          "ACCOUNT_SUSPENDED",
+          "ACCOUNT_UNSUSPENDED"
+        ]
+      },
+      "AdminAuditAccountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null once the account is deleted or being deleted, or when it was never onboarded."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when the name is."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ]
+      },
+      "AdminAuditReportDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "nullable": true,
+            "description": "Null once the report has been purged.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportReason"
+              }
+            ]
+          },
+          "targetType": {
+            "nullable": true,
+            "description": "Null once the report has been purged.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportTargetType"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "targetType"
+        ]
+      },
+      "AdminAuditEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its title now or, once it is deleted, its title when the entry's report was filed. Null when neither is left."
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "AdminAuditDetailsDto": {
+        "type": "object",
+        "properties": {
+          "closedReports": {
+            "type": "number",
+            "description": "How many reports the action closed."
+          },
+          "deletedPhotos": {
+            "type": "number",
+            "description": "How many photos it deleted."
+          },
+          "suspendedEvents": {
+            "type": "number",
+            "description": "ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them."
+          },
+          "reviewLifted": {
+            "type": "boolean",
+            "description": "A verdict: whether it ended the event's review too."
+          },
+          "holdUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "What the hold became. Null when the action left none."
+          },
+          "holdReason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportHoldReason"
+              }
+            ]
+          },
+          "authorityReportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police."
+          },
+          "titleChanged": {
+            "type": "boolean",
+            "description": "EVENT_EDITED: whether the title was changed."
+          },
+          "descriptionChanged": {
+            "type": "boolean",
+            "description": "EVENT_EDITED: whether the description was changed."
+          }
+        }
+      },
+      "AdminAuditEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When it was done."
+          },
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditAction"
+              }
+            ]
+          },
+          "actor": {
+            "description": "Who did it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditAccountDto"
+              }
+            ]
+          },
+          "report": {
+            "nullable": true,
+            "description": "The report it was done to.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditReportDto"
+              }
+            ]
+          },
+          "event": {
+            "nullable": true,
+            "description": "The event, or the report's event.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditEventDto"
+              }
+            ]
+          },
+          "account": {
+            "nullable": true,
+            "description": "The account it was done to.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditAccountDto"
+              }
+            ]
+          },
+          "ownCase": {
+            "type": "boolean",
+            "description": "Whether it was the moderator's own case, with nobody else to take it."
+          },
+          "details": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditDetailsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "action",
+          "actor",
+          "report",
+          "event",
+          "account",
+          "ownCase",
+          "details"
+        ]
+      },
+      "AdminAuditListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditEntryResponseDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass it as `cursor` for the next page. Null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
       },
       "ApiErrorDto": {
         "type": "object",
