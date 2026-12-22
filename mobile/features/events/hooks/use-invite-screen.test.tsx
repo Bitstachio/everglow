@@ -1,24 +1,15 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { buildEvent } from "../testing/fixtures";
 import { useInviteScreen } from "./use-invite-screen";
 
-type QueryState = { data?: unknown; isLoading?: boolean; isError?: boolean; isSuccess?: boolean };
+type QueryState = { data?: unknown; isLoading?: boolean; isError?: boolean };
 
 const mockEventRefetch = jest.fn();
-const mockParticipantsRefetch = jest.fn();
 let mockEvent: QueryState = {};
-let mockParticipants: QueryState = {};
 jest.mock("../api/queries", () => ({
   useEventQuery: () => ({ isLoading: false, isError: false, ...mockEvent, refetch: mockEventRefetch }),
-  useEventParticipantsQuery: () => ({
-    isLoading: false,
-    isError: false,
-    isSuccess: Boolean(mockParticipants.data),
-    ...mockParticipants,
-    refetch: mockParticipantsRefetch,
-  }),
 }));
 const mockRegenerate = jest.fn();
 let mockRegenerating = false;
@@ -57,7 +48,6 @@ beforeEach(() => {
       usage: { members: 18, storageBytes: "0" },
     }),
   };
-  mockParticipants = { data: [buildParticipant()] };
 });
 
 test("fills the participant envelope in first", async () => {
@@ -94,7 +84,7 @@ test("a roll that never closes has no pick-up date", async () => {
 });
 
 test("sends anyone but an organizer back to the roll", async () => {
-  mockParticipants = { data: [buildParticipant({ accessLevel: "PARTICIPANT" })] };
+  mockEvent = { data: buildEvent({ accessLevel: "PARTICIPANT" }) };
   const { result } = await render();
 
   expect(result.current.invite).toBeNull();
@@ -103,21 +93,19 @@ test("sends anyone but an organizer back to the roll", async () => {
 
 test("waits for the roll before filling anything in", async () => {
   mockEvent = { isLoading: true };
-  mockParticipants = { isLoading: true };
   const { result } = await render();
 
   expect(result.current).toMatchObject({ isLoading: true, invite: null, edge: null, invitationUrl: null });
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
-test("tries both requests again after a failure", async () => {
+test("asks for the event again after a failure", async () => {
   mockEvent = { isError: true };
   const { result } = await render();
   expect(result.current.loadFailure).toEqual({ offline: false, message: "Something went wrong. Try again." });
 
   result.current.onRetry();
   expect(mockEventRefetch).toHaveBeenCalledTimes(1);
-  expect(mockParticipantsRefetch).toHaveBeenCalledTimes(1);
 });
 
 test("closing goes back, or to the roll when there is nothing to go back to", async () => {

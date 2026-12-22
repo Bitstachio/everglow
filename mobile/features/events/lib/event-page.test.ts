@@ -16,29 +16,12 @@ import {
 const NOW = new Date("2026-10-10T12:00:00.000Z");
 
 describe("memberRole", () => {
-  it("reads the caller's access level from the roll call", () => {
-    const participants = [
-      buildParticipant({ userId: "organizer", accessLevel: "ORGANIZER" }),
-      buildParticipant({ userId: "participant", accessLevel: "PARTICIPANT" }),
-      buildParticipant({ userId: "viewer", accessLevel: "VIEWER" }),
-    ];
-    const event = buildEvent({ creatorId: "someone-else" });
-    expect(memberRole(event, participants, "organizer")).toBe("organizer");
-    expect(memberRole(event, participants, "participant")).toBe("participant");
-    expect(memberRole(event, participants, "viewer")).toBe("viewer");
-  });
-
   it.each([
     ["ORGANIZER", "organizer"],
     ["PARTICIPANT", "participant"],
     ["VIEWER", "viewer"],
-  ] as const)("goes by the event's own access level until the roll call loads: %s", (accessLevel, role) => {
-    expect(memberRole(buildEvent({ creatorId: "user-1", accessLevel }), [], "user-1")).toBe(role);
-  });
-
-  it("goes by the roll call over the creator: a creator demoted to participant is a participant", () => {
-    const participants = [buildParticipant({ userId: "user-1", accessLevel: "PARTICIPANT" })];
-    expect(memberRole(buildEvent({ creatorId: "user-1" }), participants, "user-1")).toBe("participant");
+  ] as const)("goes by the event's own access level, whoever created it: %s", (accessLevel, role) => {
+    expect(memberRole(buildEvent({ creatorId: "user-1", accessLevel }))).toBe(role);
   });
 });
 

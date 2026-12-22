@@ -163,24 +163,10 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test("a member list that fails to load is a failed load too, not an endless spinner", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  clients.push(client);
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
-  mockGetParticipants.mockRejectedValue(createApiError("Server error", { status: 500 }));
-  mockLimits.mockResolvedValue(limits());
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
-
-  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-
-  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
+test("settings open on the event alone, without loading its people", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }));
+  expect(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` })).toBeOnTheScreen();
+  expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
 test("upcoming: every schedule row can still change", async () => {
@@ -461,13 +447,7 @@ test("saves a new film from the slip", async () => {
 });
 
 test("sends non-organizers back", async () => {
-  mockUser = { id: "user-2" };
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ creatorId: "user-1" }) } });
-  mockGetParticipants.mockResolvedValue({
-    data: {
-      data: [buildParticipant(), buildParticipant({ userId: "user-2", name: "Guest", accessLevel: "PARTICIPANT" })],
-    },
-  });
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "PARTICIPANT" }) } });
   mockLimits.mockResolvedValue(limits());
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
@@ -483,13 +463,22 @@ test("sends non-organizers back", async () => {
 });
 
 test("a move names everyone else on the roll", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }), [
-    buildParticipant(),
-    buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" }),
-    buildParticipant({ userId: "user-3", name: "Alan", accessLevel: "VIEWER" }),
-  ]);
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2" }), buildParticipant({ userId: "user-3" })],
+  );
   await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("2 people will see the new date.")).toBeOnTheScreen();
+});
+
+test("a move counts only the people on the roll, not a member whose account is going", async () => {
+  // Three members, one of them an account being deleted: the people list leaves it out.
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2", name: "Grace" })],
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
+  expect(await screen.findByText("1 person will see the new date.")).toBeOnTheScreen();
 });
 
 test("when waits for the account's latest date before it opens", async () => {

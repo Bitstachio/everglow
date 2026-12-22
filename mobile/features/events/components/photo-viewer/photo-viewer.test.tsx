@@ -50,7 +50,6 @@ const props = (): ComponentProps<typeof PhotoViewer> => {
     onMove: jest.fn(),
     onLoadMore: jest.fn(),
     hasMore: false,
-    isDeleting: false,
     deleteTargets: null,
     onClose: jest.fn(),
     onRetry: jest.fn().mockResolvedValue(undefined),
@@ -89,16 +88,22 @@ const renderPager = async (input: ComponentProps<typeof PhotoViewer>) => {
 };
 
 type PanEvent = { translationX?: number; translationY?: number; velocityX?: number; velocityY?: number };
-/** A one-finger drag through the given points, released with the last one's velocity. */
+/**
+ * A one-finger drag through the given points, released with the last one's
+ * velocity. As on a phone, the distance counts from where the drag was
+ * recognised, so there it is zero and only the finger's place tells its way.
+ */
 const drag = async (...points: PanEvent[]) => {
   const last = points[points.length - 1];
   await act(async () => {
     fireGestureHandler(getByGestureTestId("photo-viewer-pan"), [
-      { state: State.BEGAN, translationX: 0, translationY: 0 },
+      { state: State.BEGAN, translationX: 0, translationY: 0, absoluteX: 200, absoluteY: 400 },
       {
         state: State.ACTIVE,
-        translationX: Math.sign(points[0].translationX ?? 0) * 10,
-        translationY: Math.sign(points[0].translationY ?? 0) * 10,
+        translationX: 0,
+        translationY: 0,
+        absoluteX: 200 + Math.sign(points[0].translationX ?? 0) * 10,
+        absoluteY: 400 + Math.sign(points[0].translationY ?? 0) * 10,
       },
       ...points.map((point) => ({ translationX: 0, translationY: 0, ...point })),
       { state: State.END, translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, ...last },
