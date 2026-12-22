@@ -25,6 +25,8 @@ One row per event, written when its gallery closes, or when the event is deleted
 
 **Every way a gallery ends is covered** by one function, `saveGallerySummary` (`api/src/photos/gallery-summary.ts`). The first call for an event writes the row; later ones change nothing.
 
+**A gallery that opens again is counted once, when it really closes.** Restoring a suspended event can give a closed gallery its days back ([event-quotas.md](./event-quotas.md)). In the same transaction its row and its `GalleryPhotoDay` rows go, and `galleriesClosed` of the day it had closed on goes down by one, if that night was counted already. The next close writes the row anew. `closedEvents` of the nights in between stays as it was measured.
+
 | How it ends                                                                | Where the row is written                                                                 |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | On schedule, or deactivated                                                | `GalleryCloseService`, the only code that sets `galleryClosedAt`                         |
@@ -68,7 +70,7 @@ One row per day for the whole app. `DailyTotalsService` writes it at 00:30 in To
 | `photos`, `photoBytes`                         | READY photos and the bytes of their originals. Smaller copies, evidence and unfinished uploads are not in it, and photos kept in a closed gallery for a report, a review or a suspension are. |
 | `openReports`                                  | Reports still OPEN.                                                                                                                                                                           |
 
-**Running it again changes nothing.** A day that has a row is never counted again, and two API instances take turns through the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)).
+**Running it again changes nothing.** A day that has a row is never counted again (only a [gallery that opens again](#when-a-gallery-closes-gallerysummary) is taken off it), and two API instances take turns through the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)).
 
 **When nights were missed,** the next run fills in what happened on each of them, as far back as 14 days (`DAILY_TOTALS_MAX_DAYS`). How things stood then is gone, so those columns stay null. **Null means "not measured", never zero, and nothing fills it in later.** A chart should show a gap. A day further back than that has no row at all, and neither has any day before the job first ran.
 
