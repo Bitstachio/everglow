@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button";
+import { Circled } from "@/components/ui/circled";
 import { Display, Wordmark } from "@/components/ui/display";
 import { PaperScreen } from "@/components/ui/paper-screen";
+import { PencilNote } from "@/components/ui/pencil-note";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
@@ -9,6 +11,9 @@ import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import { EventInvite } from "../components/event-invite";
 import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
+
+/** The ring drawn around the seal's words, the same one every time. */
+const SEAL_SEED = 3;
 
 type RefusalFacts = { organizer: string | null; memberLimit: number | null; closedOn: string | null };
 
@@ -99,7 +104,14 @@ const JoinInviteScreen = () => {
           <EventInvite
             title=""
             sealed
-            stamp={<Stamp title={t("sealed.stamp")} subtitle={t("sealed.stampSub")} />}
+            // Written across the flap and circled, as you'd sign an envelope shut.
+            stamp={
+              <Circled tone="stamp" margin={{ x: 17, y: 21 }} strokeWidth={4} seed={SEAL_SEED}>
+                <PencilNote tone="seal" allowFontScaling={false} className="-rotate-5">
+                  {t("sealed.seal")}
+                </PencilNote>
+              </Circled>
+            }
             accessibilityLabel={t("sealed.label")}
           />
           <View className="px-5 pb-4">
