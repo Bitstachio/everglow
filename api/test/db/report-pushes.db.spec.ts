@@ -5,6 +5,7 @@
  * instances filing and sending at once. Runs in CI; opt-in locally, see
  * helpers.ts. Its senders claim every due notification in the database.
  */
+import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
 import {
   AccessLevel,
@@ -82,7 +83,10 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       return messages.map(() => ({ status: "ok", id: randomUUID() }));
     },
   };
+  /** One API instance. `send` is what runs its sender: the kick after a report, or otherwise the minute tick. */
   const instance = (client: PrismaClient, preferences = new NotificationPreferencesService()) => {
+    let kicked = false;
+    const kick = () => (kicked = true);
     const reports = new ReportsService(
       client as never,
       new AbilityFactory(client as never),
@@ -90,12 +94,17 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       {} as never,
       {} as never,
       new EvidenceService(client as never, {} as never, {} as never, quietLogger() as never, {} as never),
-      new NotificationsService(client as never, preferences, { kick: jest.fn() } as never, config),
+      new NotificationsService(client as never, preferences, { kick } as never, config),
       { getOrThrow: () => 1000 } as never,
       quietLogger() as never,
     );
     const sender = new NotificationSenderService(client as never, expo as never, config, quietLogger() as never);
-    return { reports, send: () => sender.sendPending() };
+    const send = () => {
+      const run = kicked ? sender.sendPending() : sender.sendDue();
+      kicked = false;
+      return run;
+    };
+    return { reports, send };
   };
   const one = instance(a);
   const two = instance(b);
@@ -164,6 +173,36 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       "136 reports to check",
       "196 reports to check",
     ]);
+  });
+
+  it("leaves the database alone between two pushes, and still sends the second in its minute", async () => {
+    const watched = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.DB_TEST_DATABASE_URL as string }),
+      log: [{ emit: "event", level: "query" }],
+    });
+    let queries = 0;
+    watched.$on("query", () => (queries += 1));
+    const api = instance(watched);
+    // A minute past a quarter hour, so that the next one, when every sender looks, is far off.
+    const first = 16 - (Math.floor(start.getTime() / MINUTE) % 15);
+    const queriesAt: number[] = [];
+    try {
+      for (let now = first; now <= first + 8; now++) {
+        at(now);
+        if (now < first + 2) await report(api);
+        queries = 0;
+        await api.send();
+        queriesAt.push(queries);
+      }
+    } finally {
+      await watched.$disconnect();
+    }
+
+    expect(pushes()).toEqual([
+      [first, "A report to check"],
+      [first + 5, "2 reports to check"],
+    ]);
+    expect(queriesAt.map((count) => count > 0)).toEqual([true, true, false, false, false, true, false, false, false]);
   });
 
   it("replaces the earlier push on the phone, and says nothing more once nothing new arrives", async () => {

@@ -28,6 +28,7 @@ const serviceOn = (client: PrismaClient, logger = quietLogger()) =>
     {} as never,
     new EventPlanService(client as never),
     {} as never,
+    { kick: jest.fn() } as never,
     logger as never,
   );
 

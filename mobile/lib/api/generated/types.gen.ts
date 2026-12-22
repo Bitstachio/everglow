@@ -1283,6 +1283,130 @@ export type EditEventAsPlatformDto = {
   description?: string | null;
 };
 
+export type AdminAuditAction =
+  | "REPORT_VIEWED"
+  | "REPORT_EVIDENCE_VIEWED"
+  | "REPORT_DISMISSED"
+  | "REPORT_PHOTO_REMOVED"
+  | "REPORT_MEMBER_REMOVED"
+  | "REPORT_HOLD_SET"
+  | "REPORT_HOLD_RELEASED"
+  | "REPORT_AUTHORITY_REPORTED"
+  | "EVENT_EDITED"
+  | "EVENT_COVER_REMOVED"
+  | "EVENT_SUSPENDED"
+  | "EVENT_RESTORED"
+  | "EVENT_REVIEW_LIFTED"
+  | "EVENT_DELETED"
+  | "ACCOUNT_SUSPENDED"
+  | "ACCOUNT_UNSUSPENDED";
+
+export type AdminAuditAccountDto = {
+  id: string;
+  /**
+   * Null once the account is deleted or being deleted, or when it was never onboarded.
+   */
+  name: string | null;
+  /**
+   * Null when the name is.
+   */
+  username: string | null;
+};
+
+export type AdminAuditReportDto = {
+  id: string;
+  /**
+   * Null once the report has been purged.
+   */
+  reason: ReportReason | null;
+  /**
+   * Null once the report has been purged.
+   */
+  targetType: ReportTargetType | null;
+};
+
+export type AdminAuditEventDto = {
+  id: string;
+  /**
+   * Its title now or, once it is deleted, its title when the entry's report was filed. Null when neither is left.
+   */
+  title: string | null;
+};
+
+export type AdminAuditDetailsDto = {
+  /**
+   * How many reports the action closed.
+   */
+  closedReports?: number;
+  /**
+   * How many photos it deleted.
+   */
+  deletedPhotos?: number;
+  /**
+   * ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them.
+   */
+  suspendedEvents?: number;
+  /**
+   * A verdict: whether it ended the event's review too.
+   */
+  reviewLifted?: boolean;
+  /**
+   * What the hold became. Null when the action left none.
+   */
+  holdUntil?: string | null;
+  holdReason?: ReportHoldReason;
+  /**
+   * REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police.
+   */
+  authorityReportedAt?: string;
+  /**
+   * EVENT_EDITED: whether the title was changed.
+   */
+  titleChanged?: boolean;
+  /**
+   * EVENT_EDITED: whether the description was changed.
+   */
+  descriptionChanged?: boolean;
+};
+
+export type AdminAuditEntryResponseDto = {
+  id: string;
+  /**
+   * When it was done.
+   */
+  createdAt: string;
+  action: AdminAuditAction;
+  /**
+   * Who did it.
+   */
+  actor: AdminAuditAccountDto;
+  /**
+   * The report it was done to.
+   */
+  report: AdminAuditReportDto | null;
+  /**
+   * The event, or the report's event.
+   */
+  event: AdminAuditEventDto | null;
+  /**
+   * The account it was done to.
+   */
+  account: AdminAuditAccountDto | null;
+  /**
+   * Whether it was the moderator's own case, with nobody else to take it.
+   */
+  ownCase: boolean;
+  details: AdminAuditDetailsDto | null;
+};
+
+export type AdminAuditListResponseDto = {
+  items: Array<AdminAuditEntryResponseDto>;
+  /**
+   * Pass it as `cursor` for the next page. Null on the last.
+   */
+  nextCursor: string | null;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -3918,3 +4042,63 @@ export type PlatformModerationControllerUnsuspendUserResponses = {
 
 export type PlatformModerationControllerUnsuspendUserResponse =
   PlatformModerationControllerUnsuspendUserResponses[keyof PlatformModerationControllerUnsuspendUserResponses];
+
+export type AdminAuditLogControllerListData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+    /**
+     * Only what this moderator or admin did.
+     */
+    actorId?: string;
+    /**
+     * Only these actions (OR). Omit for all of them.
+     */
+    action?: Array<AdminAuditAction>;
+    /**
+     * Inclusive lower bound on when it was done.
+     */
+    createdAfter?: string;
+    /**
+     * Inclusive upper bound on when it was done.
+     */
+    createdBefore?: string;
+  };
+  url: "/api/v2/admin/audit-log";
+};
+
+export type AdminAuditLogControllerListErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AdminAuditLogControllerListError =
+  AdminAuditLogControllerListErrors[keyof AdminAuditLogControllerListErrors];
+
+export type AdminAuditLogControllerListResponses = {
+  /**
+   * The entries, newest first
+   */
+  200: {
+    data: AdminAuditListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AdminAuditLogControllerListResponse =
+  AdminAuditLogControllerListResponses[keyof AdminAuditLogControllerListResponses];
