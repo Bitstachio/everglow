@@ -171,4 +171,94 @@ describeDbSuite("event lookup")("Event lookup (Postgres)", () => {
       openReportCount: 0,
     });
   });
+
+  describe("one event", () => {
+    let eventId: string;
+    let hostId: string;
+    let leavingId: string;
+    let reporterId: string;
+
+    const join = (userId: string, accessLevel: AccessLevel, days: number) =>
+      prisma.eventAccess.create({ data: { eventId, userId, accessLevel, createdAt: inDays(days) } });
+
+    beforeAll(async () => {
+      eventId = await newEvent("One", 60, {
+        date: new Date("2026-04-10T00:00:00.000Z"),
+        galleryWindowDays: 7,
+        deactivatedAt: now,
+        galleryClosesAt: now,
+        description: "Bring a dish",
+        coverS3Key: `event-covers/${randomUUID()}`,
+      });
+      [hostId, leavingId, reporterId] = [
+        await createUser(prisma, SUB_PREFIX),
+        await createUser(prisma, SUB_PREFIX),
+        await createUser(prisma, SUB_PREFIX),
+      ];
+      // The host joined last: made an organizer after the one who started it left.
+      await join(leavingId, AccessLevel.PARTICIPANT, -3);
+      await join(reporterId, AccessLevel.VIEWER, -2);
+      await join(hostId, AccessLevel.ORGANIZER, -1);
+      await prisma.user.update({ where: { id: leavingId }, data: { deletionStartedAt: now } });
+      await prisma.user.update({ where: { id: hostId }, data: { suspendedAt: now } });
+      const about = { eventId, eventTitle: "Db test", reporterId, reason: "OTHER" as const };
+      const member = { ...about, targetType: ReportTargetType.MEMBER };
+      await prisma.report.createMany({
+        data: [
+          { ...member, reportedUserId: leavingId },
+          { ...member, reportedUserId: hostId, queue: "PLATFORM" },
+          { ...about, targetType: ReportTargetType.EVENT, queue: "PLATFORM" },
+          { ...member, reportedUserId: hostId, status: ReportStatus.ACTIONED, resolvedAt: now },
+        ],
+      });
+    });
+
+    it("answers with its schedule, its reports by queue, and everyone in it", async () => {
+      const event = await service.open(moderatorId, eventId);
+
+      const host = { userId: hostId, accessLevel: "ORGANIZER", joinedAt: inDays(-1), suspendedAt: now };
+      expect(event).toMatchObject({
+        id: eventId,
+        date: "2026-04-10",
+        galleryState: "CLOSED",
+        galleryWindowDays: 7,
+        galleryClosedAt: null,
+        deactivatedAt: now,
+        openReports: { organizers: 1, platform: 2 },
+        usage: { members: 3, storageBytes: "0" },
+        organizers: [host],
+      });
+      // One whose account is being deleted is gone from the app's roster, not from this.
+      expect(event.members).toMatchObject({
+        items: [
+          { userId: leavingId, accessLevel: "PARTICIPANT", joinedAt: inDays(-3), deletionStartedAt: now },
+          { userId: reporterId, accessLevel: "VIEWER", suspendedAt: null, deletionStartedAt: null },
+          host,
+        ],
+        nextCursor: null,
+      });
+      const { invitationUrl, coverS3Key, description } = await prisma.event.findUniqueOrThrow({
+        where: { id: eventId },
+      });
+      for (const hidden of [invitationUrl, coverS3Key, description, SUB_PREFIX]) {
+        expect(JSON.stringify(event)).not.toContain(hidden);
+      }
+    });
+
+    it("pages through the members", async () => {
+      const first = await service.listMembers(moderatorId, eventId, { limit: 2 });
+      const second = await service.listMembers(moderatorId, eventId, { limit: 2, cursor: first.nextCursor! });
+
+      expect([first, second].map((page) => page.items.map(({ userId }) => userId))).toEqual([
+        [leavingId, reporterId],
+        [hostId],
+      ]);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it("answers 404 for an event that is gone", async () => {
+      await expect(service.open(moderatorId, randomUUID())).rejects.toMatchObject({ status: 404 });
+      await expect(service.listMembers(moderatorId, randomUUID(), {})).rejects.toMatchObject({ status: 404 });
+    });
+  });
 });
