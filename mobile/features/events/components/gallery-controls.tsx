@@ -110,7 +110,11 @@ export const SaveEventDialog = ({
 }) => {
   const { t } = useTranslation(["event", "common"]);
   return (
-    <DialogCard edge={t("gallery.saveEvent")} title={t("gallery.saveTitle", { count })} body={t("gallery.saveBody")}>
+    <DialogCard
+      edge={t("gallery.saveEvent")}
+      title={t("gallery.saveTitle", { count })}
+      body={t("gallery.saveBody", { count })}
+    >
       {ownCount > 0 ? (
         <Pressable
           accessibilityRole="checkbox"

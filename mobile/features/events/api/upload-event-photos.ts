@@ -3,6 +3,7 @@ import type { ConfirmPhotoResultDto, UploadFileDto, UploadSlotResponseDto } from
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { getErrorCode, isApiError, isConnectionError } from "@/lib/api/errors";
 import { PUT_ALREADY_LANDED_STATUS, WRITE_ONCE_HEADERS } from "@/lib/api/upload-file";
+import { runPooled } from "@/lib/run-pooled";
 import { File, UploadTask, UploadType } from "expo-file-system";
 
 /** The API's `MAX_UPLOAD_BATCH_SIZE`: files per mint and per confirm. */
@@ -330,18 +331,6 @@ const confirmSlots = async (eventId: string, photoIds: string[], signal?: AbortS
  */
 const isInEvent = (result: ConfirmPhotoResultDto | undefined): result is ConfirmPhotoResultDto =>
   result?.status === "DUPLICATE";
-
-const runPooled = async (tasks: (() => Promise<void>)[], concurrency: number) => {
-  let next = 0;
-  const worker = async () => {
-    while (next < tasks.length) {
-      const task = tasks[next];
-      next += 1;
-      await task();
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
-};
 
 /**
  * Uploads event photos in batches of PHOTO_UPLOAD_BATCH_SIZE, one batch after
