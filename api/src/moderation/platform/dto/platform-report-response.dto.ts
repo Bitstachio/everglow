@@ -85,6 +85,16 @@ export class PlatformReportListItemDto extends ReportResponseDto {
   @ApiProperty({
     type: Date,
     nullable: true,
+    description:
+      "When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the " +
+      "platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null " +
+      "once closed.",
+  })
+  dueAt: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
     description: "When it was reported to NCMEC or the police. It is held at least a year from then.",
   })
   authorityReportedAt: Date | null;
@@ -116,8 +126,9 @@ export class PlatformReportListResponseDto {
   @ApiProperty({
     type: [ReportAboutCallerDto],
     description:
-      "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. " +
-      "They are left out of items, and count towards the limit.",
+      "The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are " +
+      "never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, " +
+      "subjectUserId or search is used: finding one that way would tell the caller what it says.",
   })
   aboutCaller: ReportAboutCallerDto[];
 

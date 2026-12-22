@@ -5,10 +5,12 @@ import {
   REMOVAL_DEADLINE_HOURS,
   ageInDays,
   alertRemovalDeadlines,
+  dueAtOf,
   markReports,
   remindLongOpenReports,
   removalDueAtFor,
 } from "./report-deadlines";
+import { STALE_REPORT_AFTER_HOURS } from "./moderation.constants";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -70,6 +72,32 @@ describe("report deadlines", () => {
       expect(removalDueAtFor("NON_CONSENSUAL_INTIMATE_IMAGE", filedAt)).toEqual(dueAt);
       expect(removalDueAtFor("CHILD_SAFETY", filedAt)).toBeNull();
       expect(removalDueAtFor("SPAM", filedAt)).toBeNull();
+    });
+  });
+
+  describe("dueAtOf", () => {
+    const report = {
+      status: "OPEN",
+      queue: "PLATFORM",
+      createdAt: filedAt,
+      escalatedAt: at(10),
+      removalDueAt: null,
+    } as const;
+
+    it("gives the platform its response window from when the report got there", () => {
+      expect(dueAtOf(report)).toEqual(at(10 + STALE_REPORT_AFTER_HOURS));
+    });
+
+    it("gives organizers theirs from the filing: after it the report moves to the platform", () => {
+      expect(dueAtOf({ ...report, queue: "ORGANIZERS", escalatedAt: null })).toEqual(at(STALE_REPORT_AFTER_HOURS));
+    });
+
+    it("keeps to the legal deadline of an intimate image", () => {
+      expect(dueAtOf({ ...report, removalDueAt: dueAt })).toEqual(dueAt);
+    });
+
+    it("is over once the report is closed", () => {
+      expect(dueAtOf({ ...report, status: "DISMISSED", removalDueAt: dueAt })).toBeNull();
     });
   });
 

@@ -475,6 +475,7 @@ export type {
   PlatformReportListResponseDto,
   PlatformReportResponseDto,
   PlatformReportsDto,
+  PlatformReportSort,
   PlatformRole,
   PublicInviteResponseDto,
   PublicInvitesControllerFindOneData,
