@@ -164,6 +164,9 @@ export class PlatformEnforcementService {
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
         select: { id: true },
       });
+      // The delete's own lock, before the summary's link to the event takes a
+      // weaker one: another delete is then waited for and answered with a 404.
+      await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
       // Its gallery may still be open; the numbers stay, as for one that closed.
       await saveGallerySummary(tx, eventId);
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
