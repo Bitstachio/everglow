@@ -19,6 +19,7 @@ import { isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
+import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
@@ -27,7 +28,8 @@ import { findReportedEventIds, lockEvents, lockEventReports } from "../report-cl
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
  * suspend and restore them, fix or delete an event. Each one closes the
- * reports it settles as the platform, and is audit-logged with the moderator.
+ * reports it settles as the platform, is audit-logged with the moderator, and
+ * is saved together with its entry in the audit log (recordAdminAction).
  * A moderator leaves their own case to another one (assertNotOwnCase), except
  * that lifting a suspension is open to all: it settles no report, and a
  * suspended moderator can't reach it for themselves.
@@ -63,6 +65,13 @@ export class PlatformEnforcementService {
         where: this.settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
       });
+      await recordAdminAction(tx, {
+        action: "EVENT_SUSPENDED",
+        actorId: moderatorId,
+        eventId,
+        ownCase,
+        details: { closedReports: count },
+      });
       return { closed: count, ownCase };
     });
     this.logger.info(
@@ -89,6 +98,13 @@ export class PlatformEnforcementService {
         where: this.settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
       });
+      await recordAdminAction(tx, {
+        action: "EVENT_RESTORED",
+        actorId: moderatorId,
+        eventId,
+        ownCase,
+        details: { closedReports: count },
+      });
       return { closed: count, ownCase };
     });
     this.logger.info(
@@ -104,23 +120,28 @@ export class PlatformEnforcementService {
     edit: { title?: string; description?: string | null },
   ): Promise<void> {
     await this.findEvent(eventId);
-    const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
-    await this.prisma.event
-      .update({
-        where: { id: eventId },
-        data: {
-          ...(edit.title !== undefined && { title: edit.title }),
-          ...(edit.description !== undefined && { description: edit.description }),
-        },
-      })
-      .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
+    // Which of the two changed, never what they said or say now.
+    const edited = { title: edit.title !== undefined, description: edit.description !== undefined };
+    const ownCase = await this.prisma.$transaction(async (tx) => {
+      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      await tx.event
+        .update({
+          where: { id: eventId },
+          data: {
+            ...(edit.title !== undefined && { title: edit.title }),
+            ...(edit.description !== undefined && { description: edit.description }),
+          },
+        })
+        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
+      await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, ownCase, details: edited });
+      return ownCase;
+    });
     this.logger.info(
       {
         event: "event.edited_by_platform",
         eventId,
         moderatorId,
-        title: edit.title !== undefined,
-        description: edit.description !== undefined,
+        ...edited,
         ownCase,
         audit: true,
       },
@@ -128,18 +149,30 @@ export class PlatformEnforcementService {
     );
   }
 
-  /** Removes a reported cover. Its evidence copy is made first, as for any reported object (§7). */
+  /**
+   * Removes a reported cover. Its evidence copy is made first, as for any
+   * reported object (§7), and the object goes last: once the row and the audit
+   * entry are saved, a failed delete only leaves an object no event points at,
+   * which the orphan reconciler takes.
+   */
   async removeCover(eventId: string, moderatorId: string): Promise<void> {
     const event = await this.findEvent(eventId);
     if (!event.coverS3Key) return;
     const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
     const { deletable } = await this.evidenceService.preserveBeforeDelete([event.coverS3Key]);
-    if (deletable.length > 0) await this.s3Service.deleteObject(event.coverS3Key);
-    await this.prisma.event.updateMany({
-      where: { id: eventId, coverS3Key: event.coverS3Key },
-      data: { coverS3Key: null, coverUpdatedById: null },
+    const removed = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.event.updateMany({
+        where: { id: eventId, coverS3Key: event.coverS3Key },
+        data: { coverS3Key: null, coverUpdatedById: null },
+      });
+      if (count === 0) return false;
+      await recordAdminAction(tx, { action: "EVENT_COVER_REMOVED", actorId: moderatorId, eventId, ownCase });
+      return true;
     });
+    // An organizer replaced or removed it since the read above, and its object with it.
+    if (!removed) return;
+    if (deletable.length > 0) await this.deleteCoverObject(eventId, event.coverS3Key);
     this.logger.info(
       { event: "event.cover.removed_by_platform", eventId, moderatorId, ownCase, audit: true },
       "Cover removed",
@@ -173,6 +206,13 @@ export class PlatformEnforcementService {
       const deleted = await tx.event
         .delete({ where: { id: eventId } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
+      await recordAdminAction(tx, {
+        action: "EVENT_DELETED",
+        actorId: moderatorId,
+        eventId,
+        ownCase,
+        details: { closedReports: reports.length, deletedPhotos: photos.length },
+      });
       return {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
@@ -257,6 +297,13 @@ export class PlatformEnforcementService {
         },
         data: { suspendedAt: now },
       });
+      await recordAdminAction(tx, {
+        action: "ACCOUNT_SUSPENDED",
+        actorId: moderatorId,
+        targetUserId: userId,
+        ownCase,
+        details: { closedReports: reports.count, suspendedEvents: suspended.count },
+      });
       return { closed: reports.count, events: suspended.count, ownCase };
     });
     this.logger.info(
@@ -284,6 +331,11 @@ export class PlatformEnforcementService {
    * starts unsuspended. Once the person has signed in again, the new account
    * carries it, and the deleted one's id lifts it there. 404 when the id has
    * no suspension this can find, so a 204 always means it is lifted.
+   *
+   * The audit log names only the account the suspension was lifted from. That
+   * it was found by a deleted account's id is on the log line alone: an entry
+   * is kept for good, and would tie the two accounts to one person after the
+   * tombstone that does is purged.
    */
   async unsuspendUser(userId: string, moderatorId: string): Promise<void> {
     await this.liftSuspension(userId, { moderatorId });
@@ -304,6 +356,7 @@ export class PlatformEnforcementService {
         where: { providerSubHash: hashProviderSub(user.providerSub), suspendedAt: { not: null } },
         data: { suspendedAt: null },
       });
+      await recordAdminAction(tx, { action: "ACCOUNT_UNSUSPENDED", actorId: by.moderatorId, targetUserId: userId });
       return true;
     });
     // Deleted since the read above: the suspension is on its tombstone now.
@@ -314,11 +367,20 @@ export class PlatformEnforcementService {
   private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
     // Written without reading first: a sign-in takes the suspension off the
     // tombstone, and the reconciler purges old ones, at any moment.
-    const { count } = await this.prisma.deletedProviderSub.updateMany({
-      where: { formerUserId, suspendedAt: { not: null } },
-      data: { suspendedAt: null },
+    const lifted = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.deletedProviderSub.updateMany({
+        where: { formerUserId, suspendedAt: { not: null } },
+        data: { suspendedAt: null },
+      });
+      if (count === 0) return false;
+      await recordAdminAction(tx, {
+        action: "ACCOUNT_UNSUSPENDED",
+        actorId: moderatorId,
+        targetUserId: formerUserId,
+      });
+      return true;
     });
-    if (count === 0) return this.unsuspendSuccessor(formerUserId, moderatorId);
+    if (!lifted) return this.unsuspendSuccessor(formerUserId, moderatorId);
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",
@@ -345,6 +407,18 @@ export class PlatformEnforcementService {
     if (!successor) return;
     if (!successor.carriedOver) throw notFound;
     await this.liftSuspension(successor.id, { moderatorId, formerUserId });
+  }
+
+  // Best effort, like ReportsService: the cover is gone from the event already.
+  private async deleteCoverObject(eventId: string, coverS3Key: string): Promise<void> {
+    try {
+      await this.s3Service.deleteObject(coverS3Key);
+    } catch (error) {
+      this.logger.warn(
+        { err: error as Error, event: "event.cover_object_retained", eventId },
+        "Removed cover's object could not be deleted from S3; the orphan reconciler will reclaim it",
+      );
+    }
   }
 
   private async findEvent(eventId: string) {

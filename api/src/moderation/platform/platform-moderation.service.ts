@@ -365,14 +365,19 @@ export class PlatformModerationService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { underReviewAt: true } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     if (!event.underReviewAt) return;
-    const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
-    // Only the review that was read: one that started since has its own reports to judge.
-    const { count } = await this.prisma.event.updateMany({
-      where: { id: eventId, underReviewAt: event.underReviewAt },
-      data: { underReviewAt: null },
+    const { lifted, ownCase } = await this.prisma.$transaction(async (tx) => {
+      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      // Only the review that was read: one that started since has its own reports to judge.
+      const { count } = await tx.event.updateMany({
+        where: { id: eventId, underReviewAt: event.underReviewAt },
+        data: { underReviewAt: null },
+      });
+      if (count === 0) return { lifted: false, ownCase };
+      await recordAdminAction(tx, { action: "EVENT_REVIEW_LIFTED", actorId: moderatorId, eventId, ownCase });
+      return { lifted: true, ownCase };
     });
-    if (count === 0) {
+    if (!lifted) {
       if ((await this.prisma.event.count({ where: { id: eventId } })) > 0) return;
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     }

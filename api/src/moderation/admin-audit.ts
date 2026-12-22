@@ -42,7 +42,18 @@ type AdminAction =
       reportId: string;
       eventId: string | null;
       details: { authorityReportedAt: Date; holdUntil: Date | null };
-    };
+    }
+  | { action: "EVENT_EDITED"; eventId: string; details: { title: boolean; description: boolean } }
+  | { action: "EVENT_COVER_REMOVED" | "EVENT_REVIEW_LIFTED"; eventId: string }
+  | { action: "EVENT_SUSPENDED" | "EVENT_RESTORED"; eventId: string; details: { closedReports: number } }
+  | { action: "EVENT_DELETED"; eventId: string; details: { closedReports: number; deletedPhotos: number } }
+  | {
+      action: "ACCOUNT_SUSPENDED";
+      targetUserId: string;
+      /** Events left with nobody to run them are suspended with the account. */
+      details: { closedReports: number; suspendedEvents: number };
+    }
+  | { action: "ACCOUNT_UNSUSPENDED"; targetUserId: string };
 
 export type AdminAuditRecord = AdminAction & {
   /** The moderator or admin who acted. */
