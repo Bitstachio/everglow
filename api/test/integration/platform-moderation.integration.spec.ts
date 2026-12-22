@@ -102,7 +102,7 @@ describe("Platform moderation (integration)", () => {
     ["an empty search", "search=%20"],
     [
       "everything else",
-      `eventId=${TEST_EVENT_ID}&reporterId=${TEST_USER_ID}&subjectUserId=${TEST_USER_ID}&search=lake`,
+      `eventId=${TEST_REPORT_ID}&reporterId=${TEST_USER_ID}&subjectUserId=${TEST_USER_ID}&search=lake`,
     ],
   ])("filters the list by %s", async (_what, query) => {
     asModerator(prisma);
