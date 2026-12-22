@@ -10,3 +10,13 @@ allowBuilds:
   "@scarf/scarf": false # usage analytics
   prisma: true
   unrs-resolver: true
+
+# Jest, the Nest CLI and typescript-eslint ask for a minimatch with known flaws
+# and no fix in its own major version. All three only run on our own patterns,
+# in development and CI. Drop each line once `pnpm why minimatch` shows that its
+# parent asks for 11 or later by itself. For typescript-eslint that is a newer
+# 8.x, whose stricter rules first need our code changed.
+overrides:
+  "glob@10>minimatch": ^11.0.8
+  "glob@13>minimatch": ^11.0.8
+  "@typescript-eslint/typescript-estree>minimatch": ^11.0.8
