@@ -1,7 +1,7 @@
-import { Prisma, PrismaClient, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, PrismaClient, Report, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
-import { STALE_REPORT_SAMPLE_SIZE } from "./moderation.constants";
+import { STALE_REPORT_AFTER_HOURS, STALE_REPORT_SAMPLE_SIZE } from "./moderation.constants";
 import { writeFreeReports } from "./report-closure";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -24,6 +24,21 @@ export const removalDueAtFor = (reason: ReportReason, filedAt: Date): Date | nul
   reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE
     ? new Date(filedAt.getTime() + REMOVAL_DEADLINE_HOURS * HOUR_MS)
     : null;
+
+/**
+ * When an OPEN report runs out of time, null once it is closed: at its legal
+ * deadline when it has one, otherwise STALE_REPORT_AFTER_HOURS after it reached
+ * the queue it waits in. For the platform that is when the report is announced
+ * as overdue; for organizers, when it moves to the platform (reportStaleReports).
+ */
+export const dueAtOf = (
+  report: Pick<Report, "status" | "queue" | "createdAt" | "escalatedAt" | "removalDueAt">,
+): Date | null => {
+  if (report.status !== ReportStatus.OPEN) return null;
+  if (report.removalDueAt) return report.removalDueAt;
+  const since = report.queue === ReportQueue.PLATFORM ? (report.escalatedAt ?? report.createdAt) : report.createdAt;
+  return new Date(since.getTime() + STALE_REPORT_AFTER_HOURS * HOUR_MS);
+};
 
 /** Whole days from `since` to `now`. */
 export const ageInDays = (since: Date, now: Date): number => Math.floor((now.getTime() - since.getTime()) / DAY_MS);

@@ -5,8 +5,22 @@ import { ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
 import { toQueryList } from "src/common/validation/to-query-list";
+import { PlatformReportSort } from "../platform-report-order";
 
 export class ListPlatformReportsQueryDto extends CursorPageQueryDto {
+  @ApiPropertyOptional({
+    enum: PlatformReportSort,
+    enumName: "PlatformReportSort",
+    default: PlatformReportSort.OLDEST,
+    description:
+      "OLDEST: first filed first. TIME_LEFT: child safety and intimate images first, then whatever is due soonest " +
+      "(dueAt); for OPEN reports alone. RECENTLY_CLOSED: last closed first; for closed reports alone. 400 with any " +
+      "other status, and for a cursor from another order.",
+  })
+  @IsOptional()
+  @IsEnum(PlatformReportSort)
+  sort?: PlatformReportSort;
+
   @ApiPropertyOptional({
     enum: ReportQueue,
     enumName: "ReportQueue",

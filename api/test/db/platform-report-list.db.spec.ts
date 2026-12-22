@@ -1,7 +1,7 @@
 /**
  * The dashboard's report list against a real Postgres: what each filter finds,
- * and that none of them tells a moderator anything about a report on
- * themselves (docs/moderation.md §8). Opt-in locally:
+ * in which order they come, and that no filter tells a moderator anything about
+ * a report on themselves (docs/moderation.md §8). Opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -18,6 +18,8 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformReportSort } from "src/moderation/platform/platform-report-order";
+import { removalDueAtFor } from "src/moderation/report-deadlines";
 import { ListPlatformReportsQueryDto } from "src/moderation/platform/dto/list-platform-reports-query.dto";
 import { cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
@@ -120,6 +122,51 @@ describeDbSuite("platform report list")("the dashboard's report list on Postgres
       await newReport({ eventTitle: "50% off_now" });
 
       expect(await idsOf({ search })).toHaveLength(found);
+    });
+  });
+
+  describe("orders", () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+    it("puts the most urgent first, page by page, with when each is due", async () => {
+      const later = await newReport({ escalatedAt: hoursAgo(1) });
+      const soon = await newReport({ escalatedAt: hoursAgo(20) });
+      const filedAt = hoursAgo(2);
+      const intimate = await newReport({
+        reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+        createdAt: filedAt,
+        escalatedAt: filedAt,
+        removalDueAt: removalDueAtFor(ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, filedAt),
+      });
+      const own = await newReport({ escalatedAt: hoursAgo(23), reportedUserId: moderatorId });
+
+      const first = await list({ sort: PlatformReportSort.TIME_LEFT, limit: 2 });
+      const second = await list({ sort: PlatformReportSort.TIME_LEFT, limit: 2, cursor: first.nextCursor! });
+
+      expect(first.items.map(({ id }) => id)).toEqual([intimate, soon]);
+      expect(first.items[0].evidence).toBeNull();
+      expect(second.items.map(({ id }) => id)).toEqual([later]);
+      expect(second.nextCursor).toBeNull();
+      expect(first.aboutCaller.map(({ report }) => report.id)).toEqual([own]);
+    });
+
+    it("lists closed reports from the last one closed, each once", async () => {
+      const closed = (resolvedAt: Date) => newReport({ status: ReportStatus.DISMISSED, resolvedAt });
+      const [sameMoment, before] = [hoursAgo(5), hoursAgo(9)];
+      const oldest = await closed(before);
+      const pair = [await closed(sameMoment), await closed(sameMoment)].sort().reverse();
+      const newest = await closed(hoursAgo(1));
+      const query = { sort: PlatformReportSort.RECENTLY_CLOSED, status: [ReportStatus.DISMISSED], limit: 1 };
+
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await list({ ...query, cursor });
+        seen.push(...page.items.map(({ id }) => id));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+
+      expect(seen).toEqual([newest, ...pair, oldest]);
     });
   });
 

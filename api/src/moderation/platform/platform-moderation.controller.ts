@@ -84,11 +84,11 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "List reports across events (platform moderators)",
     description:
-      "The platform's OPEN reports by default, oldest first. Filter by queue, status, reason, event, who filed it or " +
+      "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or " +
       "whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, " +
       "without who filed them or what they say.",
   })
-  @ApiWrappedResponse(PlatformReportListResponseDto, "Reports, oldest first")
+  @ApiWrappedResponse(PlatformReportListResponseDto, "Reports, in the order asked for")
   async listReports(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListPlatformReportsQueryDto,
