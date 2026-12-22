@@ -11,6 +11,7 @@ describe("EventLookupService", () => {
   const now = new Date("2026-06-10T12:00:00.000Z");
   const event = {
     id: eventId,
+    date: now,
     title: "Lake weekend",
     description: "Bring a dish",
     planId: "plan",
@@ -68,5 +69,38 @@ describe("EventLookupService", () => {
       }
       expect(prisma.report.groupBy).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("logs who opened an event, and nothing of what it says", async () => {
+    prisma.event.findUnique.mockResolvedValue(event as never);
+
+    await service.open(moderatorId, eventId);
+
+    expect(logger.info.mock.calls).toEqual([
+      [{ event: "event.viewed", eventId, moderatorId, audit: true }, expect.any(String)],
+    ]);
+  });
+
+  it("logs which members of an event were listed", async () => {
+    const userId = "33333333-3333-4333-8333-333333333333";
+    prisma.event.findUnique.mockResolvedValue(event as never);
+    prisma.eventAccess.findMany.mockResolvedValue([
+      { id: "a", createdAt: now, accessLevel: "VIEWER", user: { id: userId, details: { name: "Petra Lund" } } },
+    ] as never);
+
+    await service.listMembers(moderatorId, eventId, {});
+
+    expect(logger.info.mock.calls).toEqual([
+      [{ event: "event.members.listed", eventId, moderatorId, userIds: [userId], audit: true }, expect.any(String)],
+    ]);
+  });
+
+  it("logs nothing for an event that doesn't exist", async () => {
+    prisma.event.findUnique.mockResolvedValue(null);
+
+    await expect(service.open(moderatorId, eventId)).rejects.toMatchObject({ status: 404 });
+    await expect(service.listMembers(moderatorId, eventId, {})).rejects.toMatchObject({ status: 404 });
+
+    expect(logger.info).not.toHaveBeenCalled();
   });
 });
