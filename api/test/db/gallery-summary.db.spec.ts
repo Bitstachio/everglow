@@ -66,6 +66,7 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
     {} as never,
     {} as never,
     {} as never,
+    { kick: jest.fn() } as never,
     quietLogger() as never,
   );
 
