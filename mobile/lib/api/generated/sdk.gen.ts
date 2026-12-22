@@ -98,12 +98,18 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  MetricsControllerEventsData,
+  MetricsControllerEventsErrors,
+  MetricsControllerEventsResponses,
   MetricsControllerGrowthData,
   MetricsControllerGrowthErrors,
   MetricsControllerGrowthResponses,
   MetricsControllerOverviewData,
   MetricsControllerOverviewErrors,
   MetricsControllerOverviewResponses,
+  MetricsControllerPlansData,
+  MetricsControllerPlansErrors,
+  MetricsControllerPlansResponses,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsErrors,
   PhotosControllerConfirmUploadsResponses,
@@ -1502,5 +1508,33 @@ export const metricsControllerGrowth = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<MetricsControllerGrowthResponses, MetricsControllerGrowthErrors, ThrowOnError>({
     responseType: "json",
     url: "/api/v2/admin/metrics/growth",
+    ...options,
+  });
+
+/**
+ * Get how events turn out (platform moderators)
+ *
+ * Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.
+ */
+export const metricsControllerEvents = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerEventsData, ThrowOnError>,
+): RequestResult<MetricsControllerEventsResponses, MetricsControllerEventsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerEventsResponses, MetricsControllerEventsErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/events",
+    ...options,
+  });
+
+/**
+ * Get where the plan gets in the way (platform moderators)
+ *
+ * How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.
+ */
+export const metricsControllerPlans = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerPlansData, ThrowOnError>,
+): RequestResult<MetricsControllerPlansResponses, MetricsControllerPlansErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerPlansResponses, MetricsControllerPlansErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/plans",
     ...options,
   });
