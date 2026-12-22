@@ -43,6 +43,7 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  metricsControllerOverview,
   type Options,
   photosControllerConfirmUploads,
   photosControllerCreateUploadUrls,
@@ -178,6 +179,9 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  MetricsControllerOverviewData,
+  MetricsControllerOverviewError,
+  MetricsControllerOverviewResponse,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsError,
   PhotosControllerConfirmUploadsResponse,
@@ -2684,3 +2688,30 @@ export const adminAuditLogControllerListInfiniteOptions = (options?: Options<Adm
   );
   return opts as Omit<typeof opts, "initialData">;
 };
+
+export const metricsControllerOverviewQueryKey = (options?: Options<MetricsControllerOverviewData>) =>
+  createQueryKey("metricsControllerOverview", options);
+
+/**
+ * Get the headline numbers (platform moderators)
+ *
+ * New accounts, events, joins and photos per day, and how things stood last night. A number is null when the day wasn't counted, never zero.
+ */
+export const metricsControllerOverviewOptions = (options?: Options<MetricsControllerOverviewData>) =>
+  queryOptions<
+    MetricsControllerOverviewResponse,
+    AxiosError<MetricsControllerOverviewError>,
+    MetricsControllerOverviewResponse,
+    ReturnType<typeof metricsControllerOverviewQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerOverview({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerOverviewQueryKey(options),
+  });

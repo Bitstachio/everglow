@@ -1407,6 +1407,115 @@ export type AdminAuditListResponseDto = {
   nextCursor: string | null;
 };
 
+export type MetricsRangeDto = {
+  from: string;
+  /**
+   * Included.
+   */
+  to: string;
+  days: number;
+  /**
+   * First of as many days right before the range.
+   */
+  previousFrom: string;
+  /**
+   * Last of them, included.
+   */
+  previousTo: string;
+  /**
+   * The time zone a day is a calendar day in.
+   */
+  timeZone: string;
+  /**
+   * The first day that was ever counted. Null when none was yet.
+   */
+  collectedFrom: string | null;
+  /**
+   * How many of the days have a count. When lower than `days`, a total covers only those.
+   */
+  daysCounted: number;
+};
+
+export type StandingDto = {
+  /**
+   * The day at whose end this was measured.
+   */
+  day: string;
+  /**
+   * Accounts, without those being deleted. Suspended ones are included.
+   */
+  accounts: number;
+  suspendedAccounts: number;
+  upcomingEvents: number;
+  openEvents: number;
+  closedEvents: number;
+  /**
+   * Each is also one of the upcoming, open or closed events.
+   */
+  suspendedEvents: number;
+  photos: number;
+  /**
+   * Bytes of the photos' originals, as a decimal string.
+   */
+  photoBytes: string;
+  openReports: number;
+};
+
+export type PeriodTotalDto = {
+  /**
+   * Null when no day of the range was counted.
+   */
+  value: number | null;
+  /**
+   * The same over the days right before. Null unless every day of both periods was counted.
+   */
+  previous: number | null;
+};
+
+export type OverviewTotalsDto = {
+  newAccounts: PeriodTotalDto;
+  newEvents: PeriodTotalDto;
+  /**
+   * People who joined someone else's event.
+   */
+  joins: PeriodTotalDto;
+  photosAdded: PeriodTotalDto;
+};
+
+/**
+ * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+ */
+export type MetricsDayStatus = "COUNTED" | "COUNTED_LATE" | "MISSING" | "BEFORE_COLLECTION";
+
+export type OverviewDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  newAccounts: number | null;
+  newEvents: number | null;
+  joins: number | null;
+  photosAdded: number | null;
+};
+
+export type OverviewMetricsResponseDto = {
+  range: MetricsRangeDto;
+  /**
+   * How things stood at the end of the latest measured day of the range. Null when none was measured.
+   */
+  standing: StandingDto | null;
+  /**
+   * The same at the end of the day before the range. Null when that day wasn't measured.
+   */
+  standingBefore: StandingDto | null;
+  totals: OverviewTotalsDto;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<OverviewDayDto>;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -4102,3 +4211,49 @@ export type AdminAuditLogControllerListResponses = {
 
 export type AdminAuditLogControllerListResponse =
   AdminAuditLogControllerListResponses[keyof AdminAuditLogControllerListResponses];
+
+export type MetricsControllerOverviewData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/overview";
+};
+
+export type MetricsControllerOverviewErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerOverviewError = MetricsControllerOverviewErrors[keyof MetricsControllerOverviewErrors];
+
+export type MetricsControllerOverviewResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: OverviewMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerOverviewResponse =
+  MetricsControllerOverviewResponses[keyof MetricsControllerOverviewResponses];

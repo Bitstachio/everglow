@@ -3951,6 +3951,78 @@
           "admin"
         ]
       }
+    },
+    "/api/v2/admin/metrics/overview": {
+      "get": {
+        "description": "New accounts, events, joins and photos per day, and how things stood last night. A number is null when the day wasn't counted, never zero.",
+        "operationId": "MetricsController_overview",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OverviewMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get the headline numbers (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -7153,6 +7225,258 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "MetricsRangeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-21"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20",
+            "description": "Included."
+          },
+          "days": {
+            "type": "integer",
+            "example": 30
+          },
+          "previousFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First of as many days right before the range."
+          },
+          "previousTo": {
+            "type": "string",
+            "format": "date",
+            "description": "Last of them, included."
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "America/Toronto",
+            "description": "The time zone a day is a calendar day in."
+          },
+          "collectedFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The first day that was ever counted. Null when none was yet."
+          },
+          "daysCounted": {
+            "type": "integer",
+            "description": "How many of the days have a count. When lower than `days`, a total covers only those."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "days",
+          "previousFrom",
+          "previousTo",
+          "timeZone",
+          "collectedFrom",
+          "daysCounted"
+        ]
+      },
+      "StandingDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The day at whose end this was measured."
+          },
+          "accounts": {
+            "type": "integer",
+            "description": "Accounts, without those being deleted. Suspended ones are included."
+          },
+          "suspendedAccounts": {
+            "type": "integer"
+          },
+          "upcomingEvents": {
+            "type": "integer"
+          },
+          "openEvents": {
+            "type": "integer"
+          },
+          "closedEvents": {
+            "type": "integer"
+          },
+          "suspendedEvents": {
+            "type": "integer",
+            "description": "Each is also one of the upcoming, open or closed events."
+          },
+          "photos": {
+            "type": "integer"
+          },
+          "photoBytes": {
+            "type": "string",
+            "example": "286000000000",
+            "description": "Bytes of the photos' originals, as a decimal string."
+          },
+          "openReports": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "accounts",
+          "suspendedAccounts",
+          "upcomingEvents",
+          "openEvents",
+          "closedEvents",
+          "suspendedEvents",
+          "photos",
+          "photoBytes",
+          "openReports"
+        ]
+      },
+      "PeriodTotalDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null when no day of the range was counted."
+          },
+          "previous": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The same over the days right before. Null unless every day of both periods was counted."
+          }
+        },
+        "required": [
+          "value",
+          "previous"
+        ]
+      },
+      "OverviewTotalsDto": {
+        "type": "object",
+        "properties": {
+          "newAccounts": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "newEvents": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "joins": {
+            "description": "People who joined someone else's event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "photosAdded": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          }
+        },
+        "required": [
+          "newAccounts",
+          "newEvents",
+          "joins",
+          "photosAdded"
+        ]
+      },
+      "MetricsDayStatus": {
+        "type": "string",
+        "enum": [
+          "COUNTED",
+          "COUNTED_LATE",
+          "MISSING",
+          "BEFORE_COLLECTION"
+        ],
+        "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two."
+      },
+      "OverviewDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "newAccounts": {
+            "type": "integer",
+            "nullable": true
+          },
+          "newEvents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "joins": {
+            "type": "integer",
+            "nullable": true
+          },
+          "photosAdded": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "newAccounts",
+          "newEvents",
+          "joins",
+          "photosAdded"
+        ]
+      },
+      "OverviewMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "standing": {
+            "nullable": true,
+            "description": "How things stood at the end of the latest measured day of the range. Null when none was measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StandingDto"
+              }
+            ]
+          },
+          "standingBefore": {
+            "nullable": true,
+            "description": "The same at the end of the day before the range. Null when that day wasn't measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StandingDto"
+              }
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OverviewTotalsDto"
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "standing",
+          "standingBefore",
+          "totals",
+          "days"
         ]
       },
       "ApiErrorDto": {
