@@ -25,7 +25,7 @@ const TARGET_GONE_CLOSED_REASON: Record<ReportTargetType, ReportClosedReason> = 
   MEMBER: ReportClosedReason.ACCOUNT_DELETED,
   EVENT: ReportClosedReason.EVENT_DELETED,
 };
-import { buildEvidenceS3Key } from "./evidence.constants";
+import { buildEvidenceS3Key, FAILED_EVIDENCE_COPIES } from "./evidence.constants";
 import { SUBJECT_USERNAME_HOLD_REASONS } from "./subject-username";
 import { IdenticalCopiesService } from "./identical-copies.service";
 
@@ -437,7 +437,7 @@ export class EvidenceService {
    */
   private async retryFailedCopies(batchSize: number, result: EvidenceJobResult): Promise<void> {
     const failed = await this.prisma.reportEvidence.findMany({
-      where: { quarantineFailedAt: { not: null }, evidenceS3Key: null, objectS3Key: { not: null } },
+      where: FAILED_EVIDENCE_COPIES,
       orderBy: { quarantineFailedAt: "asc" },
       take: batchSize,
       select: { id: true, reportId: true, objectS3Key: true },

@@ -1,12 +1,14 @@
 import "../../testing/native-mocks";
 import { act, fireEvent, render, screen, userEvent, within } from "@testing-library/react-native";
-import { Dimensions, Platform } from "react-native";
+import { Dimensions, PixelRatio, Platform } from "react-native";
 import type { ComponentProps } from "react";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+import { getAnimatedStyle } from "react-native-reanimated";
 import { buildPhoto } from "../../testing/fixtures";
+import { giveUpOnImage } from "@/components/ui/retrying-photo";
 import { PhotoViewer } from "./photo-viewer";
-import { PAGE_GAP } from "./paging";
+import { PAGE_GAP, zoomedSize } from "./paging";
 
 // iOS keeps the closing modal's contents mounted until its native fade ends.
 // The default Jest mock removes them as soon as visible becomes false.
@@ -22,8 +24,16 @@ jest.mock("react-native/Libraries/Modal/Modal", () => {
   };
 });
 
+// An empty copy link leaves the thumbnail and the original, which these follow; the copy has its own tests below.
 const props = (): ComponentProps<typeof PhotoViewer> => {
-  const frame = { photo: buildPhoto(), number: 1, by: "You", uploader: null, deleted: false, isNew: false };
+  const frame = {
+    photo: buildPhoto({ displayUrl: "" }),
+    number: 1,
+    by: "You",
+    uploader: null,
+    deleted: false,
+    isNew: false,
+  };
   return {
     frame,
     canDelete: false,
@@ -40,7 +50,6 @@ const props = (): ComponentProps<typeof PhotoViewer> => {
     onMove: jest.fn(),
     onLoadMore: jest.fn(),
     hasMore: false,
-    isDeleting: false,
     deleteTargets: null,
     onClose: jest.fn(),
     onRetry: jest.fn().mockResolvedValue(undefined),
@@ -61,6 +70,7 @@ const roll = (count: number) =>
       id: `photo-${page + 1}`,
       url: `https://cdn.example.com/photo-${page + 1}.jpg`,
       thumbnailUrl: `https://cdn.example.com/photo-${page + 1}-thumb.webp`,
+      displayUrl: "",
     }),
     number: page + 1,
     by: "You",
@@ -78,16 +88,22 @@ const renderPager = async (input: ComponentProps<typeof PhotoViewer>) => {
 };
 
 type PanEvent = { translationX?: number; translationY?: number; velocityX?: number; velocityY?: number };
-/** A one-finger drag through the given points, released with the last one's velocity. */
+/**
+ * A one-finger drag through the given points, released with the last one's
+ * velocity. As on a phone, the distance counts from where the drag was
+ * recognised, so there it is zero and only the finger's place tells its way.
+ */
 const drag = async (...points: PanEvent[]) => {
   const last = points[points.length - 1];
   await act(async () => {
     fireGestureHandler(getByGestureTestId("photo-viewer-pan"), [
-      { state: State.BEGAN, translationX: 0, translationY: 0 },
+      { state: State.BEGAN, translationX: 0, translationY: 0, absoluteX: 200, absoluteY: 400 },
       {
         state: State.ACTIVE,
-        translationX: Math.sign(points[0].translationX ?? 0) * 10,
-        translationY: Math.sign(points[0].translationY ?? 0) * 10,
+        translationX: 0,
+        translationY: 0,
+        absoluteX: 200 + Math.sign(points[0].translationX ?? 0) * 10,
+        absoluteY: 400 + Math.sign(points[0].translationY ?? 0) * 10,
       },
       ...points.map((point) => ({ translationX: 0, translationY: 0, ...point })),
       { state: State.END, translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, ...last },
@@ -430,6 +446,229 @@ test("a neighbour still loading has no deadline until it is current", async () =
   warn.mockRestore();
 });
 
+/** A roll whose photos have a screen-sized copy. Ids are the test's own: a copy found missing stays so for the session. */
+const rollWithCopies = (name: string, count: number) =>
+  roll(count).map((item, page) => {
+    const id = `${name}-${page + 1}`;
+    return {
+      ...item,
+      photo: buildPhoto({
+        id,
+        url: `https://cdn.example.com/${id}.jpg`,
+        thumbnailUrl: `https://cdn.example.com/${id}-thumb.webp`,
+        displayUrl: `https://cdn.example.com/${id}-display.jpg`,
+      }),
+    };
+  });
+const copyOf = (id: string) => ({ uri: `https://cdn.example.com/${id}-display.jpg`, cacheKey: `photo:${id}:display` });
+const originalOf = (id: string) => ({ uri: `https://cdn.example.com/${id}.jpg`, cacheKey: `photo:${id}:original` });
+const shownSource = () => screen.getByTestId("photo-viewer-photo").props.source[0];
+// A new one each time: the event keeps the object it is given.
+const imageError = () => ({ nativeEvent: { error: "HTTP 403" } });
+
+const pinchTo = (scale: number) =>
+  act(async () => {
+    fireGestureHandler(getByGestureTestId("photo-viewer-pinch"), [
+      { state: State.BEGAN, scale: 1, focalX: 100, focalY: 100 },
+      { state: State.ACTIVE, scale: 1, focalX: 100, focalY: 100 },
+      { scale, focalX: 100, focalY: 100 },
+      { state: State.END, scale, focalX: 100, focalY: 100 },
+    ]);
+    jest.advanceTimersByTime(1000);
+  });
+
+test("the open photo and its neighbours load their screen-sized copies, and no original", async () => {
+  const input = props();
+  input.frames = rollWithCopies("copies", 5);
+  input.frame = input.frames[2];
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(copyOf("copies-3"));
+  for (const id of ["copies-2", "copies-4"]) {
+    expect(screen.getByTestId(`photo-original-${id}`, { includeHiddenElements: true }).props.source[0]).toEqual(
+      copyOf(id),
+    );
+  }
+});
+
+test("a missing copy gives way to the original at once, and isn't asked for again", async () => {
+  jest.useFakeTimers();
+  const input = props();
+  input.frames = rollWithCopies("missing", 1);
+  input.frame = input.frames[0];
+  const view = await render(<PhotoViewer {...input} />);
+  await act(async () => jest.advanceTimersByTime(20_000));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  expect(shownSource()).toEqual(originalOf("missing-1"));
+  expect(input.onRetry).not.toHaveBeenCalled();
+  // The original has its own time to arrive.
+  await act(async () => jest.advanceTimersByTime(20_000));
+  expect(screen.getByLabelText("Loading photo")).toBeOnTheScreen();
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
+
+  await view.unmount();
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(originalOf("missing-1"));
+});
+
+test("a new photo's missing copy is asked for again on the next visit, since it may still be on its way", async () => {
+  const input = props();
+  input.frames = rollWithCopies("young", 1).map((item) => ({
+    ...item,
+    photo: { ...item.photo, createdAt: new Date(Date.now() - 30_000).toISOString() },
+  }));
+  input.frame = input.frames[0];
+  const view = await render(<PhotoViewer {...input} />);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  expect(shownSource()).toEqual(originalOf("young-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+
+  await view.unmount();
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(copyOf("young-1"));
+});
+
+test("a photo whose thumbnail never came goes straight to its original", async () => {
+  giveUpOnImage("photo:unprocessed-1:thumbnail");
+  const input = props();
+  input.frames = rollWithCopies("unprocessed", 1);
+  input.frame = input.frames[0];
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(originalOf("unprocessed-1"));
+});
+
+test("a photo that never gets copies opens its original, with no thumbnail asked for under it", async () => {
+  const input = props();
+  const photo = buildPhoto({ id: "heic-1", contentType: "image/heic", displayUrl: null });
+  input.frame = { ...input.frame!, photo };
+  input.frames = [input.frame];
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual({ uri: photo.url, cacheKey: "photo:heic-1:original" });
+  expect(screen.queryByTestId("photo-viewer-thumbnail")).not.toBeOnTheScreen();
+});
+
+test("expired links are renewed once, and the photo starts over from its copy", async () => {
+  const input = props();
+  input.frames = rollWithCopies("expired", 1);
+  input.frame = input.frames[0];
+  input.onRetry = jest.fn().mockResolvedValue({
+    url: "https://cdn.example.com/renewed.jpg",
+    thumbnailUrl: "https://cdn.example.com/renewed-thumb.webp",
+    displayUrl: "https://cdn.example.com/renewed-display.jpg",
+  });
+  await render(<PhotoViewer {...input} />);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  await act(async () => {});
+  expect(input.onRetry).toHaveBeenCalledTimes(1);
+  expect(shownSource()).toEqual({
+    uri: "https://cdn.example.com/renewed-display.jpg",
+    cacheKey: "photo:expired-1:display",
+  });
+});
+
+test("zooming in lays the original over the copy, without moving or reloading what is there", async () => {
+  const input = props();
+  input.frames = rollWithCopies("zoomed", 2);
+  input.frame = input.frames[0];
+  const view = await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
+
+  await pinchTo(2);
+  const copy = screen.getByTestId("photo-viewer-photo");
+  const place = getAnimatedStyle(screen.getByTestId("photo-page-zoomed-1"));
+  expect(place.transform).toContainEqual({ scale: 2 });
+  const original = screen.getByTestId("photo-viewer-zoomed");
+  expect(original.props.source[0]).toEqual(originalOf("zoomed-1"));
+  expect(copy.props.source[0]).toEqual(copyOf("zoomed-1"));
+  expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
+
+  // It arrives, and the roll signs new links meanwhile: same place, same pictures.
+  await fireEvent(original, "display");
+  const resigned = { ...input.frame, photo: { ...input.frame.photo, url: "https://cdn.example.com/resigned.jpg" } };
+  await view.rerender(<PhotoViewer {...input} frame={resigned} />);
+  expect(getAnimatedStyle(screen.getByTestId("photo-page-zoomed-1"))).toEqual(place);
+  expect(screen.getByTestId("photo-viewer-photo")).toBe(copy);
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("zoomed-1"));
+
+  // The next photo starts with its copy alone.
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
+  await act(async () => jest.advanceTimersByTime(1000));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  expect(shownSource()).toEqual(copyOf("zoomed-2"));
+  expect(screen.queryByTestId("photo-viewer-zoomed", { includeHiddenElements: true })).not.toBeOnTheScreen();
+});
+
+test("a photo zoomed before its copy arrives waits for it, then loads its original", async () => {
+  const input = props();
+  input.frames = rollWithCopies("early", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await pinchTo(2);
+  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("early-1"));
+});
+
+test("a zoomed original is drawn larger than the screen, in exactly the copy's place", async () => {
+  const input = props();
+  input.frames = rollWithCopies("drawn", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-pager"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 610 } },
+  });
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await pinchTo(2);
+  const size = zoomedSize(Dimensions.get("window").width, 610, PixelRatio.get());
+  expect(size).toBeGreaterThan(1);
+  // Both edges stick out by the same amount, and the scale brings them back.
+  expect(screen.getByTestId("photo-viewer-zoomed").parent).toHaveStyle({
+    width: `${size * 100}%`,
+    height: `${size * 100}%`,
+    left: `${(1 - size) * 50}%`,
+    top: `${(1 - size) * 50}%`,
+    transform: [{ scale: 1 / size }],
+  });
+});
+
+test("a twitch of two fingers loads no original", async () => {
+  const input = props();
+  input.frames = rollWithCopies("twitch", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await pinchTo(1.1);
+  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
+});
+
+test("an original that can't be had renews its link once, then leaves the copy as it is", async () => {
+  const input = props();
+  input.frames = rollWithCopies("refused", 1);
+  input.frame = input.frames[0];
+  input.onRetry = jest.fn().mockResolvedValue({
+    url: "https://cdn.example.com/renewed.jpg",
+    thumbnailUrl: "https://cdn.example.com/renewed-thumb.webp",
+    displayUrl: "https://cdn.example.com/renewed-display.jpg",
+  });
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await pinchTo(2);
+  await fireEvent(screen.getByTestId("photo-viewer-zoomed"), "error", imageError());
+  await act(async () => {});
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual({
+    uri: "https://cdn.example.com/renewed.jpg",
+    cacheKey: "photo:refused-1:original",
+  });
+  await fireEvent(screen.getByTestId("photo-viewer-zoomed"), "error", imageError());
+  await act(async () => {});
+  expect(input.onRetry).toHaveBeenCalledTimes(1);
+  expect(shownSource()).toEqual(copyOf("refused-1"));
+  expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
+});
+
 test("the time reads on a 24-hour clock that starts at 00", async () => {
   const input = props();
   const midnight = new Date(2026, 9, 31, 0, 5).toISOString();
@@ -456,7 +695,10 @@ test("a save under way can be stopped, and what didn't save can be retried or le
 
 test("automatic renewal keeps loading visible and cannot replace a different photo opened while it waits", async () => {
   const input = props();
-  const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2", url: "https://cdn.example.com/second" }) };
+  const second = {
+    ...input.frame!,
+    photo: buildPhoto({ id: "photo-2", url: "https://cdn.example.com/second", displayUrl: "" }),
+  };
   input.frames = [input.frame!, second];
   let completeRenewal!: () => void;
   input.onRetry = jest.fn(() => new Promise<void>((resolve) => (completeRenewal = resolve)));

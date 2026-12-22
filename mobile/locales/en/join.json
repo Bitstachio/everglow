@@ -62,7 +62,7 @@
     },
     "removed": {
       "stamp": "Removed",
-      "body": "An organizer removed you from this event. Only an organizer can let you back in."
+      "body": "You were removed from this event. Only an organizer can let you back in."
     },
     "closed": {
       "stamp": "Closed",
@@ -89,8 +89,7 @@
     "dim": "to an event.",
     "body": "Sign in to open the invite and see whose it is.",
     "signIn": "Sign in to open it",
-    "stamp": "Sealed",
-    "stampSub": "For you",
+    "seal": "for you",
     "label": "A sealed invite",
     "signInFailed": "Couldn’t sign in"
   }

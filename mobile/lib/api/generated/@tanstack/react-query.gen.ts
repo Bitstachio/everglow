@@ -11,12 +11,19 @@ import type { AxiosError } from "axios";
 
 import { client } from "../client.gen";
 import {
+  accountLookupControllerListEvents,
+  accountLookupControllerOpen,
+  accountLookupControllerSearch,
+  adminAuditLogControllerList,
   appControllerGetHello,
   blocksControllerBlock,
   blocksControllerList,
   blocksControllerUnblock,
   devicesControllerRegister,
   devicesControllerUnregister,
+  eventLookupControllerListMembers,
+  eventLookupControllerOpen,
+  eventLookupControllerSearch,
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
   eventsControllerCreateCoverUploadUrl,
@@ -36,12 +43,19 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  metricsControllerAppHealth,
+  metricsControllerEvents,
+  metricsControllerGrowth,
+  metricsControllerOverview,
+  metricsControllerPlans,
+  metricsControllerSafety,
   type Options,
   photosControllerConfirmUploads,
   photosControllerCreateUploadUrls,
   photosControllerFindOne,
   photosControllerListPhotos,
   photosControllerRemove,
+  platformAccountControllerGetMe,
   platformModerationControllerDeleteEvent,
   platformModerationControllerEditEvent,
   platformModerationControllerEvidence,
@@ -76,6 +90,18 @@ import {
   usersControllerUpdateMe,
 } from "../sdk.gen";
 import type {
+  AccountLookupControllerListEventsData,
+  AccountLookupControllerListEventsError,
+  AccountLookupControllerListEventsResponse,
+  AccountLookupControllerOpenData,
+  AccountLookupControllerOpenError,
+  AccountLookupControllerOpenResponse,
+  AccountLookupControllerSearchData,
+  AccountLookupControllerSearchError,
+  AccountLookupControllerSearchResponse,
+  AdminAuditLogControllerListData,
+  AdminAuditLogControllerListError,
+  AdminAuditLogControllerListResponse,
   AppControllerGetHelloData,
   BlocksControllerBlockData,
   BlocksControllerBlockError,
@@ -92,6 +118,15 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterError,
   DevicesControllerUnregisterResponse,
+  EventLookupControllerListMembersData,
+  EventLookupControllerListMembersError,
+  EventLookupControllerListMembersResponse,
+  EventLookupControllerOpenData,
+  EventLookupControllerOpenError,
+  EventLookupControllerOpenResponse,
+  EventLookupControllerSearchData,
+  EventLookupControllerSearchError,
+  EventLookupControllerSearchResponse,
   EventsControllerConfirmCoverUploadData,
   EventsControllerConfirmCoverUploadError,
   EventsControllerConfirmCoverUploadResponse,
@@ -149,6 +184,24 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  MetricsControllerAppHealthData,
+  MetricsControllerAppHealthError,
+  MetricsControllerAppHealthResponse,
+  MetricsControllerEventsData,
+  MetricsControllerEventsError,
+  MetricsControllerEventsResponse,
+  MetricsControllerGrowthData,
+  MetricsControllerGrowthError,
+  MetricsControllerGrowthResponse,
+  MetricsControllerOverviewData,
+  MetricsControllerOverviewError,
+  MetricsControllerOverviewResponse,
+  MetricsControllerPlansData,
+  MetricsControllerPlansError,
+  MetricsControllerPlansResponse,
+  MetricsControllerSafetyData,
+  MetricsControllerSafetyError,
+  MetricsControllerSafetyResponse,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsError,
   PhotosControllerConfirmUploadsResponse,
@@ -164,6 +217,9 @@ import type {
   PhotosControllerRemoveData,
   PhotosControllerRemoveError,
   PhotosControllerRemoveResponse,
+  PlatformAccountControllerGetMeData,
+  PlatformAccountControllerGetMeError,
+  PlatformAccountControllerGetMeResponse,
   PlatformModerationControllerDeleteEventData,
   PlatformModerationControllerDeleteEventError,
   PlatformModerationControllerDeleteEventResponse,
@@ -1712,6 +1768,445 @@ export const publicInvitesControllerFindOneOptions = (options: Options<PublicInv
     queryKey: publicInvitesControllerFindOneQueryKey(options),
   });
 
+export const platformAccountControllerGetMeQueryKey = (options?: Options<PlatformAccountControllerGetMeData>) =>
+  createQueryKey("platformAccountControllerGetMe", options);
+
+/**
+ * Get the signed-in platform moderator or admin
+ *
+ * Their account and role. Signing in to the dashboard never creates an Everglow account.
+ */
+export const platformAccountControllerGetMeOptions = (options?: Options<PlatformAccountControllerGetMeData>) =>
+  queryOptions<
+    PlatformAccountControllerGetMeResponse,
+    AxiosError<PlatformAccountControllerGetMeError>,
+    PlatformAccountControllerGetMeResponse,
+    ReturnType<typeof platformAccountControllerGetMeQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await platformAccountControllerGetMe({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: platformAccountControllerGetMeQueryKey(options),
+  });
+
+export const accountLookupControllerSearchQueryKey = (options?: Options<AccountLookupControllerSearchData>) =>
+  createQueryKey("accountLookupControllerSearch", options);
+
+/**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearchOptions = (options?: Options<AccountLookupControllerSearchData>) =>
+  queryOptions<
+    AccountLookupControllerSearchResponse,
+    AxiosError<AccountLookupControllerSearchError>,
+    AccountLookupControllerSearchResponse,
+    ReturnType<typeof accountLookupControllerSearchQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountLookupControllerSearch({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountLookupControllerSearchQueryKey(options),
+  });
+
+export const accountLookupControllerSearchInfiniteQueryKey = (
+  options?: Options<AccountLookupControllerSearchData>,
+): QueryKey<Options<AccountLookupControllerSearchData>> =>
+  createQueryKey("accountLookupControllerSearch", options, true);
+
+/**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearchInfiniteOptions = (options?: Options<AccountLookupControllerSearchData>) => {
+  const opts = infiniteQueryOptions<
+    AccountLookupControllerSearchResponse,
+    AxiosError<AccountLookupControllerSearchError>,
+    InfiniteData<AccountLookupControllerSearchResponse>,
+    QueryKey<Options<AccountLookupControllerSearchData>>,
+    string | Pick<QueryKey<Options<AccountLookupControllerSearchData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<AccountLookupControllerSearchData>>[0],
+          "body" | "headers" | "path" | "query"
+        > =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await accountLookupControllerSearch({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: accountLookupControllerSearchInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
+export const accountLookupControllerOpenQueryKey = (options: Options<AccountLookupControllerOpenData>) =>
+  createQueryKey("accountLookupControllerOpen", options);
+
+/**
+ * Get an account in context (platform moderators)
+ *
+ * Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).
+ */
+export const accountLookupControllerOpenOptions = (options: Options<AccountLookupControllerOpenData>) =>
+  queryOptions<
+    AccountLookupControllerOpenResponse,
+    AxiosError<AccountLookupControllerOpenError>,
+    AccountLookupControllerOpenResponse,
+    ReturnType<typeof accountLookupControllerOpenQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountLookupControllerOpen({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountLookupControllerOpenQueryKey(options),
+  });
+
+export const accountLookupControllerListEventsQueryKey = (options: Options<AccountLookupControllerListEventsData>) =>
+  createQueryKey("accountLookupControllerListEvents", options);
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEventsOptions = (options: Options<AccountLookupControllerListEventsData>) =>
+  queryOptions<
+    AccountLookupControllerListEventsResponse,
+    AxiosError<AccountLookupControllerListEventsError>,
+    AccountLookupControllerListEventsResponse,
+    ReturnType<typeof accountLookupControllerListEventsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountLookupControllerListEvents({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountLookupControllerListEventsQueryKey(options),
+  });
+
+export const accountLookupControllerListEventsInfiniteQueryKey = (
+  options: Options<AccountLookupControllerListEventsData>,
+): QueryKey<Options<AccountLookupControllerListEventsData>> =>
+  createQueryKey("accountLookupControllerListEvents", options, true);
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEventsInfiniteOptions = (
+  options: Options<AccountLookupControllerListEventsData>,
+) => {
+  const opts = infiniteQueryOptions<
+    AccountLookupControllerListEventsResponse,
+    AxiosError<AccountLookupControllerListEventsError>,
+    InfiniteData<AccountLookupControllerListEventsResponse>,
+    QueryKey<Options<AccountLookupControllerListEventsData>>,
+    string | Pick<QueryKey<Options<AccountLookupControllerListEventsData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<AccountLookupControllerListEventsData>>[0],
+          "body" | "headers" | "path" | "query"
+        > =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await accountLookupControllerListEvents({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: accountLookupControllerListEventsInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
+export const eventLookupControllerSearchQueryKey = (options?: Options<EventLookupControllerSearchData>) =>
+  createQueryKey("eventLookupControllerSearch", options);
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearchOptions = (options?: Options<EventLookupControllerSearchData>) =>
+  queryOptions<
+    EventLookupControllerSearchResponse,
+    AxiosError<EventLookupControllerSearchError>,
+    EventLookupControllerSearchResponse,
+    ReturnType<typeof eventLookupControllerSearchQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await eventLookupControllerSearch({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: eventLookupControllerSearchQueryKey(options),
+  });
+
+export const eventLookupControllerSearchInfiniteQueryKey = (
+  options?: Options<EventLookupControllerSearchData>,
+): QueryKey<Options<EventLookupControllerSearchData>> => createQueryKey("eventLookupControllerSearch", options, true);
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearchInfiniteOptions = (options?: Options<EventLookupControllerSearchData>) => {
+  const opts = infiniteQueryOptions<
+    EventLookupControllerSearchResponse,
+    AxiosError<EventLookupControllerSearchError>,
+    InfiniteData<EventLookupControllerSearchResponse>,
+    QueryKey<Options<EventLookupControllerSearchData>>,
+    string | Pick<QueryKey<Options<EventLookupControllerSearchData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<QueryKey<Options<EventLookupControllerSearchData>>[0], "body" | "headers" | "path" | "query"> =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await eventLookupControllerSearch({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: eventLookupControllerSearchInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
+/**
+ * Delete an event (platform moderators)
+ *
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
+ */
+export const platformModerationControllerDeleteEventMutation = (
+  options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
+): UseMutationOptions<
+  PlatformModerationControllerDeleteEventResponse,
+  AxiosError<PlatformModerationControllerDeleteEventError>,
+  Options<PlatformModerationControllerDeleteEventData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PlatformModerationControllerDeleteEventResponse,
+    AxiosError<PlatformModerationControllerDeleteEventError>,
+    Options<PlatformModerationControllerDeleteEventData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await platformModerationControllerDeleteEvent({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const eventLookupControllerOpenQueryKey = (options: Options<EventLookupControllerOpenData>) =>
+  createQueryKey("eventLookupControllerOpen", options);
+
+/**
+ * Get an event in context (platform moderators)
+ *
+ * Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, description or invite links. Every request is logged with the moderator's id (event.viewed).
+ */
+export const eventLookupControllerOpenOptions = (options: Options<EventLookupControllerOpenData>) =>
+  queryOptions<
+    EventLookupControllerOpenResponse,
+    AxiosError<EventLookupControllerOpenError>,
+    EventLookupControllerOpenResponse,
+    ReturnType<typeof eventLookupControllerOpenQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await eventLookupControllerOpen({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: eventLookupControllerOpenQueryKey(options),
+  });
+
+/**
+ * Fix a reported event's title or description (platform moderators)
+ *
+ * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ */
+export const platformModerationControllerEditEventMutation = (
+  options?: Partial<Options<PlatformModerationControllerEditEventData>>,
+): UseMutationOptions<
+  PlatformModerationControllerEditEventResponse,
+  AxiosError<PlatformModerationControllerEditEventError>,
+  Options<PlatformModerationControllerEditEventData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PlatformModerationControllerEditEventResponse,
+    AxiosError<PlatformModerationControllerEditEventError>,
+    Options<PlatformModerationControllerEditEventData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await platformModerationControllerEditEvent({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const eventLookupControllerListMembersQueryKey = (options: Options<EventLookupControllerListMembersData>) =>
+  createQueryKey("eventLookupControllerListMembers", options);
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembersOptions = (options: Options<EventLookupControllerListMembersData>) =>
+  queryOptions<
+    EventLookupControllerListMembersResponse,
+    AxiosError<EventLookupControllerListMembersError>,
+    EventLookupControllerListMembersResponse,
+    ReturnType<typeof eventLookupControllerListMembersQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await eventLookupControllerListMembers({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: eventLookupControllerListMembersQueryKey(options),
+  });
+
+export const eventLookupControllerListMembersInfiniteQueryKey = (
+  options: Options<EventLookupControllerListMembersData>,
+): QueryKey<Options<EventLookupControllerListMembersData>> =>
+  createQueryKey("eventLookupControllerListMembers", options, true);
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembersInfiniteOptions = (
+  options: Options<EventLookupControllerListMembersData>,
+) => {
+  const opts = infiniteQueryOptions<
+    EventLookupControllerListMembersResponse,
+    AxiosError<EventLookupControllerListMembersError>,
+    InfiniteData<EventLookupControllerListMembersResponse>,
+    QueryKey<Options<EventLookupControllerListMembersData>>,
+    string | Pick<QueryKey<Options<EventLookupControllerListMembersData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<EventLookupControllerListMembersData>>[0],
+          "body" | "headers" | "path" | "query"
+        > =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await eventLookupControllerListMembers({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: eventLookupControllerListMembersInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
 export const platformModerationControllerListReportsQueryKey = (
   options?: Options<PlatformModerationControllerListReportsData>,
 ) => createQueryKey("platformModerationControllerListReports", options);
@@ -1719,7 +2214,7 @@ export const platformModerationControllerListReportsQueryKey = (
 /**
  * List reports across events (platform moderators)
  *
- * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
+ * The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
  */
 export const platformModerationControllerListReportsOptions = (
   options?: Options<PlatformModerationControllerListReportsData>,
@@ -1750,7 +2245,7 @@ export const platformModerationControllerListReportsInfiniteQueryKey = (
 /**
  * List reports across events (platform moderators)
  *
- * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
+ * The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
  */
 export const platformModerationControllerListReportsInfiniteOptions = (
   options?: Options<PlatformModerationControllerListReportsData>,
@@ -2057,64 +2552,6 @@ export const platformModerationControllerRestoreEventMutation = (
 };
 
 /**
- * Delete an event (platform moderators)
- *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
- */
-export const platformModerationControllerDeleteEventMutation = (
-  options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
-): UseMutationOptions<
-  PlatformModerationControllerDeleteEventResponse,
-  AxiosError<PlatformModerationControllerDeleteEventError>,
-  Options<PlatformModerationControllerDeleteEventData>
-> => {
-  const mutationOptions: UseMutationOptions<
-    PlatformModerationControllerDeleteEventResponse,
-    AxiosError<PlatformModerationControllerDeleteEventError>,
-    Options<PlatformModerationControllerDeleteEventData>
-  > = {
-    mutationFn: async (fnOptions) => {
-      const { data } = await platformModerationControllerDeleteEvent({
-        ...options,
-        ...fnOptions,
-        throwOnError: true,
-      });
-      return data;
-    },
-  };
-  return mutationOptions;
-};
-
-/**
- * Fix a reported event's title or description (platform moderators)
- *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
- */
-export const platformModerationControllerEditEventMutation = (
-  options?: Partial<Options<PlatformModerationControllerEditEventData>>,
-): UseMutationOptions<
-  PlatformModerationControllerEditEventResponse,
-  AxiosError<PlatformModerationControllerEditEventError>,
-  Options<PlatformModerationControllerEditEventData>
-> => {
-  const mutationOptions: UseMutationOptions<
-    PlatformModerationControllerEditEventResponse,
-    AxiosError<PlatformModerationControllerEditEventError>,
-    Options<PlatformModerationControllerEditEventData>
-  > = {
-    mutationFn: async (fnOptions) => {
-      const { data } = await platformModerationControllerEditEvent({
-        ...options,
-        ...fnOptions,
-        throwOnError: true,
-      });
-      return data;
-    },
-  };
-  return mutationOptions;
-};
-
-/**
  * Remove a reported event's cover (platform moderators)
  *
  * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
@@ -2200,3 +2637,236 @@ export const platformModerationControllerUnsuspendUserMutation = (
   };
   return mutationOptions;
 };
+
+export const adminAuditLogControllerListQueryKey = (options?: Options<AdminAuditLogControllerListData>) =>
+  createQueryKey("adminAuditLogControllerList", options);
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerListOptions = (options?: Options<AdminAuditLogControllerListData>) =>
+  queryOptions<
+    AdminAuditLogControllerListResponse,
+    AxiosError<AdminAuditLogControllerListError>,
+    AdminAuditLogControllerListResponse,
+    ReturnType<typeof adminAuditLogControllerListQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await adminAuditLogControllerList({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: adminAuditLogControllerListQueryKey(options),
+  });
+
+export const adminAuditLogControllerListInfiniteQueryKey = (
+  options?: Options<AdminAuditLogControllerListData>,
+): QueryKey<Options<AdminAuditLogControllerListData>> => createQueryKey("adminAuditLogControllerList", options, true);
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerListInfiniteOptions = (options?: Options<AdminAuditLogControllerListData>) => {
+  const opts = infiniteQueryOptions<
+    AdminAuditLogControllerListResponse,
+    AxiosError<AdminAuditLogControllerListError>,
+    InfiniteData<AdminAuditLogControllerListResponse>,
+    QueryKey<Options<AdminAuditLogControllerListData>>,
+    string | Pick<QueryKey<Options<AdminAuditLogControllerListData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<QueryKey<Options<AdminAuditLogControllerListData>>[0], "body" | "headers" | "path" | "query"> =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await adminAuditLogControllerList({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: adminAuditLogControllerListInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
+export const metricsControllerOverviewQueryKey = (options?: Options<MetricsControllerOverviewData>) =>
+  createQueryKey("metricsControllerOverview", options);
+
+/**
+ * Get the headline numbers (platform moderators)
+ *
+ * New accounts, events, joins and photos per day, and how things stood last night. A number is null when the day wasn't counted, never zero.
+ */
+export const metricsControllerOverviewOptions = (options?: Options<MetricsControllerOverviewData>) =>
+  queryOptions<
+    MetricsControllerOverviewResponse,
+    AxiosError<MetricsControllerOverviewError>,
+    MetricsControllerOverviewResponse,
+    ReturnType<typeof metricsControllerOverviewQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerOverview({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerOverviewQueryKey(options),
+  });
+
+export const metricsControllerGrowthQueryKey = (options?: Options<MetricsControllerGrowthData>) =>
+  createQueryKey("metricsControllerGrowth", options);
+
+/**
+ * Get where new accounts come from (platform moderators)
+ *
+ * The accounts made in the range, by how their first event came about and how far they have come.
+ */
+export const metricsControllerGrowthOptions = (options?: Options<MetricsControllerGrowthData>) =>
+  queryOptions<
+    MetricsControllerGrowthResponse,
+    AxiosError<MetricsControllerGrowthError>,
+    MetricsControllerGrowthResponse,
+    ReturnType<typeof metricsControllerGrowthQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerGrowth({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerGrowthQueryKey(options),
+  });
+
+export const metricsControllerEventsQueryKey = (options?: Options<MetricsControllerEventsData>) =>
+  createQueryKey("metricsControllerEvents", options);
+
+/**
+ * Get how events turn out (platform moderators)
+ *
+ * Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.
+ */
+export const metricsControllerEventsOptions = (options?: Options<MetricsControllerEventsData>) =>
+  queryOptions<
+    MetricsControllerEventsResponse,
+    AxiosError<MetricsControllerEventsError>,
+    MetricsControllerEventsResponse,
+    ReturnType<typeof metricsControllerEventsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerEvents({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerEventsQueryKey(options),
+  });
+
+export const metricsControllerPlansQueryKey = (options?: Options<MetricsControllerPlansData>) =>
+  createQueryKey("metricsControllerPlans", options);
+
+/**
+ * Get where the plan gets in the way (platform moderators)
+ *
+ * How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.
+ */
+export const metricsControllerPlansOptions = (options?: Options<MetricsControllerPlansData>) =>
+  queryOptions<
+    MetricsControllerPlansResponse,
+    AxiosError<MetricsControllerPlansError>,
+    MetricsControllerPlansResponse,
+    ReturnType<typeof metricsControllerPlansQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerPlans({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerPlansQueryKey(options),
+  });
+
+export const metricsControllerSafetyQueryKey = (options?: Options<MetricsControllerSafetyData>) =>
+  createQueryKey("metricsControllerSafety", options);
+
+/**
+ * Get whether moderation keeps up (platform moderators)
+ *
+ * Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
+ */
+export const metricsControllerSafetyOptions = (options?: Options<MetricsControllerSafetyData>) =>
+  queryOptions<
+    MetricsControllerSafetyResponse,
+    AxiosError<MetricsControllerSafetyError>,
+    MetricsControllerSafetyResponse,
+    ReturnType<typeof metricsControllerSafetyQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerSafety({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerSafetyQueryKey(options),
+  });
+
+export const metricsControllerAppHealthQueryKey = (options?: Options<MetricsControllerAppHealthData>) =>
+  createQueryKey("metricsControllerAppHealth", options);
+
+/**
+ * Get whether the background work is getting done (platform moderators)
+ *
+ * How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each request uses the database, which sleeps when nobody does, so don't ask on a short timer.
+ */
+export const metricsControllerAppHealthOptions = (options?: Options<MetricsControllerAppHealthData>) =>
+  queryOptions<
+    MetricsControllerAppHealthResponse,
+    AxiosError<MetricsControllerAppHealthError>,
+    MetricsControllerAppHealthResponse,
+    ReturnType<typeof metricsControllerAppHealthQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerAppHealth({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerAppHealthQueryKey(options),
+  });

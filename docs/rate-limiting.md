@@ -95,6 +95,8 @@ This is why `@RateLimit` is typed as a method decorator: on a class it could be 
 Other keying details:
 
 - Trackers are prefixed (`user:<id>`, `ip:<addr>`), so a user id can never collide with an address.
+- The admin dashboard calls the API from its own server, so everyone on it shares that server's address and its one
+  `default` bucket. The `sensitive` limit on report evidence is per moderator as usual.
 - IPv6 addresses are folded to their /64 (throttler's `normalizeIp`), so one host cannot rotate through its own
   subnet.
 - Storage keys are SHA-256 hashes of `tier:scope:tracker`; raw ids and addresses are not stored as keys.

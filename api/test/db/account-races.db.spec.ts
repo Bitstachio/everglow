@@ -64,6 +64,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       {} as never,
       {} as never,
       {} as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
   const prepOn = (prisma: unknown) =>
@@ -154,6 +155,46 @@ describeDbSuite("account races")("account races against Postgres", () => {
   });
 
   describe("a suspended organizer", () => {
+    it("takes along only the events they organize that nobody else can run", async () => {
+      const [organizer, working, suspended, leaving] = [
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newUser(),
+      ];
+      const earlier = new Date("2026-01-01T00:00:00Z");
+      await a.user.update({ where: { id: suspended }, data: { suspendedAt: earlier } });
+      await startDeletion(leaving);
+      const joined = async (organizerId: string, accessLevel: AccessLevel) => {
+        const id = await newEvent([organizerId]);
+        await addMember(a, id, organizer, accessLevel);
+        return id;
+      };
+
+      const taken = {
+        alone: await newEvent([organizer]),
+        withSuspended: await newEvent([organizer, suspended]),
+        withLeaving: await newEvent([organizer, leaving]),
+      };
+      const kept = {
+        withWorking: await newEvent([organizer, working]),
+        withBoth: await newEvent([organizer, suspended, working]),
+        // Nobody can run these either, but this suspension didn't cause it.
+        asParticipant: await joined(suspended, AccessLevel.PARTICIPANT),
+        asViewer: await joined(leaving, AccessLevel.VIEWER),
+        notTheirs: await newEvent([suspended]),
+      };
+      const before = await newEvent([organizer]);
+      await a.event.update({ where: { id: before }, data: { suspendedAt: earlier } });
+
+      await suspend(a, organizer);
+
+      for (const [name, id] of Object.entries(taken)) expect([name, await isSuspended(id)]).toEqual([name, true]);
+      for (const [name, id] of Object.entries(kept)) expect([name, await isSuspended(id)]).toEqual([name, false]);
+      const untouched = await a.event.findUniqueOrThrow({ where: { id: before } });
+      expect(untouched.suspendedAt).toEqual(earlier);
+    });
+
     it("does not count as the one who stays, until the suspension is lifted", async () => {
       const [suspended, leaving] = [await newUser(), await newUser()];
       const eventId = await newEvent([suspended, leaving]);

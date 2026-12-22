@@ -163,24 +163,10 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test("a member list that fails to load is a failed load too, not an endless spinner", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  clients.push(client);
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
-  mockGetParticipants.mockRejectedValue(createApiError("Server error", { status: 500 }));
-  mockLimits.mockResolvedValue(limits());
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
-
-  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-
-  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
+test("settings open on the event alone, without loading its people", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }));
+  expect(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` })).toBeOnTheScreen();
+  expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
 test("upcoming: every schedule row can still change", async () => {
@@ -344,6 +330,47 @@ test("opens when and film slips while upcoming", async () => {
   expect(screen.getByRole("button", { name: "Save" })).toBeOnTheScreen();
 });
 
+// 10:30 UTC: 10 Nov in Honolulu, already 11 Nov in Kiritimati. The phone is on one of those days
+// or the other, so one of the two cases below has the phone a day off the event.
+describe.each([
+  { timezone: "Pacific/Kiritimati", past: [10], open: [11] },
+  { timezone: "Pacific/Honolulu", past: [9], open: [10, 11] },
+])("the move calendar starts on the event's today, in $timezone", ({ timezone, past, open }) => {
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date("2026-11-10T10:30:00.000Z"),
+      doNotFake: [
+        "hrtime",
+        "nextTick",
+        "performance",
+        "queueMicrotask",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "requestIdleCallback",
+        "cancelIdleCallback",
+        "setImmediate",
+        "clearImmediate",
+        "setInterval",
+        "clearInterval",
+        "setTimeout",
+        "clearTimeout",
+      ],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test("days already past at the event can't be picked, its today can", async () => {
+    const day = (of: number) => formatDate(new Date(2026, 10, of));
+    await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-20", timezone }));
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole("button", { name: `When, ${day(20)}` }));
+
+    for (const of of past) expect(await screen.findByLabelText(`${day(of)}, can’t be picked`)).toBeOnTheScreen();
+    for (const of of open) expect(await screen.findByLabelText(day(of))).toBeOnTheScreen();
+  });
+});
+
 test("moves the event to another day and keeps it in its own time zone", async () => {
   const today = new Date();
   const nextMonth = (day: number) => calendarDateString(new Date(today.getFullYear(), today.getMonth() + 1, day));
@@ -378,6 +405,26 @@ test("names the days the event opens and closes where it is, not where the phone
   expect(await screen.findByText(/until Sun, 7 Jul 2030/i)).toBeOnTheScreen();
 });
 
+test("two quick taps move the event once, and a failed move can be tried again", async () => {
+  const now = new Date();
+  const day = (of: number) => new Date(now.getFullYear(), now.getMonth() + 1, of);
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: calendarDateString(day(7)) }));
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(day(7))}` }));
+  await user.press(screen.getByRole("button", { name: formatDate(day(9)) }));
+
+  let refuse = (_error: Error) => {};
+  mockUpdate.mockReset().mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+  await pressTwice(screen.getByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+  expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ body: { date: calendarDateString(day(9)) } }));
+
+  await act(async () => refuse(createConnectionError(new Error("offline"))));
+  await user.press(await screen.findByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+});
+
 test("saves a new film from the slip", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
@@ -400,13 +447,7 @@ test("saves a new film from the slip", async () => {
 });
 
 test("sends non-organizers back", async () => {
-  mockUser = { id: "user-2" };
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ creatorId: "user-1" }) } });
-  mockGetParticipants.mockResolvedValue({
-    data: {
-      data: [buildParticipant(), buildParticipant({ userId: "user-2", name: "Guest", accessLevel: "PARTICIPANT" })],
-    },
-  });
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "PARTICIPANT" }) } });
   mockLimits.mockResolvedValue(limits());
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
@@ -422,13 +463,22 @@ test("sends non-organizers back", async () => {
 });
 
 test("a move names everyone else on the roll", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }), [
-    buildParticipant(),
-    buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" }),
-    buildParticipant({ userId: "user-3", name: "Alan", accessLevel: "VIEWER" }),
-  ]);
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2" }), buildParticipant({ userId: "user-3" })],
+  );
   await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("2 people will see the new date.")).toBeOnTheScreen();
+});
+
+test("a move counts only the people on the roll, not a member whose account is going", async () => {
+  // Three members, one of them an account being deleted: the people list leaves it out.
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2", name: "Grace" })],
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
+  expect(await screen.findByText("1 person will see the new date.")).toBeOnTheScreen();
 });
 
 test("when waits for the account's latest date before it opens", async () => {
@@ -458,7 +508,7 @@ describe("the invites value comes from the roll's invites", () => {
     await renderScreen(
       buildEvent({
         galleryState: "UPCOMING",
-        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" }],
+        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://everglow.social/join/weekend" }],
       }),
     );
     expect(await screen.findByLabelText("Invites, One active")).toBeOnTheScreen();

@@ -5,25 +5,14 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
-import { formatDate, formatMonth } from "@/lib/format-date";
+import { formatDate } from "@/lib/format-date";
 import { calendarDayIn } from "@/lib/time-zone";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import {
-  addMonths,
-  calendarDateString,
-  calendarMonth,
-  galleryWindow,
-  monthsBetween,
-  onDay,
-  parseEventDate,
-  startOfDay,
-  startOfMonth,
-  WEEKDAY_INITIALS,
-} from "../lib/new-event";
+import { calendarDateString, galleryWindow, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { memberRole, storagePair } from "../lib/event-page";
@@ -47,7 +36,6 @@ export const useEventSettingsScreen = () => {
   const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
-  const participantsQuery = useEventParticipantsQuery(eventId);
   const limitsQuery = useMyLimitsQuery();
   const updateMutation = useUpdateEventMutation(eventId ?? "");
 
@@ -56,17 +44,12 @@ export const useEventSettingsScreen = () => {
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
   const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
-  const participants = participantsQuery.data ?? [];
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
-  const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
+  const isLoading = eventQuery.isLoading;
   const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
 
-  // The role comes from the member list, so a failed list is a failed load too.
-  const loadFailure = useLoadFailure(
-    [eventQuery, participantsQuery],
-    (event !== null && participantsQuery.data !== undefined) || isEventDeleted(),
-  );
+  const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
   useEffect(() => {
     if (isLoading || !event) return;
@@ -145,56 +128,31 @@ export const useEventSettingsScreen = () => {
   const filmDays = event?.galleryWindowDays ?? null;
 
   const [whenVisible, setWhenVisible] = useState(false);
-  const [whenDraft, setWhenDraft] = useState(eventDate);
-  const [whenMonth, setWhenMonth] = useState(() => startOfMonth(eventDate));
   const [whenError, setWhenError] = useState<string | null>(null);
   const [whenSaving, setWhenSaving] = useState(false);
-
-  const clampWhen = (next: Date) => (startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next));
+  const dateSave = useOneAtATime();
 
   // The latest date comes with the account's limits; until then the calendar would end today.
   const canOpenWhen = !scheduleLocked && Boolean(limitsQuery.data);
-  // Everyone else on the roll: the organizer moving it knows already.
-  const othersOnEvent = participants.filter((participant) => participant.userId !== user?.id).length;
+  // Everyone else on the roll: the organizer moving it knows already. The event's
+  // count also has members who will never see it (an account being deleted), so
+  // the people list counts once it is there; it loads only for the move.
+  const people = useEventParticipantsQuery(eventId, whenVisible).data;
+  const othersOnEvent = people
+    ? people.filter((person) => person.userId !== user?.id).length
+    : event
+      ? event.usage.members - 1
+      : 0;
 
   const openWhen = () => {
     if (!event || !canOpenWhen) return;
-    const date = parseEventDate(event.date);
-    setWhenDraft(date);
-    setWhenMonth(startOfMonth(date));
     setWhenError(null);
     setWhenVisible(true);
   };
 
-  const draftWindow = galleryWindow(whenDraft, filmDays, now);
-  const firstMonth = startOfMonth(now);
-  const lastMonth = startOfMonth(latest);
-  const monthCount = Math.max(1, monthsBetween(firstMonth, lastMonth) + 1);
-  const whenMonths = Array.from({ length: monthCount }, (_, i) => {
-    const shown = addMonths(firstMonth, i);
-    const days = calendarMonth(shown, {
-      selected: whenDraft,
-      window: draftWindow,
-      today: now,
-      latest,
-    }).map(({ key, date: day, state }) => ({
-      key,
-      state,
-      label: day ? String(day.getDate()) : null,
-      accessibilityLabel: day
-        ? state === "unavailable"
-          ? t("event:settings.editWhen.unavailable", { day: formatDate(day) })
-          : formatDate(day)
-        : undefined,
-      onPress: day ? () => setWhenDraft((current) => clampWhen(onDay(current, day))) : undefined,
-    }));
-    return { key: `month-${i}`, title: formatMonth(shown), days };
-  });
-  const whenMonthIndex = Math.min(Math.max(monthsBetween(firstMonth, whenMonth), 0), monthCount - 1);
-
-  const saveWhen = async () => {
-    if (!eventId || whenSaving) return;
-    if (calendarDateString(whenDraft) === calendarDateString(eventDate)) {
+  const saveWhen = async (day: Date) => {
+    if (!eventId) return;
+    if (calendarDateString(day) === calendarDateString(eventDate)) {
       setWhenVisible(false);
       return;
     }
@@ -202,15 +160,14 @@ export const useEventSettingsScreen = () => {
     setWhenError(null);
     try {
       // The date alone: the event stays in the time zone it was created in, wherever the organizer is now.
-      await updateMutation.mutateAsync({ date: calendarDateString(whenDraft) });
+      await updateMutation.mutateAsync({ date: calendarDateString(day) });
       setWhenVisible(false);
     } catch (error) {
       setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));
       // The roll may have opened meanwhile (EVENT_SCHEDULE_LOCKED): show the index as it is now.
       void eventQuery.refetch();
-    } finally {
-      setWhenSaving(false);
     }
+    setWhenSaving(false);
   };
 
   const [filmVisible, setFilmVisible] = useState(false);
@@ -248,9 +205,8 @@ export const useEventSettingsScreen = () => {
       setFilmError(getErrorMessage(error, t("event:settings.editDuration.failed")));
       // The roll may have opened meanwhile (EVENT_SCHEDULE_LOCKED): show the index as it is now.
       void eventQuery.refetch();
-    } finally {
-      setFilmSaving(false);
     }
+    setFilmSaving(false);
   };
 
   // Name and note for guests: each a short text in a sheet over the index.
@@ -298,8 +254,8 @@ export const useEventSettingsScreen = () => {
     event,
     isLoading: isLoading || !event || !isOrganizer,
     loadFailure,
-    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
-    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     scheduleLocked,
     title: event?.title ?? "",
     subtitle,
@@ -361,22 +317,16 @@ export const useEventSettingsScreen = () => {
         setWhenVisible(false);
       },
       edge: t("event:settings.editWhen.edge"),
-      months: whenMonths,
-      monthIndex: whenMonthIndex,
-      onMonthChange: (index: number) => setWhenMonth(addMonths(firstMonth, index)),
-      previous: {
-        accessibilityLabel: t("event:settings.editWhen.previousMonth"),
-        disabled: whenMonth.getTime() <= firstMonth.getTime(),
-      },
-      next: {
-        accessibilityLabel: t("event:settings.editWhen.nextMonth"),
-        disabled: whenMonth.getTime() >= lastMonth.getTime(),
-      },
-      weekdays: WEEKDAY_INITIALS,
+      day: eventDate,
+      earliest: now,
+      latest,
+      windowFor: (day: Date) => galleryWindow(day, filmDays, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
       error: whenError,
-      setLabel: t("event:settings.editWhen.move", { day: formatDate(whenDraft) }),
-      onSet: () => void saveWhen(),
+      setLabel: (day: string) => t("event:settings.editWhen.move", { day }),
+      onSet: (day: Date) => {
+        if (dateSave.start()) void saveWhen(day).finally(dateSave.finish);
+      },
       isSetting: whenSaving,
     },
     film: {

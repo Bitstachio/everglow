@@ -60,7 +60,7 @@ export const RESTRICTED: Restricted[] = [
     // Everyone in the event sees the reporter in the roster; no answer about a report names them.
     what: "who filed a report",
     value: (world) => world.ids.reporter,
-    callers: ["moderator"],
+    callers: ["dashboardModerator", "dashboardAdmin"],
     inCell: ({ key }) => !/\/reports/.test(key) || undefined,
   },
   {

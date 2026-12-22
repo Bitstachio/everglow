@@ -718,6 +718,312 @@ export type PublicInviteResponseDto = {
 };
 
 /**
+ * An ADMIN can do everything a MODERATOR can.
+ */
+export type PlatformRole = "MODERATOR" | "ADMIN";
+
+export type PlatformAccountResponseDto = {
+  /**
+   * Their Everglow account, the id the audit log names.
+   */
+  id: string;
+  /**
+   * Null until the account is onboarded in the app.
+   */
+  name: string | null;
+  /**
+   * Null until the account is onboarded in the app.
+   */
+  username: string | null;
+  /**
+   * An ADMIN can do everything a MODERATOR can.
+   */
+  role: PlatformRole;
+};
+
+export type AccountListItemDto = {
+  id: string;
+  /**
+   * Null until the account is onboarded.
+   */
+  name: string | null;
+  /**
+   * Null until the account is onboarded.
+   */
+  username: string | null;
+  createdAt: string;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  /**
+   * When its deletion started; null when it isn't being deleted. The account is gone once it finishes.
+   */
+  deletionStartedAt: string | null;
+  /**
+   * Events the account is in, in any role, closed ones included.
+   */
+  eventCount: number;
+  /**
+   * Reports about the account or its photos, in either queue, OPEN and closed.
+   */
+  reportsReceivedCount: number;
+};
+
+export type AccountListResponseDto = {
+  items: Array<AccountListItemDto>;
+  /**
+   * Opaque cursor for the next page; null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type AccountStatus = "ACTIVE" | "SUSPENDED" | "DELETING";
+
+export type ReportCountsDto = {
+  /**
+   * All of them, the ones closed without a verdict included.
+   */
+  total: number;
+  open: number;
+  /**
+   * Closed as ACTIONED.
+   */
+  upheld: number;
+  dismissed: number;
+};
+
+export type AccountEventBanDto = {
+  eventId: string;
+  title: string;
+  bannedAt: string;
+};
+
+export type AccountEventDto = {
+  eventId: string;
+  title: string;
+  status: EventStatus;
+  galleryState: GalleryState;
+  /**
+   * The account's role in the event.
+   */
+  accessLevel: AccessLevel;
+  joinedAt: string;
+};
+
+export type AccountEventListResponseDto = {
+  items: Array<AccountEventDto>;
+  /**
+   * Opaque cursor for the next page (GET /admin/users/:userId/events); null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type AccountDetailResponseDto = {
+  id: string;
+  /**
+   * Null until the account is onboarded.
+   */
+  name: string | null;
+  /**
+   * Null until the account is onboarded.
+   */
+  username: string | null;
+  createdAt: string;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  /**
+   * When its deletion started; null when it isn't being deleted. The account is gone once it finishes.
+   */
+  deletionStartedAt: string | null;
+  /**
+   * Events the account is in, in any role, closed ones included.
+   */
+  eventCount: number;
+  /**
+   * When it accepted the terms of use; null when it signed up before that was recorded.
+   */
+  termsAcceptedAt: string | null;
+  /**
+   * Reports about the account or its photos, in either queue.
+   */
+  reportsReceived: ReportCountsDto;
+  /**
+   * Reports the account filed, without those about the caller: who filed a report about a moderator is not theirs to know.
+   */
+  reportsFiled: ReportCountsDto;
+  /**
+   * People the account blocked, without the caller: nobody is told who blocked them.
+   */
+  blocksMade: number;
+  /**
+   * People who blocked the account. Null on the caller's own account.
+   */
+  blocksReceived: number | null;
+  /**
+   * Events the account is banned from.
+   */
+  eventBanCount: number;
+  /**
+   * The latest 50 of those bans, newest first.
+   */
+  eventBans: Array<AccountEventBanDto>;
+  /**
+   * The first page of its events, last joined first.
+   */
+  events: AccountEventListResponseDto;
+};
+
+export type EventPersonDto = {
+  userId: string;
+  name: string | null;
+  username: string | null;
+};
+
+export type EventListItemDto = {
+  id: string;
+  title: string;
+  createdAt: string;
+  /**
+   * The moderation status. SUSPENDED also when the event is under review as well.
+   */
+  status: EventStatus;
+  /**
+   * When it went under review; null when it isn't.
+   */
+  underReviewAt: string | null;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  galleryState: GalleryState;
+  galleryOpensAt: string;
+  /**
+   * Null on a plan that never closes.
+   */
+  galleryClosesAt: string | null;
+  /**
+   * IANA time zone the event's days are in.
+   */
+  timezone: string;
+  plan: EventPlan;
+  limits: EventLimitsResponseDto;
+  usage: EventUsageResponseDto;
+  /**
+   * Its longest-standing organizer; null when nobody organizes it.
+   */
+  organizer: EventPersonDto | null;
+  /**
+   * OPEN reports about the event, its photos or its members, in either queue.
+   */
+  openReportCount: number;
+};
+
+export type EventListResponseDto = {
+  items: Array<EventListItemDto>;
+  /**
+   * Opaque cursor for the next page; null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type EventOpenReportsDto = {
+  /**
+   * In the queue of the event's organizers.
+   */
+  organizers: number;
+  /**
+   * In the platform's queue.
+   */
+  platform: number;
+};
+
+export type EventMemberDto = {
+  userId: string;
+  name: string | null;
+  username: string | null;
+  /**
+   * Their role in the event.
+   */
+  accessLevel: AccessLevel;
+  joinedAt: string;
+  /**
+   * When the platform suspended the account.
+   */
+  suspendedAt: string | null;
+  /**
+   * When the account's deletion started.
+   */
+  deletionStartedAt: string | null;
+};
+
+export type EventMemberListResponseDto = {
+  items: Array<EventMemberDto>;
+  /**
+   * Opaque cursor for the next page (GET /admin/events/:eventId/members); null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type EventDetailResponseDto = {
+  id: string;
+  title: string;
+  createdAt: string;
+  /**
+   * The moderation status. SUSPENDED also when the event is under review as well.
+   */
+  status: EventStatus;
+  /**
+   * When it went under review; null when it isn't.
+   */
+  underReviewAt: string | null;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  galleryState: GalleryState;
+  galleryOpensAt: string;
+  /**
+   * Null on a plan that never closes.
+   */
+  galleryClosesAt: string | null;
+  /**
+   * IANA time zone the event's days are in.
+   */
+  timezone: string;
+  plan: EventPlan;
+  limits: EventLimitsResponseDto;
+  usage: EventUsageResponseDto;
+  /**
+   * Calendar day of the event (YYYY-MM-DD).
+   */
+  date: string;
+  /**
+   * How many days the gallery stays open, as the host picked. Null on a plan that never closes.
+   */
+  galleryWindowDays: number | null;
+  /**
+   * When the hourly job closed the gallery and removed the photos no open report needs. galleryState is CLOSED from galleryClosesAt on, before the job gets there.
+   */
+  galleryClosedAt: string | null;
+  /**
+   * When an organizer closed the event early; null otherwise.
+   */
+  deactivatedAt: string | null;
+  openReports: EventOpenReportsDto;
+  /**
+   * The 50 longest-standing organizers, longest first. They are among the members too.
+   */
+  organizers: Array<EventMemberDto>;
+  /**
+   * The first page of its members in every role, first joined first. usage.members has their number.
+   */
+  members: EventMemberListResponseDto;
+};
+
+/**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
 export type ReportClosedReason =
@@ -830,6 +1136,10 @@ export type PlatformReportListItemDto = {
    */
   removalDueAt: string | null;
   /**
+   * When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed.
+   */
+  dueAt: string | null;
+  /**
    * When it was reported to NCMEC or the police. It is held at least a year from then.
    */
   authorityReportedAt: string | null;
@@ -858,7 +1168,7 @@ export type ReportAboutCallerDto = {
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
   /**
-   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   * The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, subjectUserId or search is used: finding one that way would tell the caller what it says.
    */
   aboutCaller: Array<ReportAboutCallerDto>;
   /**
@@ -866,6 +1176,8 @@ export type PlatformReportListResponseDto = {
    */
   nextCursor: string | null;
 };
+
+export type PlatformReportSort = "OLDEST" | "TIME_LEFT" | "RECENTLY_CLOSED";
 
 export type PlatformReportResponseDto = {
   id: string;
@@ -924,6 +1236,10 @@ export type PlatformReportResponseDto = {
    */
   removalDueAt: string | null;
   /**
+   * When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed.
+   */
+  dueAt: string | null;
+  /**
    * When it was reported to NCMEC or the police. It is held at least a year from then.
    */
   authorityReportedAt: string | null;
@@ -975,6 +1291,824 @@ export type EditEventAsPlatformDto = {
    * A new description, or null to remove it.
    */
   description?: string | null;
+};
+
+export type AdminAuditAction =
+  | "REPORT_VIEWED"
+  | "REPORT_EVIDENCE_VIEWED"
+  | "REPORT_DISMISSED"
+  | "REPORT_PHOTO_REMOVED"
+  | "REPORT_MEMBER_REMOVED"
+  | "REPORT_HOLD_SET"
+  | "REPORT_HOLD_RELEASED"
+  | "REPORT_AUTHORITY_REPORTED"
+  | "EVENT_EDITED"
+  | "EVENT_COVER_REMOVED"
+  | "EVENT_SUSPENDED"
+  | "EVENT_RESTORED"
+  | "EVENT_REVIEW_LIFTED"
+  | "EVENT_DELETED"
+  | "ACCOUNT_SUSPENDED"
+  | "ACCOUNT_UNSUSPENDED";
+
+export type AdminAuditAccountDto = {
+  id: string;
+  /**
+   * Null once the account is deleted or being deleted, or when it was never onboarded.
+   */
+  name: string | null;
+  /**
+   * Null when the name is.
+   */
+  username: string | null;
+};
+
+export type AdminAuditReportDto = {
+  id: string;
+  /**
+   * Null once the report has been purged.
+   */
+  reason: ReportReason | null;
+  /**
+   * Null once the report has been purged.
+   */
+  targetType: ReportTargetType | null;
+};
+
+export type AdminAuditEventDto = {
+  id: string;
+  /**
+   * Its title now or, once it is deleted, its title when the entry's report was filed. Null when neither is left.
+   */
+  title: string | null;
+};
+
+export type AdminAuditDetailsDto = {
+  /**
+   * How many reports the action closed.
+   */
+  closedReports?: number;
+  /**
+   * How many photos it deleted.
+   */
+  deletedPhotos?: number;
+  /**
+   * ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them.
+   */
+  suspendedEvents?: number;
+  /**
+   * A verdict: whether it ended the event's review too.
+   */
+  reviewLifted?: boolean;
+  /**
+   * What the hold became. Null when the action left none.
+   */
+  holdUntil?: string | null;
+  holdReason?: ReportHoldReason;
+  /**
+   * REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police.
+   */
+  authorityReportedAt?: string;
+  /**
+   * EVENT_EDITED: whether the title was changed.
+   */
+  titleChanged?: boolean;
+  /**
+   * EVENT_EDITED: whether the description was changed.
+   */
+  descriptionChanged?: boolean;
+};
+
+export type AdminAuditEntryResponseDto = {
+  id: string;
+  /**
+   * When it was done.
+   */
+  createdAt: string;
+  action: AdminAuditAction;
+  /**
+   * Who did it.
+   */
+  actor: AdminAuditAccountDto;
+  /**
+   * The report it was done to.
+   */
+  report: AdminAuditReportDto | null;
+  /**
+   * The event, or the report's event.
+   */
+  event: AdminAuditEventDto | null;
+  /**
+   * The account it was done to.
+   */
+  account: AdminAuditAccountDto | null;
+  /**
+   * Whether it was the moderator's own case, with nobody else to take it.
+   */
+  ownCase: boolean;
+  details: AdminAuditDetailsDto | null;
+};
+
+export type AdminAuditListResponseDto = {
+  items: Array<AdminAuditEntryResponseDto>;
+  /**
+   * Pass it as `cursor` for the next page. Null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type MetricsRangeDto = {
+  from: string;
+  /**
+   * Included.
+   */
+  to: string;
+  days: number;
+  /**
+   * First of as many days right before the range.
+   */
+  previousFrom: string;
+  /**
+   * Last of them, included.
+   */
+  previousTo: string;
+  /**
+   * The time zone a day is a calendar day in.
+   */
+  timeZone: string;
+  /**
+   * The first day that was ever counted. Null when none was yet.
+   */
+  collectedFrom: string | null;
+  /**
+   * How many of the days have a count. When lower than `days`, a total covers only those.
+   */
+  daysCounted: number;
+};
+
+export type StandingDto = {
+  /**
+   * The day at whose end this was measured.
+   */
+  day: string;
+  /**
+   * Accounts, without those being deleted. Suspended ones are included.
+   */
+  accounts: number;
+  suspendedAccounts: number;
+  upcomingEvents: number;
+  openEvents: number;
+  closedEvents: number;
+  /**
+   * Each is also one of the upcoming, open or closed events.
+   */
+  suspendedEvents: number;
+  photos: number;
+  /**
+   * Bytes of the photos' originals, as a decimal string.
+   */
+  photoBytes: string;
+  openReports: number;
+};
+
+export type PeriodTotalDto = {
+  /**
+   * Null when no day of the range was counted.
+   */
+  value: number | null;
+  /**
+   * The same over the days right before. Null unless every day of both periods was counted.
+   */
+  previous: number | null;
+};
+
+export type OverviewTotalsDto = {
+  newAccounts: PeriodTotalDto;
+  newEvents: PeriodTotalDto;
+  /**
+   * People who joined someone else's event.
+   */
+  joins: PeriodTotalDto;
+  photosAdded: PeriodTotalDto;
+};
+
+/**
+ * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+ */
+export type MetricsDayStatus = "COUNTED" | "COUNTED_LATE" | "PARTIAL" | "MISSING" | "BEFORE_COLLECTION";
+
+export type OverviewDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  newAccounts: number | null;
+  newEvents: number | null;
+  joins: number | null;
+  photosAdded: number | null;
+};
+
+export type OverviewMetricsResponseDto = {
+  range: MetricsRangeDto;
+  /**
+   * How things stood at the end of the latest measured day of the range. Null when none was measured.
+   */
+  standing: StandingDto | null;
+  /**
+   * The same at the end of the day before the range. Null when that day wasn't measured.
+   */
+  standingBefore: StandingDto | null;
+  totals: OverviewTotalsDto;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<OverviewDayDto>;
+};
+
+export type GrowthTotalsDto = {
+  newAccounts: PeriodTotalDto;
+  newEvents: PeriodTotalDto;
+  /**
+   * People who joined someone else's event.
+   */
+  joins: PeriodTotalDto;
+};
+
+export type FirstStepsDto = {
+  /**
+   * The first event they are in is someone else's.
+   */
+  invited: number;
+  /**
+   * The first event they are in is their own.
+   */
+  created: number;
+  /**
+   * In no event, or no longer.
+   */
+  neither: number;
+  /**
+   * All of them: `invited`, `created` and `neither` together.
+   */
+  accounts: number;
+  /**
+   * Those who picked a name and a username.
+   */
+  onboarded: number;
+  /**
+   * Those who did, and are in an event.
+   */
+  inAnEvent: number;
+};
+
+export type GrowthDayDto = {
+  /**
+   * The first event they are in is someone else's.
+   */
+  invited: number;
+  /**
+   * The first event they are in is their own.
+   */
+  created: number;
+  /**
+   * In no event, or no longer.
+   */
+  neither: number;
+  day: string;
+};
+
+export type GrowthMetricsResponseDto = {
+  range: MetricsRangeDto;
+  totals: GrowthTotalsDto;
+  /**
+   * Counted from the accounts themselves, so it also covers days before `collectedFrom`. A little lower than `totals.newAccounts`: accounts deleted since aren't in it.
+   */
+  firstSteps: FirstStepsDto;
+  /**
+   * The same for the accounts made in the days right before.
+   */
+  previousFirstSteps: FirstStepsDto;
+  /**
+   * Every day of the range, oldest first. Zero means none.
+   */
+  days: Array<GrowthDayDto>;
+};
+
+export type EventTotalsDto = {
+  /**
+   * Galleries that closed. One that never opened isn't counted.
+   */
+  closed: PeriodTotalDto;
+  /**
+   * Those with photos from at least `liveContributors` people.
+   */
+  live: PeriodTotalDto;
+  /**
+   * Their members when they closed, without the organizers.
+   */
+  guests: PeriodTotalDto;
+  /**
+   * Their photos when they closed.
+   */
+  photos: PeriodTotalDto;
+};
+
+export type EventStepsDto = {
+  closed: number;
+  /**
+   * More than one member.
+   */
+  hadGuest: number;
+  fiveOrMoreMembers: number;
+  /**
+   * Can be lower than `totals.live`: a gallery with fewer than five members can be live too.
+   */
+  fiveOrMoreMembersAndLive: number;
+};
+
+export type LiveShareDto = {
+  galleries: number;
+  /**
+   * How many of them were live.
+   */
+  live: number;
+};
+
+export type FirstGuestDto = {
+  dayBeforeOrEarlier: LiveShareDto;
+  onTheDay: LiveShareDto;
+  afterOrNever: LiveShareDto;
+};
+
+export type PhotoArrivalDto = {
+  galleryDays: number;
+  galleries: number;
+  photos: number;
+  /**
+   * Photos per day, the day the gallery opened first.
+   */
+  byDay: Array<number>;
+};
+
+export type GalleriesBySizeDto = {
+  /**
+   * Fewest members.
+   */
+  from: number;
+  /**
+   * Most members, included. Null for no upper end.
+   */
+  to: number | null;
+  galleries: number;
+};
+
+export type OpenGalleriesDto = {
+  /**
+   * Members an event may have on the plan new events get. Null for no limit.
+   */
+  memberLimit: number | null;
+  /**
+   * Those with room for more members.
+   */
+  bySize: Array<GalleriesBySizeDto>;
+  /**
+   * Those at the member limit of their own plan. In no size above.
+   */
+  full: number;
+};
+
+export type EventDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  closed: number | null;
+  live: number | null;
+};
+
+export type EventMetricsResponseDto = {
+  range: MetricsRangeDto;
+  /**
+   * From how many people a gallery needs photos to count as live.
+   */
+  liveContributors: number;
+  totals: EventTotalsDto;
+  steps: EventStepsDto;
+  firstGuest: FirstGuestDto;
+  /**
+   * One per gallery length, shortest first. Without galleries closed early or whose event is deleted.
+   */
+  photoArrival: Array<PhotoArrivalDto>;
+  openGalleries: OpenGalleriesDto;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<EventDayDto>;
+};
+
+export type PlanTermsDto = {
+  /**
+   * Active events per account. Null for no limit.
+   */
+  maxActiveEvents: number | null;
+  /**
+   * Members per event. Null for no limit.
+   */
+  memberLimit: number | null;
+  /**
+   * Storage per gallery, in bytes as a decimal string. Null for no limit.
+   */
+  storageLimitBytes: string | null;
+  /**
+   * The gallery lengths a host can pick, shortest first.
+   */
+  galleryDayOptions: Array<number>;
+};
+
+export type RefusalTotalsDto = {
+  activeEvents: PeriodTotalDto;
+  eventMembers: PeriodTotalDto;
+  eventStorage: PeriodTotalDto;
+};
+
+export type RefusedEventsDto = {
+  eventMembers: number;
+  eventStorage: number;
+};
+
+export type StoredDto = {
+  day: string;
+  /**
+   * Bytes of the photos' originals.
+   */
+  photoBytes: string;
+  openEvents: number;
+};
+
+export type PeriodBytesDto = {
+  /**
+   * Null when no day of the range was counted.
+   */
+  value: string | null;
+  /**
+   * The same over the days right before. Null unless every day of both periods was counted.
+   */
+  previous: string | null;
+};
+
+export type GalleriesByShareDto = {
+  /**
+   * Percent of the gallery's own limit, included.
+   */
+  fromPercent: number;
+  /**
+   * Not included. Null for no upper end.
+   */
+  toPercent: number | null;
+  galleries: number;
+};
+
+export type StorageBySizeDto = {
+  /**
+   * Fewest members.
+   */
+  from: number;
+  /**
+   * Most members, included. Null for no upper end.
+   */
+  to: number | null;
+  galleries: number;
+  /**
+   * Bytes per gallery. Null when there are none.
+   */
+  averageBytes: string | null;
+};
+
+export type ClosedGalleriesDto = {
+  galleries: number;
+  /**
+   * Null when no gallery closed.
+   */
+  averageBytes: string | null;
+  /**
+   * Half of them held no more. Null when none closed.
+   */
+  medianBytes: string | null;
+  /**
+   * How much of its limit each used, extra storage included.
+   */
+  byShareOfLimit: Array<GalleriesByShareDto>;
+  /**
+   * Those with no storage limit. In none of the shares.
+   */
+  withoutLimit: number;
+  bySize: Array<StorageBySizeDto>;
+};
+
+export type GalleryLengthDto = {
+  /**
+   * Null for a gallery that never closes.
+   */
+  days: number | null;
+  events: number;
+};
+
+export type PlanDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  activeEvents: number | null;
+  eventMembers: number | null;
+  eventStorage: number | null;
+  /**
+   * What the galleries that closed that day held, in bytes.
+   */
+  freedBytes: string | null;
+  /**
+   * Stored at the end of the day, in bytes. Null when it wasn't measured, whatever the status.
+   */
+  photoBytes: string | null;
+};
+
+export type PlanMetricsResponseDto = {
+  range: MetricsRangeDto;
+  plan: PlanTermsDto;
+  /**
+   * Requests the API refused, per limit. The app stops people before it sends one where it can, and they aren't in it: the real numbers are higher, and which limit matters most can't be told by comparing the three.
+   */
+  refusals: RefusalTotalsDto;
+  refusedEvents: RefusedEventsDto;
+  /**
+   * At the end of the latest measured day of the range. Null when none was measured.
+   */
+  storage: StoredDto | null;
+  /**
+   * At the end of the day before the range. Null when that day wasn't measured.
+   */
+  storageBefore: StoredDto | null;
+  /**
+   * What the galleries that closed held.
+   */
+  freedBytes: PeriodBytesDto;
+  closedGalleries: ClosedGalleriesDto;
+  /**
+   * Events made in the range that still exist, by the length picked. Counted from the events, so it also covers days before `collectedFrom`. Every option of the plan is there.
+   */
+  galleryLengths: Array<GalleryLengthDto>;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<PlanDayDto>;
+};
+
+export type SafetyTotalsDto = {
+  filed: PeriodTotalDto;
+  /**
+   * Reports that closed, for any reason.
+   */
+  closed: PeriodTotalDto;
+  /**
+   * To see reports against how much was shared.
+   */
+  photosAdded: PeriodTotalDto;
+};
+
+export type OpenReportsDto = {
+  /**
+   * With the organizers of their event.
+   */
+  organizers: number;
+  /**
+   * With the platform's moderators.
+   */
+  platform: number;
+  /**
+   * When the one that has been with the moderators the longest reached them. Null when they have none.
+   */
+  oldestPlatformSince: string | null;
+};
+
+export type ReportsByHoursDto = {
+  /**
+   * Took longer than this.
+   */
+  fromHours: number;
+  /**
+   * Took no longer than this. Null for no upper end.
+   */
+  toHours: number | null;
+  reports: number;
+};
+
+export type DecidedReportsDto = {
+  decided: number;
+  /**
+   * Those decided within `goalHours`.
+   */
+  withinGoal: number;
+  /**
+   * Half took no longer. Null when none was decided.
+   */
+  medianMinutes: number | null;
+};
+
+export type PlatformReportsDto = {
+  decided: number;
+  /**
+   * Those decided within `goalHours`.
+   */
+  withinGoal: number;
+  /**
+   * Half took no longer. Null when none was decided.
+   */
+  medianMinutes: number | null;
+  /**
+   * After how many hours a report with the moderators is overdue.
+   */
+  goalHours: number;
+  byHours: Array<ReportsByHoursDto>;
+  /**
+   * The same over the days right before. Null when reports from then may have been deleted.
+   */
+  previous: DecidedReportsDto | null;
+};
+
+export type IntimateImageReportsDto = {
+  /**
+   * The legal limit, from when the report was filed.
+   */
+  limitHours: number;
+  /**
+   * Those that closed in the range. One that closed because its target was gone counts too: that takes a year, so nobody acted in time.
+   */
+  closed: number;
+  /**
+   * Those of them that closed within the limit. The others were late.
+   */
+  inTime: number;
+  /**
+   * Open right now, whatever the range. `overdue` ones included.
+   */
+  open: number;
+  /**
+   * Open right now and past the limit, whatever the range: a deadline is being missed.
+   */
+  overdue: number;
+};
+
+export type ReportsByReasonDto = {
+  open: number;
+  /**
+   * Judged, and something was removed or suspended.
+   */
+  removed: number;
+  /**
+   * Judged, and left as it was.
+   */
+  dismissed: number;
+  /**
+   * Closed because what it was about was deleted. Not a verdict.
+   */
+  targetGone: number;
+  reason: ReportReason;
+  /**
+   * The four below together.
+   */
+  filed: number;
+};
+
+export type ReportOutcomesDto = {
+  open: number;
+  /**
+   * Judged, and something was removed or suspended.
+   */
+  removed: number;
+  /**
+   * Judged, and left as it was.
+   */
+  dismissed: number;
+  /**
+   * Closed because what it was about was deleted. Not a verdict.
+   */
+  targetGone: number;
+};
+
+export type SafetyDayDto = {
+  day: string;
+  /**
+   * COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.
+   */
+  status: MetricsDayStatus;
+  filed: number | null;
+  photosAdded: number | null;
+  /**
+   * Read from the reports themselves, so never unknown.
+   */
+  outcomes: ReportOutcomesDto;
+};
+
+export type SafetyMetricsResponseDto = {
+  range: MetricsRangeDto;
+  totals: SafetyTotalsDto;
+  open: OpenReportsDto;
+  platform: PlatformReportsDto;
+  intimateImages: IntimateImageReportsDto;
+  /**
+   * Reports filed in the range, without the ones in `aboutCaller`. Every reason is there.
+   */
+  byReason: Array<ReportsByReasonDto>;
+  /**
+   * Reports filed in the range that are about the caller, as in GET /admin/reports. `byReason` leaves them out, since it would give their reason away. Everything else counts them.
+   */
+  aboutCaller: number;
+  /**
+   * Every day of the range, oldest first.
+   */
+  days: Array<SafetyDayDto>;
+};
+
+/**
+ * LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.
+ */
+export type JobStatus = "LATE" | "FAILING" | "NOT_SEEN" | "RUNNING" | "HEALTHY" | "SWITCHED_OFF";
+
+export type JobHealthDto = {
+  /**
+   * Its lasting name, as in api/docs/alerting.md.
+   */
+  job: string;
+  /**
+   * LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.
+   */
+  status: JobStatus;
+  /**
+   * When it runs, as a cron expression, with or without seconds.
+   */
+  cron: string;
+  /**
+   * The time zone the expression is in.
+   */
+  timeZone: string;
+  /**
+   * The first time it was due after its latest run. Null when nothing is recorded, or it is off.
+   */
+  expectedAt: string | null;
+  lastStartedAt: string | null;
+  lastSucceededAt: string | null;
+  lastFailedAt: string | null;
+  /**
+   * The longest run of the latest day it ran, in milliseconds.
+   */
+  longestMs: number | null;
+  /**
+   * Runs that ended in the last 7 days, today included.
+   */
+  runsLast7Days: number;
+  /**
+   * Those of them that failed.
+   */
+  failuresLast7Days: number;
+};
+
+export type NotificationDeliveriesDto = {
+  /**
+   * Accepted by Apple or Google.
+   */
+  delivered: number;
+  failed: number;
+  /**
+   * Sent, and not known yet.
+   */
+  waiting: number;
+};
+
+export type StuckWorkDto = {
+  /**
+   * Account deletions that used up their tries.
+   */
+  accountDeletions: number;
+  /**
+   * Copies of reported images that failed and wait for the next try.
+   */
+  evidenceCopies: number;
+  /**
+   * Notifications of the last 7 days that were given up on.
+   */
+  notifications: number;
+};
+
+export type AppHealthResponseDto = {
+  checkedAt: string;
+  /**
+   * Every scheduled job, worst first, then by name.
+   */
+  jobs: Array<JobHealthDto>;
+  notifications: NotificationDeliveriesDto;
+  stuck: StuckWorkDto;
 };
 
 export type ApiErrorDto = {
@@ -1042,6 +2176,7 @@ export type ApiErrorDto = {
     | "STORAGE_RESERVATION_CONFLICT"
     | "TARGET_NOT_A_MEMBER"
     | "TERMS_NOT_ACCEPTED"
+    | "TOKEN_NOT_FOR_ROUTE"
     | "TOO_MANY_REQUESTS"
     | "UNAUTHORIZED"
     | "UNPROCESSABLE_ENTITY"
@@ -2693,6 +3828,413 @@ export type PublicInvitesControllerFindOneResponses = {
 export type PublicInvitesControllerFindOneResponse =
   PublicInvitesControllerFindOneResponses[keyof PublicInvitesControllerFindOneResponses];
 
+export type PlatformAccountControllerGetMeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/admin/me";
+};
+
+export type PlatformAccountControllerGetMeErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller has no platform role, or no Everglow account. ACCOUNT_SUSPENDED: the account is suspended. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PlatformAccountControllerGetMeError =
+  PlatformAccountControllerGetMeErrors[keyof PlatformAccountControllerGetMeErrors];
+
+export type PlatformAccountControllerGetMeResponses = {
+  /**
+   * The caller's account and role
+   */
+  200: {
+    data: PlatformAccountResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type PlatformAccountControllerGetMeResponse =
+  PlatformAccountControllerGetMeResponses[keyof PlatformAccountControllerGetMeResponses];
+
+export type AccountLookupControllerSearchData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+    /**
+     * Part of a username, with or without the @, or a whole account id. Omit to list every account.
+     */
+    q?: string;
+    /**
+     * SUSPENDED: suspended by the platform. DELETING: its deletion has started and hasn't finished. ACTIVE: neither. An account that is both is in both lists. Omit for every account.
+     */
+    status?: AccountStatus;
+  };
+  url: "/api/v2/admin/users";
+};
+
+export type AccountLookupControllerSearchErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountLookupControllerSearchError =
+  AccountLookupControllerSearchErrors[keyof AccountLookupControllerSearchErrors];
+
+export type AccountLookupControllerSearchResponses = {
+  /**
+   * Accounts, newest first
+   */
+  200: {
+    data: AccountListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AccountLookupControllerSearchResponse =
+  AccountLookupControllerSearchResponses[keyof AccountLookupControllerSearchResponses];
+
+export type AccountLookupControllerOpenData = {
+  body?: never;
+  path: {
+    userId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/users/{userId}";
+};
+
+export type AccountLookupControllerOpenErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No account with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountLookupControllerOpenError =
+  AccountLookupControllerOpenErrors[keyof AccountLookupControllerOpenErrors];
+
+export type AccountLookupControllerOpenResponses = {
+  /**
+   * The account
+   */
+  200: {
+    data: AccountDetailResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AccountLookupControllerOpenResponse =
+  AccountLookupControllerOpenResponses[keyof AccountLookupControllerOpenResponses];
+
+export type AccountLookupControllerListEventsData = {
+  body?: never;
+  path: {
+    userId: string;
+  };
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v2/admin/users/{userId}/events";
+};
+
+export type AccountLookupControllerListEventsErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No account with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountLookupControllerListEventsError =
+  AccountLookupControllerListEventsErrors[keyof AccountLookupControllerListEventsErrors];
+
+export type AccountLookupControllerListEventsResponses = {
+  /**
+   * Events, last joined first
+   */
+  200: {
+    data: AccountEventListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AccountLookupControllerListEventsResponse =
+  AccountLookupControllerListEventsResponses[keyof AccountLookupControllerListEventsResponses];
+
+export type EventLookupControllerSearchData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+    /**
+     * Part of a title, in any case, or a whole event id. Omit to list every event.
+     */
+    q?: string;
+    /**
+     * Only events with this moderation status. Combines with galleryState. Omit for every status.
+     */
+    status?: EventStatus;
+    /**
+     * Only events whose gallery is in this state. Omit for every state.
+     */
+    galleryState?: GalleryState;
+  };
+  url: "/api/v2/admin/events";
+};
+
+export type EventLookupControllerSearchErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type EventLookupControllerSearchError =
+  EventLookupControllerSearchErrors[keyof EventLookupControllerSearchErrors];
+
+export type EventLookupControllerSearchResponses = {
+  /**
+   * Events, newest first
+   */
+  200: {
+    data: EventListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type EventLookupControllerSearchResponse =
+  EventLookupControllerSearchResponses[keyof EventLookupControllerSearchResponses];
+
+export type PlatformModerationControllerDeleteEventData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/events/{eventId}";
+};
+
+export type PlatformModerationControllerDeleteEventErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PlatformModerationControllerDeleteEventError =
+  PlatformModerationControllerDeleteEventErrors[keyof PlatformModerationControllerDeleteEventErrors];
+
+export type PlatformModerationControllerDeleteEventResponses = {
+  /**
+   * Event deleted (empty data envelope at runtime)
+   */
+  204: void;
+};
+
+export type PlatformModerationControllerDeleteEventResponse =
+  PlatformModerationControllerDeleteEventResponses[keyof PlatformModerationControllerDeleteEventResponses];
+
+export type EventLookupControllerOpenData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/events/{eventId}";
+};
+
+export type EventLookupControllerOpenErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No event with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type EventLookupControllerOpenError = EventLookupControllerOpenErrors[keyof EventLookupControllerOpenErrors];
+
+export type EventLookupControllerOpenResponses = {
+  /**
+   * The event
+   */
+  200: {
+    data: EventDetailResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type EventLookupControllerOpenResponse =
+  EventLookupControllerOpenResponses[keyof EventLookupControllerOpenResponses];
+
+export type PlatformModerationControllerEditEventData = {
+  body: EditEventAsPlatformDto;
+  path: {
+    eventId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/events/{eventId}";
+};
+
+export type PlatformModerationControllerEditEventErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PlatformModerationControllerEditEventError =
+  PlatformModerationControllerEditEventErrors[keyof PlatformModerationControllerEditEventErrors];
+
+export type PlatformModerationControllerEditEventResponses = {
+  /**
+   * Event updated (empty data envelope at runtime)
+   */
+  204: void;
+};
+
+export type PlatformModerationControllerEditEventResponse =
+  PlatformModerationControllerEditEventResponses[keyof PlatformModerationControllerEditEventResponses];
+
+export type EventLookupControllerListMembersData = {
+  body?: never;
+  path: {
+    eventId: string;
+  };
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v2/admin/events/{eventId}/members";
+};
+
+export type EventLookupControllerListMembersErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No event with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type EventLookupControllerListMembersError =
+  EventLookupControllerListMembersErrors[keyof EventLookupControllerListMembersErrors];
+
+export type EventLookupControllerListMembersResponses = {
+  /**
+   * Members, first joined first
+   */
+  200: {
+    data: EventMemberListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type EventLookupControllerListMembersResponse =
+  EventLookupControllerListMembersResponses[keyof EventLookupControllerListMembersResponses];
+
 export type PlatformModerationControllerListReportsData = {
   body?: never;
   path?: never;
@@ -2703,14 +4245,37 @@ export type PlatformModerationControllerListReportsData = {
     cursor?: string;
     limit?: number;
     /**
-     * Whose queue. The platform can read the organizers' queue too.
+     * OLDEST: first filed first. TIME_LEFT: child safety and intimate images first, then whatever is due soonest (dueAt); for OPEN reports alone. RECENTLY_CLOSED: last closed first; for closed reports alone. 400 with any other status, and for a cursor from another order.
      */
-    queue?: ReportQueue;
-    status?: ReportStatus;
+    sort?: PlatformReportSort;
+    /**
+     * Whose queue (OR). The platform can read the organizers' queue too.
+     */
+    queue?: Array<ReportQueue>;
+    /**
+     * Only reports with one of these statuses (OR).
+     */
+    status?: Array<ReportStatus>;
+    /**
+     * Only reports filed for one of these reasons (OR).
+     */
+    reason?: Array<ReportReason>;
     /**
      * Only this event's reports.
      */
     eventId?: string;
+    /**
+     * Only reports this account filed.
+     */
+    reporterId?: string;
+    /**
+     * Only reports about this account: it was reported, or its photo, or a cover it set. Reports about an event it organizes are not found by this; ask for them by eventId.
+     */
+    subjectUserId?: string;
+    /**
+     * Only reports whose event title, as reported, contains this, whatever the case, or with exactly this id.
+     */
+    search?: string;
   };
   url: "/api/v2/admin/reports";
 };
@@ -2721,7 +4286,7 @@ export type PlatformModerationControllerListReportsErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2735,7 +4300,7 @@ export type PlatformModerationControllerListReportsError =
 
 export type PlatformModerationControllerListReportsResponses = {
   /**
-   * Reports, oldest first
+   * Reports, in the order asked for
    */
   200: {
     data: PlatformReportListResponseDto;
@@ -2761,7 +4326,7 @@ export type PlatformModerationControllerGetReportErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2801,7 +4366,7 @@ export type PlatformModerationControllerResolveReportErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2841,7 +4406,7 @@ export type PlatformModerationControllerEvidenceErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2878,7 +4443,7 @@ export type PlatformModerationControllerReleaseHoldErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2918,7 +4483,7 @@ export type PlatformModerationControllerSetHoldErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2958,7 +4523,7 @@ export type PlatformModerationControllerRecordAuthorityReportErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2998,7 +4563,7 @@ export type PlatformModerationControllerLiftReviewErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3035,7 +4600,7 @@ export type PlatformModerationControllerSuspendEventErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3072,7 +4637,7 @@ export type PlatformModerationControllerRestoreEventErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3094,80 +4659,6 @@ export type PlatformModerationControllerRestoreEventResponses = {
 export type PlatformModerationControllerRestoreEventResponse =
   PlatformModerationControllerRestoreEventResponses[keyof PlatformModerationControllerRestoreEventResponses];
 
-export type PlatformModerationControllerDeleteEventData = {
-  body?: never;
-  path: {
-    eventId: string;
-  };
-  query?: never;
-  url: "/api/v2/admin/events/{eventId}";
-};
-
-export type PlatformModerationControllerDeleteEventErrors = {
-  /**
-   * Missing or invalid access token
-   */
-  401: unknown;
-  /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
-   */
-  403: unknown;
-  /**
-   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
-   */
-  429: ApiErrorDto;
-};
-
-export type PlatformModerationControllerDeleteEventError =
-  PlatformModerationControllerDeleteEventErrors[keyof PlatformModerationControllerDeleteEventErrors];
-
-export type PlatformModerationControllerDeleteEventResponses = {
-  /**
-   * Event deleted (empty data envelope at runtime)
-   */
-  204: void;
-};
-
-export type PlatformModerationControllerDeleteEventResponse =
-  PlatformModerationControllerDeleteEventResponses[keyof PlatformModerationControllerDeleteEventResponses];
-
-export type PlatformModerationControllerEditEventData = {
-  body: EditEventAsPlatformDto;
-  path: {
-    eventId: string;
-  };
-  query?: never;
-  url: "/api/v2/admin/events/{eventId}";
-};
-
-export type PlatformModerationControllerEditEventErrors = {
-  /**
-   * Missing or invalid access token
-   */
-  401: unknown;
-  /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
-   */
-  403: unknown;
-  /**
-   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
-   */
-  429: ApiErrorDto;
-};
-
-export type PlatformModerationControllerEditEventError =
-  PlatformModerationControllerEditEventErrors[keyof PlatformModerationControllerEditEventErrors];
-
-export type PlatformModerationControllerEditEventResponses = {
-  /**
-   * Event updated (empty data envelope at runtime)
-   */
-  204: void;
-};
-
-export type PlatformModerationControllerEditEventResponse =
-  PlatformModerationControllerEditEventResponses[keyof PlatformModerationControllerEditEventResponses];
-
 export type PlatformModerationControllerRemoveCoverData = {
   body?: never;
   path: {
@@ -3183,7 +4674,7 @@ export type PlatformModerationControllerRemoveCoverErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3220,7 +4711,7 @@ export type PlatformModerationControllerSuspendUserErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3257,7 +4748,7 @@ export type PlatformModerationControllerUnsuspendUserErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3278,3 +4769,326 @@ export type PlatformModerationControllerUnsuspendUserResponses = {
 
 export type PlatformModerationControllerUnsuspendUserResponse =
   PlatformModerationControllerUnsuspendUserResponses[keyof PlatformModerationControllerUnsuspendUserResponses];
+
+export type AdminAuditLogControllerListData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+    /**
+     * Only what this moderator or admin did.
+     */
+    actorId?: string;
+    /**
+     * Only these actions (OR). Omit for all of them.
+     */
+    action?: Array<AdminAuditAction>;
+    /**
+     * Inclusive lower bound on when it was done.
+     */
+    createdAfter?: string;
+    /**
+     * Inclusive upper bound on when it was done.
+     */
+    createdBefore?: string;
+  };
+  url: "/api/v2/admin/audit-log";
+};
+
+export type AdminAuditLogControllerListErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AdminAuditLogControllerListError =
+  AdminAuditLogControllerListErrors[keyof AdminAuditLogControllerListErrors];
+
+export type AdminAuditLogControllerListResponses = {
+  /**
+   * The entries, newest first
+   */
+  200: {
+    data: AdminAuditListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AdminAuditLogControllerListResponse =
+  AdminAuditLogControllerListResponses[keyof AdminAuditLogControllerListResponses];
+
+export type MetricsControllerOverviewData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/overview";
+};
+
+export type MetricsControllerOverviewErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerOverviewError = MetricsControllerOverviewErrors[keyof MetricsControllerOverviewErrors];
+
+export type MetricsControllerOverviewResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: OverviewMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerOverviewResponse =
+  MetricsControllerOverviewResponses[keyof MetricsControllerOverviewResponses];
+
+export type MetricsControllerGrowthData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/growth";
+};
+
+export type MetricsControllerGrowthErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerGrowthError = MetricsControllerGrowthErrors[keyof MetricsControllerGrowthErrors];
+
+export type MetricsControllerGrowthResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: GrowthMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerGrowthResponse = MetricsControllerGrowthResponses[keyof MetricsControllerGrowthResponses];
+
+export type MetricsControllerEventsData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/events";
+};
+
+export type MetricsControllerEventsErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerEventsError = MetricsControllerEventsErrors[keyof MetricsControllerEventsErrors];
+
+export type MetricsControllerEventsResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: EventMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerEventsResponse = MetricsControllerEventsResponses[keyof MetricsControllerEventsResponses];
+
+export type MetricsControllerPlansData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/plans";
+};
+
+export type MetricsControllerPlansErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerPlansError = MetricsControllerPlansErrors[keyof MetricsControllerPlansErrors];
+
+export type MetricsControllerPlansResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: PlanMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerPlansResponse = MetricsControllerPlansResponses[keyof MetricsControllerPlansResponses];
+
+export type MetricsControllerSafetyData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/safety";
+};
+
+export type MetricsControllerSafetyErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerSafetyError = MetricsControllerSafetyErrors[keyof MetricsControllerSafetyErrors];
+
+export type MetricsControllerSafetyResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: SafetyMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerSafetyResponse = MetricsControllerSafetyResponses[keyof MetricsControllerSafetyResponses];
+
+export type MetricsControllerAppHealthData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/admin/metrics/app-health";
+};
+
+export type MetricsControllerAppHealthErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerAppHealthError = MetricsControllerAppHealthErrors[keyof MetricsControllerAppHealthErrors];
+
+export type MetricsControllerAppHealthResponses = {
+  /**
+   * How things are now
+   */
+  200: {
+    data: AppHealthResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerAppHealthResponse =
+  MetricsControllerAppHealthResponses[keyof MetricsControllerAppHealthResponses];

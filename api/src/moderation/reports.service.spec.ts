@@ -2190,7 +2190,7 @@ describe("ReportsService", () => {
         await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
 
         expect(prisma.user.findMany).toHaveBeenCalledWith({
-          where: { platformRole: "MODERATOR", suspendedAt: null, deletionStartedAt: null },
+          where: { platformRole: { in: ["MODERATOR", "ADMIN"] }, suspendedAt: null, deletionStartedAt: null },
           select: { id: true },
         });
         expect(logger.info).toHaveBeenCalledWith(

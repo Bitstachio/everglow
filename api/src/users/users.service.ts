@@ -406,10 +406,29 @@ export class UsersService {
     return this.provisionUnlessTombstoned(sub, issuedAt);
   }
 
+  /**
+   * The account behind a dashboard token, or null when there is none. Unlike
+   * the phone app's sign-in, the dashboard's never creates an account, so a
+   * tombstoned identity that signed in again has none until it opens the app.
+   */
+  async findByProviderSub(sub: string, issuedAt?: number): Promise<User | null> {
+    const existing = await this.prisma.user.findUnique({ where: { providerSub: sub } });
+    // Mid-deletion rows are JwtAuthGuard's to refuse, as in resolveByProviderSub.
+    if (existing) return existing;
+
+    const tombstone = await this.prisma.deletedProviderSub.findUnique({
+      where: { providerSubHash: hashProviderSub(sub) },
+    });
+    if (tombstone && !isIssuedAfterDeletion(issuedAt, tombstone.deletedAt)) {
+      this.rejectTombstoned(tombstone.formerUserId);
+    }
+    return null;
+  }
+
   private rejectTombstoned(formerUserId: string): never {
     this.logger.info(
       { event: "user.resolve.rejected_tombstone", formerUserId, audit: true },
-      "Rejected JIT provisioning for tombstoned providerSub",
+      "Rejected a token issued before its account was deleted",
     );
     // Said with a code of its own, so the app never has to guess from a bare
     // 401 whether a deletion went through (docs/account-deletion.md §4).

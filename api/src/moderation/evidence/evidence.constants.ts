@@ -1,3 +1,5 @@
+import type { Prisma } from "generated/prisma/client";
+
 /** Where quarantined copies of reported objects live (docs/moderation.md §7). */
 export const EVIDENCE_S3_KEY_PREFIX = "evidence/";
 
@@ -6,6 +8,13 @@ export const DEFAULT_REPORT_RETENTION_DAYS = 365;
 
 /** Reports purged, and failed copies retried, per run of the daily evidence job. */
 export const DEFAULT_EVIDENCE_JOB_BATCH_SIZE = 200;
+
+/** Evidence whose copy failed and whose original is still there: the daily job tries it again. */
+export const FAILED_EVIDENCE_COPIES = {
+  quarantineFailedAt: { not: null },
+  evidenceS3Key: null,
+  objectS3Key: { not: null },
+} satisfies Prisma.ReportEvidenceWhereInput;
 
 /**
  * `evidence/{reportId}/{the original key}`: one copy per report, so purging a

@@ -1,6 +1,7 @@
 import { AbilityBuilder } from "@casl/ability";
 import { AccessLevel } from "generated/prisma/client";
 import { AbilityUserContext, AppAbility } from "src/casl/ability.types";
+import { PHOTO_UPLOAD_ACCESS_LEVELS } from "./photos.constants";
 
 export const PHOTO_ACTIONS = {
   READ: "read",
@@ -25,7 +26,7 @@ export const definePhotoAbilities = (can: AbilityBuilder<AppAbility>["can"], use
     event: {
       is: {
         eventAccesses: {
-          some: { userId: user.id, accessLevel: { in: [AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT] } },
+          some: { userId: user.id, accessLevel: { in: PHOTO_UPLOAD_ACCESS_LEVELS } },
         },
       },
     },

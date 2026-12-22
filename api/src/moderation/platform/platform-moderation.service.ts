@@ -1,18 +1,34 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, ReportHoldReason, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, ReportHoldReason, ReportReason, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { Readable } from "node:stream";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
-import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
-import { KEYSET_ORDER_BY_OLDEST, keysetAfterOldest, toKeysetPage } from "src/common/pagination/keyset-cursor";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "src/common/pagination/pagination.constants";
+import {
+  KEYSET_ORDER_BY_OLDEST,
+  KeysetPage,
+  keysetAfterOldest,
+  toKeysetPage,
+} from "src/common/pagination/keyset-cursor";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
+import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
-import { assertNotAboutModerator, assertNotOwnEvent, findReportsAbout } from "../own-case";
+import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
+import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
+import {
+  PlatformReportSort,
+  RECENTLY_CLOSED_ORDER_BY,
+  TIME_LEFT_SELECT,
+  assertSortFits,
+  pageByTimeLeft,
+  recentlyClosedAfter,
+  recentlyClosedCursor,
+} from "./platform-report-order";
 import { PlatformReportPage, ReportWithEvidence } from "./platform-report.mapper";
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
@@ -45,9 +61,9 @@ const isHeld = (report: { holdUntil: Date | null }, now: Date): boolean =>
 /**
  * What platform moderators do besides giving verdicts, which ReportsService
  * owns so that both queues close reports the same way (docs/moderation.md §8).
- * Every action is audit-logged with the moderator's id. A report about the
- * moderator stays shut to them while another one can act on it
- * (assertNotAboutModerator).
+ * Every action is audit-logged with the moderator's id, and kept in the
+ * permanent audit log (recordAdminAction). A report about the moderator stays
+ * shut to them while another one can act on it (assertNotAboutModerator).
  */
 @Injectable()
 export class PlatformModerationService {
@@ -61,31 +77,21 @@ export class PlatformModerationService {
   }
 
   /**
-   * A queue across events, oldest first: the platform's OPEN reports unless
-   * asked otherwise. The ones about the moderator come apart, without their
-   * details, even when nobody else can act: they open on their own page,
-   * which logs it.
+   * Reports across events, in the order asked for: the platform's OPEN ones,
+   * oldest first, unless asked otherwise. The ones about the moderator are in no page. They come apart
+   * with the first one, without their details, even when nobody else can act:
+   * they open on their own page, which logs it.
    */
   async listReports(moderatorId: string, query: ListPlatformReportsQueryDto): Promise<PlatformReportPage> {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
-    const reports = await this.prisma.report.findMany({
-      where: {
-        AND: [
-          {
-            queue: query.queue ?? ReportQueue.PLATFORM,
-            status: query.status ?? ReportStatus.OPEN,
-            ...(query.eventId && { eventId: query.eventId }),
-          },
-          ...keysetAfterOldest(query.cursor),
-        ],
-      },
-      include: { evidence: true },
-      orderBy: KEYSET_ORDER_BY_OLDEST,
-      take: limit + 1,
-    });
-
-    const page = toKeysetPage(reports, limit);
-    const aboutThem = await findReportsAbout(this.prisma, moderatorId, page.items);
+    assertSortFits(query.sort ?? PlatformReportSort.OLDEST, statusesOf(query), query.cursor);
+    const aboutCaller = await findReportIdsAbout(this.prisma, moderatorId);
+    const [page, own] = await Promise.all([
+      this.findPage(matchingReports(query, aboutCaller), query, limit),
+      this.findAboutCaller(query, aboutCaller),
+    ]);
+    // Asked again of what was read: one may have become theirs since the ids were.
+    const aboutThem = await findReportsAbout(this.prisma, moderatorId, [...page.items, ...own]);
     const items = page.items.filter((report) => !aboutThem.has(report.id));
     if (items.length > 0) {
       this.logger.info(
@@ -95,18 +101,73 @@ export class PlatformModerationService {
     }
     return {
       items,
-      aboutCaller: page.items.flatMap((report) => {
-        const waitsForAnotherModerator = aboutThem.get(report.id);
-        return waitsForAnotherModerator === undefined ? [] : [{ report, waitsForAnotherModerator }];
-      }),
+      aboutCaller: own.map((report) => ({
+        report,
+        waitsForAnotherModerator: aboutThem.get(report.id) ?? false,
+      })),
       nextCursor: page.nextCursor,
     };
   }
 
-  /** Opens a report with who filed it and what they wrote, and logs who looked (`report.viewed`). */
+  private async findPage(
+    matching: Prisma.ReportWhereInput,
+    { sort, cursor }: ListPlatformReportsQueryDto,
+    limit: number,
+  ): Promise<KeysetPage<ReportWithEvidence>> {
+    if (sort === PlatformReportSort.TIME_LEFT) {
+      // Every match, not a page of them: what is urgent can't be asked of the
+      // database (pageByTimeLeft). OPEN reports are few, and these rows small.
+      const open = await this.prisma.report.findMany({ where: matching, select: TIME_LEFT_SELECT });
+      const { ids, nextCursor } = pageByTimeLeft(open, cursor, limit);
+      const rows = await this.prisma.report.findMany({ where: { id: { in: ids } }, include: { evidence: true } });
+      const byId = new Map(rows.map((report) => [report.id, report]));
+      return { items: ids.flatMap((id) => byId.get(id) ?? []), nextCursor };
+    }
+    if (sort === PlatformReportSort.RECENTLY_CLOSED) {
+      const reports = await this.prisma.report.findMany({
+        where: { AND: [matching, ...recentlyClosedAfter(cursor)] },
+        include: { evidence: true },
+        orderBy: RECENTLY_CLOSED_ORDER_BY,
+        take: limit + 1,
+      });
+      const items = reports.slice(0, limit);
+      return { items, nextCursor: reports.length > limit ? recentlyClosedCursor(items[items.length - 1]) : null };
+    }
+    const reports = await this.prisma.report.findMany({
+      where: { AND: [matching, ...keysetAfterOldest(cursor)] },
+      include: { evidence: true },
+      orderBy: KEYSET_ORDER_BY_OLDEST,
+      take: limit + 1,
+    });
+    return toKeysetPage(reports, limit);
+  }
+
+  /** The matching reports about the caller, on the first page. A moderator has few, if any. */
+  private async findAboutCaller(
+    query: ListPlatformReportsQueryDto,
+    reportIds: string[],
+  ): Promise<ReportWithEvidence[]> {
+    const where = matchingAboutCaller(query, reportIds);
+    if (query.cursor || !where || reportIds.length === 0) return [];
+    return this.prisma.report.findMany({
+      where,
+      include: { evidence: true },
+      orderBy: KEYSET_ORDER_BY_OLDEST,
+      take: MAX_PAGE_SIZE,
+    });
+  }
+
+  /** Opens a report with who filed it and what they wrote, once who looked is recorded (`report.viewed`). */
   async openReport(reportId: string, moderatorId: string): Promise<ReportWithEvidence> {
     const report = await this.getReport(reportId);
     const ownCase = await assertNotAboutModerator(this.prisma, moderatorId, report);
+    await recordAdminAction(this.prisma, {
+      action: "REPORT_VIEWED",
+      actorId: moderatorId,
+      reportId,
+      eventId: report.eventId,
+      ownCase,
+    });
     this.logger.info(
       { event: "report.viewed", reportId, eventId: report.eventId, moderatorId, ownCase, audit: true },
       "A moderator opened a report",
@@ -127,6 +188,8 @@ export class PlatformModerationService {
    * the API instead of a URL that could be forwarded, so each look is one
    * request by one moderator, logged as `report.evidence.viewed`, which pages
    * for a child-safety report (docs/photo-privacy.md, docs/moderation.md §8).
+   * The look is in the audit log before a byte is handed out; when it can't be
+   * saved, the image stays shut.
    * A closed report's evidence opens only while it is held: once decided,
    * there is nothing left to judge.
    */
@@ -141,6 +204,22 @@ export class PlatformModerationService {
 
     const object = await this.s3Service.getObjectStream(key);
     if (!object) throw new ApiException("EVIDENCE_NOT_AVAILABLE", { reportId });
+    // Nothing reads the stream until the entry is saved, and a stream that
+    // fails with nobody listening would end the process. The reader still
+    // finds it closed.
+    object.body.on("error", () => undefined);
+    try {
+      await recordAdminAction(this.prisma, {
+        action: "REPORT_EVIDENCE_VIEWED",
+        actorId: moderatorId,
+        reportId,
+        eventId: report.eventId,
+        ownCase,
+      });
+    } catch (error) {
+      object.body.destroy();
+      throw error;
+    }
 
     this.logger.warn(
       {
@@ -198,6 +277,14 @@ export class PlatformModerationService {
         data: { holdUntil, holdReason: reason },
         include: { evidence: true },
       });
+      await recordAdminAction(tx, {
+        action: "REPORT_HOLD_SET",
+        actorId: moderatorId,
+        reportId,
+        eventId: report.eventId,
+        ownCase,
+        details: { holdUntil, holdReason: reason },
+      });
       return { report, ownCase };
     });
     this.logger.info(
@@ -231,6 +318,14 @@ export class PlatformModerationService {
       await tx.report.update({
         where: { id: reportId },
         data: keptUntil ? { holdUntil: keptUntil } : { holdUntil: null, holdReason: null },
+      });
+      await recordAdminAction(tx, {
+        action: "REPORT_HOLD_RELEASED",
+        actorId: moderatorId,
+        reportId,
+        eventId: current.eventId,
+        ownCase,
+        details: { holdUntil: keptUntil },
       });
       return { kept: keptUntil, ownCase };
     });
@@ -276,9 +371,17 @@ export class PlatformModerationService {
         },
         include: { evidence: true },
       });
+      await recordAdminAction(tx, {
+        action: "REPORT_AUTHORITY_REPORTED",
+        actorId: moderatorId,
+        reportId,
+        eventId: report.eventId,
+        ownCase,
+        details: { authorityReportedAt: submittedAt, holdUntil: report.holdUntil },
+      });
       return { report, ownCase };
     });
-    // The reference itself is not logged: it identifies a case outside Everglow.
+    // The reference itself is neither logged nor recorded: it identifies a case outside Everglow.
     this.logger.info(
       {
         event: "report.authority_report.recorded",
@@ -315,14 +418,19 @@ export class PlatformModerationService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { underReviewAt: true } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     if (!event.underReviewAt) return;
-    const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
-    // Only the review that was read: one that started since has its own reports to judge.
-    const { count } = await this.prisma.event.updateMany({
-      where: { id: eventId, underReviewAt: event.underReviewAt },
-      data: { underReviewAt: null },
+    const { lifted, ownCase } = await this.prisma.$transaction(async (tx) => {
+      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      // Only the review that was read: one that started since has its own reports to judge.
+      const { count } = await tx.event.updateMany({
+        where: { id: eventId, underReviewAt: event.underReviewAt },
+        data: { underReviewAt: null },
+      });
+      if (count === 0) return { lifted: false, ownCase };
+      await recordAdminAction(tx, { action: "EVENT_REVIEW_LIFTED", actorId: moderatorId, eventId, ownCase });
+      return { lifted: true, ownCase };
     });
-    if (count === 0) {
+    if (!lifted) {
       if ((await this.prisma.event.count({ where: { id: eventId } })) > 0) return;
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
     }

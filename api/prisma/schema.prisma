@@ -114,7 +114,7 @@ model User {
   // When the account accepted the terms of use (App Store guideline 1.2).
   // Null for accounts onboarded before the client sent `acceptedTerms`.
   termsAcceptedAt      DateTime?
-  // Platform moderators act on any report, across events (docs/moderation.md
+  // Platform moderators and admins act on any report, across events (docs/moderation.md
   // §8). Granted only in the database: no endpoint sets it.
   platformRole         PlatformRole?
   // Suspended by the platform (docs/moderation.md §8): every request but
@@ -269,9 +269,48 @@ model Plan {
   galleryWindowOptions Int[]     @default([])
   createdAt            DateTime  @default(now())
 
-  events Event[]
+  events           Event[]
+  gallerySummaries GallerySummary[]
+  limitRefusals    LimitRefusalDay[]
 
   @@unique([code, version])
+}
+
+// The limits of the free plan that can refuse a request (docs/event-quotas.md).
+enum PlanLimit {
+  // Active events per account.
+  ACTIVE_EVENTS
+  EVENT_MEMBERS
+  EVENT_STORAGE
+}
+
+// How often a plan limit refused someone, per reporting day, limit value and,
+// for an event's own limits, event and plan version (docs/event-quotas.md,
+// "Counting refusals").
+// Counts only: nothing says who was refused. Written by countRefusal, in SQL.
+model LimitRefusalDay {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // A calendar day in REPORTING_TIME_ZONE (src/common/utils/reporting-day.ts).
+  day        DateTime  @db.Date
+  limit      PlanLimit
+  // Null for ACTIVE_EVENTS, which is about an account (a check constraint holds
+  // it). No foreign key: the count outlives the event.
+  eventId    String?   @db.Uuid
+  // The event's plan version then: the event may have moved to another since.
+  // Null for ACTIVE_EVENTS (a check constraint holds it), and where the
+  // refusal is older than this column and its event was already deleted.
+  planId     String?   @db.Uuid
+  // The limit that refused, bonus storage included. Null only where it is older
+  // than this column and can't be known: a plan without a limit never refuses.
+  limitValue BigInt?
+  count      Int
+
+  // Restrict: the plan version stays for as long as a refusal names it.
+  plan Plan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  // A limit that changes during a day gets a row of its own.
+  @@unique([day, limit, eventId, planId, limitValue])
+  @@unique([day, limit, limitValue], where: { eventId: null })
 }
 
 model Event {
@@ -331,11 +370,11 @@ model Event {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  creator        User?         @relation("CreatedEvents", fields: [creatorId], references: [id], onDelete: SetNull)
-  coverUpdatedBy User?         @relation("EventCoversSet", fields: [coverUpdatedById], references: [id], onDelete: SetNull)
-  deactivatedBy  User?         @relation("EventsDeactivated", fields: [deactivatedById], references: [id], onDelete: SetNull)
+  creator        User?           @relation("CreatedEvents", fields: [creatorId], references: [id], onDelete: SetNull)
+  coverUpdatedBy User?           @relation("EventCoversSet", fields: [coverUpdatedById], references: [id], onDelete: SetNull)
+  deactivatedBy  User?           @relation("EventsDeactivated", fields: [deactivatedById], references: [id], onDelete: SetNull)
   // Restrict: a plan version some event uses can never be deleted.
-  plan           Plan          @relation(fields: [planId], references: [id], onDelete: Restrict)
+  plan           Plan            @relation(fields: [planId], references: [id], onDelete: Restrict)
   photos         Photo[]
   eventAccesses  EventAccess[]
   invites        EventInvite[]
@@ -343,6 +382,7 @@ model Event {
   bans           EventBan[]
   // Bans of deleted accounts, waiting on their tombstone for a sign-in.
   carriedBans    CarriedBan[]
+  gallerySummary GallerySummary?
 
   @@index([creatorId])
   @@index([coverUpdatedById])
@@ -352,6 +392,82 @@ model Event {
   // closed galleries not known to be empty (docs/photos-architecture.md §12).
   @@index([galleryClosedAt, galleryClosesAt])
   @@index([galleryEmptiedAt, galleryClosedAt])
+}
+
+/// What a gallery held when it closed, for the admin dashboard
+/// (docs/usage-numbers.md): its photo rows go soon after. Numbers only, no title
+/// and no account ids. Written once per event, by saveGallerySummary.
+model GallerySummary {
+  id                String    @id @default(uuid()) @db.Uuid
+  // Null once the event is deleted: the numbers stay.
+  eventId           String?   @unique @db.Uuid
+  planId            String    @db.Uuid
+  // Null when the event was deactivated or deleted before its gallery opened.
+  openedAt          DateTime?
+  closedAt          DateTime
+  // An organizer closed it early.
+  deactivated       Boolean
+  // The limits it closed with, bonus storage included; null means no limit.
+  memberLimit       Int?
+  storageLimitBytes BigInt?
+  // Members of every role, organizers included.
+  members           Int
+  organizers        Int
+  // How many different people the photos below are from.
+  contributors      Int
+  // READY photos and their originals' bytes.
+  photos            Int
+  bytes             BigInt
+  createdAt         DateTime  @default(now())
+
+  event     Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  // Restrict: the plan version stays for as long as a summary names it.
+  plan      Plan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  photoDays GalleryPhotoDay[]
+}
+
+/// How many of a closed gallery's photos were added on each day, a day of
+/// DailyTotals. Its last day's photos are deleted before that night's totals
+/// are counted, so they are counted from here.
+model GalleryPhotoDay {
+  galleryId String   @db.Uuid
+  day       DateTime @db.Date
+  photos    Int
+
+  gallery GallerySummary @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+
+  @@id([galleryId, day])
+  @@index([day])
+}
+
+/// The whole app on one day, for the admin dashboard (docs/usage-numbers.md).
+/// Counts only. A day is a calendar day in REPORTING_TIME_ZONE; its row is
+/// written the night after it, by DailyTotalsService.
+model DailyTotals {
+  day               DateTime @id @db.Date
+  // What happened that day, counted from what is still there.
+  newAccounts       Int
+  newEvents         Int
+  // People who joined an event, not its creator.
+  joins             Int
+  photosAdded       Int
+  galleriesOpened   Int
+  galleriesClosed   Int
+  reportsFiled      Int
+  reportsClosed     Int
+  // How things stood when the job ran. All null on a day filled in later: not
+  // measured, and never filled in.
+  accounts          Int?
+  suspendedAccounts Int?
+  upcomingEvents    Int?
+  openEvents        Int?
+  closedEvents      Int?
+  suspendedEvents   Int?
+  photos            Int?
+  photoBytes        BigInt?
+  openReports       Int?
+  // When the job wrote the row.
+  createdAt         DateTime @default(now())
 }
 
 /// A key the app sent with a create, so the same request sent again gets what
@@ -554,19 +670,19 @@ model UserBlock {
   @@index([blockedId])
 }
 
-// A member an organizer removed from an event: joining it again through the
-// invitation link is refused until an organizer lifts the ban. Leaving on
-// your own records nothing. See docs/moderation.md.
+// A member an organizer or the platform removed from an event: joining it
+// again through the invitation link is refused until an organizer lifts the
+// ban. Leaving on your own records nothing. See docs/moderation.md.
 model EventBan {
   id         String   @id @default(uuid()) @db.Uuid
   eventId    String   @db.Uuid
   userId     String   @db.Uuid
-  // The organizer who removed them; null once that account is deleted.
+  // The organizer or moderator who removed them; null once that account is deleted.
   bannedById String?  @db.Uuid
   createdAt  DateTime @default(now())
 
   // A ban belongs to the event and to the banned account, and goes with
-  // either; the organizer who issued it is attribution only.
+  // either; whoever issued it is attribution only.
   event    Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user     User  @relation("EventBansReceived", fields: [userId], references: [id], onDelete: Cascade)
   bannedBy User? @relation("EventBansIssued", fields: [bannedById], references: [id], onDelete: SetNull)
@@ -639,6 +755,8 @@ model ReportEvidence {
   @@index([quarantineFailedAt])
   // Confirm refuses a photo whose hash matches a removed intimate image.
   @@index([sha256])
+  // Which reports are about a moderator's photo or cover (findReportIdsAbout).
+  @@index([subjectUserId])
 }
 
 // Someone who organized the event of a report about it, and no longer does, or
@@ -656,6 +774,56 @@ model ReportFormerOrganizer {
   @@id([reportId, userId])
   // The cascade.
   @@index([userId])
+}
+
+// What someone on the platform's team did under /admin (docs/moderation.md §8).
+// A stable code: the dashboard puts it into words. Codes are only ever added,
+// since entries that carry them are never rewritten.
+enum AdminAuditAction {
+  REPORT_VIEWED
+  REPORT_EVIDENCE_VIEWED
+  REPORT_DISMISSED
+  REPORT_PHOTO_REMOVED
+  REPORT_MEMBER_REMOVED
+  REPORT_HOLD_SET
+  REPORT_HOLD_RELEASED
+  REPORT_AUTHORITY_REPORTED
+  EVENT_EDITED
+  EVENT_COVER_REMOVED
+  EVENT_SUSPENDED
+  EVENT_RESTORED
+  EVENT_REVIEW_LIFTED
+  EVENT_DELETED
+  ACCOUNT_SUSPENDED
+  ACCOUNT_UNSUSPENDED
+}
+
+// The permanent record of those actions. No foreign keys, on purpose: an entry
+// outlives the account, event and report it names, and never stops one from
+// being deleted. It holds ids, never a name, a title or anything a person
+// wrote, so once an account is deleted its entries name nobody. A trigger
+// refuses every UPDATE, DELETE and TRUNCATE. Written only through
+// recordAdminAction (api/src/moderation/admin-audit.ts).
+model AdminAuditEntry {
+  id           String           @id @default(uuid()) @db.Uuid
+  createdAt    DateTime         @default(now())
+  // The moderator or admin who acted.
+  actorId      String           @db.Uuid
+  action       AdminAuditAction
+  // What it was done to, and where: a report's entry also has its event.
+  reportId     String?          @db.Uuid
+  eventId      String?          @db.Uuid
+  // The account acted on. Never who filed a report, nor whom it is about.
+  targetUserId String?          @db.Uuid
+  // The moderator was part of the case, and nobody else could take it.
+  ownCase      Boolean          @default(false)
+  // Dates, counts, flags and enum values that belong to the action.
+  details      Json?
+
+  // Newest first: the whole log, one person's, or one action's.
+  @@index([createdAt, id])
+  @@index([actorId, createdAt, id])
+  @@index([action, createdAt, id])
 }
 
 // Who handles a report (docs/moderation.md §3).
@@ -682,8 +850,12 @@ enum ReportEscalation {
 }
 
 // A role on the platform itself, above any event (docs/moderation.md §8).
+// Which roles count as the platform's team is said once, in
+// src/moderation/platform-team.ts.
 enum PlatformRole {
   MODERATOR
+  // Everything a moderator can do. Nothing is an admin's alone yet.
+  ADMIN
 }
 
 // Which kind of phone a push token belongs to.
@@ -817,6 +989,29 @@ model NotificationDelivery {
   @@index([notificationId])
   // Receipts to check.
   @@index([status, createdAt])
+}
+
+// How a scheduled job did on one reporting day (api/docs/alerting.md, "Job runs
+// in the database"). The latest day of a job says how it is doing now. Written
+// only by JobRunRecorder, in SQL, up to 15 minutes late. Kept for good: about a
+// dozen rows a day, without error texts or results.
+model JobRunDay {
+  // Its heartbeat event without the ending, e.g. photo.pending_cleanup.
+  job               String    @db.VarChar(64)
+  // The day in REPORTING_TIME_ZONE on which the runs started.
+  day               DateTime  @db.Date
+  // Runs that ended, failed ones included, on every instance together.
+  runs              Int
+  failures          Int
+  // Later than both ends below: a run is going, or was cut off.
+  lastStartedAt     DateTime?
+  lastSucceededAt   DateTime?
+  lastFailedAt      DateTime?
+  // The last tick that did nothing because the job's setting is off.
+  lastSwitchedOffAt DateTime?
+  longestMs         Int?
+
+  @@id([job, day])
 }
 
 // How often one caller used one limited route in the current window, counted

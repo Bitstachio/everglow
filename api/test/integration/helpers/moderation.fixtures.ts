@@ -81,6 +81,7 @@ export const buildReportWithEvidence = (
 export const asModerator = (prisma: DeepMockProxy<PrismaClient>) => {
   prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
   prisma.report.findMany.mockResolvedValue([]);
+  prisma.reportEvidence.findMany.mockResolvedValue([]);
   prisma.eventAccess.findMany.mockResolvedValue([]);
   prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
 };

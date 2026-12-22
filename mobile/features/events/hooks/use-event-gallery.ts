@@ -1,10 +1,12 @@
 import { onAccountCleared } from "@/lib/account-cleared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
+import { tick } from "@/lib/haptics";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
-import { useDeleteEventPhotoMutation, useRefreshEventAfterUpload } from "../api/mutations";
+import { useRefreshEventAfterUpload } from "../api/mutations";
+import { useDeletePhotosMutation, useRefusedWhileAway } from "../api/photo-deletes";
 import { useRenewEventPhoto } from "../api/queries";
 import {
   isGonePhotoError,
@@ -14,6 +16,7 @@ import {
 } from "../api/save-event-photos";
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { GalleryPhoto } from "../lib/event-page";
+import { without } from "../lib/photo-deletes";
 import type { PhotoResponseDto } from "../types";
 
 type Props = {
@@ -33,7 +36,9 @@ type Props = {
   showNotice: (message: string) => void;
 };
 
-type Busy = "prepare" | "save" | "share" | "delete";
+type Busy = "prepare" | "save" | "share";
+/** A job under way on the event's photos: one at a time. */
+type Task = { signal: AbortSignal; active: () => boolean; scopeGone: () => boolean; finish: () => void };
 type Progress = { kind: "save" | "share"; done: number; total: number };
 
 const isAbort = (error: unknown) => error instanceof Error && error.name === "AbortError";
@@ -53,11 +58,12 @@ export const useEventGallery = ({
 }: Props) => {
   const { t } = useTranslation("event");
   const renewPhoto = useRenewEventPhoto(eventId);
-  const deletePhoto = useDeleteEventPhotoMutation();
+  const deletePhotos = useDeletePhotosMutation(eventId);
+  const refusedWhileAway = useRefusedWhileAway(eventId);
   const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<PhotoResponseDto[]>([]);
+  // The photos marked, or null while none are being marked.
+  const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [deleteTargets, setDeleteTargets] = useState<PhotoResponseDto[] | null>(null);
   const [saveAllPhotos, setSaveAllPhotos] = useState<PhotoResponseDto[] | null>(null);
@@ -79,8 +85,7 @@ export const useEventGallery = ({
   if (stateScope !== scope) {
     setStateScope(scope);
     setOpenId(null);
-    setSelecting(false);
-    setSelected([]);
+    setMarked(null);
     setDeleted(new Set());
     setDeleteTargets(null);
     setSaveAllPhotos(null);
@@ -102,13 +107,25 @@ export const useEventGallery = ({
     };
   }, [scope]);
 
-  const visibleFrames = frames.filter((frame) => !deleted.has(frame.photo.id));
+  // Photos refused after the page closed came back while nobody looked: say so now.
+  const { count: refusedAway, clear: clearRefusedAway } = refusedWhileAway;
+  useEffect(() => {
+    if (!enabled || refusedAway === 0) return;
+    showNotice(t("gallery.deleteFailed", { count: refusedAway }));
+    clearRefusedAway();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each count held
+  }, [enabled, refusedAway]);
+
+  // The grid's tiles render again only when what they're given changes.
+  const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
-  const selectedPhotos = enabled ? selected.filter((photo) => !deleted.has(photo.id)) : [];
+  const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
+  const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
   const deletable = (photo: PhotoResponseDto) =>
     canDelete && (canDeleteOthers || (!!userId && photo.addedById === userId));
   const selectedDeletable = selectedPhotos.filter(deletable);
-  const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id)) : [];
+  // One that is still marked can be saved again from there.
+  const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id) && !selectedIds.has(id)) : [];
 
   /** The newest copy of a frame's links: the contact sheet's, or a bulk read's if that's newer. */
   const signed = (photo: PhotoResponseDto): SignedPhoto => {
@@ -118,7 +135,10 @@ export const useEventGallery = ({
   };
   const byId = (ids: string[]) => {
     const known = new Map(
-      [...frames.map((frame) => frame.photo), ...selected, ...(saveAllPhotos ?? [])].map((photo) => [photo.id, photo]),
+      [...frames.map((frame) => frame.photo), ...(marked ?? []), ...(saveAllPhotos ?? [])].map((photo) => [
+        photo.id,
+        photo,
+      ]),
     );
     return ids.flatMap((id) => {
       const photo = known.get(id) ?? bulk.current.get(id)?.photo;
@@ -126,13 +146,24 @@ export const useEventGallery = ({
     });
   };
 
+  /**
+   * Saving, sharing and deleting each take the mark off the photos they are
+   * done with. What they couldn't do stays marked, to try again, and marking
+   * ends with the last mark.
+   */
+  const unmark = (ids: string[]) =>
+    setMarked((previous) => {
+      const left = previous?.filter((photo) => !ids.includes(photo.id)) ?? [];
+      return left.length === previous?.length ? previous : left.length ? left : null;
+    });
+
   const markGone = (ids: string[]) => {
     if (!ids.length) return;
     setDeleted((previous) => new Set([...previous, ...ids]));
     void refreshEvent(eventId).catch(() => undefined);
   };
 
-  const start = (kind: Busy) => {
+  const start = (kind: Busy): Task | null => {
     const scopeAbort = scopeRef.current;
     if (!enabled || !userId || job.current || !scopeAbort || scopeAbort.signal.aborted) return null;
     const controller = new AbortController();
@@ -156,151 +187,176 @@ export const useEventGallery = ({
     };
   };
 
+  /** Starts a job unless another is under way, and ends it however it goes. */
+  const run = (kind: Busy, work: (task: Task) => Promise<void>, onFailure: (error: unknown, task: Task) => void) => {
+    const task = start(kind);
+    if (!task) return;
+    void work(task)
+      .catch((error: unknown) => onFailure(error, task))
+      .finally(task.finish);
+  };
+
   /**
    * Saves frames to Photos, one at a time. A save of several remembers what it
    * saved, so Retry or another Save all saves only the rest; a frame saved on
    * its own counts toward that but never clears what's still unsaved.
    */
-  const save = async (ids: string[], kind: "frame" | "batch") => {
-    if (!ids.length) return;
-    const task = start("save");
-    if (!task) return;
+  const savePhotos = async (task: Task, ids: string[], kind: "frame" | "batch") => {
     const rest = kind === "batch" ? ids.filter((id) => !saved.current.has(id)) : ids;
     if (kind === "batch" && rest.length === 0) saved.current.clear();
     const pending = rest.length ? rest : ids;
     const failed: string[] = [];
     const gone: string[] = [];
     let done = 0;
-    try {
-      if (!(await requestLibraryAddAccess())) {
-        if (task.active()) showNotice(t("result.libraryAccess"));
-        return;
-      }
-      const photos = byId(pending);
-      setProgress({ kind: "save", done: 0, total: photos.length });
-      for (const [index, { photo, signedAt }] of photos.entries()) {
-        if (!task.active()) {
-          // Stopped: what wasn't tried stays unsaved.
-          failed.push(...photos.slice(index).map((item) => item.photo.id));
-          break;
-        }
-        try {
-          await saveEventPhoto(photo, signedAt, task.signal);
-          done += 1;
-          // A frame saved on its own counts only while a save of several is unfinished.
-          if (kind === "batch" || unsaved.length > 0) saved.current.add(photo.id);
-        } catch (error) {
-          if (isGonePhotoError(error)) gone.push(photo.id);
-          else failed.push(photo.id);
-        }
-        if (task.active()) setProgress({ kind: "save", done: index + 1, total: photos.length });
-      }
-      if (task.scopeGone()) return;
-      const stopped = !task.active();
-      markGone(gone);
-
-      if (kind === "batch") {
-        setUnsaved(failed);
-        if (!failed.length) saved.current.clear();
-      } else {
-        // On its own, a frame only leaves the list once it's saved or gone.
-        const left = unsaved.filter((id) => !(done && id === ids[0]) && !gone.includes(id));
-        setUnsaved(left);
-        if (!left.length) saved.current.clear();
-      }
-
-      const total = photos.length - gone.length;
-      if (total === 0) showNotice(t("result.gone", { count: gone.length }));
-      else if (done === total) showNotice(t("result.saved", { count: done }));
-      else if (done === 0) {
-        if (!stopped) showNotice(t("result.saveFailed"));
-      } else showNotice(t("result.savedSome", { saved: done, total }));
-    } catch (error) {
-      if (!task.scopeGone()) showNotice(getErrorMessage(error, t("result.saveFailed")));
-    } finally {
-      task.finish();
+    // A frame saved on its own counts only while a save of several is unfinished.
+    const remembers = kind === "batch" || unsaved.length > 0;
+    if (!(await requestLibraryAddAccess())) {
+      if (task.active()) showNotice(t("result.libraryAccess"));
+      return;
     }
+    const photos = byId(pending);
+    setProgress({ kind: "save", done: 0, total: photos.length });
+    let tried = 0;
+    for (const item of photos) {
+      if (!task.active()) {
+        // Stopped: what wasn't tried stays unsaved.
+        failed.push(...photos.slice(tried).map(({ photo }) => photo.id));
+        break;
+      }
+      const { photo, signedAt } = item;
+      tried += 1;
+      try {
+        await saveEventPhoto(photo, signedAt, task.signal);
+        done += 1;
+        if (remembers) saved.current.add(photo.id);
+      } catch (error) {
+        if (isGonePhotoError(error)) gone.push(photo.id);
+        else failed.push(photo.id);
+      }
+      if (task.active()) setProgress({ kind: "save", done: tried, total: photos.length });
+    }
+    if (task.scopeGone()) return;
+    const stopped = !task.active();
+    markGone(gone);
+    unmark(ids.filter((id) => !failed.includes(id)));
+
+    if (kind === "batch") {
+      setUnsaved(failed);
+      if (!failed.length) saved.current.clear();
+    } else {
+      // On its own, a frame only leaves the list once it's saved or gone.
+      const left = unsaved.filter((id) => !(done && id === ids[0]) && !gone.includes(id));
+      setUnsaved(left);
+      if (!left.length) saved.current.clear();
+    }
+
+    const total = photos.length - gone.length;
+    if (total === 0) showNotice(t("result.gone", { count: gone.length }));
+    else if (done === total) showNotice(t("result.saved", { count: done }));
+    else if (done === 0) {
+      if (!stopped) showNotice(t("result.saveFailed"));
+    } else showNotice(t("result.savedSome", { saved: done, total }));
+  };
+  const save = (ids: string[], kind: "frame" | "batch") => {
+    if (!ids.length) return;
+    run(
+      "save",
+      (task) => savePhotos(task, ids, kind),
+      (error, task) => {
+        if (!task.scopeGone()) showNotice(getErrorMessage(error, t("result.saveFailed")));
+      },
+    );
   };
 
   /**
    * Shares local copies, never signed links. The files outlive the share sheet
    * (Android's receiving app may still be reading them) until the next share.
    */
-  const share = async (ids: string[]) => {
+  const sharePhotos = async (task: Task, ids: string[]) => {
+    const photos = byId(ids);
+    setProgress({ kind: "share", done: 0, total: photos.length });
+    const files = await prepareSharedPhotos(photos, {
+      signal: task.signal,
+      onProgress: (done) => {
+        if (task.active()) setProgress({ kind: "share", done, total: photos.length });
+      },
+    });
+    if (!task.active()) return;
+    const { success } = await Share.open({
+      urls: files.map((file) => file.uri),
+      type: "image/*",
+      failOnCancel: false,
+    });
+    // Closed without picking an app: the photos stay marked.
+    if (success && !task.scopeGone()) unmark(ids);
+  };
+  const share = (ids: string[]) => {
     if (!ids.length) return;
-    const task = start("share");
-    if (!task) return;
-    try {
-      const photos = byId(ids);
-      setProgress({ kind: "share", done: 0, total: photos.length });
-      const files = await prepareSharedPhotos(photos, {
-        signal: task.signal,
-        onProgress: (done) => {
-          if (task.active()) setProgress({ kind: "share", done, total: photos.length });
-        },
-      });
-      if (!task.active()) return;
-      await Share.open({ urls: files.map((file) => file.uri), type: "image/*", failOnCancel: false });
-    } catch (error) {
-      if (task.scopeGone() || isAbort(error)) return;
-      // Someone deleted one of them: reload the roll so another try leaves it out.
-      if (isGonePhotoError(error)) void refreshEvent(eventId).catch(() => undefined);
-      showNotice(t("gallery.shareFailed"));
-    } finally {
-      task.finish();
-    }
+    run(
+      "share",
+      (task) => sharePhotos(task, ids),
+      (error, task) => {
+        if (task.scopeGone() || isAbort(error)) return;
+        // Someone deleted one of them: reload the roll so another try leaves it out.
+        if (isGonePhotoError(error)) void refreshEvent(eventId).catch(() => undefined);
+        showNotice(t("gallery.shareFailed"));
+      },
+    );
   };
 
-  const prepareAll = async (action: "save" | "select") => {
-    const task = start("prepare");
-    if (!task) return;
-    try {
-      const photos = await readAllGalleryPhotos(eventId, task.signal, filters, timeZone);
-      if (!task.active()) return;
-      photos.forEach((item) => bulk.current.set(item.photo.id, item));
-      const all = photos.map((item) => item.photo);
-      if (action === "select") setSelected(all);
-      else {
-        setIncludeMine(false);
-        setSaveAllPhotos(all);
-      }
-    } catch (error) {
-      if (task.active()) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
-    } finally {
-      task.finish();
+  const readAll = async (task: Task, action: "save" | "select") => {
+    const photos = await readAllGalleryPhotos(eventId, task.signal, filters, timeZone);
+    if (!task.active()) return;
+    photos.forEach((item) => bulk.current.set(item.photo.id, item));
+    const all = photos.map((item) => item.photo);
+    if (action === "select") setMarked(all);
+    else {
+      setIncludeMine(false);
+      setSaveAllPhotos(all);
     }
   };
+  const prepareAll = (action: "save" | "select") =>
+    run(
+      "prepare",
+      (task) => readAll(task, action),
+      (error, task) => {
+        if (task.active()) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
+      },
+    );
 
+  /**
+   * The photos go at the tap, and the server is asked behind them, also if the
+   * page closes. Any it refuses come back, marked again if they were. With the
+   * page closed, the event page says so the next time it shows.
+   */
   const confirmDelete = async () => {
     const targets = deleteTargets?.filter(deletable) ?? [];
+    setDeleteTargets(null);
     if (!targets.length) return;
-    const task = start("delete");
-    if (!task) return;
-    const removed = new Set<string>();
-    try {
-      for (const photo of targets) {
-        if (!task.active()) return;
-        try {
-          // The server still enforces ownership and moderation; an already-removed frame counts as removed.
-          await deletePhoto.mutateAsync({ eventId, photoId: photo.id });
-          removed.add(photo.id);
-        } catch {
-          /* Keep unsuccessful frames selected and offer the action again. */
-        }
-      }
-      if (!task.active()) return;
-      setDeleted((previous) => new Set([...previous, ...removed]));
-      setSelected((previous) => previous.filter((photo) => !removed.has(photo.id)));
-      if (openId && removed.has(openId)) setOpenId(null);
-      setDeleteTargets(null);
-      showNotice(
-        removed.size === targets.length
-          ? t("gallery.deleted", { count: removed.size })
-          : t("gallery.deleteFailed", { count: targets.length - removed.size }),
-      );
-    } finally {
-      task.finish();
+    const scopeAbort = scopeRef.current;
+    const wereMarked = marked !== null;
+    unmark(targets.map((photo) => photo.id));
+    if (targets.some((photo) => photo.id === openId)) setOpenId(null);
+
+    let signedOut = false;
+    const unsubscribe = onAccountCleared(() => {
+      signedOut = true;
+    });
+    const refused = await deletePhotos.mutateAsync(targets);
+    unsubscribe();
+    if (signedOut) return;
+    if (!scopeRef.current) {
+      if (refused.length) refusedWhileAway.hold(refused.length);
+      return;
     }
+    // Not under another filter: the photos may not be on the page there.
+    if (refused.length && wereMarked && scopeRef.current === scopeAbort)
+      setMarked((previous) => [...without(previous ?? [], refused), ...refused]);
+    showNotice(
+      refused.length
+        ? t("gallery.deleteFailed", { count: refused.length })
+        : t("gallery.deleted", { count: targets.length }),
+    );
   };
 
   const onRetryFrame = async () => {
@@ -311,21 +367,34 @@ export const useEventGallery = ({
     return renewPhoto(openFrame.photo.id, signal);
   };
 
-  const toggle = (frame: GalleryPhoto) => {
-    if (!enabled || busy) return;
-    setSelecting(true);
-    setSelected((previous) =>
-      previous.some((photo) => photo.id === frame.photo.id)
+  // Read when a tile is tapped, so a change of state never hands every tile a new handler.
+  const selecting = marked !== null;
+  const live = useRef({ selecting, locked: true });
+  useLayoutEffect(() => {
+    live.current = { selecting, locked: !enabled || busy !== null };
+  }, [selecting, enabled, busy]);
+  const toggle = useCallback((frame: GalleryPhoto) => {
+    if (live.current.locked) return;
+    tick();
+    setMarked((previous) =>
+      previous?.some((photo) => photo.id === frame.photo.id)
         ? previous.filter((photo) => photo.id !== frame.photo.id)
-        : [...previous, frame.photo],
+        : [...(previous ?? []), frame.photo],
     );
-  };
+  }, []);
+  const onOpenFrame = useCallback(
+    (frame: GalleryPhoto) => {
+      if (live.current.selecting) toggle(frame);
+      else setOpenId(frame.photo.id);
+    },
+    [toggle],
+  );
   const saveCandidates = saveAllPhotos?.filter((photo) => includeMine || photo.addedById !== userId) ?? [];
   return {
     visibleFrames,
     openFrame,
     selecting: enabled && selecting,
-    selectedIds: new Set(selectedPhotos.map((photo) => photo.id)),
+    selectedIds,
     selectedCount: selectedPhotos.length,
     selectedDeletableCount: selectedDeletable.length,
     selectedMineCount: selectedPhotos.filter((photo) => photo.addedById === userId).length,
@@ -338,29 +407,23 @@ export const useEventGallery = ({
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
     openFrameIsDeletable: !!openFrame && deletable(openFrame.photo),
-    onOpenFrame: (frame: GalleryPhoto) => {
-      if (selecting) toggle(frame);
-      else setOpenId(frame.photo.id);
-    },
+    onOpenFrame,
     onCloseFrame: () => {
       setOpenId(null);
       setDeleteTargets(null);
     },
-    onMoveFrame: (id: string) => setOpenId(id),
+    onMoveFrame: setOpenId as (id: string) => void,
     onRetryFrame,
     onSelectFrame: toggle,
     /** Selection with nothing marked yet, such as to free up space. */
     onStartSelection: () => {
-      if (enabled && !busy) setSelecting(true);
+      if (enabled && !busy) setMarked((previous) => previous ?? []);
     },
     onCancelSelection: () => {
-      if (!busy) {
-        setSelecting(false);
-        setSelected([]);
-      }
+      if (!busy) setMarked(null);
     },
-    onSelectAll: () => void prepareAll("select"),
-    onSaveAll: () => void prepareAll("save"),
+    onSelectAll: () => prepareAll("select"),
+    onSaveAll: () => prepareAll("save"),
     onCloseSaveAll: () => setSaveAllPhotos(null),
     onToggleIncludeMine: () => setIncludeMine((value) => !value),
     onConfirmSaveAll: () => {
@@ -370,17 +433,17 @@ export const useEventGallery = ({
     onSaveSheetClosed: () => {
       const ids = pendingSave.current;
       pendingSave.current = null;
-      if (ids) void save(ids, "batch");
+      if (ids) save(ids, "batch");
     },
     onSaveFrame: () => {
-      if (openFrame) void save([openFrame.photo.id], "frame");
+      if (openFrame) save([openFrame.photo.id], "frame");
     },
     onSaveSelection: () =>
-      void save(
+      save(
         selectedPhotos.map((photo) => photo.id),
         "batch",
       ),
-    onRetrySave: () => void save(shownUnsaved, "batch"),
+    onRetrySave: () => save(shownUnsaved, "batch"),
     onDismissUnsaved: () => {
       if (busy) return;
       setUnsaved([]);
@@ -391,16 +454,14 @@ export const useEventGallery = ({
       if (busy === "save" || busy === "share") job.current?.abort();
     },
     onShareFrame: () => {
-      if (openFrame) void share([openFrame.photo.id]);
+      if (openFrame) share([openFrame.photo.id]);
     },
-    onShareSelection: () => void share(selectedPhotos.map((photo) => photo.id)),
+    onShareSelection: () => share(selectedPhotos.map((photo) => photo.id)),
     onDeleteFrame: () => {
       if (openFrame && deletable(openFrame.photo)) setDeleteTargets([openFrame.photo]);
     },
     onDeleteSelection: () => setDeleteTargets(selectedDeletable),
-    onCancelDelete: () => {
-      if (!busy) setDeleteTargets(null);
-    },
+    onCancelDelete: () => setDeleteTargets(null),
     onConfirmDelete: () => void confirmDelete(),
   };
 };

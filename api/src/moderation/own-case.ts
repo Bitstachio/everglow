@@ -1,20 +1,13 @@
-import {
-  AccessLevel,
-  PlatformRole,
-  Prisma,
-  Report,
-  ReportEvidence,
-  ReportStatus,
-  ReportTargetType,
-} from "generated/prisma/client";
+import { AccessLevel, Prisma, Report, ReportEvidence, ReportStatus, ReportTargetType } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
+import { PLATFORM_TEAM } from "./platform-team";
 
 /**
- * A platform moderator who can act. A suspended account can't reach /admin,
+ * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
  * and one that is being deleted is leaving.
  */
 export const WORKING_MODERATOR = {
-  platformRole: PlatformRole.MODERATOR,
+  ...PLATFORM_TEAM,
   suspendedAt: null,
   deletionStartedAt: null,
 } satisfies Prisma.UserWhereInput;
@@ -175,6 +168,36 @@ export const findReportsAbout = async (
 
   const moderators = await findWorkingModerators(tx);
   return new Map(aboutThem.map((report) => [report.id, moderators.some(({ id }) => !isAbout(report, id))]));
+};
+
+/**
+ * Every report about the moderator, OPEN or closed: findSubjects' rule asked
+ * the other way round, for a list that has to leave them out before it knows
+ * which reports it holds. A database test holds the two to the same answer.
+ */
+export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderatorId: string): Promise<string[]> => {
+  const [named, theirPhotoOrCover, organized] = await Promise.all([
+    tx.report.findMany({ where: { reportedUserId: moderatorId }, select: { id: true } }),
+    tx.reportEvidence.findMany({ where: { subjectUserId: moderatorId }, select: { reportId: true } }),
+    tx.report.findMany({
+      where: {
+        targetType: ReportTargetType.EVENT,
+        event: { eventAccesses: { some: { userId: moderatorId, accessLevel: AccessLevel.ORGANIZER } } },
+      },
+      select: { id: true },
+    }),
+  ]);
+  // After the organizers, for the reason findFormerOrganizers gives.
+  const former = await tx.reportFormerOrganizer.findMany({
+    where: { userId: moderatorId, report: { targetType: ReportTargetType.EVENT } },
+    select: { reportId: true },
+  });
+  return [
+    ...new Set([
+      ...[...named, ...organized].map(({ id }) => id),
+      ...[...theirPhotoOrCover, ...former].map(({ reportId }) => reportId),
+    ]),
+  ];
 };
 
 /**

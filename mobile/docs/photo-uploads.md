@@ -2,12 +2,12 @@
 
 The chapter 08 tray is shared by the event page and the tray screen. Leaving
 an event screen does not cancel its uploads. Photos keep their original
-bytes, format and aspect ratio. The server protocol is
+quality, format and aspect ratio, and leave without their location. The server protocol is
 [Uploads](../../docs/uploads.md).
 
 ## Responsibilities
 
-- `features/events/hooks/use-event-detail-screen.ts`: picker, exact file sizes,
+- `features/events/hooks/use-add-photos.ts`: picker, exact file sizes,
   storage preflight (room left minus photos still in the tray) and
   smallest-files-that-fit prompt.
 - `features/events/api/upload-event-photos.ts`: batches of 20, four concurrent
@@ -16,6 +16,8 @@ bytes, format and aspect ratio. The server protocol is
   bounded connection retries, cancellation and account ownership.
 - `features/events/lib/upload-queue-view.ts`: pure progress, numbering and
   presentation selectors, independent of network and persistence.
+- `features/events/lib/photo-location.ts`: finds the location in a photo's file
+  and the bytes to write over it.
 - `features/events/lib/upload-queue-storage.ts`: private retained files and
   validated versioned snapshots; keep the preceding snapshot if a write is
   interrupted. Byte progress does not rewrite snapshots.
@@ -30,6 +32,14 @@ A picked file is copied from the picker cache into
 `Paths.document/upload-queue/<account>/` before sending. The queue records
 reservation IDs before starting PUTs; it never persists signed URLs or
 credentials. Disk-copy failure prevents enqueueing and shows an error.
+
+The copy is as picked but for where it was taken: every member can save the
+original, and it could show them someone's home. `photo-location.ts` cuts the
+GPS list from the Exif and blanks GPS values in XMP, for JPEG, HEIC, PNG,
+WebP and raw (DNG) files. Nothing is encoded again and the file keeps its length, so the size
+measured at the pick still holds; the date, camera and rotation stay. It reads
+a few kilobytes per photo. A file too damaged to read goes up as it is. The
+photo in the person's library keeps its location.
 
 `UploadTask` uses a file and explicitly selects the iOS `background` session.
 The OS can continue native transfers while the app is backgrounded. Native
@@ -134,7 +144,8 @@ These are platform references, not claims about another app's internals.
   never the remote original. Hidden galleries expose no tray thumbnails.
 - Active uploads show a filling bar from native byte progress instead of an MB
   counter. Only a new whole percent updates the tray, and byte progress never
-  rewrites the snapshot. A full bar reads Finishing until server confirmation
+  rewrites the snapshot. Progress re-renders only the file it belongs to:
+  `useUploadQueue` reports state changes, `useUploadProgress` follows one file's bytes. A full bar reads Finishing until server confirmation
   changes the row to Developed. The roll's entire tray banner opens the tray, including its status
   text, icon, label and padding; it is one accessible button.
 - While the tray is focused, completed rows keep their position and show success

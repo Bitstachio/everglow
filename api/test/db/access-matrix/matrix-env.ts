@@ -6,6 +6,7 @@ process.env.DATABASE_URL = process.env.DB_TEST_DATABASE_URL;
 process.env.AUTH0_DOMAIN = "matrix.auth0.test";
 process.env.AUTH0_AUDIENCE = "https://matrix-api.test";
 process.env.AUTH0_NATIVE_CLIENT_ID = "matrix-native-client";
+process.env.AUTH0_ADMIN_CLIENT_ID = "matrix-dashboard-client";
 process.env.AUTH0_MANAGEMENT_CLIENT_ID = "matrix-mgmt-client";
 process.env.AUTH0_MANAGEMENT_CLIENT_SECRET = "matrix-mgmt-secret";
 process.env.AWS_REGION = "us-east-1";
