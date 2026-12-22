@@ -23,6 +23,7 @@ const GUARD: Answers = {
   deleting: "401 ACCOUNT_DELETION_IN_PROGRESS",
   // The phone app's routes take no dashboard token, whoever it belongs to.
   dashboardModerator: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardAdmin: "403 TOKEN_NOT_FOR_ROUTE",
   dashboardNoRole: "403 TOKEN_NOT_FOR_ROUTE",
   dashboardNoAccount: "403 TOKEN_NOT_FOR_ROUTE",
   dashboardSuspended: "403 TOKEN_NOT_FOR_ROUTE",
@@ -51,6 +52,8 @@ const answerIn = (answers: Answers, caller: Caller): Answer | undefined => {
   const group = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).find((name) =>
     (GROUPS[name] as Caller[]).includes(caller),
   );
+  // An admin may do what a moderator may, unless a row says otherwise.
+  if (caller === "dashboardAdmin") return answers.dashboardAdmin ?? answers.dashboardModerator;
   return answers[caller] ?? (group && (answers[group] ?? answers.everyone));
 };
 
@@ -416,6 +419,7 @@ export const ROUTES: MatrixRoute[] = [
     },
   ),
 
+  account("GET /admin/me", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   account("GET /admin/reports", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   platformReport("GET /admin/reports/:reportId"),
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {

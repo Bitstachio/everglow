@@ -4,12 +4,20 @@ What a platform moderator does when an alert fires. The design behind it is [doc
 
 ## Before anything: who is a moderator
 
-A platform moderator is an account with `User.platformRole = 'MODERATOR'`. No endpoint grants it. Grant and revoke it in the database, and keep the list short:
+A platform moderator is an account with `User.platformRole` set to `'MODERATOR'` or `'ADMIN'`. No endpoint grants either. Grant and revoke them in the database, and keep the list short:
 
 ```sql
 UPDATE "User" SET "platformRole" = 'MODERATOR' WHERE id = '<user id>';
+UPDATE "User" SET "platformRole" = 'ADMIN' WHERE id = '<user id>';
 UPDATE "User" SET "platformRole" = NULL WHERE id = '<user id>';
 ```
+
+| Role        | For                       | Can do                                                          |
+| ----------- | ------------------------- | --------------------------------------------------------------- |
+| `MODERATOR` | Whoever moderates         | Everything on this page                                         |
+| `ADMIN`     | Whoever runs the platform | The same. What only an admin may do will come with its endpoint |
+
+Everything here about a moderator holds for an admin too: their own case goes to someone else, and either can take the other's. Grant `ADMIN` only after a release that knows the role is running everywhere; an older one doesn't let the account in.
 
 **Give the role to the account the moderator signs in to with Google.** The dashboard allows only Google, and someone who also has a password sign-in has two accounts with two ids. They sign in to the phone app with Google once, which creates the account, and this shows whether an id is that one:
 
@@ -19,7 +27,7 @@ SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "Us
 
 The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id.
 
-A moderator can't be suspended, by themselves or by another moderator (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
+A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
 **Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about or that has one about you, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If no other moderator can, because they are part of the case too or there are none, it goes through and the log line carries `ownCase: true`. Revoke the role of a moderator who has left, or your cases keep waiting for them ([moderation.md §8](../../docs/moderation.md)).
 
@@ -55,6 +63,7 @@ To go back, unset it and deploy.
 
 | Endpoint                                        | Does                                                                                                      |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /admin/me`                                 | Who you are signed in as, and your role: `MODERATOR` or `ADMIN` |
 | `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=ORGANIZERS`, `?status=`, `?eventId=` to look elsewhere. Reports about you come apart, under `aboutCaller` |
 | `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt`. Logged with your id (`report.viewed`) |
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |

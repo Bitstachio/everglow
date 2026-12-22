@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import {
   AccessLevel,
-  PlatformRole,
   Prisma,
   ReportActorRole,
   ReportClosedReason,
@@ -22,6 +21,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
 import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
+import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
 
 /**
@@ -207,7 +207,7 @@ export class PlatformEnforcementService {
    * open, since closing them would show the photos again; the platform
    * removes those with its verdicts. Events it leaves without a working
    * organizer (WORKING_ORGANIZER) are suspended with it: nobody in them could
-   * keep them in order. Idempotent. A moderator, the caller included, can't be
+   * keep them in order. Idempotent. A moderator or admin, the caller included, can't be
    * suspended: a suspended account can't reach /admin, so a sole moderator
    * would need a database fix. To suspend one, the role is revoked in the
    * database first (api/docs/moderation-runbook.md). It is the moderator's own
@@ -220,7 +220,7 @@ export class PlatformEnforcementService {
       select: { suspendedAt: true, platformRole: true },
     });
     if (!user) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
-    if (userId === moderatorId || user.platformRole === PlatformRole.MODERATOR) {
+    if (userId === moderatorId || isOnPlatformTeam(user.platformRole)) {
       throw new ApiException("CANNOT_SUSPEND_MODERATOR");
     }
     if (user.suspendedAt) return;

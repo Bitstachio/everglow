@@ -12,6 +12,8 @@ const DAY_MS = 24 * 60 * 60_000;
 export const DASHBOARD_CALLERS = [
   /** A platform moderator, as they should come. */
   "dashboardModerator",
+  /** A platform admin: a moderator in every answer of the tables. */
+  "dashboardAdmin",
   /** An onboarded account with no role on the platform. */
   "dashboardNoRole",
   /** Someone who never opened the app: Auth0 knows them, we have no row for them. */
@@ -157,7 +159,7 @@ export const createWorld = async (
       termsAcceptedAt: person === "noTerms" || person === "notOnboarded" ? null : now,
       suspendedAt: SUSPENDED.includes(person) ? now : null,
       deletionStartedAt: DELETING.includes(person) ? now : null,
-      platformRole: MODERATORS.includes(person) ? "MODERATOR" : null,
+      platformRole: person === "dashboardAdmin" ? "ADMIN" : MODERATORS.includes(person) ? "MODERATOR" : null,
     })),
   });
   await client.userDetails.createMany({

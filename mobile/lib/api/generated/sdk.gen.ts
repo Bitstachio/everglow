@@ -92,6 +92,9 @@ import type {
   PhotosControllerRemoveData,
   PhotosControllerRemoveErrors,
   PhotosControllerRemoveResponses,
+  PlatformAccountControllerGetMeData,
+  PlatformAccountControllerGetMeErrors,
+  PlatformAccountControllerGetMeResponses,
   PlatformModerationControllerDeleteEventData,
   PlatformModerationControllerDeleteEventErrors,
   PlatformModerationControllerDeleteEventResponses,
@@ -989,6 +992,24 @@ export const publicInvitesControllerFindOne = <ThrowOnError extends boolean = fa
   >({
     responseType: "json",
     url: "/api/v2/events/invites/{token}/public",
+    ...options,
+  });
+
+/**
+ * Get the signed-in platform moderator or admin
+ *
+ * Their account and role. Signing in to the dashboard never creates an Everglow account.
+ */
+export const platformAccountControllerGetMe = <ThrowOnError extends boolean = false>(
+  options?: Options<PlatformAccountControllerGetMeData, ThrowOnError>,
+): RequestResult<PlatformAccountControllerGetMeResponses, PlatformAccountControllerGetMeErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    PlatformAccountControllerGetMeResponses,
+    PlatformAccountControllerGetMeErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/me",
     ...options,
   });
 

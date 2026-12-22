@@ -718,6 +718,30 @@ export type PublicInviteResponseDto = {
 };
 
 /**
+ * An ADMIN can do everything a MODERATOR can.
+ */
+export type PlatformRole = "MODERATOR" | "ADMIN";
+
+export type PlatformAccountResponseDto = {
+  /**
+   * Their Everglow account, the id the audit log names.
+   */
+  id: string;
+  /**
+   * Null until the account is onboarded in the app.
+   */
+  name: string | null;
+  /**
+   * Null until the account is onboarded in the app.
+   */
+  username: string | null;
+  /**
+   * An ADMIN can do everything a MODERATOR can.
+   */
+  role: PlatformRole;
+};
+
+/**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
 export type ReportClosedReason =
@@ -2693,6 +2717,44 @@ export type PublicInvitesControllerFindOneResponses = {
 
 export type PublicInvitesControllerFindOneResponse =
   PublicInvitesControllerFindOneResponses[keyof PublicInvitesControllerFindOneResponses];
+
+export type PlatformAccountControllerGetMeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/admin/me";
+};
+
+export type PlatformAccountControllerGetMeErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller has no platform role, or no Everglow account. ACCOUNT_SUSPENDED: the account is suspended. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type PlatformAccountControllerGetMeError =
+  PlatformAccountControllerGetMeErrors[keyof PlatformAccountControllerGetMeErrors];
+
+export type PlatformAccountControllerGetMeResponses = {
+  /**
+   * The caller's account and role
+   */
+  200: {
+    data: PlatformAccountResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type PlatformAccountControllerGetMeResponse =
+  PlatformAccountControllerGetMeResponses[keyof PlatformAccountControllerGetMeResponses];
 
 export type PlatformModerationControllerListReportsData = {
   body?: never;

@@ -114,7 +114,7 @@ model User {
   // When the account accepted the terms of use (App Store guideline 1.2).
   // Null for accounts onboarded before the client sent `acceptedTerms`.
   termsAcceptedAt      DateTime?
-  // Platform moderators act on any report, across events (docs/moderation.md
+  // Platform moderators and admins act on any report, across events (docs/moderation.md
   // §8). Granted only in the database: no endpoint sets it.
   platformRole         PlatformRole?
   // Suspended by the platform (docs/moderation.md §8): every request but
@@ -785,8 +785,12 @@ enum ReportEscalation {
 }
 
 // A role on the platform itself, above any event (docs/moderation.md §8).
+// Which roles count as the platform's team is said once, in
+// src/moderation/platform-team.ts.
 enum PlatformRole {
   MODERATOR
+  // Everything a moderator can do. Nothing is an admin's alone yet.
+  ADMIN
 }
 
 // Which kind of phone a push token belongs to.
