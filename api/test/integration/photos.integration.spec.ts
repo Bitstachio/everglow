@@ -13,7 +13,7 @@ import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { expectApiError } from "./helpers/expect-api-error";
+import { expectApiError, expectOnlyApiError } from "./helpers/expect-api-error";
 import { BAD_REQUEST_CODE, FORBIDDEN_CODE, INTERNAL_ERROR_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { TEST_OTHER_ACCESS_TOKEN, TEST_OTHER_USER_ID, TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
@@ -342,7 +342,9 @@ describe("PhotosController (integration)", () => {
 
       const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(payload).expect(403);
 
-      expect(response.body).toMatchObject({ code: "EVENT_STORAGE_LIMIT_REACHED" });
+      expectOnlyApiError(response.body, "EVENT_STORAGE_LIMIT_REACHED");
+      expect(response.text).not.toContain(buildFreePlan().id);
+      expect(response.text).not.toContain(String(3 * 1024 ** 3));
       expect(prisma.photo.createMany).not.toHaveBeenCalled();
       expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
     });
