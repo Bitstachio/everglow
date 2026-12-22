@@ -844,6 +844,29 @@ model NotificationDelivery {
   @@index([status, createdAt])
 }
 
+// How a scheduled job did on one reporting day (api/docs/alerting.md, "Job runs
+// in the database"). The latest day of a job says how it is doing now. Written
+// only by JobRunRecorder, in SQL, up to 15 minutes late. Kept for good: about a
+// dozen rows a day, without error texts or results.
+model JobRunDay {
+  // Its heartbeat event without the ending, e.g. photo.pending_cleanup.
+  job               String    @db.VarChar(64)
+  // The day in REPORTING_TIME_ZONE on which the runs started.
+  day               DateTime  @db.Date
+  // Runs that ended, failed ones included, on every instance together.
+  runs              Int
+  failures          Int
+  // Later than both ends below: a run is going, or was cut off.
+  lastStartedAt     DateTime?
+  lastSucceededAt   DateTime?
+  lastFailedAt      DateTime?
+  // The last tick that did nothing because the job's setting is off.
+  lastSwitchedOffAt DateTime?
+  longestMs         Int?
+
+  @@id([job, day])
+}
+
 // How often one caller used one limited route in the current window, counted
 // across every copy of the API (docs/rate-limiting.md). Written only by
 // SharedRateLimitStorage, in SQL. UNLOGGED, which Prisma cannot express.
