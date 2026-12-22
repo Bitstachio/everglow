@@ -32,6 +32,9 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterErrors,
   DevicesControllerUnregisterResponses,
+  EventLookupControllerSearchData,
+  EventLookupControllerSearchErrors,
+  EventLookupControllerSearchResponses,
   EventsControllerConfirmCoverUploadData,
   EventsControllerConfirmCoverUploadErrors,
   EventsControllerConfirmCoverUploadResponses,
@@ -1074,6 +1077,24 @@ export const accountLookupControllerListEvents = <ThrowOnError extends boolean =
   >({
     responseType: "json",
     url: "/api/v2/admin/users/{userId}/events",
+    ...options,
+  });
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<EventLookupControllerSearchData, ThrowOnError>,
+): RequestResult<EventLookupControllerSearchResponses, EventLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    EventLookupControllerSearchResponses,
+    EventLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/events",
     ...options,
   });
 

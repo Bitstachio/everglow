@@ -876,6 +876,59 @@ export type AccountDetailResponseDto = {
   events: AccountEventListResponseDto;
 };
 
+export type EventPersonDto = {
+  userId: string;
+  name: string | null;
+  username: string | null;
+};
+
+export type EventListItemDto = {
+  id: string;
+  title: string;
+  createdAt: string;
+  /**
+   * The moderation status. SUSPENDED also when the event is under review as well.
+   */
+  status: EventStatus;
+  /**
+   * When it went under review; null when it isn't.
+   */
+  underReviewAt: string | null;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  galleryState: GalleryState;
+  galleryOpensAt: string;
+  /**
+   * Null on a plan that never closes.
+   */
+  galleryClosesAt: string | null;
+  /**
+   * IANA time zone the event's days are in.
+   */
+  timezone: string;
+  plan: EventPlan;
+  limits: EventLimitsResponseDto;
+  usage: EventUsageResponseDto;
+  /**
+   * Its longest-standing organizer; null when nobody organizes it.
+   */
+  organizer: EventPersonDto | null;
+  /**
+   * OPEN reports about the event, its photos or its members, in either queue.
+   */
+  openReportCount: number;
+};
+
+export type EventListResponseDto = {
+  items: Array<EventListItemDto>;
+  /**
+   * Opaque cursor for the next page; null on the last.
+   */
+  nextCursor: string | null;
+};
+
 /**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
@@ -3160,6 +3213,62 @@ export type AccountLookupControllerListEventsResponses = {
 
 export type AccountLookupControllerListEventsResponse =
   AccountLookupControllerListEventsResponses[keyof AccountLookupControllerListEventsResponses];
+
+export type EventLookupControllerSearchData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+    /**
+     * Part of a title, in any case, or a whole event id. Omit to list every event.
+     */
+    q?: string;
+    /**
+     * Only events with this moderation status. Combines with galleryState. Omit for every status.
+     */
+    status?: EventStatus;
+    /**
+     * Only events whose gallery is in this state. Omit for every state.
+     */
+    galleryState?: GalleryState;
+  };
+  url: "/api/v2/admin/events";
+};
+
+export type EventLookupControllerSearchErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type EventLookupControllerSearchError =
+  EventLookupControllerSearchErrors[keyof EventLookupControllerSearchErrors];
+
+export type EventLookupControllerSearchResponses = {
+  /**
+   * Events, newest first
+   */
+  200: {
+    data: EventListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type EventLookupControllerSearchResponse =
+  EventLookupControllerSearchResponses[keyof EventLookupControllerSearchResponses];
 
 export type PlatformModerationControllerListReportsData = {
   body?: never;

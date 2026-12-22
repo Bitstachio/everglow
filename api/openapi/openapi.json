@@ -2818,6 +2818,105 @@
         ]
       }
     },
+    "/api/v2/admin/events": {
+      "get": {
+        "description": "Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.",
+        "operationId": "EventLookupController_search",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Part of a title, in any case, or a whole event id. Omit to list every event.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only events with this moderation status. Combines with galleryState. Omit for every status.",
+            "schema": {
+              "$ref": "#/components/schemas/EventStatus"
+            }
+          },
+          {
+            "name": "galleryState",
+            "required": false,
+            "in": "query",
+            "description": "Only events whose gallery is in this state. Omit for every state.",
+            "schema": {
+              "$ref": "#/components/schemas/GalleryState"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EventListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Find events by title or id (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v2/admin/reports": {
       "get": {
         "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
@@ -5701,6 +5800,153 @@
           "eventBanCount",
           "eventBans",
           "events"
+        ]
+      },
+      "EventPersonDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "username"
+        ]
+      },
+      "EventListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "The moderation status. SUSPENDED also when the event is under review as well.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When it went under review; null when it isn't."
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended it; null when it isn't."
+          },
+          "galleryState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          },
+          "galleryOpensAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "galleryClosesAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Null on a plan that never closes."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "America/Toronto",
+            "description": "IANA time zone the event's days are in."
+          },
+          "plan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPlan"
+              }
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/EventLimitsResponseDto"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/EventUsageResponseDto"
+          },
+          "organizer": {
+            "nullable": true,
+            "description": "Its longest-standing organizer; null when nobody organizes it.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPersonDto"
+              }
+            ]
+          },
+          "openReportCount": {
+            "type": "number",
+            "description": "OPEN reports about the event, its photos or its members, in either queue."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "status",
+          "underReviewAt",
+          "suspendedAt",
+          "galleryState",
+          "galleryOpensAt",
+          "galleryClosesAt",
+          "timezone",
+          "plan",
+          "limits",
+          "usage",
+          "organizer",
+          "openReportCount"
+        ]
+      },
+      "EventListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventListItemDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page; null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ]
       },
       "ReportClosedReason": {
