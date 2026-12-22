@@ -5,6 +5,7 @@ import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { jitteredLinearBackoffMs, sleep } from "src/common/utils/async.utils";
 import { EventPlanService, PlannedEvent } from "src/plans/event-plan.service";
+import { countRefusal } from "src/plans/limit-refusals";
 import { isSerializationFailure } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import {
@@ -66,7 +67,10 @@ export class PhotoStorageService {
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
       } catch (error) {
-        if (!isSerializationFailure(error)) throw error;
+        if (!isSerializationFailure(error)) {
+          countRefusal(this.prisma, this.logger, error, event.id);
+          throw error;
+        }
 
         const willRetry = attempt < STORAGE_RESERVATION_MAX_ATTEMPTS;
         this.logger.warn(

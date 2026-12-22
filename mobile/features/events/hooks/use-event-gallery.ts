@@ -62,8 +62,8 @@ export const useEventGallery = ({
   const refusedWhileAway = useRefusedWhileAway(eventId);
   const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<PhotoResponseDto[]>([]);
+  // The photos marked, or null while none are being marked.
+  const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [deleteTargets, setDeleteTargets] = useState<PhotoResponseDto[] | null>(null);
   const [saveAllPhotos, setSaveAllPhotos] = useState<PhotoResponseDto[] | null>(null);
@@ -85,8 +85,7 @@ export const useEventGallery = ({
   if (stateScope !== scope) {
     setStateScope(scope);
     setOpenId(null);
-    setSelecting(false);
-    setSelected([]);
+    setMarked(null);
     setDeleted(new Set());
     setDeleteTargets(null);
     setSaveAllPhotos(null);
@@ -120,11 +119,13 @@ export const useEventGallery = ({
   // The grid's tiles render again only when what they're given changes.
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
-  const selectedPhotos = enabled ? selected.filter((photo) => !deleted.has(photo.id)) : [];
+  const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
+  const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
   const deletable = (photo: PhotoResponseDto) =>
     canDelete && (canDeleteOthers || (!!userId && photo.addedById === userId));
   const selectedDeletable = selectedPhotos.filter(deletable);
-  const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id)) : [];
+  // One that is still marked can be saved again from there.
+  const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id) && !selectedIds.has(id)) : [];
 
   /** The newest copy of a frame's links: the contact sheet's, or a bulk read's if that's newer. */
   const signed = (photo: PhotoResponseDto): SignedPhoto => {
@@ -134,13 +135,27 @@ export const useEventGallery = ({
   };
   const byId = (ids: string[]) => {
     const known = new Map(
-      [...frames.map((frame) => frame.photo), ...selected, ...(saveAllPhotos ?? [])].map((photo) => [photo.id, photo]),
+      [...frames.map((frame) => frame.photo), ...(marked ?? []), ...(saveAllPhotos ?? [])].map((photo) => [
+        photo.id,
+        photo,
+      ]),
     );
     return ids.flatMap((id) => {
       const photo = known.get(id) ?? bulk.current.get(id)?.photo;
       return photo ? [signed(photo)] : [];
     });
   };
+
+  /**
+   * Saving, sharing and deleting each take the mark off the photos they are
+   * done with. What they couldn't do stays marked, to try again, and marking
+   * ends with the last mark.
+   */
+  const unmark = (ids: string[]) =>
+    setMarked((previous) => {
+      const left = previous?.filter((photo) => !ids.includes(photo.id)) ?? [];
+      return left.length === previous?.length ? previous : left.length ? left : null;
+    });
 
   const markGone = (ids: string[]) => {
     if (!ids.length) return;
@@ -223,6 +238,7 @@ export const useEventGallery = ({
     if (task.scopeGone()) return;
     const stopped = !task.active();
     markGone(gone);
+    unmark(ids.filter((id) => !failed.includes(id)));
 
     if (kind === "batch") {
       setUnsaved(failed);
@@ -266,7 +282,13 @@ export const useEventGallery = ({
       },
     });
     if (!task.active()) return;
-    await Share.open({ urls: files.map((file) => file.uri), type: "image/*", failOnCancel: false });
+    const { success } = await Share.open({
+      urls: files.map((file) => file.uri),
+      type: "image/*",
+      failOnCancel: false,
+    });
+    // Closed without picking an app: the photos stay marked.
+    if (success && !task.scopeGone()) unmark(ids);
   };
   const share = (ids: string[]) => {
     if (!ids.length) return;
@@ -287,7 +309,7 @@ export const useEventGallery = ({
     if (!task.active()) return;
     photos.forEach((item) => bulk.current.set(item.photo.id, item));
     const all = photos.map((item) => item.photo);
-    if (action === "select") setSelected(all);
+    if (action === "select") setMarked(all);
     else {
       setIncludeMine(false);
       setSaveAllPhotos(all);
@@ -304,14 +326,16 @@ export const useEventGallery = ({
 
   /**
    * The photos go at the tap, and the server is asked behind them, also if the
-   * page closes. Any it refuses come back, still marked if marking goes on. With
-   * the page closed, the event page says so the next time it shows.
+   * page closes. Any it refuses come back, marked again if they were. With the
+   * page closed, the event page says so the next time it shows.
    */
   const confirmDelete = async () => {
     const targets = deleteTargets?.filter(deletable) ?? [];
     setDeleteTargets(null);
     if (!targets.length) return;
-    setSelected((previous) => without(previous, targets));
+    const scopeAbort = scopeRef.current;
+    const wereMarked = marked !== null;
+    unmark(targets.map((photo) => photo.id));
     if (targets.some((photo) => photo.id === openId)) setOpenId(null);
 
     let signedOut = false;
@@ -325,8 +349,9 @@ export const useEventGallery = ({
       if (refused.length) refusedWhileAway.hold(refused.length);
       return;
     }
-    if (refused.length && live.current.selecting)
-      setSelected((previous) => [...without(previous, refused), ...refused]);
+    // Not under another filter: the photos may not be on the page there.
+    if (refused.length && wereMarked && scopeRef.current === scopeAbort)
+      setMarked((previous) => [...without(previous ?? [], refused), ...refused]);
     showNotice(
       refused.length
         ? t("gallery.deleteFailed", { count: refused.length })
@@ -343,6 +368,7 @@ export const useEventGallery = ({
   };
 
   // Read when a tile is tapped, so a change of state never hands every tile a new handler.
+  const selecting = marked !== null;
   const live = useRef({ selecting, locked: true });
   useLayoutEffect(() => {
     live.current = { selecting, locked: !enabled || busy !== null };
@@ -350,11 +376,10 @@ export const useEventGallery = ({
   const toggle = useCallback((frame: GalleryPhoto) => {
     if (live.current.locked) return;
     tick();
-    setSelecting(true);
-    setSelected((previous) =>
-      previous.some((photo) => photo.id === frame.photo.id)
+    setMarked((previous) =>
+      previous?.some((photo) => photo.id === frame.photo.id)
         ? previous.filter((photo) => photo.id !== frame.photo.id)
-        : [...previous, frame.photo],
+        : [...(previous ?? []), frame.photo],
     );
   }, []);
   const onOpenFrame = useCallback(
@@ -369,7 +394,7 @@ export const useEventGallery = ({
     visibleFrames,
     openFrame,
     selecting: enabled && selecting,
-    selectedIds: new Set(selectedPhotos.map((photo) => photo.id)),
+    selectedIds,
     selectedCount: selectedPhotos.length,
     selectedDeletableCount: selectedDeletable.length,
     selectedMineCount: selectedPhotos.filter((photo) => photo.addedById === userId).length,
@@ -392,13 +417,10 @@ export const useEventGallery = ({
     onSelectFrame: toggle,
     /** Selection with nothing marked yet, such as to free up space. */
     onStartSelection: () => {
-      if (enabled && !busy) setSelecting(true);
+      if (enabled && !busy) setMarked((previous) => previous ?? []);
     },
     onCancelSelection: () => {
-      if (!busy) {
-        setSelecting(false);
-        setSelected([]);
-      }
+      if (!busy) setMarked(null);
     },
     onSelectAll: () => prepareAll("select"),
     onSaveAll: () => prepareAll("save"),

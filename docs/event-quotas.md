@@ -54,6 +54,24 @@ The API refuses with a 403 and a `code`, and the error carries nothing else. The
 | `EVENT_STILL_ACTIVE`          | Deleting an event that isn't deactivated and whose gallery hasn't closed              |
 | `EVENT_HAS_OPEN_REPORTS`      | Deleting an event while any report about it, its photos or its members is open        |
 
+### Counting refusals
+
+How often people run into the plan's limits is what paid plans will be built on, so every refusal is counted in `LimitRefusalDay`: one row per day, limit and event, with a `count`.
+
+| `limit`         | Counts                        | `eventId`                            |
+| --------------- | ----------------------------- | ------------------------------------ |
+| `ACTIVE_EVENTS` | `ACTIVE_EVENT_LIMIT_REACHED`  | null: the limit is about an account  |
+| `EVENT_MEMBERS` | `EVENT_MEMBER_LIMIT_REACHED`  | the event that was full              |
+| `EVENT_STORAGE` | `EVENT_STORAGE_LIMIT_REACHED` | the event whose gallery had no room  |
+
+- **Per event**, so one event refused 50 times (the sum of `count`) reads differently from 50 events refused once (the number of rows). For `ACTIVE_EVENTS` only the total is known: nothing says who was refused, on purpose.
+- **A refusal is one refused request.** Someone who tries five times counts five times, and an upload the app sends in several batches can count more than once. An invite page or a form that only shows a limit as reached counts nothing.
+- **The day** is a calendar day in `REPORTING_TIME_ZONE` (America/Toronto, `src/common/utils/reporting-day.ts`), not in the event's zone, so days can be added up across events.
+- **The count never touches the answer.** The refusal rolls its transaction back, so `countRefusal` (`src/plans/limit-refusals.ts`) runs where the error leaves that transaction, after its last retry and once its connection is free. The request doesn't wait for the write, and a stopping API does. A write that fails is logged as `plan.limit_refusal.count_failed` and not tried again, since it may have been saved without an answer.
+- **The rows are kept.** There is one per event and day at most for each limit, they hold no personal data, and the trend over years is the point. `eventId` has no foreign key: the counts stay when the event is deleted.
+
+A new kind of limit needs a `PlanLimit` value and its error code in `LIMIT_BY_CODE`, and the transaction that enforces it calls `countRefusal` where its error leaves.
+
 ### Sending a create again
 
 A phone that sends `POST /events` and never gets the answer can't tell whether the event was made. So the body takes an optional `requestKey`, a UUID the app makes for that one event and repeats when it tries again:
@@ -106,7 +124,7 @@ Why per event first: the whole category charges this way (POV, Kululu, GuestPix,
 
 1. **Limits stored per event, as its plan**, not as constants in code. A paid tier then means a different plan on the event, and the numbers can change without a release.
 2. **A warning before the gallery closes**, at 09:00 where each member is the day before its last day, and 7 days before its last day for galleries open 14 days or more, with "download all" ([notifications.md](./notifications.md#when-the-gallery-pushes-go-out)).
-3. **Usage tracking:** storage used, members and downloads per event. These set the paid prices.
+3. **Usage tracking:** storage used, members and downloads per event. These set the paid prices. What each gallery held when it closed is kept ([usage-numbers.md](./usage-numbers.md)); downloads are not counted yet.
 4. **Reported photos are kept when a gallery closes**, for the retention window in [EV-61](https://linear.app/mehrshadfb/issue/EV-61), so closing a gallery never destroys evidence.
 
 ## How it's built
