@@ -407,9 +407,54 @@ model GallerySummary {
   bytes             BigInt
   createdAt         DateTime  @default(now())
 
-  event Event? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  event     Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
   // Restrict: the plan version stays for as long as a summary names it.
-  plan  Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  plan      Plan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  photoDays GalleryPhotoDay[]
+}
+
+/// How many of a closed gallery's photos were added on each day, a day of
+/// DailyTotals. Its last day's photos are deleted before that night's totals
+/// are counted, so they are counted from here.
+model GalleryPhotoDay {
+  galleryId String   @db.Uuid
+  day       DateTime @db.Date
+  photos    Int
+
+  gallery GallerySummary @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+
+  @@id([galleryId, day])
+  @@index([day])
+}
+
+/// The whole app on one day, for the admin dashboard (docs/usage-numbers.md).
+/// Counts only. A day is a calendar day in REPORTING_TIME_ZONE; its row is
+/// written the night after it, by DailyTotalsService.
+model DailyTotals {
+  day               DateTime @id @db.Date
+  // What happened that day, counted from what is still there.
+  newAccounts       Int
+  newEvents         Int
+  // People who joined an event, not its creator.
+  joins             Int
+  photosAdded       Int
+  galleriesOpened   Int
+  galleriesClosed   Int
+  reportsFiled      Int
+  reportsClosed     Int
+  // How things stood when the job ran. All null on a day filled in later: not
+  // measured, and never filled in.
+  accounts          Int?
+  suspendedAccounts Int?
+  upcomingEvents    Int?
+  openEvents        Int?
+  closedEvents      Int?
+  suspendedEvents   Int?
+  photos            Int?
+  photoBytes        BigInt?
+  openReports       Int?
+  // When the job wrote the row.
+  createdAt         DateTime @default(now())
 }
 
 /// A key the app sent with a create, so the same request sent again gets what

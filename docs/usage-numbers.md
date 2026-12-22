@@ -1,6 +1,6 @@
 # Usage numbers
 
-Numbers the API keeps for the admin dashboard's charts, because they are gone otherwise: closing a gallery deletes its photo rows. They are counts only. No table here holds an account id, a title or anything a person wrote, and nothing follows what one account does.
+Numbers the API keeps for the admin dashboard's charts, because they are gone otherwise: closing a gallery deletes its photo rows, and nothing else says what the app looked like on a past day. They are counts only. No table here holds an account id, a title or anything a person wrote, and nothing follows what one account does.
 
 Nothing reads them yet. The dashboard's endpoints come later ([EV-130](https://linear.app/mehrshadfb/issue/EV-130)).
 
@@ -18,6 +18,8 @@ One row per event, written when its gallery closes, or when the event is deleted
 | `members`, `organizers`            | Everyone in the event, and how many of them were organizers.                                                                                                                          |
 | `contributors`                     | How many different people its photos are from.                                                                                                                                        |
 | `photos`, `bytes`                  | Its READY photos and the bytes of their originals. Unfinished uploads don't count.                                                                                                    |
+
+`GalleryPhotoDay` goes with it: how many of those photos were added on each day, a day as [below](#every-night-dailytotals). The nightly totals need it, because a gallery's last photos are usually removed before the night they would be counted.
 
 **No photo goes without it.** The close job writes the row in the transaction that marks the gallery closed (`galleryClosedAt`), and removes photos only after that commits. If the row can't be written, the gallery isn't closed either, and the next hourly run tries again ([photos-architecture.md §12](./photos-architecture.md#12-gallery-close)).
 
@@ -39,3 +41,43 @@ A new way to delete an event has to call it too, in the same transaction and bef
 - Photos deleted while the gallery was open are not in `photos`, `bytes` or `contributors`, and people who left are not in `members`.
 - A photo kept after its uploader deleted their account counts as a photo, but toward no contributor.
 - `deactivated` is false for an open gallery that ended because its event was deleted. Its `closedAt` is the moment of the delete.
+
+## Every night: `DailyTotals`
+
+One row per day for the whole app. `DailyTotalsService` writes it at 00:20 in Toronto, 20 minutes after the day ends.
+
+**A day is a calendar day in Toronto** (`REPORTING_TIME_ZONE`, `api/src/common/utils/reporting-day.ts`), from one midnight to the next. Photos arrive mostly in the evening, and a UTC day would cut a Canadian or American evening in two. The two days a year when the clocks change last 23 and 25 hours and are counted whole. Rows already written keep the zone they were counted in, so don't change it.
+
+**What happened that day** is counted from the rows' own times, and is never null:
+
+| Column                               | Counts                                                                                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `newAccounts`, `newEvents`           | Accounts and events created.                                                                                                       |
+| `joins`                              | People who joined an event. The creator's own place in it doesn't count.                                                           |
+| `photosAdded`                        | READY photos, by when their upload was asked for. A gallery that has ended answers from `GalleryPhotoDay`.                         |
+| `galleriesOpened`, `galleriesClosed` | Galleries whose opening or closing time was that day. One deactivated or deleted while upcoming never opened, so it is in neither. |
+| `reportsFiled`, `reportsClosed`      | Reports made, and reports that left OPEN for any reason: a verdict, or what they were about was deleted.                           |
+
+**How things stood when the job ran** can only be measured at that moment:
+
+| Column                                         | Counts                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`, `suspendedAccounts`                | Accounts, without those being deleted. The suspended ones are in both.                                                                                              |
+| `upcomingEvents`, `openEvents`, `closedEvents` | Every event, by the `galleryState` its responses carry ([event-quotas.md](./event-quotas.md)).                                                                      |
+| `suspendedEvents`                              | Events the platform suspended. Each is also in one of the three above.                                                                                              |
+| `photos`, `photoBytes`                         | READY photos and the bytes of their originals. Smaller copies, evidence and unfinished uploads are not in it, and photos kept in a closed gallery for a report are. |
+| `openReports`                                  | Reports still OPEN.                                                                                                                                                 |
+
+**Running it again changes nothing.** A day that has a row is never counted again, and two API instances take turns through the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)).
+
+**When nights were missed,** the next run fills in what happened on each of them, as far back as 14 days (`DAILY_TOTALS_MAX_DAYS`). How things stood then is gone, so those columns stay null. **Null means "not measured", never zero, and nothing fills it in later.** A chart should show a gap. A day further back than that has no row at all, and neither has any day before the job first ran.
+
+**It is always on,** with no setting, like the other jobs that only use this database. The jobs that are off by default delete files from a bucket that another database may own. This one deletes nothing, and a night it is off can't be made up for.
+
+**What it misses.** It counts what is still there when it runs, so the numbers can be a little low:
+
+- a photo added and deleted by hand before the job ran, or one still uploading at that moment;
+- an account, an event or a membership that was made and gone again by then;
+- more of the same on a day filled in later, because there was more time to delete. `createdAt` says when the row was written.
+
+Deleting something later never changes a row that is already written.
