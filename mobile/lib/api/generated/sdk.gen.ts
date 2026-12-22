@@ -3,6 +3,12 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from "./client";
 import { client } from "./client.gen";
 import type {
+  AccountLookupControllerSearchData,
+  AccountLookupControllerSearchErrors,
+  AccountLookupControllerSearchResponses,
+  AdminAuditLogControllerListData,
+  AdminAuditLogControllerListErrors,
+  AdminAuditLogControllerListResponses,
   AppControllerGetHelloData,
   AppControllerGetHelloResponses,
   BlocksControllerBlockData,
@@ -1014,6 +1020,24 @@ export const platformAccountControllerGetMe = <ThrowOnError extends boolean = fa
   });
 
 /**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<AccountLookupControllerSearchData, ThrowOnError>,
+): RequestResult<AccountLookupControllerSearchResponses, AccountLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AccountLookupControllerSearchResponses,
+    AccountLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users",
+    ...options,
+  });
+
+/**
  * List reports across events (platform moderators)
  *
  * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
@@ -1329,3 +1353,21 @@ export const platformModerationControllerUnsuspendUser = <ThrowOnError extends b
     PlatformModerationControllerUnsuspendUserErrors,
     ThrowOnError
   >({ url: "/api/v2/admin/users/{userId}/unsuspend", ...options });
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.
+ */
+export const adminAuditLogControllerList = <ThrowOnError extends boolean = false>(
+  options?: Options<AdminAuditLogControllerListData, ThrowOnError>,
+): RequestResult<AdminAuditLogControllerListResponses, AdminAuditLogControllerListErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AdminAuditLogControllerListResponses,
+    AdminAuditLogControllerListErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/audit-log",
+    ...options,
+  });
