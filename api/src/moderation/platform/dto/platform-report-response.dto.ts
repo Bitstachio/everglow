@@ -85,6 +85,16 @@ export class PlatformReportListItemDto extends ReportResponseDto {
   @ApiProperty({
     type: Date,
     nullable: true,
+    description:
+      "When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the " +
+      "platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null " +
+      "once closed.",
+  })
+  dueAt: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
     description: "When it was reported to NCMEC or the police. It is held at least a year from then.",
   })
   authorityReportedAt: Date | null;

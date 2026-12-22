@@ -100,11 +100,13 @@ describe("Platform moderation (integration)", () => {
     ["one queue and status", "queue=ORGANIZERS&status=DISMISSED"],
     ["several", "queue=PLATFORM&queue=ORGANIZERS&status=ACTIONED&status=TARGET_GONE&reason=SPAM&reason=OTHER"],
     ["an empty search", "search=%20"],
+    ["time left", "sort=TIME_LEFT"],
+    ["when they closed", "sort=RECENTLY_CLOSED&status=ACTIONED&status=DISMISSED"],
     [
       "everything else",
       `eventId=${TEST_REPORT_ID}&reporterId=${TEST_USER_ID}&subjectUserId=${TEST_USER_ID}&search=lake`,
     ],
-  ])("filters the list by %s", async (_what, query) => {
+  ])("filters or sorts the list by %s", async (_what, query) => {
     asModerator(prisma);
 
     await request(httpServer)
@@ -113,19 +115,25 @@ describe("Platform moderation (integration)", () => {
       .expect(200);
   });
 
-  it.each(["queue=NOBODY", "status=OPEN&status=LOST", "reason=BORING", "reporterId=me", "subjectUserId=me"])(
-    "answers 400 to ?%s, reading no report",
-    async (query) => {
-      asModerator(prisma);
+  it.each([
+    "queue=NOBODY",
+    "status=OPEN&status=LOST",
+    "reason=BORING",
+    "sort=NEWEST",
+    "sort=TIME_LEFT&status=DISMISSED",
+    "sort=RECENTLY_CLOSED",
+    "reporterId=me",
+    "subjectUserId=me",
+  ])("answers 400 to ?%s, reading no report", async (query) => {
+    asModerator(prisma);
 
-      await request(httpServer)
-        .get(adminPath(`reports?${query}`))
-        .set(authHeader())
-        .expect(400);
+    await request(httpServer)
+      .get(adminPath(`reports?${query}`))
+      .set(authHeader())
+      .expect(400);
 
-      expect(prisma.report.findMany).not.toHaveBeenCalled();
-    },
-  );
+    expect(prisma.report.findMany).not.toHaveBeenCalled();
+  });
 
   describe("every /admin route", () => {
     const routeLabel = (method: string, path: string) => `${method.toUpperCase()} /admin/${path}`;

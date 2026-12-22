@@ -1136,6 +1136,10 @@ export type PlatformReportListItemDto = {
    */
   removalDueAt: string | null;
   /**
+   * When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed.
+   */
+  dueAt: string | null;
+  /**
    * When it was reported to NCMEC or the police. It is held at least a year from then.
    */
   authorityReportedAt: string | null;
@@ -1172,6 +1176,8 @@ export type PlatformReportListResponseDto = {
    */
   nextCursor: string | null;
 };
+
+export type PlatformReportSort = "OLDEST" | "TIME_LEFT" | "RECENTLY_CLOSED";
 
 export type PlatformReportResponseDto = {
   id: string;
@@ -1229,6 +1235,10 @@ export type PlatformReportResponseDto = {
    * The legal removal deadline: 48 hours from filing for an intimate image, null otherwise.
    */
   removalDueAt: string | null;
+  /**
+   * When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed.
+   */
+  dueAt: string | null;
   /**
    * When it was reported to NCMEC or the police. It is held at least a year from then.
    */
@@ -3989,6 +3999,10 @@ export type PlatformModerationControllerListReportsData = {
     cursor?: string;
     limit?: number;
     /**
+     * OLDEST: first filed first. TIME_LEFT: child safety and intimate images first, then whatever is due soonest (dueAt); for OPEN reports alone. RECENTLY_CLOSED: last closed first; for closed reports alone. 400 with any other status, and for a cursor from another order.
+     */
+    sort?: PlatformReportSort;
+    /**
      * Whose queue (OR). The platform can read the organizers' queue too.
      */
     queue?: Array<ReportQueue>;
@@ -4040,7 +4054,7 @@ export type PlatformModerationControllerListReportsError =
 
 export type PlatformModerationControllerListReportsResponses = {
   /**
-   * Reports, oldest first
+   * Reports, in the order asked for
    */
   200: {
     data: PlatformReportListResponseDto;

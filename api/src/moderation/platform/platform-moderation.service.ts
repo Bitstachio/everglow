@@ -6,7 +6,12 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "src/common/pagination/pagination.constants";
-import { KEYSET_ORDER_BY_OLDEST, keysetAfterOldest, toKeysetPage } from "src/common/pagination/keyset-cursor";
+import {
+  KEYSET_ORDER_BY_OLDEST,
+  KeysetPage,
+  keysetAfterOldest,
+  toKeysetPage,
+} from "src/common/pagination/keyset-cursor";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { recordAdminAction } from "../admin-audit";
@@ -14,7 +19,16 @@ import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
-import { matchingAboutCaller, matchingReports } from "./platform-report-filters";
+import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
+import {
+  PlatformReportSort,
+  RECENTLY_CLOSED_ORDER_BY,
+  TIME_LEFT_SELECT,
+  assertSortFits,
+  pageByTimeLeft,
+  recentlyClosedAfter,
+  recentlyClosedCursor,
+} from "./platform-report-order";
 import { PlatformReportPage, ReportWithEvidence } from "./platform-report.mapper";
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
@@ -63,25 +77,19 @@ export class PlatformModerationService {
   }
 
   /**
-   * Reports across events, oldest first: the platform's OPEN ones unless asked
-   * otherwise. The ones about the moderator are in no page. They come apart
+   * Reports across events, in the order asked for: the platform's OPEN ones,
+   * oldest first, unless asked otherwise. The ones about the moderator are in no page. They come apart
    * with the first one, without their details, even when nobody else can act:
    * they open on their own page, which logs it.
    */
   async listReports(moderatorId: string, query: ListPlatformReportsQueryDto): Promise<PlatformReportPage> {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
-    const after = keysetAfterOldest(query.cursor);
+    assertSortFits(query.sort ?? PlatformReportSort.OLDEST, statusesOf(query), query.cursor);
     const aboutCaller = await findReportIdsAbout(this.prisma, moderatorId);
-    const [reports, own] = await Promise.all([
-      this.prisma.report.findMany({
-        where: { AND: [matchingReports(query, aboutCaller), ...after] },
-        include: { evidence: true },
-        orderBy: KEYSET_ORDER_BY_OLDEST,
-        take: limit + 1,
-      }),
+    const [page, own] = await Promise.all([
+      this.findPage(matchingReports(query, aboutCaller), query, limit),
       this.findAboutCaller(query, aboutCaller),
     ]);
-    const page = toKeysetPage(reports, limit);
     // Asked again of what was read: one may have become theirs since the ids were.
     const aboutThem = await findReportsAbout(this.prisma, moderatorId, [...page.items, ...own]);
     const items = page.items.filter((report) => !aboutThem.has(report.id));
@@ -99,6 +107,39 @@ export class PlatformModerationService {
       })),
       nextCursor: page.nextCursor,
     };
+  }
+
+  private async findPage(
+    matching: Prisma.ReportWhereInput,
+    { sort, cursor }: ListPlatformReportsQueryDto,
+    limit: number,
+  ): Promise<KeysetPage<ReportWithEvidence>> {
+    if (sort === PlatformReportSort.TIME_LEFT) {
+      // Every match, not a page of them: what is urgent can't be asked of the
+      // database (pageByTimeLeft). OPEN reports are few, and these rows small.
+      const open = await this.prisma.report.findMany({ where: matching, select: TIME_LEFT_SELECT });
+      const { ids, nextCursor } = pageByTimeLeft(open, cursor, limit);
+      const rows = await this.prisma.report.findMany({ where: { id: { in: ids } }, include: { evidence: true } });
+      const byId = new Map(rows.map((report) => [report.id, report]));
+      return { items: ids.flatMap((id) => byId.get(id) ?? []), nextCursor };
+    }
+    if (sort === PlatformReportSort.RECENTLY_CLOSED) {
+      const reports = await this.prisma.report.findMany({
+        where: { AND: [matching, ...recentlyClosedAfter(cursor)] },
+        include: { evidence: true },
+        orderBy: RECENTLY_CLOSED_ORDER_BY,
+        take: limit + 1,
+      });
+      const items = reports.slice(0, limit);
+      return { items, nextCursor: reports.length > limit ? recentlyClosedCursor(items[items.length - 1]) : null };
+    }
+    const reports = await this.prisma.report.findMany({
+      where: { AND: [matching, ...keysetAfterOldest(cursor)] },
+      include: { evidence: true },
+      orderBy: KEYSET_ORDER_BY_OLDEST,
+      take: limit + 1,
+    });
+    return toKeysetPage(reports, limit);
   }
 
   /** The matching reports about the caller, on the first page. A moderator has few, if any. */
