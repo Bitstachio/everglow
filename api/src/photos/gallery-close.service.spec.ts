@@ -31,7 +31,12 @@ describe("GalleryCloseService", () => {
   };
   const due = (id: string) => ({ id, planId: freePlan.id, galleryClosesAt: new Date("2026-11-01T11:00:00.000Z") });
   const photo = (id: string, sizeBytes = 1000) => ({ id, s3Key: `photos/u/e/${id}`, sizeBytes });
-  const removable = { reports: { none: { status: "OPEN" } }, event: { suspendedAt: null, underReviewAt: null } };
+  const removable = {
+    AND: [
+      { reports: { none: { status: "OPEN" } }, event: { suspendedAt: null, underReviewAt: null } },
+      { event: { galleryClosedAt: { not: null } } },
+    ],
+  };
 
   /** The first findMany is the due galleries, the second the closed ones to sweep. */
   const mockPasses = (dueGalleries: ReturnType<typeof due>[], leftovers: { id: string }[] = []) =>

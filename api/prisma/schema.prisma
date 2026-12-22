@@ -354,13 +354,14 @@ model Event {
   // created (or, while upcoming, rescheduled). Before this it is upcoming.
   galleryOpensAt    DateTime
   // When the gallery closes: galleryOpensAt plus galleryWindowDays. Fixed once
-  // the gallery opens. Null on a plan that never closes.
+  // the gallery opens, except that restoring a suspended event adds the days
+  // the suspension took. Null on a plan that never closes.
   galleryClosesAt   DateTime?
   // When the close job closed the gallery and removed the photos no open
-  // report needs. The event stays.
+  // report needs. The event stays. Null again when the gallery gets days back.
   galleryClosedAt   DateTime?
   // When the close job found the closed gallery to hold no photo any more. It
-  // never gets one again, so the job stops looking at it.
+  // gets none while it is closed, so the job stops looking at it.
   galleryEmptiedAt  DateTime?
   // When an organizer deactivated the event, which set galleryClosesAt to
   // that moment. Null when the gallery closes on schedule.
@@ -396,7 +397,8 @@ model Event {
 
 /// What a gallery held when it closed, for the admin dashboard
 /// (docs/usage-numbers.md): its photo rows go soon after. Numbers only, no title
-/// and no account ids. Written once per event, by saveGallerySummary.
+/// and no account ids. Written once per event, by saveGallerySummary, and again
+/// only when a restored event's gallery had opened once more.
 model GallerySummary {
   id                String    @id @default(uuid()) @db.Uuid
   // Null once the event is deleted: the numbers stay.
