@@ -2,7 +2,7 @@ import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { NotificationSenderService } from "./notification-sender.service";
 
 /**
@@ -30,7 +30,7 @@ export class NotificationsScheduler implements OnApplicationBootstrap {
     );
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
+  @Cron(CronExpression.EVERY_MINUTE, { name: jobKey(ALERT_EVENTS.NOTIFICATION_SEND_RUN_COMPLETED) })
   async handleSend(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Notification send",
@@ -41,7 +41,7 @@ export class NotificationsScheduler implements OnApplicationBootstrap {
     });
   }
 
-  @Cron("*/15 * * * *")
+  @Cron("*/15 * * * *", { name: jobKey(ALERT_EVENTS.NOTIFICATION_RECEIPTS_RUN_COMPLETED) })
   async handleReceipts(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Notification receipts",
@@ -53,7 +53,7 @@ export class NotificationsScheduler implements OnApplicationBootstrap {
   }
 
   // Deleting history is not sending, so it runs even with the sender off.
-  @Cron("0 5 * * *")
+  @Cron("0 5 * * *", { name: jobKey(ALERT_EVENTS.NOTIFICATION_RETENTION_RUN_COMPLETED) })
   async handleRetention(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Notification retention",

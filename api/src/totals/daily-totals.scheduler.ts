@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { REPORTING_TIME_ZONE } from "src/common/utils/reporting-day";
 import { JobLockService } from "src/prisma/job-lock.service";
 import { DailyTotalsService } from "./daily-totals.service";
@@ -27,7 +27,7 @@ export class DailyTotalsScheduler {
   // 20 minutes past midnight in the reporting zone, so how things stand is close
   // to how the day ended. That is 04:20 or 05:20 UTC, clear of the jobs that
   // start on the hour, and the database is awake for the 5-minute job anyway.
-  @Cron("20 0 * * *", { timeZone: REPORTING_TIME_ZONE })
+  @Cron("20 0 * * *", { timeZone: REPORTING_TIME_ZONE, name: jobKey(ALERT_EVENTS.DAILY_TOTALS_RUN_COMPLETED) })
   async handleNight(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Daily totals",
