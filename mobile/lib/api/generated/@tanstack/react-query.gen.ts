@@ -20,6 +20,7 @@ import {
   blocksControllerUnblock,
   devicesControllerRegister,
   devicesControllerUnregister,
+  eventLookupControllerSearch,
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
   eventsControllerCreateCoverUploadUrl,
@@ -105,6 +106,9 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterError,
   DevicesControllerUnregisterResponse,
+  EventLookupControllerSearchData,
+  EventLookupControllerSearchError,
+  EventLookupControllerSearchResponse,
   EventsControllerConfirmCoverUploadData,
   EventsControllerConfirmCoverUploadError,
   EventsControllerConfirmCoverUploadResponse,
@@ -1929,6 +1933,77 @@ export const accountLookupControllerListEventsInfiniteOptions = (
         return data;
       },
       queryKey: accountLookupControllerListEventsInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
+export const eventLookupControllerSearchQueryKey = (options?: Options<EventLookupControllerSearchData>) =>
+  createQueryKey("eventLookupControllerSearch", options);
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearchOptions = (options?: Options<EventLookupControllerSearchData>) =>
+  queryOptions<
+    EventLookupControllerSearchResponse,
+    AxiosError<EventLookupControllerSearchError>,
+    EventLookupControllerSearchResponse,
+    ReturnType<typeof eventLookupControllerSearchQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await eventLookupControllerSearch({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: eventLookupControllerSearchQueryKey(options),
+  });
+
+export const eventLookupControllerSearchInfiniteQueryKey = (
+  options?: Options<EventLookupControllerSearchData>,
+): QueryKey<Options<EventLookupControllerSearchData>> => createQueryKey("eventLookupControllerSearch", options, true);
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearchInfiniteOptions = (options?: Options<EventLookupControllerSearchData>) => {
+  const opts = infiniteQueryOptions<
+    EventLookupControllerSearchResponse,
+    AxiosError<EventLookupControllerSearchError>,
+    InfiniteData<EventLookupControllerSearchResponse>,
+    QueryKey<Options<EventLookupControllerSearchData>>,
+    string | Pick<QueryKey<Options<EventLookupControllerSearchData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<QueryKey<Options<EventLookupControllerSearchData>>[0], "body" | "headers" | "path" | "query"> =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await eventLookupControllerSearch({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: eventLookupControllerSearchInfiniteQueryKey(options),
     },
   );
   return opts as Omit<typeof opts, "initialData">;
