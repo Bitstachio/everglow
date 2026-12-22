@@ -46,6 +46,7 @@ import {
   metricsControllerEvents,
   metricsControllerGrowth,
   metricsControllerOverview,
+  metricsControllerPlans,
   type Options,
   photosControllerConfirmUploads,
   photosControllerCreateUploadUrls,
@@ -190,6 +191,9 @@ import type {
   MetricsControllerOverviewData,
   MetricsControllerOverviewError,
   MetricsControllerOverviewResponse,
+  MetricsControllerPlansData,
+  MetricsControllerPlansError,
+  MetricsControllerPlansResponse,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsError,
   PhotosControllerConfirmUploadsResponse,
@@ -2776,4 +2780,31 @@ export const metricsControllerEventsOptions = (options?: Options<MetricsControll
       return data;
     },
     queryKey: metricsControllerEventsQueryKey(options),
+  });
+
+export const metricsControllerPlansQueryKey = (options?: Options<MetricsControllerPlansData>) =>
+  createQueryKey("metricsControllerPlans", options);
+
+/**
+ * Get where the plan gets in the way (platform moderators)
+ *
+ * How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.
+ */
+export const metricsControllerPlansOptions = (options?: Options<MetricsControllerPlansData>) =>
+  queryOptions<
+    MetricsControllerPlansResponse,
+    AxiosError<MetricsControllerPlansError>,
+    MetricsControllerPlansResponse,
+    ReturnType<typeof metricsControllerPlansQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerPlans({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerPlansQueryKey(options),
   });
