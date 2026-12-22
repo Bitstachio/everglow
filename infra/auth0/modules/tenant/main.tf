@@ -62,10 +62,13 @@ resource "auth0_attack_protection" "this" {
     shields      = ["block", "user_notification"]
   }
 
+  # Essentials includes brute-force protection and suspicious IP throttling.
+  # Breached password detection starts on Professional, and Auth0 rejects
+  # enabling it on this plan.
   breached_password_detection {
-    enabled = true
+    enabled = false
     method  = "standard"
-    shields = ["admin_notification", "block"]
+    shields = []
   }
 }
 
