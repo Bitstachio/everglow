@@ -2,6 +2,8 @@
 
 How code on `main` reaches staging and production. Aimed at people joining the team.
 
+What is left to do before launch, step by step, is in [launch-checklist.md](./launch-checklist.md).
+
 ## Why GitHub Environments
 
 An older pattern is one long-lived branch per deploy target (`staging`, `production`, and so on). That forces you to merge or cherry-pick the same change across branches, and the branches drift. Staging and production stop meaning "the same commit at different gates" and start meaning "whatever happened to land on that branch."
