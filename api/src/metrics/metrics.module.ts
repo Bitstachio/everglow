@@ -6,6 +6,7 @@ import { GrowthMetricsService } from "./growth-metrics.service";
 import { MetricsController } from "./metrics.controller";
 import { OverviewMetricsService } from "./overview-metrics.service";
 import { PlanMetricsService } from "./plan-metrics.service";
+import { SafetyMetricsService } from "./safety-metrics.service";
 
 /** The admin dashboard's numbers, read only (docs/usage-numbers.md). */
 @Module({
@@ -16,6 +17,7 @@ import { PlanMetricsService } from "./plan-metrics.service";
     GrowthMetricsService,
     EventMetricsService,
     PlanMetricsService,
+    SafetyMetricsService,
     PlatformModeratorGuard,
   ],
 })

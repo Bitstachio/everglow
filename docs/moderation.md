@@ -650,6 +650,7 @@ What they can do:
   - A fix changes the title or the description, or removes the cover (its evidence copy is made first). The cover's object is deleted last: if S3 refuses, the cover is gone from the event all the same, `event.cover_object_retained` is logged, and the orphan reconciler deletes the object.
   - A deleted event goes whatever its state, with its OPEN reports closed first as `EVENT_DELETED`.
 - **Lift a review** (`POST /admin/events/:eventId/lift-review`) and close event reports with `DISMISS`. Dismissing the last OPEN event report lifts the review too (§4).
+- **See how moderation is doing** (`GET /admin/metrics/safety`): reports by reason and outcome, how many were decided within 24 hours of reaching the moderators, and how many intimate images within the legal 48 (§7), with those that are open and overdue now. Counts only, read from the reports ([usage-numbers.md](usage-numbers.md)). The split by reason leaves out reports about the moderator who asks, and says how many those are.
 - **Set and release holds** (`PUT`/`DELETE /admin/reports/:reportId/hold`), and record a CyberTipline or police reference (`PUT /admin/reports/:reportId/authority-report`). That stores `authorityReportedAt` and holds the report at least a year from the submission (§7). `GET /admin/reports/:reportId` shows both, and an intimate-image report's `removalDueAt`.
 
 **A moderator's own case goes to another moderator.** As with organizers (§3), nobody decides a case they are part of:

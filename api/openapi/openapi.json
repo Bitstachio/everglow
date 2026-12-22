@@ -4297,6 +4297,78 @@
           "admin"
         ]
       }
+    },
+    "/api/v2/admin/metrics/safety": {
+      "get": {
+        "description": "Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.",
+        "operationId": "MetricsController_safety",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SafetyMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get whether moderation keeps up (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
     }
   },
   "info": {
@@ -8509,6 +8581,334 @@
           "freedBytes",
           "closedGalleries",
           "galleryLengths",
+          "days"
+        ]
+      },
+      "SafetyTotalsDto": {
+        "type": "object",
+        "properties": {
+          "filed": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "closed": {
+            "description": "Reports that closed, for any reason.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "photosAdded": {
+            "description": "To see reports against how much was shared.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "filed",
+          "closed",
+          "photosAdded"
+        ]
+      },
+      "OpenReportsDto": {
+        "type": "object",
+        "properties": {
+          "organizers": {
+            "type": "integer",
+            "description": "With the organizers of their event."
+          },
+          "platform": {
+            "type": "integer",
+            "description": "With the platform's moderators."
+          },
+          "oldestPlatformSince": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the one that has been with the moderators the longest reached them. Null when they have none."
+          }
+        },
+        "required": [
+          "organizers",
+          "platform",
+          "oldestPlatformSince"
+        ]
+      },
+      "ReportsByHoursDto": {
+        "type": "object",
+        "properties": {
+          "fromHours": {
+            "type": "integer",
+            "description": "Took longer than this."
+          },
+          "toHours": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Took no longer than this. Null for no upper end."
+          },
+          "reports": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromHours",
+          "toHours",
+          "reports"
+        ]
+      },
+      "DecidedReportsDto": {
+        "type": "object",
+        "properties": {
+          "decided": {
+            "type": "integer"
+          },
+          "withinGoal": {
+            "type": "integer",
+            "description": "Those decided within `goalHours`."
+          },
+          "medianMinutes": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Half took no longer. Null when none was decided."
+          }
+        },
+        "required": [
+          "decided",
+          "withinGoal",
+          "medianMinutes"
+        ]
+      },
+      "PlatformReportsDto": {
+        "type": "object",
+        "properties": {
+          "decided": {
+            "type": "integer"
+          },
+          "withinGoal": {
+            "type": "integer",
+            "description": "Those decided within `goalHours`."
+          },
+          "medianMinutes": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Half took no longer. Null when none was decided."
+          },
+          "goalHours": {
+            "type": "integer",
+            "description": "After how many hours a report with the moderators is overdue."
+          },
+          "byHours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportsByHoursDto"
+            }
+          },
+          "previous": {
+            "nullable": true,
+            "description": "The same over the days right before. Null when reports from then may have been deleted.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedReportsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "decided",
+          "withinGoal",
+          "medianMinutes",
+          "goalHours",
+          "byHours",
+          "previous"
+        ]
+      },
+      "IntimateImageReportsDto": {
+        "type": "object",
+        "properties": {
+          "limitHours": {
+            "type": "integer",
+            "description": "The legal limit, from when the report was filed."
+          },
+          "closed": {
+            "type": "integer",
+            "description": "Those that closed in the range. One that closed because its target was gone counts too: that takes a year, so nobody acted in time."
+          },
+          "inTime": {
+            "type": "integer",
+            "description": "Those of them that closed within the limit. The others were late."
+          },
+          "open": {
+            "type": "integer",
+            "description": "Open right now, whatever the range. `overdue` ones included."
+          },
+          "overdue": {
+            "type": "integer",
+            "description": "Open right now and past the limit, whatever the range: a deadline is being missed."
+          }
+        },
+        "required": [
+          "limitHours",
+          "closed",
+          "inTime",
+          "open",
+          "overdue"
+        ]
+      },
+      "ReportsByReasonDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Judged, and something was removed or suspended."
+          },
+          "dismissed": {
+            "type": "integer",
+            "description": "Judged, and left as it was."
+          },
+          "targetGone": {
+            "type": "integer",
+            "description": "Closed because what it was about was deleted. Not a verdict."
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportReason"
+              }
+            ]
+          },
+          "filed": {
+            "type": "integer",
+            "description": "The four below together."
+          }
+        },
+        "required": [
+          "open",
+          "removed",
+          "dismissed",
+          "targetGone",
+          "reason",
+          "filed"
+        ]
+      },
+      "ReportOutcomesDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Judged, and something was removed or suspended."
+          },
+          "dismissed": {
+            "type": "integer",
+            "description": "Judged, and left as it was."
+          },
+          "targetGone": {
+            "type": "integer",
+            "description": "Closed because what it was about was deleted. Not a verdict."
+          }
+        },
+        "required": [
+          "open",
+          "removed",
+          "dismissed",
+          "targetGone"
+        ]
+      },
+      "SafetyDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "filed": {
+            "type": "integer",
+            "nullable": true
+          },
+          "photosAdded": {
+            "type": "integer",
+            "nullable": true
+          },
+          "outcomes": {
+            "description": "Read from the reports themselves, so never unknown.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportOutcomesDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "filed",
+          "photosAdded",
+          "outcomes"
+        ]
+      },
+      "SafetyMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SafetyTotalsDto"
+          },
+          "open": {
+            "$ref": "#/components/schemas/OpenReportsDto"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformReportsDto"
+          },
+          "intimateImages": {
+            "$ref": "#/components/schemas/IntimateImageReportsDto"
+          },
+          "byReason": {
+            "description": "Reports filed in the range, without the ones in `aboutCaller`. Every reason is there.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportsByReasonDto"
+            }
+          },
+          "aboutCaller": {
+            "type": "integer",
+            "description": "Reports filed in the range that are about the caller, as in GET /admin/reports. `byReason` leaves them out, since it would give their reason away. Everything else counts them."
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SafetyDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "totals",
+          "open",
+          "platform",
+          "intimateImages",
+          "byReason",
+          "aboutCaller",
           "days"
         ]
       },

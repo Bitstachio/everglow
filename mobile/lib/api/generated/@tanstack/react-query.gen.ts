@@ -47,6 +47,7 @@ import {
   metricsControllerGrowth,
   metricsControllerOverview,
   metricsControllerPlans,
+  metricsControllerSafety,
   type Options,
   photosControllerConfirmUploads,
   photosControllerCreateUploadUrls,
@@ -194,6 +195,9 @@ import type {
   MetricsControllerPlansData,
   MetricsControllerPlansError,
   MetricsControllerPlansResponse,
+  MetricsControllerSafetyData,
+  MetricsControllerSafetyError,
+  MetricsControllerSafetyResponse,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsError,
   PhotosControllerConfirmUploadsResponse,
@@ -2807,4 +2811,31 @@ export const metricsControllerPlansOptions = (options?: Options<MetricsControlle
       return data;
     },
     queryKey: metricsControllerPlansQueryKey(options),
+  });
+
+export const metricsControllerSafetyQueryKey = (options?: Options<MetricsControllerSafetyData>) =>
+  createQueryKey("metricsControllerSafety", options);
+
+/**
+ * Get whether moderation keeps up (platform moderators)
+ *
+ * Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
+ */
+export const metricsControllerSafetyOptions = (options?: Options<MetricsControllerSafetyData>) =>
+  queryOptions<
+    MetricsControllerSafetyResponse,
+    AxiosError<MetricsControllerSafetyError>,
+    MetricsControllerSafetyResponse,
+    ReturnType<typeof metricsControllerSafetyQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await metricsControllerSafety({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: metricsControllerSafetyQueryKey(options),
   });
