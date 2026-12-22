@@ -56,7 +56,7 @@ neither line, so a heartbeat rule belongs only in an environment where the job i
 | Notification send            | `notification.send.run_completed`               | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false`  |
 | Notification receipts        | `notification.receipts.run_completed`           | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false`  |
 | Notification retention       | `notification.retention.run_completed`          | daily, 05:00 | always on                                       |
-| Daily totals                 | `totals.daily.run_completed`                    | daily, 00:20 Toronto | always on                               |
+| Daily totals                 | `totals.daily.run_completed`                    | daily, 00:30 Toronto | always on                               |
 
 The names are per job rather than one shared `scheduler.run_completed` with a `job` field: the failure events
 already existed as `<job>.run_failed` and must not change, the pair reads as one thing, and the names keep the
