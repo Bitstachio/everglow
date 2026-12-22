@@ -2,15 +2,7 @@ import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import { ArrayMaxSize, ArrayUnique, IsArray, IsISO8601, IsOptional, IsRFC3339, IsUUID } from "class-validator";
 import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
-
-/** Query string may send one value or many; class-transformer keeps a single string otherwise. */
-const toOptionalStringArray = ({ value }: { value: unknown }): string[] | undefined => {
-  if (value == null || value === "") return undefined;
-  const list = (Array.isArray(value) ? value : [value]).filter(
-    (item): item is string => typeof item === "string" && item.length > 0,
-  );
-  return list.length > 0 ? list : undefined;
-};
+import { toQueryList } from "src/common/validation/to-query-list";
 
 /** How many uploaders one list request may ask for. */
 const MAX_FILTER_VALUES = 100;
@@ -26,7 +18,7 @@ export class ListPhotosQueryDto extends CursorPageQueryDto {
       "yield an empty page. Omit for everyone.",
   })
   @IsOptional()
-  @Transform(toOptionalStringArray)
+  @Transform(toQueryList)
   @IsArray()
   @ArrayUnique()
   @ArrayMaxSize(MAX_FILTER_VALUES)
