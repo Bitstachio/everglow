@@ -91,7 +91,7 @@ Read only, for platform moderators and admins, one route per dashboard screen (`
 | `GET /admin/metrics/overview` | What happened per day, and how things stood at the end of the latest measured day.                                                                                                                                             |
 | `GET /admin/metrics/growth`   | The accounts made in the range: whether their first event was someone else's or their own, how many have a name, and how many are in an event.                                                                                 |
 | `GET /admin/metrics/events`   | The galleries that closed in the range: how many were live (photos from at least 3 people), how many guests they had, when the first guest joined and on which day photos came. Also how big the galleries open right now are. |
-| `GET /admin/metrics/plans`    | How often each limit refused someone, how much is stored, how full galleries were when they closed, and the gallery lengths picked for new events.                                                                             |
+| `GET /admin/metrics/plans`    | How many requests each limit refused, how much is stored, how full galleries were when they closed, and the gallery lengths picked for new events.                                                                             |
 
 **The range** is `from` and `to`, both included, in the days above. It ends yesterday at the latest, because today isn't over, and holds at most 90 days (`METRICS_MAX_DAYS`), enough for twelve weeks. Without either, it is the last 30 days.
 
@@ -110,6 +110,8 @@ A total adds up the days that were counted, and `range.daysCounted` says how man
 **What is written the moment it happens has no row for a quiet day.** `GallerySummary` and `LimitRefusalDay` can't say by themselves whether nothing happened on a day without rows, or whether it was before they existed. They began in the same release as `DailyTotals`, so the first day of those says which: a later day without rows is a real zero.
 
 **Events are told by the galleries that closed**, not by those created in the range. Only a summary says how many people added photos without reading the photos, and an event that just opened has not had its chance yet. One that was called off before it opened isn't counted. When the first guest joined, and the length of a gallery, come from the event itself, so those leave out events deleted since. Photos are kept by Toronto day while a gallery's days are those of its event, so near midnight a photo can count toward the day next to its own.
+
+**Refusals are only the requests the API refused** ([event-quotas.md](event-quotas.md), "Counting refusals"). The app stops people before it sends one where it can: the form for a new event gives way to the limit screen, an invite shows that the event is full, and the room left is checked before an upload. None of them is counted, so more people run into a limit than these numbers say. How many the app stops differs per limit, so the three can't be ranked against each other either.
 
 **Storage has two sources.** What is stored comes from the nightly totals, so a night that wasn't measured has none. How full galleries get comes from the ones that closed in the range, against the limit each had then. The lengths picked for new events are counted from the events, so they also cover days before the first row, and leave out events deleted since.
 
