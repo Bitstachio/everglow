@@ -11,6 +11,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { saveGallerySummary } from "./gallery-summary";
 import { PhotoPurgeService } from "./photo-purge.service";
 import { GALLERY_CLOSE_PHOTO_CHUNK_SIZE, GALLERY_EMPTIED_AFTER_MS } from "./photos.constants";
+import { removablePhotos } from "./removable-photos";
 
 /** What one run did. Bytes are a decimal string so the heartbeat stays JSON. */
 export interface GalleryCloseResult {
@@ -37,17 +38,7 @@ interface RemovedPhotos {
 
 type DueGallery = Pick<Event, "id" | "planId" | "galleryClosesAt">;
 
-/**
- * The photos a closed gallery no longer holds: every one without an OPEN
- * report, in an event that isn't under review. A reported photo stays as
- * evidence until its reports are closed, and every photo of an event under
- * review stays until the platform lifts it (docs/moderation.md §7). The sweep
- * removes them after that.
- */
-const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
-  reports: { none: { status: ReportStatus.OPEN } },
-  event: { underReviewAt: null },
-};
+const REMOVABLE_PHOTOS = removablePhotos();
 
 /**
  * Closes galleries whose window has ended (docs/event-quotas.md): marks the
