@@ -64,7 +64,7 @@ export const ProfileCard = ({
 
   return (
     <View accessible={!hasControls} accessibilityLabel={hasControls ? undefined : accessibilityLabel}>
-      <Paper tilt={false}>
+      <Paper>
         <View className="flex-row items-center gap-3.5">
           {onPressPhoto && !photoBusyLabel ? (
             <Pressable

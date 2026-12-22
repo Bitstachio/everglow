@@ -9,21 +9,11 @@ import { Pressable, Text, View } from "react-native";
 
 type PaperProps = {
   children: ReactNode;
-  /** Lay the paper slightly askew, like an object on a table. Default: left. */
-  tilt?: "left" | "slight" | "right" | false;
   className?: string;
 };
 
-const TILT_CLASSES = { left: "-rotate-2", slight: "-rotate-1", right: "rotate-1" } as const;
-
-export const Paper = ({ children, tilt = "left", className = "" }: PaperProps) => (
-  <View
-    className={["rounded-paper bg-paper px-5 pb-5 pt-5 shadow-paper", tilt ? TILT_CLASSES[tilt] : "", className]
-      .filter(Boolean)
-      .join(" ")}
-  >
-    {children}
-  </View>
+export const Paper = ({ children, className = "" }: PaperProps) => (
+  <View className={`rounded-paper bg-paper px-5 pb-5 pt-5 shadow-paper ${className}`.trim()}>{children}</View>
 );
 
 /** The printed head of a paper: what it is on the left, its number on the right, a rule beneath. */
