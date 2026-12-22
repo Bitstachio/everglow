@@ -139,6 +139,9 @@ const scheduleOf = (state: EventState): Partial<Prisma.EventUncheckedCreateInput
   }
 };
 
+/** Most of the id: a run makes thousands of people, and 8 characters of it were now and then the same for two. */
+const usernameOf = (id: string): string => `mx${id.replaceAll("-", "").slice(0, 24)}`;
+
 /** One event with every kind of member in it, its reports, bans and blocks, and the people outside it. */
 export const createWorld = async (
   client: PrismaClient,
@@ -162,7 +165,7 @@ export const createWorld = async (
   await client.userDetails.createMany({
     data: people
       .filter((person) => person !== "notOnboarded" && hasAccount(person))
-      .map((person) => ({ userId: ids[person], username: `mx${ids[person].slice(0, 8)}`, name: `Matrix ${person}` })),
+      .map((person) => ({ userId: ids[person], username: usernameOf(ids[person]), name: `Matrix ${person}` })),
   });
 
   const eventId = randomUUID();

@@ -17,7 +17,7 @@ UPDATE "User" SET "platformRole" = NULL WHERE id = '<user id>';
 | `MODERATOR` | Whoever moderates         | Everything on this page                                         |
 | `ADMIN`     | Whoever runs the platform | The same. What only an admin may do will come with its endpoint |
 
-Everything here about a moderator holds for an admin too: their own case goes to someone else, and either can take the other's. Grant `ADMIN` only after a release that knows the role is running everywhere; an older one doesn't let the account in.
+Everything here about a moderator holds for an admin too: their own case goes to someone else, and either can take the other's. Grant `ADMIN` only after a release that knows the role is running everywhere. An older one fails on every request that reads the account, other people's included, such as the member list of an event the admin is in. So before going back to an older release, set every `ADMIN` to `MODERATOR`.
 
 **Give the role to the account the moderator signs in to with Google.** The dashboard allows only Google, and someone who also has a password sign-in has two accounts with two ids. They sign in to the phone app with Google once, which creates the account, and this shows whether an id is that one:
 

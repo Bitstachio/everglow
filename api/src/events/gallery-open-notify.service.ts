@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Event, NotificationType, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { trackBackgroundWork } from "src/common/shutdown/background-work";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { membersToNotify, noticeMemberSelect } from "src/plans/gallery-notice-hours";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
@@ -28,8 +29,8 @@ const LOOKBACK_MS = 48 * 60 * 60 * 1000;
  * Queues the gallery-opened push from EV-141 / design 07.3: one notice per
  * member who was on the roll before `galleryOpensAt`. A gallery opens at
  * midnight, so the push waits until 09:00 where each member is; one that
- * opens during the day (its event was moved to today) is announced by the next
- * pass (gallery-notice-hours.ts). People who join after it opens, before 09:00
+ * opens during the day (its event was moved to today) is announced at once by
+ * `kick` (gallery-notice-hours.ts). People who join after it opens, before 09:00
  * included, get none: they came to an open event. Dedupe `gallery_opened:<eventId>:<userId>` makes reruns
  * and schedule moves while upcoming safe. A gallery whose notify throws is
  * logged and the pass carries on with the rest; later passes retry it for as
@@ -45,10 +46,23 @@ export class GalleryOpenNotifyService {
     this.logger.setContext(this.constructor.name);
   }
 
-  async notifyOpenedGalleries(now: Date = new Date()): Promise<GalleryOpenNotifyResult> {
+  /**
+   * After an event was moved to today and its gallery opened with it: announce
+   * it now rather than at the next pass. Never throws and never waits; a
+   * stopping API does wait for it.
+   */
+  kick(eventId: string): void {
+    trackBackgroundWork(this.notifyOpenedGalleries(new Date(), eventId)).catch((error: unknown) =>
+      this.logFailure(error, eventId),
+    );
+  }
+
+  /** One pass over every gallery that opened lately, or over one event's. */
+  async notifyOpenedGalleries(now: Date = new Date(), eventId?: string): Promise<GalleryOpenNotifyResult> {
     const since = new Date(now.getTime() - LOOKBACK_MS);
     const events = await this.prisma.event.findMany({
       where: {
+        ...(eventId && { id: eventId }),
         galleryOpensAt: { lte: now, gt: since },
         galleryClosedAt: null,
         deactivatedAt: null,
@@ -76,12 +90,16 @@ export class GalleryOpenNotifyService {
     try {
       return await this.notifyMembers(gallery, now);
     } catch (error) {
-      this.logger.error(
-        { err: error as Error, event: "event.gallery_open_notify.failed", eventId: gallery.id },
-        "Gallery opened push failed for a gallery; the next run retries it",
-      );
+      this.logFailure(error, gallery.id);
       return 0;
     }
+  }
+
+  private logFailure(error: unknown, eventId: string): void {
+    this.logger.error(
+      { err: error as Error, event: "event.gallery_open_notify.failed", eventId },
+      "Gallery opened push failed for a gallery; the next run retries it",
+    );
   }
 
   private async notifyMembers(gallery: OpenedGallery, now: Date): Promise<number> {

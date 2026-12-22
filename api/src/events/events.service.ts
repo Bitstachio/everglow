@@ -34,6 +34,7 @@ import {
   inviteNotFound,
   isInviteAccessLevel,
 } from "./events.invitation";
+import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
 import { assertNotHeldByPlatform, lockEventState, lockPendingModeration } from "src/moderation/pending-moderation";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
@@ -66,6 +67,7 @@ export class EventsService {
     private readonly imageUploads: ImageUploadService,
     private readonly eventPlanService: EventPlanService,
     private readonly photoVisibilityService: PhotoVisibilityService,
+    private readonly galleryOpenNotify: GalleryOpenNotifyService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -455,6 +457,7 @@ export class EventsService {
       });
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
+    if (reschedules && updated.galleryOpensAt <= now) this.galleryOpenNotify.kick(eventId);
 
     return updated;
   }
