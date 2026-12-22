@@ -56,8 +56,13 @@ describeDbSuite("plan metrics")("the numbers about plans against Postgres", () =
   const plansOf = (from: string, to = from) => service.plans({ from, to });
   const countedOn = (day: string, standing: object = {}) =>
     db.dailyTotals.create({ data: { day: date(day), ...HAPPENED, ...standing } });
-  const refused = (day: string, limit: PlanLimit, count: number, eventId: string | null = null) =>
-    db.limitRefusalDay.create({ data: { day: date(day), limit, count, eventId } });
+  const refused = (
+    day: string,
+    limit: PlanLimit,
+    count: number,
+    eventId: string | null = null,
+    limitValue: bigint | null = null,
+  ) => db.limitRefusalDay.create({ data: { day: date(day), limit, count, eventId, limitValue } });
   const closed = async (data: Partial<Prisma.GallerySummaryUncheckedCreateInput>) =>
     db.gallerySummary.create({
       data: {
@@ -122,6 +127,20 @@ describeDbSuite("plan metrics")("the numbers about plans against Postgres", () =
       { day: "2018-07-10", status: "COUNTED", activeEvents: 5, eventMembers: 2, eventStorage: 0 },
       { day: "2018-07-11", status: "COUNTED", activeEvents: 0, eventMembers: 4, eventStorage: 4 },
     ]);
+  });
+
+  it("adds up the rows of a day on which a limit changed, and counts their event once", async () => {
+    const full = randomUUID();
+    await refused(DAY, PlanLimit.EVENT_MEMBERS, 2, full, 50n);
+    await refused(DAY, PlanLimit.EVENT_MEMBERS, 3, full, 100n);
+    await refused(DAY, PlanLimit.ACTIVE_EVENTS, 4, null, 2n);
+    await refused(DAY, PlanLimit.ACTIVE_EVENTS, 1, null, 3n);
+
+    const { refusals, refusedEvents, days } = await plansOf(DAY);
+
+    expect(refusals).toMatchObject({ activeEvents: { value: 5 }, eventMembers: { value: 5 } });
+    expect(refusedEvents).toEqual({ eventMembers: 1, eventStorage: 0 });
+    expect(days).toMatchObject([{ day: DAY, activeEvents: 5, eventMembers: 5, eventStorage: 0 }]);
   });
 
   it("answers null, not zero, for what was never recorded", async () => {
