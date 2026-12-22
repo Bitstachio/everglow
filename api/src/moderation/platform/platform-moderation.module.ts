@@ -1,8 +1,11 @@
 import { Module } from "@nestjs/common";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import { PlansModule } from "src/plans/plans.module";
 import { ModerationModule } from "../moderation.module";
 import { AccountLookupController } from "./account-lookup.controller";
 import { AccountLookupService } from "./account-lookup.service";
+import { EventLookupController } from "./event-lookup.controller";
+import { EventLookupService } from "./event-lookup.service";
 import { PlatformAccountController } from "./platform-account.controller";
 import { PlatformAccountService } from "./platform-account.service";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
@@ -12,12 +15,18 @@ import { PlatformModeratorGuard } from "./platform-moderator.guard";
 
 /** The platform's moderation tools under /admin (docs/moderation.md §8). */
 @Module({
-  imports: [ModerationModule],
-  controllers: [PlatformAccountController, AccountLookupController, PlatformModerationController],
+  imports: [ModerationModule, PlansModule],
+  controllers: [
+    PlatformAccountController,
+    AccountLookupController,
+    EventLookupController,
+    PlatformModerationController,
+  ],
   // PhotoPurgeService is stateless; provided here as ModerationModule does.
   providers: [
     PlatformAccountService,
     AccountLookupService,
+    EventLookupService,
     PlatformModerationService,
     PlatformEnforcementService,
     PlatformModeratorGuard,

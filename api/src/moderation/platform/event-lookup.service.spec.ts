@@ -1,0 +1,72 @@
+import { PrismaClient } from "generated/prisma/client";
+import { DeepMockProxy, mockDeep } from "jest-mock-extended";
+import { EventPlanService } from "src/plans/event-plan.service";
+import { PrismaService } from "src/prisma/prisma.service";
+import { EventLookupService } from "./event-lookup.service";
+
+// What the filters find is in test/db/event-lookup.db.spec.ts, on a real Postgres.
+describe("EventLookupService", () => {
+  const moderatorId = "11111111-1111-4111-8111-111111111111";
+  const eventId = "22222222-2222-4222-8222-222222222222";
+  const now = new Date("2026-06-10T12:00:00.000Z");
+  const event = {
+    id: eventId,
+    title: "Lake weekend",
+    description: "Bring a dish",
+    planId: "plan",
+    bonusStorageBytes: 0n,
+    createdAt: now,
+    galleryOpensAt: now,
+  };
+  const plan = { id: "plan", code: "FREE", memberLimit: 30, storageLimitBytes: null, galleryWindowOptions: [7] };
+  const logger = { setContext: jest.fn(), info: jest.fn() };
+  let prisma: DeepMockProxy<PrismaClient>;
+  let service: EventLookupService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma = mockDeep<PrismaClient>();
+    prisma.event.findMany.mockResolvedValue([event] as never);
+    prisma.plan.findUnique.mockResolvedValue(plan as never);
+    prisma.eventAccess.findMany.mockResolvedValue([]);
+    (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([]);
+    (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
+    (prisma.report.groupBy as jest.Mock).mockResolvedValue([]);
+    const plans = new EventPlanService(prisma as unknown as PrismaService);
+    service = new EventLookupService(prisma as unknown as PrismaService, plans, logger as never);
+  });
+
+  describe("search", () => {
+    it("logs who looked and what was shown, never the text they searched for", async () => {
+      await service.search(moderatorId, { q: "Lake", galleryState: "OPEN" });
+
+      expect(logger.info.mock.calls).toEqual([
+        [
+          {
+            event: "event.listed",
+            moderatorId,
+            eventIds: [eventId],
+            searchedBy: "title",
+            status: undefined,
+            galleryState: "OPEN",
+            audit: true,
+          },
+          expect.any(String),
+        ],
+      ]);
+      expect(JSON.stringify(logger.info.mock.calls).toLowerCase()).not.toContain("lake");
+    });
+
+    it("counts for the whole page at once, not for each event", async () => {
+      const events = [1, 2, 3].map((n) => ({ ...event, id: eventId.replace(/.$/, String(n)) }));
+      prisma.event.findMany.mockResolvedValue(events as never);
+
+      await service.search(moderatorId, { limit: 3 });
+
+      for (const query of [prisma.eventAccess.findMany, prisma.eventAccess.groupBy, prisma.photo.groupBy]) {
+        expect(query).toHaveBeenCalledTimes(1);
+      }
+      expect(prisma.report.groupBy).toHaveBeenCalledTimes(1);
+    });
+  });
+});
