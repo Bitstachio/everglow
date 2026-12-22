@@ -64,6 +64,7 @@ To go back, unset it and deploy.
 | Endpoint                                        | Does                                                                                                      |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `GET /admin/me`                                 | Who you are signed in as, and your role: `MODERATOR` or `ADMIN` |
+| `GET /admin/users`                              | Find an account: `?q=` a part of its username or its id, `?status=SUSPENDED` or `DELETING`. Newest first. Logged with your id (`user.listed`), without the search text |
 | `GET /admin/audit-log`                          | What moderators and admins did, newest first. `?actorId=`, `?action=` (repeat it for several), `?createdAfter=` and `?createdBefore=`. What others did to a report about you is left out |
 | `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=ORGANIZERS`, `?status=`, `?eventId=` to look elsewhere. Reports about you come apart, under `aboutCaller` |
 | `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt`. Logged with your id (`report.viewed`) |
