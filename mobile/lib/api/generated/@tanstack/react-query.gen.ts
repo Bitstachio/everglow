@@ -11,6 +11,8 @@ import type { AxiosError } from "axios";
 
 import { client } from "../client.gen";
 import {
+  accountLookupControllerListEvents,
+  accountLookupControllerOpen,
   accountLookupControllerSearch,
   appControllerGetHello,
   blocksControllerBlock,
@@ -78,6 +80,12 @@ import {
   usersControllerUpdateMe,
 } from "../sdk.gen";
 import type {
+  AccountLookupControllerListEventsData,
+  AccountLookupControllerListEventsError,
+  AccountLookupControllerListEventsResponse,
+  AccountLookupControllerOpenData,
+  AccountLookupControllerOpenError,
+  AccountLookupControllerOpenResponse,
   AccountLookupControllerSearchData,
   AccountLookupControllerSearchError,
   AccountLookupControllerSearchResponse,
@@ -1817,6 +1825,110 @@ export const accountLookupControllerSearchInfiniteOptions = (options?: Options<A
         return data;
       },
       queryKey: accountLookupControllerSearchInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
+
+export const accountLookupControllerOpenQueryKey = (options: Options<AccountLookupControllerOpenData>) =>
+  createQueryKey("accountLookupControllerOpen", options);
+
+/**
+ * Get an account in context (platform moderators)
+ *
+ * Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).
+ */
+export const accountLookupControllerOpenOptions = (options: Options<AccountLookupControllerOpenData>) =>
+  queryOptions<
+    AccountLookupControllerOpenResponse,
+    AxiosError<AccountLookupControllerOpenError>,
+    AccountLookupControllerOpenResponse,
+    ReturnType<typeof accountLookupControllerOpenQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountLookupControllerOpen({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountLookupControllerOpenQueryKey(options),
+  });
+
+export const accountLookupControllerListEventsQueryKey = (options: Options<AccountLookupControllerListEventsData>) =>
+  createQueryKey("accountLookupControllerListEvents", options);
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEventsOptions = (options: Options<AccountLookupControllerListEventsData>) =>
+  queryOptions<
+    AccountLookupControllerListEventsResponse,
+    AxiosError<AccountLookupControllerListEventsError>,
+    AccountLookupControllerListEventsResponse,
+    ReturnType<typeof accountLookupControllerListEventsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountLookupControllerListEvents({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountLookupControllerListEventsQueryKey(options),
+  });
+
+export const accountLookupControllerListEventsInfiniteQueryKey = (
+  options: Options<AccountLookupControllerListEventsData>,
+): QueryKey<Options<AccountLookupControllerListEventsData>> =>
+  createQueryKey("accountLookupControllerListEvents", options, true);
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEventsInfiniteOptions = (
+  options: Options<AccountLookupControllerListEventsData>,
+) => {
+  const opts = infiniteQueryOptions<
+    AccountLookupControllerListEventsResponse,
+    AxiosError<AccountLookupControllerListEventsError>,
+    InfiniteData<AccountLookupControllerListEventsResponse>,
+    QueryKey<Options<AccountLookupControllerListEventsData>>,
+    string | Pick<QueryKey<Options<AccountLookupControllerListEventsData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<AccountLookupControllerListEventsData>>[0],
+          "body" | "headers" | "path" | "query"
+        > =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await accountLookupControllerListEvents({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: accountLookupControllerListEventsInfiniteQueryKey(options),
     },
   );
   return opts as Omit<typeof opts, "initialData">;

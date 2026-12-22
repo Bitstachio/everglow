@@ -780,6 +780,102 @@ export type AccountListResponseDto = {
 
 export type AccountStatus = "ACTIVE" | "SUSPENDED" | "DELETING";
 
+export type ReportCountsDto = {
+  /**
+   * All of them, the ones closed without a verdict included.
+   */
+  total: number;
+  open: number;
+  /**
+   * Closed as ACTIONED.
+   */
+  upheld: number;
+  dismissed: number;
+};
+
+export type AccountEventBanDto = {
+  eventId: string;
+  title: string;
+  bannedAt: string;
+};
+
+export type AccountEventDto = {
+  eventId: string;
+  title: string;
+  status: EventStatus;
+  galleryState: GalleryState;
+  /**
+   * The account's role in the event.
+   */
+  accessLevel: AccessLevel;
+  joinedAt: string;
+};
+
+export type AccountEventListResponseDto = {
+  items: Array<AccountEventDto>;
+  /**
+   * Opaque cursor for the next page (GET /admin/users/:userId/events); null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type AccountDetailResponseDto = {
+  id: string;
+  /**
+   * Null until the account is onboarded.
+   */
+  name: string | null;
+  /**
+   * Null until the account is onboarded.
+   */
+  username: string | null;
+  createdAt: string;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  /**
+   * When its deletion started; null when it isn't being deleted. The account is gone once it finishes.
+   */
+  deletionStartedAt: string | null;
+  /**
+   * Events the account is in, in any role, closed ones included.
+   */
+  eventCount: number;
+  /**
+   * When it accepted the terms of use; null when it signed up before that was recorded.
+   */
+  termsAcceptedAt: string | null;
+  /**
+   * Reports about the account or its photos, in either queue.
+   */
+  reportsReceived: ReportCountsDto;
+  /**
+   * Reports the account filed, without those about the caller: who filed a report about a moderator is not theirs to know.
+   */
+  reportsFiled: ReportCountsDto;
+  /**
+   * People the account blocked, without the caller: nobody is told who blocked them.
+   */
+  blocksMade: number;
+  /**
+   * People who blocked the account. Null on the caller's own account.
+   */
+  blocksReceived: number | null;
+  /**
+   * Events the account is banned from.
+   */
+  eventBanCount: number;
+  /**
+   * The latest 50 of those bans, newest first.
+   */
+  eventBans: Array<AccountEventBanDto>;
+  /**
+   * The first page of its events, last joined first.
+   */
+  events: AccountEventListResponseDto;
+};
+
 /**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
@@ -2846,6 +2942,100 @@ export type AccountLookupControllerSearchResponses = {
 
 export type AccountLookupControllerSearchResponse =
   AccountLookupControllerSearchResponses[keyof AccountLookupControllerSearchResponses];
+
+export type AccountLookupControllerOpenData = {
+  body?: never;
+  path: {
+    userId: string;
+  };
+  query?: never;
+  url: "/api/v2/admin/users/{userId}";
+};
+
+export type AccountLookupControllerOpenErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No account with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountLookupControllerOpenError =
+  AccountLookupControllerOpenErrors[keyof AccountLookupControllerOpenErrors];
+
+export type AccountLookupControllerOpenResponses = {
+  /**
+   * The account
+   */
+  200: {
+    data: AccountDetailResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AccountLookupControllerOpenResponse =
+  AccountLookupControllerOpenResponses[keyof AccountLookupControllerOpenResponses];
+
+export type AccountLookupControllerListEventsData = {
+  body?: never;
+  path: {
+    userId: string;
+  };
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+  };
+  url: "/api/v2/admin/users/{userId}/events";
+};
+
+export type AccountLookupControllerListEventsErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No account with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountLookupControllerListEventsError =
+  AccountLookupControllerListEventsErrors[keyof AccountLookupControllerListEventsErrors];
+
+export type AccountLookupControllerListEventsResponses = {
+  /**
+   * Events, last joined first
+   */
+  200: {
+    data: AccountEventListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AccountLookupControllerListEventsResponse =
+  AccountLookupControllerListEventsResponses[keyof AccountLookupControllerListEventsResponses];
 
 export type PlatformModerationControllerListReportsData = {
   body?: never;
