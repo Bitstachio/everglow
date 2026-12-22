@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
@@ -19,7 +19,9 @@ export class GalleryOpenNotifyScheduler {
     this.logger.setContext(this.constructor.name);
   }
 
-  @Cron(CronExpression.EVERY_5_MINUTES)
+  // Every time zone is a multiple of 15 minutes from UTC, so one pass falls on 09:00 in each of them. Passes in
+  // between would only keep an idle database awake.
+  @Cron("*/15 * * * *")
   async handleOpened(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Gallery open notify",

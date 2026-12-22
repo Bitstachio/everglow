@@ -64,6 +64,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       {} as never,
       {} as never,
       {} as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
   const prepOn = (prisma: unknown) =>
