@@ -1,5 +1,4 @@
-import { Modal, View, FlatList, Pressable, useWindowDimensions } from "react-native";
-import { formatDateTime } from "@/lib/format-date";
+import { Modal, View, FlatList, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -8,15 +7,15 @@ import { Avatar, DeletedAvatar } from "@/components/ui/avatar";
 import { CloseButton } from "@/components/ui/top-bar";
 import { Button } from "@/components/ui/button";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
-import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { photoPreview } from "../../lib/photo-preview";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { GalleryDeleteDialog } from "../gallery-delete-dialog";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
 import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
 import { PhotoPager } from "./photo-pager";
+import { formatEventMoment } from "../../lib/event-clock";
 import { usePhotoViewer } from "./use-photo-viewer";
+import { ViewerThumbnail } from "./viewer-thumbnail";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import type { RenewPhoto } from "./use-viewer-photo";
@@ -25,6 +24,8 @@ import type { PhotoResponseDto } from "../../types";
 type Props = {
   frame: GalleryPhoto | null;
   frames: GalleryPhoto[];
+  /** The event's: when a photo was added is told on its clock. */
+  timeZone: string;
   canDelete: boolean;
   isOwn: boolean;
   busy: boolean;
@@ -45,7 +46,6 @@ type Props = {
   onLoadMore: () => void;
   hasMore: boolean;
   deleteTargets: PhotoResponseDto[] | null;
-  isDeleting: boolean;
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
   /** Report this frame (10.1). Runs once the viewer has closed, since the report opens over the roll. */
@@ -101,7 +101,7 @@ export const PhotoViewer = (props: Props) => {
   const uploader = frame?.uploader;
   const name =
     uploader?.name ?? frame?.by ?? (frame?.deleted ? t("photo.deletedAccount") : t("gallery.unknownUploader"));
-  const time = frame ? formatDateTime(frame.photo.createdAt) : "";
+  const time = frame ? formatEventMoment({ timezone: props.timeZone }, frame.photo.createdAt) : "";
   // Access changes clear the viewer immediately; ordinary closes retain its
   // contents until the native fade completes and invokes onDismiss.
   if (!frame) return null;
@@ -151,7 +151,8 @@ export const PhotoViewer = (props: Props) => {
                 }}
                 className="min-h-11 flex-1 flex-row items-center gap-2"
               >
-                <EdgePrint size="frame-label" numberOfLines={2} className="flex-1">
+                {/* Not cut: three lines fit the row. */}
+                <EdgePrint size="frame-label" className="flex-1">
                   <EdgeValue>{name}</EdgeValue>
                   {" · "}
                   {time}
@@ -214,28 +215,12 @@ export const PhotoViewer = (props: Props) => {
                 onEndReached={props.onLoadMore}
                 onEndReachedThreshold={0.5}
                 renderItem={({ item }) => (
-                  <Pressable
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel={t("photo.labelBy", {
-                      number: item.number,
-                      name: item.by ?? (item.deleted ? t("photo.deletedAccount") : t("gallery.unknownUploader")),
-                    })}
-                    accessibilityState={{ selected: item.photo.id === frame?.photo.id }}
-                    onPress={() => props.onMove(item.photo.id)}
-                    style={{
-                      width: stripStep - 4,
-                      height: Math.round(((stripStep - 4) * 9) / 11),
-                      marginHorizontal: 2,
-                    }}
-                    className={item.photo.id === frame?.photo.id ? "border-2 border-text" : "opacity-50"}
-                  >
-                    <RetryingPhoto
-                      testID="viewer-thumbnail-photo"
-                      {...photoPreview(item.photo)}
-                      className="h-full w-full"
-                      contentFit="cover"
-                    />
-                  </Pressable>
+                  <ViewerThumbnail
+                    frame={item}
+                    selected={item.photo.id === frame?.photo.id}
+                    step={stripStep}
+                    onMove={props.onMove}
+                  />
                 )}
               />
             </View>
@@ -295,12 +280,10 @@ export const PhotoViewer = (props: Props) => {
         onClose={props.onCancelDelete}
         kind="confirm"
         accessibilityLabel={t("gallery.deleteTitle", { count: props.deleteTargets?.length ?? 0 })}
-        dismissible={!props.isDeleting}
       >
         {props.deleteTargets?.length ? (
           <GalleryDeleteDialog
             count={props.deleteTargets.length}
-            busy={props.isDeleting}
             onCancel={props.onCancelDelete}
             onConfirm={props.onConfirmDelete}
           />

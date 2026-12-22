@@ -1,6 +1,7 @@
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -18,7 +19,7 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-leila", name: "Leila Haddad", username: "leila.h", accessLevel: "PARTICIPANT" }),
 ];
-const mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
+let mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
 let mockUserId = "u-participant";
 
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: mockUserId } }) }));
@@ -35,6 +36,8 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("expo-router", () => ({
   router: new Proxy({}, { get: (_target, key: keyof typeof mockRouter) => mockRouter[key] }),
   useLocalSearchParams: () => mockParams(),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 
 const initialMetrics = {
@@ -60,6 +63,7 @@ const renderScreen = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUserId = "u-participant";
+  mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
   mockReportPhoto.mockImplementation(filed);
   mockReportMember.mockImplementation(filed);
   mockReportEvent.mockImplementation(filed);
@@ -88,6 +92,15 @@ describe("a frame (10.1–10.4)", () => {
     expect(mockReportPhoto).toHaveBeenCalledWith(
       expect.objectContaining({ path: { photoId: "photo-144" }, body: { reason: "HARASSMENT" } }),
     );
+  });
+
+  test("a photo without copies (HEIC) shows its original, without asking for a thumbnail", async () => {
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila", contentType: "image/heic", displayUrl: null });
+    await renderScreen();
+    await screen.findByLabelText("▸ 144 · Leila");
+    expect(screen.getByTestId("report-subject-photo", { includeHiddenElements: true }).props.source).toEqual([
+      { uri: mockPhoto.url, cacheKey: "photo:photo-144:original" },
+    ]);
   });
 
   test("a serious reason goes only to Everglow, and the ticket has no footer line", async () => {
@@ -125,6 +138,21 @@ describe("a frame (10.1–10.4)", () => {
     await user().press(screen.getByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText("This photo isn’t in the event anymore.")).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
+  test("someone at the day's limit hears when they can report again, and keeps the ticket", async () => {
+    mockReportPhoto.mockRejectedValue(createApiError("Too many", { status: 429, code: "REPORT_DAILY_LIMIT_REACHED" }));
+    await renderScreen();
+    await user().press(screen.getByRole("checkbox", { name: "Spam" }));
+    await user().press(screen.getByRole("button", { name: "Send report" }));
+
+    expect(
+      await screen.findByText(
+        "You've sent all the reports you can in this event today. Try again tomorrow. You can still report a child at risk or an intimate image.",
+      ),
+    ).toBeOnTheScreen();
     expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
@@ -195,3 +223,13 @@ test("the whole roll goes to Everglow (10.6)", async () => {
 });
 
 const user = () => userEvent.setup();
+
+test("two quick taps send one report", async () => {
+  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" });
+  mockReportPhoto.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await userEvent.setup().press(screen.getByRole("checkbox", { name: "Harassment" }));
+  await pressTwice(screen.getByRole("button", { name: "Send report" }));
+  await waitFor(() => expect(mockReportPhoto).toHaveBeenCalled());
+  expect(mockReportPhoto).toHaveBeenCalledTimes(1);
+});

@@ -4,7 +4,8 @@ import { DialogCard } from "@/components/ui/dialog-card";
 
 type GalleryDeleteDialogProps = {
   count: number;
-  busy: boolean;
+  /** While the answer is awaited, where it is. The gallery doesn't: its photos go at the tap. */
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -17,8 +18,8 @@ export const GalleryDeleteDialog = ({ count, busy, onConfirm, onCancel }: Galler
   const { t } = useTranslation("event");
   return (
     <DialogCard title={t("gallery.deleteTitle", { count })} body={t("gallery.deleteBody", { count })}>
-      <Button title={t("viewer.deleteConfirm")} variant="danger" isLoading={busy} onPress={onConfirm} />
-      <Button title={t("viewer.deleteCancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+      <Button title={t("viewer.deleteConfirm", { count })} variant="danger" isLoading={busy} onPress={onConfirm} />
+      <Button title={t("viewer.deleteCancel", { count })} variant="secondary" disabled={busy} onPress={onCancel} />
     </DialogCard>
   );
 };

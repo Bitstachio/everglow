@@ -20,6 +20,7 @@ import { ImageUploadService } from "src/images/image-upload.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
+import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { UserAvatarService } from "src/users/user-avatar.service";
 import { UsersService } from "src/users/users.service";
 import {
@@ -77,6 +78,16 @@ describeDbSuite("account races")("account races against Postgres", () => {
   const suspend = (prisma: unknown, id: string) => enforcementOn(prisma).suspendUser(id, randomUUID());
   const isSuspended = async (eventId: string) =>
     (await a.event.findUniqueOrThrow({ where: { id: eventId } })).suspendedAt !== null;
+  const usersOn = (prisma: unknown) =>
+    new UsersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      quietLogger() as never,
+    );
   const startDeletion = (id: string) => b.user.update({ where: { id }, data: { deletionStartedAt: new Date() } });
   /** Starts `change` and gives it up to 200 ms: it may have to wait for a lock the request under test holds. */
   const meanwhile = (change: () => Promise<unknown>, started: Promise<unknown>[]) => () => {
@@ -250,6 +261,70 @@ describeDbSuite("account races")("account races against Postgres", () => {
     });
   });
 
+  describe("lifting a deleted account's suspension by its old id", () => {
+    const moderatorId = randomUUID();
+    let formerUserId: string;
+    let sub: string;
+
+    const signInOn = (prisma: unknown) => usersOn(prisma).resolveByProviderSub(sub, Math.floor(Date.now() / 1000));
+    const lift = () => enforcementOn(b).unsuspendUser(formerUserId, moderatorId);
+    const suspendedAtOf = async (id: string) => (await a.user.findUniqueOrThrow({ where: { id } })).suspendedAt;
+
+    beforeEach(async () => {
+      formerUserId = randomUUID();
+      sub = `${SUB_PREFIX}${formerUserId}`;
+      const deletedAt = new Date(Date.now() - 3_600_000);
+      await a.deletedProviderSub.create({
+        data: { providerSubHash: hashProviderSub(sub), formerUserId, deletedAt, suspendedAt: deletedAt },
+      });
+    });
+    afterEach(() => a.deletedProviderSub.deleteMany({ where: { providerSubHash: hashProviderSub(sub) } }));
+
+    it("keeps it lifted when the person signs in again at the same moment", async () => {
+      const created = await signInOn(changedAfter(a, "DeletedProviderSub", "findUnique", lift));
+
+      expect(created.suspendedAt).toBeNull();
+    });
+
+    it("lifts it from the new account once the person has signed in again", async () => {
+      const created = await signInOn(a);
+      expect(created.suspendedAt).not.toBeNull();
+
+      await lift();
+      expect(await suspendedAtOf(created.id)).toBeNull();
+
+      // Lifting it twice is fine.
+      expect(await outcomeOf(lift())).toBe("succeeded");
+    });
+
+    it("waits for a sign-in that is moving it, and lifts it from the new account", async () => {
+      const started: Promise<unknown>[] = [];
+      const created = await signInOn(changedAfter(a, "DeletedProviderSub", "updateMany", meanwhile(lift, started)));
+
+      expect(await started[0]).toBe("succeeded");
+      expect(await suspendedAtOf(created.id)).toBeNull();
+    });
+
+    it("answers 404, changing nothing, when the new account was suspended for something else", async () => {
+      const created = await signInOn(a);
+      await lift();
+      await suspend(a, created.id);
+
+      expect(await outcomeOf(lift())).toBeInstanceOf(NotFoundException);
+      expect(await suspendedAtOf(created.id)).not.toBeNull();
+    });
+
+    it("leaves other people's suspensions alone", async () => {
+      const other = await newUser();
+      await suspend(a, other);
+      await signInOn(a);
+
+      await lift();
+
+      expect(await suspendedAtOf(other)).not.toBeNull();
+    });
+  });
+
   it("never purges the file of a photo confirmed while its uploader's account is prepared for deletion", async () => {
     const [host, uploader] = [await newUser(), await newUser()];
     const eventId = await newEvent([host]);
@@ -267,16 +342,6 @@ describeDbSuite("account races")("account races against Postgres", () => {
   it("counts one username change when the same change is sent twice", async () => {
     const id = await newUser();
     const username = `t${id.slice(0, 8)}`;
-    const usersOn = (prisma: unknown) =>
-      new UsersService(
-        prisma as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        quietLogger() as never,
-      );
     // One change is used up, so a second count of this one would hit the limit.
     await usersOn(a).update(id, { username: `s${id.slice(0, 8)}` });
     const second = usersOn(changedAfter(a, "User", "findUnique", () => usersOn(b).update(id, { username })));
@@ -299,20 +364,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
     const coversOn = (prisma: unknown) =>
       new EventCoverService(prisma as never, eventsOn(prisma), imagesOn(), quietLogger() as never);
     const avatarsOn = (prisma: unknown) =>
-      new UserAvatarService(
-        prisma as never,
-        new UsersService(
-          prisma as never,
-          {} as never,
-          {} as never,
-          {} as never,
-          {} as never,
-          {} as never,
-          quietLogger() as never,
-        ),
-        imagesOn(),
-        quietLogger() as never,
-      );
+      new UserAvatarService(prisma as never, usersOn(prisma), imagesOn(), quietLogger() as never);
 
     it("sets an event's cover and removes it without an error", async () => {
       const host = await newUser();

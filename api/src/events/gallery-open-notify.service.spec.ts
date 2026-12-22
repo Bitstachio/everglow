@@ -2,7 +2,14 @@ import { NotificationType } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { noticeMemberSelect } from "src/plans/gallery-notice-hours";
 import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
+
+/** A member as the query returns them, with the time zone of the phone they last used. */
+const member = (userId: string, timezone?: string) => ({
+  userId,
+  user: { devices: timezone ? [{ timezone }] : [] },
+});
 
 describe("GalleryOpenNotifyService", () => {
   const now = new Date("2026-11-08T12:00:00.000Z");
@@ -29,7 +36,7 @@ describe("GalleryOpenNotifyService", () => {
   beforeEach(() => {
     prisma = {
       event: { findMany: jest.fn().mockResolvedValue([opened("e1")]) },
-      eventAccess: { findMany: jest.fn().mockResolvedValue([{ userId: "u1" }]) },
+      eventAccess: { findMany: jest.fn().mockResolvedValue([member("u1")]) },
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<number>) => fn({})),
     };
     notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
@@ -47,7 +54,7 @@ describe("GalleryOpenNotifyService", () => {
     expect(result).toEqual({ notified: 1, events: 1 });
     expect(prisma.eventAccess.findMany).toHaveBeenCalledWith({
       where: { eventId: "e1", createdAt: { lte: opensAt } },
-      select: { userId: true },
+      select: noticeMemberSelect,
     });
     expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), NotificationType.GALLERY_OPENED, ["u1"], {
       eventId: "e1",
@@ -62,12 +69,12 @@ describe("GalleryOpenNotifyService", () => {
     expect(notifications.kick).not.toHaveBeenCalled();
   });
 
-  it("only looks at galleries that opened in the last 36 hours and are not closed, deactivated, suspended or under review", async () => {
+  it("only looks at galleries that opened in the last 48 hours and are not closed, deactivated, suspended or under review", async () => {
     await service.notifyOpenedGalleries(now);
 
     const [query] = prisma.event.findMany.mock.calls[0] as [{ where: unknown }];
     expect(query.where).toEqual({
-      galleryOpensAt: { lte: now, gt: new Date("2026-11-07T00:00:00.000Z") },
+      galleryOpensAt: { lte: now, gt: new Date("2026-11-06T12:00:00.000Z") },
       galleryClosedAt: null,
       deactivatedAt: null,
       suspendedAt: null,
@@ -89,8 +96,8 @@ describe("GalleryOpenNotifyService", () => {
   it("adds up notices across events and kicks the sender once", async () => {
     prisma.event.findMany.mockResolvedValue([opened("e1"), opened("e2")]);
     prisma.eventAccess.findMany
-      .mockResolvedValueOnce([{ userId: "u1" }, { userId: "u2" }])
-      .mockResolvedValueOnce([{ userId: "u3" }]);
+      .mockResolvedValueOnce([member("u1"), member("u2")])
+      .mockResolvedValueOnce([member("u3")]);
     notifications.notify.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
 
     const result = await service.notifyOpenedGalleries(now);
@@ -188,16 +195,32 @@ describe("GalleryOpenNotifyService", () => {
     expect(result).toEqual({ notified: 1, events: 1 });
   });
 
-  it("waits for the morning in the event's time zone, without holding back the others", async () => {
-    prisma.event.findMany.mockResolvedValue([{ ...opened("asleep"), timezone: "America/Vancouver" }, opened("e1")]);
+  it("waits for each member's own morning, and takes the event's clock for a member whose zone is unknown", async () => {
+    // Noon at the event, 04:00 in Vancouver.
+    prisma.eventAccess.findMany.mockResolvedValue([
+      member("asleep", "America/Vancouver"),
+      member("awake", "America/Halifax"),
+      member("unknown"),
+    ]);
+    // The event's day began at 20:00 the evening before in Halifax, so 09:00 there comes an hour later.
+    const halifaxMorning = new Date("2026-11-08T13:00:00.000Z");
 
-    const result = await service.notifyOpenedGalleries(now);
+    await service.notifyOpenedGalleries(now);
+    await service.notifyOpenedGalleries(halifaxMorning);
 
-    expect(result).toEqual({ notified: 1, events: 1 });
-    expect(notifications.notify).toHaveBeenCalledTimes(1);
-    expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), NotificationType.GALLERY_OPENED, ["u1"], {
-      eventId: "e1",
-    });
+    expect(notifications.notify.mock.calls.map(([, , userIds]) => userIds as string[])).toEqual([
+      ["unknown"],
+      ["awake", "unknown"],
+    ]);
+  });
+
+  it("opens no transaction while everybody on the roll is still asleep", async () => {
+    prisma.eventAccess.findMany.mockResolvedValue([member("asleep", "America/Vancouver")]);
+
+    await expect(service.notifyOpenedGalleries(now)).resolves.toEqual({ notified: 0, events: 1 });
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(notifications.kick).not.toHaveBeenCalled();
   });
 
   describe("kick, after an event was moved to today", () => {

@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength } from "class-validator";
+import { IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinDate } from "class-validator";
 import { ReportHoldReason } from "generated/prisma/client";
+import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { ResolveReportDto } from "../../dto/resolve-report.dto";
 
 /**
@@ -27,10 +28,14 @@ export class SetReportHoldDto {
   reason: ReportHoldReason;
 }
 
+/** Before Everglow existed, so a date this old is a mistake. */
+const EARLIEST_SUBMISSION = new Date("2020-01-01T00:00:00.000Z");
+
 export class RecordAuthorityReportDto {
   @ApiProperty({ description: "The CyberTipline report number, or the police file number.", maxLength: 100 })
   @IsString()
   @IsNotEmpty()
+  @IsReadableLine()
   @MaxLength(100)
   reference: string;
 
@@ -40,5 +45,6 @@ export class RecordAuthorityReportDto {
   @IsOptional()
   @Type(() => Date)
   @IsDate()
+  @MinDate(EARLIEST_SUBMISSION)
   submittedAt?: Date;
 }

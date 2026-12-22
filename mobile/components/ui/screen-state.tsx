@@ -28,8 +28,6 @@ type LoadError = {
   retryLabel?: string;
   /** A retry is on its way. */
   retrying?: boolean;
-  /** Full-screen only: a back button in the top bar, so a failed screen is never a dead end. */
-  onBack?: () => void;
   /** Defaults to `common:actions.back`. */
   backLabel?: string;
 };
@@ -37,6 +35,8 @@ type LoadError = {
 type ScreenStateProps = (Loading | LoadError) & {
   /** Inside a screen that draws its own chrome, instead of filling the screen. */
   inline?: boolean;
+  /** Full-screen only: a back button in the top bar, so a slow or failed screen is never a dead end. */
+  onBack?: () => void;
 };
 
 /**
@@ -47,6 +47,16 @@ type ScreenStateProps = (Loading | LoadError) & {
 export const ScreenState = (props: ScreenStateProps) => {
   if (props.state === "loading") {
     const label = props.label ?? i18n.t("actions.loading", { ns: "common" });
+    if (props.onBack && !props.inline) {
+      return (
+        <SafeAreaView className="flex-1 bg-ground">
+          <TopBar
+            left={<BackButton accessibilityLabel={i18n.t("actions.back", { ns: "common" })} onPress={props.onBack} />}
+          />
+          <ScreenState state="loading" label={label} />
+        </SafeAreaView>
+      );
+    }
     return (
       <View
         testID="screen-state-loading"

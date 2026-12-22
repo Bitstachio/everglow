@@ -84,7 +84,7 @@ When an action started from the sheet is in progress (deleting, leaving, saving)
 
 ### Motion
 
-The sheet slides up from the bottom edge while the background dims, and reverses on close. When the device asks for reduced motion, it fades instead.
+The sheet slides up from the bottom edge while the background dims, and reverses on close. It travels its own height, so it starts to show at once. The background clears as the sheet is dragged down, and a flick closes it at the finger's speed. When the device asks for reduced motion, it fades instead.
 
 ### Accessibility
 
@@ -199,7 +199,7 @@ When both are shown they sit side by side, Reset on the left and the primary act
 A task sheet may open one step for a choice that needs its own list, such as picking people from a long list. Steps go one level deep at most.
 
 - The step replaces the content of the same sheet. The title changes to name the step and a back button appears.
-- Choices made in a step join the draft as they are made. The step has nothing of its own to apply.
+- Choices made in a step join the draft as they are made. The step has nothing of its own to apply. Picking a day is the exception: the calendar's Set button puts the day in the draft, and Back keeps the day from before.
 - Back returns to the first view and keeps the choices. A "Done" button in a step, if shown, does the same as back.
 - The Android system back button goes back one step. From the first view it dismisses the sheet.
 - Every form of dismissal throws away the whole draft, including choices made in the step. The back button does not.
@@ -251,7 +251,9 @@ One shell draws every sheet. The kind decides the header, and nothing else.
 
 Shared on every kind:
 
-- Grabber at the top. Tap or drag it down to dismiss. The dimmed area and Android back dismiss too. Dragging a short way springs the sheet back.
+- Grabber at the top. Tap it, or drag the sheet down, to dismiss. The dimmed area and Android back dismiss too. A short drag brings the sheet back up.
+- The sheet drags from anywhere on it, except where the content scrolls: a body taller than the sheet may be, or a nested step (`onBack`), which has its own list. There only the top of the sheet drags.
+- The shell caps the height and scrolls what is under the header. The actions are part of `children`, so on a sheet that tall they still scroll with the rest. It also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
 - On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.

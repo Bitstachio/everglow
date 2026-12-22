@@ -1,6 +1,8 @@
+import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -27,6 +29,7 @@ export const useEventPeopleScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
   const { user } = useAuth();
+  const { notice, showNotice } = useNotice();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -34,10 +37,14 @@ export const useEventPeopleScreen = () => {
   const updateAccessMutation = useUpdateParticipantAccessMutation(eventId ?? "");
   const blockMutation = useBlockMutation();
   const unblockMutation = useUnblockMutation();
+  const roleSave = useOneAtATime();
+  const blocking = useOneAtATime();
+  const unblocking = useOneAtATime();
+  const removing = useOneAtATime();
 
   const event = eventQuery.data ?? null;
   const participants = participantsQuery.data ?? [];
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
+  const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
@@ -63,7 +70,7 @@ export const useEventPeopleScreen = () => {
   );
 
   const applyAccess = (accessLevel: AccessLevel) => {
-    if (!person || updateAccessMutation.isPending) return;
+    if (!person || !roleSave.start()) return;
     updateAccessMutation.mutate(
       { targetUserId: person.userId, accessLevel },
       {
@@ -71,6 +78,7 @@ export const useEventPeopleScreen = () => {
         onError: (error) => {
           Alert.alert(getErrorMessage(error));
         },
+        onSettled: roleSave.finish,
       },
     );
   };
@@ -100,9 +108,10 @@ export const useEventPeopleScreen = () => {
       openSheet === "block" && person
         ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
         : null,
+    notice,
     onBack: () => router.back(),
     onInvite: () => {
-      if (eventId) router.push(`/events/${eventId}/invite`);
+      if (eventId) router.navigate(`/events/${eventId}/invite`);
     },
     onOpenPerson: (participant: EventParticipantResponseDto) => {
       setSelectedUserId(participant.userId);
@@ -135,7 +144,7 @@ export const useEventPeopleScreen = () => {
       if (!person || !eventId) return;
       const userId = person.userId;
       afterSheetCloses.current = () => {
-        router.push({ pathname: "/events/[id]/report", params: { id: eventId, userId } });
+        router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, userId } });
       };
       closeSheet();
     },
@@ -145,17 +154,18 @@ export const useEventPeopleScreen = () => {
       setSheet("block");
     },
     onUnblockPerson: () => {
-      if (!person || unblockMutation.isPending) return;
+      if (!person || !unblocking.start()) return;
       const name = person.name || t("event:people.unknown");
       unblockMutation.mutate(person.userId, {
         onSuccess: () => {
           closeSheet();
-          Alert.alert(t("report:menu.unblocked", { name }));
+          showNotice(t("report:menu.unblocked", { name }));
         },
         onError: (error) => {
           closeSheet();
           Alert.alert(getErrorMessage(error));
         },
+        onSettled: unblocking.finish,
       });
     },
     onRemovePerson: () => {
@@ -163,15 +173,16 @@ export const useEventPeopleScreen = () => {
       setSheet("remove");
     },
     onConfirmBlock: () => {
-      if (!person || blockMutation.isPending) return;
+      if (!person || !blocking.start()) return;
       const name = person.name || t("event:people.unknown");
       setBlockError(null);
       blockMutation.mutate(person.userId, {
         onSuccess: () => {
           closeSheet();
-          Alert.alert(t("report:block.done", { name }));
+          showNotice(t("report:block.done", { name }));
         },
         onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
+        onSettled: blocking.finish,
       });
     },
     onCancelBlock: () => {
@@ -180,19 +191,20 @@ export const useEventPeopleScreen = () => {
       setSheet("person");
     },
     onConfirmRemove: (photos: MemberPhotos) => {
-      if (!person) return;
+      if (!person || !removing.start()) return;
       const name = person.name;
       removeParticipantMutation.mutate(
         { targetUserId: person.userId, photos },
         {
           onSuccess: () => {
             closeSheet();
-            Alert.alert(t("event:result.removed", { name }));
+            showNotice(t("event:result.removed", { name }));
           },
           onError: (error) => {
             closeSheet();
             Alert.alert(getErrorMessage(error));
           },
+          onSettled: removing.finish,
         },
       );
     },

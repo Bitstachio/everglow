@@ -6,13 +6,23 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { WelcomePhotos } from "../components/welcome-photos";
 import { useWelcomeScreen } from "../hooks/use-welcome-screen";
 
 /** Welcome: the pitch and the way in — create an account or sign in. */
 const WelcomeScreen = () => {
   const { t } = useTranslation(["start", "common"]);
-  const { isLoading, onCreateAccount, onSignIn, showSignedOut, showDeleting, onDismissSignedOut, onSignInAgain } =
-    useWelcomeScreen();
+  const {
+    isLoading,
+    isCreating,
+    isSigningIn,
+    onCreateAccount,
+    onSignIn,
+    showSignedOut,
+    showDeleting,
+    onDismissSignedOut,
+    onSignInAgain,
+  } = useWelcomeScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -20,17 +30,24 @@ const WelcomeScreen = () => {
         <Wordmark />
       </View>
 
-      <View className="flex-1" />
+      <WelcomePhotos />
 
-      <View className="gap-3.5 px-5 pb-1">
+      <View className="gap-3.5 px-5 pb-1 pt-3">
         <Display dim={t("welcome.titleDim")} className="mb-2">
           {t("welcome.title")}
         </Display>
-        <Button title={t("welcome.createAccount")} forward onPress={onCreateAccount} isLoading={isLoading} />
+        <Button
+          title={t("welcome.createAccount")}
+          forward
+          onPress={onCreateAccount}
+          isLoading={isCreating}
+          disabled={isLoading}
+        />
         <Button
           title={t("welcome.signIn")}
           variant="secondary"
           onPress={onSignIn}
+          isLoading={isSigningIn}
           disabled={isLoading}
           testID="login-submit"
         />

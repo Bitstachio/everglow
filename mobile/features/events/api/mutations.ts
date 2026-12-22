@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -13,7 +13,6 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
-  photosControllerRemove,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError } from "@/lib/api/errors";
@@ -32,15 +31,26 @@ import type {
   UpdateEventDto,
 } from "../types";
 
-const invalidateEventCaches = async (queryClient: ReturnType<typeof useQueryClient>, eventId?: string) => {
-  await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
-  if (eventId) {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
-      queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
-      queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
-    ]);
-  }
+const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+  ]);
+
+/**
+ * Puts the API's answer to a save in the cache, so the change shows at once and
+ * the sheet can close. A fetch that began before the save would bring the old
+ * value back, so it is cancelled first.
+ */
+const showSaved = async <T>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  update: (known: T | undefined) => T | undefined,
+) => {
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<T>(queryKey, update);
 };
 
 export const useCreateEventMutation = () => {
@@ -86,8 +96,14 @@ export const useUpdateEventMutation = (eventId: string) => {
       const { data } = await eventsControllerUpdate({ path: { eventId }, body, throwOnError: true });
       return unwrapEnvelope(data);
     },
-    onSuccess: async () => {
-      await invalidateEventCaches(queryClient, eventId);
+    // People and photos don't change with the event's own details. Home is refetched
+    // behind the closed sheet: a new date can move the event in its list.
+    onSuccess: async (event) => {
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
+      queryClient.setQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all }, (events) =>
+        events?.map((known) => (known.id === event.id ? event : known)),
+      );
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -160,8 +176,12 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
         throwOnError: true,
       });
     },
-    onSuccess: async () => {
-      await invalidateEventCaches(queryClient, eventId);
+    // Their photos may go with them, so the rest is refetched too, in the background.
+    onSuccess: async (_data, { targetUserId }) => {
+      await showSaved<EventParticipantResponseDto[]>(queryClient, eventsKeys.participants(eventId), (people) =>
+        people?.filter((person) => person.userId !== targetUserId),
+      );
+      void invalidateEventCaches(queryClient, eventId);
     },
   });
 };
@@ -179,8 +199,11 @@ export const useUpdateParticipantAccessMutation = (eventId: string) => {
       });
       return unwrapEnvelope(data);
     },
-    onSuccess: async () => {
-      await invalidateEventCaches(queryClient, eventId);
+    onSuccess: async (saved) => {
+      await showSaved<EventParticipantResponseDto[]>(queryClient, eventsKeys.participants(eventId), (people) =>
+        people?.map((person) => (person.userId === saved.userId ? saved : person)),
+      );
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
     },
   });
 };
@@ -204,34 +227,6 @@ export const useRefreshEventAfterUpload = () => {
       ]),
     [queryClient],
   );
-};
-
-type DeleteEventPhotoInput = {
-  eventId: string;
-  photoId: string;
-};
-
-export const useDeleteEventPhotoMutation = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, Error, DeleteEventPhotoInput>({
-    mutationFn: async ({ photoId }) => {
-      try {
-        await photosControllerRemove({ path: { photoId }, throwOnError: true });
-      } catch (error) {
-        // Another device may already have removed it. That is the requested outcome.
-        if (!isApiError(error) || error.status !== 404) throw error;
-      }
-    },
-    // Refetch the event too: deleting a photo frees its storage, and the roll
-    // call's frame counts. In the background, so deleting several frames
-    // doesn't reload the roll between each.
-    onSuccess: (_data, { eventId }) => {
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) });
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) });
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
-    },
-  });
 };
 
 const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResponseDto> =>

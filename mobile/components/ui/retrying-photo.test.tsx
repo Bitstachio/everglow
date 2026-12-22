@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { RetryingPhoto } from "./retrying-photo";
+import { gaveUpOnImage, RetryingPhoto } from "./retrying-photo";
 
 afterEach(() => onlineManager.setOnline(true));
 
@@ -11,7 +11,7 @@ const failForGood = async () => {
   await fail();
   expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
   await act(async () => {
-    jest.advanceTimersByTime(2000);
+    jest.advanceTimersByTime(1500);
   });
   await fail();
 };
@@ -26,13 +26,32 @@ test("uses the supplied image variant and stable cache identity", async () => {
   ]);
 });
 
-test("retries a missing image three times, then keeps the placeholder, however often its link is re-signed", async () => {
+test("keeps the link it loads with when the same image is signed again", async () => {
+  const photo = (uri: string) => (
+    <RetryingPhoto testID="preview" uri={uri} cacheKey="photo:held:thumbnail" fallback={{ uri: `${uri}&full` }} />
+  );
+  const view = await render(photo("https://bucket/held.webp?first"));
+  await view.rerender(photo("https://bucket/held.webp?second"));
+  expect(screen.getByTestId("preview").props.source[0].uri).toBe("https://bucket/held.webp?first");
+});
+
+test("fades in the first time it is shown, not when it comes back", async () => {
+  const photo = <RetryingPhoto testID="preview" uri="file://fade.jpg" transition={150} />;
+  const view = await render(photo);
+  expect(screen.getByTestId("preview").props.transition).toMatchObject({ duration: 150 });
+  await fireEvent(screen.getByTestId("preview"), "display");
+  await view.unmount();
+  await render(photo);
+  expect(screen.getByTestId("preview").props.transition).toBeFalsy();
+});
+
+test("retries a missing image after 1.5, 3 and 5 s, then keeps the placeholder, however often its link is re-signed", async () => {
   jest.useFakeTimers();
   const view = await render(
     <RetryingPhoto testID="preview" uri="https://bucket/thumb.webp?v=0" cacheKey="photo:2:thumbnail" />,
   );
   try {
-    for (const [index, delay] of [2000, 5000, 10000].entries()) {
+    for (const [index, delay] of [1500, 3000, 5000].entries()) {
       await fail();
       expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
       // Every list fetch signs the URL anew; that doesn't cut the wait short.
@@ -45,7 +64,11 @@ test("retries a missing image three times, then keeps the placeholder, however o
       );
       expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
       await act(async () => {
-        jest.advanceTimersByTime(delay);
+        jest.advanceTimersByTime(delay - 1);
+      });
+      expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await act(async () => {
+        jest.advanceTimersByTime(1);
       });
       expect(screen.getByTestId("preview").props.source[0].uri).toBe(`https://bucket/thumb.webp?v=${index + 1}`);
     }
@@ -68,7 +91,7 @@ test("a frame that remounts doesn't ask again for an image known to be missing",
   const photo = (uri: string) => <RetryingPhoto testID="preview" uri={uri} cacheKey="photo:3:thumbnail" />;
   try {
     let view = await render(photo("https://bucket/thumb.webp?a"));
-    for (const delay of [2000, 5000, 10000]) {
+    for (const delay of [1500, 3000, 5000]) {
       await fail();
       await act(async () => {
         jest.advanceTimersByTime(delay);
@@ -100,7 +123,7 @@ test("cancels a pending retry when its frame unmounts", async () => {
   const cancel = jest.spyOn(globalThis, "clearTimeout");
   try {
     await fail();
-    const retryIndex = schedule.mock.calls.findIndex((call) => call[1] === 2000);
+    const retryIndex = schedule.mock.calls.findIndex((call) => call[1] === 1500);
     expect(retryIndex).toBeGreaterThanOrEqual(0);
     const retry = schedule.mock.results[retryIndex].value;
     await view.unmount();
@@ -115,7 +138,25 @@ test("cancels a pending retry when its frame unmounts", async () => {
 describe("fallback", () => {
   const original = (id: string) => ({ uri: `https://bucket/${id}.jpg`, cacheKey: `photo:${id}:original` });
 
-  test("shows the fallback once a missing image has used up its retries", async () => {
+  /** Fails the quick tries of a late image, after which its fallback shows. Needs fake timers. */
+  const failQuickTries = async () => {
+    for (const delay of [1500, 3000, 5000]) {
+      await fail();
+      // Waiting for a late thumbnail doesn't download the photo meanwhile.
+      expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await act(async () => {
+        jest.advanceTimersByTime(delay);
+      });
+    }
+    await fail();
+  };
+
+  const sources = () => screen.getAllByTestId("preview").map((photo) => photo.props.source);
+  const found = () => fireEvent(late()!, "load", { nativeEvent: { source: { width: 1, height: 1 } } });
+  const late = () => screen.queryByTestId("preview-late", { includeHiddenElements: true });
+  const failLate = () => fireEvent(late()!, "error", { nativeEvent: { error: "404" } });
+
+  test("a late image shows the fallback after its quick tries, and is asked for again out of sight", async () => {
     jest.useFakeTimers();
     const view = await render(
       <RetryingPhoto
@@ -126,17 +167,134 @@ describe("fallback", () => {
       />,
     );
     try {
-      for (const delay of [2000, 5000, 10000]) {
-        await fail();
-        // Waiting for a late thumbnail doesn't download the photo meanwhile.
-        expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await failQuickTries();
+      expect(screen.getByTestId("preview").props.source).toEqual([original("a")]);
+      expect(screen.getByTestId("preview").props.priority).toBe("low");
+      // Each later try waits longer, with the fallback on screen throughout.
+      for (const delay of [10_000, 20_000, 30_000, 60_000]) {
+        expect(late()).not.toBeOnTheScreen();
+        await act(async () => {
+          jest.advanceTimersByTime(delay - 1);
+        });
+        expect(late()).not.toBeOnTheScreen();
+        await act(async () => {
+          jest.advanceTimersByTime(1);
+        });
+        expect(late()!.props.source).toEqual([{ uri: "https://bucket/a.webp", cacheKey: "photo:a:thumbnail" }]);
+        expect(late()!.props.style).toMatchObject({ opacity: 0, position: "absolute" });
+        await failLate();
+        expect(screen.getByTestId("preview").props.source).toEqual([original("a")]);
+      }
+      // About two minutes in, it is given up on for the session; the viewer then opens the original.
+      await act(async () => {
+        jest.advanceTimersByTime(10 * 60_000);
+      });
+      expect(late()).not.toBeOnTheScreen();
+      expect(gaveUpOnImage("photo:a:thumbnail")).toBe(true);
+      expect(screen.getByTestId("preview").props.source).toEqual([original("a")]);
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a thumbnail that turns up 25 s in replaces the fallback, and stays", async () => {
+    jest.useFakeTimers();
+    const photo = (uri: string) => (
+      <RetryingPhoto testID="preview" uri={uri} cacheKey="photo:a2:thumbnail" fallback={original("a2")} />
+    );
+    let view = await render(photo("https://bucket/a2.webp?a"));
+    try {
+      // Fails at 0, 1.5, 4.5 and 9.5 s, then shows the original.
+      await failQuickTries();
+      expect(screen.getByTestId("preview").props.source).toEqual([original("a2")]);
+      // Asked for again at 19.5 s: not there yet.
+      await act(async () => {
+        jest.advanceTimersByTime(10_000);
+      });
+      await failLate();
+      // And at 39.5 s: there.
+      await act(async () => {
+        jest.advanceTimersByTime(20_000);
+      });
+      await found();
+      // The original stays under the thumbnail until the thumbnail is on screen.
+      expect(sources()).toEqual([
+        [original("a2")],
+        [{ uri: "https://bucket/a2.webp?a", cacheKey: "photo:a2:thumbnail" }],
+      ]);
+      expect(late()).not.toBeOnTheScreen();
+      const thumbnail = screen.getAllByTestId("preview")[1]!;
+      await fireEvent(thumbnail, "display");
+      expect(sources()).toEqual([[{ uri: "https://bucket/a2.webp?a", cacheKey: "photo:a2:thumbnail" }]]);
+      // The same view as before, so nothing reloads.
+      expect(screen.getByTestId("preview")).toBe(thumbnail);
+      // The viewer can open the screen-sized copy, and a remount goes straight to the thumbnail.
+      expect(gaveUpOnImage("photo:a2:thumbnail")).toBe(false);
+      await view.unmount();
+      view = await render(photo("https://bucket/a2.webp?b"));
+      expect(screen.getByTestId("preview").props.source).toEqual([
+        { uri: "https://bucket/a2.webp?b", cacheKey: "photo:a2:thumbnail" },
+      ]);
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a thumbnail that loads out of sight but fails on screen doesn't start its tries over", async () => {
+    jest.useFakeTimers();
+    const view = await render(
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/a4.webp"
+        cacheKey="photo:a4:thumbnail"
+        fallback={original("a4")}
+      />,
+    );
+    try {
+      await failQuickTries();
+      const fallback = screen.getByTestId("preview");
+      // Every later try loads out of sight, then fails on screen.
+      for (const delay of [10_000, 20_000, 30_000, 60_000]) {
         await act(async () => {
           jest.advanceTimersByTime(delay);
         });
+        await found();
+        await fireEvent(screen.getAllByTestId("preview")[1]!, "error", { nativeEvent: { error: "403" } });
+        expect(sources()).toEqual([[original("a4")]]);
       }
-      await fail();
-      expect(screen.getByTestId("preview").props.source).toEqual([original("a")]);
-      expect(screen.getByTestId("preview").props.priority).toBe("low");
+      // Still capped at about two minutes, with the same original on screen throughout.
+      expect(gaveUpOnImage("photo:a4:thumbnail")).toBe(true);
+      await act(async () => {
+        jest.advanceTimersByTime(10 * 60_000);
+      });
+      expect(late()).not.toBeOnTheScreen();
+      expect(screen.getByTestId("preview")).toBe(fallback);
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a late image whose frame remounts carries on where it was, with the fallback showing", async () => {
+    jest.useFakeTimers();
+    const photo = (
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/a3.webp"
+        cacheKey="photo:a3:thumbnail"
+        fallback={original("a3")}
+      />
+    );
+    let view = await render(photo);
+    try {
+      await failQuickTries();
+      await view.unmount();
+      view = await render(photo);
+      expect(screen.getByTestId("preview").props.source).toEqual([original("a3")]);
+      // Asked for at once: nothing waits on a frame that wasn't mounted.
+      expect(late()).toBeOnTheScreen();
     } finally {
       await view.unmount();
       jest.useRealTimers();
@@ -159,7 +317,7 @@ describe("fallback", () => {
       // One failure can be an expired link or a dropped request: the photo isn't downloaded for it.
       expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
       await act(async () => {
-        jest.advanceTimersByTime(2000);
+        jest.advanceTimersByTime(1500);
       });
       expect(screen.getByTestId("preview").props.source).toEqual([
         { uri: "https://bucket/b.webp", cacheKey: "photo:b:thumbnail" },
@@ -191,7 +349,7 @@ describe("fallback", () => {
       await fail();
       await view.rerender(photo("https://bucket/b2.webp?fresh"));
       await act(async () => {
-        jest.advanceTimersByTime(2000);
+        jest.advanceTimersByTime(1500);
       });
       expect(screen.getByTestId("preview").props.source).toEqual([
         { uri: "https://bucket/b2.webp?fresh", cacheKey: "photo:b2:thumbnail" },
@@ -202,9 +360,20 @@ describe("fallback", () => {
     }
   });
 
-  test("with no image link, shows the fallback straight away", async () => {
-    await render(<RetryingPhoto testID="preview" cacheKey="photo:c:thumbnail" fallback={original("c")} />);
-    expect(screen.getByTestId("preview").props.source).toEqual([original("c")]);
+  test("with no image link, shows the fallback straight away and never asks for the image", async () => {
+    jest.useFakeTimers();
+    const view = await render(<RetryingPhoto testID="preview" cacheKey="photo:c:thumbnail" fallback={original("c")} />);
+    try {
+      expect(screen.getByTestId("preview").props.source).toEqual([original("c")]);
+      await act(async () => {
+        jest.advanceTimersByTime(10 * 60_000);
+      });
+      expect(screen.getByTestId("preview").props.source).toEqual([original("c")]);
+      expect(late()).not.toBeOnTheScreen();
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
   });
 
   test("stays on the fallback when the preview remounts or the image is re-signed", async () => {
@@ -249,7 +418,7 @@ describe("fallback", () => {
       await failForGood();
       expect(screen.getByTestId("preview").props.source).toEqual([original("e")]);
       // The photo exists, so its failure is likely a dropped connection: it is retried like any image.
-      for (const delay of [2000, 5000, 10000]) {
+      for (const delay of [1500, 3000, 5000]) {
         await fail();
         expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
         await act(async () => {
@@ -309,7 +478,7 @@ describe("without a network", () => {
     const view = await render(<RetryingPhoto testID="preview" cacheKey="photo:22:thumbnail" fallback={own} />);
     try {
       // The fallback uses up its tries.
-      for (const delay of [2000, 5000, 10000]) {
+      for (const delay of [1500, 3000, 5000]) {
         await fail();
         await act(async () => {
           jest.advanceTimersByTime(delay);

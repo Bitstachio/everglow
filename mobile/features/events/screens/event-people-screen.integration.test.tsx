@@ -6,11 +6,15 @@ import { render, screen, userEvent, waitFor } from "@testing-library/react-nativ
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockUpdateAccess = jest.fn();
+const mockRemove = jest.fn();
+const mockBlock = jest.fn();
+const mockUnblock = jest.fn();
 const mockBack = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -18,6 +22,9 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerUpdateParticipantAccess: (...args: unknown[]) => mockUpdateAccess(...args),
+  eventsControllerRemoveParticipant: (...args: unknown[]) => mockRemove(...args),
+  blocksControllerBlock: (...args: unknown[]) => mockBlock(...args),
+  blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 jest.mock("expo-router", () => ({
@@ -85,6 +92,23 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
 });
 
+test.each([
+  { done: "blocking", says: "Grace Hopper is blocked", blocked: false, action: /^Block/, confirms: true },
+  { done: "unblocking", says: "Grace Hopper is unblocked", blocked: true, action: /^Unblock/, confirms: false },
+  { done: "removing", says: "Grace Hopper is off the event.", blocked: false, action: /^Remove/, confirms: true },
+])("$done says so on the screen, with nothing to tap away", async ({ says, blocked, action, confirms }) => {
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: blocked }] } });
+  for (const request of [mockBlock, mockUnblock, mockRemove]) request.mockReset().mockResolvedValue({ data: {} });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: action }));
+  if (confirms) await user.press(screen.getAllByRole("button", { name: action }).at(-1)!);
+
+  expect(await screen.findByText(says)).toBeOnTheScreen();
+  expect(Alert.alert).not.toHaveBeenCalled();
+});
+
 test("an organizer can Invite while the gallery is open", async () => {
   await renderScreen();
   expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
@@ -119,4 +143,45 @@ test("People offline say you're offline, and Back leaves", async () => {
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+describe("two taps that land together ask the API once", () => {
+  const pending = new Promise(() => {});
+  const openPerson = async () => {
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+    return user;
+  };
+  const sentOnce = async (request: jest.Mock, button: ReturnType<typeof screen.getByRole>) => {
+    request.mockReset().mockReturnValue(pending);
+    await pressTwice(button);
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    expect(request).toHaveBeenCalledTimes(1);
+  };
+
+  test("saving a role", async () => {
+    const user = await openPerson();
+    await user.press(await screen.findByRole("button", { name: "Change role" }));
+    await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
+    await sentOnce(mockUpdateAccess, screen.getByRole("button", { name: "Save" }));
+  });
+
+  test("removing someone", async () => {
+    const user = await openPerson();
+    await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+    await sentOnce(mockRemove, screen.getAllByRole("button", { name: /^Remove/ }).at(-1)!);
+  });
+
+  test("blocking someone", async () => {
+    const user = await openPerson();
+    await user.press(await screen.findByRole("button", { name: /^Block/ }));
+    await sentOnce(mockBlock, screen.getAllByRole("button", { name: /^Block/ }).at(-1)!);
+  });
+
+  test("unblocking someone", async () => {
+    mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: true }] } });
+    await openPerson();
+    await sentOnce(mockUnblock, await screen.findByRole("button", { name: /^Unblock/ }));
+  });
 });

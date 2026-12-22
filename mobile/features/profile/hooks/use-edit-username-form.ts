@@ -1,11 +1,13 @@
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useUpdateProfileMutation } from "../api/mutations";
-import { editUsernameSchema, normalizeUsername, type EditUsernameValues } from "../lib/username";
+import { editUsernameSchema, normalizeUsername, type EditUsernameValues, type UsernameView } from "../lib/username";
 import { useUsernameAvailability } from "./use-username-availability";
+import { useUsernameView } from "./use-username-view";
 
 export type { EditUsernameValues };
 
@@ -19,7 +21,7 @@ type UseEditUsernameFormParams = {
 export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: UseEditUsernameFormParams) => {
   const { t } = useTranslation("you");
   const mutation = useUpdateProfileMutation();
-  const submitting = useRef(false);
+  const { start, finish } = useOneAtATime();
   const form = useForm<EditUsernameValues>({
     resolver: zodResolver(editUsernameSchema),
     defaultValues: { username: initialUsername },
@@ -28,6 +30,8 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
   const { reset, control } = form;
   const username = useWatch({ control, name: "username" });
   const availability = useUsernameAvailability(username ?? "", { currentUsername: initialUsername });
+  const { view: typedView, onLeaveField, onTaken } = useUsernameView(username ?? "", availability);
+  const view: UsernameView = form.formState.isDirty ? typedView : { kind: "idle" };
 
   useEffect(() => {
     reset({ username: initialUsername }, { keepDirtyValues: true });
@@ -35,7 +39,6 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
 
   const onSubmit = () =>
     form.handleSubmit(async ({ username: raw }) => {
-      if (submitting.current) return;
       const username = normalizeUsername(raw);
       if (username === normalizeUsername(initialUsername)) {
         reset({ username });
@@ -43,9 +46,8 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       }
       if (!availability.canSubmit) return;
 
-      submitting.current = true;
+      if (!start()) return;
       form.clearErrors("root");
-      form.clearErrors("username");
       try {
         await mutation.mutateAsync({ username });
         reset({ username });
@@ -53,7 +55,7 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
       } catch (error) {
         const code = getErrorCode(error);
         if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
-          form.setError("username", { message: getErrorMessage(error) });
+          onTaken();
           return;
         }
         if (code === "USERNAME_CHANGE_LIMITED" && onLimited) {
@@ -64,9 +66,19 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
           message: getErrorMessage(error, t("username.failed")),
         });
       } finally {
-        submitting.current = false;
+        finish();
       }
     })();
 
-  return { form, onSubmit, availability };
+  // The save error is read here, where the form lives. A component that is only handed the form isn't
+  // redrawn when its state changes: the form stays the same object.
+  return {
+    form,
+    username: username ?? "",
+    view,
+    onLeaveField,
+    saveError: form.formState.errors.root?.server?.message,
+    onSubmit,
+    availability,
+  };
 };

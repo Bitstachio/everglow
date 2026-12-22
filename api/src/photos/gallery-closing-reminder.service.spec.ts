@@ -73,6 +73,12 @@ const fakeEventTable =
         })),
     );
 
+/** A member as the query returns them, with the time zone of the phone they last used. */
+const member = (userId: string, timezone?: string) => ({
+  userId,
+  user: { devices: timezone ? [{ timezone }] : [] },
+});
+
 describe("GalleryClosingReminderService", () => {
   const now = new Date("2026-11-08T12:00:00.000Z");
   /** The end of the day `days` after today: a gallery closes at the end of its last day. */
@@ -94,7 +100,7 @@ describe("GalleryClosingReminderService", () => {
   beforeEach(() => {
     prisma = {
       event: { findMany: jest.fn() },
-      eventAccess: { findMany: jest.fn().mockResolvedValue([{ userId: "u1" }, { userId: "u2" }]) },
+      eventAccess: { findMany: jest.fn().mockResolvedValue([member("u1"), member("u2")]) },
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<number>) => fn({})),
     };
     notifications = {
@@ -148,14 +154,15 @@ describe("GalleryClosingReminderService", () => {
 
     await service.remindClosingGalleries(now);
 
-    const inDays = (days: number) => new Date(now.getTime() + days * 24 * HOUR_MS);
+    // An hour either way: the day in between can be 23 or 25 hours long.
+    const inHours = (hours: number) => new Date(now.getTime() + hours * HOUR_MS);
     expect(prisma.event.findMany).toHaveBeenNthCalledWith(1, {
       where: {
         galleryClosedAt: null,
         deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
-        galleryClosesAt: { gt: now, lte: inDays(2) },
+        galleryClosesAt: { gt: now, lte: inHours(49) },
         photos: { some: { status: PhotoStatus.READY } },
       },
       select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
@@ -166,7 +173,7 @@ describe("GalleryClosingReminderService", () => {
         deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
-        galleryClosesAt: { gt: inDays(7), lte: inDays(8) },
+        galleryClosesAt: { gt: inHours(167), lte: inHours(193) },
         photos: { some: { status: PhotoStatus.READY } },
       },
       select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
@@ -261,14 +268,17 @@ describe("GalleryClosingReminderService", () => {
     ]);
   });
 
-  it("reminds nobody before the morning in the event's time zone", async () => {
-    // 04:00 in Vancouver.
-    prisma.event.findMany
-      .mockResolvedValueOnce([{ ...event1d, timezone: "America/Vancouver" }])
-      .mockResolvedValueOnce([{ ...event7d, timezone: "America/Vancouver" }]);
+  it("reminds each member from 09:00 on their own clock", async () => {
+    // Noon at the event, 04:00 in Vancouver.
+    prisma.event.findMany.mockResolvedValueOnce([event1d]).mockResolvedValueOnce([event7d]);
+    prisma.eventAccess.findMany.mockResolvedValue([member("asleep", "America/Vancouver"), member("unknown")]);
 
-    await expect(service.remindClosingGalleries(now)).resolves.toMatchObject({ events1d: 0, events7d: 0 });
-    expect(notifications.notify).not.toHaveBeenCalled();
+    await service.remindClosingGalleries(now);
+
+    expect(notifications.notify.mock.calls.map(([, , userIds]) => userIds as string[])).toEqual([
+      ["unknown"],
+      ["unknown"],
+    ]);
   });
 
   it("queues nothing and does not kick for a gallery with no members left", async () => {

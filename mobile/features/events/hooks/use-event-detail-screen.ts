@@ -1,57 +1,52 @@
 import { useEventGallery } from "./use-event-gallery";
-import { useGalleryQuery, type SignedPhoto } from "../api/gallery";
+import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
+import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
+import { usePullRefresh } from "@/hooks/use-pull-refresh";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
-import * as ImagePicker from "expo-image-picker";
-import { File } from "expo-file-system";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLeaveEventMutation, useRefreshEventAfterUpload } from "../api/mutations";
-import type { EventPhotoFile } from "../api/upload-event-photos";
+import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { retainUploadFiles, releaseUploadFile } from "../lib/upload-queue-storage";
-import {
-  roomShortfall,
-  toUploadItems,
-  queuePendingBytes,
-  type PickedFile,
-  type RoomShortfall,
-} from "../lib/picked-photos";
+import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
 import { closedOn } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
-  clampGalleryUploadedRange,
   DEFAULT_GALLERY_FILTERS,
+  filteredPhotoCount,
   hasActiveGalleryFilters,
-  selectEveryoneAddedBy,
-  toggleAddedByPerson,
   type GalleryFilters,
 } from "../lib/gallery-filters";
-import { hasOpened, isEventLastDay, memberRole, eventStage, galleryPhotos } from "../lib/event-page";
+import {
+  hasOpened,
+  memberRole,
+  eventStage,
+  galleryPhotos,
+  sameNumbersTotal,
+  type EventSheet,
+  type PhotoNumbering,
+} from "../lib/event-page";
+import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
-  addToQueue,
   dismissClosed,
-  fitsOfflineQueue,
-  getQueue,
-  isQueueOnline,
   localFileFor,
   reconcileQueuePhotos,
-  ownsUploadQueues,
   releaseLocalFile,
   useUploadQueue,
   useQueueOnline,
-  type UploadItem,
 } from "../lib/upload-queue";
 import type { EventParticipantResponseDto, EventResponseDto, MemberPhotos, PhotoResponseDto } from "../types";
 import { eventStorageLeftBytes } from "../utils";
+import { useAddPhotos } from "./use-add-photos";
 import { useArrivalNote } from "./use-arrival-note";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
@@ -64,69 +59,6 @@ type EventOnScreen = {
   participants: EventParticipantResponseDto[];
 };
 
-// 08.1: event photos upload as picked: no crop step and no re-encode, so group
-// shots and portraits keep their original aspect ratio. Only avatars and covers
-// crop. A selectionLimit of 0 allows as many as the platform's picker does; the
-// queue sends them 20 at a time, and the room check bounds a selection.
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
-  mediaTypes: ["images"],
-  quality: 1,
-  allowsMultipleSelection: true,
-  selectionLimit: 0,
-};
-
-type PhotoContentType = EventPhotoFile["contentType"];
-
-const MIME_TYPES_BY_EXTENSION: Record<string, PhotoContentType> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  heic: "image/heic",
-  heif: "image/heif",
-};
-
-const PHOTO_CONTENT_TYPES = new Set<string>(Object.values(MIME_TYPES_BY_EXTENSION));
-
-const isPhotoContentType = (value: string): value is PhotoContentType => PHOTO_CONTENT_TYPES.has(value);
-
-/**
- * The picker's own mimeType when it reports one. Otherwise the file extension,
- * case-insensitively: iOS names camera-roll files `IMG_0001.HEIC`. Anything the
- * API does not list is sent as JPEG.
- */
-const photoContentType = (asset: ImagePicker.ImagePickerAsset): PhotoContentType => {
-  const extension = asset.uri.split(".").pop()?.toLowerCase() ?? "";
-  const reported = asset.mimeType?.toLowerCase() ?? MIME_TYPES_BY_EXTENSION[extension];
-  return reported && isPhotoContentType(reported) ? reported : "image/jpeg";
-};
-
-/**
- * The file's length on disk, which is what gets uploaded. The picker's
- * fileSize is the fallback; the upload checks the real bytes against it again.
- */
-const photoSizeBytes = (asset: ImagePicker.ImagePickerAsset): number => {
-  try {
-    const size = new File(asset.uri).size;
-    if (size > 0) return size;
-  } catch {
-    // Not a file:// URI the file system can stat.
-  }
-  return asset.fileSize ?? 0;
-};
-
-/** What the sheet over the roll shows: the menu or a slip. */
-export type EventSheet =
-  | "menu"
-  | "leave"
-  | "needOrganizer"
-  | "room"
-  | "freeUpSpace"
-  | "fullNotice"
-  | "onHoldNotice"
-  | "closedSending"
-  | "deleteEvent";
-
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
 type BlockTarget = { userId: string; name: string };
 
@@ -135,14 +67,11 @@ const REPORTED = ["frame", "person", "roll"] as const;
 const REPORTED_COPY_KEY = { frame: "photo", person: "person", roll: "event" } as const;
 type ReportReturn = { reported?: (typeof REPORTED)[number]; resume?: string };
 
-/** 08.6: picked photos that don't all fit, waiting on Send or Pick again. */
-type RoomCheck = RoomShortfall & { items: UploadItem[]; leftBytes: number };
-
-/** How long a result stays in the footer. */
-const NOTICE_MS = 4000;
-
 /** How recently a roll closed for it to say "Closed just now". */
 const JUST_NOW_MS = 60 * 1000;
+
+const NO_PAGES: GalleryPage[] = [];
+const NO_PARTICIPANTS: EventParticipantResponseDto[] = [];
 
 /** 07.1–07.11: the roll, through its whole life, for each role. */
 export const useEventDetailScreen = () => {
@@ -158,20 +87,34 @@ export const useEventDetailScreen = () => {
   const leavingEventPreview = leftEvent !== null;
 
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
-  const event = leftEvent?.event ?? eventQuery.data ?? null;
+  const listedEvent = useListedEvent(eventId);
+  // Home's copy stands in until the event answers, and while it can't be reached. Once the
+  // server says it's gone (404) or not yours (403), nothing does.
+  const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
+  const eventNow = eventQuery.data ?? (eventRevoked ? null : listedEvent);
+  // Photos being deleted are off the page and out of every count from the tap on.
+  const { photos: deleting, counted: stillCounted } = useDeletingPhotos(eventId ?? "");
+  const event = useMemo(
+    () => leftEvent?.event ?? (eventNow && eventWithoutPhotos(eventNow, stillCounted)),
+    [leftEvent, eventNow, stillCounted],
+  );
   // A suspended roll's photos are hidden, and upcoming or closed rolls have none.
   const hasPhotos = event !== null && event.status !== "SUSPENDED" && event.galleryState === "OPEN";
-  // Gallery Filter: draft in the sheet, applied on the contact sheet. Empty = everyone.
+  // The gallery's filter. Empty = everyone's photos, from any day.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
-  const [draftFilters, setDraftFilters] = useState<GalleryFilters>(DEFAULT_GALLERY_FILTERS);
   const filterAddedByIds = appliedFilters.addedByIds;
   const filtersActive = hasActiveGalleryFilters(appliedFilters);
-  const photosQuery = useGalleryQuery(eventId ?? "", hasPhotos && !leavingEventPreview, appliedFilters);
+  const photosQuery = useGalleryQuery(
+    eventId ?? "",
+    hasPhotos && !leavingEventPreview,
+    appliedFilters,
+    event?.timezone,
+  );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
 
   const leaveEventMutation = useLeaveEventMutation();
-  const refreshEvent = useRefreshEventAfterUpload();
+  const whenInFront = useWhenInFront();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
   // After joining, or opening an invite you're already on (06.6, 06.7).
@@ -183,12 +126,7 @@ export const useEventDetailScreen = () => {
   const [lastVisit] = useState(() => (eventId && user ? readLastVisit(user.id, eventId) : null));
   const [now, setNow] = useState(() => new Date());
 
-  // From the moment the picker closes until its photos are in the queue: iOS
-  // copies every selected photo into the app first, which takes a while.
-  const [preparing, setPreparing] = useState(false);
-  const [roomCheck, setRoomCheck] = useState<RoomCheck | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { notice, showNotice } = useNotice();
 
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
@@ -202,7 +140,7 @@ export const useEventDetailScreen = () => {
   const afterSheetCloses = useRef<(() => void) | null>(null);
   const closeSheet = () => setSheet(null);
   // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
-  const deleteEvent = useDeleteEvent(eventQuery.data ?? null, {
+  const deleteEvent = useDeleteEvent(event, {
     onDeleted: () => {
       afterSheetCloses.current = deleteEvent.leaveIfDeleted;
       closeSheet();
@@ -212,13 +150,29 @@ export const useEventDetailScreen = () => {
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
-  const pages = hasPhotos && !photosRevoked ? (photosQuery.data?.pages ?? []) : [];
+  // Offline, another filter's photos can't come: say so instead of showing the last filter's as if they matched.
+  const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
+  const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
+  // The grid's photos stay the same objects until the event's data changes, so
+  // a tap or a clock tick doesn't render hundreds of tiles again.
   // Each frame once, with when its page's links were signed. Pages can shift
   // as frames are added, so the same frame can be listed twice.
-  const listed = new Map<string, SignedPhoto>(
-    pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
+  const listed = useMemo(
+    () =>
+      new Map<string, SignedPhoto>(
+        pages.flatMap((page) => page.items.map((photo) => [photo.id, { photo, signedAt: page.signedAt }] as const)),
+      ),
+    [pages],
   );
-  const photos = leftEvent?.photos ?? [...listed.values()].map((item) => item.photo);
+  const photos = useMemo(
+    () =>
+      leftEvent?.photos ??
+      without(
+        [...listed.values()].map((item) => item.photo),
+        deleting,
+      ),
+    [leftEvent, listed, deleting],
+  );
   useEffect(() => {
     // A filtered page is not the full gallery: do not mark queue items uploaded from it.
     if (eventId && hasPhotos && !filtersActive && photosQuery.data)
@@ -227,24 +181,31 @@ export const useEventDetailScreen = () => {
         photosQuery.data.pages.flatMap((page) => page.items),
       );
   }, [eventId, hasPhotos, filtersActive, photosQuery.data]);
-  const participants = leftEvent?.participants ?? participantsQuery.data ?? [];
-  const role = event ? memberRole(event, participants, user?.id) : "viewer";
-  const frames = galleryPhotos(photos, participants, user?.id, lastVisit, t("photo.you"));
+  const participants = useMemo(
+    () => leftEvent?.participants ?? participantsWithoutPhotos(participantsQuery.data ?? NO_PARTICIPANTS, stillCounted),
+    [leftEvent, participantsQuery.data, stillCounted],
+  );
+  const role = event ? memberRole(event) : "viewer";
+  const you = t("photo.you");
+  const galleryCount = filteredPhotoCount(appliedFilters, photos.length, event, participants);
+  const [numbering, setNumbering] = useState<PhotoNumbering>({ photos, total: galleryCount });
+  const reloading = eventQuery.isFetching || photosQuery.isFetching;
+  const total = (reloading ? sameNumbersTotal(numbering, photos) : null) ?? galleryCount;
+  if (numbering.photos !== photos || numbering.total !== total) setNumbering({ photos, total });
+  const frames = useMemo(
+    () => galleryPhotos(photos, participants, user?.id, lastVisit, you, total),
+    [photos, participants, user?.id, lastVisit, you, total],
+  );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
-      ? uploadingPhotos(queue.items, photos, frames.length)
+      ? uploadingPhotos(queue.items, [...photos, ...deleting], frames[0]?.number ?? 0)
       : [];
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
   const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;
   const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
-
-  const isLoading =
-    !leavingEventPreview &&
-    (eventQuery.isLoading || participantsQuery.isLoading || (hasPhotos && photosQuery.isLoading));
-  const refreshing = eventQuery.isRefetching || photosQuery.isRefetching || participantsQuery.isRefetching;
 
   useEffect(() => {
     if (eventId && user?.id) writeLastVisit(user.id, eventId);
@@ -257,128 +218,74 @@ export const useEventDetailScreen = () => {
   }, []);
 
   // A roll that opens or closes while it's on screen is fetched again, so it moves on to its next stage.
-  const turned = event !== null && (hasOpened(event, now) || hasClosed(event, now));
+  // Home's copy doesn't count: the event is already being fetched behind it.
+  const fetchedEvent = eventQuery.data;
+  const turned = !!fetchedEvent && (hasOpened(fetchedEvent, now) || hasClosed(fetchedEvent, now));
   const refetchEvent = eventQuery.refetch;
   useEffect(() => {
     if (turned) void refetchEvent({ cancelRefetch: false });
   }, [turned, refetchEvent]);
 
-  useEffect(
-    () => () => {
-      if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    },
-    [],
-  );
-
   // A failed load with nothing to show is the screen's error state; one behind a
   // roll already on screen (a refresh) is only a notice.
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
   // The first page of photos failing, with none on screen, is a failed load in the gallery's place.
-  // A failed next page keeps the photos above it, and a filtered fetch has its own empty state.
+  // A failed next page keeps the photos above it.
   const galleryFailure = useLoadFailure(
-    photosQuery,
-    !hasPhotos || photosRevoked || leavingEventPreview || filtersActive || pages.length > 0,
+    {
+      isPending: photosQuery.isPending || filterOffline,
+      isError: photosQuery.isError,
+      error: photosQuery.error,
+      fetchStatus: photosQuery.fetchStatus,
+    },
+    !hasPhotos || photosRevoked || leavingEventPreview || pages.length > 0,
   );
 
-  const showNotice = (message: string) => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    setNotice(message);
-    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
-  };
-
-  const onRefresh = () => {
+  const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());
-    void Promise.all([
+    const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
-    ]).then(([refreshed]) => {
-      // The roll stays on screen; say the refresh failed instead of leaving.
-      if (refreshed.isError) {
-        showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
-      }
-    });
+    ]);
+    // The roll stays on screen; say the refresh failed instead of leaving.
+    if (refreshed.isError) {
+      showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+    }
+  });
+
+  const loadMore = async () => {
+    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
+    // After a reload under way, not instead of it: the list won't ask again for the same end.
+    if (photosQuery.isFetching) await photosQuery.refetch({ cancelRefetch: false });
+    await photosQuery.fetchNextPage({ cancelRefetch: false });
   };
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
-  const openUploads = () => {
-    if (eventId) router.push(`/events/${eventId}/uploads`);
-  };
+  const openUploads = useCallback(() => {
+    if (eventId) router.navigate(`/events/${eventId}/uploads`);
+  }, [eventId, router]);
 
-  /** Puts the photos in the queue and starts them uploading. 08.5 opens the queue to say why some can't go. */
-  const sendToQueue = async (items: UploadItem[]) => {
-    if (!eventId || !user || items.length === 0) return;
-    // Offline the picks wait on the phone; past the limit they're not copied at all.
-    if (!isQueueOnline() && !fitsOfflineQueue(items)) {
-      showNotice(t("queue.full"));
-      return;
-    }
-    const retained = await retainUploadFiles(user.id, items);
-    if (!ownsUploadQueues(user.id)) {
-      retained.forEach((item) => releaseUploadFile(user.id, item.uri));
-      return;
-    }
-    addToQueue(eventId, retained, () => refreshEvent(eventId));
-    if (items.some((item) => item.status.kind === "rejected" || item.status.kind === "failed")) openUploads();
-  };
+  const addPhotos = useAddPhotos({
+    eventId,
+    userId: user?.id,
+    leftBytes,
+    photos,
+    showNotice,
+    onNoRoom: () => setSheet("room"),
+    onNeedsAttention: openUploads,
+  });
 
-  const onAddPhotos = async () => {
-    if (!eventId) return;
-
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        showNotice(t("result.photosAccess"));
-        return;
-      }
-
-      setPreparing(true);
-      const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
-      if (result.canceled || !result.assets?.length) return;
-
-      const picked: PickedFile[] = result.assets.map((asset) => ({
-        uri: asset.uri,
-        contentType: photoContentType(asset),
-        sizeBytes: photoSizeBytes(asset),
-        fileName: asset.fileName ?? null,
-        isVideo: asset.type === "video",
-      }));
-      const items = toUploadItems(picked, (index) => t("queue.fallbackName", { number: index + 1 }));
-
-      // The queue as it is now that the picker has closed: photos still sending
-      // take room the roll's numbers don't show yet.
-      const roomLeft =
-        leftBytes === null ? null : Math.max(0, leftBytes - queuePendingBytes(getQueue(eventId).items, photos));
-      const shortfall = roomShortfall(items, roomLeft);
-      if (shortfall && roomLeft !== null) {
-        setRoomCheck({ ...shortfall, items, leftBytes: roomLeft });
-        setSheet("room");
-        return;
-      }
-      await sendToQueue(items);
-    } catch (error) {
-      showNotice(getErrorMessage(error, t("result.didntTake")));
-    } finally {
-      setPreparing(false);
-    }
-  };
-
-  /** 08.6 "Send 3": the smallest that fit go; the rest are dropped, and anything rejected still says why. */
   const onSendWhatFits = () => {
-    if (!roomCheck) return;
-    const fits = new Set(roomCheck.fits.map((item) => item.key));
     closeSheet();
-    void sendToQueue(roomCheck.items.filter((item) => fits.has(item.key) || item.status.kind === "rejected")).catch(
-      (error) => showNotice(getErrorMessage(error, t("result.didntTake"))),
-    );
-    setRoomCheck(null);
+    addPhotos.sendWhatFits();
   };
 
   const onPickAgain = () => {
     closeSheet();
-    setRoomCheck(null);
-    afterSheetCloses.current = () => void onAddPhotos();
+    addPhotos.dropRoomCheck();
+    afterSheetCloses.current = addPhotos.pick;
   };
 
   const onSheetClosed = () => {
@@ -402,10 +309,12 @@ export const useEventDetailScreen = () => {
       { eventId, photos: photosChoice },
       {
         onSuccess: () => {
-          // Home keeps its card, strip and all, while it goes (13.3).
-          handOverLeftEvent({ event, photos: toEventPhotos(photos) });
           closeSheet();
-          router.replace("/events");
+          whenInFront(() => {
+            // Home keeps its card, strip and all, while it goes (13.3).
+            handOverLeftEvent({ event, photos: toEventPhotos(photos) });
+            router.replace("/events");
+          });
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.
@@ -419,7 +328,7 @@ export const useEventDetailScreen = () => {
   // Cut the roll is a screen of its own over the roll; it can't open over a closing sheet.
   const onCut = () => {
     if (!eventId) return;
-    const openCut = () => router.push({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+    const openCut = () => router.navigate({ pathname: "/events/[id]/end-early", params: { id: eventId } });
     if (sheet === null) {
       openCut();
       return;
@@ -448,31 +357,31 @@ export const useEventDetailScreen = () => {
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    enabled: hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked,
+    // Nor on the last filter's photos while the next one's load.
+    enabled:
+      hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked && !photosQuery.isPlaceholderData,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,
     listed,
     filters: appliedFilters,
+    timeZone: event?.timezone,
     showNotice,
   });
 
-  const galleryCount =
-    filterAddedByIds.length > 0
-      ? participants
-          .filter((participant) => filterAddedByIds.includes(participant.userId))
-          .reduce((sum, participant) => sum + participant.photoCount, 0) || frames.length
-      : filtersActive
-        ? frames.length
-        : eventPhotoCount(frames.length, event?.photoCount);
-  // No frames for the applied filter (empty page or a failed fetch while filtered).
+  // The applied filter was answered, and nothing matches it.
   const filterEmpty =
     filtersActive &&
+    !galleryFailure &&
     hasPhotos &&
     !photosQuery.isLoading &&
     !photosQuery.isFetching &&
     frames.length === 0 &&
     uploading.length === 0;
+
+  // The first photos are on their way and there are none to show yet.
+  const photosWaiting =
+    hasPhotos && !leavingEventPreview && photosQuery.isPending && !galleryFailure && uploading.length === 0;
 
   // 10.4: a sent report says so on the roll for a few seconds, then the
   // param goes so coming back doesn't repeat it, as the arrival note does.
@@ -516,7 +425,7 @@ export const useEventDetailScreen = () => {
   }, [resume, router]);
 
   const openReport = (params: { photoId?: string; userId?: string; number?: string }) => {
-    if (eventId) router.push({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
+    if (eventId) router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
   };
 
   /** After the sheet has gone: the report opens over the roll, and iOS drops it over a closing sheet. */
@@ -570,23 +479,25 @@ export const useEventDetailScreen = () => {
 
   return {
     ...gallery,
-    loadMore: () => {
-      if (photosQuery.hasNextPage && !photosQuery.isFetching) void photosQuery.fetchNextPage();
-    },
+    loadMore: () => void loadMore(),
     hasMore: photosQuery.hasNextPage,
     loadingMore: photosQuery.isFetchingNextPage,
     galleryError: photosQuery.isError,
     galleryFailure,
     retryingGallery: photosQuery.isFetching,
-    onRetryGallery: () => void photosQuery.refetch(),
+    onRetryGallery: () => {
+      void photosQuery.refetch();
+      if (eventQuery.isError) void eventQuery.refetch();
+    },
+    photosWaiting,
+    /** Another filter's photos are on their way; the last one's stay until then. */
+    filtering: photosQuery.isPlaceholderData && !filterOffline && !leavingEventPreview,
     event,
     participants,
     frames: gallery.visibleFrames,
     role,
     stage,
     now,
-    lastDay: event ? isEventLastDay(event, now) : false,
-    isLoading,
     loadFailure,
     retryingLoad: eventQuery.isFetching,
     onRetryLoad: () => void eventQuery.refetch(),
@@ -602,8 +513,8 @@ export const useEventDetailScreen = () => {
     closedWhileSending,
     isFull,
     leftBytes,
-    roomCheck,
-    preparing,
+    roomCheck: addPhotos.roomCheck,
+    preparing: addPhotos.preparing,
     notice: queue.storageError
       ? t("result.localStorage")
       : (notice ?? sentNotice ?? (suspendedCutNotice ? t("result.cut") : null)),
@@ -618,48 +529,24 @@ export const useEventDetailScreen = () => {
     leaveError,
     blockTarget,
     viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
-    draftFilters,
+    appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
     galleryCount,
     filterEmpty,
-    onOpenFilters: () => {
-      setDraftFilters(appliedFilters);
-      setFiltersOpen(true);
-    },
+    onOpenFilters: () => setFiltersOpen(true),
     onCloseFilters: () => setFiltersOpen(false),
-    onToggleFilterAddedBy: (userId: string) =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: toggleAddedByPerson(current.addedByIds, userId),
-      })),
-    onSetFilterAddedBy: (userIds: string[]) =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: userIds,
-      })),
-    onResetAddedByFilter: () =>
-      setDraftFilters((current) => ({
-        ...current,
-        addedByIds: selectEveryoneAddedBy(),
-      })),
-    onChangeUploadedFrom: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedFrom", value)),
-    onChangeUploadedTo: (value: string | null) =>
-      setDraftFilters((current) => clampGalleryUploadedRange(current, "uploadedTo", value)),
-    onResetFilters: () => setDraftFilters(DEFAULT_GALLERY_FILTERS),
-    onApplyFilters: () => {
-      setAppliedFilters(draftFilters);
+    onApplyFilters: (filters: GalleryFilters) => {
+      setAppliedFilters(filters);
       setFiltersOpen(false);
     },
     onClearFilters: () => {
-      setDraftFilters(DEFAULT_GALLERY_FILTERS);
       setAppliedFilters(DEFAULT_GALLERY_FILTERS);
       setFiltersOpen(false);
     },
     onRefresh,
     onBack,
-    onAddPhotos: () => void onAddPhotos(),
+    onAddPhotos: addPhotos.pick,
     onOpenUploads: openUploads,
     onSendWhatFits,
     onPickAgain,
@@ -679,16 +566,16 @@ export const useEventDetailScreen = () => {
     onSheetClosed,
     onOpenPeople: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/people`);
+      if (eventId) router.navigate(`/events/${eventId}/people`);
     },
     // Organizer invite screen: from Send the invite and Invite on the roll.
     onOpenInvite: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/invite`);
+      if (eventId) router.navigate(`/events/${eventId}/invite`);
     },
     onOpenSettings: () => {
       closeSheet();
-      if (eventId) router.push(`/events/${eventId}/settings`);
+      if (eventId) router.navigate(`/events/${eventId}/settings`);
     },
     onLeave: () => {
       if (leaveState === "needOrganizer") {
@@ -714,7 +601,7 @@ export const useEventDetailScreen = () => {
     reportsToCheck,
     onOpenReports: () => {
       closeSheet();
-      if (eventId) router.push({ pathname: "/events/[id]/reports", params: { id: eventId } });
+      if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
     },
     // 10.6: anyone but an organizer can report the roll from its menu.
     onReportEvent: () => reportAfterSheet({}),

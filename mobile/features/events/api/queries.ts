@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   eventsControllerFindAll,
   eventsControllerFindOne,
@@ -45,6 +46,22 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
       return unwrapEnvelope(data);
     },
   });
+
+/**
+ * The event as Home last listed it, read once as the page opens. The list
+ * answers with the event's own details, so the page draws from it at once
+ * while its own request is on the way. Null for an event Home doesn't have.
+ */
+export const useListedEvent = (eventId: string | undefined): EventResponseDto | null => {
+  const queryClient = useQueryClient();
+  const [listed] = useState(() =>
+    queryClient
+      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+      .flatMap(([, events]) => events ?? [])
+      .find((event) => event.id === eventId),
+  );
+  return listed ?? null;
+};
 
 /** The most the API returns in one page. */
 const PHOTO_PAGE_SIZE = 100;

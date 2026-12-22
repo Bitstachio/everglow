@@ -1,29 +1,71 @@
 import { DateTime } from "luxon";
+import { Prisma } from "generated/prisma/client";
 
 /**
  * When the pushes about a gallery's schedule (GALLERY_OPENED, GALLERY_CLOSING)
- * may go out, as hours on the clock of the event's own time zone: from 09:00
- * until 21:00. Galleries open and close at midnight, when nobody wants a push.
+ * may go out, as hours on the clock of the person who gets them: from 09:00
+ * until 21:00. Which day they are about is the event's calendar
+ * (docs/notifications.md §3, "When the gallery pushes go out").
  */
 export const GALLERY_NOTICE_FROM_HOUR = 9;
 export const GALLERY_NOTICE_UNTIL_HOUR = 21;
 
 /**
- * Whether a push about this gallery may go out at `now`. Outside the notice
- * hours it waits for the next morning, unless the gallery will have closed by
- * then: late in the evening is better than never.
+ * Whether a push about the event day that began at `dayStart` may go out at
+ * `now` to someone in `timezone`: from their first 09:00 in that day on. An
+ * evening in which the event's day has only just begun further east is too
+ * early. Outside the notice hours it waits for their next morning, unless the
+ * gallery will have closed by then: late in the evening is better than never,
+ * but never between midnight and 09:00.
  */
 export const isGalleryNoticeTime = (
-  { timezone, galleryClosesAt }: { timezone: string; galleryClosesAt: Date | null },
+  { timezone, dayStart, galleryClosesAt }: { timezone: string; dayStart: Date; galleryClosesAt: Date | null },
   now: Date,
 ): boolean => {
   const local = DateTime.fromJSDate(now, { zone: timezone });
-  if (local.hour >= GALLERY_NOTICE_FROM_HOUR && local.hour < GALLERY_NOTICE_UNTIL_HOUR) return true;
-  if (galleryClosesAt === null) return false;
+  const morningOf = (time: DateTime) => time.startOf("day").set({ hour: GALLERY_NOTICE_FROM_HOUR });
 
-  const thisMorning = local.startOf("day").set({ hour: GALLERY_NOTICE_FROM_HOUR });
-  const nextMorning = local < thisMorning ? thisMorning : thisMorning.plus({ days: 1 });
-  return galleryClosesAt.getTime() <= nextMorning.toMillis();
+  const start = DateTime.fromJSDate(dayStart, { zone: timezone });
+  const firstMorning = start <= morningOf(start) ? morningOf(start) : morningOf(start.plus({ days: 1 }));
+  if (local < firstMorning || local.hour < GALLERY_NOTICE_FROM_HOUR) return false;
+  if (local.hour < GALLERY_NOTICE_UNTIL_HOUR) return true;
+  return galleryClosesAt !== null && galleryClosesAt.getTime() <= morningOf(local.plus({ days: 1 })).toMillis();
+};
+
+/** What `membersToNotify` reads: each member, with the time zone of the phone they last used. */
+export const noticeMemberSelect = {
+  userId: true,
+  user: {
+    select: {
+      devices: {
+        where: { timezone: { not: null } },
+        orderBy: { lastSeenAt: "desc" },
+        take: 1,
+        select: { timezone: true },
+      },
+    },
+  },
+} satisfies Prisma.EventAccessSelect;
+
+type NoticeMember = Prisma.EventAccessGetPayload<{ select: typeof noticeMemberSelect }>;
+
+/**
+ * The members for whom `now` is a time to hear about the event day that `day`
+ * falls on. Someone whose phone never told its time zone (an older app, no
+ * notifications) is taken to be where the event is.
+ */
+export const membersToNotify = (
+  members: NoticeMember[],
+  { timezone, galleryClosesAt }: { timezone: string; galleryClosesAt: Date | null },
+  day: Date,
+  now: Date,
+): string[] => {
+  const dayStart = DateTime.fromJSDate(day, { zone: timezone }).startOf("day").toJSDate();
+  return members
+    .filter(({ user }) =>
+      isGalleryNoticeTime({ timezone: user.devices[0]?.timezone ?? timezone, dayStart, galleryClosesAt }, now),
+    )
+    .map(({ userId }) => userId);
 };
 
 /**

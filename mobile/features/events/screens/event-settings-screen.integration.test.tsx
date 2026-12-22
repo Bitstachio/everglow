@@ -1,11 +1,13 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { calendarDateString } from "../lib/new-event";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
+import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
@@ -17,11 +19,13 @@ const mockDismissAll = jest.fn();
 const mockReplace = jest.fn();
 const mockLimits = jest.fn();
 const mockBack = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockListReports = jest.fn();
 
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockEventId: string | string[] = "event-1";
+/** False while another screen covers this one. */
+let mockInFront = true;
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
@@ -34,8 +38,10 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack, push: mockPush, dismissAll: mockDismissAll, replace: mockReplace }),
+  useRouter: () => ({ back: mockBack, navigate: mockNavigate, dismissAll: mockDismissAll, replace: mockReplace }),
   useLocalSearchParams: () => ({ id: mockEventId }),
+  useNavigation: () => ({ isFocused: () => mockInFront }),
+  useFocusEffect: jest.fn(),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
@@ -97,6 +103,7 @@ const renderScreen = async (
 beforeEach(() => {
   mockUser = { id: "user-1" };
   mockEventId = "event-1";
+  mockInFront = true;
   mockFindOne.mockReset();
   mockGetParticipants.mockReset();
   mockUpdate.mockReset();
@@ -105,7 +112,7 @@ beforeEach(() => {
   mockReplace.mockReset();
   mockLimits.mockReset();
   mockBack.mockReset();
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   mockListReports.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
@@ -156,30 +163,18 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test("a member list that fails to load is a failed load too, not an endless spinner", async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  clients.push(client);
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent() } });
-  mockGetParticipants.mockRejectedValue(createApiError("Server error", { status: 500 }));
-  mockLimits.mockResolvedValue(limits());
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
-
-  expect(await screen.findByRole("header", { name: "Couldn’t open the event’s settings" })).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-
-  mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen());
+test("settings open on the event alone, without loading its people", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }));
+  expect(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` })).toBeOnTheScreen();
+  expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
 test("upcoming: every schedule row can still change", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
-    galleryOpensAt: "2026-11-07T19:00:00.000Z",
+    date: "2026-11-07",
+    timezone: "America/Halifax",
+    galleryOpensAt: "2026-11-07T04:00:00.000Z",
     galleryWindowDays: 7,
     coverUrl: null,
     description: null,
@@ -188,7 +183,7 @@ test("upcoming: every schedule row can still change", async () => {
 
   expect(await screen.findByText("Event settings")).toBeOnTheScreen();
   expect(screen.getByText(event.title)).toBeOnTheScreen();
-  expect(screen.getByText(`Opens ${formatDate(event.galleryOpensAt)}`)).toBeOnTheScreen();
+  expect(screen.getByText(`Opens ${formatDate(event.date)}`)).toBeOnTheScreen();
 
   expect(screen.getByRole("button", { name: `Name, ${event.title}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Add" })).toBeOnTheScreen();
@@ -212,7 +207,9 @@ test("open: date and film are locked and explain why", async () => {
   });
   await renderScreen(event);
 
-  expect(await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!)}`)).toBeOnTheScreen();
+  expect(
+    await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!, new Date(), event.timezone)}`),
+  ).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Change" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Note for guests, Black tie" })).toBeOnTheScreen();
   expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
@@ -230,7 +227,7 @@ test("name opens in a sheet over settings and saves there", async () => {
   const field = await screen.findByLabelText("Event name");
   expect(field).toHaveDisplayValue("Weekend meetup");
   expect(screen.getByText("Event settings", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 
   await user.clear(field);
   await user.type(field, "Weekend picnic");
@@ -333,6 +330,101 @@ test("opens when and film slips while upcoming", async () => {
   expect(screen.getByRole("button", { name: "Save" })).toBeOnTheScreen();
 });
 
+// 10:30 UTC: 10 Nov in Honolulu, already 11 Nov in Kiritimati. The phone is on one of those days
+// or the other, so one of the two cases below has the phone a day off the event.
+describe.each([
+  { timezone: "Pacific/Kiritimati", past: [10], open: [11] },
+  { timezone: "Pacific/Honolulu", past: [9], open: [10, 11] },
+])("the move calendar starts on the event's today, in $timezone", ({ timezone, past, open }) => {
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date("2026-11-10T10:30:00.000Z"),
+      doNotFake: [
+        "hrtime",
+        "nextTick",
+        "performance",
+        "queueMicrotask",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "requestIdleCallback",
+        "cancelIdleCallback",
+        "setImmediate",
+        "clearImmediate",
+        "setInterval",
+        "clearInterval",
+        "setTimeout",
+        "clearTimeout",
+      ],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test("days already past at the event can't be picked, its today can", async () => {
+    const day = (of: number) => formatDate(new Date(2026, 10, of));
+    await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-20", timezone }));
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole("button", { name: `When, ${day(20)}` }));
+
+    for (const of of past) expect(await screen.findByLabelText(`${day(of)}, can’t be picked`)).toBeOnTheScreen();
+    for (const of of open) expect(await screen.findByLabelText(day(of))).toBeOnTheScreen();
+  });
+});
+
+test("moves the event to another day and keeps it in its own time zone", async () => {
+  const today = new Date();
+  const nextMonth = (day: number) => calendarDateString(new Date(today.getFullYear(), today.getMonth() + 1, day));
+  // The phone (native-mocks.tsx) is in Toronto, the event in Vancouver.
+  const event = buildEvent({ galleryState: "UPCOMING", date: nextMonth(10), timezone: "America/Vancouver" });
+  mockUpdate.mockResolvedValue({ data: { data: { ...event, date: nextMonth(12) } } });
+  await renderScreen(event);
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(nextMonth(10))}` }));
+  await user.press(await screen.findByLabelText(formatDate(nextMonth(12))));
+  await user.press(screen.getByRole("button", { name: `Move to ${formatDate(nextMonth(12))}` }));
+
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: { eventId: "event-1" }, body: { date: nextMonth(12) } }),
+    ),
+  );
+});
+
+test("names the days the event opens and closes where it is, not where the phone is", async () => {
+  const vancouver = { date: "2030-07-01", timezone: "America/Vancouver", galleryWindowDays: 7 } as const;
+  await renderScreen(
+    buildEvent({
+      ...vancouver,
+      galleryState: "OPEN",
+      galleryOpensAt: "2030-07-01T07:00:00.000Z",
+      galleryClosesAt: "2030-07-08T06:59:59.999Z",
+    }),
+  );
+
+  expect(await screen.findByText(/until Sun, 7 Jul 2030/i)).toBeOnTheScreen();
+});
+
+test("two quick taps move the event once, and a failed move can be tried again", async () => {
+  const now = new Date();
+  const day = (of: number) => new Date(now.getFullYear(), now.getMonth() + 1, of);
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: calendarDateString(day(7)) }));
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: `When, ${formatDate(day(7))}` }));
+  await user.press(screen.getByRole("button", { name: formatDate(day(9)) }));
+
+  let refuse = (_error: Error) => {};
+  mockUpdate.mockReset().mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+  await pressTwice(screen.getByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+  expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ body: { date: calendarDateString(day(9)) } }));
+
+  await act(async () => refuse(createConnectionError(new Error("offline"))));
+  await user.press(await screen.findByRole("button", { name: `Move to ${formatDate(day(9))}` }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+});
+
 test("saves a new film from the slip", async () => {
   const event = buildEvent({
     galleryState: "UPCOMING",
@@ -355,13 +447,7 @@ test("saves a new film from the slip", async () => {
 });
 
 test("sends non-organizers back", async () => {
-  mockUser = { id: "user-2" };
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ creatorId: "user-1" }) } });
-  mockGetParticipants.mockResolvedValue({
-    data: {
-      data: [buildParticipant(), buildParticipant({ userId: "user-2", name: "Guest", accessLevel: "PARTICIPANT" })],
-    },
-  });
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "PARTICIPANT" }) } });
   mockLimits.mockResolvedValue(limits());
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
@@ -377,13 +463,22 @@ test("sends non-organizers back", async () => {
 });
 
 test("a move names everyone else on the roll", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }), [
-    buildParticipant(),
-    buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" }),
-    buildParticipant({ userId: "user-3", name: "Alan", accessLevel: "VIEWER" }),
-  ]);
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2" }), buildParticipant({ userId: "user-3" })],
+  );
   await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
   expect(await screen.findByText("2 people will see the new date.")).toBeOnTheScreen();
+});
+
+test("a move counts only the people on the roll, not a member whose account is going", async () => {
+  // Three members, one of them an account being deleted: the people list leaves it out.
+  await renderScreen(
+    buildEvent({ galleryState: "UPCOMING", date: "2026-11-07", usage: { members: 3, storageBytes: "0" } }),
+    [buildParticipant(), buildParticipant({ userId: "user-2", name: "Grace" })],
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
+  expect(await screen.findByText("1 person will see the new date.")).toBeOnTheScreen();
 });
 
 test("when waits for the account's latest date before it opens", async () => {
@@ -413,7 +508,7 @@ describe("the invites value comes from the roll's invites", () => {
     await renderScreen(
       buildEvent({
         galleryState: "UPCOMING",
-        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" }],
+        invites: [{ accessLevel: "PARTICIPANT", invitationUrl: "https://everglow.social/join/weekend" }],
       }),
     );
     expect(await screen.findByLabelText("Invites, One active")).toBeOnTheScreen();
@@ -440,7 +535,7 @@ test("invites is status only: inviting happens from the footer and People", asyn
   const invites = await screen.findByLabelText("Invites, Two active");
   expect(invites).not.toHaveProp("accessibilityRole", "button");
   await userEvent.setup().press(invites);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 describe("a closed roll", () => {
@@ -448,7 +543,7 @@ describe("a closed roll", () => {
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
     });
 
@@ -470,7 +565,7 @@ describe("a closed roll", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event, 2 reports to check" }));
 
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
     expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
   });
 
@@ -506,6 +601,25 @@ describe("a closed roll", () => {
     expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-1" } }));
   });
 
+  test("a delete that ends under another screen doesn't go Home over it", async () => {
+    const deleting = deferred<object>();
+    mockRemove.mockReturnValue(deleting.promise);
+    await renderScreen(closed());
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event" }));
+    const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
+    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
+
+    mockInFront = false;
+    await act(async () => deleting.resolve({ data: undefined }));
+    await waitFor(() => expect(screen.queryByTestId("delete-event-dialog")).toBeNull());
+    await act(async () => onDismiss());
+
+    expect(mockDismissAll).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   test("a refused delete says why and stays", async () => {
     mockRemove.mockRejectedValue(createApiError("Forbidden", { status: 403, code: "EVENT_HAS_OPEN_REPORTS" }));
     await renderScreen(closed());
@@ -529,7 +643,7 @@ test.each(["UPCOMING", "OPEN"] as const)(
     expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
 
     await user.press(screen.getByRole("button", { name: "End event now" }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/end-early", params: { id: "event-1" } });
     expect(mockRemove).not.toHaveBeenCalled();
   },
 );
@@ -546,4 +660,24 @@ test("a film change refused because the roll opened says so and reloads the roll
 
   expect(await screen.findByText("The date and duration can only change before the event opens.")).toBeOnTheScreen();
   await waitFor(() => expect(mockFindOne).toHaveBeenCalledTimes(2));
+});
+
+test("two quick taps save the duration once", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING", galleryWindowDays: 7 }));
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
+  await user.press(screen.getByRole("radio", { name: /30 days/ }));
+  mockUpdate.mockReset().mockReturnValue(new Promise(() => {}));
+  await pressTwice(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps delete the event once", async () => {
+  await renderScreen(buildEvent({ galleryState: "CLOSED" }));
+  mockRemove.mockReturnValue(new Promise(() => {}));
+  await userEvent.setup().press(await screen.findByRole("button", { name: /^Delete/ }));
+  await pressTwice(screen.getAllByRole("button", { name: /^Delete/ }).at(-1)!);
+  await waitFor(() => expect(mockRemove).toHaveBeenCalled());
+  expect(mockRemove).toHaveBeenCalledTimes(1);
 });

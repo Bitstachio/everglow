@@ -1,11 +1,12 @@
-import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeactivateEventMutation } from "../api/mutations";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventQuery } from "../api/queries";
 import { memberRole } from "../lib/event-page";
 
 /**
@@ -18,17 +19,16 @@ export const useEndEarlyScreen = () => {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
-  const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
-  const participantsQuery = useEventParticipantsQuery(eventId);
   const deactivate = useDeactivateEventMutation();
+  const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
   const [error, setError] = useState<string | null>(null);
 
   const event = eventQuery.data ?? null;
-  const participants = participantsQuery.data ?? [];
-  const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const isOrganizer = event ? memberRole(event, participants, user?.id) === "organizer" : false;
+  const isLoading = eventQuery.isLoading;
+  const isOrganizer = event ? memberRole(event) === "organizer" : false;
   // A suspended event's photos are hidden from everyone, and only an open event has any.
   const hidden = event?.status === "SUSPENDED";
   const hasPhotos = event !== null && !hidden && event.galleryState === "OPEN";
@@ -44,10 +44,7 @@ export const useEndEarlyScreen = () => {
   }, [isLoading, cannotCut, router]);
 
   // A failed load stays here with Try again; once the cut lands the event closes, so ignore a refetch then.
-  const loadFailure = useLoadFailure(
-    [eventQuery, participantsQuery],
-    (event !== null && participantsQuery.data !== undefined) || cutting,
-  );
+  const loadFailure = useLoadFailure(eventQuery, event !== null || cutting);
 
   const photosLine =
     photoCount > 0 ? t("cut.bodyPhotos", { count: photoCount }) : hidden ? t("cut.bodyPhotosHidden") : null;
@@ -57,12 +54,15 @@ export const useEndEarlyScreen = () => {
     photoCount > 0 ? t("cut.confirm", { count: photoCount }) : hidden ? t("cut.confirmHidden") : t("cut.confirmNone");
 
   const onConfirm = () => {
-    if (!eventId || deactivate.isPending) return;
+    if (!eventId || !start()) return;
     setError(null);
     deactivate.mutate(eventId, {
       // Back to the event, which shows it closed just now.
-      onSuccess: () => router.back(),
-      onError: (failure) => setError(getErrorMessage(failure, t("cut.failed"))),
+      onSuccess: () => whenInFront(() => router.back()),
+      onError: (failure) => {
+        finish();
+        setError(getErrorMessage(failure, t("cut.failed")));
+      },
     });
   };
 
@@ -70,8 +70,8 @@ export const useEndEarlyScreen = () => {
     isLoading: isLoading || !event || !isOrganizer,
     loadFailure,
     loadFailedTitle: t("loadFailed"),
-    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
-    onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
+    retryingLoad: eventQuery.isFetching,
+    onRetryLoad: () => void eventQuery.refetch(),
     edge: t("cut.edge"),
     title: t("cut.title"),
     body,
