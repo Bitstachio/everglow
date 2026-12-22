@@ -1421,6 +1421,9 @@ export type PlanDayDto = {
 export type PlanMetricsResponseDto = {
   range: MetricsRangeDto;
   plan: PlanTermsDto;
+  /**
+   * Requests the API refused, per limit. The app stops people before it sends one where it can, and they aren't in it: the real numbers are higher, and which limit matters most can't be told by comparing the three.
+   */
   refusals: RefusalTotalsDto;
   refusedEvents: RefusedEventsDto;
   /**
