@@ -47,6 +47,7 @@ If a word could leave someone unsure what will happen, pick a plainer one.
 - Name who did something only when it can't have been anyone else. An organizer or an Everglow moderator can remove a
   person, a photo or a cover, so say "You were removed", not "An organizer removed you".
 - Real numbers as they are: "1.2 GB of 3 GB". Never turn storage into a number of photos.
+- Words that fit the number, buttons included: "Delete this photo?" with "Delete it", "Delete 3 photos?" with "Delete them". In the locale files that is a `_one` and an `_other` form.
 - Never imply photos survive a closed event.
 - Don't hard-code plan limits in copy ("2 events", "30 people"). Read them from the API, or leave the number out, so paid plans don't need new strings.
 - No exclamation marks and no emoji.

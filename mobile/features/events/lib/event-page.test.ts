@@ -9,35 +9,19 @@ import {
   eventStage,
   galleryPhotos,
   pickFirstShotNote,
+  sameNumbersTotal,
   storagePair,
 } from "./event-page";
 
 const NOW = new Date("2026-10-10T12:00:00.000Z");
 
 describe("memberRole", () => {
-  it("reads the caller's access level from the roll call", () => {
-    const participants = [
-      buildParticipant({ userId: "organizer", accessLevel: "ORGANIZER" }),
-      buildParticipant({ userId: "participant", accessLevel: "PARTICIPANT" }),
-      buildParticipant({ userId: "viewer", accessLevel: "VIEWER" }),
-    ];
-    const event = buildEvent({ creatorId: "someone-else" });
-    expect(memberRole(event, participants, "organizer")).toBe("organizer");
-    expect(memberRole(event, participants, "participant")).toBe("participant");
-    expect(memberRole(event, participants, "viewer")).toBe("viewer");
-  });
-
   it.each([
     ["ORGANIZER", "organizer"],
     ["PARTICIPANT", "participant"],
     ["VIEWER", "viewer"],
-  ] as const)("goes by the event's own access level until the roll call loads: %s", (accessLevel, role) => {
-    expect(memberRole(buildEvent({ creatorId: "user-1", accessLevel }), [], "user-1")).toBe(role);
-  });
-
-  it("goes by the roll call over the creator: a creator demoted to participant is a participant", () => {
-    const participants = [buildParticipant({ userId: "user-1", accessLevel: "PARTICIPANT" })];
-    expect(memberRole(buildEvent({ creatorId: "user-1" }), participants, "user-1")).toBe("participant");
+  ] as const)("goes by the event's own access level, whoever created it: %s", (accessLevel, role) => {
+    expect(memberRole(buildEvent({ creatorId: "user-1", accessLevel }))).toBe(role);
   });
 });
 
@@ -146,6 +130,27 @@ describe("galleryPhotos", () => {
     ]);
     expect(frames.every((frame) => !frame.isNew)).toBe(true);
     expect(frames.map((frame) => frame.uploader?.avatarUrl ?? null)).toEqual(["https://img/maya", null, null]);
+  });
+
+  it("counts numbers down from all the photos there are, so an older page loading changes none", () => {
+    const numbers = (loaded: typeof photos) =>
+      galleryPhotos(loaded, participants, "user-1", null, "You", 100).map((frame) => frame.number);
+    expect(numbers(photos.slice(0, 2))).toEqual([100, 99]);
+    expect(numbers(photos)).toEqual([100, 99, 98]);
+  });
+
+  it("keeps the numbers on screen while a reload's photos and count arrive apart", () => {
+    const before = { photos: photos.slice(1), total: 80 };
+    expect(sameNumbersTotal(before, photos)).toBe(81);
+    expect(sameNumbersTotal(before, photos.slice(1))).toBe(80);
+    expect(sameNumbersTotal(before, photos.slice(2))).toBe(79);
+    // One from between two others goes: the older keeps its number, so the total drops.
+    const three = { photos, total: 80 };
+    expect(photos).toHaveLength(3);
+    expect(sameNumbersTotal(three, [photos[0]!, photos[2]!])).toBe(79);
+    expect(sameNumbersTotal(before, [buildPhoto({ id: "another" })])).toBeNull();
+    // Never below 1, when the count was behind what has loaded since.
+    expect(sameNumbersTotal({ photos: photos.slice(0, 1), total: 1 }, photos)).toBeNull();
   });
 
   it("does not attribute a departed or deleted uploader to another participant", () => {

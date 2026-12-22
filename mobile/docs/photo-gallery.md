@@ -1,10 +1,16 @@
 # Looking and saving (chapter 09)
 
 The event screen composes the contact sheet, selection controls and viewer.
-`useEventGallery` owns photo actions. `api/gallery.ts` owns the paged contact
+Each part of the page takes only what it shows (`EventPageHeader`,
+`EventPageFooter`, `EventDialog`, `GalleryFilter`), so a change renders that
+part and not the rest. That holds while React Compiler covers the hooks behind
+the page. It skips a whole hook that has `try…finally` in it, or a condition
+inside a `try`; end a job with `.finally()` on its promise instead.
+`useAddPhotos` picks photos and queues them, and `useEventGallery` owns photo
+actions. `api/gallery.ts` owns the paged contact
 sheet and the bulk read; `api/save-event-photos.ts` owns downloads, saving to
 Photos and the files handed to the share sheet; `useRenewEventPhoto` and
-`useDeleteEventPhotoMutation` renew one frame's links and delete a frame.
+`useDeletePhotosMutation` renew one frame's links and delete frames.
 Viewer presentation and original-loading state live in colocated component
 hooks under `components/photo-viewer/`.
 
@@ -19,18 +25,36 @@ event Home doesn't list waits behind a spinner, which has a Back button.
 Applying a filter keeps the last photos on screen, with a spinner in place of
 the count, until the new ones arrive. Nothing can be opened or marked until
 then, since a photo may be about to go. Offline it says there is no connection
-instead. The refresh spinner follows a pull only (`usePullRefresh`): reloads
+instead. A filter that fails to load says so, with Try again and Clear filters
+and no count; "No matching photos" is only for a filter that was answered. The refresh spinner follows a pull only (`usePullRefresh`): reloads
 after an upload, a deletion or a return to the app are silent.
 
-The contact sheet fetches 60 photos at a time. Only scrolling near the end
-requests another page. Select all and Save all deliberately enumerate the
-whole visible collection; if a later page fails, they keep the previous
-selection and show an error instead of silently acting on an incomplete roll.
-Counts in the event header use the server's visible photo count. Hundreds of
-tiles can be mounted, so each (`gallery-tile.tsx`, `uploading-tile.tsx`) is
-memoized: marking one photo renders one tile. That only holds while the screen
-hooks hand over the same frames and handlers between renders. Each page
-records when its links were signed, so a download knows how old they are.
+The contact sheet fetches 60 photos first, then 100 at a time, a screen
+before the scroll reaches the end. Select all and Save all deliberately
+enumerate the whole visible collection; if a later page fails, they keep the
+previous selection and show an error instead of silently acting on an
+incomplete roll. Counts in the event header use the server's visible photo
+count.
+
+The grid stays still (`gallery-grid.tsx`). These rules keep it so; each has a
+test that counts the tiles drawn or built:
+
+- The list works in blocks of twelve photos, known by place, with each photo
+  known by its own id. A photo that arrives or goes builds only itself and one
+  photo per block anew. `numColumns` would rebuild every line below it.
+- Reading the list again keeps the photos already held, links included, while
+  a link has at least ten of its fifteen minutes left (`keepHeldPhotos`).
+  Nothing renders when nothing changed. A page records when its oldest link
+  was signed, so a download knows whether to renew it.
+- A picture keeps the link it loaded with (`RetryingPhoto`). A new link to the
+  same image would load it again and make it blink; only a retry takes it.
+  Covers and avatars do the same (`useHeldLink`).
+- Numbers count down from all the photos there are, not from those loaded, and
+  hold while a reload's photos and the new count arrive apart.
+- A tile is memoized on what it draws, and the handlers it gets never change.
+
+Nine screens of photos stay mounted. Pictures come from the memory cache when
+a tile is built again, and fade in only the first time they are shown.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
@@ -107,6 +131,11 @@ reloading it.
 Long-press, or the frame's Mark accessibility action, starts selection in place: the cover, event details and contact
 sheet keep their layout and scroll position while the top and bottom controls
 switch to selection actions. The people link is inactive during selection.
+Saving, sharing and deleting end it the same way (`unmark()` in
+`use-event-gallery.ts`): a photo loses its mark when the action is done with
+it, and selection ends with the last mark. What didn't save, what the server
+wouldn't delete, and everything when the share sheet is closed without picking
+an app stays marked, to try again. Cancel always ends it.
 Each photo gets its own handwritten pencil ring, seeded from its id: the seed
 varies the starting point, direction, lean, contour and overlap, and the same
 photo draws the same ring each time it's marked or scrolled back into view.
@@ -114,10 +143,18 @@ The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
 Under-review rolls cannot delete. Confirmation
-names the number that will actually be removed for everyone. Each deletion
-uses the existing endpoint, so the server still enforces ownership and
-moderation rules. Successful and already-removed photos leave selection;
-failed photos remain marked for retry. Optional batch deletion is EV-174.
+names the number that will actually be removed for everyone. The photos leave
+the page, its counts and the selection at the tap. The server is then asked
+for each of them through the existing endpoint, four at a time, and the event
+is read again once at the end. A photo the server refuses comes back in its
+place, marked again unless the filter changed in between, with a notice; one
+that was already gone counts as deleted. `api/photo-deletes.ts` keeps the photos on their way out beside the
+lists they are in, so reading a list again in between can't bring one back,
+and deleting goes on when the page closes. Each photo leaves the counts the
+moment the server answers for it, so an event read again in between isn't
+counted down for it twice. A refusal that comes after the page closed is
+held, and the event page says so in its notice the next time it opens.
+Offline they all come back at once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only
 Photos permission. Downloads use the listed link while it is under 10 minutes
@@ -129,7 +166,8 @@ through `Asset.create`; success and failure both reclaim temporary files.
 Progress counts attempted photos and can be stopped; result copy reports the
 successful count. A save of several frames remembers what it saved: "Retry N
 unsaved", or Save all again, saves only the rest, and the row can be
-dismissed. Saving one frame from the viewer takes it off that list but never
+dismissed. The row leaves out photos that are still marked: Save does the same
+for them. Saving one frame from the viewer takes it off that list but never
 clears the rest. A frame that answers 404 was deleted: it leaves the list and
 the contact sheet instead of failing on every retry.
 
@@ -150,8 +188,8 @@ native app after installing this dependency; Expo Go cannot load it. It needs
 no config plugin: autolinking adds the native module and its Android file
 provider, and the plugin only adds app-specific URL schemes and queries.
 
-A synchronous operation lock covers permission prompts, preparation, saves,
-shares and deletions. Leaving the screen, changing account or losing gallery
+A synchronous operation lock covers permission prompts, preparation, saves
+and shares. Leaving the screen, changing account or losing gallery
 visibility cancels pending work before any subsequent library write or share.
 Save/export progress is foreground session state, not a durable background
 queue: keep the roll open. Durable download resumption and the proposed bulk

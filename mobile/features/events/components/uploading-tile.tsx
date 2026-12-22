@@ -19,7 +19,7 @@ export const UploadingTile = memo(({ eventId, item, number, crossed, onPress }: 
   const { t } = useTranslation("event");
   const uploadProgress = uploadedAmount(useUploadProgress(eventId, item));
   return (
-    <View className="w-1/3 p-0.5">
+    <View className="w-[33.33%] p-0.5">
       <PhotoTile
         testID="gallery-photo-uploading"
         uri={item.uri}

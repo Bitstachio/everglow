@@ -43,6 +43,9 @@ type PhotoTileProps = Omit<PressableProps, "children"> & {
   accessibilityLabel: string;
 };
 
+// Grey turns into the photo softly instead of popping.
+const FADE_MS = 150;
+
 // How soft and how warm a photo starts out while uploading.
 const MAX_BLUR = 18;
 const MAX_CAST = 0.55;
@@ -82,7 +85,7 @@ export const PhotoTile = ({
     <Pressable
       accessibilityRole="imagebutton"
       accessibilityState={{ selected }}
-      className={className.trim()}
+      className={`active:opacity-80 ${className}`.trim()}
       {...props}
     >
       <View onLayout={onLayout} className={`aspect-square w-full ${selected ? "p-2" : ""}`.trim()}>
@@ -103,6 +106,8 @@ export const PhotoTile = ({
             fallback={fallback}
             mayBeLate={mayBeLate}
             contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={FADE_MS}
             blurRadius={uploading ? uploadingLook(amount).blurRadius : undefined}
             className="h-full w-full"
           />

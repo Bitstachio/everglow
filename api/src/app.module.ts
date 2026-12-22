@@ -8,6 +8,7 @@ import { AuthModule } from "./auth/auth.module";
 import { CaslModule } from "./casl/casl.module";
 import { buildLoggerConfig } from "./common/logging/logging.config";
 import { RateLimitModule } from "./common/rate-limit/rate-limit.module";
+import { SchedulingModule } from "./common/scheduling/scheduling.module";
 import appleConfig from "./config/apple.config";
 import auth0Config from "./config/auth0.config";
 import awsConfig from "./config/aws.config";
@@ -50,6 +51,7 @@ import { UsersModule } from "./users/users.module";
       envFilePath: ".env",
     }),
     ScheduleModule.forRoot(),
+    SchedulingModule,
     RateLimitModule,
     AuthModule,
     UsersModule,

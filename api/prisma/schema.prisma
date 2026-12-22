@@ -275,6 +275,31 @@ model Plan {
   @@unique([code, version])
 }
 
+// The limits of the free plan that can refuse a request (docs/event-quotas.md).
+enum PlanLimit {
+  // Active events per account.
+  ACTIVE_EVENTS
+  EVENT_MEMBERS
+  EVENT_STORAGE
+}
+
+// How often a plan limit refused someone, per reporting day and, for an
+// event's own limits, per event (docs/event-quotas.md, "Counting refusals").
+// Counts only: nothing says who was refused. Written by countRefusal, in SQL.
+model LimitRefusalDay {
+  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // A calendar day in REPORTING_TIME_ZONE (src/common/utils/reporting-day.ts).
+  day     DateTime  @db.Date
+  limit   PlanLimit
+  // Null for ACTIVE_EVENTS, which is about an account (a check constraint holds
+  // it). No foreign key: the count outlives the event.
+  eventId String?   @db.Uuid
+  count   Int
+
+  @@unique([day, limit, eventId])
+  @@unique([day, limit], where: { eventId: null })
+}
+
 model Event {
   id                String    @id @default(uuid()) @db.Uuid
   title             String    @db.VarChar(100)
@@ -850,6 +875,29 @@ model NotificationDelivery {
   @@index([notificationId])
   // Receipts to check.
   @@index([status, createdAt])
+}
+
+// How a scheduled job did on one reporting day (api/docs/alerting.md, "Job runs
+// in the database"). The latest day of a job says how it is doing now. Written
+// only by JobRunRecorder, in SQL, up to 15 minutes late. Kept for good: about a
+// dozen rows a day, without error texts or results.
+model JobRunDay {
+  // Its heartbeat event without the ending, e.g. photo.pending_cleanup.
+  job               String    @db.VarChar(64)
+  // The day in REPORTING_TIME_ZONE on which the runs started.
+  day               DateTime  @db.Date
+  // Runs that ended, failed ones included, on every instance together.
+  runs              Int
+  failures          Int
+  // Later than both ends below: a run is going, or was cut off.
+  lastStartedAt     DateTime?
+  lastSucceededAt   DateTime?
+  lastFailedAt      DateTime?
+  // The last tick that did nothing because the job's setting is off.
+  lastSwitchedOffAt DateTime?
+  longestMs         Int?
+
+  @@id([job, day])
 }
 
 // How often one caller used one limited route in the current window, counted

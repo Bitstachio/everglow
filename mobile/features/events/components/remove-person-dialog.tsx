@@ -57,14 +57,14 @@ export const RemovePersonDialog = ({
       {others > 0 ? (
         <View accessibilityRole="radiogroup" className="mb-2.5">
           <OptionRow
-            title={t("remove.keep")}
-            description={t("remove.keepBody", { name: firstName })}
+            title={t("remove.keep", { count: others })}
+            description={t("remove.keepBody", { count: others, name: firstName })}
             selected={photos === "KEEP"}
             onPress={() => setPhotos("KEEP")}
             disabled={busy}
           />
           <OptionRow
-            title={t("remove.delete")}
+            title={t("remove.delete", { count: others })}
             description={t("remove.deleteBody", { count: others })}
             selected={photos === "DELETE"}
             onPress={() => setPhotos("DELETE")}
