@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { JobLockService } from "src/prisma/job-lock.service";
 import { S3OrphanReconcilerService } from "./s3-orphan-reconciler.service";
 
@@ -23,7 +23,7 @@ export class S3OrphanReconcilerScheduler {
 
   // Daily, off-peak: every run lists every registered prefix end to end, which is not
   // worth doing hourly, and orphans cost money rather than correctness.
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: jobKey(ALERT_EVENTS.S3_ORPHAN_RECONCILE_RUN_COMPLETED) })
   async handleReconcile(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Orphaned S3 object reconcile",
