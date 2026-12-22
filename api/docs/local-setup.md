@@ -34,18 +34,18 @@ On a fresh clone the first run creates `api/.env` and stops, listing the values 
 
 Get these from the API owner through the team password manager, never through chat or email and never committed. Everything else in `.env` already has a working default.
 
-| Variable                                                       | Secret  | What it is                                                                 | Without it                                             |
-| -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`                               | no      | The dev Auth0 tenant and API identifier, the same ones the mobile app uses | The API does not start                                 |
-| `AUTH0_NATIVE_CLIENT_ID`                                       | no      | The mobile app's Auth0 client ID (`EXPO_PUBLIC_AUTH0_CLIENT_ID`)           | The API does not start                                 |
-| `AUTH0_ADMIN_CLIENT_ID` (optional)                             | no      | The admin dashboard's Auth0 client ID. Never the mobile app's              | `/admin` takes the phone app's tokens, with a warning  |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                   | **yes** | The dev API's S3 key                                                       | Setup stops; uploads fail with 403 or "credentials"    |
-| `AWS_S3_BUCKET`, `AWS_REGION`                                  | no      | The shared dev bucket and its region                                       | The API does not start                                 |
-| `AUTH0_MANAGEMENT_CLIENT_ID`, `AUTH0_MANAGEMENT_CLIENT_SECRET` | **yes** | The Auth0 M2M app                                                          | Deleting an account and changing a password answer 500 |
+| Variable                                                       | Secret  | What it is                                                                 | Without it                                               |
+| -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`                               | no      | The dev Auth0 tenant and API identifier, the same ones the mobile app uses | The API does not start                                   |
+| `AUTH0_NATIVE_CLIENT_ID`                                       | no      | The mobile app's Auth0 client ID (`EXPO_PUBLIC_AUTH0_CLIENT_ID`)           | The API does not start                                   |
+| `AUTH0_ADMIN_CLIENT_ID` (optional)                             | no      | The admin dashboard's Auth0 client ID. Never the mobile app's              | `/admin` takes the phone app's tokens, with a warning    |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                   | **yes** | The dev API's S3 key                                                       | Setup stops; uploads fail with 403 or "credentials"      |
+| `AWS_S3_BUCKET`, `AWS_REGION`                                  | no      | The shared dev bucket and its region                                       | The API does not start                                   |
+| `AUTH0_MANAGEMENT_CLIENT_ID`, `AUTH0_MANAGEMENT_CLIENT_SECRET` | **yes** | The Auth0 M2M app                                                          | Deleting an account answers 503, changing a password 500 |
 
 The AWS key is only for laptops. Set both halves or neither: with neither, the API uses the default AWS credential chain, which is how staging runs on Copilot (as its ECS task role, with no key). Half a key stops the API at boot.
 
-The `APPLE_SIWA_*` values are not needed locally. Without them, deleting an account that signed in with Apple still works and logs an error.
+The `APPLE_SIWA_*` values are not needed locally. Without them, deleting an account that signed in with Apple answers 503; other accounts are deleted as usual.
 
 `mobile/.env` needs the matching values: `EXPO_PUBLIC_AUTH0_DOMAIN`, `EXPO_PUBLIC_AUTH0_AUDIENCE` and `EXPO_PUBLIC_AUTH0_CLIENT_ID` equal `AUTH0_DOMAIN`, `AUTH0_AUDIENCE` and `AUTH0_NATIVE_CLIENT_ID`, or every request is a 401.
 
