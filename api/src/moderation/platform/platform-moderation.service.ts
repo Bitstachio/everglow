@@ -9,6 +9,7 @@ import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY_OLDEST, keysetAfterOldest, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
+import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportsAbout } from "../own-case";
@@ -45,9 +46,9 @@ const isHeld = (report: { holdUntil: Date | null }, now: Date): boolean =>
 /**
  * What platform moderators do besides giving verdicts, which ReportsService
  * owns so that both queues close reports the same way (docs/moderation.md §8).
- * Every action is audit-logged with the moderator's id. A report about the
- * moderator stays shut to them while another one can act on it
- * (assertNotAboutModerator).
+ * Every action is audit-logged with the moderator's id, and kept in the
+ * permanent audit log (recordAdminAction). A report about the moderator stays
+ * shut to them while another one can act on it (assertNotAboutModerator).
  */
 @Injectable()
 export class PlatformModerationService {
@@ -103,10 +104,17 @@ export class PlatformModerationService {
     };
   }
 
-  /** Opens a report with who filed it and what they wrote, and logs who looked (`report.viewed`). */
+  /** Opens a report with who filed it and what they wrote, once who looked is recorded (`report.viewed`). */
   async openReport(reportId: string, moderatorId: string): Promise<ReportWithEvidence> {
     const report = await this.getReport(reportId);
     const ownCase = await assertNotAboutModerator(this.prisma, moderatorId, report);
+    await recordAdminAction(this.prisma, {
+      action: "REPORT_VIEWED",
+      actorId: moderatorId,
+      reportId,
+      eventId: report.eventId,
+      ownCase,
+    });
     this.logger.info(
       { event: "report.viewed", reportId, eventId: report.eventId, moderatorId, ownCase, audit: true },
       "A moderator opened a report",
@@ -127,6 +135,8 @@ export class PlatformModerationService {
    * the API instead of a URL that could be forwarded, so each look is one
    * request by one moderator, logged as `report.evidence.viewed`, which pages
    * for a child-safety report (docs/photo-privacy.md, docs/moderation.md §8).
+   * The look is in the audit log before a byte is handed out; when it can't be
+   * saved, the image stays shut.
    * A closed report's evidence opens only while it is held: once decided,
    * there is nothing left to judge.
    */
@@ -141,6 +151,22 @@ export class PlatformModerationService {
 
     const object = await this.s3Service.getObjectStream(key);
     if (!object) throw new ApiException("EVIDENCE_NOT_AVAILABLE", { reportId });
+    // Nothing reads the stream until the entry is saved, and a stream that
+    // fails with nobody listening would end the process. The reader still
+    // finds it closed.
+    object.body.on("error", () => undefined);
+    try {
+      await recordAdminAction(this.prisma, {
+        action: "REPORT_EVIDENCE_VIEWED",
+        actorId: moderatorId,
+        reportId,
+        eventId: report.eventId,
+        ownCase,
+      });
+    } catch (error) {
+      object.body.destroy();
+      throw error;
+    }
 
     this.logger.warn(
       {
@@ -198,6 +224,14 @@ export class PlatformModerationService {
         data: { holdUntil, holdReason: reason },
         include: { evidence: true },
       });
+      await recordAdminAction(tx, {
+        action: "REPORT_HOLD_SET",
+        actorId: moderatorId,
+        reportId,
+        eventId: report.eventId,
+        ownCase,
+        details: { holdUntil, holdReason: reason },
+      });
       return { report, ownCase };
     });
     this.logger.info(
@@ -231,6 +265,14 @@ export class PlatformModerationService {
       await tx.report.update({
         where: { id: reportId },
         data: keptUntil ? { holdUntil: keptUntil } : { holdUntil: null, holdReason: null },
+      });
+      await recordAdminAction(tx, {
+        action: "REPORT_HOLD_RELEASED",
+        actorId: moderatorId,
+        reportId,
+        eventId: current.eventId,
+        ownCase,
+        details: { holdUntil: keptUntil },
       });
       return { kept: keptUntil, ownCase };
     });
@@ -276,9 +318,17 @@ export class PlatformModerationService {
         },
         include: { evidence: true },
       });
+      await recordAdminAction(tx, {
+        action: "REPORT_AUTHORITY_REPORTED",
+        actorId: moderatorId,
+        reportId,
+        eventId: report.eventId,
+        ownCase,
+        details: { authorityReportedAt: submittedAt, holdUntil: report.holdUntil },
+      });
       return { report, ownCase };
     });
-    // The reference itself is not logged: it identifies a case outside Everglow.
+    // The reference itself is neither logged nor recorded: it identifies a case outside Everglow.
     this.logger.info(
       {
         event: "report.authority_report.recorded",
