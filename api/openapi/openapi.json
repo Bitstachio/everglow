@@ -2617,7 +2617,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2675,7 +2675,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2741,7 +2741,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2788,7 +2788,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2856,7 +2856,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2912,7 +2912,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2980,7 +2980,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3019,7 +3019,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3058,7 +3058,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3097,7 +3097,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3146,7 +3146,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3183,7 +3183,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3222,7 +3222,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3261,7 +3261,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3300,7 +3300,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -5627,6 +5627,7 @@
               "STORAGE_RESERVATION_CONFLICT",
               "TARGET_NOT_A_MEMBER",
               "TERMS_NOT_ACCEPTED",
+              "TOKEN_NOT_FOR_ROUTE",
               "TOO_MANY_REQUESTS",
               "UNAUTHORIZED",
               "UNPROCESSABLE_ENTITY",

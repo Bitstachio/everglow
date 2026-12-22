@@ -632,7 +632,7 @@ Whether the Act covers invite-only galleries is uncertain; we follow it anyway.
 
 Built ([EV-59](https://linear.app/mehrshadfb/issue/EV-59), [EV-58](https://linear.app/mehrshadfb/issue/EV-58)). The procedures are in [moderation-runbook.md](../api/docs/moderation-runbook.md).
 
-Platform moderators are accounts with `User.platformRole = MODERATOR`, granted only in the database. Their endpoints sit under `/admin`, behind `PlatformModeratorGuard`, which reads the role on every request: anyone else gets 403 `PLATFORM_MODERATOR_ONLY`. Every action is audit-logged with the moderator's id, and every closure records `closedByRole = PLATFORM`.
+Platform moderators are accounts with `User.platformRole = MODERATOR`, granted only in the database. Their endpoints sit under `/admin`, which takes only the admin dashboard's tokens once it has an Auth0 application ([authentication.md §2.2](./authentication.md#22-whose-tokens-each-route-takes)), behind `PlatformModeratorGuard`, which reads the role on every request: anyone else gets 403 `PLATFORM_MODERATOR_ONLY`. Every action is audit-logged with the moderator's id, and every closure records `closedByRole = PLATFORM`.
 
 What they can do:
 

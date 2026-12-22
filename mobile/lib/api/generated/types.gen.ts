@@ -1042,6 +1042,7 @@ export type ApiErrorDto = {
     | "STORAGE_RESERVATION_CONFLICT"
     | "TARGET_NOT_A_MEMBER"
     | "TERMS_NOT_ACCEPTED"
+    | "TOKEN_NOT_FOR_ROUTE"
     | "TOO_MANY_REQUESTS"
     | "UNAUTHORIZED"
     | "UNPROCESSABLE_ENTITY"
@@ -2721,7 +2722,7 @@ export type PlatformModerationControllerListReportsErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2761,7 +2762,7 @@ export type PlatformModerationControllerGetReportErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2801,7 +2802,7 @@ export type PlatformModerationControllerResolveReportErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2841,7 +2842,7 @@ export type PlatformModerationControllerEvidenceErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2878,7 +2879,7 @@ export type PlatformModerationControllerReleaseHoldErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2918,7 +2919,7 @@ export type PlatformModerationControllerSetHoldErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2958,7 +2959,7 @@ export type PlatformModerationControllerRecordAuthorityReportErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -2998,7 +2999,7 @@ export type PlatformModerationControllerLiftReviewErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3035,7 +3036,7 @@ export type PlatformModerationControllerSuspendEventErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3072,7 +3073,7 @@ export type PlatformModerationControllerRestoreEventErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3109,7 +3110,7 @@ export type PlatformModerationControllerDeleteEventErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3146,7 +3147,7 @@ export type PlatformModerationControllerEditEventErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3183,7 +3184,7 @@ export type PlatformModerationControllerRemoveCoverErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3220,7 +3221,7 @@ export type PlatformModerationControllerSuspendUserErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -3257,7 +3258,7 @@ export type PlatformModerationControllerUnsuspendUserErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**

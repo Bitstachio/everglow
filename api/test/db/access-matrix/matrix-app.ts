@@ -21,8 +21,8 @@ export const signingKeys = [{ kid: KEY_ID, getPublicKey: () => publicKey }];
 
 const base64url = (value: object): string => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-/** A real RS256 access token for the app's own client, so the JWT strategy and guard run as in production. */
-export const tokenFor = (providerSub: string): string => {
+/** A real RS256 access token issued to `clientId`, so the JWT strategy and guard run as in production. */
+export const tokenFor = (providerSub: string, clientId: string | undefined): string => {
   const now = Math.floor(Date.now() / 1000);
   const unsigned = [
     base64url({ alg: "RS256", typ: "JWT", kid: KEY_ID }),
@@ -30,7 +30,7 @@ export const tokenFor = (providerSub: string): string => {
       sub: providerSub,
       iss: `https://${process.env.AUTH0_DOMAIN}/`,
       aud: process.env.AUTH0_AUDIENCE,
-      azp: process.env.AUTH0_NATIVE_CLIENT_ID,
+      azp: clientId,
       iat: now,
       exp: now + 3600,
     }),

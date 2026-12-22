@@ -44,6 +44,13 @@ export const USER_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: "Terms of service must be accepted before continuing",
   },
+  // 403, not 401: the token is good, signing in again would bring the same
+  // kind, and a 401 signs the phone app out (docs/authentication.md §2.2).
+  TOKEN_NOT_FOR_ROUTE: {
+    status: HttpStatus.FORBIDDEN,
+    message: ({ issuedTo, takes }: { issuedTo: string; takes: string }) =>
+      `The token was issued to the ${issuedTo}, and this route takes only the ${takes}'s`,
+  },
   USERNAME_CHANGE_LIMITED: {
     status: HttpStatus.TOO_MANY_REQUESTS,
     message: ({ availableAt }: { availableAt: Date }) =>

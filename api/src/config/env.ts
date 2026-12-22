@@ -24,19 +24,27 @@ const hostName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]
  * AWS access keys are optional so a task role / default credential chain can
  * run without static keys (see staging Copilot). The bucket and region are not.
  */
-const envSchema = z.object({
-  DATABASE_URL: nonEmptyString,
-  AUTH0_DOMAIN: hostName,
-  AUTH0_AUDIENCE: nonEmptyString,
-  AUTH0_NATIVE_CLIENT_ID: nonEmptyString,
-  AWS_REGION: z.preprocess(emptyToUndefined, nonEmptyString.default("us-east-1")),
-  AWS_S3_BUCKET: nonEmptyString,
-  AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
-  AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
-  // Production turns debug logging off and never serves Swagger, so a typo must not boot as "not production".
-  // Left unset, it still means development (local runs).
-  NODE_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "production", "test"]).optional()),
-});
+const envSchema = z
+  .object({
+    DATABASE_URL: nonEmptyString,
+    AUTH0_DOMAIN: hostName,
+    AUTH0_AUDIENCE: nonEmptyString,
+    AUTH0_NATIVE_CLIENT_ID: nonEmptyString,
+    // Optional: the dashboard has no Auth0 application everywhere yet, and requiring it would stop those deploys.
+    AUTH0_ADMIN_CLIENT_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
+    AWS_REGION: z.preprocess(emptyToUndefined, nonEmptyString.default("us-east-1")),
+    AWS_S3_BUCKET: nonEmptyString,
+    AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
+    AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
+    // Production turns debug logging off and never serves Swagger, so a typo must not boot as "not production".
+    // Left unset, it still means development (local runs).
+    NODE_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "production", "test"]).optional()),
+  })
+  // The two clients open different routes, so one id for both would open /admin to every phone.
+  .refine((env) => env.AUTH0_ADMIN_CLIENT_ID !== env.AUTH0_NATIVE_CLIENT_ID, {
+    path: ["AUTH0_ADMIN_CLIENT_ID"],
+    message: "must be the dashboard's own client, not the mobile app's (AUTH0_NATIVE_CLIENT_ID)",
+  });
 
 type Env = z.infer<typeof envSchema>;
 
@@ -46,6 +54,7 @@ export const parseEnv = (raw: Record<string, unknown>): Env => {
     AUTH0_DOMAIN: raw.AUTH0_DOMAIN,
     AUTH0_AUDIENCE: raw.AUTH0_AUDIENCE,
     AUTH0_NATIVE_CLIENT_ID: raw.AUTH0_NATIVE_CLIENT_ID,
+    AUTH0_ADMIN_CLIENT_ID: raw.AUTH0_ADMIN_CLIENT_ID,
     AWS_REGION: raw.AWS_REGION,
     AWS_S3_BUCKET: raw.AWS_S3_BUCKET,
     AWS_ACCESS_KEY_ID: raw.AWS_ACCESS_KEY_ID,
