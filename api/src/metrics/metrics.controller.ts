@@ -9,10 +9,12 @@ import { GrowthMetricsResponseDto } from "./dto/growth-metrics-response.dto";
 import { MetricsRangeQueryDto } from "./dto/metrics-range-query.dto";
 import { OverviewMetricsResponseDto } from "./dto/overview-metrics-response.dto";
 import { PlanMetricsResponseDto } from "./dto/plan-metrics-response.dto";
+import { SafetyMetricsResponseDto } from "./dto/safety-metrics-response.dto";
 import { EventMetricsService } from "./event-metrics.service";
 import { GrowthMetricsService } from "./growth-metrics.service";
 import { OverviewMetricsService } from "./overview-metrics.service";
 import { PlanMetricsService } from "./plan-metrics.service";
+import { SafetyMetricsService } from "./safety-metrics.service";
 
 /** The numbers behind the admin dashboard's charts (docs/usage-numbers.md). Counts only: nothing here names anyone. */
 @ApiTags("admin")
@@ -32,6 +34,7 @@ export class MetricsController {
     private readonly growthMetrics: GrowthMetricsService,
     private readonly eventMetrics: EventMetricsService,
     private readonly planMetrics: PlanMetricsService,
+    private readonly safetyMetrics: SafetyMetricsService,
   ) {}
 
   @Get("overview")
@@ -78,5 +81,17 @@ export class MetricsController {
   @ApiWrappedResponse(PlanMetricsResponseDto, "The numbers of the range")
   async plans(@Query() query: MetricsRangeQueryDto): Promise<PlanMetricsResponseDto> {
     return this.planMetrics.plans(query);
+  }
+
+  @Get("safety")
+  @ApiOperation({
+    summary: "Get whether moderation keeps up (platform moderators)",
+    description:
+      "Reports filed in the range and what became of them, and how long moderators took. `open` is about now, whatever " +
+      "the range. A `from` so old that closed reports of that day are deleted is refused.",
+  })
+  @ApiWrappedResponse(SafetyMetricsResponseDto, "The numbers of the range")
+  async safety(@Query() query: MetricsRangeQueryDto): Promise<SafetyMetricsResponseDto> {
+    return this.safetyMetrics.safety(query);
   }
 }

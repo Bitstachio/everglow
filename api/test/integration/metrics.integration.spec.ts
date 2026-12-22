@@ -10,9 +10,23 @@ import { expectApiError } from "./helpers/expect-api-error";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { buildUserWithDetails } from "./helpers/users.fixtures";
 
-const PATHS = ["overview", "growth", "events", "plans"].map(
+const PATHS = ["overview", "growth", "events", "plans", "safety"].map(
   (screen) => `/${API_GLOBAL_PREFIX}/admin/metrics/${screen}`,
 );
+
+// Only the date stands still, so that the days below never get too old to ask about. Requests need the real timers.
+const REAL_TIMERS = [
+  "setTimeout",
+  "clearTimeout",
+  "setInterval",
+  "clearInterval",
+  "setImmediate",
+  "clearImmediate",
+  "nextTick",
+  "queueMicrotask",
+  "hrtime",
+  "performance",
+] as const;
 
 // What the numbers are is for the service specs and test/db; who gets here, for test/db/access-matrix.
 describe.each(PATHS)("GET %s (integration)", (path) => {
@@ -21,12 +35,14 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
   let httpServer: Server;
 
   beforeAll(async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-21T20:00:00.000Z"), doNotFake: [...REAL_TIMERS] });
     ({ app, prisma } = await createTestApp());
     httpServer = app.getHttpServer() as Server;
   });
 
   afterAll(async () => {
     await app.close();
+    jest.useRealTimers();
   });
 
   beforeEach(() => {
@@ -40,6 +56,8 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
     prisma.eventAccess.groupBy.mockResolvedValue([] as never);
     prisma.event.groupBy.mockResolvedValue([] as never);
     prisma.limitRefusalDay.groupBy.mockResolvedValue([] as never);
+    prisma.report.groupBy.mockResolvedValue([] as never);
+    prisma.report.findMany.mockResolvedValue([]);
   });
 
   it("answers for the days asked for, both ends included", async () => {
