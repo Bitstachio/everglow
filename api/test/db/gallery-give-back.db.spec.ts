@@ -9,12 +9,13 @@
  * else in the database happened.
  */
 import { randomUUID } from "node:crypto";
-import { AccessLevel, Prisma } from "generated/prisma/client";
+import { AccessLevel, Prisma, ReportQueue, ReportReason, ReportTargetType } from "generated/prisma/client";
 import { reportingDay } from "src/common/utils/reporting-day";
 import { eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { EventLookupService } from "src/moderation/platform/event-lookup.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { ReportsService } from "src/moderation/reports.service";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { GalleryCloseService } from "src/photos/gallery-close.service";
@@ -211,6 +212,51 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
     await restore(eventId);
 
     expect(await stateOf(eventId)).toBe(GALLERY_STATES.OPEN);
+  });
+
+  it.each<[string, () => Partial<Prisma.EventUncheckedCreateInput>, number]>([
+    ["none once its gallery is open again", () => ({}), 0],
+    ["the photo when its gallery stays closed", () => ({ galleryClosesAt: daysFromNow(-5) }), 1],
+  ])("warns that dismissing a report on a photo deletes %s", async (_, state, deleted) => {
+    const eventId = await suspendedEvent(state());
+    const photo = await a.photo.findFirstOrThrow({ where: { eventId, addedById: hostId } });
+    const report = await a.report.create({
+      data: {
+        eventId,
+        eventTitle: "Db test",
+        reporterId: guestId,
+        reportedUserId: hostId,
+        photoId: photo.id,
+        targetType: ReportTargetType.PHOTO,
+        queue: ReportQueue.PLATFORM,
+        reason: ReportReason.OTHER,
+      },
+      include: { evidence: true },
+    });
+    const unused = {} as never;
+    const reports = new ReportsService(
+      a as never,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      quietLogger() as never,
+    );
+    await closeDueGalleries();
+    expect(await reports.photosDeletedIfDismissed(report, moderatorId)).toBe(0);
+
+    await restore(eventId);
+    await closeDueGalleries();
+
+    expect(await reports.photosDeletedIfDismissed(report, moderatorId)).toBe(deleted);
+    // And that is what goes.
+    const before = await photosLeft(eventId);
+    await a.report.delete({ where: { id: report.id } });
+    await closeDueGalleries();
+    expect(before - (await photosLeft(eventId))).toBe(deleted);
   });
 
   it("opens again although the organizer has as many open events as the plan allows", async () => {
