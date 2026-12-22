@@ -24,6 +24,9 @@ describe("AccountLookupService", () => {
     prisma.user.findMany.mockResolvedValue([account] as never);
     (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.report.groupBy as jest.Mock).mockResolvedValue([]);
+    prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.eventBan.findMany.mockResolvedValue([]);
+    prisma.report.findMany.mockResolvedValue([]);
     service = new AccountLookupService(prisma as unknown as PrismaService, logger as never);
   });
 
@@ -66,5 +69,43 @@ describe("AccountLookupService", () => {
       expect(prisma.eventAccess.groupBy).toHaveBeenCalledTimes(1);
       expect(prisma.report.groupBy).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("logs who opened an account, and nothing of what it says", async () => {
+    prisma.user.findUnique.mockResolvedValue(account as never);
+
+    await service.open(moderatorId, userId);
+
+    expect(logger.info.mock.calls).toEqual([
+      [{ event: "user.viewed", userId, moderatorId, audit: true }, expect.any(String)],
+    ]);
+  });
+
+  it("logs which events of an account were listed", async () => {
+    const eventId = "33333333-3333-4333-8333-333333333333";
+    prisma.user.findUnique.mockResolvedValue(account as never);
+    prisma.eventAccess.findMany.mockResolvedValue([
+      {
+        id: "a",
+        createdAt: account.createdAt,
+        accessLevel: "VIEWER",
+        event: { id: eventId, title: "Lake weekend", galleryOpensAt: account.createdAt },
+      },
+    ] as never);
+
+    await service.listEvents(moderatorId, userId, {});
+
+    expect(logger.info.mock.calls).toEqual([
+      [{ event: "user.events.listed", userId, moderatorId, eventIds: [eventId], audit: true }, expect.any(String)],
+    ]);
+  });
+
+  it("logs nothing for an account that doesn't exist", async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(service.open(moderatorId, userId)).rejects.toMatchObject({ status: 404 });
+    await expect(service.listEvents(moderatorId, userId, {})).rejects.toMatchObject({ status: 404 });
+
+    expect(logger.info).not.toHaveBeenCalled();
   });
 });
