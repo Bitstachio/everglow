@@ -1381,7 +1381,7 @@ export const platformModerationControllerLiftReview = <ThrowOnError extends bool
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSuspendEventData, ThrowOnError>,
@@ -1399,7 +1399,7 @@ export const platformModerationControllerSuspendEvent = <ThrowOnError extends bo
 /**
  * Restore an event (platform moderators)
  *
- * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. A gallery that closed meanwhile stays closed: nobody sees its photos again, and they are removed within the hour. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRestoreEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRestoreEventData, ThrowOnError>,
