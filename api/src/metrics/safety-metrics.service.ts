@@ -4,6 +4,7 @@ import { ReportActorRole, ReportQueue, ReportReason, ReportStatus } from "genera
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { reportingDay } from "src/common/utils/reporting-day";
 import { STALE_REPORT_AFTER_HOURS } from "src/moderation/moderation.constants";
+import { findReportIdsAbout } from "src/moderation/own-case";
 import { daysBefore, REMOVAL_DEADLINE_HOURS } from "src/moderation/report-deadlines";
 import { PrismaService } from "src/prisma/prisma.service";
 import { DailyNumbers } from "./daily-numbers";
@@ -34,7 +35,7 @@ const OUTCOME: Record<ReportStatus, keyof ReportOutcomesDto> = {
   [ReportStatus.TARGET_GONE]: "targetGone",
 };
 
-type FiledReports = { day: string; reason: ReportReason; status: ReportStatus; reports: number };
+type FiledReports = { day: string; reason: ReportReason; status: ReportStatus; aboutCaller: boolean; reports: number };
 
 /** What was reported, what became of it, and how long that took. */
 @Injectable()
@@ -44,7 +45,11 @@ export class SafetyMetricsService {
     private readonly config: ConfigService,
   ) {}
 
-  async safety(query: MetricsRangeQueryDto, now: Date = new Date()): Promise<SafetyMetricsResponseDto> {
+  async safety(
+    moderatorId: string,
+    query: MetricsRangeQueryDto,
+    now: Date = new Date(),
+  ): Promise<SafetyMetricsResponseDto> {
     const range = resolveMetricsRange(query, now);
     const keptFrom = this.reportsKeptFrom(now);
     if (range.from < keptFrom) {
@@ -61,9 +66,12 @@ export class SafetyMetricsService {
       DailyNumbers.read(this.prisma, range),
       this.open(),
       this.platform(range, range.previousFrom >= keptFrom),
-      this.intimateImages(range),
-      this.filed(range),
+      this.intimateImages(range, now),
+      this.filed(range, moderatorId),
     ]);
+    const [aboutCaller, others] = [true, false].map((about) =>
+      filed.filter((reports) => reports.aboutCaller === about),
+    );
     return {
       range: numbers.rangeDto(),
       totals: {
@@ -75,9 +83,10 @@ export class SafetyMetricsService {
       platform,
       intimateImages,
       byReason: Object.values(ReportReason).map((reason) => {
-        const ofReason = filed.filter((reports) => reports.reason === reason);
-        return { reason, filed: ofReason.reduce((sum, { reports }) => sum + reports, 0), ...addUp(ofReason) };
+        const ofReason = others.filter((reports) => reports.reason === reason);
+        return { reason, filed: count(ofReason), ...addUp(ofReason) };
       }),
+      aboutCaller: count(aboutCaller),
       days: numbers.days.map(({ day, status, row }) => ({
         day,
         status,
@@ -142,28 +151,49 @@ export class SafetyMetricsService {
     };
   }
 
-  /** `removalDueAt` is the deadline each report got when it was filed, so nothing here works it out again. */
-  private async intimateImages(range: MetricsRange): Promise<IntimateImageReportsDto> {
-    const reports = await this.prisma.report.findMany({
-      where: { status: { in: VERDICTS }, removalDueAt: { not: null }, resolvedAt: during(range.from, range.to) },
-      select: { removalDueAt: true, resolvedAt: true },
-    });
+  /**
+   * `removalDueAt` is the deadline each report got when it was filed, so nothing here works it out again.
+   *
+   * TARGET_GONE counts as closed late, though it is no verdict: only the
+   * evidence job closes such a report that way, a year after nobody did.
+   *
+   * Reports about the caller are in it. They know the deadline of theirs from
+   * GET /admin/reports, and one that is missed must show to everyone.
+   */
+  private async intimateImages(range: MetricsRange, now: Date): Promise<IntimateImageReportsDto> {
+    const [reports, open, overdue] = await Promise.all([
+      this.prisma.report.findMany({
+        where: { removalDueAt: { not: null }, resolvedAt: during(range.from, range.to) },
+        select: { removalDueAt: true, resolvedAt: true },
+      }),
+      this.prisma.report.count({ where: { status: ReportStatus.OPEN, removalDueAt: { not: null } } }),
+      this.prisma.report.count({ where: { status: ReportStatus.OPEN, removalDueAt: { lte: now } } }),
+    ]);
     return {
       limitHours: REMOVAL_DEADLINE_HOURS,
-      decided: reports.length,
+      closed: reports.length,
       inTime: reports.filter(({ removalDueAt, resolvedAt }) => resolvedAt! <= removalDueAt!).length,
+      open,
+      overdue,
     };
   }
 
-  private filed(range: MetricsRange): Promise<FiledReports[]> {
+  /**
+   * The reports filed in the range, those about the caller apart: a moderator
+   * must not learn the reason of one (docs/moderation.md §8), and could take
+   * the reports they may read away from the ones of a single day. When it was
+   * filed and what became of it they can see in GET /admin/reports.
+   */
+  private async filed(range: MetricsRange, moderatorId: string): Promise<FiledReports[]> {
+    const aboutCaller = await findReportIdsAbout(this.prisma, moderatorId);
     const from = startOfReportingDay(range.from);
     const until = startOfReportingDay(addDays(range.to, 1));
     return this.prisma.$queryRaw<FiledReports[]>`
       SELECT ${reportingDayOf(`r."createdAt"`)}::text AS "day", r."reason"::text AS "reason",
-        r."status"::text AS "status", count(*)::int AS "reports"
+        r."status"::text AS "status", r."id" = ANY(${aboutCaller}::uuid[]) AS "aboutCaller", count(*)::int AS "reports"
       FROM "Report" r
       WHERE ${madeDuring(`r."createdAt"`, from, until)}
-      GROUP BY 1, 2, 3`;
+      GROUP BY 1, 2, 3, 4`;
   }
 }
 
@@ -171,6 +201,8 @@ const during = (from: string, to: string) => ({
   gte: startOfReportingDay(from),
   lt: startOfReportingDay(addDays(to, 1)),
 });
+
+const count = (filed: FiledReports[]): number => filed.reduce((sum, { reports }) => sum + reports, 0);
 
 const addUp = (filed: FiledReports[]): ReportOutcomesDto => {
   const outcomes: ReportOutcomesDto = { open: 0, removed: 0, dismissed: 0, targetGone: 0 };

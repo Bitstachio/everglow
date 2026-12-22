@@ -1,5 +1,7 @@
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiForbiddenResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from "@nestjs/swagger";
+import type { AuthenticatedUser } from "src/auth/auth.types";
+import { CurrentUser } from "src/auth/current-user.decorator";
 import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
@@ -87,11 +89,14 @@ export class MetricsController {
   @ApiOperation({
     summary: "Get whether moderation keeps up (platform moderators)",
     description:
-      "Reports filed in the range and what became of them, and how long moderators took. `open` is about now, whatever " +
-      "the range. A `from` so old that closed reports of that day are deleted is refused.",
+      "Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate " +
+      "image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.",
   })
   @ApiWrappedResponse(SafetyMetricsResponseDto, "The numbers of the range")
-  async safety(@Query() query: MetricsRangeQueryDto): Promise<SafetyMetricsResponseDto> {
-    return this.safetyMetrics.safety(query);
+  async safety(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: MetricsRangeQueryDto,
+  ): Promise<SafetyMetricsResponseDto> {
+    return this.safetyMetrics.safety(user.id, query);
   }
 }

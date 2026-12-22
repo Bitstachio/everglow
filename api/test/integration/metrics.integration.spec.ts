@@ -58,6 +58,9 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
     prisma.limitRefusalDay.groupBy.mockResolvedValue([] as never);
     prisma.report.groupBy.mockResolvedValue([] as never);
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.report.count.mockResolvedValue(0);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
   });
 
   it("answers for the days asked for, both ends included", async () => {
