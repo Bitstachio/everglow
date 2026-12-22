@@ -20,6 +20,7 @@ import storageConfig from "./config/storage.config";
 import rateLimitConfig from "./config/rate-limit.config";
 import usersConfig from "./config/users.config";
 import { EventsModule } from "./events/events.module";
+import { MetricsModule } from "./metrics/metrics.module";
 import { EvidenceModule } from "./moderation/evidence/evidence.module";
 import { ModerationModule } from "./moderation/moderation.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -73,6 +74,7 @@ import { UsersModule } from "./users/users.module";
     EvidenceModule,
     PlatformModerationModule,
     TotalsModule,
+    MetricsModule,
   ],
 
   controllers: [AppController],

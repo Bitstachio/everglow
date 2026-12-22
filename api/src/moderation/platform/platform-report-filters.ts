@@ -1,9 +1,7 @@
 import { isUUID } from "class-validator";
 import { Prisma, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
-
-/** `contains` hands the text to LIKE as it is, where these three are not themselves. */
-const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
+import { escapeLike } from "./lookup-search";
 
 export const statusesOf = (query: ListPlatformReportsQueryDto): ReportStatus[] => query.status ?? [ReportStatus.OPEN];
 
