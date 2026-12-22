@@ -18,7 +18,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
-const SUB_PREFIX = "dbtest|createrequests|";
+const SUB_PREFIX = "dbtest|eventkeys|";
 
 const serviceOn = (client: PrismaClient, logger = quietLogger()) =>
   new EventsService(
@@ -38,7 +38,7 @@ const failureOf = (request: Promise<unknown>) =>
     (error: unknown) => (error instanceof ApiException ? (error.getResponse() as { code: string }).code : error),
   );
 
-describeDbSuite("event create requests")("event create requests against Postgres", () => {
+describeDbSuite("event request keys")("event request keys against Postgres", () => {
   const a = newClient();
   const b = newClient();
   const userIds: string[] = [];
