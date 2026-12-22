@@ -24,8 +24,10 @@ import {
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { ReportsService } from "src/moderation/reports.service";
+import { hashProviderSub } from "src/users/deleted-provider-sub";
 import {
   addMember,
   cleanUp,
@@ -92,6 +94,13 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         logger as never,
       ),
       moderation: new PlatformModerationService(client as never, s3 as never, evidence, logger as never),
+      enforcement: new PlatformEnforcementService(
+        client as never,
+        s3 as never,
+        evidence,
+        purge as never,
+        logger as never,
+      ),
     };
   };
   type Services = ReturnType<typeof servicesOn>;
@@ -122,6 +131,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     await prisma.report.findMany({ where: { eventId }, orderBy: { id: "asc" } }),
     await prisma.photo.findMany({ where: { eventId } }),
     await prisma.user.findMany({ where: { id: { in: [memberId, moderatorId] } }, orderBy: { id: "asc" } }),
+    await prisma.deletedProviderSub.findMany({ where: { formerUserId: memberId } }),
   ];
 
   beforeAll(async () => {
@@ -147,9 +157,15 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
   afterEach(() => cleanUp(prisma, eventIds.splice(0), SUB_PREFIX));
   afterAll(() => prisma.$disconnect());
 
-  type Entry = { reportId?: string; targetUserId?: string; details?: object };
+  type Entry = { reportId?: string; eventId?: null; targetUserId?: string; details?: object };
   type Case = [AdminAuditAction, () => Promise<{ act: (services: Services) => Promise<unknown>; entry: Entry }>];
 
+  const aboutEvent = () => ({ targetType: ReportTargetType.EVENT, photoId: null, reportedUserId: null });
+  const organizedAlone = async (userId: string) => {
+    const id = await createEvent(prisma);
+    await addMember(prisma, id, userId, AccessLevel.ORGANIZER);
+    return id;
+  };
   const until = new Date(Date.now() + 30 * 24 * 60 * 60_000);
   const verdict =
     (action: "DISMISS" | "REMOVE_PHOTO" | "REMOVE_MEMBER", reportId: string) =>
@@ -226,6 +242,73 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         };
       },
     ],
+    [
+      "EVENT_EDITED",
+      () =>
+        Promise.resolve({
+          act: ({ enforcement }) => enforcement.editEvent(eventId, moderatorId, { title: "Renamed" }),
+          entry: { details: { titleChanged: true, descriptionChanged: false } },
+        }),
+    ],
+    [
+      "EVENT_COVER_REMOVED",
+      () => Promise.resolve({ act: ({ enforcement }) => enforcement.removeCover(eventId, moderatorId), entry: {} }),
+    ],
+    [
+      "EVENT_SUSPENDED",
+      async () => {
+        await newReport(aboutEvent());
+        return {
+          act: ({ enforcement }) => enforcement.suspendEvent(eventId, moderatorId),
+          entry: { details: { closedReports: 1 } },
+        };
+      },
+    ],
+    [
+      "EVENT_RESTORED",
+      async () => {
+        await newReport(aboutEvent());
+        return {
+          act: ({ enforcement }) => enforcement.restoreEvent(eventId, moderatorId),
+          entry: { details: { closedReports: 1 } },
+        };
+      },
+    ],
+    [
+      "EVENT_REVIEW_LIFTED",
+      () => Promise.resolve({ act: ({ moderation }) => moderation.liftReview(eventId, moderatorId), entry: {} }),
+    ],
+    [
+      "EVENT_DELETED",
+      async () => {
+        await newReport();
+        return {
+          act: ({ enforcement }) => enforcement.deleteEvent(eventId, moderatorId),
+          entry: { details: { closedReports: 1, deletedPhotos: 1 } },
+        };
+      },
+    ],
+    [
+      "ACCOUNT_SUSPENDED",
+      async () => {
+        await newReport({ targetType: ReportTargetType.MEMBER, photoId: null });
+        eventIds.push(await organizedAlone(memberId));
+        return {
+          act: ({ enforcement }) => enforcement.suspendUser(memberId, moderatorId),
+          entry: { eventId: null, targetUserId: memberId, details: { closedReports: 1, suspendedEvents: 1 } },
+        };
+      },
+    ],
+    [
+      "ACCOUNT_UNSUSPENDED",
+      async () => {
+        await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
+        return {
+          act: ({ enforcement }) => enforcement.unsuspendUser(memberId, moderatorId),
+          entry: { eventId: null, targetUserId: memberId },
+        };
+      },
+    ],
   ];
 
   describe.each(changes)("%s", (action, prepare) => {
@@ -290,6 +373,65 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
 
       expect(evidenceBody.destroyed).toBe(true);
     });
+  });
+
+  describe("lifting the suspension of an account that has been deleted", () => {
+    /** Deletes the suspended member, leaving the tombstone the deletion would. */
+    const deleteSuspended = async () => {
+      const { providerSub } = await prisma.user.findUniqueOrThrow({ where: { id: memberId } });
+      await prisma.user.delete({ where: { id: memberId } });
+      await prisma.deletedProviderSub.create({
+        data: { providerSubHash: hashProviderSub(providerSub), formerUserId: memberId, suspendedAt: new Date() },
+      });
+      return providerSub;
+    };
+
+    afterEach(() => prisma.deletedProviderSub.deleteMany({ where: { formerUserId: memberId } }));
+
+    it("is saved together with the change to what the deletion left", async () => {
+      await deleteSuspended();
+      const before = await snapshot();
+
+      await expect(servicesOn(withoutAudit(prisma)).enforcement.unsuspendUser(memberId, moderatorId)).rejects.toThrow(
+        NOT_SAVED,
+      );
+      expect(await snapshot()).toEqual(before);
+
+      await servicesOn(prisma).enforcement.unsuspendUser(memberId, moderatorId);
+      expect(await entriesOf()).toMatchObject([{ action: "ACCOUNT_UNSUSPENDED", targetUserId: memberId }]);
+    });
+
+    it("names the person's new account only, never that it was theirs before", async () => {
+      const providerSub = await deleteSuspended();
+      // Taken off the tombstone at the sign-in that made the new account.
+      await prisma.deletedProviderSub.updateMany({ where: { formerUserId: memberId }, data: { suspendedAt: null } });
+      const successor = await createUser(prisma, SUB_PREFIX);
+      await prisma.user.update({
+        where: { id: successor },
+        data: { providerSub, suspendedAt: new Date(Date.now() - 60 * 60_000) },
+      });
+
+      await servicesOn(prisma).enforcement.unsuspendUser(memberId, moderatorId);
+
+      const entries = await entriesOf();
+      expect(entries).toMatchObject([{ action: "ACCOUNT_UNSUSPENDED", targetUserId: successor }]);
+      expect(JSON.stringify(entries)).not.toContain(memberId);
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "user.unsuspended", userId: successor, formerUserId: memberId }),
+        expect.any(String),
+      );
+    });
+  });
+
+  it("records nothing when there was nothing to do", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date(), underReviewAt: null } });
+    const { enforcement, moderation } = servicesOn(prisma);
+
+    await enforcement.suspendEvent(eventId, moderatorId);
+    await moderation.liftReview(eventId, moderatorId);
+    await enforcement.unsuspendUser(memberId, moderatorId);
+
+    expect(await entriesOf()).toEqual([]);
   });
 
   it("records a refused action nowhere", async () => {
