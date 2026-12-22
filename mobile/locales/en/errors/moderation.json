@@ -4,7 +4,7 @@
   "CANNOT_HANDLE_OWN_REPORT": "This report is about you, so another moderator has to handle it.",
   "CANNOT_REPORT_SELF": "You can't report yourself or your own photos.",
   "CANNOT_RESOLVE_OWN_REPORT": "You filed this report or it's about you, so someone else has to handle it.",
-  "CANNOT_SUSPEND_MODERATOR": "Moderators can't be suspended. Remove their moderator role first.",
+  "CANNOT_SUSPEND_MODERATOR": "Moderators and admins can't be suspended. Remove their role first.",
   "EVIDENCE_NOT_AVAILABLE": "There's nothing kept for this report to show.",
   "EVIDENCE_REPORT_CLOSED": "This report is closed, so what it was about can't be opened any more.",
   "PLATFORM_MODERATOR_ONLY": "Only Everglow's moderators can do that.",

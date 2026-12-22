@@ -1,20 +1,13 @@
-import {
-  AccessLevel,
-  PlatformRole,
-  Prisma,
-  Report,
-  ReportEvidence,
-  ReportStatus,
-  ReportTargetType,
-} from "generated/prisma/client";
+import { AccessLevel, Prisma, Report, ReportEvidence, ReportStatus, ReportTargetType } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
+import { PLATFORM_TEAM } from "./platform-team";
 
 /**
- * A platform moderator who can act. A suspended account can't reach /admin,
+ * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
  * and one that is being deleted is leaving.
  */
 export const WORKING_MODERATOR = {
-  platformRole: PlatformRole.MODERATOR,
+  ...PLATFORM_TEAM,
   suspendedAt: null,
   deletionStartedAt: null,
 } satisfies Prisma.UserWhereInput;
