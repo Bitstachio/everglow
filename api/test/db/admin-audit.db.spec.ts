@@ -114,7 +114,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     return id;
   };
   const entriesOf = (where: Prisma.AdminAuditEntryWhereInput = { actorId: moderatorId }) =>
-    prisma.adminAuditEntry.findMany({ where, orderBy: { createdAt: "asc" } });
+    prisma.adminAuditEntry.findMany({ where });
 
   /** Everything an action could change, to tell that it changed nothing. */
   const snapshot = async () => [
@@ -270,13 +270,15 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       const reportId = await newReport();
       const { moderation } = servicesOn(prisma);
 
-      await moderation.openReport(reportId, moderatorId);
-      await moderation.openEvidence(reportId, moderatorId);
+      const look = { reportId, eventId, targetUserId: null, details: null };
 
-      expect(await entriesOf()).toMatchObject([
-        { action: "REPORT_VIEWED", reportId, eventId, targetUserId: null, details: null },
-        { action: "REPORT_EVIDENCE_VIEWED", reportId, eventId, targetUserId: null, details: null },
-      ]);
+      await moderation.openReport(reportId, moderatorId);
+      expect(await entriesOf()).toMatchObject([{ ...look, action: "REPORT_VIEWED" }]);
+
+      await moderation.openEvidence(reportId, moderatorId);
+      // Both may be saved in the same millisecond, so ask for the second by its action.
+      expect(await entriesOf({ actorId: moderatorId, action: "REPORT_EVIDENCE_VIEWED" })).toMatchObject([look]);
+      expect(await entriesOf()).toHaveLength(2);
     });
 
     it("shows neither when the look can't be recorded", async () => {
