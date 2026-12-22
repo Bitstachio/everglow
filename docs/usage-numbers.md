@@ -86,9 +86,10 @@ Deleting something later never changes a row that is already written.
 
 Read only, for platform moderators and admins, one route per dashboard screen (`api/src/metrics/`). Every answer is counts: no account ids, no names, and nothing about when anyone last used the app.
 
-| Route                         | Answers                                                                            |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `GET /admin/metrics/overview` | What happened per day, and how things stood at the end of the latest measured day. |
+| Route                         | Answers                                                                                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/metrics/overview` | What happened per day, and how things stood at the end of the latest measured day.                                                             |
+| `GET /admin/metrics/growth`   | The accounts made in the range: whether their first event was someone else's or their own, how many have a name, and how many are in an event. |
 
 **The range** is `from` and `to`, both included, in the days above. It ends yesterday at the latest, because today isn't over, and holds at most 90 days (`METRICS_MAX_DAYS`), enough for twelve weeks. Without either, it is the last 30 days.
 
@@ -103,4 +104,4 @@ Read only, for platform moderators and admins, one route per dashboard screen (`
 
 A total adds up the days that were counted, and `range.daysCounted` says how many those are. `previous`, the same number of days right before, is null unless every day of both periods was counted: 30 days next to 3 would read as growth.
 
-**They are cheap enough for every page load.** They read the stored tables, never the photos or the events themselves.
+**They are cheap enough for every page load.** They read the stored tables, never the photos. The one exception is where new accounts come from, which nothing stores: it is counted from the accounts of the range that still exist, so it also covers days before the first row, and is a little lower than `newAccounts`, which was counted that night. Someone who left their only event, or whose event was deleted, counts as being in none.
