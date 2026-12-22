@@ -3,6 +3,12 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from "./client";
 import { client } from "./client.gen";
 import type {
+  AccountLookupControllerListEventsData,
+  AccountLookupControllerListEventsErrors,
+  AccountLookupControllerListEventsResponses,
+  AccountLookupControllerOpenData,
+  AccountLookupControllerOpenErrors,
+  AccountLookupControllerOpenResponses,
   AccountLookupControllerSearchData,
   AccountLookupControllerSearchErrors,
   AccountLookupControllerSearchResponses,
@@ -1034,6 +1040,40 @@ export const accountLookupControllerSearch = <ThrowOnError extends boolean = fal
   >({
     responseType: "json",
     url: "/api/v2/admin/users",
+    ...options,
+  });
+
+/**
+ * Get an account in context (platform moderators)
+ *
+ * Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).
+ */
+export const accountLookupControllerOpen = <ThrowOnError extends boolean = false>(
+  options: Options<AccountLookupControllerOpenData, ThrowOnError>,
+): RequestResult<AccountLookupControllerOpenResponses, AccountLookupControllerOpenErrors, ThrowOnError> =>
+  (options.client ?? client).get<AccountLookupControllerOpenResponses, AccountLookupControllerOpenErrors, ThrowOnError>(
+    {
+      responseType: "json",
+      url: "/api/v2/admin/users/{userId}",
+      ...options,
+    },
+  );
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEvents = <ThrowOnError extends boolean = false>(
+  options: Options<AccountLookupControllerListEventsData, ThrowOnError>,
+): RequestResult<AccountLookupControllerListEventsResponses, AccountLookupControllerListEventsErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    AccountLookupControllerListEventsResponses,
+    AccountLookupControllerListEventsErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users/{userId}/events",
     ...options,
   });
 

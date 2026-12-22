@@ -8,8 +8,9 @@ import request from "supertest";
 import { TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
-import { asModerator } from "./helpers/moderation.fixtures";
-import { TEST_NOW, buildUserWithDetails } from "./helpers/users.fixtures";
+import { buildEvent } from "./helpers/events.fixtures";
+import { TEST_BLOCK_ID, asModerator } from "./helpers/moderation.fixtures";
+import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 // Who may ask is in test/db/access-matrix; what a search finds is in the lookup suites of test/db.
 describe("Platform lookups (integration)", () => {
@@ -75,5 +76,64 @@ describe("Platform lookups (integration)", () => {
       expectApiError(response.body, BAD_REQUEST_CODE);
       expect(prisma.user.findMany).not.toHaveBeenCalled();
     });
+  });
+
+  describe("GET /admin/users/:userId", () => {
+    it("answers with exactly the contract", async () => {
+      const joinedAt = new Date("2026-06-11T12:00:00.000Z");
+      const event = buildEvent({ title: "Lake weekend", galleryClosedAt: TEST_NOW });
+      prisma.eventAccess.findMany.mockResolvedValue([
+        { id: TEST_BLOCK_ID, createdAt: joinedAt, accessLevel: "PARTICIPANT", event },
+      ] as never);
+      (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([
+        { userId: TEST_TARGET_USER_ID, _count: { _all: 1 } },
+      ]);
+      (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ status: "ACTIONED", _count: { _all: 2 } }]);
+      prisma.userBlock.count.mockResolvedValue(3);
+      prisma.eventBan.count.mockResolvedValue(1);
+      prisma.eventBan.findMany.mockResolvedValue([{ createdAt: TEST_NOW, event }] as never);
+
+      const response = await get(`users/${TEST_TARGET_USER_ID}`).expect(200);
+
+      const none = { total: 0, open: 0, upheld: 0, dismissed: 0 };
+      expect((response.body as { data: unknown }).data).toEqual({
+        id: TEST_USER_ID,
+        name: "Jane Doe",
+        username: "jane.doe",
+        createdAt: TEST_NOW.toISOString(),
+        suspendedAt: null,
+        deletionStartedAt: null,
+        termsAcceptedAt: TEST_NOW.toISOString(),
+        eventCount: 1,
+        reportsReceived: { ...none, total: 2, upheld: 2 },
+        reportsFiled: none,
+        blocksMade: 3,
+        blocksReceived: 3,
+        eventBanCount: 1,
+        eventBans: [{ eventId: event.id, title: "Lake weekend", bannedAt: TEST_NOW.toISOString() }],
+        events: {
+          items: [
+            {
+              eventId: event.id,
+              title: "Lake weekend",
+              status: "ACTIVE",
+              galleryState: "CLOSED",
+              accessLevel: "PARTICIPANT",
+              joinedAt: joinedAt.toISOString(),
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    });
+
+    it.each(["users/not-a-uuid", "users/not-a-uuid/events", `users/${TEST_TARGET_USER_ID}/events?cursor=x`])(
+      "refuses %s with 400",
+      async (path) => {
+        const response = await get(path).expect(400);
+
+        expectApiError(response.body, BAD_REQUEST_CODE);
+      },
+    );
   });
 });

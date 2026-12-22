@@ -124,4 +124,149 @@ describeDbSuite("account lookup")("Account lookup (Postgres)", () => {
     expect(counts).toContainEqual([active, 2, 2]);
     expect(counts).toContainEqual([suspended, 0, 0]);
   });
+
+  describe("one account", () => {
+    let userId: string;
+    let reviewerId: string;
+    let otherId: string;
+    let closedEventId: string;
+    let openEventId: string;
+    let bannedEventId: string;
+
+    const eventAt = async (data: Partial<Prisma.EventUncheckedCreateInput>) => {
+      const id = await createEvent(prisma, data);
+      eventIds.push(id);
+      return id;
+    };
+    const report = (data: Partial<Prisma.ReportUncheckedCreateInput>) => ({
+      eventId: openEventId,
+      eventTitle: "Db test",
+      reporterId: userId,
+      targetType: ReportTargetType.MEMBER,
+      reportedUserId: otherId,
+      reason: "OTHER" as const,
+      ...data,
+    });
+    const closed = (status: ReportStatus) => ({ status, resolvedAt: now });
+
+    beforeAll(async () => {
+      userId = await createAccount(`${mark}.one`, 7, { termsAcceptedAt: now });
+      reviewerId = await createAccount(`${mark}.mod`, 8, { platformRole: "MODERATOR" });
+      otherId = await createAccount(`${mark}.oth`, 9);
+      closedEventId = await eventAt({ title: "Closed", galleryClosedAt: now });
+      openEventId = await eventAt({ title: "Open", underReviewAt: now });
+      bannedEventId = await eventAt({ title: "Banned" });
+      const joined = (eventId: string, accessLevel: AccessLevel, hours: number) =>
+        prisma.eventAccess.create({
+          data: { userId, eventId, accessLevel, createdAt: new Date(now.getTime() - hours * 3_600_000) },
+        });
+      await joined(closedEventId, AccessLevel.VIEWER, 2);
+      await joined(openEventId, AccessLevel.ORGANIZER, 1);
+      await addMember(prisma, openEventId, reviewerId, AccessLevel.PARTICIPANT);
+      await prisma.eventBan.create({ data: { eventId: bannedEventId, userId, bannedById: otherId, createdAt: now } });
+      await prisma.userBlock.createMany({
+        data: [
+          { blockerId: userId, blockedId: otherId },
+          { blockerId: userId, blockedId: reviewerId },
+          { blockerId: otherId, blockedId: userId },
+          { blockerId: otherId, blockedId: reviewerId },
+        ],
+      });
+    });
+
+    it("answers with the account's events, roles and bans, last joined first", async () => {
+      const account = await service.open(reviewerId, userId);
+
+      expect(account).toMatchObject({
+        id: userId,
+        username: `${mark}.one`,
+        termsAcceptedAt: now,
+        eventCount: 2,
+        eventBanCount: 1,
+        eventBans: [{ eventId: bannedEventId, title: "Banned", bannedAt: now }],
+      });
+      expect(account.events.items.map(({ joinedAt, ...event }) => [event, joinedAt < now])).toEqual([
+        [
+          {
+            eventId: openEventId,
+            title: "Open",
+            status: "UNDER_REVIEW",
+            galleryState: "OPEN",
+            accessLevel: "ORGANIZER",
+          },
+          true,
+        ],
+        [
+          {
+            eventId: closedEventId,
+            title: "Closed",
+            status: "ACTIVE",
+            galleryState: "CLOSED",
+            accessLevel: "VIEWER",
+          },
+          true,
+        ],
+      ]);
+      // Who removed or blocked them is nowhere in it.
+      expect(JSON.stringify(account)).not.toContain(otherId);
+      expect(JSON.stringify(account)).not.toContain(SUB_PREFIX);
+    });
+
+    it("pages through the events", async () => {
+      const first = await service.listEvents(reviewerId, userId, { limit: 1 });
+      const second = await service.listEvents(reviewerId, userId, { limit: 1, cursor: first.nextCursor! });
+
+      expect([first, second].map((page) => page.items.map(({ eventId }) => eventId))).toEqual([
+        [openEventId],
+        [closedEventId],
+      ]);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it("counts reports by how they ended", async () => {
+      await prisma.report.createMany({
+        data: [
+          report({ reporterId: otherId, reportedUserId: userId }),
+          report({ reporterId: otherId, reportedUserId: userId, ...closed(ReportStatus.ACTIONED) }),
+          report({ reporterId: otherId, reportedUserId: userId, ...closed(ReportStatus.DISMISSED) }),
+          report({ reporterId: otherId, reportedUserId: userId, ...closed(ReportStatus.TARGET_GONE) }),
+        ],
+      });
+
+      const { reportsReceived } = await service.open(reviewerId, userId);
+
+      expect(reportsReceived).toEqual({ total: 4, open: 1, upheld: 1, dismissed: 1 });
+    });
+
+    it("leaves the reports about the moderator who asks out of those the account filed", async () => {
+      const aboutCover = randomUUID();
+      const hostedId = await eventAt({ title: "Hosted by the moderator" });
+      await addMember(prisma, hostedId, reviewerId, AccessLevel.ORGANIZER);
+      await prisma.report.createMany({
+        data: [
+          report({}),
+          report({ reportedUserId: reviewerId }),
+          // About an event the moderator organizes, and about a cover they set.
+          report({ eventId: hostedId, targetType: ReportTargetType.EVENT, reportedUserId: null }),
+          report({ id: aboutCover, targetType: ReportTargetType.EVENT, reportedUserId: null }),
+        ],
+      });
+      await prisma.reportEvidence.create({ data: { reportId: aboutCover, subjectUserId: reviewerId } });
+
+      await expect(service.open(reviewerId, userId)).resolves.toMatchObject({ reportsFiled: { total: 1, open: 1 } });
+      await expect(service.open(moderatorId, userId)).resolves.toMatchObject({ reportsFiled: { total: 4, open: 4 } });
+    });
+
+    it("never tells a moderator who blocked them, nor that anyone did", async () => {
+      await expect(service.open(reviewerId, userId)).resolves.toMatchObject({ blocksMade: 1, blocksReceived: 1 });
+      await expect(service.open(moderatorId, userId)).resolves.toMatchObject({ blocksMade: 2 });
+      await expect(service.open(reviewerId, reviewerId)).resolves.toMatchObject({ blocksReceived: null });
+      await expect(service.open(moderatorId, reviewerId)).resolves.toMatchObject({ blocksReceived: 2 });
+    });
+
+    it("answers 404 for an account that is gone", async () => {
+      await expect(service.open(reviewerId, randomUUID())).rejects.toMatchObject({ status: 404 });
+      await expect(service.listEvents(reviewerId, randomUUID(), {})).rejects.toMatchObject({ status: 404 });
+    });
+  });
 });

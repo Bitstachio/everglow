@@ -2675,6 +2675,149 @@
         ]
       }
     },
+    "/api/v2/admin/users/{userId}": {
+      "get": {
+        "description": "Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).",
+        "operationId": "AccountLookupController_open",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountDetailResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No account with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get an account in context (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/users/{userId}/events": {
+      "get": {
+        "description": "Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).",
+        "operationId": "AccountLookupController_listEvents",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events, last joined first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountEventListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No account with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List the events an account is in (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v2/admin/reports": {
       "get": {
         "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
@@ -5337,6 +5480,227 @@
           "ACTIVE",
           "SUSPENDED",
           "DELETING"
+        ]
+      },
+      "ReportCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "All of them, the ones closed without a verdict included."
+          },
+          "open": {
+            "type": "number"
+          },
+          "upheld": {
+            "type": "number",
+            "description": "Closed as ACTIONED."
+          },
+          "dismissed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "open",
+          "upheld",
+          "dismissed"
+        ]
+      },
+      "AccountEventBanDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "bannedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "bannedAt"
+        ]
+      },
+      "AccountEventDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
+          "galleryState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          },
+          "accessLevel": {
+            "description": "The account's role in the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "status",
+          "galleryState",
+          "accessLevel",
+          "joinedAt"
+        ]
+      },
+      "AccountEventListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEventDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page (GET /admin/users/:userId/events); null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "AccountDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null until the account is onboarded."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Null until the account is onboarded."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended it; null when it isn't."
+          },
+          "deletionStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its deletion started; null when it isn't being deleted. The account is gone once it finishes."
+          },
+          "eventCount": {
+            "type": "number",
+            "description": "Events the account is in, in any role, closed ones included."
+          },
+          "termsAcceptedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When it accepted the terms of use; null when it signed up before that was recorded."
+          },
+          "reportsReceived": {
+            "description": "Reports about the account or its photos, in either queue.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportCountsDto"
+              }
+            ]
+          },
+          "reportsFiled": {
+            "description": "Reports the account filed, without those about the caller: who filed a report about a moderator is not theirs to know.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportCountsDto"
+              }
+            ]
+          },
+          "blocksMade": {
+            "type": "number",
+            "description": "People the account blocked, without the caller: nobody is told who blocked them."
+          },
+          "blocksReceived": {
+            "type": "number",
+            "nullable": true,
+            "description": "People who blocked the account. Null on the caller's own account."
+          },
+          "eventBanCount": {
+            "type": "number",
+            "description": "Events the account is banned from."
+          },
+          "eventBans": {
+            "description": "The latest 50 of those bans, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEventBanDto"
+            }
+          },
+          "events": {
+            "description": "The first page of its events, last joined first.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountEventListResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username",
+          "createdAt",
+          "suspendedAt",
+          "deletionStartedAt",
+          "eventCount",
+          "termsAcceptedAt",
+          "reportsReceived",
+          "reportsFiled",
+          "blocksMade",
+          "blocksReceived",
+          "eventBanCount",
+          "eventBans",
+          "events"
         ]
       },
       "ReportClosedReason": {
