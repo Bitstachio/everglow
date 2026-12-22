@@ -882,7 +882,7 @@ export type ReportAboutCallerDto = {
 export type PlatformReportListResponseDto = {
   items: Array<PlatformReportListItemDto>;
   /**
-   * The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.
+   * The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, subjectUserId or search is used: finding one that way would tell the caller what it says.
    */
   aboutCaller: Array<ReportAboutCallerDto>;
   /**
@@ -2890,14 +2890,33 @@ export type PlatformModerationControllerListReportsData = {
     cursor?: string;
     limit?: number;
     /**
-     * Whose queue. The platform can read the organizers' queue too.
+     * Whose queue (OR). The platform can read the organizers' queue too.
      */
-    queue?: ReportQueue;
-    status?: ReportStatus;
+    queue?: Array<ReportQueue>;
+    /**
+     * Only reports with one of these statuses (OR).
+     */
+    status?: Array<ReportStatus>;
+    /**
+     * Only reports filed for one of these reasons (OR).
+     */
+    reason?: Array<ReportReason>;
     /**
      * Only this event's reports.
      */
     eventId?: string;
+    /**
+     * Only reports this account filed.
+     */
+    reporterId?: string;
+    /**
+     * Only reports about this account: it was reported, or its photo, or a cover it set. Reports about an event it organizes are not found by this; ask for them by eventId.
+     */
+    subjectUserId?: string;
+    /**
+     * Only reports whose event title, as reported, contains this, whatever the case, or with exactly this id.
+     */
+    search?: string;
   };
   url: "/api/v2/admin/reports";
 };

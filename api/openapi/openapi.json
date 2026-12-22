@@ -2587,7 +2587,7 @@
     },
     "/api/v2/admin/reports": {
       "get": {
-        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
+        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
         "operationId": "PlatformModerationController_listReports",
         "parameters": [
           {
@@ -2615,17 +2615,36 @@
             "name": "queue",
             "required": false,
             "in": "query",
-            "description": "Whose queue. The platform can read the organizers' queue too.",
+            "description": "Whose queue (OR). The platform can read the organizers' queue too.",
             "schema": {
-              "$ref": "#/components/schemas/ReportQueue"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportQueue"
+              }
             }
           },
           {
             "name": "status",
             "required": false,
             "in": "query",
+            "description": "Only reports with one of these statuses (OR).",
             "schema": {
-              "$ref": "#/components/schemas/ReportStatus"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportStatus"
+              }
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "description": "Only reports filed for one of these reasons (OR).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportReason"
+              }
             }
           },
           {
@@ -2635,6 +2654,36 @@
             "description": "Only this event's reports.",
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "reporterId",
+            "required": false,
+            "in": "query",
+            "description": "Only reports this account filed.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectUserId",
+            "required": false,
+            "in": "query",
+            "description": "Only reports about this account: it was reported, or its photo, or a cover it set. Reports about an event it organizes are not found by this; ask for them by eventId.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only reports whose event title, as reported, contains this, whatever the case, or with exactly this id.",
+            "schema": {
+              "maxLength": 255,
               "type": "string"
             }
           }
@@ -5483,7 +5532,7 @@
             }
           },
           "aboutCaller": {
-            "description": "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.",
+            "description": "The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, subjectUserId or search is used: finding one that way would tell the caller what it says.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReportAboutCallerDto"
