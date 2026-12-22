@@ -94,6 +94,8 @@ Read only, for platform moderators and admins, one route per dashboard screen (`
 | `GET /admin/metrics/plans`    | How many requests each limit refused, how much is stored, how full galleries were when they closed, and the gallery lengths picked for new events.                                                                             |
 | `GET /admin/metrics/safety`   | The reports filed in the range by reason and by day and what became of them, how long moderators took, and what is open or past a legal deadline right now.                                                                    |
 
+`GET /admin/metrics/app-health` belongs to them too, but is about now and takes no range: how each scheduled job is doing ([alerting.md](../api/docs/alerting.md), "Job runs in the database"), the pushes of the last 24 hours, and work that is stuck.
+
 **The range** is `from` and `to`, both included, in the days above. It ends yesterday at the latest, because today isn't over, and holds at most 90 days (`METRICS_MAX_DAYS`), enough for twelve weeks. Without either, it is the last 30 days.
 
 **A gap never looks like a zero.** Every day of the range is in `days`, with a `status`:
@@ -103,7 +105,7 @@ Read only, for platform moderators and admins, one route per dashboard screen (`
 | `COUNTED`           | was counted the night after                                                                                                                               | all there                                       |
 | `COUNTED_LATE`      | was missed and filled in by a later run                                                                                                                   | what happened is there, how things stood is not |
 | `PARTIAL`           | is the first day of `DailyTotals`. Recording began during it, so what came earlier that day is missing. Only for galleries that closed and refused limits | there, and maybe too low                        |
-| `MISSING`           | has no row though counting had begun. A run may still fill it in, and yesterday has none until 00:20                                                      | null                                            |
+| `MISSING`           | has no row though counting had begun. A run may still fill it in, and yesterday has none until the night's run                                            | null                                            |
 | `BEFORE_COLLECTION` | is before the first row there is                                                                                                                          | null                                            |
 
 A total adds up the days that were counted, and `range.daysCounted` says how many those are. `previous`, the same number of days right before, is null unless every day of both periods was counted: 30 days next to 3 would read as growth.

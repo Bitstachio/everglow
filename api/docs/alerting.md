@@ -107,6 +107,10 @@ How to read a job's latest row:
   `lastFailedAt`. A start is written on its own only once the run has gone on for a minute.
 - **No row at all:** the job has not ticked since this was added, for example a daily job on the day of the deploy.
 
+`GET /admin/metrics/app-health` reads it this way for the dashboard, and calls a job late when none of its runs has
+ended half an hour after one was due. When that is comes from the job's own `@Cron`, which is why each is named after
+its job: `{ name: jobKey(ALERT_EVENTS.…_RUN_COMPLETED) }`. A test fails when one isn't.
+
 What it counts and when it writes:
 
 - **With several instances**, a run that found the lock held (`ranElsewhere: true`) is not recorded: the instance
