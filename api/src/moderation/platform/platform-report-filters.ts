@@ -1,9 +1,7 @@
 import { isUUID } from "class-validator";
 import { Prisma, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
-
-/** `contains` hands the text to LIKE as it is, where these three are not themselves. */
-const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
+import { escapeLike } from "./lookup-search";
 
 /** The filters whose answer a moderator may have about a report on themselves: where it waits, and its state. */
 const placeFilters = (query: ListPlatformReportsQueryDto): Prisma.ReportWhereInput => ({
