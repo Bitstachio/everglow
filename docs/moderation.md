@@ -398,7 +398,7 @@ The report that puts the event under review is escalated with `event_under_revie
 **A dismissal can delete photos, and the answer warns of it.** After the gallery has closed, a report on a photo, or the review an event report keeps up, is all that holds photos back from the close job (§7). Dismissing the last one lets them go, which nothing in the word "dismiss" says. So `GET /admin/reports/:reportId`, and every answer with a single report, has `photosDeletedIfDismissed`:
 
 - the number of photos the dismissal would cause to be deleted for good: within the hour, or within a day when the event has no members left and goes as a whole (§7);
-- 0 when nothing would go: the gallery is open, another report or the review still holds them, or they are about to go anyway;
+- 0 when nothing would go: the gallery is open, another report, the review or a suspension still holds them, or they are about to go anyway;
 - null once the report is closed, and on a report about the moderator who asks (§8), since the number depends on the event's other reports;
 - as things are at that moment. It is a warning to show before the decision, not a promise.
 
