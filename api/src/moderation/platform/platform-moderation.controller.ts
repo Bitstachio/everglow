@@ -44,7 +44,7 @@ import { EditEventAsPlatformDto } from "./dto/platform-event-actions.dto";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
-import { PlatformReportMapper } from "./platform-report.mapper";
+import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
 
 /** The own-case rule, for the actions on an event (assertNotOwnEvent). */
 const OWN_EVENT =
@@ -106,7 +106,7 @@ export class PlatformModerationController {
     @CurrentUser() user: AuthenticatedUser,
     @Param("reportId", ParseUUIDPipe) reportId: string,
   ): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(await this.platformModerationService.openReport(reportId, user.id));
+    return this.toResponse(await this.platformModerationService.openReport(reportId, user.id), user.id);
   }
 
   @Get("reports/:reportId/evidence")
@@ -166,7 +166,7 @@ export class PlatformModerationController {
     @Body() dto: ResolvePlatformReportDto,
   ): Promise<PlatformReportResponseDto> {
     await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos);
-    return PlatformReportMapper.toResponseDto(await this.platformModerationService.getReport(reportId));
+    return this.toResponse(await this.platformModerationService.getReport(reportId), user.id);
   }
 
   @Put("reports/:reportId/hold")
@@ -180,8 +180,9 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: SetReportHoldDto,
   ): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(
+    return this.toResponse(
       await this.platformModerationService.setHold(reportId, user.id, dto.until, dto.reason),
+      user.id,
     );
   }
 
@@ -192,7 +193,7 @@ export class PlatformModerationController {
     @CurrentUser() user: AuthenticatedUser,
     @Param("reportId", ParseUUIDPipe) reportId: string,
   ): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(await this.platformModerationService.releaseHold(reportId, user.id));
+    return this.toResponse(await this.platformModerationService.releaseHold(reportId, user.id), user.id);
   }
 
   @Put("reports/:reportId/authority-report")
@@ -207,8 +208,9 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: RecordAuthorityReportDto,
   ): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(
+    return this.toResponse(
       await this.platformModerationService.recordAuthorityReport(reportId, user.id, dto.reference, dto.submittedAt),
+      user.id,
     );
   }
 
@@ -315,5 +317,13 @@ export class PlatformModerationController {
   @ApiNoContentResponse({ description: "Suspension lifted (empty data envelope at runtime)" })
   async unsuspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {
     await this.platformEnforcementService.unsuspendUser(userId, user.id);
+  }
+
+  /** A single report, with what dismissing it would do to the event's photos as they are now. */
+  private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
+    return PlatformReportMapper.toResponseDto(
+      report,
+      await this.reportsService.photosDeletedIfDismissed(report, moderatorId),
+    );
   }
 }
