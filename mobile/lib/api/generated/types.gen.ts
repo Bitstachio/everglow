@@ -1110,6 +1110,75 @@ export type OverviewMetricsResponseDto = {
   days: Array<OverviewDayDto>;
 };
 
+export type GrowthTotalsDto = {
+  newAccounts: PeriodTotalDto;
+  newEvents: PeriodTotalDto;
+  /**
+   * People who joined someone else's event.
+   */
+  joins: PeriodTotalDto;
+};
+
+export type FirstStepsDto = {
+  /**
+   * The first event they are in is someone else's.
+   */
+  invited: number;
+  /**
+   * The first event they are in is their own.
+   */
+  created: number;
+  /**
+   * In no event, or no longer.
+   */
+  neither: number;
+  /**
+   * All of them: `invited`, `created` and `neither` together.
+   */
+  accounts: number;
+  /**
+   * Those who picked a name and a username.
+   */
+  onboarded: number;
+  /**
+   * Those who did, and are in an event.
+   */
+  inAnEvent: number;
+};
+
+export type GrowthDayDto = {
+  /**
+   * The first event they are in is someone else's.
+   */
+  invited: number;
+  /**
+   * The first event they are in is their own.
+   */
+  created: number;
+  /**
+   * In no event, or no longer.
+   */
+  neither: number;
+  day: string;
+};
+
+export type GrowthMetricsResponseDto = {
+  range: MetricsRangeDto;
+  totals: GrowthTotalsDto;
+  /**
+   * Counted from the accounts themselves, so it also covers days before `collectedFrom`. A little lower than `totals.newAccounts`: accounts deleted since aren't in it.
+   */
+  firstSteps: FirstStepsDto;
+  /**
+   * The same for the accounts made in the days right before.
+   */
+  previousFirstSteps: FirstStepsDto;
+  /**
+   * Every day of the range, oldest first. Zero means none.
+   */
+  days: Array<GrowthDayDto>;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -3496,3 +3565,48 @@ export type MetricsControllerOverviewResponses = {
 
 export type MetricsControllerOverviewResponse =
   MetricsControllerOverviewResponses[keyof MetricsControllerOverviewResponses];
+
+export type MetricsControllerGrowthData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.
+     */
+    from?: string;
+    /**
+     * Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.
+     */
+    to?: string;
+  };
+  url: "/api/v2/admin/metrics/growth";
+};
+
+export type MetricsControllerGrowthErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerGrowthError = MetricsControllerGrowthErrors[keyof MetricsControllerGrowthErrors];
+
+export type MetricsControllerGrowthResponses = {
+  /**
+   * The numbers of the range
+   */
+  200: {
+    data: GrowthMetricsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerGrowthResponse = MetricsControllerGrowthResponses[keyof MetricsControllerGrowthResponses];
