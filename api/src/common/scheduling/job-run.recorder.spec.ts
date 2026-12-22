@@ -155,6 +155,20 @@ describe("JobRunRecorder", () => {
     await running;
   });
 
+  it("writes the end of a run whose start was written, without waiting for the job's next tick", async () => {
+    let finish!: () => void;
+    const running = tick(() => new Promise<object>((resolve) => (finish = () => resolve({}))));
+    jest.advanceTimersByTime(3 * 60_000);
+    await new Promise((resolve) => setImmediate(resolve));
+    written();
+    finish();
+    await running;
+
+    expect(written()).toMatchObject([
+      { runs: 1, failures: 0, succeededAt: "2026-12-21T10:03:00.000Z", longestMs: 180_000 },
+    ]);
+  });
+
   it("counts a run on the Toronto day it started, and writes both days when it holds two", async () => {
     at("04:58:00");
     await tick();

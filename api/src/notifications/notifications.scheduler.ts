@@ -8,7 +8,9 @@ import { NotificationSenderService } from "./notification-sender.service";
 /**
  * The sender's backstop and its upkeep (docs/notifications.md §4). Most
  * notifications go out from the kick right after their transaction commits;
- * the minute tick sends what a kick missed and retries what failed.
+ * the minute tick retries what failed, sends report pushes whose turn has
+ * come, and every quarter of an hour sends what a kick missed. A tick with
+ * nothing due does not touch the database, and logs its heartbeat all the same.
  */
 @Injectable()
 export class NotificationsScheduler implements OnApplicationBootstrap {
@@ -35,7 +37,7 @@ export class NotificationsScheduler implements OnApplicationBootstrap {
       enabled: this.sender.isEnabled(),
       completedEvent: ALERT_EVENTS.NOTIFICATION_SEND_RUN_COMPLETED,
       failedEvent: ALERT_EVENTS.NOTIFICATION_SEND_RUN_FAILED,
-      run: () => this.sender.sendPending(),
+      run: () => this.sender.sendDue(),
     });
   }
 
