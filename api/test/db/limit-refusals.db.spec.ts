@@ -44,6 +44,7 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
   let userId: string;
   let storageLimit: bigint;
   let memberLimit: number;
+  let planId: string;
 
   const plansOn = (client: PrismaClient) => new EventPlanService(client as never);
   const storageOn = (prisma: unknown, logger = quietLogger()) =>
@@ -94,12 +95,32 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
   const today = () => new Date(`${reportingDay()}T00:00:00.000Z`);
   const refusalsOf = async (eventId: string) => {
     await backgroundWorkDone();
-    return a.limitRefusalDay.findMany({ where: { eventId }, select: { day: true, limit: true, count: true } });
+    return a.limitRefusalDay.findMany({
+      where: { eventId },
+      select: { day: true, limit: true, planId: true, limitValue: true, count: true },
+      orderBy: { limitValue: "asc" },
+    });
+  };
+  /** Today's row for refusals under the plan new events get, unless the overrides say otherwise. */
+  const storageRow = (count: number, terms: { planId?: string; limitValue?: bigint } = {}) => ({
+    day: today(),
+    limit: PlanLimit.EVENT_STORAGE,
+    planId,
+    limitValue: storageLimit,
+    count,
+    ...terms,
+  });
+  const refuseUpload = async (eventId: string, client: PrismaClient = a) => {
+    const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+    await expect(outcomeOf(storageOn(client).reserveUploadBytes(event, [slot(eventId)]))).resolves.toBe(
+      "EVENT_STORAGE_LIMIT_REACHED",
+    );
   };
   const accountRefusals = async () => {
     await backgroundWorkDone();
     const rows = await a.limitRefusalDay.findMany({ where: { limit: PlanLimit.ACTIVE_EVENTS, day: today() } });
     expect(rows.length).toBeLessThanOrEqual(1);
+    if (rows[0]) expect(rows[0]).toMatchObject({ eventId: null, planId: null, limitValue: 2n });
     return rows[0]?.count ?? 0;
   };
 
@@ -109,6 +130,7 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
     const plan = await a.plan.findFirstOrThrow({ where: { code: "FREE" }, orderBy: { version: "desc" } });
     storageLimit = plan.storageLimitBytes as bigint;
     memberLimit = plan.memberLimit as number;
+    planId = plan.id;
   });
 
   afterAll(async () => {
@@ -128,7 +150,7 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
       "EVENT_STORAGE_LIMIT_REACHED",
     );
 
-    expect(await refusalsOf(event.id)).toEqual([{ day: today(), limit: PlanLimit.EVENT_STORAGE, count: 1 }]);
+    expect(await refusalsOf(event.id)).toEqual([storageRow(1)]);
     expect(await a.photo.count({ where: { eventId: event.id, status: PhotoStatus.PENDING } })).toBe(0);
     expect(logger.error).not.toHaveBeenCalled();
     await single.$disconnect();
@@ -148,7 +170,7 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
       expect.objectContaining({ event: "photo.storage.reservation_conflict", attempt: 1 }),
       expect.any(String),
     );
-    expect(await refusalsOf(event.id)).toEqual([{ day: today(), limit: PlanLimit.EVENT_STORAGE, count: 1 }]);
+    expect(await refusalsOf(event.id)).toEqual([storageRow(1)]);
   });
 
   it("loses none of many refusals at once on three instances, and keeps events apart", async () => {
@@ -163,8 +185,47 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
     ]);
 
     expect(new Set(outcomes)).toEqual(new Set(["EVENT_STORAGE_LIMIT_REACHED"]));
-    expect(await refusalsOf(often.id)).toEqual([{ day: today(), limit: PlanLimit.EVENT_STORAGE, count: 24 }]);
-    expect(await refusalsOf(once.id)).toEqual([{ day: today(), limit: PlanLimit.EVENT_STORAGE, count: 1 }]);
+    expect(await refusalsOf(often.id)).toEqual([storageRow(24)]);
+    expect(await refusalsOf(once.id)).toEqual([storageRow(1)]);
+  });
+
+  it("starts a row of its own when bonus storage or a new plan version changes the limit during the day", async () => {
+    const { id: eventId } = await galleryWithRoom(0n);
+    await refuseUpload(eventId);
+    await refuseUpload(eventId);
+
+    // Given some more storage, and filled again.
+    await a.event.update({ where: { id: eventId }, data: { bonusStorageBytes: BigInt(FILE_BYTES) } });
+    await createPhoto(a, eventId, userId, { sizeBytes: FILE_BYTES });
+    await refuseUpload(eventId);
+
+    // Moved to another plan version with the same limit: only the plan tells the two apart.
+    const free = await a.plan.findUniqueOrThrow({ where: { id: planId } });
+    const { id: nextPlanId } = await a.plan.create({ data: { ...free, id: randomUUID(), version: free.version + 1 } });
+    await a.event.update({ where: { id: eventId }, data: { planId: nextPlanId } });
+    try {
+      await Promise.all(Array.from({ length: 9 }, (_, index) => refuseUpload(eventId, clients[index % 3])));
+
+      const withBonus = storageLimit + BigInt(FILE_BYTES);
+      const rows = await refusalsOf(eventId);
+      expect(rows).toHaveLength(3);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          storageRow(2),
+          storageRow(1, { limitValue: withBonus }),
+          storageRow(9, { planId: nextPlanId, limitValue: withBonus }),
+        ]),
+      );
+      // The counts of a deleted event still say which version they were under, so that version stays.
+      await a.event.delete({ where: { id: eventId } });
+      await expect(a.plan.delete({ where: { id: nextPlanId } })).rejects.toThrow();
+    } finally {
+      // Other suites put their events on the newest version.
+      await backgroundWorkDone();
+      await a.limitRefusalDay.deleteMany({ where: { eventId } });
+      await a.event.deleteMany({ where: { id: eventId } });
+      await a.plan.delete({ where: { id: nextPlanId } });
+    }
   });
 
   it("counts a refused join but not an invite that only shows the event as full, and outlives the event", async () => {
@@ -183,7 +244,9 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
     expect(await refusalsOf(eventId)).toEqual([]);
 
     await expect(outcomeOf(eventsOn(a).joinByInvitationUrl(userId, token))).resolves.toBe("EVENT_MEMBER_LIMIT_REACHED");
-    const counted = [{ day: today(), limit: PlanLimit.EVENT_MEMBERS, count: 1 }];
+    const counted = [
+      { day: today(), limit: PlanLimit.EVENT_MEMBERS, planId, limitValue: BigInt(memberLimit), count: 1 },
+    ];
     expect(await refusalsOf(eventId)).toEqual(counted);
 
     await a.event.delete({ where: { id: eventId } });
@@ -210,6 +273,9 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
     await expect(a.limitRefusalDay.create({ data: { day, limit: "EVENT_MEMBERS", count: 1 } })).rejects.toThrow();
     await expect(
       a.limitRefusalDay.create({ data: { day, limit: "ACTIVE_EVENTS", eventId: randomUUID(), count: 1 } }),
+    ).rejects.toThrow();
+    await expect(
+      a.limitRefusalDay.create({ data: { day, limit: "ACTIVE_EVENTS", planId, limitValue: 2n, count: 1 } }),
     ).rejects.toThrow();
   });
 });

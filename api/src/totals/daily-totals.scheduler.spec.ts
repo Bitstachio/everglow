@@ -51,6 +51,6 @@ describe("DailyTotalsScheduler", () => {
   it("runs soon after midnight where the days are counted, not where the server is", () => {
     const cron = Reflect.getMetadata(SCHEDULE_CRON_OPTIONS, DailyTotalsScheduler.prototype.handleNight) as object;
 
-    expect(cron).toMatchObject({ cronTime: "20 0 * * *", timeZone: "America/Toronto" });
+    expect(cron).toMatchObject({ cronTime: "30 0 * * *", timeZone: "America/Toronto" });
   });
 });
