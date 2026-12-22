@@ -25,6 +25,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       mobile: ${{ steps.filter.outputs.mobile }}
       functions: ${{ steps.filter.outputs.functions }}
+      landing: ${{ steps.filter.outputs.landing }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
@@ -42,6 +43,9 @@ jobs:
               - 'functions/**'
               # The job also validates the Terraform, which deploys the function.
               - 'infra/**'
+              - '.github/workflows/**'
+            landing:
+              - 'landing/**'
               - '.github/workflows/**'
             mobile:
               - 'mobile/**'
@@ -250,9 +254,33 @@ jobs:
       - run: terraform fmt -check && terraform init -backend=false && terraform validate
         working-directory: infra
 
+  landing:
+    name: Landing
+    needs: changes
+    if: needs.changes.outputs.landing == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: landing/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check && pnpm lint && pnpm build
+      # The tests use Node alone, so the worker's packages aren't installed.
+      - run: pnpm test
+        working-directory: landing/workers/waitlist
+
   ci-success:
     name: CI
-    needs: [changes, api, api-database, mobile, functions]
+    needs: [changes, api, api-database, mobile, functions, landing]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -274,6 +302,7 @@ jobs:
           check_job "API database tests" "${{ needs.api-database.result }}"
           check_job "Mobile" "${{ needs.mobile.result }}"
           check_job "Functions" "${{ needs.functions.result }}"
+          check_job "Landing" "${{ needs.landing.result }}"
           if [ "$FAILED" = "1" ]; then
             exit 1
           fi
