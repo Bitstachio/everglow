@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { Event, Prisma, ReportEscalation, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { lockEventState } from "src/moderation/pending-moderation";
+import { lockEventState, NOT_HELD_BY_PLATFORM } from "src/moderation/pending-moderation";
 import { lockEventReports } from "src/moderation/report-closure";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EventPlanService } from "src/plans/event-plan.service";
@@ -17,11 +17,11 @@ import { removablePhotos } from "./removable-photos";
 export interface GalleryCloseResult {
   /** Galleries whose window had ended and that this run closed. */
   closed: number;
-  /** Galleries closed earlier that still held photos no open report needs, emptied this run. */
+  /** Galleries closed earlier that still held photos nothing holds, emptied this run. */
   swept: number;
   photosRemoved: number;
   bytesRemoved: string;
-  /** Photos left in the galleries closed this run because an OPEN report needs them. */
+  /** Photos left in the galleries closed this run: an OPEN report, a review or a suspension holds them. */
   photosKept: number;
   /** Galleries whose close or sweep threw; the next run retries each one. */
   failed: number;
@@ -52,11 +52,12 @@ const REMOVABLE_PHOTOS = removablePhotos();
  * 1. Close: claim each due gallery by setting `galleryClosedAt`, save what it
  *    held (docs/usage-numbers.md) and move its open organizer reports to the
  *    platform in one transaction, then remove its photos.
- * 2. Sweep: empty galleries closed earlier that still hold photos no OPEN
- *    report needs: their reports were resolved since, the event's review was
- *    lifted, an upload landed late, or a run stopped half way. One that holds
- *    no photo at all any more is marked `galleryEmptiedAt`, and later runs skip
- *    it, so a run costs what is left to do and not how many galleries ever closed.
+ * 2. Sweep: empty galleries closed earlier that still hold photos nothing
+ *    holds any more: their reports were resolved since, the event's review was
+ *    lifted or it was restored, an upload landed late, or a run stopped half
+ *    way. One that holds no photo at all any more is marked `galleryEmptiedAt`,
+ *    and later runs skip it, so a run costs what is left to do and not how many
+ *    galleries ever closed.
  *
  * Nothing is visible in the meantime: from the close time on, reads show a
  * closed gallery's photos to nobody (PhotoVisibilityService).
@@ -98,7 +99,7 @@ export class GalleryCloseService {
       where: {
         galleryEmptiedAt: null,
         galleryClosedAt: { not: null },
-        underReviewAt: null,
+        ...NOT_HELD_BY_PLATFORM,
         photos: { some: REMOVABLE_PHOTOS },
       },
       take: batchSize,
@@ -130,7 +131,7 @@ export class GalleryCloseService {
 
   /**
    * Marks the closed galleries without a photo, kept ones included: those an
-   * OPEN report or a review still holds come back next run. Also marks the
+   * OPEN report, a review or a suspension still holds come back next run. Also marks the
    * galleries that closed before the column existed, on the first run.
    */
   private async markEmptied(now: Date): Promise<void> {
@@ -206,12 +207,12 @@ export class GalleryCloseService {
   }
 
   /**
-   * Removes the gallery's photos that no OPEN report needs, a chunk at a time:
+   * Removes the gallery's photos that nothing holds, a chunk at a time:
    * the rows, then their objects. Small chunks keep every statement short, and
    * a run that stops half way leaves the rest to the next sweep.
    *
    * Each chunk is looked at again with its rows locked: a photo reported, or an
-   * event put under review, since the chunk was picked keeps its photos.
+   * event suspended or put under review, since the chunk was picked keeps its photos.
    */
   private async removePhotos(eventId: string): Promise<RemovedPhotos> {
     const removed: RemovedPhotos = { photos: 0, bytes: 0n };

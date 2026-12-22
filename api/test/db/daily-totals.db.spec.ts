@@ -197,6 +197,34 @@ describeDbSuite("daily totals")("the daily totals against Postgres", () => {
       expect(await totalsOf(DAY)).toMatchObject({ photosAdded: 3, galleriesClosed: 1, galleriesOpened: 0 });
     });
 
+    it("counts a suspended event's photos once, and as stored for as long as they are kept", async () => {
+      const heldOn = async (day: string) =>
+        (({ photos, photoBytes }) => ({ photos, photoBytes }))((await totalsOf(day))!);
+      await totals.writeMissingDays(NIGHT);
+      const before = await heldOn(DAY);
+      const night = nightsLater(1);
+      const nextDayEnd = new Date(DAY_END.getTime() + DAY_MS);
+      const eventId = await newEvent({ galleryClosesAt: justBefore(nextDayEnd), suspendedAt: EVENING });
+      await createPhoto(db, eventId, guestId, { createdAt: nightsLater(0) });
+      await createPhoto(db, eventId, guestId, { createdAt: nightsLater(0) });
+
+      await closeDueGalleries(night);
+      await totals.writeMissingDays(night);
+
+      expect(await totalsOf("2019-07-11")).toMatchObject({ photosAdded: 2, galleriesClosed: 1 });
+      expect(await heldOn("2019-07-11")).toEqual({
+        photos: before.photos! + 2,
+        photoBytes: before.photoBytes! + 2048n,
+      });
+
+      await db.event.update({ where: { id: eventId }, data: { suspendedAt: null } });
+      await closeDueGalleries(nightsLater(2));
+      await totals.writeMissingDays(nightsLater(2));
+
+      expect(await totalsOf("2019-07-12")).toMatchObject({ photosAdded: 0, galleriesClosed: 0 });
+      expect(await heldOn("2019-07-12")).toEqual(before);
+    });
+
     it("counts it as opened and closed after its event is deleted", async () => {
       const eventId = await newEvent({ galleryOpensAt: DAY_START, galleryClosesAt: EVENING });
       await createPhoto(db, eventId, guestId, { createdAt: DAY_START });

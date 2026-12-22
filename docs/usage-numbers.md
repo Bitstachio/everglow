@@ -60,13 +60,13 @@ One row per day for the whole app. `DailyTotalsService` writes it at 00:30 in To
 
 **How things stood when the job ran** can only be measured at that moment:
 
-| Column                                         | Counts                                                                                                                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`, `suspendedAccounts`                | Accounts, without those being deleted. The suspended ones are in both.                                                                                              |
-| `upcomingEvents`, `openEvents`, `closedEvents` | Every event, by the `galleryState` its responses carry ([event-quotas.md](./event-quotas.md)).                                                                      |
-| `suspendedEvents`                              | Events the platform suspended. Each is also in one of the three above.                                                                                              |
-| `photos`, `photoBytes`                         | READY photos and the bytes of their originals. Smaller copies, evidence and unfinished uploads are not in it, and photos kept in a closed gallery for a report are. |
-| `openReports`                                  | Reports still OPEN.                                                                                                                                                 |
+| Column                                         | Counts                                                                                                                                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`, `suspendedAccounts`                | Accounts, without those being deleted. The suspended ones are in both.                                                                                                                        |
+| `upcomingEvents`, `openEvents`, `closedEvents` | Every event, by the `galleryState` its responses carry ([event-quotas.md](./event-quotas.md)).                                                                                                |
+| `suspendedEvents`                              | Events the platform suspended. Each is also in one of the three above.                                                                                                                        |
+| `photos`, `photoBytes`                         | READY photos and the bytes of their originals. Smaller copies, evidence and unfinished uploads are not in it, and photos kept in a closed gallery for a report, a review or a suspension are. |
+| `openReports`                                  | Reports still OPEN.                                                                                                                                                                           |
 
 **Running it again changes nothing.** A day that has a row is never counted again, and two API instances take turns through the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)).
 

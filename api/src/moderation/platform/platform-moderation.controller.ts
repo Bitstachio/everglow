@@ -235,6 +235,7 @@ export class PlatformModerationController {
     summary: "Suspend an event (platform moderators)",
     description:
       "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). " +
+      "Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. " +
       "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. " +
       OWN_EVENT,
   })
@@ -247,7 +248,10 @@ export class PlatformModerationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Restore an event (platform moderators)",
-    description: "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. " + OWN_EVENT,
+    description:
+      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. A gallery that closed " +
+      "meanwhile stays closed: nobody sees its photos again, and they are removed within the hour. " +
+      OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
   async restoreEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {

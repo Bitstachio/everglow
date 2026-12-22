@@ -77,8 +77,8 @@ To go back, unset it and deploy.
 | `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). An actioned intimate image's copy is deleted at once |
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
 | `POST /admin/events/:eventId/lift-review`       | End an event's review                                                                                     |
-| `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only                                         |
-| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event                                       |
+| `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
+| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. If its gallery has closed meanwhile it stays closed, and its photos are removed within the hour |
 | `PATCH /admin/events/:eventId`                  | `{ title?, description? }`: fix the event's text                                                          |
 | `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
@@ -105,7 +105,7 @@ To go back, unset it and deploy.
 
 ## Lifting a suspension
 
-`POST /admin/users/:userId/unsuspend`, then restore the account's events one by one. 204 means the person isn't suspended any more.
+`POST /admin/users/:userId/unsuspend`, then restore the account's events one by one: until then they stay suspended and their photos are kept. 204 means the person isn't suspended any more.
 
 An old report may name an account that has since been deleted. Use that id: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
 

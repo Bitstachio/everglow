@@ -248,6 +248,41 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await isSuspended(eventId)).toBe(true);
     });
 
+    describe("in an event that is suspended after its gallery closed", () => {
+      const keptEvent = async (memberIds: string[]) => {
+        const eventId = await newEvent([memberIds[0]]);
+        for (const id of memberIds.slice(1)) await addMember(a, eventId, id, AccessLevel.PARTICIPANT);
+        for (const id of memberIds) await createPhoto(a, eventId, id);
+        const closed = new Date(Date.now() - 60_000);
+        const data = { suspendedAt: closed, galleryClosesAt: closed, galleryClosedAt: closed };
+        await a.event.update({ where: { id: eventId }, data });
+        return eventId;
+      };
+      const deleting = async (id: string, policy: AccountDeletionPhotoPolicy) => {
+        await startDeletion(id);
+        return (await prepOn(a).prepareRelatedData(id, policy)).summary;
+      };
+
+      it("deletes the photos of an account that asks for it, and leaves the others'", async () => {
+        const [host, member] = [await newUser(), await newUser()];
+        const eventId = await keptEvent([host, member]);
+
+        await deleting(member, AccountDeletionPhotoPolicy.DELETE);
+
+        expect(await a.photo.findMany({ where: { eventId }, select: { addedById: true } })).toEqual([
+          { addedById: host },
+        ]);
+      });
+
+      it("deletes the event with the account of its only member", async () => {
+        const host = await newUser();
+        const eventId = await keptEvent([host]);
+
+        expect(await deleting(host, AccountDeletionPhotoPolicy.KEEP)).toMatchObject({ eventsDeleted: 1 });
+        expect(await a.event.count({ where: { id: eventId } })).toBe(0);
+      });
+    });
+
     const deleteAccount = async (prisma: unknown, id: string) => {
       await startDeletion(id);
       return prepOn(prisma).prepareRelatedData(id, AccountDeletionPhotoPolicy.KEEP);

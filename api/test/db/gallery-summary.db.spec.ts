@@ -143,6 +143,21 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
     });
   });
 
+  it("says what a suspended event's gallery held when it closed, also after it is restored and emptied", async () => {
+    const eventId = await gallery({ suspendedAt: new Date() });
+
+    await closeDueGalleries();
+    const atClose = await summaryOf(eventId);
+    expect(atClose).toMatchObject({ members: 2, contributors: 2, photos: 3, bytes: 3072n });
+    expect(await db.photo.count({ where: { eventId } })).toBe(4);
+
+    await db.event.update({ where: { id: eventId }, data: { suspendedAt: null } });
+    await closeDueGalleries();
+
+    expect(await db.photo.count({ where: { eventId } })).toBe(0);
+    expect(await summaryOf(eventId)).toEqual(atClose);
+  });
+
   it("keeps how many photos were added on each day in Toronto", async () => {
     const eventId = await gallery();
     await db.photo.deleteMany({ where: { eventId } });
