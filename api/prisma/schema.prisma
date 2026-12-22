@@ -274,6 +274,31 @@ model Plan {
   @@unique([code, version])
 }
 
+// The limits of the free plan that can refuse a request (docs/event-quotas.md).
+enum PlanLimit {
+  // Active events per account.
+  ACTIVE_EVENTS
+  EVENT_MEMBERS
+  EVENT_STORAGE
+}
+
+// How often a plan limit refused someone, per reporting day and, for an
+// event's own limits, per event (docs/event-quotas.md, "Counting refusals").
+// Counts only: nothing says who was refused. Written by countRefusal, in SQL.
+model LimitRefusalDay {
+  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // A calendar day in REPORTING_TIME_ZONE (src/common/utils/reporting-day.ts).
+  day     DateTime  @db.Date
+  limit   PlanLimit
+  // Null for ACTIVE_EVENTS, which is about an account (a check constraint holds
+  // it). No foreign key: the count outlives the event.
+  eventId String?   @db.Uuid
+  count   Int
+
+  @@unique([day, limit, eventId])
+  @@unique([day, limit], where: { eventId: null })
+}
+
 model Event {
   id                String    @id @default(uuid()) @db.Uuid
   title             String    @db.VarChar(100)

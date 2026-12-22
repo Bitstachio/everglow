@@ -142,6 +142,10 @@ describe("PhotoStorageService", () => {
       expect(tx.photo.createMany).not.toHaveBeenCalled();
       // A full gallery is a verdict, not a conflict: no retry.
       expect(logger.warn).not.toHaveBeenCalled();
+      // Counted once, outside the transaction that rolled back.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw.mock.calls[0]).toEqual(expect.arrayContaining(["EVENT_STORAGE", eventId]));
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
 
     it("counts storage given to this event on top of its plan", async () => {
@@ -285,6 +289,7 @@ describe("PhotoStorageService", () => {
       expect(tx.photo.createMany).toHaveBeenCalledTimes(1);
       // Only the lost commit is logged as a conflict; the full gallery ends the retries.
       expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     });
 
     it("waits a growing jittered backoff between attempts and none after the last", async () => {
