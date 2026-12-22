@@ -11,6 +11,7 @@ import type { AxiosError } from "axios";
 
 import { client } from "../client.gen";
 import {
+  accountLookupControllerSearch,
   appControllerGetHello,
   blocksControllerBlock,
   blocksControllerList,
@@ -77,6 +78,9 @@ import {
   usersControllerUpdateMe,
 } from "../sdk.gen";
 import type {
+  AccountLookupControllerSearchData,
+  AccountLookupControllerSearchError,
+  AccountLookupControllerSearchResponse,
   AppControllerGetHelloData,
   BlocksControllerBlockData,
   BlocksControllerBlockError,
@@ -1742,6 +1746,81 @@ export const platformAccountControllerGetMeOptions = (options?: Options<Platform
     },
     queryKey: platformAccountControllerGetMeQueryKey(options),
   });
+
+export const accountLookupControllerSearchQueryKey = (options?: Options<AccountLookupControllerSearchData>) =>
+  createQueryKey("accountLookupControllerSearch", options);
+
+/**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearchOptions = (options?: Options<AccountLookupControllerSearchData>) =>
+  queryOptions<
+    AccountLookupControllerSearchResponse,
+    AxiosError<AccountLookupControllerSearchError>,
+    AccountLookupControllerSearchResponse,
+    ReturnType<typeof accountLookupControllerSearchQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountLookupControllerSearch({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountLookupControllerSearchQueryKey(options),
+  });
+
+export const accountLookupControllerSearchInfiniteQueryKey = (
+  options?: Options<AccountLookupControllerSearchData>,
+): QueryKey<Options<AccountLookupControllerSearchData>> =>
+  createQueryKey("accountLookupControllerSearch", options, true);
+
+/**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearchInfiniteOptions = (options?: Options<AccountLookupControllerSearchData>) => {
+  const opts = infiniteQueryOptions<
+    AccountLookupControllerSearchResponse,
+    AxiosError<AccountLookupControllerSearchError>,
+    InfiniteData<AccountLookupControllerSearchResponse>,
+    QueryKey<Options<AccountLookupControllerSearchData>>,
+    string | Pick<QueryKey<Options<AccountLookupControllerSearchData>>[0], "body" | "headers" | "path" | "query">
+  >(
+    // @ts-ignore
+    {
+      queryFn: async ({ pageParam, queryKey, signal }) => {
+        // @ts-ignore
+        const page: Pick<
+          QueryKey<Options<AccountLookupControllerSearchData>>[0],
+          "body" | "headers" | "path" | "query"
+        > =
+          typeof pageParam === "object"
+            ? pageParam
+            : {
+                query: {
+                  cursor: pageParam,
+                },
+              };
+        const params = createInfiniteParams(queryKey, page);
+        const { data } = await accountLookupControllerSearch({
+          ...options,
+          ...params,
+          signal,
+          throwOnError: true,
+        });
+        return data;
+      },
+      queryKey: accountLookupControllerSearchInfiniteQueryKey(options),
+    },
+  );
+  return opts as Omit<typeof opts, "initialData">;
+};
 
 export const platformModerationControllerListReportsQueryKey = (
   options?: Options<PlatformModerationControllerListReportsData>,

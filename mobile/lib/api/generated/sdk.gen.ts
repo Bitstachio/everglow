@@ -3,6 +3,9 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from "./client";
 import { client } from "./client.gen";
 import type {
+  AccountLookupControllerSearchData,
+  AccountLookupControllerSearchErrors,
+  AccountLookupControllerSearchResponses,
   AppControllerGetHelloData,
   AppControllerGetHelloResponses,
   BlocksControllerBlockData,
@@ -1010,6 +1013,24 @@ export const platformAccountControllerGetMe = <ThrowOnError extends boolean = fa
   >({
     responseType: "json",
     url: "/api/v2/admin/me",
+    ...options,
+  });
+
+/**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<AccountLookupControllerSearchData, ThrowOnError>,
+): RequestResult<AccountLookupControllerSearchResponses, AccountLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AccountLookupControllerSearchResponses,
+    AccountLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users",
     ...options,
   });
 

@@ -741,6 +741,45 @@ export type PlatformAccountResponseDto = {
   role: PlatformRole;
 };
 
+export type AccountListItemDto = {
+  id: string;
+  /**
+   * Null until the account is onboarded.
+   */
+  name: string | null;
+  /**
+   * Null until the account is onboarded.
+   */
+  username: string | null;
+  createdAt: string;
+  /**
+   * When the platform suspended it; null when it isn't.
+   */
+  suspendedAt: string | null;
+  /**
+   * When its deletion started; null when it isn't being deleted. The account is gone once it finishes.
+   */
+  deletionStartedAt: string | null;
+  /**
+   * Events the account is in, in any role, closed ones included.
+   */
+  eventCount: number;
+  /**
+   * Reports about the account or its photos, in either queue, OPEN and closed.
+   */
+  reportsReceivedCount: number;
+};
+
+export type AccountListResponseDto = {
+  items: Array<AccountListItemDto>;
+  /**
+   * Opaque cursor for the next page; null on the last.
+   */
+  nextCursor: string | null;
+};
+
+export type AccountStatus = "ACTIVE" | "SUSPENDED" | "DELETING";
+
 /**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
@@ -2755,6 +2794,58 @@ export type PlatformAccountControllerGetMeResponses = {
 
 export type PlatformAccountControllerGetMeResponse =
   PlatformAccountControllerGetMeResponses[keyof PlatformAccountControllerGetMeResponses];
+
+export type AccountLookupControllerSearchData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Opaque cursor: the nextCursor value from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    limit?: number;
+    /**
+     * Part of a username, with or without the @, or a whole account id. Omit to list every account.
+     */
+    q?: string;
+    /**
+     * SUSPENDED: suspended by the platform. DELETING: its deletion has started and hasn't finished. ACTIVE: neither. An account that is both is in both lists. Omit for every account.
+     */
+    status?: AccountStatus;
+  };
+  url: "/api/v2/admin/users";
+};
+
+export type AccountLookupControllerSearchErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountLookupControllerSearchError =
+  AccountLookupControllerSearchErrors[keyof AccountLookupControllerSearchErrors];
+
+export type AccountLookupControllerSearchResponses = {
+  /**
+   * Accounts, newest first
+   */
+  200: {
+    data: AccountListResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AccountLookupControllerSearchResponse =
+  AccountLookupControllerSearchResponses[keyof AccountLookupControllerSearchResponses];
 
 export type PlatformModerationControllerListReportsData = {
   body?: never;
