@@ -108,6 +108,8 @@
   --text-counter--line-height: calc(64 / 64);
   --text-note: 28px;
   --text-note--line-height: calc(26 / 28);
+  --text-seal: 54px;
+  --text-seal--line-height: calc(54 / 54);
   --text-filled-in: 30px;
   --text-filled-in--line-height: calc(26 / 30);
   --text-filled-in-card: 25px;
