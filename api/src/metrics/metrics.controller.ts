@@ -4,9 +4,11 @@ import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
 import { PlatformModeratorGuard } from "src/moderation/platform/platform-moderator.guard";
+import { EventMetricsResponseDto } from "./dto/event-metrics-response.dto";
 import { GrowthMetricsResponseDto } from "./dto/growth-metrics-response.dto";
 import { MetricsRangeQueryDto } from "./dto/metrics-range-query.dto";
 import { OverviewMetricsResponseDto } from "./dto/overview-metrics-response.dto";
+import { EventMetricsService } from "./event-metrics.service";
 import { GrowthMetricsService } from "./growth-metrics.service";
 import { OverviewMetricsService } from "./overview-metrics.service";
 
@@ -26,6 +28,7 @@ export class MetricsController {
   constructor(
     private readonly overviewMetrics: OverviewMetricsService,
     private readonly growthMetrics: GrowthMetricsService,
+    private readonly eventMetrics: EventMetricsService,
   ) {}
 
   @Get("overview")
@@ -48,5 +51,17 @@ export class MetricsController {
   @ApiWrappedResponse(GrowthMetricsResponseDto, "The numbers of the range")
   async growth(@Query() query: MetricsRangeQueryDto): Promise<GrowthMetricsResponseDto> {
     return this.growthMetrics.growth(query);
+  }
+
+  @Get("events")
+  @ApiOperation({
+    summary: "Get how events turn out (platform moderators)",
+    description:
+      "Told by the galleries that closed in the range: how many people were in them, how many added photos and when. " +
+      "`openGalleries` is about now, whatever the range.",
+  })
+  @ApiWrappedResponse(EventMetricsResponseDto, "The numbers of the range")
+  async events(@Query() query: MetricsRangeQueryDto): Promise<EventMetricsResponseDto> {
+    return this.eventMetrics.events(query);
   }
 }

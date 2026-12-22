@@ -7,9 +7,10 @@ import request from "supertest";
 import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
+import { buildFreePlan } from "./helpers/plans.fixtures";
 import { buildUserWithDetails } from "./helpers/users.fixtures";
 
-const PATHS = ["overview", "growth"].map((screen) => `/${API_GLOBAL_PREFIX}/admin/metrics/${screen}`);
+const PATHS = ["overview", "growth", "events"].map((screen) => `/${API_GLOBAL_PREFIX}/admin/metrics/${screen}`);
 
 // What the numbers are is for the service specs and test/db; who gets here, for test/db/access-matrix.
 describe.each(PATHS)("GET %s (integration)", (path) => {
@@ -32,6 +33,9 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
     prisma.dailyTotals.findFirst.mockResolvedValue(null);
     prisma.dailyTotals.findMany.mockResolvedValue([]);
     prisma.$queryRaw.mockResolvedValue([]);
+    prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
+    prisma.event.findMany.mockResolvedValue([]);
+    prisma.eventAccess.groupBy.mockResolvedValue([] as never);
   });
 
   it("answers for the days asked for, both ends included", async () => {
