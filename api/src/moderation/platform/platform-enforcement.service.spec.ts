@@ -20,7 +20,7 @@ describe("PlatformEnforcementService", () => {
   let s3Service: { deleteObject: jest.Mock };
   let evidence: EvidenceServiceMock;
   let purge: { purgeObjects: jest.Mock };
-  let logger: { setContext: jest.Mock; info: jest.Mock; error: jest.Mock };
+  let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let service: PlatformEnforcementService;
 
   const closure = (status: string, closedReason: string) => ({
@@ -43,7 +43,7 @@ describe("PlatformEnforcementService", () => {
     s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     evidence = buildEvidenceServiceMock();
     purge = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0, retained: 0 }) };
-    logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn() };
+    logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     service = new PlatformEnforcementService(
       prisma as unknown as PrismaService,
       s3Service as unknown as S3Service,
@@ -122,7 +122,11 @@ describe("PlatformEnforcementService", () => {
   describe("removeCover", () => {
     const coverS3Key = `event-covers/${eventId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
 
-    it("copies the cover to evidence first, then deletes it and clears the column", async () => {
+    beforeEach(() => {
+      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it("copies the cover to evidence first, then clears the column, and deletes the object last", async () => {
       prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
 
       await service.removeCover(eventId, moderatorId);
@@ -133,6 +137,40 @@ describe("PlatformEnforcementService", () => {
         where: { id: eventId, coverS3Key },
         data: { coverS3Key: null, coverUpdatedById: null },
       });
+      const [copied, cleared, recorded, deleted] = [
+        evidence.preserveBeforeDelete,
+        prisma.event.updateMany,
+        prisma.adminAuditEntry.create,
+        s3Service.deleteObject,
+      ].map((step) => (step as unknown as jest.Mock).mock.invocationCallOrder[0]);
+      expect([copied, cleared, recorded, deleted]).toEqual([copied, cleared, recorded, deleted].sort((a, b) => a - b));
+    });
+
+    it("leaves the object to the orphan reconciler when S3 fails after the cover was removed", async () => {
+      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
+      s3Service.deleteObject.mockRejectedValueOnce(new Error("s3 down"));
+
+      await service.removeCover(eventId, moderatorId);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.cover_object_retained", eventId }),
+        expect.any(String),
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.cover.removed_by_platform", eventId, moderatorId }),
+        expect.any(String),
+      );
+    });
+
+    it("records and logs nothing when an organizer changed the cover meanwhile", async () => {
+      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
+      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+
+      await service.removeCover(eventId, moderatorId);
+
+      expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
+      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("keeps the object when its evidence copy fails, and clears the column all the same", async () => {
