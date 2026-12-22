@@ -1,0 +1,238 @@
+# Launch checklist
+
+For whoever runs the deploys. It says what is waiting, in which order to do it, how to see that each step worked, and what to do when it didn't. Tick the boxes in a pull request as you go, and delete this page once production is live.
+
+How a deploy works is in [deployment.md](./deployment.md). Facts marked **today** were checked on 2026-12-21. **Check this** marks what can only be seen in the AWS, Neon or Auth0 consoles.
+
+## 1. Where things stand today
+
+- **Staging runs code from December 19** (`589d9804`), the last deploy that worked. The 51 runs after it failed at "Apply database migrations" with `P1001`: the database couldn't be reached, because Neon's monthly compute hours ran out.
+- **The staging workflow is switched off** in GitHub, so merging to `main` deploys nothing.
+- **There is no production yet.** Section 3 lists what it needs.
+
+| On `main`, but not running anywhere                                                      | Goes live with          |
+| ---------------------------------------------------------------------------------------- | ----------------------- |
+| Every API change since December 19, with 21 database migrations                          | The next staging deploy |
+| The image worker that can read iPhone (HEIC) photos (#713), and its larger memory (#734) | `terraform apply`       |
+| Alarms on the API's copies, the load balancer and the two gallery notice jobs (#692)     | `terraform apply`       |
+| The stricter email check in the waitlist worker (#651)                                   | A Cloudflare deploy     |
+
+**Check this:** `terraform plan` shows whether older infrastructure changes are waiting too.
+
+## 2. Staging, in this order
+
+Deploy the API **before** `terraform apply`. The new alarm on the closing reminder expects a run every 15 minutes, and the version on staging today runs that job once an hour, so it would raise false alarms.
+
+### 2.1 Before the deploy
+
+- [ ] **The database answers.** In the Neon console, open the staging project's SQL Editor and run `SELECT 1;`.
+  - If it doesn't: look at the compute hours under Billing. They come back with the next billing period or a paid plan.
+- [ ] **The six new secrets exist in staging.** [#771](https://github.com/Bitstachio/everglow/pull/771) adds them to the manifest. Follow the "Secrets" section it adds to `deployment.md`, then merge it. This lists the names, without the values:
+
+  ```sh
+  aws ssm get-parameters-by-path --path /copilot/everglow/staging/secrets \
+    --query 'Parameters[].Name'
+  ```
+
+  - It worked if you see `DATABASE_URL`, two `AUTH0_MANAGEMENT_…` and four `APPLE_SIWA_…` names.
+  - If one is missing, the new copy can't start and ECS keeps the old one running. Create it and deploy again.
+
+- [ ] **The Auth0 management app has its scopes**: `delete:users`, `read:users`, `read:user_idp_tokens` and `create:user_tickets`. The Auth0 and Apple settings are in [authentication.md §10.4](../../docs/authentication.md#104-tenant-and-portal-setup-outside-this-repository).
+
+### 2.2 Deploy the API
+
+- [ ] **Switch the workflow on and run it.** Runs missed while it was off don't start by themselves.
+
+  ```sh
+  gh workflow enable deploy-api-staging.yml
+  gh workflow run deploy-api-staging.yml --ref main
+  gh run watch
+  ```
+
+- [ ] **Watch the "Apply database migrations" step.** It applies 21 migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
+
+  | You see                                                 | Do this                                                                                                                                                           |
+  | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `P1001` five times                                      | The database can't be reached. Nothing was deployed. Go back to 2.1.                                                                                              |
+  | An error in a migration whose name starts with `index_` | Two of them build an index without blocking the table, and can stop halfway. The comment at the top of that `migration.sql` says how to clean up. Then run again. |
+  | `P3009`                                                 | An earlier migration failed, and the message names it. Look that one up in this table.                                                                            |
+  | An error in any other migration                         | Stop and ask. Don't mark it as applied, and don't edit the tables by hand.                                                                                        |
+
+- [ ] **The API answers**, and the run is green:
+
+  ```sh
+  curl -fsS https://api-staging.everglow.social/api/v2
+  ```
+
+  - If the "Deploy the API" step fails, open the service in the ECS console. The stopped tasks say why, most often a missing secret.
+
+### 2.3 Apply the infrastructure
+
+- [ ] **Build the worker, then plan**, from an up-to-date `main`. Setup and access are in [infra/README.md](../../infra/README.md#plan-and-apply).
+
+  ```sh
+  (cd functions/image-processor && pnpm install --frozen-lockfile && pnpm build)
+  cd infra
+  export AWS_PROFILE=<your profile>
+  terraform init
+  terraform plan
+  ```
+
+- [ ] **Read the plan.** Expect changed image processors in dev and staging (new code, 1,769 MB) and new alarms. If it destroys or replaces something you didn't expect, or warns about `api_service_found` or `api_log_group_exists`, stop and find out why.
+- [ ] **Say in the team channel that you are applying**, then run `terraform apply`. Changing the worker's code sends a security alert email. That one is expected.
+- [ ] **Alarm emails arrive.** Everyone in `alert_emails` clicks the AWS confirmation link once. Then force an alarm, and wait for the email:
+
+  ```sh
+  aws cloudwatch set-alarm-state --alarm-name everglow-staging-api-ticket-report-stale \
+    --state-value ALARM --state-reason "Delivery test"
+  ```
+
+  - No email: look for an unconfirmed subscription under SNS → Topics → `everglow-security-alerts-dev`.
+  - A heartbeat alarm can fire once right after it is created. It clears after the job's next run.
+
+### 2.4 Make the missing iPhone photo copies
+
+Only after 2.3, because the old worker can't read these photos. More in the [worker's README](../../functions/image-processor/README.md#copies-for-older-photos).
+
+- [ ] **Count, try ten, then send the rest.** Do it for `staging`, then the same for `dev`, which developers share.
+
+  ```sh
+  cd functions/image-processor
+  export AWS_PROFILE=<your profile> AWS_REGION=us-east-1
+  pnpm backfill staging                     # counts, changes nothing
+  pnpm backfill staging --send --limit 10
+  pnpm backfill staging --send
+  ```
+
+- [ ] **Count again after a few minutes.** The number should fall to zero or nearly. What stays can't be decoded, and is logged as `photo.derivatives.undecodable`.
+- [ ] **Tell the author of [#715](https://github.com/Bitstachio/everglow/pull/715) that it can go ahead.** It links the new copies, so the app stops downloading full iPhone photos for the grid. It has to be retargeted to `main` and taken out of draft first. Merging it deploys staging again.
+
+### 2.5 Check it on real phones
+
+Use a new build of today's `main` on an iPhone and an Android phone, with `EXPO_PUBLIC_API_URL` and the `EXPO_PUBLIC_AUTH0_*` values of staging ([`mobile/.env.example`](../../mobile/.env.example)).
+
+- [ ] Sign up, create an event, and join it from the second phone.
+- [ ] Add an iPhone photo that has a location. It shows up on the other phone, and the copy saved from there has no location.
+- [ ] Delete an account that signed up with an email. Signing in again starts a new account.
+- [ ] Delete an account that signed in with Apple. On the iPhone, the app is gone from Settings → Apple ID → Sign in with Apple.
+  - If a deletion is refused, the `user.account.deletion_unavailable` line in the API's logs names what is missing.
+
+### 2.6 The waitlist worker
+
+It doesn't depend on anything above. First-time setup is in the [landing README](../../landing/README.md#waitlist-resend--cloudflare-worker).
+
+- [ ] **Deploy it**, signed in to the Cloudflare account that owns it:
+
+  ```sh
+  cd landing/workers/waitlist
+  pnpm install --frozen-lockfile
+  pnpm exec wrangler login
+  pnpm run deploy
+  ```
+
+- [ ] **A mistyped address is refused**, at the URL Wrangler prints. This adds nobody to the list:
+
+  ```sh
+  curl -i -X POST <worker url> -H 'Content-Type: application/json' -d '{"email":"not-an-address"}'
+  ```
+
+  It should answer 400 with `invalid_email`.
+
+## 3. Production
+
+Nothing here exists yet, except an empty `api-production` environment in GitHub that already asks for a reviewer. The code side (manifest, Terraform, workflow) needs its own pull requests.
+
+### 3.1 Decide first
+
+- [ ] **Its own AWS account, or the one we have?** [photo-privacy.md](../../docs/photo-privacy.md#dev-versus-production) plans a separate account for production (EV-37). Today's Terraform describes one account with one state, and its API alarms watch one environment at a time. Everything below depends on the answer.
+- [ ] **Its own Auth0 tenant, or only its own API identifier?** [authentication.md §2.2](../../docs/authentication.md#22-whose-tokens-each-route-takes) explains both and calls the separate tenant the stronger option.
+
+### 3.2 Create, in this order
+
+- [ ] **A Neon project** of its own, on a plan whose compute hours can't run out, with a restore window you are happy with. Don't copy staging's data into it.
+- [ ] **The Auth0 tenant**: the mobile app's application, the API, the management app with the scopes in 2.1, and Google and Apple sign-in with our own keys. No machine-to-machine access to our API.
+- [ ] **A domain name for the API and its certificate** in AWS Certificate Manager. Staging's DNS is at Namecheap.
+- [ ] **The Copilot environment**, with a manifest next to [staging's](../copilot/environments/staging/manifest.yml). Copilot's own docs have the commands: [env init](https://aws.github.io/copilot-cli/docs/commands/env-init/) and [env deploy](https://aws.github.io/copilot-cli/docs/commands/env-deploy/).
+- [ ] **A `production` block in the [service manifest](../copilot/api/manifest.yml)**, with the values in 3.3 and all five optional jobs still `"false"`.
+- [ ] **A `production` line in the [bucket addon](../copilot/api/addons/photos-bucket-access.yml)**, with the production bucket's name. Without it the deploy fails.
+- [ ] **All seven secrets**, with production's own values.
+- [ ] **A deploy role** like the one in [`github-actions.tf`](../../infra/github-actions.tf), for the `api-production` environment. Then set `AWS_ROLE_ARN` and `AWS_REGION` on that environment.
+- [ ] **A production job in the workflow** that starts only after staging succeeded, on the same commit, and waits for approval. `deployment.md` already describes it, but it isn't built.
+- [ ] **The first deploy.** It creates the API's role and log group, which the next step looks up.
+- [ ] **The bucket and image worker**: one more `photo-storage` module in [`photos.tf`](../../infra/photos.tf), **without** `expire_objects_after_days`, and added to `local.photo_storage` in [`photo-privacy.tf`](../../infra/photo-privacy.tf). Photos work only after this apply.
+- [ ] **The alarms**: `api_log_group_name`, `api_service` and `api_jobs_enabled` for production, as in [alerting.md](./alerting.md#applying). Repeat the delivery test in 2.3 with production's alarm name.
+- [ ] **At least two moderators**, both in `alert_emails`, and the dashboard's sign-in: [moderation-runbook.md](./moderation-runbook.md).
+- [ ] **Push notifications**: the Apple and Android setup in [notifications.md §6](../../docs/notifications.md#6-setup-and-testing), then its test command.
+- [ ] **Every check in 2.5 again**, with a build that points to production.
+
+### 3.3 What differs from staging
+
+| Setting                                                    | Staging                       | Production                                                                                                                |
+| ---------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `count`                                                    | 1                             | 2, so one can fail or restart unnoticed                                                                                   |
+| `cpu` / `memory`                                           | 256 / 512                     | 512 / 1024 to start with. A guess: nobody has load-tested it                                                              |
+| `http.alias`                                               | `api-staging.everglow.social` | Its own name                                                                                                              |
+| `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_NATIVE_CLIENT_ID` | Shared with local development | Its own. They sit at the top of the manifest today, so production would inherit staging's unless its block overrides them |
+| `AWS_S3_BUCKET`                                            | `everglow-photos-staging`     | Its own                                                                                                                   |
+| Photos deleted by age                                      | After 30 days                 | Never                                                                                                                     |
+
+HEIC photos need no backfill in production: it starts empty, with the new worker.
+
+### 3.4 The five optional jobs
+
+Each one deletes or changes data based on what the database says. So switch one on only where **that database, bucket and Auth0 tenant belong together** and nothing else uses them.
+
+| Variable                              | What it does                                                     | Staging                                           | Production |
+| ------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---------- |
+| `GALLERY_CLOSE_ENABLED`               | Deletes the photos of galleries that have closed                 | On, to try it                                     | On         |
+| `MODERATION_EVIDENCE_JOB_ENABLED`     | Retries evidence copies, and deletes closed reports after a year | On, to try it                                     | On         |
+| `PHOTO_HASH_BACKFILL_ENABLED`         | Fingerprints photos that didn't get one at upload                | On, to try it                                     | On         |
+| `PHOTO_ORPHAN_RECONCILER_ENABLED`     | Deletes files no database row points to, daily at 03:00          | On, to try it                                     | On, last   |
+| `ACCOUNT_DELETION_RECONCILER_ENABLED` | Finishes account deletions that stopped halfway                  | **Off** while it shares its Auth0 tenant with dev | On         |
+
+- [ ] **Try the first four in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
+- [ ] **Look for the job's `run_completed` line** in the logs. The names and times are in [alerting.md](./alerting.md#scheduler-heartbeats). If you see `run_failed`, switch it off again and read the error.
+- [ ] **Then switch on all five in production before the first real user**, the same way.
+
+## 4. Before and after every deploy
+
+**Before**
+
+- [ ] CI is green on `main`, and staging runs the same commit without new alarms.
+- [ ] Every secret the manifest lists exists in that environment.
+- [ ] You have read the new migrations. They run **before** the new code, so for a few minutes the old code uses the new tables.
+
+**After**
+
+- [ ] `GET /api/v2` answers. It doesn't check the database, so also open the app and load an event.
+- [ ] No new alarm email in the next 30 minutes.
+
+**Going back to the previous version**
+
+Only the code goes back. The database keeps its new tables.
+
+1. Check that the older code can run on the new tables. Look for `DROP` or `RENAME` in the migrations since then. If there is one that the older code needs, fix forward instead.
+2. Going back to before December 21? Set every `ADMIN` to `MODERATOR` first ([moderation-runbook.md](./moderation-runbook.md#before-anything-who-is-a-moderator)).
+3. Revert the pull request on `main`, but **keep its migration files**. The workflow deploys the revert.
+4. In a hurry, check out the last good commit and deploy it from `api/`. This runs no migrations:
+
+   ```sh
+   copilot svc deploy --app everglow --name api --env staging --tag "$(git rev-parse HEAD)"
+   ```
+
+   The next merge to `main` deploys `main` again, so revert there too.
+
+**Restoring the database to an earlier time**
+
+1. **First set `PHOTO_ORPHAN_RECONCILER_ENABLED` to `"false"` and deploy.** After a restore, newer photos have no row, so the job would delete their files. The bucket has no versioning: they can't be brought back.
+2. Restore in the [Neon console](https://neon.com/docs/introduction/branch-restore). If the connection string changed, update `DATABASE_URL` and deploy.
+3. Decide what happens to the photos and account deletions made since that time. Only then switch the job back on.
+
+## 5. Not yours to decide
+
+| Decision                                                                                                                                   | Who                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| Guests per event. Free allows 30, organizers included ([event-quotas.md](../../docs/event-quotas.md#free-decided))                         | The founders                |
+| The app's id. It is still `com.anonymous.…` in `mobile/app.json`, and sign-in, push and the stores depend on it, so it comes first         | The founders                |
+| The unfinished parts of the privacy policy and terms: company name and address, minimum age, how long data is kept (EV-62)                 | The founders and the lawyer |
+| Registering with NCMEC for child-safety reports ([moderation-runbook.md](./moderation-runbook.md#child-safety-child_safety-pages-act-now)) | The owner                   |
