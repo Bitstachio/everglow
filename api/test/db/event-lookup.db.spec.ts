@@ -12,16 +12,7 @@ import { SearchEventsQueryDto } from "src/moderation/platform/dto/search-events-
 import { EventLookupService } from "src/moderation/platform/event-lookup.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { GALLERY_STATES } from "src/plans/plans.constants";
-import {
-  addMember,
-  cleanUp,
-  createEvent,
-  createPhoto,
-  createUser,
-  describeDbSuite,
-  newClient,
-  quietLogger,
-} from "./helpers";
+import { cleanUp, createEvent, createPhoto, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
 const SUB_PREFIX = "dbtest|eventlookup|";
 const DAY_MS = 24 * 60 * 60_000;
@@ -133,9 +124,13 @@ describeDbSuite("event lookup")("Event lookup (Postgres)", () => {
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
     ];
-    await addMember(prisma, open, memberId, AccessLevel.PARTICIPANT);
-    await addMember(prisma, open, hostId, AccessLevel.ORGANIZER);
-    await addMember(prisma, open, laterHostId, AccessLevel.ORGANIZER);
+    await prisma.eventAccess.createMany({
+      data: [
+        { eventId: open, userId: memberId, accessLevel: AccessLevel.PARTICIPANT, createdAt: inDays(-3) },
+        { eventId: open, userId: laterHostId, accessLevel: AccessLevel.ORGANIZER, createdAt: inDays(-1) },
+        { eventId: open, userId: hostId, accessLevel: AccessLevel.ORGANIZER, createdAt: inDays(-2) },
+      ],
+    });
     await createPhoto(prisma, open, memberId, { sizeBytes: 1000 });
     await createPhoto(prisma, open, memberId, { sizeBytes: 500, status: PhotoStatus.PENDING });
     await prisma.event.update({ where: { id: open }, data: { bonusStorageBytes: 5n } });
