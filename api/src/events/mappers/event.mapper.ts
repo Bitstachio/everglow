@@ -9,7 +9,7 @@ import { EventParticipantResponseDto } from "../dto/event-participant-response.d
 import { EventResponseDto } from "../dto/event-response.dto";
 import { InvitePreviewResponseDto } from "../dto/invite-preview-response.dto";
 import { PublicInviteResponseDto } from "../dto/public-invite-response.dto";
-import { EVENT_STATUSES, INVITE_PREVIEW_STATES } from "../events.constants";
+import { eventStatusOf, INVITE_PREVIEW_STATES } from "../events.constants";
 import { buildInvitationUrl } from "../events.invitation";
 import { EventBanWithUser, EventParticipant, InvitePreview, PublicInvite } from "../events.types";
 
@@ -54,11 +54,7 @@ export class EventMapper {
       invitationUrl: hasParticipantLink ? buildInvitationUrl(event.invitationUrl) : null,
       invites: EventMapper.toInviteResponseDtoList(invites),
       coverUrl,
-      status: event.suspendedAt
-        ? EVENT_STATUSES.SUSPENDED
-        : event.underReviewAt
-          ? EVENT_STATUSES.UNDER_REVIEW
-          : EVENT_STATUSES.ACTIVE,
+      status: eventStatusOf(event),
       plan: limits.plan,
       galleryState,
       galleryOpensAt: event.galleryOpensAt,

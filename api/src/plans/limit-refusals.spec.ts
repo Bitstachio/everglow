@@ -5,9 +5,13 @@ import { ApiException } from "src/common/errors/api.exception";
 import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import type { PrismaService } from "src/prisma/prisma.service";
 import { countRefusal } from "./limit-refusals";
+import { PlanLimitException } from "./plan-limit.exception";
 
 describe("countRefusal", () => {
   const eventId = "e0000000-0000-4000-8000-000000000001";
+  const planId = "f0000000-0000-4000-8000-000000000002";
+  const storageFull = () =>
+    new PlanLimitException("EVENT_STORAGE_LIMIT_REACHED", { planId, limitValue: 4_294_967_296n });
   let prisma: DeepMockProxy<PrismaClient>;
   let logger: { error: jest.Mock };
 
@@ -26,18 +30,22 @@ describe("countRefusal", () => {
   afterEach(() => jest.useRealTimers());
 
   it.each([
-    [new ApiException("EVENT_MEMBER_LIMIT_REACHED", { limit: 30 }), "EVENT_MEMBERS"],
-    [new ApiException("EVENT_STORAGE_LIMIT_REACHED"), "EVENT_STORAGE"],
-  ])("counts %s for its event, on the day it is in Toronto", (error, limit) => {
+    [
+      new PlanLimitException("EVENT_MEMBER_LIMIT_REACHED", { planId, limitValue: 30n }, { limit: 30 }),
+      "EVENT_MEMBERS",
+      30n,
+    ],
+    [storageFull(), "EVENT_STORAGE", 4_294_967_296n],
+  ])("counts %s for its event, plan version and limit, on the day it is in Toronto", (error, limit, limitValue) => {
     count(error);
 
-    expect(written()).toEqual([["2026-12-21", limit, eventId]]);
+    expect(written()).toEqual([["2026-12-21", limit, eventId, planId, limitValue]]);
   });
 
-  it("counts the active-event limit without any id, even when given one", () => {
-    count(new ApiException("ACTIVE_EVENT_LIMIT_REACHED", { limit: 2 }));
+  it("counts the active-event limit with its value and without any id, even when given one", () => {
+    count(new PlanLimitException("ACTIVE_EVENT_LIMIT_REACHED", { planId: null, limitValue: 2n }, { limit: 2 }));
 
-    expect(written()).toEqual([["2026-12-21", "ACTIVE_EVENTS"]]);
+    expect(written()).toEqual([["2026-12-21", "ACTIVE_EVENTS", 2n]]);
   });
 
   it.each([
@@ -54,7 +62,7 @@ describe("countRefusal", () => {
     let finish!: (rows: number) => void;
     prisma.$executeRaw.mockReturnValue(new Promise<number>((resolve) => (finish = resolve)) as never);
 
-    count(new ApiException("EVENT_STORAGE_LIMIT_REACHED"));
+    count(storageFull());
     let stopped = false;
     const stop = backgroundWorkDone().then(() => (stopped = true));
     await new Promise((resolve) => setImmediate(resolve));
@@ -77,7 +85,7 @@ describe("countRefusal", () => {
   ])("only logs a write that %s, and does not try it again", async (_, fail) => {
     fail();
 
-    expect(() => count(new ApiException("EVENT_STORAGE_LIMIT_REACHED"))).not.toThrow();
+    expect(() => count(storageFull())).not.toThrow();
     await backgroundWorkDone();
     await new Promise((resolve) => setImmediate(resolve));
 
