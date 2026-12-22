@@ -2587,7 +2587,7 @@
     },
     "/api/v2/admin/reports": {
       "get": {
-        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
+        "description": "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
         "operationId": "PlatformModerationController_listReports",
         "parameters": [
           {
@@ -2609,6 +2609,15 @@
               "maximum": 100,
               "default": 50,
               "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "OLDEST: first filed first. TIME_LEFT: child safety and intimate images first, then whatever is due soonest (dueAt); for OPEN reports alone. RECENTLY_CLOSED: last closed first; for closed reports alone. 400 with any other status, and for a cursor from another order.",
+            "schema": {
+              "$ref": "#/components/schemas/PlatformReportSort"
             }
           },
           {
@@ -2690,7 +2699,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Reports, oldest first",
+            "description": "Reports, in the order asked for",
             "content": {
               "application/json": {
                 "schema": {
@@ -5429,6 +5438,12 @@
             "nullable": true,
             "description": "The legal removal deadline: 48 hours from filing for an intimate image, null otherwise."
           },
+          "dueAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed."
+          },
           "authorityReportedAt": {
             "format": "date-time",
             "type": "string",
@@ -5479,6 +5494,7 @@
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
+          "dueAt",
           "authorityReportedAt",
           "holdUntil",
           "holdReason",
@@ -5548,6 +5564,14 @@
           "items",
           "aboutCaller",
           "nextCursor"
+        ]
+      },
+      "PlatformReportSort": {
+        "type": "string",
+        "enum": [
+          "OLDEST",
+          "TIME_LEFT",
+          "RECENTLY_CLOSED"
         ]
       },
       "PlatformReportResponseDto": {
@@ -5671,6 +5695,12 @@
             "nullable": true,
             "description": "The legal removal deadline: 48 hours from filing for an intimate image, null otherwise."
           },
+          "dueAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed."
+          },
           "authorityReportedAt": {
             "format": "date-time",
             "type": "string",
@@ -5726,6 +5756,7 @@
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
+          "dueAt",
           "authorityReportedAt",
           "holdUntil",
           "holdReason",
