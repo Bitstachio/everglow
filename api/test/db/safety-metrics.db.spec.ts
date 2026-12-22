@@ -137,7 +137,9 @@ describeDbSuite("safety metrics")("the numbers about reports against Postgres", 
   });
 
   it("measures a moderator's decision from when the report reached them", async () => {
-    for (const hours of [0, 1, 3, 12, 24, 24.5]) await newDecided(hours);
+    for (const hours of [0.01, 1, 3, 12, 24, 24.5]) await newDecided(hours);
+    // An identical copy of a removed image, closed as it was found.
+    await newDecided(0, { status: ReportStatus.ACTIONED });
     // Not theirs, no verdict, or still open.
     await newDecided(2, { closedByRole: ReportActorRole.ORGANIZER });
     await newDecided(2, { status: ReportStatus.TARGET_GONE });

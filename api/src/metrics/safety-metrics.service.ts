@@ -122,8 +122,13 @@ export class SafetyMetricsService {
     };
   }
 
+  /**
+   * The report written for each identical copy of a removed image is not in
+   * it: it reaches the moderators and closes in the same instant, so one
+   * decision would count as many, all made in no time.
+   */
   private async platform(range: MetricsRange, previousIsKept: boolean): Promise<PlatformReportsDto> {
-    const reports = await this.prisma.report.findMany({
+    const closed = await this.prisma.report.findMany({
       where: {
         status: { in: VERDICTS },
         closedByRole: ReportActorRole.PLATFORM,
@@ -132,6 +137,7 @@ export class SafetyMetricsService {
       },
       select: { escalatedAt: true, resolvedAt: true },
     });
+    const reports = closed.filter(({ escalatedAt, resolvedAt }) => escalatedAt!.getTime() !== resolvedAt!.getTime());
     const from = startOfReportingDay(range.from);
     const minutesOf = (isInRange: boolean) =>
       reports
