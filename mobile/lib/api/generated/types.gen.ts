@@ -501,7 +501,7 @@ export type EventResponseDto = {
    */
   galleryOpensAt: string;
   /**
-   * When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes.
+   * When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Null on a plan that never closes.
    */
   galleryClosesAt: string | null;
   /**
@@ -1009,6 +1009,10 @@ export type EventDetailResponseDto = {
    */
   galleryClosedAt: string | null;
   /**
+   * For a suspended event: when its gallery closes if it is restored now. Later than galleryClosesAt when the suspension cost the gallery days, which a restore gives back; one that closed meanwhile then opens again. The same as galleryClosesAt when it cost none: the gallery hasn't opened yet, had closed before the suspension, or was closed early by an organizer. Null when the event isn't suspended, or its gallery never closes.
+   */
+  galleryClosesAtOnceRestored: string | null;
+  /**
    * When an organizer closed the event early; null otherwise.
    */
   deactivatedAt: string | null;
@@ -1360,6 +1364,10 @@ export type AdminAuditDetailsDto = {
    * ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them.
    */
   suspendedEvents?: number;
+  /**
+   * EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't change.
+   */
+  galleryClosesAt?: string | null;
   /**
    * A verdict: whether it ended the event's review too.
    */

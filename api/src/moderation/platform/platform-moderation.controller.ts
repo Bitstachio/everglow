@@ -249,8 +249,11 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Restore an event (platform moderators)",
     description:
-      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. A gallery that closed " +
-      "meanwhile stays closed: nobody sees its photos again, and they are removed within the hour. " +
+      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back " +
+      "the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its " +
+      "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
+      "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +
+      "and after (galleryClosesAt). " +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })

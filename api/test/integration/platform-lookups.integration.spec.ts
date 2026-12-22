@@ -225,6 +225,7 @@ describe("Platform lookups (integration)", () => {
         galleryOpensAt: event.galleryOpensAt.toISOString(),
         galleryClosesAt: event.galleryClosesAt?.toISOString() ?? null,
         galleryClosedAt: TEST_NOW.toISOString(),
+        galleryClosesAtOnceRestored: null,
         galleryWindowDays: event.galleryWindowDays,
         deactivatedAt: null,
         date: event.date.toISOString().slice(0, 10),
