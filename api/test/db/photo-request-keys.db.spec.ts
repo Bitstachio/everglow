@@ -7,16 +7,30 @@
  *
  * Point it at a database with every migration applied (prisma migrate deploy).
  */
+import { NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import { PhotoStatus, PrismaClient } from "generated/prisma/client";
+import { PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { UploadFileDto } from "src/photos/dto/create-upload-urls.dto";
+import { photoCopiesLockKey } from "src/photos/photo-copies";
 import { PhotoStorageService } from "src/photos/photo-storage.service";
 import { UPLOAD_URL_TTL_SECONDS } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";
-import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import { lockForTransaction } from "src/prisma/advisory-lock";
+import {
+  addMember,
+  changedAfter,
+  cleanUp,
+  createEvent,
+  createUser,
+  describeDbSuite,
+  newClient,
+  outcomeOf,
+  quietLogger,
+  untilOneWaits,
+} from "./helpers";
 
 const SUB_PREFIX = "dbtest|photokeys|";
 const FILE_BYTES = 1024;
@@ -151,6 +165,132 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
     );
     expect(await codeOf(serviceOn(a).createUploadSlots(otherEvent, uploader, [file]))).toBe("UPLOAD_REQUEST_KEY_USED");
     expect(await held()).toEqual({ photos: 1, bytes: FILE_BYTES });
+  });
+
+  it("gives one of two events the photo when both are asked with the same key at the same moment", async () => {
+    const [file] = files(1);
+    const events = [eventId, await newEvent(uploader)];
+
+    const outcomes = await Promise.all(
+      events.map((id, i) => codeOf(serviceOn(clients[i]).createUploadSlots(id, uploader, [file]))),
+    );
+
+    expect(outcomes.sort()).toEqual(["UPLOAD_REQUEST_KEY_USED", "succeeded"]);
+    expect(await a.photo.count({ where: { eventId: { in: events } } })).toBe(1);
+  });
+
+  /** Photos reserved earlier for these files, whose upload URLs have run out. */
+  const reservedLongAgo = async (batch: UploadFileDto[]) => {
+    const ids = idsOf(await serviceOn(a).createUploadSlots(eventId, uploader, batch));
+    const ranOut = new Date(Date.now() - UPLOAD_URL_TTL_SECONDS * 1000);
+    await a.photo.updateMany({ where: { id: { in: ids } }, data: { createdAt: ranOut } });
+    return ids;
+  };
+
+  /**
+   * Asks for `batch` while another request makes `change`, begun before the
+   * batch looks at its photos. Once the batch waits for it, it goes on with
+   * `rest`, if any, and is saved.
+   */
+  const askDuring = async (
+    batch: UploadFileDto[],
+    change: (tx: Prisma.TransactionClient) => Promise<unknown>,
+    rest?: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  ) => {
+    let saved: Promise<unknown> = Promise.resolve();
+    const interrupted = changedAfter(b, "RequestKey", "findMany", async () => {
+      await new Promise<void>((begun, failed) => {
+        saved = a.$transaction(async (tx) => {
+          await change(tx);
+          begun();
+          await untilOneWaits(a);
+          await rest?.(tx);
+        });
+        saved.catch(failed);
+      });
+    });
+    const outcome = await outcomeOf(serviceOn(interrupted as PrismaClient).createUploadSlots(eventId, uploader, batch));
+    await saved;
+    return outcome;
+  };
+
+  it("refuses the key when the photo is confirmed while its URL is being renewed", async () => {
+    const [file] = files(1);
+    const [id] = await reservedLongAgo([file]);
+
+    const outcome = await askDuring([file], (tx) =>
+      tx.photo.update({ where: { id }, data: { status: PhotoStatus.READY } }),
+    );
+
+    expect(outcome).toBe("UPLOAD_REQUEST_KEY_USED");
+  });
+
+  it("reserves the file anew when the photo is deleted while its URL is being renewed", async () => {
+    const [file] = files(1);
+    const [id] = await reservedLongAgo([file]);
+
+    const outcome = await askDuring([file], (tx) => tx.photo.delete({ where: { id } }));
+
+    expect(outcome).toBe("succeeded");
+    expect(await a.photo.count({ where: { eventId, id: { not: id } } })).toBe(1);
+  });
+
+  it("answers 404 when the event is deleted while a batch renews one photo and adds another", async () => {
+    const [old, added] = files(2);
+    await reservedLongAgo([old]);
+
+    const outcome = await askDuring([old, added], (tx) => tx.event.delete({ where: { id: eventId } }));
+
+    expect(outcome).toBeInstanceOf(NotFoundException);
+  });
+
+  describe("while it waits for a photo", () => {
+    // Many, since Postgres finds them in an order of its own: hardly ever the first by id first.
+    const MANY = 20;
+
+    /** Takes the photos for a write, and fails when another request has one. */
+    const take = (tx: Prisma.TransactionClient, ids: string[]) =>
+      tx.$queryRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY (${ids}::uuid[]) FOR UPDATE NOWAIT`;
+
+    it("holds none that a confirm by the same person comes to later", async () => {
+      const asked = files(MANY);
+      const ids = (await reservedLongAgo(asked)).sort();
+      const confirm = async (tx: Prisma.TransactionClient) => {
+        await lockForTransaction(tx, photoCopiesLockKey(eventId, uploader));
+        await take(tx, ids.slice(-1));
+      };
+
+      expect(await askDuring(asked, confirm, (tx) => take(tx, ids))).toBe("succeeded");
+    });
+
+    it("holds none that a job removing many comes to later", async () => {
+      const asked = files(MANY);
+      const ids = (await reservedLongAgo(asked)).sort();
+      const removeFirst = (tx: Prisma.TransactionClient) => take(tx, ids.slice(0, 1));
+
+      expect(await askDuring(asked, removeFirst, (tx) => take(tx, ids))).toBe("succeeded");
+    });
+  });
+
+  it("lets the event be deleted once a batch that has its photos is done", async () => {
+    const [old, added] = files(2);
+    await reservedLongAgo([old]);
+
+    let deleted: Promise<unknown> = Promise.resolve();
+    const interrupted = changedAfter(b, "Photo", "updateMany", async () => {
+      deleted = outcomeOf(
+        a.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
+          await tx.event.delete({ where: { id: eventId } });
+        }),
+      );
+      // The delete waits first, so in a deadlock it is the one Postgres ends.
+      await untilOneWaits(a);
+    });
+    const request = serviceOn(interrupted as PrismaClient).createUploadSlots(eventId, uploader, [old, added]);
+
+    expect(await outcomeOf(request)).toBe("succeeded");
+    expect(await deleted).toBe("succeeded");
   });
 
   it("gives another person their own photo for the same key", async () => {

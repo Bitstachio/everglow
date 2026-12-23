@@ -24,6 +24,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { DailyTotalsService } from "src/totals/daily-totals.service";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -31,6 +32,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -51,7 +53,8 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
   const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS);
   const enforcementOn = (prisma: unknown) =>
     new PlatformEnforcementService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never);
-  const restore = (eventId: string, prisma: unknown = a) => enforcementOn(prisma).restoreEvent(eventId, moderatorId);
+  const restore = async (eventId: string, prisma: unknown = a) =>
+    enforcementOn(prisma).restoreEvent(eventId, moderatorId, await eventAsShown(b, eventId, "RESTORE"));
   const closeJobOn = (prisma: unknown, plans = new EventPlanService(prisma as never)) =>
     new GalleryCloseService(
       prisma as never,
@@ -207,7 +210,7 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       data: { suspendedAt, galleryClosesAt: daysFromNow(-1) },
     });
 
-    await enforcementOn(a).unsuspendUser(hostId, moderatorId);
+    await enforcementOn(a).unsuspendUser(hostId, moderatorId, await accountAsShown(b, hostId));
     expect(await stateOf(eventId)).toBe(GALLERY_STATES.CLOSED);
     await restore(eventId);
 
@@ -246,12 +249,12 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       quietLogger() as never,
     );
     await closeDueGalleries();
-    expect(await reports.photosDeletedIfDismissed(report, moderatorId)).toBe(0);
+    expect(await reports.lossIfDismissed(report, moderatorId)).toEqual({ photos: 0, event: false });
 
     await restore(eventId);
     await closeDueGalleries();
 
-    expect(await reports.photosDeletedIfDismissed(report, moderatorId)).toBe(deleted);
+    expect(await reports.lossIfDismissed(report, moderatorId)).toEqual({ photos: deleted, event: false });
     // And that is what goes.
     const before = await photosLeft(eventId);
     await a.report.delete({ where: { id: report.id } });

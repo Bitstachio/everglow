@@ -1,5 +1,5 @@
 /**
- * The gallery storage reservation against a real Postgres: the Serializable
+ * The gallery storage reservation against a real Postgres: the lock and the
  * transaction every other suite mocks. Separate PrismaClients stand in for
  * separate API instances, each with its own pool. Runs in CI; opt-in locally:
  *
@@ -17,6 +17,7 @@ import { UploadReservationRow } from "src/photos/photo-request-key";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";
+import { lockForTransaction } from "src/prisma/advisory-lock";
 import {
   addMember,
   changedAfter,
@@ -91,11 +92,12 @@ describeDb("photo storage reservations against Postgres", () => {
     return BigInt(_sum.sizeBytes ?? 0);
   };
 
-  /** Each batch on its own client, all at once; the outcome of each. */
+  /** Each batch on one of the API instances, all at once; the outcome of each. */
   const reserveAtOnce = async (batches: Array<{ eventId: string; rows: UploadReservationRow[] }>) => {
+    const instances = clients.map(reserverOn);
     const outcomes = await Promise.allSettled(
       batches.map(async ({ eventId, rows }, index) =>
-        reserverOn(clients[index % clients.length]).reserveUploadBytes(await loadEvent(eventId), rows),
+        instances[index % instances.length].reserveUploadBytes(await loadEvent(eventId), rows),
       ),
     );
     return outcomes.map((outcome) =>
@@ -105,6 +107,21 @@ describeDb("photo storage reservations against Postgres", () => {
           ? ((outcome.reason.getResponse() as { code: string }).code ?? "UNKNOWN")
           : String(outcome.reason),
     );
+  };
+
+  const waitingForLocks = async () => {
+    const [{ count }] = await clients[2].$queryRaw<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+    return count;
+  };
+
+  const waitFor = async (isSo: () => Promise<boolean>) => {
+    const until = Date.now() + 3_000;
+    while (!(await isSo())) {
+      if (Date.now() > until) throw new Error("It never came to that.");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   };
 
   beforeAll(async () => {
@@ -118,19 +135,58 @@ describeDb("photo storage reservations against Postgres", () => {
     await Promise.all(clients.map((client) => client.$disconnect()));
   });
 
-  it("admits only the concurrent batches that fit one gallery's storage, and the rest get 403 or 409", async () => {
-    // Room for three one-file batches; six arrive at once.
-    const eventId = await galleryWithRoom(3n * BigInt(FILE_BYTES));
-    const batches = Array.from({ length: 6 }, () => ({ eventId, rows: [slot(eventId)] }));
+  it("admits exactly the concurrent batches that fit one gallery's storage, and the rest get 403", async () => {
+    // Room for twenty one-file batches; thirty arrive at once, on three API instances.
+    const eventId = await galleryWithRoom(20n * BigInt(FILE_BYTES));
+    const batches = Array.from({ length: 30 }, () => ({ eventId, rows: [slot(eventId)] }));
 
     const outcomes = await reserveAtOnce(batches);
 
-    expect(outcomes.filter((outcome) => outcome === "RESERVED")).toHaveLength(3);
-    for (const outcome of outcomes.filter((each) => each !== "RESERVED")) {
-      expect(["EVENT_STORAGE_LIMIT_REACHED", "STORAGE_RESERVATION_CONFLICT"]).toContain(outcome);
-    }
+    expect(outcomes.filter((outcome) => outcome === "RESERVED")).toHaveLength(20);
+    expect(outcomes.filter((outcome) => outcome === "EVENT_STORAGE_LIMIT_REACHED")).toHaveLength(10);
     expect(await bytesHeld(eventId)).toBe(storageLimit);
-    expect(await a.photo.count({ where: { eventId, status: PhotoStatus.PENDING } })).toBe(3);
+    expect(await a.photo.count({ where: { eventId, status: PhotoStatus.PENDING } })).toBe(20);
+  });
+
+  it("refuses nobody when a whole party adds photos to one event at the same moment", async () => {
+    // As many as the free plan lets in.
+    const eventId = await galleryWithRoom(storageLimit);
+    const batches = Array.from({ length: 30 }, () => ({ eventId, rows: [slot(eventId), slot(eventId)] }));
+
+    expect(await reserveAtOnce(batches)).toEqual(Array(30).fill("RESERVED"));
+    expect(await bytesHeld(eventId)).toBe(BigInt(60 * FILE_BYTES));
+  });
+
+  it("keeps other events going while thirty batches wait for one gallery", async () => {
+    const [busy, other] = [await galleryWithRoom(storageLimit), await galleryWithRoom(storageLimit)];
+    const [busyEvent, otherEvent] = [await loadEvent(busy), await loadEvent(other)];
+    const storage = reserverOn(a);
+    let release = () => {};
+    let holder: Promise<void> = Promise.resolve();
+    await new Promise<void>((locked) => {
+      holder = clients[1].$transaction(async (tx) => {
+        await lockForTransaction(tx, `event-plan:storage:${busy}`);
+        const released = new Promise<void>((resolve) => (release = resolve));
+        locked();
+        await released;
+      });
+    });
+    const waiting = Promise.all(
+      Array.from({ length: 30 }, () => outcomeOf(storage.reserveUploadBytes(busyEvent, [slot(busy)]))),
+    );
+    try {
+      await waitFor(async () => (await waitingForLocks()) === 1);
+
+      // The API has ten connections. Were each of the thirty to hold one, these would get none.
+      await Promise.all(Array.from({ length: 9 }, () => a.$queryRaw`SELECT pg_sleep(0.05)::text`));
+      expect(await outcomeOf(storage.reserveUploadBytes(otherEvent, [slot(other)]))).toBe("succeeded");
+      expect(await bytesHeld(busy)).toBe(0n);
+    } finally {
+      release();
+    }
+
+    await holder;
+    expect(await waiting).toEqual(Array(30).fill("succeeded"));
   });
 
   it("lets concurrent in-quota batches for different galleries all succeed without a 409", async () => {

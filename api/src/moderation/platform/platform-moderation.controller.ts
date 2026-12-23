@@ -17,6 +17,7 @@ import {
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
+  ApiBody,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -32,6 +33,7 @@ import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { RateLimit } from "src/common/rate-limit/rate-limit.decorator";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
+import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
 import { ReportsService } from "../reports.service";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import {
@@ -41,11 +43,19 @@ import {
   SetReportHoldDto,
 } from "./dto/platform-report-actions.dto";
 import { PlatformReportListResponseDto, PlatformReportResponseDto } from "./dto/platform-report-response.dto";
-import { EditEventAsPlatformDto } from "./dto/platform-event-actions.dto";
+import {
+  EditEventAsPlatformDto,
+  LiftReviewDto,
+  RemoveCoverQueryDto,
+  RestoreEventDto,
+  SuspendEventDto,
+  UnsuspendUserDto,
+} from "./dto/platform-event-actions.dto";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
 import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
+import { PlatformUpholdService } from "./platform-uphold.service";
 
 /** The own-case rule, for the actions on an event (assertNotOwnEvent). */
 const OWN_EVENT =
@@ -62,6 +72,11 @@ const AS_SHOWN =
   "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which " +
   "moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing " +
   "is done twice. ";
+
+/** The same answer, for a decision that deletes photos (assertNoMoreLost). */
+const NO_MORE_LOST =
+  "Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or " +
+  "the last member has left since. ";
 
 /**
  * The platform's moderation tools (docs/moderation.md §8). Platform
@@ -84,6 +99,7 @@ export class PlatformModerationController {
   constructor(
     private readonly platformModerationService: PlatformModerationService,
     private readonly platformEnforcementService: PlatformEnforcementService,
+    private readonly platformUpholdService: PlatformUpholdService,
     private readonly reportsService: ReportsService,
   ) {}
 
@@ -162,9 +178,16 @@ export class PlatformModerationController {
       "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
-      "409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer " +
+      "UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the " +
+      "account or event is suspended or gone, or the member is removed from the event: until then 422 " +
+      "REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; " +
+      "authorityReportedAt in the answer is null when there is none. " +
+      "409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more " +
+      "than lossIfDismissed said, or close a report filed after newestTargetReportAt. " +
+      "REMOVE_MEMBER on the event's only organizer " +
       "is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator " +
-      "filed, or one about them or an event they organize, and another moderator can decide it.",
+      "filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is " +
+      "403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.",
   })
   @ApiWrappedResponse(PlatformReportResponseDto, "The resolved report")
   async resolveReport(
@@ -172,14 +195,18 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: ResolvePlatformReportDto,
   ): Promise<PlatformReportResponseDto> {
-    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos);
+    if (dto.action === PLATFORM_RESOLUTION_ACTIONS.UPHOLD) {
+      await this.platformUpholdService.uphold(reportId, user.id, dto.photos);
+    } else {
+      await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos, dto.shown);
+    }
     return this.toResponse(await this.platformModerationService.getReport(reportId), user.id);
   }
 
   @Put("reports/:reportId/hold")
   @ApiOperation({
     summary: "Hold a report and its evidence past the retention window (platform moderators)",
-    description: OWN_REPORT,
+    description: AS_SHOWN + OWN_REPORT,
   })
   @ApiWrappedResponse(PlatformReportResponseDto, "The held report")
   async setHold(
@@ -188,7 +215,7 @@ export class PlatformModerationController {
     @Body() dto: SetReportHoldDto,
   ): Promise<PlatformReportResponseDto> {
     return this.toResponse(
-      await this.platformModerationService.setHold(reportId, user.id, dto.until, dto.reason),
+      await this.platformModerationService.setHold(reportId, user.id, dto.until, dto.reason, dto.shown),
       user.id,
     );
   }
@@ -238,14 +265,20 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Lift an event's review (platform moderators)",
     description:
-      "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. " + OWN_EVENT,
+      "Joins and uploads work again. Its reports stay as they are; resolve them separately. The photos only the " +
+      "review keeps are deleted within the hour once its gallery has closed, and an event nobody is in goes as a " +
+      "whole (lossIfReviewEnds). " +
+      AS_SHOWN +
+      NO_MORE_LOST +
+      OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Review lifted (empty data envelope at runtime)" })
   async liftReview(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Body() { shown }: LiftReviewDto,
   ): Promise<void> {
-    await this.platformModerationService.liftReview(eventId, user.id);
+    await this.platformModerationService.liftReview(eventId, user.id, shown);
   }
 
   @Post("events/:eventId/suspend")
@@ -255,12 +288,19 @@ export class PlatformModerationController {
     description:
       "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). " +
       "Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. " +
-      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. " +
+      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. When those are all that keeps " +
+      "an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the " +
+      "page said so. " +
       OWN_EVENT,
   })
+  @ApiBody({ type: SuspendEventDto, required: false })
   @ApiNoContentResponse({ description: "Event suspended (empty data envelope at runtime)" })
-  async suspendEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
-    await this.platformEnforcementService.suspendEvent(eventId, user.id);
+  async suspendEvent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Body() { shown }: SuspendEventDto,
+  ) {
+    await this.platformEnforcementService.suspendEvent(eventId, user.id, shown?.loss);
   }
 
   @Post("events/:eventId/restore")
@@ -272,35 +312,46 @@ export class PlatformModerationController {
       "the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its " +
       "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
       "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +
-      "and after (galleryClosesAt). " +
+      "and after (galleryClosesAt), and lossIfRestored how many photos go. " +
+      AS_SHOWN +
+      NO_MORE_LOST +
+      "And when a report it would dismiss was filed since (newestEventReportAt). " +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
-  async restoreEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
-    await this.platformEnforcementService.restoreEvent(eventId, user.id);
+  async restoreEvent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Body() { shown }: RestoreEventDto,
+  ) {
+    await this.platformEnforcementService.restoreEvent(eventId, user.id, shown);
   }
 
   @Patch("events/:eventId")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: "Fix a reported event's title or description (platform moderators)",
-    description: OWN_EVENT,
+    summary: "Fix a reported event's title (platform moderators)",
+    description: AS_SHOWN + OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event updated (empty data envelope at runtime)" })
   async editEvent(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
-    @Body() dto: EditEventAsPlatformDto,
+    @Body() { title, shown }: EditEventAsPlatformDto,
   ) {
-    await this.platformEnforcementService.editEvent(eventId, user.id, dto);
+    await this.platformEnforcementService.editEvent(eventId, user.id, title, shown);
   }
 
   @Delete("events/:eventId/cover")
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: "Remove a reported event's cover (platform moderators)", description: OWN_EVENT })
+  @ApiOperation({ summary: "Remove a reported event's cover (platform moderators)", description: AS_SHOWN + OWN_EVENT })
   @ApiNoContentResponse({ description: "Cover removed (empty data envelope at runtime)" })
-  async removeCover(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
-    await this.platformEnforcementService.removeCover(eventId, user.id);
+  async removeCover(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Query() { coverVersion }: RemoveCoverQueryDto,
+  ) {
+    await this.platformEnforcementService.removeCover(eventId, user.id, coverVersion);
   }
 
   @Delete("events/:eventId")
@@ -325,7 +376,9 @@ export class PlatformModerationController {
       "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports " +
       "as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
       "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the " +
-      "moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.",
+      "moderator has an OPEN report about the account and another moderator can decide it. While a report about the " +
+      "moderator waits for another one, every account answers 403 OWN_REPORT_WAITS, before anything else is " +
+      "checked: a refusal for one account would say who filed it.",
   })
   @ApiNoContentResponse({ description: "Account suspended (empty data envelope at runtime)" })
   async suspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {
@@ -338,18 +391,25 @@ export class PlatformModerationController {
     summary: "Lift an account's suspension (platform moderators)",
     description:
       "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the " +
-      "account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
+      "account the person signed in to since. 404 when nothing under that id can be lifted. " +
+      AS_SHOWN,
   })
   @ApiNoContentResponse({ description: "Suspension lifted (empty data envelope at runtime)" })
-  async unsuspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {
-    await this.platformEnforcementService.unsuspendUser(userId, user.id);
+  async unsuspendUser(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Body() { shown }: UnsuspendUserDto,
+  ) {
+    await this.platformEnforcementService.unsuspendUser(userId, user.id, shown);
   }
 
-  /** A single report, with what dismissing it would do to the event's photos as they are now. */
+  /** A single report, with what it says of the event as it is now. */
   private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(
-      report,
-      await this.reportsService.photosDeletedIfDismissed(report, moderatorId),
-    );
+    const [lossIfDismissed, newestTargetReportAt, eventHasAnotherCover] = await Promise.all([
+      this.reportsService.lossIfDismissed(report, moderatorId),
+      this.reportsService.newestTargetReportAt(report, moderatorId),
+      this.platformModerationService.eventHasAnotherCover(report, moderatorId),
+    ]);
+    return PlatformReportMapper.toResponseDto(report, { lossIfDismissed, newestTargetReportAt, eventHasAnotherCover });
   }
 }

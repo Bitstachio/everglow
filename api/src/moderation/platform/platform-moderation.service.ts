@@ -26,7 +26,11 @@ import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
+import { lockEventReports } from "../report-closure";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
+import { eventHasAnotherCover } from "./event-covers";
+import { eventLossAfter } from "./event-loss";
+import { lockEvent, ShownReview, whoEndedReview } from "./event-state";
 import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
 import {
   PlatformReportSort,
@@ -38,7 +42,7 @@ import {
   recentlyClosedCursor,
 } from "./platform-report-order";
 import { PlatformReportPage, ReportWithEvidence } from "./platform-report.mapper";
-import { assertAsShown, findLastAction, isAlready } from "./shown-state";
+import { assertAsShown, assertNoMoreLost, findLastAction, isAlready } from "./shown-state";
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
 export const MAX_HOLD_YEARS = 3;
@@ -68,14 +72,15 @@ const isHeld = (report: { holdUntil: Date | null }, now: Date): boolean =>
   report.holdUntil !== null && report.holdUntil > now;
 
 type HoldState = Pick<Report, "status" | "holdUntil" | "holdReason" | "authorityReportedAt">;
-/** As a page showed it. A date that is left out was shown as empty. */
-type ShownHold = Omit<HoldState, "authorityReportedAt"> & Partial<Pick<HoldState, "authorityReportedAt">>;
+/** As a page showed it. What is left out was shown as empty. */
+type ShownHold = Pick<HoldState, "status"> & Partial<HoldState>;
 type AuthorityState = Pick<Report, "authorityReference" | "authorityReportedAt">;
 
 const VERDICTS = [
   AdminAuditAction.REPORT_DISMISSED,
   AdminAuditAction.REPORT_PHOTO_REMOVED,
   AdminAuditAction.REPORT_MEMBER_REMOVED,
+  AdminAuditAction.REPORT_UPHELD,
 ];
 const HOLD_CHANGES = [
   AdminAuditAction.REPORT_HOLD_SET,
@@ -288,13 +293,16 @@ export class PlatformModerationService {
   /**
    * Keeps a report and its evidence past the retention window, until `until`:
    * a time in the future, at most MAX_HOLD_YEARS away. A report sent to the
-   * authorities is never held for less than a year from the submission.
+   * authorities is never held for less than a year from the submission. It
+   * replaces the hold before it, so it holds only for what the page showed
+   * (assertAsShown).
    */
   async setHold(
     reportId: string,
     moderatorId: string,
     until: Date,
     reason: ReportHoldReason,
+    shown: ShownHold,
     now: Date = new Date(),
   ): Promise<ReportWithEvidence> {
     const latest = new Date(now);
@@ -308,40 +316,42 @@ export class PlatformModerationService {
         ),
       );
     }
-    const { report, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { set, ownCase } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
       const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
       const holdUntil = current.authorityReportedAt
         ? laterOf(until, authorityPreservedUntil(current.authorityReportedAt))
         : until;
-      const report = await tx.report.update({
-        where: { id: reportId },
-        data: { holdUntil, holdReason: reason },
-        include: { evidence: true },
+      const after = { holdUntil, holdReason: reason };
+      const isSet = isAlready({ holdUntil: current.holdUntil, holdReason: current.holdReason }, after);
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown,
+        current: holdStateOf(current),
+        asked: { action: "REPORT_HOLD_SET", isSo: isSet },
+        whoChanged: whoChangedHold(tx, reportId),
       });
+      if (isRepeat || isSet) return { set: null, ownCase };
+
+      await tx.report.update({ where: { id: reportId }, data: after });
       await recordAdminAction(tx, {
         action: "REPORT_HOLD_SET",
         actorId: moderatorId,
         reportId,
-        eventId: report.eventId,
+        eventId: current.eventId,
         ownCase,
-        details: { holdUntil, holdReason: reason },
+        details: after,
       });
-      return { report, ownCase };
+      return { set: after, ownCase };
     });
-    this.logger.info(
-      {
-        event: "report.hold.set",
-        reportId,
-        moderatorId,
-        holdUntil: report.holdUntil,
-        holdReason: reason,
-        ownCase,
-        audit: true,
-      },
-      "Report held",
-    );
-    return report;
+    if (set) {
+      this.logger.info(
+        { event: "report.hold.set", reportId, moderatorId, ...set, ownCase, audit: true },
+        "Report held",
+      );
+    }
+    return this.getReport(reportId);
   }
 
   /**
@@ -494,32 +504,42 @@ export class PlatformModerationService {
     return report;
   }
 
+  /** Whether removing the reported cover leaves another one that nobody looked at (eventHasAnotherCover). */
+  eventHasAnotherCover(report: ReportWithEvidence, moderatorId: string): Promise<boolean | null> {
+    return eventHasAnotherCover(this.prisma, report, moderatorId);
+  }
+
   /**
    * Ends an event's review: joins and uploads work again, and the close job may
-   * remove its photos. Not for a moderator's own case (assertNotOwnCase).
+   * remove its photos. Only the review the page showed, and never with more
+   * photos lost than it said (assertAsShown, assertNoMoreLost). Not for a
+   * moderator's own case (assertNotOwnCase).
    */
-  async liftReview(eventId: string, moderatorId: string): Promise<void> {
-    const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { underReviewAt: true } });
-    if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
-    if (!event.underReviewAt) return;
-
-    const { lifted, ownCase } = await this.prisma.$transaction(async (tx) => {
+  async liftReview(eventId: string, moderatorId: string, shown: ShownReview): Promise<void> {
+    const lifted = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, eventId);
+      const event = await lockEvent(tx, eventId);
+      if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
-      // Only the review that was read: one that started since has its own reports to judge.
-      const { count } = await tx.event.updateMany({
-        where: { id: eventId, underReviewAt: event.underReviewAt },
-        data: { underReviewAt: null },
+      const { underReviewAt } = event;
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown: { underReviewAt: shown.underReviewAt },
+        current: { underReviewAt },
+        asked: { action: "EVENT_REVIEW_LIFTED", isSo: !underReviewAt },
+        whoChanged: () => whoEndedReview(tx, eventId, shown.underReviewAt, underReviewAt),
       });
-      if (count === 0) return { lifted: false, ownCase };
+      if (isRepeat || !underReviewAt) return null;
+      assertNoMoreLost(shown.loss, await eventLossAfter(tx, eventId, "END_REVIEW"));
+
+      await tx.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
       await recordAdminAction(tx, { action: "EVENT_REVIEW_LIFTED", actorId: moderatorId, eventId, ownCase });
-      return { lifted: true, ownCase };
+      return { underReviewAt, ownCase };
     });
-    if (!lifted) {
-      if ((await this.prisma.event.count({ where: { id: eventId } })) > 0) return;
-      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
-    }
+    if (!lifted) return;
     this.logger.info(
-      { event: "event.review.lifted", eventId, moderatorId, underReviewAt: event.underReviewAt, ownCase, audit: true },
+      { event: "event.review.lifted", eventId, moderatorId, ...lifted, audit: true },
       "Event review lifted",
     );
   }

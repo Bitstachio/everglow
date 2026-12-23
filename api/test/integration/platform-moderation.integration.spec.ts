@@ -20,9 +20,14 @@ import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
 import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import {
   ADMIN_ROUTES,
+  COVER_VERSION,
+  DISMISS_AS_PLATFORM,
   NEVER_REPORTED,
+  NOT_HELD,
+  SHOWN_EVENT,
   SHOWN_HOLD,
   SHOWN_HOLD_QUERY,
+  SHOWN_REVIEW,
   TEST_REPORT_ID,
   adminRoutePath,
   asModerator,
@@ -73,7 +78,7 @@ describe("Platform moderation (integration)", () => {
     const response = await request(httpServer)
       [method.toLowerCase() as "get" | "post" | "patch"](adminPath(path))
       .set(authHeader())
-      .send({ action: "DISMISS" })
+      .send(DISMISS_AS_PLATFORM)
       .expect(403);
 
     expect(response.body).toMatchObject({ code: "PLATFORM_MODERATOR_ONLY" });
@@ -366,7 +371,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: "2020-01-01T00:00:00.000Z", reason: "LEGAL" })
+        .send({ until: "2020-01-01T00:00:00.000Z", reason: "LEGAL", shown: NOT_HELD })
         .expect(400);
       expect(prisma.report.update).not.toHaveBeenCalled();
     });
@@ -379,7 +384,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: tooFar, reason: "LEGAL" })
+        .send({ until: tooFar, reason: "LEGAL", shown: NOT_HELD })
         .expect(400);
     });
 
@@ -392,7 +397,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: until.toISOString(), reason: "LAW_ENFORCEMENT" })
+        .send({ until: until.toISOString(), reason: "LAW_ENFORCEMENT", shown: NOT_HELD })
         .expect(200);
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { holdUntil: until, holdReason: "LAW_ENFORCEMENT" } }),
@@ -424,11 +429,20 @@ describe("Platform moderation (integration)", () => {
     });
 
     // A hold that is valid but for what the case changes, so the 400 can only come from that.
-    const validHold = () => ({ until: new Date(Date.now() + 90 * 86_400_000).toISOString(), reason: "LEGAL" });
+    const validHold = () => ({
+      until: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+      reason: "LEGAL",
+      shown: NOT_HELD,
+    });
 
-    it.each([
+    it.each<[string, () => object]>([
       ["an unknown reason", () => ({ ...validHold(), reason: "BECAUSE" })],
-      ["no reason", () => ({ until: validHold().until })],
+      ["no reason", () => ({ ...validHold(), reason: undefined })],
+      ["nothing about what the page showed", () => ({ ...validHold(), shown: undefined })],
+      ...Object.keys(NOT_HELD).map((field): [string, () => object] => [
+        `no shown ${field}`,
+        () => ({ ...validHold(), shown: { ...NOT_HELD, [field]: undefined } }),
+      ]),
       ["an until that is not a date", () => ({ ...validHold(), until: "next week" })],
     ])("returns 400 for a hold with %s", async (_name, buildBody) => {
       asModerator(prisma);
@@ -474,17 +488,55 @@ describe("Platform moderation (integration)", () => {
       expect(body.data).toMatchObject({ id: TEST_REPORT_ID, holdUntil: null, holdReason: null });
     });
 
-    it.each(["status", "holdUntil", "holdReason"])("returns 400 for a release that doesn't say %s", async (field) => {
+    it("returns 400 for a release that doesn't say the status", async () => {
       asModerator(prisma);
-      const query = Object.fromEntries(Object.entries(SHOWN_HOLD).filter(([name]) => name !== field));
 
       await request(httpServer)
         .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
-        .query(query)
+        .query({ holdUntil: SHOWN_HOLD.holdUntil, holdReason: SHOWN_HOLD.holdReason })
         .set(authHeader())
         .expect(400);
 
       expect(prisma.report.findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each(["holdUntil", "holdReason"])(
+      "answers 409, releasing nothing, when a held report was shown without %s",
+      async (field) => {
+        asModerator(prisma);
+        evidence.discardImages.mockClear();
+        prisma.report.findUnique.mockResolvedValue(
+          buildReportWithEvidence({ holdUntil: new Date(SHOWN_HOLD.holdUntil), holdReason: "LEGAL" }) as never,
+        );
+
+        const response = await request(httpServer)
+          .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+          .query({ ...SHOWN_HOLD, [field]: undefined })
+          .set(authHeader())
+          .expect(409);
+
+        expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+        expect(prisma.report.update).not.toHaveBeenCalled();
+        expect(evidence.discardImages).not.toHaveBeenCalled();
+      },
+    );
+
+    // What api/docs/alerting.md asks for after report.evidence.copy_failed.
+    it("discards a removed intimate image's copy again on a report without a hold", async () => {
+      asModerator(prisma);
+      evidence.discardImages.mockClear();
+      prisma.report.findUnique.mockResolvedValue(
+        buildReportWithEvidence({ reason: "NON_CONSENSUAL_INTIMATE_IMAGE", status: "ACTIONED" }) as never,
+      );
+
+      await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?status=ACTIONED`))
+        .set(authHeader())
+        .expect(200);
+
+      expect(evidence.discardImages).toHaveBeenCalledWith([TEST_REPORT_ID], expect.any(Date));
+      expect(prisma.report.update).not.toHaveBeenCalled();
+      expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
     });
 
     // Who gets which answer is in test/db/staff-action-conflicts.db.spec.ts.
@@ -603,10 +655,10 @@ describe("Platform moderation (integration)", () => {
   });
 
   // What it counts is in test/db/photos-lost-to-dismissal.db.spec.ts.
-  describe("photosDeletedIfDismissed", () => {
+  describe("lossIfDismissed", () => {
     const reportPath = adminPath(`reports/${TEST_REPORT_ID}`);
-    const photosDeletedIfDismissed = (response: request.Response) =>
-      (response.body as { data: { photosDeletedIfDismissed: number | null } }).data.photosDeletedIfDismissed;
+    const lossIfDismissed = (response: request.Response) =>
+      (response.body as { data: { lossIfDismissed: object | null } }).data.lossIfDismissed;
 
     beforeEach(() => {
       asModerator(prisma);
@@ -621,15 +673,26 @@ describe("Platform moderation (integration)", () => {
 
     it("is in the answer for an open report, and still there after it is put on hold", async () => {
       const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
-      expect(photosDeletedIfDismissed(opened)).toBe(1);
+      expect(lossIfDismissed(opened)).toEqual({ photos: 1, event: false });
+      // For a dashboard from before lossIfDismissed.
+      expect(opened.body).toMatchObject({ data: { photosDeletedIfDismissed: 1 } });
 
       prisma.report.update.mockResolvedValue(buildReportWithEvidence() as never);
       const held = await request(httpServer)
         .put(`${reportPath}/hold`)
         .set(authHeader())
-        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL" })
+        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL", shown: NOT_HELD })
         .expect(200);
-      expect(photosDeletedIfDismissed(held)).toBe(1);
+      expect(lossIfDismissed(held)).toEqual({ photos: 1, event: false });
+    });
+
+    it("comes with when the newest report on the same photo was filed", async () => {
+      const createdAt = new Date("2026-12-01T00:00:00.000Z");
+      prisma.report.findFirst.mockResolvedValue({ createdAt } as never);
+
+      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
+
+      expect(opened.body).toMatchObject({ data: { newestTargetReportAt: createdAt.toISOString() } });
     });
 
     it("is null for a report about the caller that nobody else can decide, counting nothing", async () => {
@@ -638,7 +701,9 @@ describe("Platform moderation (integration)", () => {
 
       const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
 
-      expect(photosDeletedIfDismissed(opened)).toBeNull();
+      expect(opened.body).toMatchObject({
+        data: { lossIfDismissed: null, photosDeletedIfDismissed: null, newestTargetReportAt: null },
+      });
       expect(prisma.photo.count).not.toHaveBeenCalled();
     });
   });
@@ -653,7 +718,7 @@ describe("Platform moderation (integration)", () => {
     await request(httpServer)
       .patch(adminPath(`reports/${TEST_REPORT_ID}`))
       .set(authHeader())
-      .send({ action: "DISMISS" })
+      .send(DISMISS_AS_PLATFORM)
       .expect(200);
 
     expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith(
@@ -667,6 +732,25 @@ describe("Platform moderation (integration)", () => {
     );
   });
 
+  // What counts as newer, and which reports a dismissal closes, is in test/db/staff-action-conflicts.db.spec.ts.
+  it("answers 409 to a dismissal from before another report was filed, and closes neither", async () => {
+    asModerator(prisma);
+    prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+    const filedAt = new Date(new Date(DISMISS_AS_PLATFORM.shown.newestTargetReportAt).getTime() + 1);
+    prisma.report.findFirst.mockResolvedValue({ createdAt: filedAt } as never);
+    prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: "DISMISSED" })]);
+
+    const response = await request(httpServer)
+      .patch(adminPath(`reports/${TEST_REPORT_ID}`))
+      .set(authHeader())
+      .send(DISMISS_AS_PLATFORM)
+      .expect(409);
+
+    expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+    expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
+  });
+
   describe("resolving a report as the platform", () => {
     const path = adminPath(`reports/${TEST_REPORT_ID}`);
 
@@ -674,7 +758,7 @@ describe("Platform moderation (integration)", () => {
       asModerator(prisma);
       prisma.report.findUnique.mockResolvedValue(null);
 
-      const response = await request(httpServer).patch(path).set(authHeader()).send({ action: "DISMISS" }).expect(404);
+      const response = await request(httpServer).patch(path).set(authHeader()).send(DISMISS_AS_PLATFORM).expect(404);
 
       expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
       expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
@@ -718,6 +802,47 @@ describe("Platform moderation (integration)", () => {
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: TEST_PHOTO_ID } });
       expect(evidence.discardImages).toHaveBeenCalledWith([TEST_REPORT_ID]);
     });
+
+    it("says that the event has another cover, on the report and in the answer to the verdict that removed the reported one", async () => {
+      asModerator(prisma);
+      const open = buildReportWithEvidence({
+        targetType: "EVENT",
+        photoId: null,
+        reportedUserId: null,
+        reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
+      });
+      // Once removed, only the picture's hash is left of it (EvidenceService.discardImages).
+      const actioned = {
+        ...open,
+        status: "ACTIONED" as const,
+        evidence: { ...open.evidence, objectS3Key: null, sha256: "a".repeat(64) },
+      };
+      prisma.report.findUnique
+        .mockResolvedValueOnce(open as never)
+        .mockResolvedValueOnce(open as never)
+        .mockResolvedValue(actioned as never);
+      prisma.event.findUnique.mockResolvedValue({
+        ...buildEvent({ coverS3Key: "event-covers/newer" }),
+        _count: { eventAccesses: 1 },
+      } as never);
+      prisma.report.updateManyAndReturn.mockResolvedValueOnce([actioned]).mockResolvedValue([]);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.photo.findMany.mockResolvedValue([]);
+      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+
+      const opened = await request(httpServer).get(path).set(authHeader()).expect(200);
+      expect(opened.body).toMatchObject({ data: { status: "OPEN", eventHasAnotherCover: true } });
+
+      const removed = await request(httpServer)
+        .patch(path)
+        .set(authHeader())
+        .send({ action: "REMOVE_PHOTO" })
+        .expect(200);
+      expect(removed.body).toMatchObject({ data: { status: "ACTIONED", eventHasAnotherCover: true } });
+
+      const later = await request(httpServer).get(path).set(authHeader()).expect(200);
+      expect(later.body).toMatchObject({ data: { status: "ACTIONED", eventHasAnotherCover: true } });
+    });
   });
 
   describe("dismissing event reports", () => {
@@ -740,7 +865,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
         .set(authHeader())
-        .send({ action: "DISMISS" })
+        .send(DISMISS_AS_PLATFORM)
         .expect(200);
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -756,7 +881,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
         .set(authHeader())
-        .send({ action: "DISMISS" })
+        .send(DISMISS_AS_PLATFORM)
         .expect(200);
 
       expect(prisma.event.update).not.toHaveBeenCalled();
@@ -767,9 +892,21 @@ describe("Platform moderation (integration)", () => {
     // Each route with the write it makes on a live event.
     const routes = [
       ["suspend", "post", `events/${TEST_EVENT_ID}/suspend`, undefined, () => prisma.event.update],
-      ["restore", "post", `events/${TEST_EVENT_ID}/restore`, undefined, () => prisma.event.update],
-      ["edit", "patch", `events/${TEST_EVENT_ID}`, { title: "Renamed", description: null }, () => prisma.event.update],
-      ["cover removal", "delete", `events/${TEST_EVENT_ID}/cover`, undefined, () => prisma.event.updateMany],
+      ["restore", "post", `events/${TEST_EVENT_ID}/restore`, { shown: SHOWN_EVENT }, () => prisma.event.update],
+      [
+        "edit",
+        "patch",
+        `events/${TEST_EVENT_ID}`,
+        { title: "Renamed", shown: { title: "Summer BBQ" } },
+        () => prisma.event.update,
+      ],
+      [
+        "cover removal",
+        "delete",
+        `events/${TEST_EVENT_ID}/cover?coverVersion=${COVER_VERSION}`,
+        undefined,
+        () => prisma.event.update,
+      ],
       ["delete", "delete", `events/${TEST_EVENT_ID}`, undefined, () => prisma.event.delete],
     ] as const;
 
@@ -782,9 +919,8 @@ describe("Platform moderation (integration)", () => {
 
     it.each(routes)("answers 204 with no body on %s", async (_name, method, path, body, write) => {
       prisma.event.findUnique.mockResolvedValue({
-        id: TEST_EVENT_ID,
-        suspendedAt: null,
-        coverS3Key: "covers/e/c",
+        ...buildEvent({ underReviewAt: new Date(SHOWN_EVENT.underReviewAt), coverS3Key: "covers/e/c" }),
+        _count: { eventAccesses: 1 },
       } as never);
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
@@ -807,7 +943,7 @@ describe("Platform moderation (integration)", () => {
       const response = await request(httpServer)[method](adminPath(path)).set(authHeader()).send(body).expect(404);
 
       expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.report.updateMany).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
       expect(prisma.event.delete).not.toHaveBeenCalled();
@@ -821,16 +957,48 @@ describe("Platform moderation (integration)", () => {
       ["a gallery length", { galleryWindowDays: 7 }],
       ["a field the event does not have", { suspendedAt: null }],
       ["a title over 100 characters", { title: "t".repeat(101) }],
+      ["nothing about what the page showed", { title: "Renamed", shown: undefined }],
+      ["no title", {}],
+      ["a description, which staff can't see", { title: "Renamed", description: null }],
+      [
+        "a description and the one the page showed, as it was once sent",
+        { title: "Renamed", description: null, shown: { title: "Summer BBQ", description: null } },
+      ],
+      ["the description the page showed", { title: "Renamed", shown: { title: "Summer BBQ", description: null } }],
+      ["null for the title the page showed", { title: "Renamed", shown: { title: null } }],
     ])("returns 400 for a PATCH with %s", async (_name, body) => {
       await request(httpServer)
         .patch(adminPath(`events/${TEST_EVENT_ID}`))
         .set(authHeader())
-        .send(body)
+        .send({ shown: { title: "Summer BBQ" }, ...body })
         .expect(400);
 
       expect(prisma.event.findUnique).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ["restore", SHOWN_EVENT],
+      ["lift-review", SHOWN_REVIEW],
+    ])("returns 400 for a %s from a review date that Postgres can't read", async (action, shown) => {
+      await request(httpServer)
+        .post(adminPath(`events/${TEST_EVENT_ID}/${action}`))
+        .set(authHeader())
+        .send({ shown: { ...shown, underReviewAt: "0000-01-01T00:00:00Z" } })
+        .expect(400);
+    });
+
+    it.each(["", "?coverVersion=", "?coverVersion=%00", "?coverVersion=a%00b"])(
+      "returns 400 for a cover removal that ends in '%s'",
+      async (query) => {
+        await request(httpServer)
+          .delete(adminPath(`events/${TEST_EVENT_ID}/cover${query}`))
+          .set(authHeader())
+          .expect(400);
+
+        expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe("a moderator's own case", () => {
@@ -847,7 +1015,7 @@ describe("Platform moderation (integration)", () => {
       const response = await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
         .set(authHeader())
-        .send({ action: "DISMISS" })
+        .send(DISMISS_AS_PLATFORM)
         .expect(403);
 
       expectApiError(response.body, "CANNOT_RESOLVE_OWN_REPORT", { reportId: TEST_REPORT_ID });
@@ -856,10 +1024,10 @@ describe("Platform moderation (integration)", () => {
 
     it.each([
       ["post", "suspend", `events/${TEST_EVENT_ID}/suspend`, undefined],
-      ["post", "restore", `events/${TEST_EVENT_ID}/restore`, undefined],
-      ["post", "lift-review", `events/${TEST_EVENT_ID}/lift-review`, undefined],
-      ["patch", "edit", `events/${TEST_EVENT_ID}`, { title: "Renamed" }],
-      ["delete", "cover removal", `events/${TEST_EVENT_ID}/cover`, undefined],
+      ["post", "restore", `events/${TEST_EVENT_ID}/restore`, { shown: SHOWN_EVENT }],
+      ["post", "lift-review", `events/${TEST_EVENT_ID}/lift-review`, { shown: SHOWN_REVIEW }],
+      ["patch", "edit", `events/${TEST_EVENT_ID}`, { title: "Renamed", shown: { title: "Summer BBQ" } }],
+      ["delete", "cover removal", `events/${TEST_EVENT_ID}/cover?coverVersion=${COVER_VERSION}`, undefined],
       ["delete", "delete", `events/${TEST_EVENT_ID}`, undefined],
     ] as const)(
       "answers 403 CANNOT_DECIDE_OWN_CASE to a %s %s of an event they organize",
@@ -888,7 +1056,7 @@ describe("Platform moderation (integration)", () => {
         "put",
         "its hold",
         "/hold",
-        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL", shown: NOT_HELD },
       ],
       ["delete", "its hold", `/hold?${SHOWN_HOLD_QUERY}`, undefined],
       ["put", "its authority report", "/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
@@ -983,20 +1151,21 @@ describe("Platform moderation (integration)", () => {
 
   describe("POST /admin/users/:userId/unsuspend", () => {
     const targetId = "77777777-7777-7777-7777-777777777777";
+    const suspendedAt = new Date("2026-12-01T00:00:00.000Z");
     const moderator = () => ({ ...buildUserWithDetails(), platformRole: "MODERATOR" }) as never;
 
     it("lifts the account's suspension and any its identity's tombstone carries", async () => {
       prisma.user.findUnique
         .mockResolvedValueOnce(moderator())
-        .mockResolvedValueOnce({ suspendedAt: new Date(), providerSub: "google-oauth2|77" } as never);
-      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+        .mockResolvedValueOnce({ suspendedAt, providerSub: "google-oauth2|77" } as never);
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
+        .send({ shown: { suspendedAt } })
         .expect(204);
 
-      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: targetId }, data: { suspendedAt: null } });
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: targetId }, data: { suspendedAt: null } });
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
         where: { providerSubHash: hashProviderSub("google-oauth2|77"), suspendedAt: { not: null } },
         data: { suspendedAt: null },
@@ -1005,28 +1174,95 @@ describe("Platform moderation (integration)", () => {
 
     it("lifts the suspension a deleted account carries on its tombstone", async () => {
       prisma.user.findUnique.mockResolvedValueOnce(moderator()).mockResolvedValueOnce(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue({ suspendedAt: new Date(suspendedAt) } as never);
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
+        .send({ shown: { suspendedAt } })
         .expect(204);
 
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
-        where: { formerUserId: targetId, suspendedAt: { not: null } },
+        where: { formerUserId: targetId },
         data: { suspendedAt: null },
       });
     });
 
     it("answers 404 for an id that was never an account", async () => {
       prisma.user.findUnique.mockResolvedValueOnce(moderator()).mockResolvedValueOnce(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(0);
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
+        .send({ shown: { suspendedAt } })
         .expect(404);
+    });
+
+    it("returns 400 without the suspension the page showed, lifting nothing", async () => {
+      asModerator(prisma);
+
+      for (const body of [undefined, {}, { shown: null }, { shown: {} }, { shown: { suspendedAt: "yesterday" } }]) {
+        const response = await request(httpServer)
+          .post(adminPath(`users/${targetId}/unsuspend`))
+          .set(authHeader())
+          .send(body)
+          .expect(400);
+        expectApiError(response.body, BAD_REQUEST_CODE);
+      }
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("POST /admin/events/:eventId/suspend", () => {
+    const suspend = (body?: object) =>
+      request(httpServer)
+        .post(adminPath(`events/${TEST_EVENT_ID}/suspend`))
+        .set(authHeader())
+        .send(body);
+
+    /** Nobody is in it, and one report about it is all that keeps it. */
+    const asLastKeptByItsReport = () => {
+      asModerator(prisma);
+      prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 0 } } as never);
+      prisma.report.findMany.mockImplementation(((args: { where: object }) =>
+        Promise.resolve("reason" in args.where ? [{ id: TEST_REPORT_ID }] : [])) as never);
+      prisma.report.count.mockResolvedValue(1);
+      prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      prisma.photo.count.mockResolvedValue(3);
+    };
+
+    it("suspends an event from a request with no body, as a report's page sends it", async () => {
+      asModerator(prisma);
+      prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 1 } } as never);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.report.updateMany.mockResolvedValue({ count: 0 });
+
+      await suspend().expect(204);
+
+      expect(prisma.event.update).toHaveBeenCalled();
+    });
+
+    it("answers 409 to it when the suspension would delete the event, and suspends once the page said so", async () => {
+      asLastKeptByItsReport();
+
+      const refused = await suspend().expect(409);
+      expectApiError(refused.body, "CHANGED_SINCE_SHOWN");
+      expect(prisma.event.update).not.toHaveBeenCalled();
+
+      await suspend({ shown: { loss: { photos: 3, event: true } } }).expect(204);
+      expect(prisma.event.update).toHaveBeenCalled();
+    });
+
+    it("returns 400 for a loss that can't be read, suspending nothing", async () => {
+      asModerator(prisma);
+
+      for (const shown of [null, {}, { loss: null }, { loss: { photos: -1, event: false } }]) {
+        await suspend({ shown }).expect(400);
+      }
+      expect(prisma.event.update).not.toHaveBeenCalled();
     });
   });
 
@@ -1037,37 +1273,86 @@ describe("Platform moderation (integration)", () => {
       asModerator(prisma);
       prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
 
-      const response = await request(httpServer).patch(path).set(authHeader()).send({ title: null }).expect(400);
+      const response = await request(httpServer)
+        .patch(path)
+        .set(authHeader())
+        .send({ title: null, shown: { title: "Summer BBQ" } })
+        .expect(400);
 
       expectApiError(response.body, BAD_REQUEST_CODE);
       expect(prisma.event.update).not.toHaveBeenCalled();
-    });
-
-    it("removes the description when it is null", async () => {
-      asModerator(prisma);
-      prisma.event.findUnique.mockResolvedValue({ id: TEST_EVENT_ID } as never);
-      prisma.event.update.mockResolvedValue({} as never);
-
-      await request(httpServer).patch(path).set(authHeader()).send({ description: null }).expect(204);
-
-      expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: TEST_EVENT_ID }, data: { description: null } });
     });
   });
 
   it("lifts an event's review", async () => {
     asModerator(prisma);
-    const underReviewAt = new Date();
-    prisma.event.findUnique.mockResolvedValue({ underReviewAt } as never);
-    prisma.event.updateMany.mockResolvedValue({ count: 1 });
+    prisma.event.findUnique.mockResolvedValue({
+      ...buildEvent({ underReviewAt: new Date(SHOWN_REVIEW.underReviewAt) }),
+      _count: { eventAccesses: 1 },
+    } as never);
+    prisma.report.findMany.mockResolvedValue([]);
+    prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
 
     await request(httpServer)
       .post(adminPath(`events/${TEST_EVENT_ID}/lift-review`))
       .set(authHeader())
+      .send({ shown: SHOWN_REVIEW })
       .expect(204);
 
-    expect(prisma.event.updateMany).toHaveBeenCalledWith({
-      where: { id: TEST_EVENT_ID, underReviewAt },
+    expect(prisma.event.update).toHaveBeenCalledWith({
+      where: { id: TEST_EVENT_ID },
       data: { underReviewAt: null },
     });
+  });
+
+  it.each([
+    ["restore", { shown: undefined }],
+    ["restore", { shown: { ...SHOWN_EVENT, suspendedAt: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, underReviewAt: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, loss: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, newestEventReportAt: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, loss: { photos: 1 } } }],
+    ["restore", { shown: { ...SHOWN_EVENT, loss: { photos: -1, event: false } } }],
+    ["lift-review", { shown: undefined }],
+    ["lift-review", { shown: { ...SHOWN_REVIEW, underReviewAt: undefined } }],
+    ["lift-review", { shown: { ...SHOWN_REVIEW, loss: undefined } }],
+  ])("returns 400 for a %s that doesn't say all its page showed: %j", async (action, body) => {
+    asModerator(prisma);
+
+    await request(httpServer)
+      .post(adminPath(`events/${TEST_EVENT_ID}/${action}`))
+      .set(authHeader())
+      .send(body)
+      .expect(400);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // Each case is a valid dismissal but for what it changes, so the 400 can only come from that.
+  const dismissal = (shown: object) => ({
+    ...DISMISS_AS_PLATFORM,
+    shown: { ...DISMISS_AS_PLATFORM.shown, ...shown },
+  });
+
+  it.each([
+    ["DISMISS without what the page showed", { action: "DISMISS" }],
+    ["DISMISS without its loss", dismissal({ loss: undefined })],
+    ["DISMISS with a number alone", dismissal({ loss: 0 })],
+    ["DISMISS with a negative number", dismissal({ loss: { photos: -1, event: false } })],
+    ["DISMISS without a word on the event", dismissal({ loss: { photos: 1 } })],
+    ["DISMISS without the newest report", dismissal({ newestTargetReportAt: undefined })],
+    ["DISMISS with a newest report that is no date", dismissal({ newestTargetReportAt: "today" })],
+    ["another action with a loss that can't be read", { action: "REMOVE_PHOTO", shown: { loss: "2" } }],
+  ])("returns 400 for %s", async (_name, body) => {
+    asModerator(prisma);
+
+    await request(httpServer)
+      .patch(adminPath(`reports/${TEST_REPORT_ID}`))
+      .set(authHeader())
+      .send(body)
+      .expect(400);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

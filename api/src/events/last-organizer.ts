@@ -13,13 +13,16 @@ export const WORKING_ORGANIZER = {
   user: { suspendedAt: null, deletionStartedAt: null },
 } satisfies Prisma.EventAccessWhereInput;
 
+/** What lockOrganizers locks, for lockEvents. */
+export const organizersKey = (eventId: string): string => `event-organizers:${eventId}`;
+
 /**
  * Makes the changes to who can run an event take turns, until the transaction
  * ends. Suspending an account and deleting one take it too, before they look
  * for an organizer who stays.
  */
 export const lockOrganizers = (tx: Prisma.TransactionClient, eventId: string): Promise<void> =>
-  lockForTransaction(tx, `event-organizers:${eventId}`);
+  lockForTransaction(tx, organizersKey(eventId));
 
 /**
  * Which of these events have no WORKING_ORGANIZER. Two reads by id, not one
