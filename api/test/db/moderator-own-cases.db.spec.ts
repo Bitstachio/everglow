@@ -26,6 +26,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
@@ -175,8 +176,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       "restoring the event",
       async (callerId) => enforcement.restoreEvent(eventId, callerId, await eventAsShown(prisma, eventId, "RESTORE")),
     ],
-    ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, { title: "Renamed" })],
-    ["removing the event's cover", (callerId) => enforcement.removeCover(eventId, callerId)],
+    ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, "Renamed", { title: "Db test" })],
+    [
+      "removing the event's cover",
+      (callerId) => enforcement.removeCover(eventId, callerId, coverVersionOf("covers/db-test")!),
+    ],
     ["deleting the event", (callerId) => enforcement.deleteEvent(eventId, callerId)],
     [
       "lifting the event's review",
@@ -598,7 +602,8 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     });
 
     const pageOf = async (callerId: string) => {
-      const { lossIfRestored, lossIfReviewEnds, newestEventReportAt } = await lookup.open(callerId, eventId);
+      const opened = await lookup.open(callerId, eventId);
+      const { lossIfRestored, lossIfReviewEnds, newestEventReportAt } = opened;
       const report = await moderation.getReport(reportId);
       return {
         event: { lossIfRestored, lossIfReviewEnds, newestEventReportAt },
@@ -895,6 +900,23 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
       // Someone who is given the role can act at once.
       expect(await outcomeOf(moderation.openReport(reportId, await newModerator()))).toBe("succeeded");
+    });
+
+    it("changes nothing in what another report says of the event's cover", async () => {
+      const aboutCover = await newReport(aboutEvent());
+      await prisma.reportEvidence.create({
+        data: { reportId: aboutCover, objectS3Key: "covers/reported", subjectUserId: memberId },
+      });
+      const hasAnotherCover = async () =>
+        moderation.eventHasAnotherCover(await moderation.getReport(aboutCover), moderatorId);
+      expect(await hasAnotherCover()).toBe(true);
+
+      await addMember(prisma, eventId, moderatorId, AccessLevel.PARTICIPANT);
+      await newReport({ reportedUserId: moderatorId });
+      const ofTheirPhoto = await newReport({ ...aboutPhoto(), reportedUserId: null });
+      await prisma.reportEvidence.create({ data: { reportId: ofTheirPhoto, subjectUserId: moderatorId } });
+
+      expect(await hasAnotherCover()).toBe(true);
     });
 
     it("isn't one they filed, or one about somebody else in an event they organize", async () => {

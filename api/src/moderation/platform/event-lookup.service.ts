@@ -27,6 +27,7 @@ import {
   EventSummaryDto,
 } from "./dto/event-lookup-response.dto";
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
+import { coverVersionOf } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
 import { newestEventReportAt } from "./event-state";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
@@ -175,6 +176,7 @@ export class EventLookupService {
       galleryClosedAt: event.galleryClosedAt,
       galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
+      coverVersion: coverVersionOf(event.coverS3Key),
       ...onceDecided,
       openReports,
       organizers: organizers.map(toMember),
@@ -226,16 +228,19 @@ export class EventLookupService {
   private async onceDecided(
     eventId: string,
     moderatorId: string,
-  ): Promise<Pick<EventDetailResponseDto, "lossIfRestored" | "lossIfReviewEnds" | "newestEventReportAt">> {
+  ): Promise<
+    Pick<EventDetailResponseDto, "lossIfRestored" | "lossIfReviewEnds" | "lossIfSuspended" | "newestEventReportAt">
+  > {
+    const lossIfSuspended = await eventLossAfter(this.prisma, eventId, "SUSPEND");
     if (await isEventLeftToAnother(this.prisma, moderatorId, eventId)) {
-      return { lossIfRestored: null, lossIfReviewEnds: null, newestEventReportAt: null };
+      return { lossIfRestored: null, lossIfReviewEnds: null, lossIfSuspended, newestEventReportAt: null };
     }
     const [lossIfRestored, lossIfReviewEnds, newestReportAt] = await Promise.all([
       eventLossAfter(this.prisma, eventId, "RESTORE"),
       eventLossAfter(this.prisma, eventId, "END_REVIEW"),
       newestEventReportAt(this.prisma, eventId),
     ]);
-    return { lossIfRestored, lossIfReviewEnds, newestEventReportAt: newestReportAt };
+    return { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt: newestReportAt };
   }
 
   /**

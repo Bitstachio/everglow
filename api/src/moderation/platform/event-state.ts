@@ -1,7 +1,7 @@
 import { AdminAuditEntry, Event, Prisma } from "generated/prisma/client";
 import { KEYSET_ORDER_BY } from "src/common/pagination/keyset-cursor";
 import { EventLossDto } from "./dto/event-loss.dto";
-import { dismissedByRestore } from "./event-loss";
+import { closedWithTheEvent } from "./event-loss";
 import { findLastAction } from "./shown-state";
 
 /** A review as the page showed it, with what it said that ending it would delete. */
@@ -22,7 +22,7 @@ export const lockEvent = async (tx: Prisma.TransactionClient, eventId: string): 
  */
 export const newestEventReportAt = async (db: Prisma.TransactionClient, eventId: string): Promise<Date | null> => {
   const newest = await db.report.findFirst({
-    where: await dismissedByRestore(db, eventId),
+    where: await closedWithTheEvent(db, eventId),
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });
@@ -41,6 +41,16 @@ export const whoChangedSuspension = async (
 ): Promise<AdminAuditEntry | null> => {
   const last = await findLastAction(tx, { eventId }, ["EVENT_SUSPENDED", "EVENT_RESTORED"]);
   return last?.action === (suspendedAt ? "EVENT_SUSPENDED" : "EVENT_RESTORED") ? last : null;
+};
+
+/** Who suspended the account or lifted its suspension last. One that a new account took over at sign-in has no entry. */
+export const whoChangedAccountSuspension = async (
+  tx: Prisma.TransactionClient,
+  targetUserId: string,
+  suspendedAt: Date | null,
+): Promise<AdminAuditEntry | null> => {
+  const last = await findLastAction(tx, { targetUserId }, ["ACCOUNT_SUSPENDED", "ACCOUNT_UNSUSPENDED"]);
+  return last?.action === (suspendedAt ? "ACCOUNT_SUSPENDED" : "ACCOUNT_UNSUSPENDED") ? last : null;
 };
 
 /** Who ended the review the page showed. Nobody starts one: reports do. */

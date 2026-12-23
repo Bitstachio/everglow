@@ -308,6 +308,78 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
     expect(stored().sort()).toEqual([copyOf(childSafety), copyOf(notHeld)].sort());
   });
 
+  describe("whether the event has another cover than the reported one", () => {
+    const reported = () => `event-covers/${eventId}/reported`;
+    const newer = () => `event-covers/${eventId}/newer`;
+    const setCover = async (coverS3Key: string | null) => {
+      if (coverS3Key) s3.objects.set(coverS3Key, coverS3Key === reported() ? bytes : `another ${bytes}`);
+      await prisma.event.update({ where: { id: eventId }, data: { coverS3Key } });
+    };
+    /** As an organizer replaces or removes it: the reported image is kept as evidence. */
+    const replaceCover = async (by: string | null) => {
+      await evidence.preserveBeforeDelete([reported()]);
+      s3.objects.delete(reported());
+      await setCover(by);
+    };
+    /** What GET, and the answer of PATCH, say of a report. */
+    const hasAnother = async (reportId: string, callerId = moderatorId) =>
+      platform.eventHasAnotherCover(await platform.getReport(reportId), callerId);
+    let report: string;
+
+    beforeEach(async () => {
+      await setCover(reported());
+      report = await newReport({ eventId, coverKey: reported() }, INTIMATE);
+    });
+
+    it("says so before the verdict, and after it, when the reported image is gone", async () => {
+      expect(await hasAnother(report)).toBe(false);
+      await replaceCover(newer());
+      expect(await hasAnother(report)).toBe(true);
+
+      await removeAsPlatform(report);
+
+      await expectOnlyTheHashOf(report);
+      expect(await hasAnother(report)).toBe(true);
+      expect(await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).toMatchObject({ coverS3Key: newer() });
+    });
+
+    it("says no when the verdict removed the event's own cover, and yes once there is a new one", async () => {
+      await removeAsPlatform(report);
+
+      await expectOnlyTheHashOf(report);
+      expect(await hasAnother(report)).toBe(false);
+      await setCover(newer());
+      expect(await hasAnother(report)).toBe(true);
+    });
+
+    it("says no when an organizer took the cover away", async () => {
+      await replaceCover(null);
+      expect(await hasAnother(report)).toBe(false);
+      await removeAsPlatform(report);
+      expect(await hasAnother(report)).toBe(false);
+    });
+
+    it("says yes for a cover that came after a report of an event without one", async () => {
+      expect(await hasAnother(await newReport({ eventId }, HARASSMENT))).toBe(true);
+    });
+
+    it("doesn't know once the evidence is gone, or for a report about a photo", async () => {
+      const aboutPhoto = await newReport({ eventId, photo: await newPhoto(eventId) }, HARASSMENT);
+      expect(await hasAnother(aboutPhoto)).toBeNull();
+
+      await prisma.reportEvidence.delete({ where: { reportId: report } });
+      expect(await hasAnother(report)).toBeNull();
+    });
+
+    it("never says it on a report about the moderator who asks", async () => {
+      await replaceCover(newer());
+      await prisma.reportEvidence.update({ where: { reportId: report }, data: { subjectUserId: moderatorId } });
+
+      expect(await hasAnother(report)).toBeNull();
+      expect(await hasAnother(report, randomUUID())).toBe(true);
+    });
+  });
+
   describe("a copy saved by a hold", () => {
     it.each([HARASSMENT, INTIMATE])("goes when the hold on the %s report is released", async (reason) => {
       const photo = await newPhoto(eventId);
