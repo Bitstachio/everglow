@@ -303,7 +303,7 @@ export class AccountLookupService {
       }),
     ]);
     const received = new Map(named.map((row) => [row.reportedUserId, row._count._all]));
-    for (const { subjectUserId, report } of theirPhotoOrCover) {
+    for (const { subjectUserId, report } of withPresentRelation(theirPhotoOrCover, "report")) {
       // Most name the same person as their evidence, and are counted already.
       if (report.reportedUserId === subjectUserId) continue;
       received.set(subjectUserId, (received.get(subjectUserId) ?? 0) + 1);
