@@ -646,7 +646,8 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       const shown = await accountAsShown(a, memberId);
       await b.$transaction([
         b.deletedProviderSub.create({
-          data: { providerSubHash, formerUserId: memberId, suspendedAt: new Date() },
+          // The deletion keeps the time of the suspension.
+          data: { providerSubHash, formerUserId: memberId, ...shown },
         }),
         b.user.delete({ where: { id: memberId } }),
       ]);
