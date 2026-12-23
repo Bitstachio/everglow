@@ -4588,13 +4588,13 @@ export type PlatformModerationControllerReleaseHoldData = {
      */
     status: ReportStatus;
     /**
-     * `holdUntil` as the page showed it.
+     * `holdUntil` as the page showed it. Leave it out when it was null.
      */
-    holdUntil: string;
+    holdUntil?: string;
     /**
-     * `holdReason` as it was shown.
+     * `holdReason` as the page showed it. Leave it out when it was null.
      */
-    holdReason: ReportHoldReason;
+    holdReason?: ReportHoldReason;
     /**
      * `authorityReportedAt` as the page showed it. Leave it out when it was null.
      */

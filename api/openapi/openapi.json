@@ -3561,9 +3561,9 @@
           },
           {
             "name": "holdUntil",
-            "required": true,
+            "required": false,
             "in": "query",
-            "description": "`holdUntil` as the page showed it.",
+            "description": "`holdUntil` as the page showed it. Leave it out when it was null.",
             "schema": {
               "format": "date-time",
               "type": "string"
@@ -3571,9 +3571,9 @@
           },
           {
             "name": "holdReason",
-            "required": true,
+            "required": false,
             "in": "query",
-            "description": "`holdReason` as it was shown.",
+            "description": "`holdReason` as the page showed it. Leave it out when it was null.",
             "schema": {
               "$ref": "#/components/schemas/ReportHoldReason"
             }
