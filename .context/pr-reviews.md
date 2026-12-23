@@ -28,6 +28,8 @@ Under it, list what you checked, what you tried to break, and what you found wit
 Reviewed commit: <hash>
 ```
 
+The `Review` status on the PR reads the first line and this one ([review-check.mjs](../.github/scripts/review-check.mjs)). It passes when the current version was reviewed here, or approved on GitHub by someone other than the author.
+
 Use `needs the owner` when the change touches any of these, even if you found nothing:
 
 - what people see in the app or on the website
