@@ -192,7 +192,11 @@ export const createPhoto = async (
 };
 
 /** Deletes the suite's events (their reports first, which an event delete would only orphan) and users. */
-export const cleanUp = async (client: PrismaClient, eventIds: string[], subPrefix: string): Promise<void> => {
+export const cleanUp = async (
+  client: Prisma.TransactionClient,
+  eventIds: string[],
+  subPrefix: string,
+): Promise<void> => {
   await client.report.deleteMany({ where: { eventId: { in: eventIds } } });
   await client.event.deleteMany({ where: { id: { in: eventIds } } });
   await client.user.deleteMany({ where: { providerSub: { startsWith: subPrefix } } });
