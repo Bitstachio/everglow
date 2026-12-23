@@ -22,6 +22,7 @@ import {
   ADMIN_ROUTES,
   DISMISS_AS_PLATFORM,
   NEVER_REPORTED,
+  NOT_HELD,
   SHOWN_EVENT,
   SHOWN_HOLD,
   SHOWN_HOLD_QUERY,
@@ -371,7 +372,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: "2020-01-01T00:00:00.000Z", reason: "LEGAL" })
+        .send({ until: "2020-01-01T00:00:00.000Z", reason: "LEGAL", shown: NOT_HELD })
         .expect(400);
       expect(prisma.report.update).not.toHaveBeenCalled();
     });
@@ -384,7 +385,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: tooFar, reason: "LEGAL" })
+        .send({ until: tooFar, reason: "LEGAL", shown: NOT_HELD })
         .expect(400);
     });
 
@@ -397,7 +398,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: until.toISOString(), reason: "LAW_ENFORCEMENT" })
+        .send({ until: until.toISOString(), reason: "LAW_ENFORCEMENT", shown: NOT_HELD })
         .expect(200);
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { holdUntil: until, holdReason: "LAW_ENFORCEMENT" } }),
@@ -429,11 +430,20 @@ describe("Platform moderation (integration)", () => {
     });
 
     // A hold that is valid but for what the case changes, so the 400 can only come from that.
-    const validHold = () => ({ until: new Date(Date.now() + 90 * 86_400_000).toISOString(), reason: "LEGAL" });
+    const validHold = () => ({
+      until: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+      reason: "LEGAL",
+      shown: NOT_HELD,
+    });
 
-    it.each([
+    it.each<[string, () => object]>([
       ["an unknown reason", () => ({ ...validHold(), reason: "BECAUSE" })],
-      ["no reason", () => ({ until: validHold().until })],
+      ["no reason", () => ({ ...validHold(), reason: undefined })],
+      ["nothing about what the page showed", () => ({ ...validHold(), shown: undefined })],
+      ...Object.keys(NOT_HELD).map((field): [string, () => object] => [
+        `no shown ${field}`,
+        () => ({ ...validHold(), shown: { ...NOT_HELD, [field]: undefined } }),
+      ]),
       ["an until that is not a date", () => ({ ...validHold(), until: "next week" })],
     ])("returns 400 for a hold with %s", async (_name, buildBody) => {
       asModerator(prisma);
@@ -479,17 +489,55 @@ describe("Platform moderation (integration)", () => {
       expect(body.data).toMatchObject({ id: TEST_REPORT_ID, holdUntil: null, holdReason: null });
     });
 
-    it.each(["status", "holdUntil", "holdReason"])("returns 400 for a release that doesn't say %s", async (field) => {
+    it("returns 400 for a release that doesn't say the status", async () => {
       asModerator(prisma);
-      const query = Object.fromEntries(Object.entries(SHOWN_HOLD).filter(([name]) => name !== field));
 
       await request(httpServer)
         .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
-        .query(query)
+        .query({ holdUntil: SHOWN_HOLD.holdUntil, holdReason: SHOWN_HOLD.holdReason })
         .set(authHeader())
         .expect(400);
 
       expect(prisma.report.findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each(["holdUntil", "holdReason"])(
+      "answers 409, releasing nothing, when a held report was shown without %s",
+      async (field) => {
+        asModerator(prisma);
+        evidence.discardImages.mockClear();
+        prisma.report.findUnique.mockResolvedValue(
+          buildReportWithEvidence({ holdUntil: new Date(SHOWN_HOLD.holdUntil), holdReason: "LEGAL" }) as never,
+        );
+
+        const response = await request(httpServer)
+          .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+          .query({ ...SHOWN_HOLD, [field]: undefined })
+          .set(authHeader())
+          .expect(409);
+
+        expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+        expect(prisma.report.update).not.toHaveBeenCalled();
+        expect(evidence.discardImages).not.toHaveBeenCalled();
+      },
+    );
+
+    // What api/docs/alerting.md asks for after report.evidence.copy_failed.
+    it("discards a removed intimate image's copy again on a report without a hold", async () => {
+      asModerator(prisma);
+      evidence.discardImages.mockClear();
+      prisma.report.findUnique.mockResolvedValue(
+        buildReportWithEvidence({ reason: "NON_CONSENSUAL_INTIMATE_IMAGE", status: "ACTIONED" }) as never,
+      );
+
+      await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?status=ACTIONED`))
+        .set(authHeader())
+        .expect(200);
+
+      expect(evidence.discardImages).toHaveBeenCalledWith([TEST_REPORT_ID], expect.any(Date));
+      expect(prisma.report.update).not.toHaveBeenCalled();
+      expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
     });
 
     // Who gets which answer is in test/db/staff-action-conflicts.db.spec.ts.
@@ -634,7 +682,7 @@ describe("Platform moderation (integration)", () => {
       const held = await request(httpServer)
         .put(`${reportPath}/hold`)
         .set(authHeader())
-        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL" })
+        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL", shown: NOT_HELD })
         .expect(200);
       expect(lossIfDismissed(held)).toEqual({ photos: 1, event: false });
     });
@@ -683,6 +731,25 @@ describe("Platform moderation (integration)", () => {
         }) as unknown,
       }),
     );
+  });
+
+  // What counts as newer, and which reports a dismissal closes, is in test/db/staff-action-conflicts.db.spec.ts.
+  it("answers 409 to a dismissal from before another report was filed, and closes neither", async () => {
+    asModerator(prisma);
+    prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+    const filedAt = new Date(new Date(DISMISS_AS_PLATFORM.shown.newestTargetReportAt).getTime() + 1);
+    prisma.report.findFirst.mockResolvedValue({ createdAt: filedAt } as never);
+    prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: "DISMISSED" })]);
+
+    const response = await request(httpServer)
+      .patch(adminPath(`reports/${TEST_REPORT_ID}`))
+      .set(authHeader())
+      .send(DISMISS_AS_PLATFORM)
+      .expect(409);
+
+    expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+    expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
   });
 
   describe("resolving a report as the platform", () => {
@@ -794,7 +861,7 @@ describe("Platform moderation (integration)", () => {
     beforeEach(() => {
       asModerator(prisma);
       // A restore reads the event's review under a lock.
-      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null }]);
+      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date(SHOWN_EVENT.underReviewAt) }]);
       s3Service.deleteObject.mockReset();
       s3Service.deleteObjects.mockReset();
       evidence.discardImages.mockClear();
@@ -907,7 +974,7 @@ describe("Platform moderation (integration)", () => {
         "put",
         "its hold",
         "/hold",
-        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL", shown: NOT_HELD },
       ],
       ["delete", "its hold", `/hold?${SHOWN_HOLD_QUERY}`, undefined],
       ["put", "its authority report", "/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],

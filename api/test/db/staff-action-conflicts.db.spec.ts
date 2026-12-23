@@ -9,7 +9,15 @@
  * holding no moderators. It creates its own users and events and deletes them
  * afterwards. S3, push notifications and the logger are stubs.
  */
-import { AccessLevel, PlatformRole, Prisma, Report, ReportReason, ReportTargetType } from "generated/prisma/client";
+import {
+  AccessLevel,
+  PlatformRole,
+  Prisma,
+  Report,
+  ReportHoldReason,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
@@ -99,6 +107,9 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
   const setEvent = (data: Prisma.EventUncheckedUpdateInput) => prisma.event.update({ where: { id: eventId }, data });
 
   /** What a request ended with: "done", or the 409's `lastChange`. Anything else fails the test. */
+  /** A hold set from a page opened just before. */
+  const hold = async (reportId: string, moderatorId: string, until: Date, reason: ReportHoldReason) =>
+    moderation.setHold(reportId, moderatorId, until, reason, await reportAsShown(prisma, reportId));
   const answerTo = (request: Promise<unknown>): Promise<unknown> =>
     request.then(
       () => "done",
@@ -145,7 +156,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     it("keeps a hold that another moderator made longer, and says who did", async () => {
       const page = await newReport();
       const longer = new Date(Date.now() + 500 * DAY_MS);
-      await moderation.setHold(page.id, someoneElse, longer, "LAW_ENFORCEMENT");
+      await hold(page.id, someoneElse, longer, "LAW_ENFORCEMENT");
 
       expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
 
@@ -191,7 +202,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
     it("tells a moderator who changed it in another tab that it was them", async () => {
       const page = await newReport();
-      await moderation.setHold(page.id, me, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
+      await hold(page.id, me, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
 
       expect(await answerTo(release(page))).toEqual(changedBy(me, true));
     });
@@ -217,7 +228,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     it("doesn't take a hold set after the first release for a repeat", async () => {
       const page = await newReport();
       await release(page);
-      await moderation.setHold(page.id, someoneElse, heldUntil, "LAW_ENFORCEMENT");
+      await hold(page.id, someoneElse, heldUntil, "LAW_ENFORCEMENT");
 
       expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
       expect((await reportAsShown(prisma, page.id)).holdUntil).toEqual(heldUntil);
@@ -243,7 +254,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
     it("never names who acted on a report about the moderator, when they may handle it themselves", async () => {
       const page = await newReport({ reportedUserId: me });
-      await moderation.setHold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
+      await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
 
       // While another moderator can act, they don't even learn that something changed.
       await expect(release(page)).rejects.toMatchObject({
@@ -256,12 +267,96 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
     it("gives no name for a moderator whose account is being deleted", async () => {
       const page = await newReport();
-      await moderation.setHold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
+      await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
       await prisma.user.update({ where: { id: someoneElse }, data: { deletionStartedAt: new Date() } });
 
       expect(await answerTo(release(page))).toMatchObject({
         lastChange: { by: { id: someoneElse, name: null, username: null } },
       });
+    });
+  });
+
+  describe("setting a hold", () => {
+    const inDays = (days: number) => new Date(Date.now() + days * DAY_MS);
+    const set = (page: Report, until: Date, moderatorId = me, reason: ReportHoldReason = "LEGAL") =>
+      moderation.setHold(page.id, moderatorId, until, reason, page);
+
+    it("doesn't shorten a hold that another moderator made longer, and says who did", async () => {
+      const page = await newReport();
+      const longer = inDays(500);
+      await hold(page.id, someoneElse, longer, "LAW_ENFORCEMENT");
+
+      expect(await answerTo(set(page, inDays(30)))).toEqual(changedBy(someoneElse));
+
+      expect(await reportAsShown(prisma, page.id)).toMatchObject({ holdUntil: longer, holdReason: "LAW_ENFORCEMENT" });
+    });
+
+    it("shortens a hold on purpose, from a page that shows it", async () => {
+      const page = await newReport();
+      const sooner = inDays(1);
+
+      expect(await answerTo(set(page, sooner))).toBe("done");
+      expect((await reportAsShown(prisma, page.id)).holdUntil).toEqual(sooner);
+    });
+
+    it("doesn't put back a hold that was released since", async () => {
+      const page = await newReport();
+      await moderation.releaseHold(page.id, someoneElse, page);
+
+      expect(await answerTo(set(page, inDays(300)))).toEqual(changedBy(someoneElse));
+      expect((await reportAsShown(prisma, page.id)).holdUntil).toBeNull();
+    });
+
+    it("is refused when the report was closed since", async () => {
+      const page = await newReport();
+      await reports.resolveAsPlatform(page.id, someoneElse, "DISMISS");
+
+      expect(await answerTo(set(page, inDays(300)))).toEqual(changedBy(someoneElse));
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      const page = await newReport();
+      const until = inDays(300);
+
+      expect(await answerTo(set(page, until))).toBe("done");
+      expect(await answerTo(set(page, until))).toBe("done");
+
+      expect(await entriesOf(page.id)).toMatchObject([{ action: "REPORT_HOLD_SET", actorId: me }]);
+      expect(logger.info).toHaveBeenCalledTimes(1);
+    });
+
+    it("does nothing when the page already showed that hold", async () => {
+      const page = await newReport();
+
+      expect(await answerTo(set(page, page.holdUntil!, me, page.holdReason!))).toBe("done");
+      expect(await entriesOf(page.id)).toEqual([]);
+    });
+
+    it("doesn't take another moderator's identical hold for its own", async () => {
+      const page = await newReport();
+      const until = inDays(300);
+      await set(page, until, someoneElse);
+
+      expect(await answerTo(set(page, until))).toEqual(changedBy(someoneElse));
+    });
+
+    it("lets one of three moderators do it at the same moment, and tells the others who", async () => {
+      const page = await newReport();
+
+      const answers = await Promise.all(moderators.map((id, i) => answerTo(set(page, inDays(100 + i), id))));
+
+      const [entry, ...others] = await entriesOf(page.id);
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
+    });
+
+    it("records the same moderator's requests at the same moment once", async () => {
+      const page = await newReport();
+      const until = inDays(300);
+
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(set(page, until))))).toEqual(["done", "done", "done"]);
+
+      expect(await entriesOf(page.id)).toHaveLength(1);
     });
   });
 
@@ -596,7 +691,8 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       const since = await newReport(onMyPhoto);
 
       expect(await answerTo(dismiss(report, null, null))).toBe("done");
-      expect(await statusOf(since.id)).toBe("DISMISSED");
+      // The other one waits for a verdict of its own, as every report about a moderator does.
+      expect([await statusOf(report.id), await statusOf(since.id)]).toEqual(["DISMISSED", "OPEN"]);
     });
 
     describe.each([ReportTargetType.PHOTO, ReportTargetType.MEMBER])("on a %s that others report too", (targetType) => {
