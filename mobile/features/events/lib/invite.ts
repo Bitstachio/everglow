@@ -21,14 +21,19 @@ export const extractInvitationToken = (input: string): string => {
 /** An invite link's path, on any host or the app's own scheme: `/join/<token>` or `/invite/<token>`. */
 const INVITE_PATH = /^(?:[a-z][a-z\d+.-]*:\/\/[^/]*)?\/*(?:join|invite)\/([^/?#]+)\/?(?:[?#].*)?$/i;
 
+/** Longer than any link we make. Expo Router's time grows with the square of a link's length. */
+const MAX_LINK_LENGTH = 2048;
+
 /**
  * Where a link that opened the app should land: the invite for an invite
  * link (`everglowmobile://join/k8Qm2`, `…/invite/k8Qm2`, or a web link once
- * EV-140 routes one here), unchanged for anything else.
+ * EV-140 routes one here), Home for one that is too long to be ours,
+ * unchanged for anything else.
  */
 export const routeForIncomingLink = (path: string): string => {
   const token = INVITE_PATH.exec(path.trim())?.[1];
-  return token ? `/join/${token}` : path;
+  const route = token ? `/join/${token}` : path;
+  return route.length > MAX_LINK_LENGTH ? "/" : route;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

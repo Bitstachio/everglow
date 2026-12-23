@@ -57,6 +57,7 @@ describe("PlatformEnforcementService", () => {
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.report.findMany.mockResolvedValue([]);
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
     prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     prisma.event.findUnique.mockResolvedValue(event() as never);
     prisma.event.update.mockResolvedValue({} as never);
@@ -427,6 +428,19 @@ describe("PlatformEnforcementService", () => {
       prisma.user.findUnique.mockResolvedValue(null);
 
       await expect(service.suspendUser(userId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("looks nothing up about the account while a report about the moderator waits", async () => {
+      prisma.report.findMany.mockResolvedValue([{ id: "about-them", reportedUserId: moderatorId }] as never);
+
+      await expect(service.suspendUser(userId, moderatorId)).rejects.toMatchObject({
+        response: { code: "OWN_REPORT_WAITS" },
+      });
+
+      // So nothing about it can show, in the answer or in how long it took.
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(JSON.stringify(prisma.report.findMany.mock.calls)).not.toContain(userId);
     });
 
     it("refuses a moderator suspending themselves, changing nothing", async () => {

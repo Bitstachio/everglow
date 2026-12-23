@@ -2158,6 +2158,8 @@ describe("ReportsService", () => {
       prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: ReportStatus.ACTIONED })]);
       prisma.report.findMany.mockResolvedValue([]);
+      prisma.reportEvidence.findMany.mockResolvedValue([]);
+      prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
     });

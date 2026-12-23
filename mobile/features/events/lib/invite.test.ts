@@ -64,4 +64,17 @@ describe("routeForIncomingLink", () => {
   ])("leaves %s alone", (path) => {
     expect(routeForIncomingLink(path)).toBe(path);
   });
+
+  test.each([`everglowmobile://events/roll-1?${"a&".repeat(1100)}`, `/join/${"a".repeat(2100)}`])(
+    "sends a link that is too long to be ours Home",
+    (path) => {
+      expect(routeForIncomingLink(path)).toBe("/");
+    },
+  );
+
+  test("opens an invite with a long query", () => {
+    expect(routeForIncomingLink(`https://everglow.social/join/k8Qm2?utm_source=${"a".repeat(2100)}`)).toBe(
+      "/join/k8Qm2",
+    );
+  });
 });

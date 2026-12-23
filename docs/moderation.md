@@ -685,11 +685,25 @@ What they can do:
 
 **A moderator's own case goes to another moderator.** As with organizers (§3), nobody decides a case they are part of:
 
-- **A report** is the moderator's own when the verdict would close one they filed, one about them or their photo, or one about an event they organize or used to (below). So is the removal of a member whose open report in that event is about them. The verdict answers 403 `CANNOT_RESOLVE_OWN_REPORT`.
+- **A report** is the moderator's own when the verdict would close one they filed, one about them or their photo, or one about an event they organize or used to (below). The verdict answers 403 `CANNOT_RESOLVE_OWN_REPORT`.
 - **An event** is, for every action on it (suspend, restore, fix, remove the cover, delete, lift the review), when they organize it, organized it while there was a report about it, or have an OPEN report about it. For a delete, any OPEN report in the event that they filed or that is about them counts, since the delete closes it.
-- **An account** is, for its suspension, when they have an OPEN report about it, or it has one about them. Event and account actions answer 403 `CANNOT_DECIDE_OWN_CASE`.
+- **An account** is, for its suspension, when they have an OPEN report about it. Event and account actions answer 403 `CANNOT_DECIDE_OWN_CASE`.
 
 This holds only while someone else can decide: another moderator who is not suspended, not deleting their account, and not part of the same case. Between a moderator who filed a report and the one it is about, the one who filed it decides. With nobody left the moderator can go ahead, since a case with a deadline can't wait for good. Every audit line of these decisions carries `ownCase`, true when the moderator decided their own (`assertNotOwnCase`). Lifting an account's suspension settles no report, so it stays open to every moderator.
+
+**While a report about a moderator is open, they can't suspend any account.** They must not act against whoever reported them. A refusal for that one account would tell them who it is, so it is the same for all of them:
+
+- **Suspending an account** answers 403 `OWN_REPORT_WAITS`, whoever the account is. That comes first, before the account is even looked up. An account that doesn't exist, is suspended already or belongs to a moderator gives the same answer, and nothing is written to the audit log.
+- **Removing a member with a verdict** answers the same in the event the report is about, since a removal can close the reports that member filed there (§6). It does so for every member of the event. Members of other events can be removed.
+- **It says only what they know already:** `aboutCaller` in `GET /admin/reports` lists the report, and says that it waits.
+- **When nobody else can act**, both go through, and every one of them is marked `ownCase`, not only the one for the reporter's account.
+
+**Someone could report a moderator only to stop them.** This is what it costs, and how it ends:
+
+- They can still remove photos, dismiss reports, suspend, restore or delete other events, remove members of other events, hold evidence and lift suspensions. Whatever hurts people right now can be stopped without suspending an account.
+- Any other moderator can suspend the account in question, and can end it for the reported one by deciding the report. They don't have to wait for the organizers: they can decide a report that is still in the organizers' queue.
+- Two moderators who are both reported decide each other's report, and are both free again.
+- A reporter has one open report per target and a daily limit, and can't report the same thing again right after a dismissal (§2). Once the report is decided, their account can be suspended like any other, by the moderator they reported too.
 
 **A report about a moderator stays shut to them.** It is about them when it names them or their photo, or when it is about a cover they set or an event they organize or used to (below), whether it is OPEN or closed.
 
