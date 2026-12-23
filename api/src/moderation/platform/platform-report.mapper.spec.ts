@@ -57,6 +57,8 @@ describe("PlatformReportMapper", () => {
     ...overrides,
   });
 
+  const nowOfEvent = { photosDeletedIfDismissed: 0, eventHasAnotherCover: false };
+
   it("maps a report with no evidence row to evidence: null", () => {
     const dto = PlatformReportMapper.toListItemDto(report({ targetType: "MEMBER", photoId: null, evidence: null }));
 
@@ -68,10 +70,10 @@ describe("PlatformReportMapper", () => {
     const evidenceS3Key = `evidence/${reportId}/${objectS3Key}`;
     const sha256 = "a".repeat(64);
 
-    const live = PlatformReportMapper.toResponseDto(report(), 0);
+    const live = PlatformReportMapper.toResponseDto(report(), nowOfEvent);
     const copied = PlatformReportMapper.toResponseDto(
       report({ evidence: evidence({ evidenceS3Key, sha256, quarantinedAt: now }) }),
-      0,
+      nowOfEvent,
     );
 
     expect(live.evidence).toEqual({
@@ -98,7 +100,10 @@ describe("PlatformReportMapper", () => {
     const closed = report({ ...closure, status: "ACTIONED", resolvedAt: now });
 
     expect(PlatformReportMapper.toListItemDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
-    expect(PlatformReportMapper.toResponseDto(closed, null)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    expect(PlatformReportMapper.toResponseDto(closed, nowOfEvent)).toMatchObject({
+      ...closure,
+      eventTitle: "Ana & Ben",
+    });
     for (const field of Object.keys(closure)) {
       expect(ReportMapper.toResponseDto(closed)).not.toHaveProperty(field);
     }
