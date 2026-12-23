@@ -782,7 +782,13 @@ Log lines are deleted after 90 days, and nobody can page through them. `AdminAud
 **Reading it:** `GET /admin/audit-log`, newest first, in pages. It filters by who did it, by action and by date.
 
 - **Names and titles are looked up when it is read.** They are null once the account is deleted or being deleted, or the event is gone. A deleted event keeps the title on the entry's report, while that is kept.
-- **A moderator doesn't see what others did to a report about them.** A hold, its reason or a police report on it would tell them what `GET /admin/reports` keeps from them. The entries are left out without a word, so no filter and no short page shows that there was something (`findReportIdsAbout`). What they did to it themselves stays. Once the report itself is purged (§7), nothing says any more whom it was about, and the entries show with its id alone.
+- **A moderator doesn't see what others did in their own case**, but sees the rest. Left out is what others did to:
+  - **a report about them.** A hold, its reason or a police report on it would tell them what `GET /admin/reports` keeps from them;
+  - **an OPEN report they filed**, whatever it is about. Other people's reports on the same photo or person stay;
+  - **an event that is their own case**, or a report about that event: by the same rule that keeps them from deciding on it (`findOwnEventIds`). What was done about somebody else in the event stays;
+  - **an account they have an OPEN report about**, or their own (`findOwnAccountIds`).
+- **Nothing says that something is left out.** The query does it, so there is no count, no short page and no difference with a filter on. What they did themselves always stays.
+- **What counts is whose case it is now.** Once their report is closed, or the one about them is dismissed, the event's entries show again. A deleted event is nobody's case any more, and once a report itself is purged (§7) nothing says whom it was about: those entries show, with an id alone.
 - **Reading it is a log line** (`admin.audit_log.listed`), not an entry.
 
 **The target: act within 24 hours of a report reaching the platform**, and within 48 hours of an intimate-image request. Apple's reviewers expect the 24 hours, and the TAKE IT DOWN Act requires the 48. The overdue alert (§9) is the safety net.
