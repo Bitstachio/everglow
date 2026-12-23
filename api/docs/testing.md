@@ -144,6 +144,7 @@ Rate limiting is switched off for the whole suite in `jest-integration.setup.ts`
 | ----------------------------------------- | ------------------------------------------------------- |
 | Service logic, mappers, abilities, utils  | Unit (`*.spec.ts`)                                      |
 | Route contract, authz, validation, wiring | Integration (`*.integration.spec.ts`)                   |
+| A race, claim or lock only Postgres shows | Database (`test/db`)                                    |
 | Rare, high-value path across real deps    | Future E2E (do not duplicate unit/integration coverage) |
 
 Do not re-assert the same service branches in integration that unit tests already cover in depth. Integration should prove the HTTP boundary and cross-cutting stack.
