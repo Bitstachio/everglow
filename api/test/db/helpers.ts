@@ -8,6 +8,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
 import { AccessLevel, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
+import { EventDecision, eventLossAfter } from "src/moderation/platform/event-loss";
+import { newestEventReportAt } from "src/moderation/platform/event-state";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 
 export const dbUrl = process.env.DB_TEST_DATABASE_URL;
@@ -58,6 +60,18 @@ export const outcomeOf = (request: Promise<unknown>): Promise<unknown> =>
     () => "succeeded",
     (error: unknown): unknown => (error instanceof ApiException ? error.code : error),
   );
+
+/** The event as a moderator's page shows it at this moment, before they restore it or end its review. */
+export const eventAsShown = async (prisma: PrismaClient, id: string, decision: EventDecision) => {
+  const event = await prisma.event.findUnique({ where: { id }, select: { suspendedAt: true, underReviewAt: true } });
+  const loss = await eventLossAfter(prisma, id, decision);
+  return {
+    suspendedAt: event?.suspendedAt ?? null,
+    underReviewAt: event?.underReviewAt ?? null,
+    loss,
+    newestEventReportAt: await newestEventReportAt(prisma, id),
+  };
+};
 
 /** The report as a moderator's page shows it at this moment, for an action that isn't about an old page. */
 export const reportAsShown = (prisma: PrismaClient, id: string) => prisma.report.findUniqueOrThrow({ where: { id } });

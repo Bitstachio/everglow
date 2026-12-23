@@ -1,10 +1,8 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import {
   AccessLevel,
-  Prisma,
   ReportActorRole,
   ReportClosedReason,
-  ReportReason,
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
@@ -24,7 +22,10 @@ import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
-import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
+import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
+import { eventLossAfter } from "./event-loss";
+import { lockEvent, newestEventReportAt, ShownEventState, whoChangedSuspension, whoEndedReview } from "./event-state";
+import { assertAsShown, assertNoMoreLost, assertNoNewerReport } from "./shown-state";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -63,7 +64,7 @@ export class PlatformEnforcementService {
         .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       const { count } = await tx.report.updateMany({
-        where: this.settledWithTheEvent(eventId),
+        where: settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
       });
       await recordAdminAction(tx, {
@@ -87,33 +88,52 @@ export class PlatformEnforcementService {
    * Its intimate-image ones stay OPEN (settledWithTheEvent). Its gallery gets
    * back the days the suspension took (giveBackSuspendedDays), whatever number
    * of events its creator has open by now: a limit is no reason to keep one
-   * suspended.
+   * suspended. It holds only for what the page showed (assertAsShown), and never
+   * deletes more than the page said (assertNoMoreLost).
    */
-  async restoreEvent(eventId: string, moderatorId: string): Promise<void> {
-    await this.findEvent(eventId);
-
-    const { closed, ownCase, galleryClosesAt } = await this.prisma.$transaction(async (tx) => {
+  async restoreEvent(eventId: string, moderatorId: string, shown: ShownEventState): Promise<void> {
+    const restored = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, eventId);
+      const event = await lockEvent(tx, eventId);
+      if (!event) throw this.eventNotFound(eventId);
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      const { suspendedAt, underReviewAt } = event;
+      const isHeld = suspendedAt !== null || underReviewAt !== null;
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown: { suspendedAt: shown.suspendedAt, underReviewAt: shown.underReviewAt },
+        current: { suspendedAt, underReviewAt },
+        asked: { action: "EVENT_RESTORED", isSo: !isHeld },
+        whoChanged: (changed) =>
+          changed.includes("suspendedAt")
+            ? whoChangedSuspension(tx, eventId, suspendedAt)
+            : whoEndedReview(tx, eventId, shown.underReviewAt, underReviewAt),
+      });
+      if (isRepeat) return null;
+      assertNoMoreLost(shown.loss, await eventLossAfter(tx, eventId, "RESTORE"));
+      // Nobody can file one until this is saved: a new report waits for the lock on its event.
+      assertNoNewerReport(shown.newestEventReportAt, await newestEventReportAt(tx, eventId));
+
       const galleryClosesAt = await giveBackSuspendedDays(tx, eventId);
-      await tx.event
-        .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
-        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
-      const { count } = await tx.report.updateMany({
-        where: this.settledWithTheEvent(eventId),
+      if (isHeld) await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } });
+      const { count: closedReports } = await tx.report.updateMany({
+        where: settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
       });
+      if (!isHeld && closedReports === 0) return null;
       await recordAdminAction(tx, {
         action: "EVENT_RESTORED",
         actorId: moderatorId,
         eventId,
         ownCase,
-        details: { closedReports: count, galleryClosesAt },
+        details: { closedReports, galleryClosesAt },
       });
-      return { closed: count, ownCase, galleryClosesAt };
+      return { closedReports, ownCase, galleryClosesAt };
     });
+    if (!restored) return;
     this.logger.info(
-      { event: "event.restored", eventId, moderatorId, closedReports: closed, galleryClosesAt, ownCase, audit: true },
+      { event: "event.restored", eventId, moderatorId, ...restored, audit: true },
       "Event restored by the platform",
     );
   }
@@ -447,22 +467,6 @@ export class PlatformEnforcementService {
     });
     if (!event) throw this.eventNotFound(eventId);
     return event;
-  }
-
-  /**
-   * The OPEN reports about the event itself that suspending or restoring it
-   * settles. Not the intimate-image ones: each asks for one image, the cover,
-   * to be removed within 48 hours, and upholding it removes every identical
-   * photo in other events for good. Only a verdict on the report decides that
-   * (ReportsService.resolveAsPlatform), not a suspension for something else.
-   */
-  private settledWithTheEvent(eventId: string): Prisma.ReportWhereInput {
-    return {
-      eventId,
-      targetType: ReportTargetType.EVENT,
-      status: ReportStatus.OPEN,
-      reason: { not: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE },
-    };
   }
 
   /**

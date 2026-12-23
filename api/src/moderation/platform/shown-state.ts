@@ -1,7 +1,9 @@
 import { AdminAuditAction, AdminAuditEntry, Prisma } from "generated/prisma/client";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { KEYSET_ORDER_BY } from "src/common/pagination/keyset-cursor";
+import { findReportIdsAbout } from "../own-case";
 import { findAuditAccounts } from "./audit-accounts";
+import { EventLossDto } from "./dto/event-loss.dto";
 
 type Value = Date | string | null;
 type Values<T> = Record<keyof T, Value>;
@@ -42,6 +44,14 @@ export const findLastAction = (
 ): Promise<AdminAuditEntry | null> =>
   tx.adminAuditEntry.findFirst({ where: { ...target, action: { in: actions } }, orderBy: KEYSET_ORDER_BY });
 
+/** What GET /admin/audit-log leaves out for them: what others did to a report about them. */
+const isKeptFrom = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  { reportId, actorId }: AdminAuditEntry,
+): Promise<boolean> =>
+  reportId !== null && actorId !== moderatorId && (await findReportIdsAbout(tx, moderatorId)).includes(reportId);
+
 /**
  * Holds a moderator to what their page showed (docs/moderation.md §8): an old
  * page would otherwise overwrite what another moderator did since, and say
@@ -67,7 +77,24 @@ export const assertAsShown = async <T extends Values<T>>(
   if (asked.isSo && byCaller && last.action === asked.action) return true;
 
   // On their own case they learn that it changed, and nothing about who acted on it.
-  if (!last || ownCase) throw new ChangedSinceShownException(null);
+  if (!last || ownCase || (await isKeptFrom(tx, moderatorId, last))) throw new ChangedSinceShownException(null);
   const accountOf = await findAuditAccounts(tx, [last.actorId]);
   throw new ChangedSinceShownException({ at: last.createdAt, by: accountOf(last.actorId), byCaller });
+};
+
+/**
+ * Refuses to dismiss a report that was filed after the page was opened: nobody
+ * has read it. Fewer reports than the page showed stop nobody.
+ */
+export const assertNoNewerReport = (shown: Date | null, newest: Date | null): void => {
+  if (newest && (!shown || newest > shown)) throw new ChangedSinceShownException(null);
+};
+
+/**
+ * Refuses a decision that would now delete more for good than its page said:
+ * the gallery closed since, or the last member left. Losing less is no reason
+ * to stop anyone. Nobody is named, since time did it.
+ */
+export const assertNoMoreLost = (shown: EventLossDto, now: EventLossDto): void => {
+  if (now.photos > shown.photos || (now.event && !shown.event)) throw new ChangedSinceShownException(null);
 };

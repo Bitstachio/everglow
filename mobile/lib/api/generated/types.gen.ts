@@ -929,6 +929,17 @@ export type EventListResponseDto = {
   nextCursor: string | null;
 };
 
+export type EventLossDto = {
+  /**
+   * How many of its photos.
+   */
+  photos: number;
+  /**
+   * Whether the event itself goes too, because nobody is in it any more.
+   */
+  event: boolean;
+};
+
 export type EventOpenReportsDto = {
   /**
    * In the queue of the event's organizers.
@@ -1016,6 +1027,18 @@ export type EventDetailResponseDto = {
    * When an organizer closed the event early; null otherwise.
    */
   deactivatedAt: string | null;
+  /**
+   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
+   */
+  lossIfRestored: EventLossDto;
+  /**
+   * What ending its review now would delete for good soon after. Send it back when you end the review.
+   */
+  lossIfReviewEnds: EventLossDto;
+  /**
+   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore.
+   */
+  newestEventReportAt: string | null;
   openReports: EventOpenReportsDto;
   /**
    * The 50 longest-standing organizers, longest first. They are among the members too.
@@ -1258,9 +1281,30 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   */
+  lossIfDismissed: EventLossDto | null;
+  /**
+   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller.
+   */
+  newestTargetReportAt: string | null;
+  /**
+   * Use lossIfDismissed.photos.
+   *
+   * @deprecated
    */
   photosDeletedIfDismissed: number | null;
+};
+
+export type ShownBeforeDismissalDto = {
+  /**
+   * `lossIfDismissed` as the page showed it, null included.
+   */
+  loss: EventLossDto | null;
+  /**
+   * `newestTargetReportAt` as the page showed it, null included.
+   */
+  newestTargetReportAt: string | null;
 };
 
 export type ResolvePlatformReportDto = {
@@ -1272,6 +1316,10 @@ export type ResolvePlatformReportDto = {
    * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
    */
   photos?: MemberPhotos;
+  /**
+   * Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.
+   */
+  shown?: ShownBeforeDismissalDto;
 };
 
 export type SetReportHoldDto = {
@@ -1306,6 +1354,44 @@ export type RecordAuthorityReportDto = {
    * What the page showed. Send the report that is recorded now to replace it on purpose.
    */
   shown: ShownAuthorityReportDto;
+};
+
+export type ShownReviewDto = {
+  /**
+   * `underReviewAt` as the page showed it.
+   */
+  underReviewAt: string | null;
+  /**
+   * What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.
+   */
+  loss: EventLossDto;
+};
+
+export type LiftReviewDto = {
+  shown: ShownReviewDto;
+};
+
+export type ShownEventStateDto = {
+  /**
+   * `underReviewAt` as the page showed it.
+   */
+  underReviewAt: string | null;
+  /**
+   * What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.
+   */
+  loss: EventLossDto;
+  /**
+   * `suspendedAt` as the page showed it.
+   */
+  suspendedAt: string | null;
+  /**
+   * `newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen.
+   */
+  newestEventReportAt: string | null;
+};
+
+export type RestoreEventDto = {
+  shown: ShownEventStateDto;
 };
 
 export type EditEventAsPlatformDto = {
@@ -4615,7 +4701,7 @@ export type PlatformModerationControllerRecordAuthorityReportResponse =
   PlatformModerationControllerRecordAuthorityReportResponses[keyof PlatformModerationControllerRecordAuthorityReportResponses];
 
 export type PlatformModerationControllerLiftReviewData = {
-  body?: never;
+  body: LiftReviewDto;
   path: {
     eventId: string;
   };
@@ -4689,7 +4775,7 @@ export type PlatformModerationControllerSuspendEventResponse =
   PlatformModerationControllerSuspendEventResponses[keyof PlatformModerationControllerSuspendEventResponses];
 
 export type PlatformModerationControllerRestoreEventData = {
-  body?: never;
+  body: RestoreEventDto;
   path: {
     eventId: string;
   };

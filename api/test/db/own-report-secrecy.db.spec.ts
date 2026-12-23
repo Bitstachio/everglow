@@ -60,6 +60,9 @@ const each = (ids: Record<string, string>, path: (id: string) => string, ...bodi
     bodies.length > 0 ? bodies.map((body): Request => [path(id), body]) : [[path(id)] as Request],
   );
 const NOBODY = "00000000-0000-4000-8000-000000000000";
+const NOTHING_LOST = { photos: 0, event: false };
+/** A dismissal from a page that is up to date: no report is newer than now. */
+const dismissal = () => ({ action: "DISMISS", shown: { loss: NOTHING_LOST, newestTargetReportAt: inDays(0) } });
 
 /**
  * What the moderator can ask, of every id there is. A new /admin route fails
@@ -106,11 +109,11 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     each(
       reports,
       (id) => `/admin/reports/${id}`,
-      { action: "DISMISS" },
+      dismissal(),
       { action: "REMOVE_PHOTO" },
       { action: "REMOVE_MEMBER" },
       { action: "REMOVE_MEMBER", photos: "DELETE" },
-      { action: "DISMISS", photos: "DELETE" },
+      { ...dismissal(), photos: "DELETE" },
     ),
   "PUT /admin/reports/:reportId/hold": ({ reports }) =>
     each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL" }),
@@ -121,9 +124,13 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
       reference: "CT-1",
       shown: { authorityReference: null, authorityReportedAt: null },
     }),
-  "POST /admin/events/:eventId/lift-review": ({ events }) => each(events, (id) => `/admin/events/${id}/lift-review`),
+  "POST /admin/events/:eventId/lift-review": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/lift-review`, { shown: { underReviewAt: null, loss: NOTHING_LOST } }),
   "POST /admin/events/:eventId/suspend": ({ events }) => each(events, (id) => `/admin/events/${id}/suspend`),
-  "POST /admin/events/:eventId/restore": ({ events }) => each(events, (id) => `/admin/events/${id}/restore`),
+  "POST /admin/events/:eventId/restore": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/restore`, {
+      shown: { suspendedAt: null, underReviewAt: null, newestEventReportAt: null, loss: NOTHING_LOST },
+    }),
   "PATCH /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`, { title: "Edited" }),
   "DELETE /admin/events/:eventId/cover": ({ events }) => each(events, (id) => `/admin/events/${id}/cover`),
   "DELETE /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`),
@@ -291,7 +298,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     const own = `/admin/reports/${world.reports.own}`;
     await ask(world, "anotherModerator", "GET", [own]);
     await ask(world, "anotherModerator", "PUT", [`${own}/hold`, { until: inDays(30), reason: "CHILD_SAFETY" }]);
-    expect((await ask(world, "anotherModerator", "PATCH", [own, { action: "DISMISS" }])).status).toBe(200);
+    expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (method) => !isRead(method), renew);
     return told;

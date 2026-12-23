@@ -10,12 +10,39 @@ import {
   IsString,
   MaxLength,
   MinDate,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 import { ReportHoldReason, ReportStatus } from "generated/prisma/client";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { ResolveReportDto } from "../../dto/resolve-report.dto";
+import { REPORT_RESOLUTION_ACTIONS } from "../../moderation.constants";
+import { EventLossDto } from "./event-loss.dto";
+
+/** What the page warned of before a dismissal. */
+export class ShownBeforeDismissalDto {
+  @ApiProperty({
+    type: EventLossDto,
+    nullable: true,
+    description: "`lossIfDismissed` as the page showed it, null included.",
+  })
+  @IsNullable()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => EventLossDto)
+  loss: EventLossDto | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: "`newestTargetReportAt` as the page showed it, null included.",
+  })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  newestTargetReportAt: Date | null;
+}
 
 /**
  * The organizer verdicts, given by the platform: on any report in either
@@ -23,7 +50,23 @@ import { ResolveReportDto } from "../../dto/resolve-report.dto";
  * upholds it. A report about the event itself takes DISMISS only; suspending
  * or deleting the event are their own endpoints.
  */
-export class ResolvePlatformReportDto extends ResolveReportDto {}
+export class ResolvePlatformReportDto extends ResolveReportDto {
+  @ApiPropertyOptional({
+    type: ShownBeforeDismissalDto,
+    description:
+      "Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it " +
+      "out with the other actions.",
+  })
+  @ValidateIf(
+    ({ action }: ResolvePlatformReportDto, value) =>
+      action === REPORT_RESOLUTION_ACTIONS.DISMISS || value !== undefined,
+  )
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownBeforeDismissalDto)
+  shown?: ShownBeforeDismissalDto;
+}
 
 export class SetReportHoldDto {
   @ApiProperty({

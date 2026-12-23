@@ -125,6 +125,9 @@ const platform = (key: string, body?: MatrixRoute["body"], answer: Answer = "204
     { body, when: { deleted: { dashboardModerator: "404 NOT_FOUND" } } },
   );
 
+/** No event here loses a photo to a decision: the open ones have members, and nothing keeps the closed ones' photos. */
+const NO_LOSS = { photos: 0, event: false };
+
 /** A platform route about the event's own report, which outlives the event. */
 const platformReport = (key: string, body?: MatrixRoute["body"], whenDeleted: Answers = {}): MatrixRoute =>
   event(
@@ -446,9 +449,13 @@ export const ROUTES: MatrixRoute[] = [
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {
     dashboardModerator: "403 EVIDENCE_REPORT_CLOSED",
   }),
-  platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS" }), {
-    dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
-  }),
+  platformReport(
+    "PATCH /admin/reports/:reportId",
+    () => ({ action: "DISMISS", shown: { loss: NO_LOSS, newestTargetReportAt: inDays(0) } }),
+    {
+      dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
+    },
+  ),
   platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
   event(
     "DELETE /admin/reports/:reportId/hold",
@@ -466,9 +473,13 @@ export const ROUTES: MatrixRoute[] = [
     reference: "CT-1",
     shown: { authorityReference: null, authorityReportedAt: null },
   })),
-  platform("POST /admin/events/:eventId/lift-review"),
+  platform("POST /admin/events/:eventId/lift-review", ({ shown: { underReviewAt } }) => ({
+    shown: { underReviewAt, loss: NO_LOSS },
+  })),
   platform("POST /admin/events/:eventId/suspend"),
-  platform("POST /admin/events/:eventId/restore"),
+  platform("POST /admin/events/:eventId/restore", ({ shown, reportedAt }) => ({
+    shown: { ...shown, loss: NO_LOSS, newestEventReportAt: reportedAt },
+  })),
   platform("PATCH /admin/events/:eventId", () => ({ title: "Edited" })),
   platform("DELETE /admin/events/:eventId/cover"),
   platform("DELETE /admin/events/:eventId"),

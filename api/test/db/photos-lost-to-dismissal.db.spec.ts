@@ -112,7 +112,7 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
   const newPhoto = (eventId: string) => createPhoto(prisma, eventId, hostId);
 
   const warningFor = async (reportId: string, callerId = moderatorId) =>
-    reports.photosDeletedIfDismissed(
+    reports.lossIfDismissed(
       await prisma.report.findUniqueOrThrow({ where: { id: reportId }, include: { evidence: true } }),
       callerId,
     );
@@ -127,11 +127,14 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
     // What goes without the dismissal isn't its doing.
     await runJobs();
     const before = await prisma.photo.count({ where: { eventId } });
-    expect(await warningFor(reportId)).toBe(warned);
+    expect(await warningFor(reportId)).toEqual(warned);
 
     await reports.resolveAsPlatform(reportId, moderatorId, "DISMISS");
     await runJobs();
-    expect(before - (await prisma.photo.count({ where: { eventId } }))).toBe(warned);
+    expect({
+      photos: before - (await prisma.photo.count({ where: { eventId } })),
+      event: (await prisma.event.count({ where: { id: eventId } })) === 0,
+    }).toEqual(warned);
     return warned;
   };
 
@@ -160,21 +163,21 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       const [reported] = [await newPhoto(eventId), await newPhoto(eventId), await newPhoto(eventId)];
       await newReport(eventId, onPhoto(reported));
 
-      expect(await checkedWarning(eventId, await newReport(eventId))).toBe(2);
+      expect(await checkedWarning(eventId, await newReport(eventId))).toEqual({ photos: 2, event: false });
     });
 
     it("counts them from the close time on, before the job has got there", async () => {
       const eventId = await newEvent({ galleryClosesAt: new Date(Date.now() - 1000), ...underReview() });
       await newPhoto(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId))).toBe(1);
+      expect(await checkedWarning(eventId, await newReport(eventId))).toEqual({ photos: 1, event: false });
     });
 
     it("counts none while the gallery is open", async () => {
       const eventId = await newEvent(underReview());
       await newPhoto(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId))).toBe(0);
+      expect(await checkedWarning(eventId, await newReport(eventId))).toEqual({ photos: 0, event: false });
     });
   });
 
@@ -183,7 +186,7 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
     await newPhoto(eventId);
     await newReport(eventId, { reporterId: hostId });
 
-    expect(await checkedWarning(eventId, await newReport(eventId))).toBe(0);
+    expect(await checkedWarning(eventId, await newReport(eventId))).toEqual({ photos: 0, event: false });
   });
 
   describe("a report about a photo of a closed gallery", () => {
@@ -192,7 +195,10 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       const [photoId] = [await newPhoto(eventId), await newPhoto(eventId)];
       await newReport(eventId, { ...onPhoto(photoId), reporterId: moderatorId, reason: ReportReason.SPAM });
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toBe(1);
+      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toEqual({
+        photos: 1,
+        event: false,
+      });
     });
 
     it("counts none when a report on the same photo stays open", async () => {
@@ -204,7 +210,10 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
         reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
       });
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toBe(0);
+      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toEqual({
+        photos: 0,
+        event: false,
+      });
     });
 
     it("counts none while the event is under review", async () => {
@@ -212,7 +221,10 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       const photoId = await newPhoto(eventId);
       await newReport(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toBe(0);
+      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toEqual({
+        photos: 0,
+        event: false,
+      });
     });
   });
 
@@ -222,7 +234,10 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       const photoId = await newPhoto(eventId);
       await newPhoto(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toBe(0);
+      expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toEqual({
+        photos: 0,
+        event: false,
+      });
       expect(await prisma.photo.count({ where: { eventId } })).toBe(2);
     });
 
@@ -230,7 +245,7 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       const eventId = await newEvent({ ...closed(), ...underReview(), ...suspended() });
       await newPhoto(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId))).toBe(0);
+      expect(await checkedWarning(eventId, await newReport(eventId))).toEqual({ photos: 0, event: false });
       expect(await prisma.photo.count({ where: { eventId } })).toBe(1);
       const { underReviewAt } = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
       expect(underReviewAt).toBeNull();
@@ -241,16 +256,16 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
     const eventId = await newEvent(closed());
     await newPhoto(eventId);
 
-    expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toBe(0);
+    expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toEqual({ photos: 0, event: false });
   });
 
   describe("an event with no members left", () => {
-    it("counts every photo when the report is the last thing that keeps the event", async () => {
+    it("counts every photo, and the event, when the report is the last thing that keeps the event", async () => {
       const eventId = await newEvent({}, false);
       await newPhoto(eventId);
       await newPhoto(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toBe(2);
+      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toEqual({ photos: 2, event: true });
       expect(await prisma.event.count({ where: { id: eventId } })).toBe(0);
     });
 
@@ -258,7 +273,13 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       const eventId = await newEvent({ ...closed(), ...suspended() }, false);
       await newPhoto(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toBe(1);
+      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toEqual({ photos: 1, event: true });
+    });
+
+    it("says that the event goes when there is no photo to count", async () => {
+      const eventId = await newEvent({}, false);
+
+      expect(await checkedWarning(eventId, await newReport(eventId))).toEqual({ photos: 0, event: true });
     });
 
     it("counts none while another report keeps it", async () => {
@@ -266,7 +287,7 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
       await newPhoto(eventId);
       await newReport(eventId);
 
-      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toBe(0);
+      expect(await checkedWarning(eventId, await newReport(eventId, onHost()))).toEqual({ photos: 0, event: false });
     });
   });
 
