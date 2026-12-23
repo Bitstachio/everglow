@@ -164,7 +164,7 @@ export class PlatformModerationController {
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
       "UPHOLD closes one report about a member or an event as right, when it is for child safety or about a " +
-      "moderator (400 on any other), once the " +
+      "moderator (400 on any other, and on an intimate image), once the " +
       "account or event is suspended or gone, or the member is removed from the event: until then 422 " +
       "REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; " +
       "authorityReportedAt in the answer is null when there is none. " +
@@ -268,8 +268,9 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Restore an event (platform moderators)",
     description:
-      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself, except the child-safety " +
-      "and intimate-image ones, which need a verdict of their own. The gallery gets back " +
+      "Lifts a suspension, and dismisses its OPEN reports about the event itself, except the child-safety and " +
+      "intimate-image ones, which need a verdict of their own. The review ends too, unless one of its reports stays " +
+      "open: the event then comes back with status UNDER_REVIEW. The gallery gets back " +
       "the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its " +
       "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
       "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +

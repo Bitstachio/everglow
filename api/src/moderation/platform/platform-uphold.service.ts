@@ -59,13 +59,13 @@ export class PlatformUpholdService {
       );
     }
     if (report.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
-    const isForUphold = report.reason === ReportReason.CHILD_SAFETY || (await isModeratorReport(this.prisma, report));
-    if (!isForUphold || report.targetType === ReportTargetType.PHOTO) {
+    if (!(await this.isForUphold(report))) {
       throw new BadRequestException(
         RESPONSE_TEMPLATES.INVALID_VALUE(
           "action",
           PLATFORM_RESOLUTION_ACTIONS.UPHOLD,
-          "used on reports about a member or an event only, for child safety or about a moderator",
+          "used on reports about a member or an event only, for child safety or about a moderator, and never on an " +
+            "intimate image",
         ),
       );
     }
@@ -129,6 +129,17 @@ export class PlatformUpholdService {
       },
       "Report upheld by the platform",
     );
+  }
+
+  /**
+   * An image has a removal that upholds its report, also once it is gone. An
+   * intimate one needs it even when the event is suspended: it takes the cover
+   * down, and every identical photo with it.
+   */
+  private async isForUphold(report: Report): Promise<boolean> {
+    if (report.targetType === ReportTargetType.PHOTO) return false;
+    if (report.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) return false;
+    return report.reason === ReportReason.CHILD_SAFETY || (await isModeratorReport(this.prisma, report));
   }
 
   private async whatWasDoneToTheEvent(tx: Prisma.TransactionClient, report: Report): Promise<ReportClosedReason> {

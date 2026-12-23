@@ -766,10 +766,6 @@ export class ReportsService {
     const settledWithIt = this.settledWithPlatformVerdict(loaded, action, memberPhotos, reportedCover);
     // Removing a member can settle the reports they filed too (§6).
     const filedByRemoved = removedMemberId ? { eventId: loaded.eventId, reporterId: removedMemberId } : null;
-    const decided: PlatformCase = {
-      reports: { OR: [{ id: reportId }, settledWithIt, filedByRemoved].filter((where) => where !== null) },
-      eventId: loaded.targetType === ReportTargetType.EVENT ? loaded.eventId : null,
-    };
 
     let ownCase = false;
     let reviewLiftedFrom: Date | null = null;
@@ -778,6 +774,12 @@ export class ReportsService {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
       await lockEventReports(tx, loaded.eventId);
+      // Only what this verdict closes: a report it leaves open is no part of the case.
+      const closedWithIt = settledWithIt && (await withoutModeratorReports(tx, settledWithIt));
+      const decided: PlatformCase = {
+        reports: { OR: [{ id: reportId }, closedWithIt, filedByRemoved].filter((where) => where !== null) },
+        eventId: loaded.targetType === ReportTargetType.EVENT ? loaded.eventId : null,
+      };
       ownCase = await assertNotOwnCase(
         tx,
         moderatorId,
