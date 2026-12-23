@@ -546,7 +546,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     beforeEach(() => setEvent({ suspendedAt: anHourAgo(), underReviewAt: anHourAgo() }));
 
     it("is refused when another one was filed since, so none is dismissed unread", async () => {
-      await report();
+      await report({ createdAt: anHourAgo() });
       const old = await page();
       const { createdAt } = await report();
 
@@ -570,7 +570,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     });
 
     it("is refused when one was closed and one was filed since, which leaves as many as before", async () => {
-      const { id } = await report();
+      const { id } = await report({ createdAt: anHourAgo() });
       const old = await page();
       await close(id);
       await report();
