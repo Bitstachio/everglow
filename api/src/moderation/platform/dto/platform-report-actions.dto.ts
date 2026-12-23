@@ -56,7 +56,7 @@ export class ShownBeforeDismissalDto {
  * queue, and on a report whose photo is already gone, where REMOVE_PHOTO
  * upholds it. A report about the event itself takes no removal but an
  * intimate-image one's; suspending or deleting the event are their own
- * endpoints, and UPHOLD then closes a child-safety report about it.
+ * endpoints, and UPHOLD then closes a report about it that they left open.
  */
 export class ResolvePlatformReportDto extends OmitType(ReportVerdictDto, ["action"]) {
   @ApiProperty({
@@ -65,9 +65,9 @@ export class ResolvePlatformReportDto extends OmitType(ReportVerdictDto, ["actio
     description:
       "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban " +
       "them from rejoining through the invitation link, deleting the reported photo too when the report is about " +
-      "one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or " +
-      "an event was right, and the account or event has been dealt with already; closes this report alone and " +
-      "removes nothing.",
+      "one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was " +
+      "right, and the account or event has been dealt with already; for child-safety reports and those about a " +
+      "moderator only, closes this report alone and removes nothing.",
   })
   @IsIn(ACTIONS)
   action: PlatformResolutionAction;

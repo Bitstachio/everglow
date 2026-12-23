@@ -41,8 +41,8 @@ export class AccountSummaryDto {
 export class AccountListItemDto extends AccountSummaryDto {
   @ApiProperty({
     description:
-      "Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, " +
-      "every report GET /admin/reports lists under aboutCaller.",
+      "Reports about the account, its photos or an event cover it set, in either queue, OPEN and closed, without " +
+      "those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
   })
   reportsReceivedCount: number;
 }
@@ -126,8 +126,8 @@ export class AccountDetailResponseDto extends AccountSummaryDto {
   @ApiProperty({
     type: ReportCountsDto,
     description:
-      "Reports about the account or its photos, in either queue. On the caller's own account, every report " +
-      "GET /admin/reports lists under aboutCaller.",
+      "Reports about the account, its photos or an event cover it set, in either queue, without those about the " +
+      "caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
   })
   reportsReceived: ReportCountsDto;
 

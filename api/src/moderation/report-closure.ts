@@ -12,6 +12,7 @@ import {
 import { organizersKey } from "src/events/last-organizer";
 import { lockAllForTransaction, lockForTransaction } from "src/prisma/advisory-lock";
 import { SEVERE_REPORT_REASONS } from "./moderation.constants";
+import { keepModeratorReports } from "./moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
 
 /** Who closes reports as a side effect of a delete, and in which capacity. */
@@ -139,6 +140,8 @@ const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_
  *   still with the organizers close as TARGET_GONE, PHOTO_DELETED. The rest
  *   stay OPEN and move to the platform (TARGET_DELETED), to be judged on their
  *   evidence: deleting a photo doesn't make a serious report go away.
+ * - Whoever deletes it, reports about a moderator stay OPEN, and move to the
+ *   platform if they aren't there yet (keepModeratorReports).
  */
 export const closeReportsOnDeletedPhotos = async (
   tx: Prisma.TransactionClient,
@@ -147,11 +150,12 @@ export const closeReportsOnDeletedPhotos = async (
 ): Promise<DeletedTargetReports> => {
   if (photoIds.length === 0) return { closed: 0, escalated: [] };
 
+  const { settled, moved } = await keepModeratorReports(tx, { photoId: { in: photoIds }, status: ReportStatus.OPEN });
   const open: OpenReport[] = await tx.report.findMany({
-    where: { photoId: { in: photoIds }, status: ReportStatus.OPEN },
+    where: settled,
     select: { id: true, photoId: true, queue: true, reason: true, reporterId: true, reportedUserId: true },
   });
-  if (open.length === 0) return { closed: 0, escalated: [] };
+  if (open.length === 0) return { closed: 0, escalated: moved };
 
   const byPhoto = new Map<string, OpenReport[]>();
   for (const report of open) byPhoto.set(report.photoId!, [...(byPhoto.get(report.photoId!) ?? []), report]);
@@ -188,7 +192,7 @@ export const closeReportsOnDeletedPhotos = async (
   ]);
   const escalated = await escalateToPlatform(tx, toPlatform, ReportEscalation.TARGET_DELETED);
 
-  return { closed: actioned.count + targetGone.count, escalated };
+  return { closed: actioned.count + targetGone.count, escalated: [...moved, ...escalated] };
 };
 
 /** Whether this delete is a verdict on every OPEN report about the photo. */

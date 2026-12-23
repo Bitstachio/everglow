@@ -83,7 +83,7 @@ export class GalleriesByShareDto {
 }
 
 export class StorageBySizeDto {
-  @ApiProperty({ type: "integer", description: "Fewest members." })
+  @ApiProperty({ type: "integer", description: "Fewest members. 0 in the first, for a gallery everybody left." })
   from: number;
 
   @ApiProperty({ type: "integer", nullable: true, description: "Most members, included. Null for no upper end." })

@@ -34,6 +34,7 @@ describe("Platform lookups (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     asModerator(prisma);
+    prisma.user.findMany.mockResolvedValue([]);
   });
 
   describe("GET /admin/users", () => {

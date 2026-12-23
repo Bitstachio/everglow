@@ -62,6 +62,7 @@ import {
   underReviewThreshold,
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
+import { keepModeratorReports, withoutModeratorReports } from "./moderator-reports";
 import {
   assertNoOwnReportWaits,
   assertNotAboutModerator,
@@ -85,6 +86,7 @@ import {
   removalDueAtFor,
 } from "./report-deadlines";
 import {
+  EscalatedReport,
   PLATFORM_ESCALATIONS,
   escalateToPlatform,
   escalationAlertFields,
@@ -352,7 +354,9 @@ export class ReportsService {
   /**
    * Applies an organizer's decision to a report (docs/moderation.md, "Resolving
    * a report"). Every action closes all OPEN reports on the same target, so one
-   * decision settles what several members reported.
+   * decision settles what several members reported. Those about a moderator are
+   * decided one by one (keepModeratorReports): the rest of them go to the
+   * platform.
    */
   async resolveReport(
     reportId: string,
@@ -438,7 +442,7 @@ export class ReportsService {
       return this.dismissSevere(loaded, callerId, sameTarget, closable, shown);
     }
 
-    const { resolved, closedReports, removedMember, severeMoved, queued } = await this.prisma.$transaction(
+    const { resolved, closedReports, removedMember, movedReports, queued } = await this.prisma.$transaction(
       async (tx) => {
         await lockEventReports(tx, event.id);
         // Before any report's row, as filing takes it: a repeat could wait for the row while this waits for the lock.
@@ -450,13 +454,16 @@ export class ReportsService {
           data: resolution,
         });
         if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
-        if (dismissing && shown) await this.assertNoneUnread(tx, sameTarget, closable, shown);
+
+        const kept = sameTarget ? await keepModeratorReports(tx, { AND: [...closable, sameTarget] }) : null;
+        const closing = kept && (dismissing ? this.dismissedByOrganizer(kept.settled) : kept.settled);
+        if (dismissing && closing && shown) await this.assertNoneUnread(tx, closing, shown);
 
         // A dismissal never closes a severe report: those go to the platform.
         const severeToPlatform =
-          dismissing && sameTarget
+          dismissing && kept
             ? await tx.report.findMany({
-                where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
+                where: { AND: [kept.settled, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
                 select: { id: true },
               })
             : [];
@@ -466,18 +473,7 @@ export class ReportsService {
           ReportEscalation.SEVERE_DISMISSED,
         );
 
-        const others = sameTarget
-          ? await tx.report.updateMany({
-              where: {
-                AND: [
-                  ...closable,
-                  sameTarget,
-                  ...(dismissing ? [{ reason: { notIn: [...SEVERE_REPORT_REASONS] } }] : []),
-                ],
-              },
-              data: resolution,
-            })
-          : { count: 0 };
+        const others = closing ? await tx.report.updateMany({ where: closing, data: resolution }) : { count: 0 };
 
         // Rows first, inside the transaction; the photo's object goes after the
         // commit (below), as in an event delete.
@@ -495,12 +491,24 @@ export class ReportsService {
             }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
           : null;
 
-        const queued = await this.notifyRemovals(tx, { eventId: event.id, reportId, photo, removedMemberId });
-        return { resolved: acted, closedReports: others.count + 1, removedMember: member, severeMoved: moved, queued };
+        const queued = await this.notifyRemovals(tx, {
+          eventId: event.id,
+          reportId,
+          photo,
+          // Whoever was out already heard so then.
+          removedMemberId: member?.alreadyRemoved ? null : removedMemberId,
+        });
+        return {
+          resolved: acted,
+          closedReports: others.count + 1,
+          removedMember: member,
+          movedReports: [...(kept?.moved ?? []), ...moved],
+          queued,
+        };
       },
     );
     if (queued > 0) this.notifications.kick();
-    logEscalations(this.logger, severeMoved, ReportEscalation.SEVERE_DISMISSED, { callerId });
+    logEscalations(this.logger, movedReports, ReportEscalation.SEVERE_DISMISSED, { callerId });
     logEscalations(this.logger, removedMember?.reportsEscalated ?? [], ReportEscalation.TARGET_DELETED, { callerId });
     logEscalations(this.logger, removedMember?.filedReportsEscalated ?? [], ReportEscalation.SEVERE_DISMISSED, {
       callerId,
@@ -543,26 +551,31 @@ export class ReportsService {
     return resolved;
   }
 
+  /** What an organizer's dismissal closes of the reports it settles: the severe ones go to the platform (§3). */
+  private dismissedByOrganizer(settled: Prisma.ReportWhereInput): Prisma.ReportWhereInput {
+    return { AND: [settled, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] };
+  }
+
   /**
    * Refuses an organizer's dismissal that would close a report filed after
    * their screen loaded: nobody has read it, and its reporter couldn't send it
-   * again for days (§2). Severe ones don't count, since they go to the
-   * platform and are read there.
+   * again for days (§2). Severe ones and those about a moderator don't count,
+   * since they go to the platform and are read there.
    *
    * Run it under the target's lock, or one could still be saved between this
    * check and the write that closes them all, and once the report itself is
    * known to be theirs to decide. Only reports they can list are compared, so
    * the refusal says nothing of the others.
+   *
+   * @param closing What that write closes.
    */
   private async assertNoneUnread(
     tx: Prisma.TransactionClient,
-    sameTarget: Prisma.ReportWhereInput | null,
-    closable: Prisma.ReportWhereInput[],
+    closing: Prisma.ReportWhereInput,
     shown: ShownReportsDto,
   ): Promise<void> {
-    if (!sameTarget) return;
     const newest = await tx.report.findFirst({
-      where: { AND: [...closable, sameTarget, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] },
+      where: closing,
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     });
@@ -587,9 +600,11 @@ export class ReportsService {
       await lockEventReports(tx, loaded.eventId);
       // Before any report's row, as in resolveReport.
       if (shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
-      const severeOthers = sameTarget
+      const kept = sameTarget ? await keepModeratorReports(tx, { AND: [...closable, sameTarget] }) : null;
+      const closing = kept && this.dismissedByOrganizer(kept.settled);
+      const severeOthers = kept
         ? await tx.report.findMany({
-            where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
+            where: { AND: [kept.settled, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
             select: { id: true },
           })
         : [];
@@ -603,11 +618,11 @@ export class ReportsService {
       if (!escalated.some((report) => report.id === reportId)) {
         throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
       }
-      if (shown) await this.assertNoneUnread(tx, sameTarget, closable, shown);
+      if (closing && shown) await this.assertNoneUnread(tx, closing, shown);
 
-      const others = sameTarget
+      const others = closing
         ? await tx.report.updateMany({
-            where: { AND: [...closable, sameTarget, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] },
+            where: closing,
             data: {
               status: ReportStatus.DISMISSED,
               closedReason: RESOLUTION_CLOSED_REASON.DISMISS,
@@ -620,7 +635,7 @@ export class ReportsService {
       // Read before the commit: a read that failed after it would answer 500
       // for a saved verdict, and the retry would get 403 REPORT_ESCALATED.
       const report = await tx.report.findUniqueOrThrow({ where: { id: reportId } });
-      return { moved: escalated, dismissed: others.count, report };
+      return { moved: [...escalated, ...(kept?.moved ?? [])], dismissed: others.count, report };
     });
 
     logEscalations(this.logger, moved, ReportEscalation.SEVERE_DISMISSED, { callerId });
@@ -723,12 +738,13 @@ export class ReportsService {
    * on the same target, whoever filed it and in whichever queue, except that a
    * DISMISS leaves open the child-safety and intimate-image reports filed for
    * another reason than the one dismissed: each is its own request, and gets
-   * its own decision. On a photo that is already gone, REMOVE_PHOTO upholds the
-   * reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO
-   * when it is an intimate-image one: its image is the event's cover, and this
-   * is the verdict on it. Removing an intimate image also deletes its evidence
-   * copy: only the hash is kept (§7). A moderator never decides a report
-   * that is their own case (assertNotOwnCase).
+   * its own decision. So does every other report about a moderator, whatever
+   * it is for (keepModeratorReports). On a photo that is already gone,
+   * REMOVE_PHOTO upholds the reports. A report about the event itself takes
+   * DISMISS, or REMOVE_PHOTO when it is an intimate-image one: its image is the
+   * event's cover, and this is the verdict on it. Removing an intimate image
+   * also deletes its evidence copy: only the hash is kept (§7). A moderator
+   * never decides a report that is their own case (assertNotOwnCase).
    */
   async resolveAsPlatform(
     reportId: string,
@@ -804,15 +820,18 @@ export class ReportsService {
     const settledWithIt = this.settledWithPlatformVerdict(loaded, action, memberPhotos, reportedCover);
     // Removing a member can settle the reports they filed too (§6).
     const filedByRemoved = removedMemberId ? { eventId: loaded.eventId, reporterId: removedMemberId } : null;
-    const reports = { OR: [{ id: reportId }, settledWithIt, filedByRemoved].filter((where) => where !== null) };
 
     // The member may have filed one about the moderator, so nobody can be removed while one waits.
     if (removedMemberId) await assertNoOwnReportWaits(this.prisma, moderatorId, { eventId: loaded.eventId });
     let reviewLiftedFrom: Date | null = null;
+    let movedReports: EscalatedReport[] = [];
     const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
       await lockEventReports(tx, loaded.eventId);
+      // Only what this verdict closes: a report it leaves open is no part of the case.
+      const closedWithIt = settledWithIt && (await withoutModeratorReports(tx, settledWithIt));
+      const reports = { OR: [{ id: reportId }, closedWithIt, filedByRemoved].filter((where) => where !== null) };
       await (loaded.targetType === ReportTargetType.EVENT && loaded.eventId
         ? assertNotOwnEvent(tx, moderatorId, loaded.eventId, reports, refusal)
         : assertNotOwnCase(tx, moderatorId, reports, refusal));
@@ -832,8 +851,10 @@ export class ReportsService {
       });
       if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
-      const others = settledWithIt
-        ? await tx.report.updateManyAndReturn({ where: settledWithIt, data: resolution, select: { id: true } })
+      const kept = settledWithIt ? await keepModeratorReports(tx, settledWithIt) : null;
+      movedReports = kept?.moved ?? [];
+      const others = kept
+        ? await tx.report.updateManyAndReturn({ where: kept.settled, data: resolution, select: { id: true } })
         : [];
 
       const reportedPhoto = photo ? await tx.photo.deleteMany({ where: { id: photo.id } }) : { count: 0 };
@@ -881,13 +902,20 @@ export class ReportsService {
         removedMember: member,
         coverRemoved: cover.count > 0,
         queued: loaded.eventId
-          ? await this.notifyRemovals(tx, { eventId: loaded.eventId, reportId, photo, removedMemberId })
+          ? await this.notifyRemovals(tx, {
+              eventId: loaded.eventId,
+              reportId,
+              photo,
+              // Whoever was out already heard so then.
+              removedMemberId: member?.alreadyRemoved ? null : removedMemberId,
+            })
           : 0,
       };
     });
     if (queued > 0) this.notifications.kick();
     if (reviewLiftedFrom) this.logReviewLiftedByDismissal(loaded.eventId!, moderatorId, reviewLiftedFrom, reportId);
 
+    logEscalations(this.logger, movedReports, ReportEscalation.TARGET_IS_MODERATOR, { moderatorId });
     logEscalations(this.logger, removedMember?.reportsEscalated ?? [], ReportEscalation.TARGET_DELETED, {
       moderatorId,
     });
@@ -964,7 +992,8 @@ export class ReportsService {
     if (report.status !== ReportStatus.OPEN) return null;
     if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
     if (!eventId) return NOTHING;
-    const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    const onTarget = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    const settled = onTarget && (await withoutModeratorReports(db, onTarget));
     if (report.targetType === ReportTargetType.EVENT) {
       const closed = { OR: [{ id: report.id }, ...(settled ? [settled] : [])] };
       if (await isOwnEvent(db, moderatorId, eventId, closed)) return null;
@@ -1028,8 +1057,9 @@ export class ReportsService {
     if (report.status !== ReportStatus.OPEN) return null;
     if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
 
-    const others = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
-    if (!others) return report.createdAt;
+    const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    if (!settled) return report.createdAt;
+    const others = await withoutModeratorReports(db, settled);
     const newest = await db.report.findFirst({
       where: { OR: [{ id: report.id }, others] },
       orderBy: { createdAt: "desc" },
@@ -1040,7 +1070,8 @@ export class ReportsService {
 
   /**
    * The other OPEN reports a platform verdict closes with the report itself
-   * (resolveAsPlatform). Null when there is nothing else to close.
+   * (resolveAsPlatform), but for those about a moderator, which the caller
+   * leaves out. Null when there is nothing else to close.
    */
   private settledWithPlatformVerdict(
     report: Report & { evidence: Pick<ReportEvidence, "objectS3Key"> | null },

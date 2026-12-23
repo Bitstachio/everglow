@@ -90,9 +90,9 @@ export const REPORT_RESOLUTION_ACTIONS = {
 export type ReportResolutionAction = (typeof REPORT_RESOLUTION_ACTIONS)[keyof typeof REPORT_RESOLUTION_ACTIONS];
 
 /**
- * What a platform moderator does with one: the same, and UPHOLD for a
- * child-safety report about a member or an event that has been dealt with
- * already (PlatformUpholdService).
+ * What a platform moderator does with one: the same, and UPHOLD for a report
+ * about a member or an event that has been dealt with already, when it is for
+ * child safety or about a moderator (PlatformUpholdService).
  */
 export const PLATFORM_RESOLUTION_ACTIONS = { ...REPORT_RESOLUTION_ACTIONS, UPHOLD: "UPHOLD" } as const;
 

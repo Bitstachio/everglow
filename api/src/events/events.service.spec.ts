@@ -382,6 +382,8 @@ describe("EventsService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     // No blocks unless a test says otherwise.
     prisma.userBlock.findMany.mockResolvedValue([]);
     // Moderation needs no event unless a test says otherwise.

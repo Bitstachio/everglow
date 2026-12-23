@@ -67,6 +67,9 @@ const OWN_REPORT =
   "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they " +
   "organize.";
 
+const MODERATOR_REPORTS_STAY =
+  "Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. ";
+
 /** What an action does with the values its page showed (assertAsShown). */
 const AS_SHOWN =
   "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which " +
@@ -107,9 +110,9 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "List reports across events (platform moderators)",
     description:
-      "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or " +
-      "whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, " +
-      "whatever the queue, without who filed them or what they say.",
+      "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by " +
+      "queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. " +
+      "Reports about the caller come apart in aboutCaller, whatever the queue, without who filed them or what they say.",
   })
   @ApiWrappedResponse(PlatformReportListResponseDto, "Reports, in the order asked for")
   async listReports(
@@ -175,10 +178,12 @@ export class PlatformModerationController {
     summary: "Resolve any report (platform moderators)",
     description:
       "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, " +
-      "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. " +
+      "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, and " +
+      "that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
-      "UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the " +
+      "UPHOLD closes one report about a member or an event as right, when it is for child safety or about a " +
+      "moderator (400 on any other, and on an intimate image), once the " +
       "account or event is suspended or gone, or the member is removed from the event: until then 422 " +
       "REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; " +
       "authorityReportedAt in the answer is null when there is none. " +
@@ -288,9 +293,10 @@ export class PlatformModerationController {
     description:
       "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). " +
       "Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. " +
-      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. When those are all that keeps " +
-      "an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the " +
-      "page said so. " +
+      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. " +
+      MODERATOR_REPORTS_STAY +
+      "When the reports it closes are all that keeps an event nobody is in, the event is deleted soon after " +
+      "(lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the page said so. " +
       OWN_EVENT,
   })
   @ApiBody({ type: SuspendEventDto, required: false })
@@ -308,7 +314,8 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Restore an event (platform moderators)",
     description:
-      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back " +
+      "Lifts a suspension, and dismisses its OPEN reports about the event itself. The review ends too, unless one of " +
+      "them stays open: the event then comes back with status UNDER_REVIEW. The gallery gets back " +
       "the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its " +
       "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
       "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +
@@ -316,6 +323,7 @@ export class PlatformModerationController {
       AS_SHOWN +
       NO_MORE_LOST +
       "And when a report it would dismiss was filed since (newestEventReportAt). " +
+      MODERATOR_REPORTS_STAY +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
@@ -360,6 +368,7 @@ export class PlatformModerationController {
     summary: "Delete an event (platform moderators)",
     description:
       "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. " +
+      MODERATOR_REPORTS_STAY +
       "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, filed one of those reports, or is reported " +
       "in the event, unless that report was dismissed.",
   })
@@ -376,8 +385,8 @@ export class PlatformModerationController {
       "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports " +
       "as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
       "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the " +
-      "moderator has an OPEN report about the account. While a report about the moderator is OPEN, every account answers 403 OWN_REPORT_WAITS, before anything else is " +
-      "checked: a refusal for one account would say who filed it.",
+      "moderator has an OPEN report about the account. While a report about the moderator is OPEN, every account " +
+      "answers 403 OWN_REPORT_WAITS, before anything else is checked: a refusal for one account would say who filed it.",
   })
   @ApiNoContentResponse({ description: "Account suspended (empty data envelope at runtime)" })
   async suspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {

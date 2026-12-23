@@ -564,8 +564,8 @@ model Photo {
 // resolution columns agree with the status.
 model Report {
   id                      String              @id @default(uuid()) @db.Uuid
-  // Null once the event is deleted. An event with OPEN reports can't be
-  // deleted, so only closed reports outlive it (docs/moderation.md §7).
+  // Null once the event is deleted. Only the platform can delete one with OPEN
+  // reports, and those about a moderator stay OPEN then (docs/moderation.md §3).
   eventId                 String?             @db.Uuid
   // The event's title when the report was filed, so a report still says where
   // it came from after the event is gone. Same length as Event.title.
@@ -850,6 +850,8 @@ enum ReportEscalation {
   TARGET_DELETED
   CHILD_SAFETY
   INTIMATE_IMAGE
+  // Kept open for a verdict of its own when a decision closed the others.
+  TARGET_IS_MODERATOR
 }
 
 // A role on the platform itself, above any event (docs/moderation.md §8).

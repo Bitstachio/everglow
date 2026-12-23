@@ -18,8 +18,9 @@ import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
+import { keepModeratorReports } from "../moderator-reports";
 import { lockEvents } from "../report-closure";
-import { escalationAlertFields, escalationLogName } from "../report-escalation";
+import { EscalatedReport, escalationAlertFields, escalationLogName, logEscalations } from "../report-escalation";
 import { EvidenceService } from "./evidence.service";
 
 /** Copies removed per transaction: one linked report each, then one photo delete and one S3 batch. */
@@ -260,11 +261,12 @@ export class IdenticalCopiesService {
       });
       if (found.length === 0) break;
 
-      const { copies, linked, settled } = await this.prisma.$transaction((tx) =>
+      const { copies, linked, settled, moved } = await this.prisma.$transaction((tx) =>
         this.removeRows(tx, removedImage, found, sha256, now),
       );
       closed.push(...linked.map((report) => report.id), ...settled);
       this.alertOnChildSafetyCopies(removedImage, linked);
+      logEscalations(this.logger, moved, ReportEscalation.TARGET_IS_MODERATOR, { reportId: removedImage.id });
       if (copies.length > 0) await this.deleteObjects(copies, removedImage.id);
       count += copies.length;
       if (found.length < IDENTICAL_COPIES_CHUNK_SIZE) break;
@@ -285,7 +287,8 @@ export class IdenticalCopiesService {
 
   /**
    * One linked, already-actioned report per copy, with its snapshot; the
-   * copies' OPEN reports close as the platform's verdict; then the rows go,
+   * copies' OPEN reports close as the platform's verdict, except those about a
+   * moderator (keepModeratorReports); then the rows go,
    * which hides every copy at once. It takes turns with the verdicts in the
    * copies' events, then locks those events and the photo rows, each in id
    * order: two removals of the same image (a verdict, confirm, the backfill,
@@ -298,7 +301,7 @@ export class IdenticalCopiesService {
     found: Copy[],
     sha256: string,
     now: Date,
-  ): Promise<{ copies: Copy[]; linked: LinkedReport[]; settled: string[] }> {
+  ): Promise<{ copies: Copy[]; linked: LinkedReport[]; settled: string[]; moved: EscalatedReport[] }> {
     const eventIds = found.map((copy) => copy.eventId);
     await lockEvents(tx, { reports: eventIds });
     // Before their photos, as a delete of an event takes them. The linked reports need the events anyway.
@@ -310,7 +313,7 @@ export class IdenticalCopiesService {
       FOR UPDATE`;
     const present = new Set(locked.map((row) => row.id));
     const copies = found.filter((copy) => present.has(copy.id));
-    if (copies.length === 0) return { copies, linked: [], settled: [] };
+    if (copies.length === 0) return { copies, linked: [], settled: [], moved: [] };
 
     const closedBy = {
       closedByRole: ReportActorRole.PLATFORM,
@@ -351,14 +354,15 @@ export class IdenticalCopiesService {
     }
 
     const copyIds = copies.map((copy) => copy.id);
+    const others = await keepModeratorReports(tx, { photoId: { in: copyIds }, status: ReportStatus.OPEN });
     const settled = await tx.report.updateManyAndReturn({
-      where: { photoId: { in: copyIds }, status: ReportStatus.OPEN },
+      where: others.settled,
       data: { status: ReportStatus.ACTIONED, closedReason: ReportClosedReason.PHOTO_REMOVED, ...closedBy },
       select: { id: true },
     });
     await tx.photo.deleteMany({ where: { id: { in: copyIds } } });
 
-    return { copies, linked, settled: settled.map((report) => report.id) };
+    return { copies, linked, settled: settled.map((report) => report.id), moved: others.moved };
   }
 
   /**

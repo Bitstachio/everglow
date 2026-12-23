@@ -36,6 +36,7 @@ describe("EventLookupService", () => {
     prisma.event.findMany.mockResolvedValue([event] as never);
     prisma.plan.findUnique.mockResolvedValue(plan as never);
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.user.findMany.mockResolvedValue([]);
     (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.report.groupBy as jest.Mock).mockResolvedValue([]);
