@@ -79,8 +79,8 @@ To go back, unset it and deploy.
 | `POST /admin/events/:eventId/lift-review`       | `{ shown: { underReviewAt, loss } }`: end an event's review. `loss` is the event's `lossIfReviewEnds`: the photos, and maybe the event, that are deleted soon after |
 | `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
 | `POST /admin/events/:eventId/restore`           | `{ shown: { suspendedAt, underReviewAt, loss } }`, with the event's `lossIfRestored` as `loss`: lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
-| `PATCH /admin/events/:eventId`                  | `{ title?, description? }`: fix the event's text                                                          |
-| `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
+| `PATCH /admin/events/:eventId`                  | `{ title?, description?, shown }`: fix the event's text. `shown` has each field you change, as it is now                                                          |
+| `DELETE /admin/events/:eventId/cover`           | `?coverVersion=`, as the event shows it now: remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
 | `POST /admin/users/:userId/unsuspend`           | Lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
@@ -101,7 +101,7 @@ To go back, unset it and deploy.
 4. For a report about the event itself, decide on the event:
    - **Fine:** `POST /admin/events/:eventId/restore` dismisses its event reports and lifts the review. Dismissing the last OPEN event report with `PATCH` lifts the review as well.
    - **Fixable:** fix the title or description, or remove the cover, then restore.
-   - **An intimate-image report on the cover:** decide it on its own with `PATCH /admin/reports/:reportId`, whatever happens to the event. `REMOVE_PHOTO` removes the cover and every identical photo; `DISMISS` keeps it. Suspending or restoring the event leaves this report open.
+   - **An intimate-image report on the cover:** decide it on its own with `PATCH /admin/reports/:reportId`, whatever happens to the event. `REMOVE_PHOTO` removes the reported cover and every identical photo; `DISMISS` keeps it. When `eventHasAnotherCover` is true, the event has a cover that nobody has judged yet: look at it too. Suspending or restoring the event leaves this report open.
    - **Not acceptable:** `POST /admin/events/:eventId/suspend`, or `DELETE /admin/events/:eventId`.
 5. **Repeat offenders**, and anyone who targets others across events: `POST /admin/users/:userId/suspend`.
 
