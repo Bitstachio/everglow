@@ -26,7 +26,10 @@ import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
+import { lockEventReports } from "../report-closure";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
+import { eventLossAfter } from "./event-loss";
+import { lockEvent, ShownReview, whoEndedReview } from "./event-state";
 import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
 import {
   PlatformReportSort,
@@ -38,7 +41,7 @@ import {
   recentlyClosedCursor,
 } from "./platform-report-order";
 import { PlatformReportPage, ReportWithEvidence } from "./platform-report.mapper";
-import { assertAsShown, findLastAction, isAlready } from "./shown-state";
+import { assertAsShown, assertNoMoreLost, findLastAction, isAlready } from "./shown-state";
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
 export const MAX_HOLD_YEARS = 3;
@@ -496,30 +499,35 @@ export class PlatformModerationService {
 
   /**
    * Ends an event's review: joins and uploads work again, and the close job may
-   * remove its photos. Not for a moderator's own case (assertNotOwnCase).
+   * remove its photos. Only the review the page showed, and never with more
+   * photos lost than it said (assertAsShown, assertNoMoreLost). Not for a
+   * moderator's own case (assertNotOwnCase).
    */
-  async liftReview(eventId: string, moderatorId: string): Promise<void> {
-    const event = await this.prisma.event.findUnique({ where: { id: eventId }, select: { underReviewAt: true } });
-    if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
-    if (!event.underReviewAt) return;
-
-    const { lifted, ownCase } = await this.prisma.$transaction(async (tx) => {
+  async liftReview(eventId: string, moderatorId: string, shown: ShownReview): Promise<void> {
+    const lifted = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, eventId);
+      const event = await lockEvent(tx, eventId);
+      if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
-      // Only the review that was read: one that started since has its own reports to judge.
-      const { count } = await tx.event.updateMany({
-        where: { id: eventId, underReviewAt: event.underReviewAt },
-        data: { underReviewAt: null },
+      const { underReviewAt } = event;
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown: { underReviewAt: shown.underReviewAt },
+        current: { underReviewAt },
+        asked: { action: "EVENT_REVIEW_LIFTED", isSo: !underReviewAt },
+        whoChanged: () => whoEndedReview(tx, eventId, shown.underReviewAt, underReviewAt),
       });
-      if (count === 0) return { lifted: false, ownCase };
+      if (isRepeat || !underReviewAt) return null;
+      assertNoMoreLost(shown.loss, await eventLossAfter(tx, eventId, "END_REVIEW"));
+
+      await tx.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
       await recordAdminAction(tx, { action: "EVENT_REVIEW_LIFTED", actorId: moderatorId, eventId, ownCase });
-      return { lifted: true, ownCase };
+      return { underReviewAt, ownCase };
     });
-    if (!lifted) {
-      if ((await this.prisma.event.count({ where: { id: eventId } })) > 0) return;
-      throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
-    }
+    if (!lifted) return;
     this.logger.info(
-      { event: "event.review.lifted", eventId, moderatorId, underReviewAt: event.underReviewAt, ownCase, audit: true },
+      { event: "event.review.lifted", eventId, moderatorId, ...lifted, audit: true },
       "Event review lifted",
     );
   }
