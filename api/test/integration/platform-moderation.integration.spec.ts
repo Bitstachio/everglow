@@ -941,6 +941,10 @@ describe("Platform moderation (integration)", () => {
       ["nothing about what the page showed", { title: "Renamed", shown: undefined }],
       ["no title", {}],
       ["a description, which staff can't see", { title: "Renamed", description: null }],
+      [
+        "a description and the one the page showed, as it was once sent",
+        { title: "Renamed", description: null, shown: { title: "Summer BBQ", description: null } },
+      ],
       ["the description the page showed", { title: "Renamed", shown: { title: "Summer BBQ", description: null } }],
       ["null for the title the page showed", { title: "Renamed", shown: { title: null } }],
     ])("returns 400 for a PATCH with %s", async (_name, body) => {
