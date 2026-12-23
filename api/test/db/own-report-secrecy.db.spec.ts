@@ -267,6 +267,20 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       where: { eventId: events["stopped organizing"], userId: ids.moderator },
       data: { accessLevel: AccessLevel.PARTICIPANT },
     });
+    // One on the event itself, from after they stopped organizing it: a verdict on it is a decision on the event.
+    const { id: later } = await client.report.create({
+      data: {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.stranger,
+        targetType: ReportTargetType.EVENT,
+        reason: ReportReason.OTHER,
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: filedAt,
+        createdAt: new Date(filedAt.getTime() + 1),
+      },
+    });
+    reports["later, about the event"] = later;
     return world;
   };
 
