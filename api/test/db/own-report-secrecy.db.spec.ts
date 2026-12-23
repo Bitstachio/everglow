@@ -70,6 +70,7 @@ const each = (ids: Record<string, string>, path: (id: string) => string, ...bodi
   );
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const NOTHING_LOST = { photos: 0, event: false };
+const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
 /** A dismissal from a page that is up to date: no report is newer than now. */
 const dismissal = () => ({ action: "DISMISS", shown: { loss: NOTHING_LOST, newestTargetReportAt: inDays(0) } });
 
@@ -137,10 +138,10 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     each(
       reports,
       (id) => `/admin/reports/${id}/hold`,
-      ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason })),
+      ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason, shown: NOT_HELD })),
     ),
   "DELETE /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN&holdUntil=${inDays(30)}&holdReason=LEGAL`),
+    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
     each(reports, (id) => `/admin/reports/${id}/authority-report`, {
       reference: "CT-1",
@@ -351,8 +352,11 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     await reports.reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     told["a day later"] = await answersTo(world, isRead);
     const own = `/admin/reports/${world.reports.own}`;
-    await ask(world, "anotherModerator", "GET", [own]);
-    await ask(world, "anotherModerator", "PUT", [`${own}/hold`, { until: inDays(30), reason: "CHILD_SAFETY" }]);
+    // Opening one about child safety holds it, so what the page showed isn't the same for every report.
+    const opened = (await ask(world, "anotherModerator", "GET", [own])).body.data as Record<string, unknown>;
+    const shown = Object.fromEntries(Object.keys(NOT_HELD).map((field) => [field, opened[field]]));
+    const hold = { until: inDays(30), reason: "CHILD_SAFETY", shown };
+    expect((await ask(world, "anotherModerator", "PUT", [`${own}/hold`, hold])).status).toBe(200);
     expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (route) => !isRead(route), renew);

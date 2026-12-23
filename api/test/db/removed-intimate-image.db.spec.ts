@@ -341,7 +341,13 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       const intimate = await newReport({ eventId, photo }, INTIMATE);
       const discard = (ids: string[]) => EvidenceService.prototype.discardImages.call(evidence, ids) as Promise<void>;
       jest.spyOn(evidence, "discardImages").mockImplementationOnce(async (ids) => {
-        await platform.setHold(other, moderatorId, held().holdUntil, ReportHoldReason.LAW_ENFORCEMENT);
+        await platform.setHold(
+          other,
+          moderatorId,
+          held().holdUntil,
+          ReportHoldReason.LAW_ENFORCEMENT,
+          await reportAsShown(prisma, other),
+        );
         await discard(ids);
       });
 

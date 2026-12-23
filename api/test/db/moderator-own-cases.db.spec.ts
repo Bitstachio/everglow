@@ -742,6 +742,8 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   describe("a report about the moderator", () => {
     const NOTE = "A private note";
     const inADay = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+    // Another day than the reports are held until: a hold that changes nothing isn't logged.
+    const inTwoDays = () => new Date(Date.now() + 48 * 60 * 60 * 1000);
     const withSubject = (subjectUserId: string | null) => ({
       note: NOTE,
       queue: ReportQueue.PLATFORM,
@@ -776,7 +778,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     const actions: [string, (reportId: string, callerId: string) => Promise<unknown>][] = [
       ["opened", (reportId, callerId) => moderation.openReport(reportId, callerId)],
       ["looked at", (reportId, callerId) => moderation.openEvidence(reportId, callerId)],
-      ["held", (reportId, callerId) => moderation.setHold(reportId, callerId, inADay(), "LEGAL")],
+      [
+        "held",
+        async (reportId, callerId) =>
+          moderation.setHold(reportId, callerId, inTwoDays(), "LEGAL", await reportAsShown(prisma, reportId)),
+      ],
       [
         "released",
         async (reportId, callerId) => moderation.releaseHold(reportId, callerId, await reportAsShown(prisma, reportId)),
