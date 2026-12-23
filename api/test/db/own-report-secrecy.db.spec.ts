@@ -541,6 +541,78 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     });
   });
 
+  // A report about a moderator stays open whatever else is decided. Were it only the serious ones, the moderator could
+  // tell theirs from the rest by its staying open (docs/moderation.md §3).
+  describe.each(PLACES)("once another moderator decided something else in an event they %s", (place) => {
+    type Others = Record<"member" | "photo" | "event", string>;
+    const verdict = (reportId: string, body: object): [string, Request] => [
+      "PATCH",
+      [`/admin/reports/${reportId}`, body],
+    ];
+    const decisions: Record<string, (eventId: string, others: Others) => [string, Request][]> = {
+      "suspended the event": (eventId) => [["POST", [`/admin/events/${eventId}/suspend`]]],
+      "deleted the event": (eventId) => [["DELETE", [`/admin/events/${eventId}`]]],
+      "removed their photo for another report": (_, { photo }) => [verdict(photo, { action: "REMOVE_PHOTO" })],
+      "dismissed another report about the same": (_, others) =>
+        Object.values(others).map((id) => verdict(id, dismissal())),
+    };
+
+    const toldAfter = async (decision: string, filed: Filed): Promise<Answers> => {
+      const world = await createWorld(place, filed);
+      const { ids, reports } = world;
+      const eventId = world.events[place];
+      const { id: photoId, s3Key } = await client.photo.findFirstOrThrow({
+        where: { eventId, addedById: ids.moderator },
+      });
+      const other = {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.host,
+        reportedUserId: ids.moderator,
+        reason: ReportReason.OTHER,
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: before(5),
+      };
+      const evidence = { create: { objectS3Key: s3Key, subjectUserId: ids.moderator } };
+      const [member, photo] = [
+        await client.report.create({ data: { ...other, targetType: "MEMBER", createdAt: before(6) } }),
+        await client.report.create({
+          data: { ...other, targetType: "PHOTO", photoId, evidence, createdAt: before(5) },
+        }),
+      ];
+      Object.assign(reports, { "another about them": member.id, "another about their photo": photo.id });
+
+      const others = { member: member.id, photo: photo.id, event: reports["about the event"] };
+      for (const [method, one] of decisions[decision](eventId, others)) {
+        expect((await ask(world, "anotherModerator", method, one)).status).toBeLessThan(300);
+      }
+      expect(await client.report.findUniqueOrThrow({ where: { id: reports.own } })).toMatchObject({ status: "OPEN" });
+      return answersTo(world, isRead);
+    };
+
+    it.each(Object.keys(decisions))("doesn't tell what theirs is for: they %s", async (decision) => {
+      const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
+      const told = await toldAfter(decision, usual);
+
+      const { MEMBER, PHOTO, EVENT } = ReportTargetType;
+      const { SPAM, CHILD_SAFETY } = ReportReason;
+      const others: Partial<Filed>[] = [
+        { about: MEMBER, reason: CHILD_SAFETY },
+        { about: PHOTO, reason: SPAM },
+        { about: PHOTO, reason: CHILD_SAFETY },
+        // One about child safety puts the event under review, which they see anyway (docs/moderation.md §8).
+        ...(place !== "visited" ? [{ about: EVENT, reason: SPAM }] : []),
+      ];
+      for (const filed of others) {
+        const other = await toldAfter(decision, { ...usual, ...filed });
+        expect({ filed, differ: differences({ [decision]: told }, { [decision]: other }) }).toEqual({
+          filed,
+          differ: [],
+        });
+      }
+    });
+  });
+
   describe.each(PLACES)("in an event they %s", (place) => {
     const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
     let told: Record<string, Answers>;
