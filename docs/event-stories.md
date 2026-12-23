@@ -10,7 +10,15 @@ A guest taps **Story** on an event and gets a finished picture made from its pho
 
 ### Round 2: photos on white cards (current)
 
-<!-- round-2 -->
+<img src="https://github.com/Bitstachio/everglow/blob/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-2/overview.png?raw=true" width="900" alt="Six story designs with photos on white cards">
+
+The suggested three, larger, and the screens:
+
+<img src="https://github.com/Bitstachio/everglow/blob/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-2/picks.png?raw=true" width="800" alt="Same view, Paper band and Torn in two">
+
+<img src="https://github.com/Bitstachio/everglow/blob/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-2/flow.png?raw=true" width="800" alt="The story screen, swiping, writing the words and swapping a photo">
+
+More: [long names and no text](https://github.com/Bitstachio/everglow/blob/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-2/text-cases.png), [all files with the HTML](https://github.com/Bitstachio/everglow/tree/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-2).
 
 | | Design | Photos | Good for |
 | --- | --- | --- | --- |
@@ -27,7 +35,11 @@ Weak points: the band in 2 can cover a face. 4 could use a softer background. 5 
 
 ### Round 1: film strips (dropped)
 
-<!-- round-1 -->
+<img src="https://github.com/Bitstachio/everglow/blob/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-1/overview.png?raw=true" width="800" alt="Contact sheet, print envelope and test strip">
+
+<img src="https://github.com/Bitstachio/everglow/blob/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-1/flow.png?raw=true" width="700" alt="The first flow, with loading, no Instagram, no connection and a failed export">
+
+Its loading and error screens still apply. [All files with the HTML](https://github.com/Bitstachio/everglow/tree/70ae3b3a15cee9bd92f757d862e61f6218dd5a1e/pr-832/round-1).
 
 Dropped because the story shouldn't have a film strip, and because "23 of us, 142 photos" says little to anyone else. Counts can come back as a suggestion in the text, never by default.
 
