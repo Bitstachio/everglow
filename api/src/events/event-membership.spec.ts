@@ -53,6 +53,7 @@ describe("removeMemberInTransaction", () => {
     await expect(
       removeMemberInTransaction(prisma, { eventId, userId, removedById, removedByRole: "ORGANIZER", photos: "KEEP" }),
     ).resolves.toEqual({
+      alreadyRemoved: false,
       photoKeys: [],
       photosDeleted: 0,
       reportsClosed: 0,
@@ -164,6 +165,7 @@ describe("removeMemberInTransaction", () => {
     );
     expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ids } } });
     expect(result).toEqual({
+      alreadyRemoved: false,
       photoKeys: ["photos/a", "photos/b"],
       photosDeleted: 2,
       reportsClosed: 3,
