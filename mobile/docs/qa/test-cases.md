@@ -189,6 +189,7 @@ Drawing chapter: _Report and block_.
 | MOD-09 | P2  | Went to Everglow         | Organizer opens an escalated report                   | Says it's with Everglow, nothing more                                                                                               | Not run                                                                 |
 | MOD-10 | P1  | Block someone            | Person menu → Block <name> → confirm                  | "<name> is blocked"; their photos disappear for you on every roll                                                                   | Not run                                                                 |
 | MOD-11 | P2  | Organizers stay visible  | Block an organizer of a roll you're in                | The organizer is not hidden inside their own roll                                                                                   | Not run                                                                 |
+| MOD-12 | P1  | Reported again since     | Open a report; another comes in; tap Keep it          | Stays, says it has changed, shows both reports; the next tap closes both                                                            | Not run: 2 devices                                                      |
 
 Note on MOD-04: reporting a person you already have an open report on returns 201 but keeps the original report and reason (API behaviour). The app shows "Report sent" either way.
 
