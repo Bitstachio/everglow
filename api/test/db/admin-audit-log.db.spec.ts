@@ -290,6 +290,19 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
       await expectLeftOut(await onAccount());
     });
 
+    it("leaves out what others did to a report they filed while it is open, and shows it once closed", async () => {
+      const onMember = { action: "REPORT_VIEWED", createdAt: new Date("2026-12-09T00:00:00Z") } as const;
+      const reportId = await newReport({ reporterId: readerId, reportedUserId: memberId });
+      const hidden = await record({ ...onMember, reportId });
+      await expectLeftOut(hidden);
+      const onAnothers = await record({ ...onMember, reportId: await newReport({ reportedUserId: memberId }) });
+      expect(await idsOf({ action: ["REPORT_VIEWED"] })).toEqual([onAnothers]);
+
+      await prisma.report.update({ where: { id: reportId }, data: dismissed });
+
+      expect((await idsOf({ action: ["REPORT_VIEWED"] })).sort()).toEqual([hidden, onAnothers].sort());
+    });
+
     const othersCases: [string, () => Promise<string>][] = [
       ["an event they are no part of", onEvent],
       [

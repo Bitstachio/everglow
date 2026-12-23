@@ -30,8 +30,8 @@ export class AdminAuditLogController {
     summary: "List what moderators did (platform moderators)",
     description:
       "Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the " +
-      "account or event is gone. What other moderators did to a report about the caller, or to an event or " +
-      "account that is the caller's own case, is left out.",
+      "account or event is gone. What other moderators did to a report about the caller, to an open report they filed, or " +
+      "to an event or account that is their own case, is left out.",
   })
   @ApiWrappedResponse(AdminAuditListResponseDto, "The entries, newest first")
   async list(

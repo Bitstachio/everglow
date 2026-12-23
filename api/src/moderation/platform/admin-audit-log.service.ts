@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { AdminAuditEntry, Prisma, ReportTargetType } from "generated/prisma/client";
+import { AdminAuditEntry, Prisma, ReportStatus, ReportTargetType } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { KEYSET_ORDER_BY, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
@@ -70,9 +70,9 @@ export class AdminAuditLogService {
 
   /**
    * Leaves out what was done to a report about the caller, whose hold, reason
-   * or report to the police GET /admin/reports keeps from them, and to an event
-   * or an account that is their own case: nobody follows a case they have to
-   * stay out of. What counts is whose case it is now, as for a decision on it.
+   * or report to the police GET /admin/reports keeps from them, and to an OPEN
+   * report they filed, an event or an account that is their own case: nobody
+   * follows a case they have to stay out of. What counts is whose case it is now, as for a decision on it.
    */
   private async exceptOwnCases(moderatorId: string): Promise<Prisma.AdminAuditEntryWhereInput> {
     const [aboutCaller, eventIds, accountIds] = await Promise.all([
@@ -80,12 +80,17 @@ export class AdminAuditLogService {
       findOwnEventIds(this.prisma, moderatorId),
       findOwnAccountIds(this.prisma, moderatorId),
     ]);
-    // A verdict on a report about the event is a decision on the event. One about somebody in it isn't.
-    const aboutEvents = await this.prisma.report.findMany({
-      where: { eventId: { in: eventIds }, targetType: ReportTargetType.EVENT },
+    const ownReports = await this.prisma.report.findMany({
+      where: {
+        OR: [
+          { status: ReportStatus.OPEN, reporterId: moderatorId },
+          // A verdict on a report about the event is a decision on the event. One about somebody in it isn't.
+          { eventId: { in: eventIds }, targetType: ReportTargetType.EVENT },
+        ],
+      },
       select: { id: true },
     });
-    const reportIds = [...aboutCaller, ...aboutEvents.map(({ id }) => id)];
+    const reportIds = [...aboutCaller, ...ownReports.map(({ id }) => id)];
     // `notIn` alone would drop the entries that have none: NULL is not "not in" anything.
     return {
       AND: [

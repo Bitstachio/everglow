@@ -762,6 +762,7 @@ Log lines are deleted after 90 days, and nobody can page through them. `AdminAud
 - **Names and titles are looked up when it is read.** They are null once the account is deleted or being deleted, or the event is gone. A deleted event keeps the title on the entry's report, while that is kept.
 - **A moderator doesn't see what others did in their own case**, but sees the rest. Left out is what others did to:
   - **a report about them.** A hold, its reason or a police report on it would tell them what `GET /admin/reports` keeps from them;
+  - **an OPEN report they filed**, whatever it is about. Other people's reports on the same photo or person stay;
   - **an event that is their own case**, or a report about that event: by the same rule that keeps them from deciding on it (`findOwnEventIds`). What was done about somebody else in the event stays;
   - **an account they have an OPEN report about**, or their own (`findOwnAccountIds`).
 - **Nothing says that something is left out.** The query does it, so there is no count, no short page and no difference with a filter on. What they did themselves always stays.
