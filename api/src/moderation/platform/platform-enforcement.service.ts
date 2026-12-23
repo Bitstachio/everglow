@@ -4,6 +4,7 @@ import {
   Prisma,
   ReportActorRole,
   ReportClosedReason,
+  ReportEscalation,
   ReportReason,
   ReportStatus,
   ReportTargetType,
@@ -22,9 +23,11 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
+import { keepModeratorReports } from "../moderator-reports";
 import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
+import { logEscalations } from "../report-escalation";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -50,7 +53,8 @@ export class PlatformEnforcementService {
   /**
    * Hides the event from its members and makes it read-only. Its OPEN reports
    * about the event itself close as EVENT_SUSPENDED: this is the verdict on
-   * them, except on the intimate-image ones (settledWithTheEvent). Idempotent.
+   * them, except on the intimate-image ones (settledWithTheEvent) and those
+   * about a moderator (keepModeratorReports). Idempotent.
    */
   async suspendEvent(eventId: string, moderatorId: string): Promise<void> {
     const event = await this.findEvent(eventId);
@@ -62,8 +66,9 @@ export class PlatformEnforcementService {
       await tx.event
         .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
+      const { settled } = await keepModeratorReports(tx, this.settledWithTheEvent(eventId));
       const { count } = await tx.report.updateMany({
-        where: this.settledWithTheEvent(eventId),
+        where: settled,
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
       });
       await recordAdminAction(tx, {
@@ -84,7 +89,8 @@ export class PlatformEnforcementService {
   /**
    * Lifts a suspension and a review together, and dismisses the OPEN reports
    * about the event itself: the event is fine as it is, or fine once fixed.
-   * Its intimate-image ones stay OPEN (settledWithTheEvent). Its gallery gets
+   * Its intimate-image ones stay OPEN (settledWithTheEvent), and so do those
+   * about a moderator (keepModeratorReports). Its gallery gets
    * back the days the suspension took (giveBackSuspendedDays), whatever number
    * of events its creator has open by now: a limit is no reason to keep one
    * suspended.
@@ -99,8 +105,9 @@ export class PlatformEnforcementService {
       await tx.event
         .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
+      const { settled } = await keepModeratorReports(tx, this.settledWithTheEvent(eventId));
       const { count } = await tx.report.updateMany({
-        where: this.settledWithTheEvent(eventId),
+        where: settled,
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
       });
       await recordAdminAction(tx, {
@@ -194,18 +201,20 @@ export class PlatformEnforcementService {
   /**
    * Deletes the event as the platform's verdict, whatever its state. Its OPEN
    * reports close first, as EVENT_DELETED, so they outlive it as a record
-   * with the event's title. Then it goes as an organizer's delete does: rows
+   * with the event's title. Those about a moderator outlive it OPEN, to be
+   * decided on what is kept of them (keepModeratorReports). Then it goes as an organizer's delete does: rows
    * in the transaction, objects after, with evidence copies made first.
    */
   async deleteEvent(eventId: string, moderatorId: string): Promise<void> {
     await this.findEvent(eventId);
 
-    const { photoKeys, coverKey, closedIds, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { photoKeys, coverKey, closedIds, moved, ownCase } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, eventId);
       // It settles the reports on the event's photos and members as well.
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId, { eventId });
+      const { settled, moved } = await keepModeratorReports(tx, { eventId, status: ReportStatus.OPEN });
       const reports = await tx.report.updateManyAndReturn({
-        where: { eventId, status: ReportStatus.OPEN },
+        where: settled,
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
         select: { id: true },
       });
@@ -229,6 +238,7 @@ export class PlatformEnforcementService {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
         closedIds: reports.map((report) => report.id),
+        moved,
         ownCase,
       };
     });
@@ -246,6 +256,7 @@ export class PlatformEnforcementService {
       },
       "Event deleted by the platform",
     );
+    logEscalations(this.logger, moved, ReportEscalation.TARGET_IS_MODERATOR, { moderatorId });
     await this.photoPurgeService.purgeObjects(coverKey ? [...photoKeys, coverKey] : photoKeys, {
       event: ALERT_EVENTS.EVENT_PHOTOS_PURGED,
       eventId,

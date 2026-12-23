@@ -27,6 +27,8 @@ describe("closeReportsOnDeletedPhotos", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.report.updateMany.mockResolvedValue({ count: 1 });
     prisma.$queryRaw.mockResolvedValue([]);
   });

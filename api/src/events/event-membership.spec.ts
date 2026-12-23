@@ -14,6 +14,8 @@ describe("removeMemberInTransaction", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
     prisma.photo.findMany.mockResolvedValue(uploaded as never);
     prisma.photo.deleteMany.mockResolvedValue({ count: uploaded.length });
