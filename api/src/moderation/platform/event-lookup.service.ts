@@ -15,6 +15,7 @@ import { EventStatus, eventStatusOf } from "src/events/events.constants";
 import { EventLimits, EventPlanService, EventUsage, eventsInGalleryState } from "src/plans/event-plan.service";
 import { calendarDateOf, galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { galleryStateOf } from "src/plans/plans.constants";
+import { withPresentRelation } from "src/prisma/present-relation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { findReportIdsAbout, isOwnEvent } from "../own-case";
 import {
@@ -179,7 +180,7 @@ export class EventLookupService {
       coverVersion: coverVersionOf(event.coverS3Key),
       ...onceDecided,
       openReports,
-      organizers: organizers.map(toMember),
+      organizers: withPresentRelation(organizers, "user").map(toMember),
       members,
     };
   }
@@ -216,7 +217,7 @@ export class EventLookupService {
       take: limit + 1,
     });
     const page = toKeysetPage(members, limit);
-    return { items: page.items.map(toMember), nextCursor: page.nextCursor };
+    return { items: withPresentRelation(page.items, "user").map(toMember), nextCursor: page.nextCursor };
   }
 
   /**
@@ -267,7 +268,7 @@ export class EventLookupService {
       orderBy: KEYSET_ORDER_BY_OLDEST,
       distinct: ["eventId"],
     });
-    return new Map(organizers.map(({ eventId, user }) => [eventId, toPerson(user)]));
+    return new Map(withPresentRelation(organizers, "user").map(({ eventId, user }) => [eventId, toPerson(user)]));
   }
 
   private async countOpenReports(eventIds: string[], moderatorId: string): Promise<Map<string | null, number>> {
