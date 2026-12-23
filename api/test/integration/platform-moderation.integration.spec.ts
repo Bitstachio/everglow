@@ -794,7 +794,7 @@ describe("Platform moderation (integration)", () => {
     beforeEach(() => {
       asModerator(prisma);
       // A restore reads the event's review under a lock.
-      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null }]);
+      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date(SHOWN_EVENT.underReviewAt) }]);
       s3Service.deleteObject.mockReset();
       s3Service.deleteObjects.mockReset();
       evidence.discardImages.mockClear();
