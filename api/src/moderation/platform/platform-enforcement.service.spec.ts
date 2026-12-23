@@ -1,5 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
-import { Prisma, PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient, ReportTargetType } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
@@ -343,14 +343,15 @@ describe("PlatformEnforcementService", () => {
     );
 
     it("counts an event the moderator organized while there was a report about it", async () => {
-      prisma.report.findMany.mockResolvedValue([]);
+      const aboutEvent = { id: "a-report", targetType: ReportTargetType.EVENT, eventId, reporterId: null };
+      prisma.report.findMany.mockResolvedValue([aboutEvent] as never);
       prisma.reportFormerOrganizer.findMany.mockResolvedValue([{ reportId: "a-report", userId: moderatorId }]);
 
       await expect(service.restoreEvent(eventId, moderatorId, shown)).rejects.toMatchObject({
         response: { code: "CANNOT_DECIDE_OWN_CASE" },
       });
       expect(prisma.reportFormerOrganizer.findMany).toHaveBeenCalledWith({
-        where: { report: { eventId } },
+        where: { report: { id: { in: ["a-report"] } } },
         select: { reportId: true, userId: true },
       });
     });
