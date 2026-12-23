@@ -97,7 +97,7 @@ The keys are in the shared `RequestKey` table, under the scope `EVENT_CREATE` ([
 
 ### Two requests at once
 
-Concurrent requests can't slip past a limit. Creates by the same person, and joins to the same event, take a Postgres advisory lock for their count and insert. Upload batches share the reservation's Serializable transaction.
+Concurrent requests can't slip past a limit. Creates by the same person, joins to the same event, and upload batches for the same gallery each take a Postgres advisory lock for their count and insert, so they run one after the other.
 
 ### Time zones
 
