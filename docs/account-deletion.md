@@ -130,10 +130,11 @@ This is a small **saga / state machine** for dual-store delete. Durable intent l
    already-revoked token)
 6. Delete Auth0 user (idempotent: already-gone / 404 counts as success)
 7. Set auth0DeletedAt
-8. In one transaction: lock the row, upsert the DeletedProviderSub tombstone with
-   the account's suspension and event bans, null its username on report
-   evidence (except under a child-safety or law-enforcement hold), then delete
-   the User row (§6a)
+8. In one transaction: take turns with the verdicts on the OPEN reports that name
+   the account, lock the events whose rows or bans it writes (moderation.md §9),
+   lock the row, upsert the DeletedProviderSub tombstone with the account's
+   suspension and event bans, delete the User row, then null its username on
+   report evidence (except under a child-safety or law-enforcement hold) (§6a)
 ```
 
 Step 5 exists because Apple treats the app as still authorised until the token is revoked, and that token lives on the Auth0 user, so it must be revoked before the user is deleted. It repeats on every pass that still has an Auth0 user, which is safe. See [authentication.md](./authentication.md#10-sign-in-with-apple) for the rule and the ops setup.

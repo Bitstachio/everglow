@@ -87,15 +87,17 @@ export const useReportCheckScreen = () => {
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });
 
   const decide = async (action: ResolveReportDto["action"], photos?: MemberPhotos) => {
-    const candidates = group?.decidable ?? [];
-    if (!candidates.length || !start()) return;
+    if (!group?.decidable.length || !start()) return;
     setError(null);
     let failure: unknown;
+    // Keeping it closes every report on it, so say which was the newest on the screen: the API refuses to close one
+    // that came in since (CHANGED_SINCE_SHOWN). The screen then stays, and the mutation loads the reports again.
+    const shown = action === "DISMISS" ? { newestTargetReportAt: group.newestAt } : undefined;
     // An organizer can't decide on a report they filed themselves, but another
     // report on the same frame or person closes theirs with it.
-    for (const report of candidates) {
+    for (const report of group.decidable) {
       try {
-        await resolve.mutateAsync({ eventId, reportId: report.id, action, ...(photos ? { photos } : {}) });
+        await resolve.mutateAsync({ eventId, reportId: report.id, action, photos, shown });
         whenInFront(onBack);
         return;
       } catch (caught) {

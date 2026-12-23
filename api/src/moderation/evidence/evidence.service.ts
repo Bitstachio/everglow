@@ -257,6 +257,8 @@ export class EvidenceService {
       async (tx) => {
         // A hold set before this keeps the copy; one that comes now waits and sees it gone.
         await lockReports(tx, [reportId]);
+        // quarantine doesn't: a copy it makes meanwhile waits here to record its key, then finds the image discarded.
+        await tx.$queryRaw`SELECT 1 FROM "ReportEvidence" WHERE "id" = ${id}::uuid FOR UPDATE`;
         const evidence = await tx.reportEvidence.findUnique({ where: { id }, include: { report: true } });
         if (!evidence || keepsItsCopy(evidence.report, now)) return null;
         if (evidence.evidenceS3Key) await this.s3Service.deleteObject(evidence.evidenceS3Key);
@@ -679,17 +681,31 @@ export class EvidenceService {
     );
   }
 
+  /** The image was discarded (discardImage) while this copy was made. One that can't be deleted is left to the daily job. */
+  private async discardLateCopy({ id, reportId }: QuarantineCandidate, evidenceS3Key: string): Promise<void> {
+    try {
+      await this.s3Service.deleteObject(evidenceS3Key);
+    } catch (error) {
+      this.logDiscardFailed(error, reportId);
+      await this.prisma.reportEvidence.updateMany({ where: { id }, data: { evidenceS3Key } });
+    }
+  }
+
   private async quarantine(candidate: QuarantineCandidate): Promise<boolean> {
     if (!candidate.objectS3Key) return true;
 
     const evidenceS3Key = buildEvidenceS3Key(candidate.reportId, candidate.objectS3Key);
     try {
       const { sha256 } = await this.s3Service.copyObject(candidate.objectS3Key, evidenceS3Key);
-      await this.prisma.reportEvidence.update({
-        where: { id: candidate.id },
+      const { count } = await this.prisma.reportEvidence.updateMany({
+        where: { id: candidate.id, objectS3Key: { not: null } },
         // S3 may return no hash; one already known stays.
         data: { evidenceS3Key, sha256: sha256 ?? undefined, quarantinedAt: new Date(), quarantineFailedAt: null },
       });
+      if (count === 0) {
+        await this.discardLateCopy(candidate, evidenceS3Key);
+        return true;
+      }
       this.logger.info(
         { event: "report.evidence.quarantined", reportId: candidate.reportId, audit: true },
         "Reported object copied to evidence",

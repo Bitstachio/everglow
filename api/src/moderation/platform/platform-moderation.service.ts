@@ -110,7 +110,7 @@ const whoChangedHold =
  * owns so that both queues close reports the same way (docs/moderation.md §8).
  * Every action is audit-logged with the moderator's id, and kept in the
  * permanent audit log (recordAdminAction). A report about the moderator stays
- * shut to them while another one can act on it (assertNotAboutModerator).
+ * shut to them (assertNotAboutModerator).
  */
 @Injectable()
 export class PlatformModerationService {
@@ -126,8 +126,7 @@ export class PlatformModerationService {
   /**
    * Reports across events, in the order asked for: the platform's OPEN ones,
    * oldest first, unless asked otherwise. The ones about the moderator are in no page. They come apart
-   * with the first one, without their details, even when nobody else can act:
-   * they open on their own page, which logs it.
+   * with the first one, without their details.
    */
   async listReports(moderatorId: string, query: ListPlatformReportsQueryDto): Promise<PlatformReportPage> {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
@@ -138,7 +137,7 @@ export class PlatformModerationService {
       this.findAboutCaller(query, aboutCaller),
     ]);
     // Asked again of what was read: one may have become theirs since the ids were.
-    const aboutThem = await findReportsAbout(this.prisma, moderatorId, [...page.items, ...own]);
+    const aboutThem = await findReportsAbout(this.prisma, moderatorId, page.items);
     const items = page.items.filter((report) => !aboutThem.has(report.id));
     if (items.length > 0) {
       this.logger.info(
@@ -148,10 +147,7 @@ export class PlatformModerationService {
     }
     return {
       items,
-      aboutCaller: own.map((report) => ({
-        report,
-        waitsForAnotherModerator: aboutThem.get(report.id) ?? false,
-      })),
+      aboutCaller: own,
       nextCursor: page.nextCursor,
     };
   }
@@ -207,16 +203,15 @@ export class PlatformModerationService {
   /** Opens a report with who filed it and what they wrote, once who looked is recorded (`report.viewed`). */
   async openReport(reportId: string, moderatorId: string): Promise<ReportWithEvidence> {
     const report = await this.getReport(reportId);
-    const ownCase = await assertNotAboutModerator(this.prisma, moderatorId, report);
+    await assertNotAboutModerator(this.prisma, moderatorId, report);
     await recordAdminAction(this.prisma, {
       action: "REPORT_VIEWED",
       actorId: moderatorId,
       reportId,
       eventId: report.eventId,
-      ownCase,
     });
     this.logger.info(
-      { event: "report.viewed", reportId, eventId: report.eventId, moderatorId, ownCase, audit: true },
+      { event: "report.viewed", reportId, eventId: report.eventId, moderatorId, audit: true },
       "A moderator opened a report",
     );
     return report;
@@ -242,7 +237,7 @@ export class PlatformModerationService {
    */
   async openEvidence(reportId: string, moderatorId: string, now: Date = new Date()): Promise<EvidenceStream> {
     const report = await this.getReport(reportId);
-    const ownCase = await assertNotAboutModerator(this.prisma, moderatorId, report);
+    await assertNotAboutModerator(this.prisma, moderatorId, report);
     if (report.status !== ReportStatus.OPEN && !isHeld(report, now)) {
       throw new ApiException("EVIDENCE_REPORT_CLOSED", { reportId });
     }
@@ -261,7 +256,6 @@ export class PlatformModerationService {
         actorId: moderatorId,
         reportId,
         eventId: report.eventId,
-        ownCase,
       });
     } catch (error) {
       object.body.destroy();
@@ -278,7 +272,6 @@ export class PlatformModerationService {
         status: report.status,
         quarantined: report.evidence?.evidenceS3Key != null,
         severity: report.reason === ReportReason.CHILD_SAFETY ? ALERT_SEVERITY.PAGE : ALERT_SEVERITY.TICKET,
-        ownCase,
         audit: true,
       },
       "A moderator opened reported content",
@@ -316,9 +309,9 @@ export class PlatformModerationService {
         ),
       );
     }
-    const { set, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const set = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
-      const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
+      await assertNotAboutModerator(tx, moderatorId, current);
       const holdUntil = current.authorityReportedAt
         ? laterOf(until, authorityPreservedUntil(current.authorityReportedAt))
         : until;
@@ -326,13 +319,12 @@ export class PlatformModerationService {
       const isSet = isAlready({ holdUntil: current.holdUntil, holdReason: current.holdReason }, after);
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown,
         current: holdStateOf(current),
         asked: { action: "REPORT_HOLD_SET", isSo: isSet },
         whoChanged: whoChangedHold(tx, reportId),
       });
-      if (isRepeat || isSet) return { set: null, ownCase };
+      if (isRepeat || isSet) return null;
 
       await tx.report.update({ where: { id: reportId }, data: after });
       await recordAdminAction(tx, {
@@ -340,16 +332,12 @@ export class PlatformModerationService {
         actorId: moderatorId,
         reportId,
         eventId: current.eventId,
-        ownCase,
         details: after,
       });
-      return { set: after, ownCase };
+      return after;
     });
     if (set) {
-      this.logger.info(
-        { event: "report.hold.set", reportId, moderatorId, ...set, ownCase, audit: true },
-        "Report held",
-      );
+      this.logger.info({ event: "report.hold.set", reportId, moderatorId, ...set, audit: true }, "Report held");
     }
     return this.getReport(reportId);
   }
@@ -367,9 +355,9 @@ export class PlatformModerationService {
     shown: ShownHold,
     now: Date = new Date(),
   ): Promise<ReportWithEvidence> {
-    const { kept, released, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { kept, released } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
-      const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
+      await assertNotAboutModerator(tx, moderatorId, current);
       const { authorityReportedAt } = current;
       const preservedUntil = authorityReportedAt ? authorityPreservedUntil(authorityReportedAt) : null;
       const keptUntil = preservedUntil && preservedUntil > now ? preservedUntil : null;
@@ -377,13 +365,12 @@ export class PlatformModerationService {
       const isReleased = isAlready({ holdUntil: current.holdUntil, holdReason: current.holdReason }, after);
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown,
         current: holdStateOf(current),
         asked: { action: "REPORT_HOLD_RELEASED", isSo: isReleased },
         whoChanged: whoChangedHold(tx, reportId),
       });
-      if (isRepeat || isReleased) return { kept: keptUntil, released: false, ownCase };
+      if (isRepeat || isReleased) return { kept: keptUntil, released: false };
 
       await tx.report.update({ where: { id: reportId }, data: after });
       await recordAdminAction(tx, {
@@ -391,14 +378,13 @@ export class PlatformModerationService {
         actorId: moderatorId,
         reportId,
         eventId: current.eventId,
-        ownCase,
         details: { holdUntil: keptUntil },
       });
-      return { kept: keptUntil, released: true, ownCase };
+      return { kept: keptUntil, released: true };
     });
     if (released) {
       this.logger.info(
-        { event: "report.hold.released", reportId, moderatorId, keptUntil: kept, ownCase, audit: true },
+        { event: "report.hold.released", reportId, moderatorId, keptUntil: kept, audit: true },
         kept ? "Report hold released down to the authorities' preservation date" : "Report hold released",
       );
     }
@@ -429,13 +415,12 @@ export class PlatformModerationService {
         RESPONSE_TEMPLATES.INVALID_VALUE("submittedAt", submittedAt.toISOString(), "in the past"),
       );
     }
-    const { report, recorded, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { report, recorded } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
-      const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
+      await assertNotAboutModerator(tx, moderatorId, current);
       const { authorityReference, authorityReportedAt, holdUntil, holdReason } = current;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown,
         current: { authorityReference, authorityReportedAt },
         asked: {
@@ -456,7 +441,7 @@ export class PlatformModerationService {
             : ReportHoldReason.LAW_ENFORCEMENT,
       };
       if (isRepeat || isAlready({ authorityReference, authorityReportedAt, holdUntil, holdReason }, after)) {
-        return { report: current, recorded: false, ownCase };
+        return { report: current, recorded: false };
       }
 
       const report = await tx.report.update({ where: { id: reportId }, data: after, include: { evidence: true } });
@@ -465,14 +450,13 @@ export class PlatformModerationService {
         actorId: moderatorId,
         reportId,
         eventId: report.eventId,
-        ownCase,
         details: {
           authorityReportedAt: submittedAt,
           holdUntil: report.holdUntil,
           referenceReplaced: authorityReference !== null && authorityReference !== reference,
         },
       });
-      return { report, recorded: true, ownCase };
+      return { report, recorded: true };
     });
     if (!recorded) return report;
     // The reference itself is neither logged nor recorded: it identifies a case outside Everglow.
@@ -484,7 +468,6 @@ export class PlatformModerationService {
         authorityReportedAt: submittedAt,
         holdUntil: report.holdUntil,
         holdReason: report.holdReason,
-        ownCase,
         audit: true,
       },
       "Report recorded as reported to the authorities",
@@ -520,11 +503,10 @@ export class PlatformModerationService {
       await lockEventReports(tx, eventId);
       const event = await lockEvent(tx, eventId);
       if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
-      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      await assertNotOwnEvent(tx, moderatorId, eventId);
       const { underReviewAt } = event;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown: { underReviewAt: shown.underReviewAt },
         current: { underReviewAt },
         asked: { action: "EVENT_REVIEW_LIFTED", isSo: !underReviewAt },
@@ -534,8 +516,8 @@ export class PlatformModerationService {
       assertNoMoreLost(shown.loss, await eventLossAfter(tx, eventId, "END_REVIEW"));
 
       await tx.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
-      await recordAdminAction(tx, { action: "EVENT_REVIEW_LIFTED", actorId: moderatorId, eventId, ownCase });
-      return { underReviewAt, ownCase };
+      await recordAdminAction(tx, { action: "EVENT_REVIEW_LIFTED", actorId: moderatorId, eventId });
+      return { underReviewAt };
     });
     if (!lifted) return;
     this.logger.info(

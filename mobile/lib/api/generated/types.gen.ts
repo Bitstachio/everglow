@@ -1043,7 +1043,7 @@ export type EventDetailResponseDto = {
    */
   coverVersion: string | null;
   /**
-   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore. Null while another moderator has to decide on the event because it is the caller's own case.
+   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore. Null while the event is the caller's own case, which they can't decide.
    */
   lossIfRestored: EventLossDto | null;
   /**
@@ -1209,7 +1209,7 @@ export type ReportAboutCallerDto = {
    */
   removalDueAt: string | null;
   /**
-   * True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.
+   * Always true: a moderator never handles a report about themselves. Its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT.
    */
   waitsForAnotherModerator: boolean;
 };
@@ -1303,11 +1303,11 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or the event that another moderator has to decide.
+   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or about an event that is their own case.
    */
   lossIfDismissed: EventLossDto | null;
   /**
-   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller that another moderator has to decide.
+   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller.
    */
   newestTargetReportAt: string | null;
   /**
@@ -1616,7 +1616,7 @@ export type AdminAuditEntryResponseDto = {
    */
   account: AdminAuditAccountDto | null;
   /**
-   * Whether it was the moderator's own case, with nobody else to take it.
+   * Whether it was the moderator's own case. Only in older entries: nobody decides their own case any more.
    */
   ownCase: boolean;
   details: AdminAuditDetailsDto | null;

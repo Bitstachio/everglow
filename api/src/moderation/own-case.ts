@@ -6,19 +6,11 @@ import { PLATFORM_TEAM } from "./platform-team";
  * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
  * and one that is being deleted is leaving.
  */
-export const WORKING_MODERATOR = {
+const WORKING_MODERATOR = {
   ...PLATFORM_TEAM,
   suspendedAt: null,
   deletionStartedAt: null,
 } satisfies Prisma.UserWhereInput;
-
-/** What a platform moderator is about to decide. */
-export interface PlatformCase {
-  /** The reports it is about; only the OPEN ones count. */
-  reports: Prisma.ReportWhereInput;
-  /** For a decision assertNoOwnReportWaits refuses as well: the reports that keep a moderator from it. */
-  keptBy?: Prisma.ReportWhereInput;
-}
 
 /** What tells whom a report is about. */
 export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "reportedUserId"> & {
@@ -80,170 +72,95 @@ const findSubjects = async (
   return subjects;
 };
 
-/** Everyone any of the reports is about. */
-const findEveryoneAbout = async (
-  tx: Prisma.TransactionClient,
-  reports: ReportSubject[],
-): Promise<Set<string | null>> => {
-  const subjects = await findSubjects(tx, reports);
-  return new Set([...subjects.values()].flatMap((users) => [...users]));
-};
-
-const findWorkingModerators = (tx: Prisma.TransactionClient): Promise<{ id: string }[]> =>
-  tx.user.findMany({ where: WORKING_MODERATOR, select: { id: true } });
-
-/**
- * How much a moderator is part of a case. It goes to whoever is the least part
- * of it, so there is always someone who may decide: a rule that asks only
- * whether a moderator is part of it could refuse every one of them for good.
- */
-const PART = { NONE: 0, FILED: 1, ABOUT: 2, ORGANIZES: 3 } as const;
-type PartOf = (userId: string) => (typeof PART)[keyof typeof PART];
-
-/**
- * Whether a WORKING_MODERATOR is less part of the case, and can take it.
- *
- * @param keptBy Where an OPEN report about a moderator keeps them from this
- *   decision too: they can't take it, so nobody leaves it to them.
- */
-const isLessPartOfIt = async (
+/** Whether the moderator filed one of the OPEN reports, or one is about them. */
+const isOwnCase = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
-  partOf: PartOf,
-  keptBy?: Prisma.ReportWhereInput,
-): Promise<boolean> => {
-  const others = (await findWorkingModerators(tx)).filter(({ id }) => partOf(id) < partOf(moderatorId));
-  if (!keptBy) return others.length > 0;
-  for (const { id } of others) if (!(await hasReportWaiting(tx, id, keptBy))) return true;
-  return false;
-};
-
-/**
- * Refuses a moderator's decision on their own case while another moderator
- * could take it (docs/moderation.md §8): one who filed one of its OPEN
- * reports, or is the subject of one. Only a WORKING_MODERATOR who is less part
- * of it counts (PART): one who only filed a report in it goes before one it is
- * about. When nobody is left, the case would stay open for good, so the
- * decision goes through, and the caller logs it as `ownCase`. A decision on an
- * event has more to it (assertNotOwnEvent).
- *
- * Run it in the transaction that makes the decision, before its writes: they
- * close the reports this reads.
- *
- * @returns Whether the moderator is deciding their own case.
- */
-export const assertNotOwnCase = async (
-  tx: Prisma.TransactionClient,
-  moderatorId: string,
-  { reports, keptBy }: PlatformCase,
-  refusal = (): ApiException => new ApiException("CANNOT_DECIDE_OWN_CASE"),
+  reports: Prisma.ReportWhereInput,
 ): Promise<boolean> => {
   const open = await tx.report.findMany({
     where: { AND: [{ status: ReportStatus.OPEN }, reports] },
     select: { ...reportSubjectSelect, reporterId: true },
   });
-  const about = await findEveryoneAbout(tx, open);
-  const filed = new Set(open.map((report) => report.reporterId));
-  const partOf: PartOf = (id) => (about.has(id) ? PART.ABOUT : filed.has(id) ? PART.FILED : PART.NONE);
-
-  if (partOf(moderatorId) === PART.NONE) return false;
-  if (await isLessPartOfIt(tx, moderatorId, partOf, keptBy)) throw refusal();
-  return true;
+  if (open.some(({ reporterId }) => reporterId === moderatorId)) return true;
+  return (await findReportsAbout(tx, moderatorId, open)).size > 0;
 };
 
 /**
- * Whether a decision on the event is the moderator's own case, and whether it
- * is another one's to take. It is theirs when they organize the event, filed
- * one of the OPEN reports it settles, or any report in the event is about
- * them, OPEN or closed, whatever it is about. Were it only one about the
- * event, the answer would tell someone who no longer organizes it what kind
- * theirs is.
+ * Refuses a moderator's decision on their own case (docs/moderation.md §8):
+ * they filed one of its OPEN reports, or one is about them. Whoever is part of
+ * a case steps back, without exception: when that is every moderator, it waits
+ * until someone who is no part of it has the role. A decision on an event has
+ * more to it (assertNotOwnEvent).
  *
- * While one about them waits for another moderator, they decide nothing on the
- * event, even when that other one organizes it: what the decision would delete
- * says what is reported there. Two who both have one waiting decide each
- * other's first.
+ * Run it in the transaction that makes the decision, before its writes: they
+ * close the reports this reads.
  */
-const findEventCase = async (
+export const assertNotOwnCase = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  reports: Prisma.ReportWhereInput,
+  refusal = (): ApiException => new ApiException("CANNOT_DECIDE_OWN_CASE"),
+): Promise<void> => {
+  if (await isOwnCase(tx, moderatorId, reports)) throw refusal();
+};
+
+/**
+ * Whether a decision on the event is the moderator's own case: they organize
+ * it, filed one of the OPEN reports it settles, or a report in it is about
+ * them, OPEN or closed, unless it was DISMISSED. It doesn't matter what that
+ * one is about: were it only one about the event, the answer would tell someone
+ * who no longer organizes it what kind theirs is.
+ *
+ * What only the decision needs is kept from them then, and never otherwise:
+ * whoever may take it has to see what it does.
+ *
+ * @param settled The reports it closes, unless that is every one about the event.
+ */
+export const isOwnEvent = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   eventId: string,
   settled: Prisma.ReportWhereInput = { eventId, targetType: ReportTargetType.EVENT },
-): Promise<{ isTheirs: boolean; isLeftToAnother: boolean }> => {
-  const organizers = new Set((await findOrganizers(tx, [eventId])).map(({ userId }) => userId));
-  // After the organizers, for the reason findFormerOrganizers gives.
-  const about = await findEveryoneAbout(
-    tx,
-    await tx.report.findMany({ where: { eventId }, select: reportSubjectSelect }),
-  );
-  const filed = await tx.report.findMany({
-    where: { AND: [{ status: ReportStatus.OPEN }, settled] },
-    select: { reporterId: true },
-  });
-  const filers = new Set(filed.map(({ reporterId }) => reporterId));
-  const partOf: PartOf = (id) => {
-    if (organizers.has(id)) return PART.ORGANIZES;
-    if (about.has(id)) return PART.ABOUT;
-    return filers.has(id) ? PART.FILED : PART.NONE;
-  };
+): Promise<boolean> => {
+  const organizers = await findOrganizers(tx, [eventId]);
+  if (organizers.some(({ userId }) => userId === moderatorId)) return true;
 
-  const isTheirs = partOf(moderatorId) > PART.NONE;
-  const isLeftToAnother =
-    isTheirs &&
-    ((await hasReportWaiting(tx, moderatorId, { eventId })) ||
-      (await isLessPartOfIt(tx, moderatorId, partOf, { eventId })));
-  return { isTheirs, isLeftToAnother };
+  const reports = await tx.report.findMany({
+    where: { eventId, status: { not: ReportStatus.DISMISSED } },
+    select: reportSubjectSelect,
+  });
+  if ((await findReportsAbout(tx, moderatorId, reports)).size > 0) return true;
+
+  const filed = await tx.report.count({
+    where: { AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
+  });
+  return filed > 0;
 };
 
-/**
- * assertNotOwnCase for a decision on the event, a verdict on a report about it
- * included (findEventCase).
- *
- * @param settled The reports it closes, unless that is every one about the event.
- */
+/** assertNotOwnCase for a decision on the event, a verdict on a report about it included (isOwnEvent). */
 export const assertNotOwnEvent = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   eventId: string,
   settled?: Prisma.ReportWhereInput,
   refusal = (): ApiException => new ApiException("CANNOT_DECIDE_OWN_CASE"),
-): Promise<boolean> => {
-  const { isTheirs, isLeftToAnother } = await findEventCase(tx, moderatorId, eventId, settled);
-  if (isLeftToAnother) throw refusal();
-  return isTheirs;
+): Promise<void> => {
+  if (await isOwnEvent(tx, moderatorId, eventId, settled)) throw refusal();
 };
 
 /**
- * Whether assertNotOwnEvent would refuse the decision. What only that decision
- * needs is kept from the moderator then, and never otherwise: whoever may take
- * it has to see what it does.
- */
-export const isEventLeftToAnother = async (
-  tx: Prisma.TransactionClient,
-  moderatorId: string,
-  eventId: string,
-  settled?: Prisma.ReportWhereInput,
-): Promise<boolean> => (await findEventCase(tx, moderatorId, eventId, settled)).isLeftToAnother;
-
-/**
- * Which of the reports are about the moderator, OPEN or closed: about them,
- * their photo, a cover they set, or an event they organize or organized then
- * (findSubjects). Each comes with whether it waits for another moderator: a
- * WORKING_MODERATOR it is not about.
+ * The ids of the reports that are about the moderator, OPEN or closed: about
+ * them, their photo, a cover they set, or an event they organize or organized
+ * then (findSubjects).
  */
 export const findReportsAbout = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   reports: ReportSubject[],
-): Promise<Map<string, boolean>> => {
+): Promise<Set<string>> => {
   const subjects = await findSubjects(tx, reports);
-  const isAbout = (report: ReportSubject, userId: string): boolean => subjects.get(report.id)?.has(userId) ?? false;
-
-  const aboutThem = reports.filter((report) => isAbout(report, moderatorId));
-  if (aboutThem.length === 0) return new Map();
-
-  const moderators = await findWorkingModerators(tx);
-  return new Map(aboutThem.map((report) => [report.id, moderators.some(({ id }) => !isAbout(report, id))]));
+  return new Set(reports.map(({ id }) => id).filter((id) => subjects.get(id)?.has(moderatorId)));
 };
 
 /**
@@ -276,67 +193,64 @@ export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderator
   ];
 };
 
-/** For each report about the moderator that matches, whether it waits for another one. */
-const ownReportsWaiting = async (
-  tx: Prisma.TransactionClient,
-  moderatorId: string,
-  matching: Prisma.ReportWhereInput,
-): Promise<boolean[]> => {
-  const reportIds = await findReportIdsAbout(tx, moderatorId);
-  if (reportIds.length === 0) return [];
-  const reports = await tx.report.findMany({
-    where: { AND: [{ id: { in: reportIds } }, matching] },
-    select: reportSubjectSelect,
-  });
-  return [...(await findReportsAbout(tx, moderatorId, reports)).values()];
-};
-
-/** Whether an OPEN report about the moderator that matches waits for another one. */
-const hasReportWaiting = async (
-  tx: Prisma.TransactionClient,
-  moderatorId: string,
-  matching: Prisma.ReportWhereInput,
-): Promise<boolean> =>
-  (await ownReportsWaiting(tx, moderatorId, { status: ReportStatus.OPEN, ...matching })).includes(true);
-
 /**
  * Refuses what could tell a moderator who reported them, while a report about
- * them waits for another moderator (docs/moderation.md §8). Suspending the
- * account that filed it, or removing that member, is their own case, but a
- * refusal for that account alone would name it. So nobody is asked about: the
- * answer is the same whomever they mean, and says only what `aboutCaller` in
- * GET /admin/reports tells them. Ask it before anything is read that depends
- * on the account.
+ * them is OPEN (docs/moderation.md §8). Suspending the account that filed it,
+ * or removing that member, is their own case, but a refusal for that account
+ * alone would name it. So nobody is asked about: the answer is the same whomever
+ * they mean, and says only what `aboutCaller` in GET /admin/reports tells them.
+ * Ask it before anything is read that depends on the account.
  *
  * @param within The event, for an action that settles only what was filed there.
- * @returns Whether a report about them is OPEN there, with nobody else to take
- *   it. The caller logs it as `ownCase`, which names nobody either.
  */
 export const assertNoOwnReportWaits = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   within: { eventId?: string | null } = {},
-): Promise<boolean> => {
-  const waits = await ownReportsWaiting(tx, moderatorId, { status: ReportStatus.OPEN, ...within });
-  if (waits.includes(true)) throw new ApiException("OWN_REPORT_WAITS");
-  return waits.length > 0;
+): Promise<void> => {
+  const reportIds = await findReportIdsAbout(tx, moderatorId);
+  if (reportIds.length === 0) return;
+  const waiting = await tx.report.count({ where: { id: { in: reportIds }, status: ReportStatus.OPEN, ...within } });
+  if (waiting > 0) throw new ApiException("OWN_REPORT_WAITS");
 };
 
 /**
- * Keeps a report about the moderator shut to them while it waits for another
- * one: who filed it, the note, its evidence and its hold (docs/moderation.md
- * §8). Ask it as soon as the report is read: any other refusal before it says
- * what kind of report it is. The exception is assertNotOwnCase's, logged as `ownCase` too.
- *
- * @returns Whether the report is about the moderator.
+ * Keeps a report about the moderator shut to them: who filed it, the note, its
+ * evidence and its hold (docs/moderation.md §8). Ask it as soon as the report is
+ * read: any other refusal before it says what kind of report it is.
  */
 export const assertNotAboutModerator = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   report: ReportSubject,
   refusal = (): ApiException => new ApiException("CANNOT_HANDLE_OWN_REPORT", { reportId: report.id }),
-): Promise<boolean> => {
-  const waits = (await findReportsAbout(tx, moderatorId, [report])).get(report.id);
-  if (waits) throw refusal();
-  return waits !== undefined;
+): Promise<void> => {
+  if ((await findReportsAbout(tx, moderatorId, [report])).size > 0) throw refusal();
+};
+
+/**
+ * Whether every working moderator is part of the report's case, so that nobody
+ * may decide it until someone else has the role. The alerts about a report say
+ * so. Null when it couldn't be read: the alert goes out all the same.
+ */
+export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: string): Promise<boolean | null> => {
+  try {
+    const { eventId, targetType, photoId, reportedUserId } = await db.report.findUniqueOrThrow({
+      where: { id: reportId },
+    });
+    // A verdict closes the reports on the same photo or member together, but
+    // one about the event alone: the others may be about something else in it.
+    const settled =
+      targetType === ReportTargetType.EVENT ? { id: reportId } : { eventId, targetType, photoId, reportedUserId };
+    for (const { id } of await db.user.findMany({ where: WORKING_MODERATOR, select: { id: true } })) {
+      const isTheirs =
+        targetType === ReportTargetType.EVENT && eventId
+          ? await isOwnEvent(db, id, eventId, settled)
+          : await isOwnCase(db, id, settled);
+      if (!isTheirs) return false;
+    }
+    return true;
+  } catch {
+    return null;
+  }
 };

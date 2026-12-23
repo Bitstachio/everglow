@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import puppeteer, { type Browser, type HTTPRequest, type Page } from "puppeteer-core";
 
+import type { ApiErrorDto } from "../../lib/api/generated/types.gen";
 import { type Answer, type Api, defaultApi } from "./api";
 import { drawPhoto, NOW, type World, world } from "./data";
 
@@ -285,7 +286,7 @@ export class App {
         const meta = { timestamp: new Date(NOW).toISOString(), path: details.path };
         const body =
           "code" in final
-            ? { error: { code: final.code, message: "Refused by the preview" }, meta }
+            ? ({ message: "Refused by the preview", code: final.code, meta } satisfies ApiErrorDto)
             : { data: final.data, meta };
         respond(JSON.stringify(body), "application/json", final.status);
       };
