@@ -3358,7 +3358,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other, and on an intimate image), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other, and on an intimate image), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -3539,7 +3539,7 @@
         ]
       },
       "delete": {
-        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "An actioned intimate image's copy is deleted with it. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_releaseHold",
         "parameters": [
           {
@@ -3547,6 +3547,44 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "description": "`status` as the page showed it. A closed intimate-image report loses its copy with the hold.",
+            "schema": {
+              "$ref": "#/components/schemas/ReportStatus"
+            }
+          },
+          {
+            "name": "holdUntil",
+            "required": true,
+            "in": "query",
+            "description": "`holdUntil` as the page showed it.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "holdReason",
+            "required": true,
+            "in": "query",
+            "description": "`holdReason` as it was shown.",
+            "schema": {
+              "$ref": "#/components/schemas/ReportHoldReason"
+            }
+          },
+          {
+            "name": "authorityReportedAt",
+            "required": false,
+            "in": "query",
+            "description": "`authorityReportedAt` as the page showed it. Leave it out when it was null.",
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           }
@@ -3597,7 +3635,7 @@
     },
     "/api/v2/admin/reports/{reportId}/authority-report": {
       "put": {
-        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_recordAuthorityReport",
         "parameters": [
           {
@@ -3665,7 +3703,7 @@
     },
     "/api/v2/admin/events/{eventId}/lift-review": {
       "post": {
-        "description": "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Joins and uploads work again. Its reports stay as they are; resolve them separately. The photos only the review keeps are deleted within the hour once its gallery has closed, and an event nobody is in goes as a whole (lossIfReviewEnds). 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_liftReview",
         "parameters": [
           {
@@ -3677,6 +3715,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiftReviewDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Review lifted (empty data envelope at runtime)"
@@ -3743,7 +3791,7 @@
     },
     "/api/v2/admin/events/{eventId}/restore": {
       "post": {
-        "description": "Lifts a suspension, and dismisses its OPEN reports about the event itself. The review ends too, unless one of them stays open: the event then comes back with status UNDER_REVIEW. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt). Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Lifts a suspension, and dismisses its OPEN reports about the event itself. The review ends too, unless one of them stays open: the event then comes back with status UNDER_REVIEW. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt), and lossIfRestored how many photos go. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. And when a report it would dismiss was filed since (newestEventReportAt). Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_restoreEvent",
         "parameters": [
           {
@@ -3755,6 +3803,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreEventDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Event restored (empty data envelope at runtime)"
@@ -3821,7 +3879,7 @@
     },
     "/api/v2/admin/users/{userId}/suspend": {
       "post": {
-        "description": "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.",
+        "description": "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account and another moderator can decide it. While a report about the moderator waits for another one, every account answers 403 OWN_REPORT_WAITS, before anything else is checked: a refusal for one account would say who filed it.",
         "operationId": "PlatformModerationController_suspendUser",
         "parameters": [
           {
@@ -6557,6 +6615,24 @@
           "nextCursor"
         ]
       },
+      "EventLossDto": {
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of its photos."
+          },
+          "event": {
+            "type": "boolean",
+            "description": "Whether the event itself goes too, because nobody is in it any more."
+          }
+        },
+        "required": [
+          "photos",
+          "event"
+        ]
+      },
       "EventOpenReportsDto": {
         "type": "object",
         "properties": {
@@ -6745,6 +6821,28 @@
             "nullable": true,
             "description": "When an organizer closed the event early; null otherwise."
           },
+          "lossIfRestored": {
+            "description": "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "lossIfReviewEnds": {
+            "description": "What ending its review now would delete for good soon after. Send it back when you end the review.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "newestEventReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore."
+          },
           "openReports": {
             "$ref": "#/components/schemas/EventOpenReportsDto"
           },
@@ -6783,6 +6881,9 @@
           "galleryClosedAt",
           "galleryClosesAtOnceRestored",
           "deactivatedAt",
+          "lossIfRestored",
+          "lossIfReviewEnds",
+          "newestEventReportAt",
           "openReports",
           "organizers",
           "members"
@@ -7302,10 +7403,27 @@
             "nullable": true,
             "description": "CyberTipline or police reference. Only on the single report, never on the queue pages."
           },
+          "lossIfDismissed": {
+            "nullable": true,
+            "description": "What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller."
+          },
           "photosDeletedIfDismissed": {
             "type": "integer",
             "nullable": true,
-            "description": "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller."
+            "deprecated": true,
+            "description": "Use lossIfDismissed.photos."
           }
         },
         "required": [
@@ -7334,6 +7452,8 @@
           "holdReason",
           "evidence",
           "authorityReference",
+          "lossIfDismissed",
+          "newestTargetReportAt",
           "photosDeletedIfDismissed"
         ]
       },
@@ -7346,6 +7466,31 @@
           "UPHOLD"
         ],
         "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing."
+      },
+      "ShownBeforeDismissalDto": {
+        "type": "object",
+        "properties": {
+          "loss": {
+            "nullable": true,
+            "description": "`lossIfDismissed` as the page showed it, null included.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`newestTargetReportAt` as the page showed it, null included."
+          }
+        },
+        "required": [
+          "loss",
+          "newestTargetReportAt"
+        ]
       },
       "ResolvePlatformReportDto": {
         "type": "object",
@@ -7364,6 +7509,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/PlatformReportResolutionAction"
+              }
+            ]
+          },
+          "shown": {
+            "description": "Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownBeforeDismissalDto"
               }
             ]
           }
@@ -7393,6 +7546,26 @@
           "reason"
         ]
       },
+      "ShownAuthorityReportDto": {
+        "type": "object",
+        "properties": {
+          "authorityReference": {
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReference` as the page showed it."
+          },
+          "authorityReportedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReportedAt` as the page showed it."
+          }
+        },
+        "required": [
+          "authorityReference",
+          "authorityReportedAt"
+        ]
+      },
       "RecordAuthorityReportDto": {
         "type": "object",
         "properties": {
@@ -7405,10 +7578,101 @@
             "format": "date-time",
             "type": "string",
             "description": "When it was submitted. Defaults to now; the report is held for a year from then."
+          },
+          "shown": {
+            "description": "What the page showed. Send the report that is recorded now to replace it on purpose.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownAuthorityReportDto"
+              }
+            ]
           }
         },
         "required": [
-          "reference"
+          "reference",
+          "shown"
+        ]
+      },
+      "ShownReviewDto": {
+        "type": "object",
+        "properties": {
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`underReviewAt` as the page showed it."
+          },
+          "loss": {
+            "description": "What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "underReviewAt",
+          "loss"
+        ]
+      },
+      "LiftReviewDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownReviewDto"
+          }
+        },
+        "required": [
+          "shown"
+        ]
+      },
+      "ShownEventStateDto": {
+        "type": "object",
+        "properties": {
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`underReviewAt` as the page showed it."
+          },
+          "loss": {
+            "description": "What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`suspendedAt` as the page showed it."
+          },
+          "newestEventReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen."
+          }
+        },
+        "required": [
+          "underReviewAt",
+          "loss",
+          "suspendedAt",
+          "newestEventReportAt"
+        ]
+      },
+      "RestoreEventDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownEventStateDto"
+          }
+        },
+        "required": [
+          "shown"
         ]
       },
       "EditEventAsPlatformDto": {
@@ -7576,6 +7840,10 @@
             "type": "string",
             "format": "date-time",
             "description": "REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police."
+          },
+          "referenceReplaced": {
+            "type": "boolean",
+            "description": "REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries from before this was recorded leave it out."
           },
           "titleChanged": {
             "type": "boolean",
@@ -9165,6 +9433,28 @@
           "stuck"
         ]
       },
+      "LastStaffChangeDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When they changed it."
+          },
+          "by": {
+            "$ref": "#/components/schemas/AdminAuditAccountDto"
+          },
+          "byCaller": {
+            "type": "boolean",
+            "description": "Whether it was the caller, in another tab for example."
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "byCaller"
+        ]
+      },
       "ApiErrorDto": {
         "type": "object",
         "properties": {
@@ -9190,6 +9480,7 @@
               "CANNOT_REPORT_SELF",
               "CANNOT_RESOLVE_OWN_REPORT",
               "CANNOT_SUSPEND_MODERATOR",
+              "CHANGED_SINCE_SHOWN",
               "CONFLICT",
               "COVER_CHANGED_CONCURRENTLY",
               "DETAILS_ALREADY_EXIST",
@@ -9218,6 +9509,7 @@
               "ONBOARDING_INCOMPLETE",
               "ORGANIZER_BLOCKED_BY_CALLER",
               "ORGANIZER_ONLY",
+              "OWN_REPORT_WAITS",
               "PASSWORD_CHANGE_NOT_AVAILABLE",
               "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE",
               "PLATFORM_MODERATOR_ONLY",
@@ -9249,6 +9541,16 @@
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMetaDto"
+          },
+          "lastChange": {
+            "nullable": true,
+            "description": "CHANGED_SINCE_SHOWN only: the moderator who changed it. Null when that can't be said for certain, because an organizer or Everglow itself may have done it, and when it is the caller's own case.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastStaffChangeDto"
+              }
+            ]
           }
         },
         "required": [

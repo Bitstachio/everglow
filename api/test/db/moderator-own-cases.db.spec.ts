@@ -36,9 +36,11 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
+  reportAsShown,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -166,11 +168,17 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
   const eventDecisions: [string, Decision][] = [
     ["suspending the event", (callerId) => enforcement.suspendEvent(eventId, callerId)],
-    ["restoring the event", (callerId) => enforcement.restoreEvent(eventId, callerId)],
+    [
+      "restoring the event",
+      async (callerId) => enforcement.restoreEvent(eventId, callerId, await eventAsShown(prisma, eventId, "RESTORE")),
+    ],
     ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, { title: "Renamed" })],
     ["removing the event's cover", (callerId) => enforcement.removeCover(eventId, callerId)],
     ["deleting the event", (callerId) => enforcement.deleteEvent(eventId, callerId)],
-    ["lifting the event's review", (callerId) => moderation.liftReview(eventId, callerId)],
+    [
+      "lifting the event's review",
+      async (callerId) => moderation.liftReview(eventId, callerId, await eventAsShown(prisma, eventId, "END_REVIEW")),
+    ],
   ];
   const ownReports: [string, OwnCase][] = [
     ["a report they filed", async () => verdict(await newReport({ reporterId: moderatorId }), "DISMISS")],
@@ -194,21 +202,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       async () => {
         await organize(moderatorId);
         return verdict(await newReport(aboutEvent()), "DISMISS");
-      },
-    ],
-    [
-      "the removal of a member who reported them",
-      async () => {
-        await newReport({ reporterId: memberId, reportedUserId: moderatorId });
-        return verdict(await newReport(), "REMOVE_MEMBER");
-      },
-    ],
-    [
-      "the removal of a member who reported an event they organize",
-      async () => {
-        await organize(moderatorId);
-        await newReport({ ...aboutEvent(), reporterId: memberId });
-        return verdict(await newReport(), "REMOVE_MEMBER");
       },
     ],
   ];
@@ -243,18 +236,35 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         return (callerId) => enforcement.suspendUser(memberId, callerId);
       },
     ],
+  ];
+  const whileReported: [string, OwnCase][] = [
     [
-      "suspending an account with an open report about an event they organize",
+      "the removal of a member while a report about them is open in the event",
+      async () => {
+        await newReport({ reportedUserId: moderatorId });
+        return verdict(await newReport(), "REMOVE_MEMBER");
+      },
+    ],
+    [
+      "the removal of a member while a report about the event is open, which they organize",
       async () => {
         await organize(moderatorId);
-        await newReport({ ...aboutEvent(), reporterId: memberId });
+        await newReport(aboutEvent());
+        return verdict(await newReport(), "REMOVE_MEMBER");
+      },
+    ],
+    [
+      "suspending an account while a report about an event they organize is open",
+      async () => {
+        await organize(moderatorId);
+        await newReport(aboutEvent());
         return (callerId) => enforcement.suspendUser(memberId, callerId);
       },
     ],
     [
-      "suspending an account with an open report about them",
+      "suspending an account while a report about them is open",
       async () => {
-        await newReport({ reporterId: memberId, reportedUserId: moderatorId });
+        await newReport({ reportedUserId: moderatorId });
         return (callerId) => enforcement.suspendUser(memberId, callerId);
       },
     ],
@@ -262,6 +272,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   const everyCase = [
     ...ownReports.map(([name, arrange]) => [name, "CANNOT_RESOLVE_OWN_REPORT", arrange] as const),
     ...ownCases.map(([name, arrange]) => [name, "CANNOT_DECIDE_OWN_CASE", arrange] as const),
+    ...whileReported.map(([name, arrange]) => [name, "OWN_REPORT_WAITS", arrange] as const),
   ];
 
   /** Everything the decisions could change. */
@@ -291,6 +302,66 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
       expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
       expect(loggedOwnCase()).toBe(true);
+    });
+  });
+
+  // Who reported them must not show from whom they can act against (own-report-secrecy.db.spec.ts asks it of every route).
+  describe("while a report about the moderator is open", () => {
+    const suspend = (userId: string) => outcomeOf(enforcement.suspendUser(userId, moderatorId));
+
+    it("is refused for every account alike, whatever would be said about it otherwise", async () => {
+      await newReport({ reportedUserId: moderatorId });
+      const suspended = await createUser(prisma, SUB_PREFIX);
+      await prisma.user.update({ where: { id: suspended }, data: { suspendedAt: new Date() } });
+
+      for (const userId of [reporterId, memberId, suspended, anotherModeratorId, moderatorId, randomUUID()]) {
+        expect(await suspend(userId)).toBe("OWN_REPORT_WAITS");
+      }
+      // Nor does the log the other moderators read say whom they tried.
+      expect(logger.info).not.toHaveBeenCalled();
+      expect(await prisma.adminAuditEntry.count({ where: { actorId: moderatorId } })).toBe(0);
+    });
+
+    it("lets them suspend again once it is decided", async () => {
+      const reportId = await newReport({ reportedUserId: moderatorId });
+      await reports.resolveAsPlatform(reportId, anotherModeratorId, "DISMISS");
+
+      expect(await suspend(reporterId)).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(false);
+    });
+
+    it("lets them remove a member from another event, and stop an event or a photo", async () => {
+      await newReport({ reportedUserId: moderatorId });
+      const elsewhere = await createEvent(prisma);
+      eventIds.push(elsewhere);
+      await addMember(prisma, elsewhere, memberId, AccessLevel.PARTICIPANT);
+
+      const removal = verdict(await newReport({ eventId: elsewhere }), "REMOVE_MEMBER");
+      expect(await outcomeOf(removal(moderatorId))).toBe("succeeded");
+      expect(await outcomeOf(verdict(await newReport(aboutPhoto()), "REMOVE_PHOTO")(moderatorId))).toBe("succeeded");
+      expect(await outcomeOf(enforcement.suspendEvent(elsewhere, moderatorId))).toBe("succeeded");
+    });
+
+    it("marks every suspension as their own case when nobody else can act, not only the reporter's", async () => {
+      await newReport({ reportedUserId: moderatorId });
+      await leaveNobodyElse();
+
+      for (const userId of [reporterId, memberId]) {
+        expect(await suspend(userId)).toBe("succeeded");
+        expect(loggedOwnCase()).toBe(true);
+      }
+      const entries = await prisma.adminAuditEntry.findMany({ where: { actorId: moderatorId } });
+      expect(entries.map(({ ownCase }) => ownCase)).toEqual([true, true]);
+    });
+
+    it("frees two reported moderators as soon as they decide each other's report", async () => {
+      const aboutThem = await newReport({ reportedUserId: moderatorId });
+      const aboutTheOther = await newReport({ reportedUserId: anotherModeratorId });
+
+      expect(await suspend(reporterId)).toBe("OWN_REPORT_WAITS");
+      expect(await outcomeOf(verdict(aboutTheOther, "DISMISS")(moderatorId))).toBe("succeeded");
+      expect(await outcomeOf(verdict(aboutThem, "DISMISS")(anotherModeratorId))).toBe("succeeded");
+      expect(await suspend(reporterId)).toBe("succeeded");
     });
   });
 
@@ -387,6 +458,8 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     const withSubject = (subjectUserId: string | null) => ({
       note: NOTE,
       queue: ReportQueue.PLATFORM,
+      holdUntil: inADay(),
+      holdReason: "LEGAL" as const,
       evidence: { create: { objectS3Key: `photos/${randomUUID()}`, subjectUserId } },
     });
     const closedAndHeld = () => ({ status: ReportStatus.DISMISSED, resolvedAt: new Date(), holdUntil: inADay() });
@@ -417,10 +490,14 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       ["opened", (reportId, callerId) => moderation.openReport(reportId, callerId)],
       ["looked at", (reportId, callerId) => moderation.openEvidence(reportId, callerId)],
       ["held", (reportId, callerId) => moderation.setHold(reportId, callerId, inADay(), "LEGAL")],
-      ["released", (reportId, callerId) => moderation.releaseHold(reportId, callerId)],
+      [
+        "released",
+        async (reportId, callerId) => moderation.releaseHold(reportId, callerId, await reportAsShown(prisma, reportId)),
+      ],
       [
         "sent to the authorities",
-        (reportId, callerId) => moderation.recordAuthorityReport(reportId, callerId, "REF-1"),
+        async (reportId, callerId) =>
+          moderation.recordAuthorityReport(reportId, callerId, "REF-1", await reportAsShown(prisma, reportId)),
       ],
     ];
     const everyAction = aboutThem.flatMap(([about, arrange]) =>

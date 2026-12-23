@@ -93,6 +93,8 @@ describe("Verdict side effects (integration)", () => {
     prisma.report.count.mockResolvedValue(1);
     prisma.report.findMany.mockResolvedValue([]);
     prisma.report.updateMany.mockResolvedValue({ count: 0 });
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.photo.count.mockResolvedValue(1);
     prisma.photo.findMany.mockResolvedValue([]);

@@ -50,6 +50,20 @@ export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: st
 };
 
 /**
+ * The OPEN reports about the event itself that suspending or restoring it
+ * settles. Not the intimate-image ones: each asks for one image, the cover, to
+ * be removed within 48 hours, and upholding it removes every identical photo
+ * in other events for good. Only a verdict on the report decides that
+ * (ReportsService.resolveAsPlatform), not a suspension for something else.
+ */
+export const settledWithTheEvent = (eventId: string): Prisma.ReportWhereInput => ({
+  eventId,
+  targetType: ReportTargetType.EVENT,
+  status: ReportStatus.OPEN,
+  reason: { not: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE },
+});
+
+/**
  * The events whose OPEN reports match, for a change that settles reports in
  * several events to lock (lockEvents).
  */

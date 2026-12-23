@@ -10,7 +10,7 @@ import request from "supertest";
 import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_EVENT_ID } from "./helpers/events.fixtures";
-import { TEST_REPORT_ID, buildReport } from "./helpers/moderation.fixtures";
+import { DISMISS_AS_PLATFORM, TEST_REPORT_ID, buildReport } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID, withPhotoDerivatives } from "./helpers/photos.fixtures";
 import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -305,7 +305,7 @@ describe("Identical copies of a removed image (integration)", () => {
     await request(httpServer)
       .patch(`/${API_GLOBAL_PREFIX}/admin/reports/${TEST_REPORT_ID}`)
       .set(authHeader())
-      .send({ action: "DISMISS" })
+      .send(DISMISS_AS_PLATFORM)
       .expect(200);
 
     expect(prisma.photo.findMany).not.toHaveBeenCalled();

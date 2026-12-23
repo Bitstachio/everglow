@@ -48,6 +48,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -172,6 +173,9 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     expect(items.map(({ id }) => id)).not.toContain(reportId);
     return aboutCaller.find(({ id }) => id === reportId)?.status;
   };
+  const eventNow = () => eventAsShown(prisma, eventId, "RESTORE");
+  const restore = async (shown?: Awaited<ReturnType<typeof eventNow>>) =>
+    services.enforcement.restoreEvent(eventId, deciderId, shown ?? (await eventNow()));
   const deleteReports = async () => {
     // One whose event is gone is only found by its reporter or its resolver.
     const theirs = { providerSub: { startsWith: SUB_PREFIX } };
@@ -219,7 +223,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
       await organizes();
       await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
       const reportId = await onEvent({ reason });
-      return { reportId, decide: () => services.enforcement.restoreEvent(eventId, deciderId) };
+      return { reportId, decide: () => restore() };
     },
     "the event is deleted": async (reason) => {
       await organizes();
@@ -494,7 +498,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     await organizes();
     const reportId = await onEvent();
     await services.enforcement.suspendEvent(eventId, deciderId);
-    await services.enforcement.restoreEvent(eventId, deciderId);
+    await restore();
     await services.enforcement.deleteEvent(eventId, deciderId);
     expect((await find(reportId)).escalationReasons).toEqual([TARGET_IS_MODERATOR]);
   });
@@ -550,7 +554,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
         const photo = await newPhoto();
         const reportId = await onEvent({ reason });
 
-        await services.enforcement.restoreEvent(eventId, deciderId);
+        await restore();
         expect([reason, await isUnderReview()]).toEqual([reason, true]);
         expect(await prisma.event.count({ where: { id: eventId, suspendedAt: null } })).toBe(1);
         await closeTheGallery();
@@ -572,7 +576,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
       // One about someone in it doesn't keep a review up.
       await newReport();
 
-      await services.enforcement.restoreEvent(eventId, deciderId);
+      await restore();
       expect(await isUnderReview()).toBe(false);
     });
   });
@@ -605,12 +609,11 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     const photo = await newPhoto();
     const reportId = await onPhoto(photo);
     await onPhoto(photo);
-    const lost = async () =>
-      services.reports.photosDeletedIfDismissed(await services.moderation.getReport(reportId), deciderId);
+    const lost = async () => services.reports.lossIfDismissed(await services.moderation.getReport(reportId), deciderId);
 
-    expect(await lost()).toBe(0);
+    expect(await lost()).toEqual({ photos: 0, event: false });
     await setRole(subjectId, null);
-    expect(await lost()).toBe(1);
+    expect(await lost()).toEqual({ photos: 1, event: false });
   });
 
   it("is overdue a day after it came to the platform, and announced again weekly, with its event gone", async () => {
