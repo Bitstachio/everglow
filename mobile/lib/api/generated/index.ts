@@ -476,6 +476,7 @@ export type {
   PlatformModerationControllerUnsuspendUserResponses,
   PlatformReportListItemDto,
   PlatformReportListResponseDto,
+  PlatformReportResolutionAction,
   PlatformReportResponseDto,
   PlatformReportsDto,
   PlatformReportSort,

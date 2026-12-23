@@ -3358,7 +3358,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -7156,7 +7156,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When it was reported to NCMEC or the police. It is held at least a year from then."
+            "description": "When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be."
           },
           "holdUntil": {
             "format": "date-time",
@@ -7413,7 +7413,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When it was reported to NCMEC or the police. It is held at least a year from then."
+            "description": "When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be."
           },
           "holdUntil": {
             "format": "date-time",
@@ -7503,6 +7503,16 @@
           "eventHasAnotherCover"
         ]
       },
+      "PlatformReportResolutionAction": {
+        "type": "string",
+        "enum": [
+          "REMOVE_PHOTO",
+          "REMOVE_MEMBER",
+          "DISMISS",
+          "UPHOLD"
+        ],
+        "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing."
+      },
       "ShownBeforeDismissalDto": {
         "type": "object",
         "properties": {
@@ -7531,20 +7541,20 @@
       "ResolvePlatformReportDto": {
         "type": "object",
         "properties": {
-          "action": {
-            "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. Every action closes all OPEN reports on the same target.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportResolutionAction"
-              }
-            ]
-          },
           "photos": {
             "default": "KEEP",
             "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MemberPhotos"
+              }
+            ]
+          },
+          "action": {
+            "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformReportResolutionAction"
               }
             ]
           },
@@ -7850,6 +7860,7 @@
           "REPORT_DISMISSED",
           "REPORT_PHOTO_REMOVED",
           "REPORT_MEMBER_REMOVED",
+          "REPORT_UPHELD",
           "REPORT_HOLD_SET",
           "REPORT_HOLD_RELEASED",
           "REPORT_AUTHORITY_REPORTED",
@@ -7957,6 +7968,18 @@
             "format": "date-time",
             "nullable": true,
             "description": "EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't change."
+          },
+          "closedReason": {
+            "description": "REPORT_UPHELD: what had been done about the member or the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportClosedReason"
+              }
+            ]
+          },
+          "authorityReported": {
+            "type": "boolean",
+            "description": "REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld."
           },
           "reviewLifted": {
             "type": "boolean",
@@ -9658,7 +9681,9 @@
               "PLATFORM_MODERATOR_ONLY",
               "RATE_LIMIT_EXCEEDED",
               "REMOVED_FROM_EVENT",
+              "REPORTED_EVENT_STILL_ACTIVE",
               "REPORTED_MEMBER_GONE",
+              "REPORTED_MEMBER_STILL_ACTIVE",
               "REPORTED_PHOTO_GONE",
               "REPORT_ALREADY_RESOLVED",
               "REPORT_CHANGED_CONCURRENTLY",

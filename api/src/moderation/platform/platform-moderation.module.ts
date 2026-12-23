@@ -14,6 +14,7 @@ import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationController } from "./platform-moderation.controller";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
+import { PlatformUpholdService } from "./platform-uphold.service";
 
 /** The platform's moderation tools under /admin (docs/moderation.md §8). */
 @Module({
@@ -33,6 +34,7 @@ import { PlatformModeratorGuard } from "./platform-moderator.guard";
     AdminAuditLogService,
     PlatformModerationService,
     PlatformEnforcementService,
+    PlatformUpholdService,
     PlatformModeratorGuard,
     PhotoPurgeService,
   ],

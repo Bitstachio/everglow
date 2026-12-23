@@ -80,6 +80,7 @@ const VERDICTS = [
   AdminAuditAction.REPORT_DISMISSED,
   AdminAuditAction.REPORT_PHOTO_REMOVED,
   AdminAuditAction.REPORT_MEMBER_REMOVED,
+  AdminAuditAction.REPORT_UPHELD,
 ];
 const HOLD_CHANGES = [
   AdminAuditAction.REPORT_HOLD_SET,
