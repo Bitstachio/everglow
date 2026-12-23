@@ -3358,7 +3358,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -7409,6 +7409,12 @@
               }
             ]
           },
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller."
+          },
           "photosDeletedIfDismissed": {
             "type": "integer",
             "nullable": true,
@@ -7443,6 +7449,7 @@
           "evidence",
           "authorityReference",
           "lossIfDismissed",
+          "newestTargetReportAt",
           "photosDeletedIfDismissed"
         ]
       },
@@ -7458,10 +7465,17 @@
                 "$ref": "#/components/schemas/EventLossDto"
               }
             ]
+          },
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`newestTargetReportAt` as the page showed it, null included."
           }
         },
         "required": [
-          "loss"
+          "loss",
+          "newestTargetReportAt"
         ]
       },
       "ResolvePlatformReportDto": {
@@ -7485,7 +7499,7 @@
             ]
           },
           "shown": {
-            "description": "Required with DISMISS, which is refused when it would now delete more. Leave it out with the other actions.",
+            "description": "Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ShownBeforeDismissalDto"
