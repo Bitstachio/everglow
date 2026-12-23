@@ -273,6 +273,17 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
       await expectOpen(onAnother);
     });
 
+    it("closes the ones on identical photos in other events, which go with it", async () => {
+      const elsewhere = await newEvent();
+      const copy = await newPhoto(elsewhere);
+      const onCopy = await onPhoto(CHILD_SAFETY, copy, elsewhere);
+
+      await decide(await onPhoto(CHILD_SAFETY), "REMOVE_PHOTO");
+
+      expect(await isUp(copy.id)).toBe(false);
+      expect(await find(onCopy)).toMatchObject({ status: "ACTIONED", closedReason: "PHOTO_REMOVED" });
+    });
+
     it("closes the others about the same member, not those on their photos", async () => {
       const [first, second] = [await newReport(CHILD_SAFETY), await newReport(CHILD_SAFETY)];
       const childSafetyOnPhoto = await onPhoto(CHILD_SAFETY);
