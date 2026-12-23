@@ -42,6 +42,7 @@ import {
   outcomeOf,
   quietLogger,
   untilOneWaits,
+  untilSomeWait,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -210,6 +211,68 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await outcomeOf(eventsOn(removing).removeUserFromEvent(eventId, hostId, memberId))).toBe("succeeded");
       expect(await deleted).toBe("deleted");
       expect(await a.carriedBan.count({ where: { providerSubHash, eventId } })).toBe(1);
+    });
+
+    it.each([
+      ["set its cover", () => a.event.update({ where: { id: eventId }, data: { coverUpdatedById: memberId } })],
+      ["closed it", () => a.event.update({ where: { id: eventId }, data: { deactivatedById: memberId } })],
+      ["is banned from it", () => a.eventBan.create({ data: { eventId, userId: memberId } })],
+    ])("doesn't block an organizer from deleting an event: it %s", async (_, leaveAMark) => {
+      const yesterday = new Date(Date.now() - DAY_MS);
+      await a.event.update({ where: { id: eventId }, data: { galleryOpensAt: yesterday, galleryClosesAt: yesterday } });
+      await leaveAMark();
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The delete has locked the event, and not reached its members yet.
+      const deleting = changedAfter(
+        a,
+        undefined as never,
+        "$queryRaw",
+        () => {
+          finish();
+          return untilOneWaits(a);
+        },
+        (args) => /Event[^]*FOR UPDATE/.test(JSON.stringify(args)),
+      );
+
+      expect(await outcomeOf(eventsOn(deleting).delete(eventId, hostId))).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+    });
+
+    it("doesn't block an organizer from deleting an event it once banned someone from, and filed a report in", async () => {
+      const yesterday = new Date(Date.now() - DAY_MS);
+      await a.event.update({ where: { id: eventId }, data: { galleryOpensAt: yesterday, galleryClosesAt: yesterday } });
+      await a.eventAccess.deleteMany({ where: { eventId, userId: memberId } });
+      const bannedId = await newUser();
+      await a.eventBan.create({ data: { eventId, userId: bannedId, bannedById: memberId } });
+      await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: "MEMBER",
+          reportedUserId: bannedId,
+          reporterId: memberId,
+          reason: ReportReason.OTHER,
+          status: "ACTIONED",
+          resolvedAt: yesterday,
+        },
+      });
+      await a.eventInvite.create({
+        data: { eventId, token: `dbtest-${eventId}`, accessLevel: AccessLevel.PARTICIPANT },
+      });
+      const { finish, deleted } = await deletionUpToTheRow();
+      let deleting: Promise<unknown> = Promise.resolve();
+
+      // The delete has taken the bans, and waits for the invite before it gets to the reports.
+      await a.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "EventInvite" WHERE "eventId" = ${eventId}::uuid FOR UPDATE`;
+        deleting = outcomeOf(eventsOn(a).delete(eventId, hostId));
+        await untilOneWaits(a);
+        finish();
+        await untilSomeWait(a, 2);
+      });
+
+      expect(await deleting).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
     });
 
     // Each closes the report and then writes it again, or bans its subject: both need the account's row.

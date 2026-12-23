@@ -126,6 +126,7 @@ describe("UsersService", () => {
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

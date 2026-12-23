@@ -318,13 +318,7 @@ export class UsersService {
     // Username frees immediately with the cascaded UserDetails row (EV-30 cool-down later).
     const providerSubHash = hashProviderSub(providerSub);
     const carried = await this.prisma.$transaction(async (tx) => {
-      // A verdict on a report that names the account needs both rows too: the report's first, then the account's.
-      // A report that a request from before the deletion files after this lookup is missed. That verdict and this
-      // could still block each other. Then one is cancelled: the verdict can be sent again, and the reconciler
-      // repeats this.
-      await lockEvents(tx, {
-        reports: await findReportedEventIds(tx, { OR: [{ reportedUserId: id }, { reporterId: id }] }),
-      });
+      await this.takeTurns(tx, id);
       const sanctions = await this.lockSanctions(tx, id);
       await tx.deletedProviderSub.upsert({
         where: { providerSubHash },
@@ -372,6 +366,40 @@ export class UsersService {
     );
 
     return "deleted";
+  }
+
+  /**
+   * Before the account's row, what every other change takes before it. First
+   * the turn of the verdicts on reports that name the account: one of those
+   * holds the report while it asks for the account. Then the events whose rows
+   * or bans this writes: a delete of one holds the event while it asks for the
+   * memberships and bans. Suspending the account goes on from its row to its
+   * events, so this takes their organizers' turn as well.
+   *
+   * A request from before the deletion can still file a report or a ban after
+   * the lookups here, and miss its lock. At worst one of the two is then
+   * cancelled: the other request can be sent again, and the reconciler repeats
+   * this.
+   */
+  private async takeTurns(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    const events = await tx.event.findMany({
+      where: {
+        OR: [
+          { creatorId: userId },
+          { coverUpdatedById: userId },
+          { deactivatedById: userId },
+          { bans: { some: { OR: [{ userId }, { bannedById: userId }] } } },
+        ],
+      },
+      select: { id: true },
+    });
+    const eventIds = events.map((event) => event.id);
+    await lockEvents(tx, {
+      organizers: eventIds,
+      reports: await findReportedEventIds(tx, { OR: [{ reportedUserId: userId }, { reporterId: userId }] }),
+    });
+    await tx.$executeRaw`
+      SELECT 1 FROM "Event" WHERE "id" = ANY (${eventIds}::uuid[]) ORDER BY "id" FOR NO KEY UPDATE`;
   }
 
   /**
