@@ -52,6 +52,7 @@ import {
   outcomeOf,
   quietLogger,
   reportAsShown,
+  untilOneWaits,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -337,6 +338,43 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
       expect(outcomes.sort()).toEqual(["REPORT_ALREADY_RESOLVED", "succeeded"]);
     });
+  });
+
+  it("lets an event be deleted while someone reports one of its photos", async () => {
+    const photoId = await createPhoto(a, eventId, memberId);
+    const reporter = await newMember(AccessLevel.PARTICIPANT);
+    let filed: Promise<unknown> = Promise.resolve();
+
+    const deleted = a.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
+      filed = outcomeOf(reportsOn(b).reportPhoto(photoId, reporter, { reason: ReportReason.OTHER }));
+      await untilOneWaits(a);
+      await tx.event.delete({ where: { id: eventId } });
+    });
+
+    expect(await outcomeOf(deleted)).toBe("succeeded");
+    expect(await filed).toBeInstanceOf(NotFoundException);
+  });
+
+  it("lets the platform delete an event while someone files the same report on one of its photos twice", async () => {
+    const photoId = await createPhoto(a, eventId, memberId);
+    let deleted: Promise<unknown> = Promise.resolve();
+    // The first is saved, and the delete closes it, once the second has been checked.
+    const second = changedAfter(b, "Report", "findFirst", async () => {
+      await newReport({ targetType: "PHOTO", photoId });
+      await new Promise<void>((closed) => {
+        const deleting = changedAfter(a, "Report", "updateManyAndReturn", async () => {
+          closed();
+          await untilOneWaits(b);
+        });
+        deleted = outcomeOf(enforcementOn(deleting).deleteEvent(eventId, organizerId));
+      });
+    });
+
+    const filed = await outcomeOf(reportsOn(second).reportPhoto(photoId, reporterId, { reason: ReportReason.OTHER }));
+
+    expect(await deleted).toBe("succeeded");
+    expect(filed).toBeInstanceOf(NotFoundException);
   });
 
   describe.each(["photo", "member"] as const)(
