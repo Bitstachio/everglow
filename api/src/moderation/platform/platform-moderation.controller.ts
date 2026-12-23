@@ -32,6 +32,7 @@ import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { RateLimit } from "src/common/rate-limit/rate-limit.decorator";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
+import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
 import { ReportsService } from "../reports.service";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import {
@@ -45,6 +46,7 @@ import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
 import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
+import { PlatformUpholdService } from "./platform-uphold.service";
 
 /** The own-case rule, for the actions on an event (assertNotOwnEvent). */
 const OWN_EVENT =
@@ -77,6 +79,7 @@ export class PlatformModerationController {
   constructor(
     private readonly platformModerationService: PlatformModerationService,
     private readonly platformEnforcementService: PlatformEnforcementService,
+    private readonly platformUpholdService: PlatformUpholdService,
     private readonly reportsService: ReportsService,
   ) {}
 
@@ -155,6 +158,10 @@ export class PlatformModerationController {
       "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
+      "UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the " +
+      "account or event is suspended or gone, or the member is removed from the event: until then 422 " +
+      "REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; " +
+      "authorityReportedAt in the answer is null when there is none. " +
       "409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer " +
       "is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator " +
       "filed, or one about them or an event they organize, and another moderator can decide it.",
@@ -165,7 +172,11 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: ResolvePlatformReportDto,
   ): Promise<PlatformReportResponseDto> {
-    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos);
+    if (dto.action === PLATFORM_RESOLUTION_ACTIONS.UPHOLD) {
+      await this.platformUpholdService.uphold(reportId, user.id, dto.photos);
+    } else {
+      await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos);
+    }
     return this.toResponse(await this.platformModerationService.getReport(reportId), user.id);
   }
 

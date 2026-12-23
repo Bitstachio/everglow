@@ -95,7 +95,9 @@ export class PlatformReportListItemDto extends ReportResponseDto {
   @ApiProperty({
     type: Date,
     nullable: true,
-    description: "When it was reported to NCMEC or the police. It is held at least a year from then.",
+    description:
+      "When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on " +
+      "record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.",
   })
   authorityReportedAt: Date | null;
 
