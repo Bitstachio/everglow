@@ -2644,7 +2644,7 @@ export const adminAuditLogControllerListQueryKey = (options?: Options<AdminAudit
 /**
  * List what moderators did (platform moderators)
  *
- * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, or to an event or account that is the caller's own case, is left out.
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, to an open report they filed, or to an event or account that is their own case, is left out.
  */
 export const adminAuditLogControllerListOptions = (options?: Options<AdminAuditLogControllerListData>) =>
   queryOptions<
@@ -2672,7 +2672,7 @@ export const adminAuditLogControllerListInfiniteQueryKey = (
 /**
  * List what moderators did (platform moderators)
  *
- * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, or to an event or account that is the caller's own case, is left out.
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, to an open report they filed, or to an event or account that is their own case, is left out.
  */
 export const adminAuditLogControllerListInfiniteOptions = (options?: Options<AdminAuditLogControllerListData>) => {
   const opts = infiniteQueryOptions<
