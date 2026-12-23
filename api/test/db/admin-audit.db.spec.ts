@@ -232,7 +232,8 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       async () => {
         const reportId = await newReport();
         return {
-          act: ({ moderation }) => moderation.setHold(reportId, moderatorId, until, "LEGAL"),
+          act: async ({ moderation }) =>
+            moderation.setHold(reportId, moderatorId, until, "LEGAL", await reportAsShown(prisma, reportId)),
           entry: { reportId, details: { holdUntil: until.toISOString(), holdReason: "LEGAL" } },
         };
       },

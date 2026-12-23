@@ -61,6 +61,7 @@ const each = (ids: Record<string, string>, path: (id: string) => string, ...bodi
   );
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const NOTHING_LOST = { photos: 0, event: false };
+const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
 /** A dismissal from a page that is up to date: no report is newer than now. */
 const dismissal = () => ({ action: "DISMISS", shown: { loss: NOTHING_LOST, newestTargetReportAt: inDays(0) } });
 
@@ -118,9 +119,9 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
       { action: "UPHOLD", photos: "DELETE" },
     ),
   "PUT /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL" }),
+    each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL", shown: NOT_HELD }),
   "DELETE /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN&holdUntil=${inDays(30)}&holdReason=LEGAL`),
+    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
     each(reports, (id) => `/admin/reports/${id}/authority-report`, {
       reference: "CT-1",
@@ -314,7 +315,8 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     told["a day later"] = await answersTo(world, isRead);
     const own = `/admin/reports/${world.reports.own}`;
     await ask(world, "anotherModerator", "GET", [own]);
-    await ask(world, "anotherModerator", "PUT", [`${own}/hold`, { until: inDays(30), reason: "CHILD_SAFETY" }]);
+    const hold = { until: inDays(30), reason: "CHILD_SAFETY", shown: NOT_HELD };
+    expect((await ask(world, "anotherModerator", "PUT", [`${own}/hold`, hold])).status).toBe(200);
     expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (method) => !isRead(method), renew);

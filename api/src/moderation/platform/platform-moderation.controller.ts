@@ -203,7 +203,7 @@ export class PlatformModerationController {
   @Put("reports/:reportId/hold")
   @ApiOperation({
     summary: "Hold a report and its evidence past the retention window (platform moderators)",
-    description: OWN_REPORT,
+    description: AS_SHOWN + OWN_REPORT,
   })
   @ApiWrappedResponse(PlatformReportResponseDto, "The held report")
   async setHold(
@@ -212,7 +212,7 @@ export class PlatformModerationController {
     @Body() dto: SetReportHoldDto,
   ): Promise<PlatformReportResponseDto> {
     return this.toResponse(
-      await this.platformModerationService.setHold(reportId, user.id, dto.until, dto.reason),
+      await this.platformModerationService.setHold(reportId, user.id, dto.until, dto.reason, dto.shown),
       user.id,
     );
   }

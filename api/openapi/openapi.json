@@ -3473,7 +3473,7 @@
     },
     "/api/v2/admin/reports/{reportId}/hold": {
       "put": {
-        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_setHold",
         "parameters": [
           {
@@ -3561,9 +3561,9 @@
           },
           {
             "name": "holdUntil",
-            "required": true,
+            "required": false,
             "in": "query",
-            "description": "`holdUntil` as the page showed it.",
+            "description": "`holdUntil` as the page showed it. Leave it out when it was null.",
             "schema": {
               "format": "date-time",
               "type": "string"
@@ -3571,9 +3571,9 @@
           },
           {
             "name": "holdReason",
-            "required": true,
+            "required": false,
             "in": "query",
-            "description": "`holdReason` as it was shown.",
+            "description": "`holdReason` as the page showed it. Leave it out when it was null.",
             "schema": {
               "$ref": "#/components/schemas/ReportHoldReason"
             }
@@ -7525,6 +7525,46 @@
           "action"
         ]
       },
+      "ShownHoldDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "`status` as the page showed it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              }
+            ]
+          },
+          "holdUntil": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`holdUntil` as the page showed it."
+          },
+          "holdReason": {
+            "nullable": true,
+            "description": "`holdReason` as the page showed it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportHoldReason"
+              }
+            ]
+          },
+          "authorityReportedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReportedAt` as the page showed it."
+          }
+        },
+        "required": [
+          "status",
+          "holdUntil",
+          "holdReason",
+          "authorityReportedAt"
+        ]
+      },
       "SetReportHoldDto": {
         "type": "object",
         "properties": {
@@ -7539,11 +7579,20 @@
                 "$ref": "#/components/schemas/ReportHoldReason"
               }
             ]
+          },
+          "shown": {
+            "description": "What the page showed. A hold that is there now can be made shorter on purpose by sending it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownHoldDto"
+              }
+            ]
           }
         },
         "required": [
           "until",
-          "reason"
+          "reason",
+          "shown"
         ]
       },
       "ShownAuthorityReportDto": {
