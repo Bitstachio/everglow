@@ -7,6 +7,7 @@ import {
   ReportStatus,
 } from "generated/prisma/client";
 import { SEVERE_REPORT_REASONS } from "src/moderation/moderation.constants";
+import { keepModeratorReports } from "src/moderation/moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "src/moderation/report-escalation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
 
@@ -45,7 +46,7 @@ export interface RemovedMember {
   reportsEscalated: EscalatedReport[];
   /** Reports they filed in the event that closed as REPORTER_REMOVED. */
   filedReportsClosed: number;
-  /** Severe reports they filed in the event, moved to the platform instead (SEVERE_DISMISSED); the caller logs them. */
+  /** Reports they filed in the event that moved to the platform instead: the severe ones (SEVERE_DISMISSED), and those about a moderator. The caller logs them. */
   filedReportsEscalated: EscalatedReport[];
 }
 
@@ -56,17 +57,19 @@ export interface RemovedMember {
  * close as DISMISSED, REPORTER_REMOVED and stop counting toward the photo
  * hide threshold. A severe one is treated as a dismissal of it would be: it
  * moves to the platform instead (SEVERE_DISMISSED), and what it hides stays
- * hidden until the platform has looked. Reports already with the platform are
- * left alone.
+ * hidden until the platform has looked. One about a moderator, severe or not,
+ * moves there too, for a verdict of its own (keepModeratorReports). Reports
+ * already with the platform are left alone.
  */
 const settleReportsFiledBy = async (
   tx: Prisma.TransactionClient,
   { eventId, userId, removedById, removedByRole }: RemoveMemberInput,
 ): Promise<{ closed: number; escalated: EscalatedReport[] }> => {
   const filed = { eventId, reporterId: userId, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS };
+  const { settled, moved } = await keepModeratorReports(tx, filed);
 
   const severe = await tx.report.findMany({
-    where: { ...filed, reason: { in: [...SEVERE_REPORT_REASONS] } },
+    where: { ...settled, reason: { in: [...SEVERE_REPORT_REASONS] } },
     select: { id: true },
   });
   const escalated = await escalateToPlatform(
@@ -76,7 +79,7 @@ const settleReportsFiledBy = async (
   );
 
   const { count } = await tx.report.updateMany({
-    where: { ...filed, reason: { notIn: [...SEVERE_REPORT_REASONS] } },
+    where: { ...settled, reason: { notIn: [...SEVERE_REPORT_REASONS] } },
     data: {
       status: ReportStatus.DISMISSED,
       closedReason: ReportClosedReason.REPORTER_REMOVED,
@@ -86,7 +89,7 @@ const settleReportsFiledBy = async (
     },
   });
 
-  return { closed: count, escalated };
+  return { closed: count, escalated: [...moved, ...escalated] };
 };
 
 /**
