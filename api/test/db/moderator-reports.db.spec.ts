@@ -568,6 +568,30 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
       }
     });
 
+    it("is done once when the request arrives twice, with the review still on", async () => {
+      await organizes();
+      await putUnderReview();
+      await onEvent();
+      const shown = await eventNow();
+
+      await restore(shown);
+      await restore(shown);
+
+      expect(await isUnderReview()).toBe(true);
+      expect(await prisma.adminAuditEntry.count({ where: { eventId, action: "EVENT_RESTORED" } })).toBe(1);
+    });
+
+    it("records nothing when only the review is left, and a report keeps it", async () => {
+      await organizes();
+      await prisma.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } });
+      await onEvent();
+
+      await restore();
+
+      expect(await isUnderReview()).toBe(true);
+      expect(await prisma.adminAuditEntry.count({ where: { eventId } })).toBe(0);
+    });
+
     it("ends the review when it closes every report about the event", async () => {
       await setRole(subjectId, null);
       await organizes();
@@ -578,6 +602,48 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
 
       await restore();
       expect(await isUnderReview()).toBe(false);
+    });
+  });
+
+  // No decision is refused for a report that it leaves open: nobody dismisses that one unread.
+  describe("a report filed after the page was opened", () => {
+    it.each([
+      ["doesn't stop a restore", true, null],
+      [
+        "stops it when it is about nobody on the team, since the restore would dismiss it",
+        false,
+        "CHANGED_SINCE_SHOWN",
+      ],
+    ])("%s", async (_, isModerator, refusal) => {
+      if (!isModerator) await setRole(subjectId, null);
+      await organizes();
+      await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      const shown = await eventNow();
+      const reportId = await onEvent();
+
+      expect(await outcomeOf(restore(shown))).toBe(refusal ?? "succeeded");
+      expect(await find(reportId)).toMatchObject({ status: ReportStatus.OPEN });
+    });
+
+    it.each([
+      ["doesn't stop the dismissal of another report about them", true, null],
+      ["stops it when they aren't on the team", false, "CHANGED_SINCE_SHOWN"],
+    ])("%s", async (_, isModerator, refusal) => {
+      if (!isModerator) await setRole(subjectId, null);
+      const reportId = await newReport();
+      const report = await services.moderation.getReport(reportId);
+      const [loss, newestTargetReportAt] = await Promise.all([
+        services.reports.lossIfDismissed(report, deciderId),
+        services.reports.newestTargetReportAt(report, deciderId),
+      ]);
+      const late = await newReport();
+
+      const dismissal = services.reports.resolveAsPlatform(reportId, deciderId, "DISMISS", undefined, {
+        loss,
+        newestTargetReportAt,
+      });
+      expect(await outcomeOf(dismissal)).toBe(refusal ?? "succeeded");
+      expect(await find(late)).toMatchObject({ status: ReportStatus.OPEN });
     });
   });
 
