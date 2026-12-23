@@ -50,6 +50,8 @@ interface World {
   /** Everything else that could be asked about, by name. */
   reports: Record<string, string>;
   since: string;
+  /** Since when the suspended person is, as their page shows it. */
+  suspendedAt: string;
 }
 
 type Request = [path: string, body?: object];
@@ -134,7 +136,8 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     }),
   "POST /admin/events/:eventId/lift-review": ({ events }) =>
     each(events, (id) => `/admin/events/${id}/lift-review`, { shown: { underReviewAt: null, loss: NOTHING_LOST } }),
-  "POST /admin/events/:eventId/suspend": ({ events }) => each(events, (id) => `/admin/events/${id}/suspend`),
+  "POST /admin/events/:eventId/suspend": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/suspend`, { shown: { loss: NOTHING_LOST } }),
   "POST /admin/events/:eventId/restore": ({ events }) =>
     each(events, (id) => `/admin/events/${id}/restore`, {
       shown: { suspendedAt: null, underReviewAt: null, newestEventReportAt: null, loss: NOTHING_LOST },
@@ -145,7 +148,11 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     eachEvent(events, (id, place) => [`/admin/events/${id}/cover?coverVersion=${coverVersionOf(coverOf(place))}`]),
   "DELETE /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`),
   "POST /admin/users/:userId/suspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/suspend`),
-  "POST /admin/users/:userId/unsuspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/unsuspend`),
+  "POST /admin/users/:userId/unsuspend": ({ ids, suspendedAt }) =>
+    [...Object.values(ids), NOBODY].map((id) => [
+      `/admin/users/${id}/unsuspend`,
+      { shown: { suspendedAt: id === ids.suspended ? suspendedAt : null } },
+    ]),
 };
 
 // A moderator who was reported must not find out who did it, nor for what
@@ -251,7 +258,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       PHOTO: `/photos/${photoId}/reports`,
       EVENT: `/events/${eventId}/reports`,
     }[filed.about];
-    const world = { ids, events, reports, since };
+    const world = { ids, events, reports, since, suspendedAt: before(1).toISOString() };
     const answer = await ask(world, filed.by, "POST", [path, { reason: filed.reason }], true);
     expect(answer.status).toBe(201);
     const { id } = answer.body.data as { id: string };
