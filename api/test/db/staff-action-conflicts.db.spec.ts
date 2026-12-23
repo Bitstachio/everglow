@@ -596,7 +596,8 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       const since = await newReport(onMyPhoto);
 
       expect(await answerTo(dismiss(report, null, null))).toBe("done");
-      expect(await statusOf(since.id)).toBe("DISMISSED");
+      // The other one waits for a verdict of its own, as every report about a moderator does.
+      expect([await statusOf(report.id), await statusOf(since.id)]).toEqual(["DISMISSED", "OPEN"]);
     });
 
     describe.each([ReportTargetType.PHOTO, ReportTargetType.MEMBER])("on a %s that others report too", (targetType) => {
