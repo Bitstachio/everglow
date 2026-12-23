@@ -52,6 +52,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  untilOneWaits,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -496,6 +497,39 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
 
     expect(await find(other)).toMatchObject({ status: ReportStatus.ACTIONED });
     expect(await find(late)).toMatchObject({ status: ReportStatus.OPEN });
+  });
+
+  // The same report sent twice takes the event and then waits for the row of the first (docs/moderation.md §3).
+  it("lets the event be deleted while someone sends the same one again", async () => {
+    const photo = await newPhoto();
+    const reportId = await onPhoto(photo, { queue: ReportQueue.ORGANIZERS });
+    const { reporterId, eventTitle, reason } = await find(reportId);
+    const other = newClient();
+    let deleted: Promise<unknown> = Promise.resolve();
+
+    const repeated = other.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
+      const isDeleting = new Promise<void>((resolve) => {
+        const client = changedAfter(prisma, "Report", "updateManyAndReturn", () => Promise.resolve(resolve()));
+        deleted = outcomeOf(servicesOn(client).enforcement.deleteEvent(eventId, deciderId));
+        // With the event locked first, the delete waits for this one before it touches a report.
+        void untilOneWaits(prisma).then(resolve, resolve);
+      });
+      await isDeleting;
+      return tx.report.createMany({
+        data: [{ eventId, eventTitle, reporterId, reason, targetType: "PHOTO", photoId: photo.id }],
+        skipDuplicates: true,
+      });
+    });
+
+    expect(await repeated).toEqual({ count: 0 });
+    expect(await deleted).toBe("succeeded");
+    expect(await find(reportId)).toMatchObject({
+      status: ReportStatus.OPEN,
+      queue: ReportQueue.PLATFORM,
+      eventId: null,
+    });
+    await other.$disconnect();
   });
 
   it("is marked once, however often it is left open", async () => {
