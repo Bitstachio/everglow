@@ -351,7 +351,8 @@ The platform has these and more (§8), among them one verdict of its own:
 - when the event is suspended, restored or deleted;
 - when their photo or they themselves are removed for another report, or an identical photo is removed elsewhere (§7);
 - when another report about the same photo or person is dismissed or upheld, by the platform or by an organizer;
-- when they delete the reported photo themselves.
+- when they delete the reported photo themselves;
+- when whoever filed it is removed from the event (§6).
 
 A report left open like this goes to the platform if it was with the organizers, and is marked `TARGET_IS_MODERATOR` in `escalationReasons`. That is how the dashboard can say why it is still open. The moderator it is about isn't shown the mark.
 
@@ -557,7 +558,7 @@ An organizer removes a member either with `DELETE /events/:eventId/participants/
 
 1. The membership is deleted.
 2. An `EventBan` row is recorded (event, member, the organizer or moderator who removed them). Removing someone again keeps the first record.
-3. **The reports they filed in the event and that are still with the organizers stop counting.** Non-severe ones close as `DISMISSED`, `REPORTER_REMOVED`, by the remover; removing the reporter is the remover's judgment that their reports there no longer count, and it takes them out of the hide threshold (§5). Severe ones move to the platform (`severe_dismissed`), as a dismissal of them would, and what they hide stays hidden until the platform has looked. Reports already with the platform are left alone. A member who leaves on their own keeps their reports.
+3. **The reports they filed in the event and that are still with the organizers stop counting.** Non-severe ones close as `DISMISSED`, `REPORTER_REMOVED`, by the remover; removing the reporter is the remover's judgment that their reports there no longer count, and it takes them out of the hide threshold (§5). Severe ones move to the platform (`severe_dismissed`), as a dismissal of them would, and what they hide stays hidden until the platform has looked. One about a moderator, severe or not, stays open and moves there too (§3). Reports already with the platform are left alone. A member who leaves on their own keeps their reports.
 4. The remover chooses what happens to the member's photos in that event:
 
    | `photos`         | Effect                                                                                                                                                                                       |
