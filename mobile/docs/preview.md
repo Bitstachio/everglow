@@ -32,7 +32,7 @@ In both, `app` has `open(route)`, `see(words)`, `tap(label or words)`, `type`, `
 
 ## Before and after
 
-Build the commit your branch starts from in a second worktree, then run the same scenario on both:
+Build the commit your branch starts from in a second worktree, then run the same scenario on both. If that commit is older than this tool, update your branch from `main` first.
 
 ```sh
 git worktree add ../../everglow-before $(git merge-base origin/main HEAD)
@@ -40,27 +40,27 @@ git worktree add ../../everglow-before $(git merge-base origin/main HEAD)
 pnpm preview run <scenario.ts> --before ../../everglow-before/mobile
 ```
 
-Both sides get the same taps at the same moment of the app's clock, so every difference you see is the change. How to add the results to a PR is in [PR titles and bodies](../../.context/pr-description-generator.md#screenshots-required-when-the-app-or-the-website-looks-different).
+Both sides get the same taps at the same moment of the app's clock, so every difference you can see is the change. How to add the results to a PR is in [PR titles and bodies](../../.context/pr-description-generator.md#screenshots-required-when-the-app-or-the-website-looks-different).
 
 ## Get to a screen or a state
 
 `event-1` is an open event that you organize, with 24 photos. In `event-2` you are a participant.
 
-| Screen or state                 | How                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Home                            | `/`                                                                                                                |
-| Event, invite, people, settings | `/events/event-1`, then `/invite`, `/people`, `/settings`                                                          |
-| End early, uploads, reports     | `/events/event-1/end-early`, `/uploads`, `/reports`                                                                |
-| Report a photo                  | `/events/event-1/report?photoId=photo-3`                                                                           |
-| New event                       | `/events/create`                                                                                                   |
-| Open an invite                  | `/join/k8Qm2`; change `world.invite.state` for a full, closed or removed one                                       |
-| You, usage, blocked people      | `/account-settings`, `/usage`, `/blocked-people`                                                                   |
-| Delete account                  | `/delete-account`                                                                                                  |
-| Sign in                         | `/login` with `signedIn: false`                                                                                    |
-| Sign-up                         | `world: { me: newPerson() }`, then `/`                                                                             |
-| Suspended account               | `world: { me: person({ suspendedAt: "2026-09-20T12:00:00.000Z" }) }`, then `/`                                     |
-| A closed event, or no photos    | `world: { events: [buildEvent({ galleryState: "CLOSED" })] }`, `world: { photos: [] }`                             |
-| An error, or no connection      | Answer the request with `{ code, status }` or `"offline"`; the app retries first, so wait for the words with `see` |
+| Screen or state                 | How                                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Home                            | `/`                                                                                                                             |
+| Event, invite, people, settings | `/events/event-1`, then `/invite`, `/people`, `/settings`                                                                       |
+| End early, uploads, reports     | `/events/event-1/end-early`, `/uploads`, `/reports`                                                                             |
+| Report a photo                  | `/events/event-1/report?photoId=photo-3`                                                                                        |
+| New event                       | `/events/create`                                                                                                                |
+| Open an invite                  | `/join/k8Qm2`; change `world.invite.state` for a full, closed or removed one                                                    |
+| You, usage, blocked people      | `/account-settings`, `/usage`, `/blocked-people`                                                                                |
+| Delete account                  | `/delete-account`                                                                                                               |
+| Sign in                         | `/login` with `signedIn: false`                                                                                                 |
+| Sign-up                         | `world: { me: newPerson() }`, then `/`                                                                                          |
+| Suspended account               | `world: { me: person({ suspendedAt: "2026-09-20T12:00:00.000Z" }) }`, then `/`                                                  |
+| A closed event, or no photos    | `world: { events: [buildEvent({ galleryState: "CLOSED" })] }`, `world: { events: [buildEvent({ photoCount: 0 })], photos: [] }` |
+| An error, or no connection      | Answer the request with `{ code, status }` or `"offline"`; the app retries first, so wait for the words with `see`              |
 
 The design kit (`/design-kit`) only opens in development, so it is not here.
 
