@@ -691,7 +691,7 @@ export class ReportsService {
 
     const loaded = await this.prisma.report.findUnique({
       where: { id: reportId },
-      include: { evidence: { select: { objectS3Key: true } } },
+      include: { evidence: { select: { objectS3Key: true, sha256: true } } },
     });
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
@@ -711,7 +711,11 @@ export class ReportsService {
     // The cover as it was when reported. An organizer may have replaced it
     // since: then only its evidence is left, and the event's cover now stays.
     const reportedCover = removesCover ? (loaded.evidence?.objectS3Key ?? null) : null;
-    if (removesCover && !reportedCover) throw new ApiException("REPORTED_PHOTO_GONE", { reportId });
+    // Without its key but with a hash, the image was removed under another report (EvidenceService.discardImages):
+    // this one is right too, and there is nothing left to remove for it.
+    if (removesCover && !reportedCover && !loaded.evidence?.sha256) {
+      throw new ApiException("REPORTED_PHOTO_GONE", { reportId });
+    }
     if (
       action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
       loaded.targetType !== ReportTargetType.PHOTO &&
@@ -844,8 +848,8 @@ export class ReportsService {
         reportId,
       });
     }
-    // Any intimate-image report this removal closed loses its evidence copy;
-    // the others, and held ones, keep theirs (EvidenceService.discardImages).
+    // When an intimate-image report is among those closed, every copy of its image goes,
+    // but for held and child-safety reports (EvidenceService.discardImages).
     if (removes) {
       await this.afterCommit(() => this.evidenceService.discardImages(closedIds), {
         level: "error",
