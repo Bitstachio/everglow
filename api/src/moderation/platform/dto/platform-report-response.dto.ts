@@ -2,6 +2,7 @@ import { ApiProperty } from "@nestjs/swagger";
 import { ReportActorRole, ReportClosedReason, ReportEscalation, ReportHoldReason } from "generated/prisma/client";
 import { ReportResponseDto } from "../../dto/report-response.dto";
 import { ReportAboutCallerDto } from "./report-about-caller.dto";
+import { EventLossDto } from "./event-loss.dto";
 
 /** What the report's snapshot recorded (docs/moderation.md §7). Never the object's key or a URL. */
 export class ReportEvidenceSummaryDto {
@@ -121,14 +122,28 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
   authorityReference: string | null;
 
   @ApiProperty({
-    type: "integer",
+    type: EventLossDto,
     nullable: true,
     description:
-      "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day " +
-      "in an event with no members left: the ones that only this report or the review it keeps up still holds after " +
-      "the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. " +
-      "The other verdicts delete what they name. Null once closed, and on a report about the caller.",
+      "What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still " +
+      "holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within " +
+      "a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed " +
+      "meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the " +
+      "caller.",
   })
+  lossIfDismissed: EventLossDto | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or " +
+      "member. Send it back with a DISMISS. Null once closed, and on a report about the caller.",
+  })
+  newestTargetReportAt: Date | null;
+
+  // For a dashboard that is still open or running from before lossIfDismissed. Remove it once none reads it.
+  @ApiProperty({ type: "integer", nullable: true, deprecated: true, description: "Use lossIfDismissed.photos." })
   photosDeletedIfDismissed: number | null;
 }
 

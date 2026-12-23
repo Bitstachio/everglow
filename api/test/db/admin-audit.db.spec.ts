@@ -36,8 +36,10 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   quietLogger,
+  reportAsShown,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -240,7 +242,8 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       async () => {
         const reportId = await newReport({ holdUntil: until, holdReason: "LEGAL" });
         return {
-          act: ({ moderation }) => moderation.releaseHold(reportId, moderatorId),
+          act: async ({ moderation }) =>
+            moderation.releaseHold(reportId, moderatorId, await reportAsShown(prisma, reportId)),
           entry: { reportId, details: { holdUntil: null } },
         };
       },
@@ -251,10 +254,21 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         const reportId = await newReport();
         const submittedAt = new Date("2026-12-01T00:00:00.000Z");
         return {
-          act: ({ moderation }) => moderation.recordAuthorityReport(reportId, moderatorId, "CT-12345", submittedAt),
+          act: ({ moderation }) =>
+            moderation.recordAuthorityReport(
+              reportId,
+              moderatorId,
+              "CT-12345",
+              { authorityReference: null, authorityReportedAt: null },
+              submittedAt,
+            ),
           entry: {
             reportId,
-            details: { authorityReportedAt: submittedAt.toISOString(), holdUntil: "2027-12-01T00:00:00.000Z" },
+            details: {
+              authorityReportedAt: submittedAt.toISOString(),
+              holdUntil: "2027-12-01T00:00:00.000Z",
+              referenceReplaced: false,
+            },
           },
         };
       },
@@ -286,14 +300,20 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       async () => {
         await newReport(aboutEvent());
         return {
-          act: ({ enforcement }) => enforcement.restoreEvent(eventId, moderatorId),
+          act: async ({ enforcement }) =>
+            enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(prisma, eventId, "RESTORE")),
           entry: { details: { closedReports: 1, galleryClosesAt: null } },
         };
       },
     ],
     [
       "EVENT_REVIEW_LIFTED",
-      () => Promise.resolve({ act: ({ moderation }) => moderation.liftReview(eventId, moderatorId), entry: {} }),
+      () =>
+        Promise.resolve({
+          act: async ({ moderation }) =>
+            moderation.liftReview(eventId, moderatorId, await eventAsShown(prisma, eventId, "END_REVIEW")),
+          entry: {},
+        }),
     ],
     [
       "EVENT_DELETED",
@@ -445,7 +465,9 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     const { enforcement, moderation } = servicesOn(prisma);
 
     await enforcement.suspendEvent(eventId, moderatorId);
-    await moderation.liftReview(eventId, moderatorId);
+    await moderation.liftReview(eventId, moderatorId, await eventAsShown(prisma, eventId, "END_REVIEW"));
+    await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: null } });
+    await enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(prisma, eventId, "RESTORE"));
     await enforcement.unsuspendUser(memberId, moderatorId);
 
     expect(await entriesOf()).toEqual([]);

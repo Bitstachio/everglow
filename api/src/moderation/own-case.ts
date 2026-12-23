@@ -25,6 +25,14 @@ export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "repo
   evidence: Pick<ReportEvidence, "subjectUserId"> | null;
 };
 
+const reportSubjectSelect = {
+  id: true,
+  targetType: true,
+  eventId: true,
+  reportedUserId: true,
+  evidence: { select: { subjectUserId: true } },
+} satisfies Prisma.ReportSelect;
+
 const findOrganizers = (
   tx: Prisma.TransactionClient,
   eventIds: string[],
@@ -86,14 +94,7 @@ interface CaseParties {
 const findParties = async (tx: Prisma.TransactionClient, { reports, eventId }: PlatformCase): Promise<CaseParties> => {
   const open = await tx.report.findMany({
     where: { AND: [{ status: ReportStatus.OPEN }, reports] },
-    select: {
-      id: true,
-      targetType: true,
-      eventId: true,
-      reporterId: true,
-      reportedUserId: true,
-      evidence: { select: { subjectUserId: true } },
-    },
+    select: { ...reportSubjectSelect, reporterId: true },
   });
   const subjects = await findSubjects(tx, open);
   const organizers = eventId ? await findOrganizers(tx, [eventId]) : [];
@@ -198,6 +199,35 @@ export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderator
       ...[...theirPhotoOrCover, ...former].map(({ reportId }) => reportId),
     ]),
   ];
+};
+
+/**
+ * Refuses what could tell a moderator who reported them, while a report about
+ * them waits for another moderator (docs/moderation.md §8). Suspending the
+ * account that filed it, or removing that member, is their own case, but a
+ * refusal for that account alone would name it. So nobody is asked about: the
+ * answer is the same whomever they mean, and says only what `aboutCaller` in
+ * GET /admin/reports tells them. Ask it before anything is read that depends
+ * on the account.
+ *
+ * @param within The event, for an action that settles only what was filed there.
+ * @returns Whether a report about them is OPEN there, with nobody else to take
+ *   it. The caller logs it as `ownCase`, which names nobody either.
+ */
+export const assertNoOwnReportWaits = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  within: { eventId?: string | null } = {},
+): Promise<boolean> => {
+  const reportIds = await findReportIdsAbout(tx, moderatorId);
+  if (reportIds.length === 0) return false;
+  const open = await tx.report.findMany({
+    where: { id: { in: reportIds }, status: ReportStatus.OPEN, ...within },
+    select: reportSubjectSelect,
+  });
+  const waits = [...(await findReportsAbout(tx, moderatorId, open)).values()];
+  if (waits.includes(true)) throw new ApiException("OWN_REPORT_WAITS");
+  return waits.length > 0;
 };
 
 /**

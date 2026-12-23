@@ -21,10 +21,18 @@ export const MODERATION_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: "The caller organizes the event or has an open report in this case, so another moderator has to decide it",
   },
+  OWN_REPORT_WAITS: {
+    status: HttpStatus.FORBIDDEN,
+    message: "A report about the caller waits for another moderator, who has to do this too until it is decided",
+  },
   CANNOT_HANDLE_OWN_REPORT: {
     status: HttpStatus.FORBIDDEN,
     message: ({ reportId }: { reportId: string }) =>
       `Report "${reportId}" is about the caller, so another moderator has to handle it`,
+  },
+  CHANGED_SINCE_SHOWN: {
+    status: HttpStatus.CONFLICT,
+    message: "What this was based on has changed since the page showed it, so nothing was done",
   },
   REPORT_ALREADY_RESOLVED: {
     status: HttpStatus.CONFLICT,

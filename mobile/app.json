@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "everglow-mobile",
-    "slug": "everglow-mobile",
+    "name": "Everglow",
+    "slug": "everglow",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -15,7 +15,7 @@
         "NSPhotoLibraryUsageDescription": "This app needs access to your photo library to upload event photos.",
         "NSPhotoLibraryAddUsageDescription": "This app needs permission to save photos to your photo library."
       },
-      "bundleIdentifier": "com.anonymous.everglow-mobile"
+      "bundleIdentifier": "social.everglow.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -33,11 +33,11 @@
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         "android.permission.ACCESS_MEDIA_LOCATION"
       ],
-      "package": "com.anonymous.everglowmobile"
+      "package": "social.everglow.app"
     },
     "web": {
       "bundler": "metro",
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

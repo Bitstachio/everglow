@@ -196,11 +196,16 @@ describe("Platform lookups (integration)", () => {
     it("answers with exactly the contract", async () => {
       const event = buildEvent({ underReviewAt: TEST_NOW, galleryClosedAt: TEST_NOW });
       const member = { id: TEST_BLOCK_ID, createdAt: TEST_NOW, accessLevel: "ORGANIZER", user: buildUserWithDetails() };
-      prisma.event.findUnique.mockResolvedValue(event);
+      // Its gallery is closed, so the photos only the review keeps go with either decision.
+      prisma.event.findUnique.mockResolvedValue({ ...event, _count: { eventAccesses: 1 } } as never);
+      prisma.report.count.mockResolvedValue(2);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.photo.count.mockResolvedValue(3);
       prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
       (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([{ eventId: event.id, _count: { _all: 1 } }]);
       (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
       (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ queue: "PLATFORM", _count: { _all: 2 } }]);
+      prisma.report.findFirst.mockResolvedValue({ createdAt: TEST_NOW } as never);
       prisma.eventAccess.findMany.mockResolvedValue([member] as never);
 
       const response = await get(`events/${event.id}`).expect(200);
@@ -228,6 +233,9 @@ describe("Platform lookups (integration)", () => {
         galleryClosesAtOnceRestored: null,
         galleryWindowDays: event.galleryWindowDays,
         deactivatedAt: null,
+        lossIfRestored: { photos: 3, event: false },
+        lossIfReviewEnds: { photos: 3, event: false },
+        newestEventReportAt: TEST_NOW.toISOString(),
         date: event.date.toISOString().slice(0, 10),
         timezone: event.timezone,
         plan: "FREE",

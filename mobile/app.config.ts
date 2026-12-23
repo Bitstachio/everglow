@@ -8,8 +8,8 @@ import { AUTH0_CUSTOM_SCHEME, env } from "./lib/env";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: config.name ?? "everglow-mobile",
-  slug: config.slug ?? "everglow-mobile",
+  name: config.name ?? "Everglow",
+  slug: config.slug ?? "everglow",
   plugins: [
     ...(config.plugins ?? []),
     [
