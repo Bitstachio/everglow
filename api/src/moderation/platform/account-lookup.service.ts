@@ -21,6 +21,7 @@ import {
 } from "./dto/account-lookup-response.dto";
 import { AccountStatus, SearchAccountsQueryDto } from "./dto/search-accounts-query.dto";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
+import { reportsAboutUser } from "./platform-report-filters";
 
 /** Bans an account's page lists; `eventBanCount` has them all. */
 const LISTED_BANS = 50;
@@ -235,10 +236,21 @@ export class AccountLookupService {
     }));
   }
 
+  /**
+   * Counted as GET /admin/reports lists them, which the number leads to. On
+   * their own account a moderator gets every report about them, those about an
+   * event they organize as well. On another account those are left out: one on
+   * a cover this person set would tell the moderator that theirs is about the
+   * event (docs/moderation.md §8).
+   */
   private async reportsAbout(userId: string, moderatorId: string): Promise<ReportCountsDto> {
+    const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
     const rows = await this.prisma.report.groupBy({
       by: ["status"],
-      where: userId === moderatorId ? await this.aboutThemselves(moderatorId) : { reportedUserId: userId },
+      where:
+        userId === moderatorId
+          ? { id: { in: aboutThem } }
+          : { AND: [{ id: { notIn: aboutThem } }, reportsAboutUser(userId)] },
       _count: { _all: true },
     });
     return countReports(rows.map(({ status, _count }) => ({ status, count: _count._all })));
@@ -276,25 +288,27 @@ export class AccountLookupService {
     return new Map(rows.map((row) => [row.userId, row._count._all]));
   }
 
+  /** reportsAbout for every account of a page, in one go. */
   private async countReportsReceived(userIds: string[], moderatorId: string): Promise<Map<string | null, number>> {
-    const rows = await this.prisma.report.groupBy({
-      by: ["reportedUserId"],
-      where: { reportedUserId: { in: userIds } },
-      _count: { _all: true },
-    });
-    const received = new Map(rows.map((row) => [row.reportedUserId, row._count._all]));
-    if (userIds.includes(moderatorId)) {
-      received.set(moderatorId, await this.prisma.report.count({ where: await this.aboutThemselves(moderatorId) }));
+    const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
+    const [named, theirPhotoOrCover] = await Promise.all([
+      this.prisma.report.groupBy({
+        by: ["reportedUserId"],
+        where: { reportedUserId: { in: userIds }, id: { notIn: aboutThem } },
+        _count: { _all: true },
+      }),
+      this.prisma.reportEvidence.findMany({
+        where: { subjectUserId: { in: userIds }, reportId: { notIn: aboutThem } },
+        select: { subjectUserId: true, report: { select: { reportedUserId: true } } },
+      }),
+    ]);
+    const received = new Map(named.map((row) => [row.reportedUserId, row._count._all]));
+    for (const { subjectUserId, report } of theirPhotoOrCover) {
+      // Most name the same person as their evidence, and are counted already.
+      if (report.reportedUserId === subjectUserId) continue;
+      received.set(subjectUserId, (received.get(subjectUserId) ?? 0) + 1);
     }
+    if (userIds.includes(moderatorId)) received.set(moderatorId, aboutThem.length);
     return received;
-  }
-
-  /**
-   * A moderator's own reports, as GET /admin/reports lists them to them: those
-   * about an event they organize as well. Without these, comparing the two
-   * numbers would tell them what a report is about.
-   */
-  private async aboutThemselves(moderatorId: string): Promise<Prisma.ReportWhereInput> {
-    return { id: { in: await findReportIdsAbout(this.prisma, moderatorId) } };
   }
 }
