@@ -2,9 +2,18 @@ import "./access-matrix/matrix-env";
 import { INestApplication } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Agent, type Server } from "node:http";
-import { AccessLevel, PrismaClient, ReportQueue, ReportReason, ReportTargetType } from "generated/prisma/client";
+import {
+  AccessLevel,
+  Prisma,
+  PrismaClient,
+  ReportHoldReason,
+  ReportQueue,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { ReportsService } from "src/moderation/reports.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
+import openApi from "../../openapi/openapi.json";
 import request from "supertest";
 import { App } from "supertest/types";
 import { collectRoutes } from "../integration/helpers/route-inventory";
@@ -61,6 +70,21 @@ const each = (ids: Record<string, string>, path: (id: string) => string, ...bodi
   );
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 
+/** Every action a verdict takes, with every value of `photos` and none, as the spec has them: a new one is asked too. */
+const VERDICTS = (() => {
+  const { schemas } = openApi.components;
+  type Property = { enum?: string[]; $ref?: string; allOf?: { $ref: string }[] };
+  const valuesOf = ({ enum: values, $ref, allOf }: Property): string[] => {
+    if (values) return values;
+    const name = ($ref ?? allOf![0].$ref).split("/").at(-1)!;
+    return (schemas as Record<string, { enum?: string[] }>)[name].enum!;
+  };
+  const { action, photos } = schemas.ResolvePlatformReportDto.properties as Record<string, Property>;
+  return valuesOf(action).flatMap((value) =>
+    [undefined, ...valuesOf(photos)].map((kept) => ({ action: value, photos: kept })),
+  );
+})();
+
 /**
  * What the moderator can ask, of every id there is. A new /admin route fails
  * the first test until it is here, and then the others hold it to the same
@@ -102,18 +126,13 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
   ],
   "GET /admin/reports/:reportId": ({ reports }) => each(reports, (id) => `/admin/reports/${id}`),
   "GET /admin/reports/:reportId/evidence": ({ reports }) => each(reports, (id) => `/admin/reports/${id}/evidence`),
-  "PATCH /admin/reports/:reportId": ({ reports }) =>
+  "PATCH /admin/reports/:reportId": ({ reports }) => each(reports, (id) => `/admin/reports/${id}`, ...VERDICTS),
+  "PUT /admin/reports/:reportId/hold": ({ reports }) =>
     each(
       reports,
-      (id) => `/admin/reports/${id}`,
-      { action: "DISMISS" },
-      { action: "REMOVE_PHOTO" },
-      { action: "REMOVE_MEMBER" },
-      { action: "REMOVE_MEMBER", photos: "DELETE" },
-      { action: "DISMISS", photos: "DELETE" },
+      (id) => `/admin/reports/${id}/hold`,
+      ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason })),
     ),
-  "PUT /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL" }),
   "DELETE /admin/reports/:reportId/hold": ({ reports }) => each(reports, (id) => `/admin/reports/${id}/hold`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
     each(reports, (id) => `/admin/reports/${id}/authority-report`, { reference: "CT-1" }),
@@ -337,6 +356,61 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       .filter((route) => route.split(" ")[1].startsWith("/admin"));
 
     expect(Object.keys(REQUESTS).sort()).toEqual(served.sort());
+  });
+
+  // Whatever is checked before the own-case rule shows here, on a report in any state, without a world for each.
+  it("answers every request on the report itself alike, whatever it says and whatever became of it", async () => {
+    const world = await createWorld("organized", { by: "ana", reason: "SPAM", about: ReportTargetType.MEMBER });
+    const { ids, reports } = world;
+    const photoId = await createPhoto(client, world.events.organized, ids.moderator);
+    const closed = { resolvedAt: before(-1), closedByRole: "PLATFORM" } as const;
+    const kinds: Record<string, Prisma.ReportUncheckedUpdateInput> = {
+      "about them": {},
+      "about a photo": { targetType: "PHOTO", photoId },
+      "about a photo that is gone": { targetType: "PHOTO" },
+      "about the event": { targetType: "EVENT", reportedUserId: null },
+    };
+    const states: Record<string, Prisma.ReportUncheckedUpdateInput> = {
+      open: {},
+      "with the platform": { queue: "PLATFORM", escalatedAt: filedAt },
+      "with a note": { note: "Look at this" },
+      "from ben": { reporterId: ids.ben },
+      "from a deleted account": { reporterId: null },
+      "past its deadline": { removalDueAt: before(1) },
+      held: { holdUntil: inDays(30), holdReason: "CHILD_SAFETY" },
+      "sent to the authorities": { authorityReference: "CT-1", authorityReportedAt: before(-1) },
+      upheld: { ...closed, status: "ACTIONED", closedReason: "MEMBER_REMOVED" },
+      dismissed: { ...closed, status: "DISMISSED", closedReason: "DISMISSED" },
+      "closed without a verdict": { ...closed, status: "TARGET_GONE", closedReason: "PHOTO_DELETED" },
+    };
+    const everyReason = Object.fromEntries(Object.values(ReportReason).map((reason) => [reason, { reason }]));
+    const asked = Object.entries(REQUESTS)
+      .filter(([route]) => route.includes("/admin/reports/:reportId"))
+      .flatMap(([route, requests]) =>
+        requests(world)
+          .filter(([path]) => path.includes(reports.own))
+          .map((one) => [route.split(" ")[0], one] as const),
+      );
+    const asFiled = await client.report.findUniqueOrThrow({ where: { id: reports.own } });
+
+    const answers = new Map<string, Record<string, string[]>>();
+    for (const [kind, asKind] of Object.entries(kinds)) {
+      for (const [state, inState] of Object.entries({ ...states, ...everyReason })) {
+        await client.report.update({ where: { id: reports.own }, data: { ...asFiled, ...asKind, ...inState } });
+        for (const [method, one] of asked) {
+          const { status, body } = await ask(world, "moderator", method, one);
+          const request = JSON.stringify([method, ...one]);
+          const answer = JSON.stringify([status, body.code, body.message]);
+          const same = answers.get(request) ?? {};
+          answers.set(request, { ...same, [answer]: [...(same[answer] ?? []), `${kind}, ${state}`] });
+        }
+      }
+    }
+
+    expect([...answers].filter(([, different]) => Object.keys(different).length > 1)).toEqual([]);
+    // 400 is for `photos` with a verdict that takes none, whatever the report.
+    const statuses = [...answers.values()].flatMap(Object.keys).map((answer) => (JSON.parse(answer) as [number])[0]);
+    expect(new Set(statuses)).toEqual(new Set([400, 403]));
   });
 
   describe.each(PLACES)("in an event they %s", (place) => {
