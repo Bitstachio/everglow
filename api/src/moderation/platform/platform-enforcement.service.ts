@@ -187,18 +187,17 @@ export class PlatformEnforcementService {
   }
 
   /**
-   * Removes a reported cover. Its evidence copy is made first, as for any
-   * reported object (§7), and the object goes last: once the row and the audit
-   * entry are saved, a failed delete only leaves an object no event points at,
-   * which the orphan reconciler takes.
+   * Removes a reported cover. Its evidence copy is made once the event has let
+   * go of it, so a report filed meanwhile gets one too (§7), and the object
+   * goes last: once the row and the audit entry are saved, a failed delete only
+   * leaves an object no event points at, which the orphan reconciler takes.
    */
   async removeCover(eventId: string, moderatorId: string, coverVersion: string): Promise<void> {
     const event = await this.findEvent(eventId);
     const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
-    // Another cover than the page showed is refused below, with nothing copied.
+    // Another cover than the page showed is refused below.
     const key = coverVersionOf(event.coverS3Key) === coverVersion ? event.coverS3Key : null;
-    const { deletable } = await this.evidenceService.preserveBeforeDelete(key ? [key] : []);
     const removed = await this.prisma.$transaction(async (tx) => {
       const current = await lockEvent(tx, eventId);
       if (!current) throw this.eventNotFound(eventId);
@@ -231,7 +230,7 @@ export class PlatformEnforcementService {
       return true;
     });
     if (!removed) return;
-    if (key && deletable.length > 0) await this.deleteCoverObject(eventId, key);
+    if (key) await this.deleteCoverObject(eventId, key);
     this.logger.info(
       { event: "event.cover.removed_by_platform", eventId, moderatorId, ownCase, audit: true },
       "Cover removed",
@@ -530,7 +529,8 @@ export class PlatformEnforcementService {
   // Best effort, like ReportsService: the cover is gone from the event already.
   private async deleteCoverObject(eventId: string, coverS3Key: string): Promise<void> {
     try {
-      await this.s3Service.deleteObject(coverS3Key);
+      const { deletable } = await this.evidenceService.preserveBeforeDelete([coverS3Key]);
+      if (deletable.length > 0) await this.s3Service.deleteObject(coverS3Key);
     } catch (error) {
       this.logger.warn(
         { err: error as Error, event: "event.cover_object_retained", eventId },
