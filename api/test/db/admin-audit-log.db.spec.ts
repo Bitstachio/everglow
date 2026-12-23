@@ -278,6 +278,15 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
       await expectLeftOut(await onEvent());
     });
 
+    it("doesn't make another event theirs that they organize one", async () => {
+      await organize();
+      const another = await createEvent(prisma);
+      eventIds.push(another);
+
+      expect(await isOwnEvent(prisma, readerId, eventId)).toBe(true);
+      expect(await isOwnEvent(prisma, readerId, another)).toBe(false);
+    });
+
     it("leaves out a verdict on someone else's report about such an event", async () => {
       await newReport({ reportedUserId: readerId, ...upheld });
 
@@ -288,6 +297,10 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
       await newReport({ reporterId: readerId, reportedUserId: memberId });
 
       await expectLeftOut(await onAccount());
+    });
+
+    it("leaves out what others did to their own account", async () => {
+      await expectLeftOut(await onAccount(readerId));
     });
 
     it("leaves out what others did to a report they filed while it is open, and shows it once closed", async () => {
