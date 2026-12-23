@@ -177,8 +177,9 @@ export class ReportsService {
       where: { id: photoId },
       include: { event: { include: eventForPhotoVisibilityInclude(callerId) } },
     });
-    // Unverified photos are invisible, same as in the photo read paths.
-    if (!photo || photo.status !== PhotoStatus.READY) {
+    // Unverified photos are invisible, same as in the photo read paths. The
+    // event is read after the photo, and is null when it was deleted in between.
+    if (!photo?.event || photo.status !== PhotoStatus.READY) {
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
     }
 
@@ -1314,6 +1315,10 @@ export class ReportsService {
       if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
+      // The insert locks the photo and then the event, a delete of the event the other way round.
+      if (target.photoId) {
+        await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${target.eventId}::uuid FOR KEY SHARE`;
+      }
       const [row] = await tx.report.createManyAndReturn({
         data: [
           {
