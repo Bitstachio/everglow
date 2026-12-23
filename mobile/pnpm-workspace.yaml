@@ -13,13 +13,11 @@ nodeLinker: hoisted
 # development and CI. Drop each line once `pnpm why minimatch` shows that its
 # parent asks for 11 or later by itself.
 #
-# css-select and svgo, which read the styles inside SVG files we bundle, ask for
-# a css-what with known flaws. Drop these once react-native-svg and
-# react-native-svg-transformer bring in css-what 8.1 or later by themselves.
-#
-# css-select also asks for a domutils with known flaws and no fix in its own
-# major version. Drop this once `pnpm why domutils` shows that css-select asks
-# for 4.1 or later by itself.
+# react-native-svg and svgo, which read the styles inside SVG files, ask for a
+# css-select that brings a domutils and a css-what with known flaws. css-select 7
+# is the first one made for the fixed domutils. svgo also asks for css-what
+# itself. Drop each line once `pnpm why css-select css-what` shows that its
+# parent asks for css-select 7 or css-what 8.1, or later, by itself.
 #
 # simple-plist, which Expo uses to read our own iOS project files at build time,
 # asks for a plist with a known flaw. Drop this once `pnpm why plist` shows that
@@ -31,8 +29,8 @@ overrides:
   "@hey-api/json-schema-ref-parser>js-yaml": 4.3.3
   "@expo/fingerprint>minimatch": ^11.0.8
   "@typescript-eslint/typescript-estree>minimatch": ^11.0.8
-  "css-select@5>css-what": ^8.1.0
-  "css-select@5>domutils": ^4.1.0
+  "react-native-svg>css-select": ^7.0.0
+  "svgo@3>css-select": ^7.0.0
   "svgo@3>css-what": ^8.1.0
   "simple-plist>plist": ^5.0.1
 
