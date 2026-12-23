@@ -126,22 +126,29 @@ describe("Identical copies of a removed image (integration)", () => {
       },
     ] as never);
     prisma.report.create.mockResolvedValue({ id: LINKED_REPORT_ID } as never);
-    // Evidence lookups: by the key a delete is about to remove, then by report for the discard.
+    const discardable = [
+      { reportId: TEST_REPORT_ID, key: originalKey },
+      { reportId: LINKED_REPORT_ID, key: copyKey },
+    ].map(({ reportId, key }) => ({
+      id: `ev-${reportId}`,
+      reportId,
+      evidenceS3Key: evidenceKey(reportId, key),
+      sha256,
+    }));
+    // Evidence lookups: by the key a delete is about to remove, then for the discard.
     prisma.reportEvidence.findMany.mockImplementation(((args: { where: Record<string, { in: string[] }> }) => {
       if (args.where.objectS3Key) {
         const keys = args.where.objectS3Key.in;
         if (keys.includes(copyKey)) return Promise.resolve([evidenceRow(LINKED_REPORT_ID, copyKey)]);
         return Promise.resolve([evidenceRow(TEST_REPORT_ID, originalKey)]);
       }
-      return Promise.resolve(
-        args.where.reportId.in.map((reportId) => ({
-          id: `ev-${reportId}`,
-          reportId,
-          evidenceS3Key: evidenceKey(reportId, reportId === LINKED_REPORT_ID ? copyKey : originalKey),
-          sha256,
-        })),
-      );
+      return Promise.resolve(discardable);
     }) as never);
+    prisma.reportEvidence.findUnique.mockImplementation(((args: { where: { id: string } }) =>
+      Promise.resolve({
+        ...discardable.find((row) => row.id === args.where.id),
+        report: { reason: "NON_CONSENSUAL_INTIMATE_IMAGE", holdUntil: null },
+      })) as never);
   });
 
   it("removes every identical copy in other events, each with its own evidence, when the image is removed", async () => {
@@ -230,7 +237,7 @@ describe("Identical copies of a removed image (integration)", () => {
           evidence: { id: `ev-${TEST_REPORT_ID}`, sha256, objectS3Key: null },
         },
       ] as never);
-      // discardImages asks only for actioned intimate-image reports that aren't held: none here.
+      // discardImages asks for actioned intimate-image reports on the image: none here.
       prisma.reportEvidence.findMany.mockImplementation(((args: { where: Record<string, { in: string[] }> }) => {
         if (args.where.objectS3Key) {
           const keys = args.where.objectS3Key.in;
