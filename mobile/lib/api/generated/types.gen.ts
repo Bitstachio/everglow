@@ -1040,9 +1040,9 @@ export type EventDetailResponseDto = {
    */
   lossIfReviewEnds: EventLossDto | null;
   /**
-   * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension.
+   * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension. Null when lossIfRestored is.
    */
-  lossIfSuspended: EventLossDto;
+  lossIfSuspended: EventLossDto | null;
   /**
    * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as well when lossIfRestored is.
    */

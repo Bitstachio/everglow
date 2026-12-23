@@ -231,13 +231,13 @@ export class EventLookupService {
   ): Promise<
     Pick<EventDetailResponseDto, "lossIfRestored" | "lossIfReviewEnds" | "lossIfSuspended" | "newestEventReportAt">
   > {
-    const lossIfSuspended = await eventLossAfter(this.prisma, eventId, "SUSPEND");
     if (await isEventLeftToAnother(this.prisma, moderatorId, eventId)) {
-      return { lossIfRestored: null, lossIfReviewEnds: null, lossIfSuspended, newestEventReportAt: null };
+      return { lossIfRestored: null, lossIfReviewEnds: null, lossIfSuspended: null, newestEventReportAt: null };
     }
-    const [lossIfRestored, lossIfReviewEnds, newestReportAt] = await Promise.all([
+    const [lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestReportAt] = await Promise.all([
       eventLossAfter(this.prisma, eventId, "RESTORE"),
       eventLossAfter(this.prisma, eventId, "END_REVIEW"),
+      eventLossAfter(this.prisma, eventId, "SUSPEND"),
       newestEventReportAt(this.prisma, eventId),
     ]);
     return { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt: newestReportAt };

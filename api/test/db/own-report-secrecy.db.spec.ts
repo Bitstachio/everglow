@@ -481,9 +481,11 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
 
   // What a decision deletes depends on the reports that are open: each keeps its own photo, or the event nobody is in.
   describe.each([
-    ["with members", false],
-    ["nobody is in any more", true],
-  ])("in an event under review whose gallery has closed, %s", (_what, isEmpty) => {
+    ["under review, with members", false, false],
+    ["under review, nobody is in any more", true, false],
+    // Suspending it closes that report, and no review keeps it: nothing but the moderator's own report could.
+    ["nobody is in any more, with one other open report, about the event", true, true],
+  ])("in an event whose gallery has closed, %s", (_what, isEmpty, isOnlyOther) => {
     const toldAbout = async (filed: Filed, isAlone = false): Promise<Answers> => {
       const world = await createWorld("stopped organizing", filed);
       const { ids, reports } = world;
@@ -499,11 +501,18 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       await client.report.update({ where: { id: reports["about the event"] }, data: { createdAt: before(3.5) } });
       if (isAlone) await client.user.update({ where: { id: ids.anotherModerator }, data: { platformRole: null } });
       if (isEmpty) await client.eventAccess.deleteMany({ where: { eventId } });
+      if (isOnlyOther) {
+        await client.report.updateMany({
+          where: { eventId, id: { notIn: [reports.own, reports["about the event"]] } },
+          data: { status: "DISMISSED", resolvedAt: before(-0.5) },
+        });
+      }
       const closedAt = before(-0.5);
-      const event = { galleryClosesAt: closedAt, galleryClosedAt: closedAt, underReviewAt: filedAt };
+      const underReviewAt = isOnlyOther ? null : filedAt;
+      const event = { galleryClosesAt: closedAt, galleryClosedAt: closedAt, underReviewAt };
       await client.event.update({ where: { id: eventId }, data: event });
 
-      const review = { underReviewAt: filedAt, loss: NOTHING_LOST };
+      const review = { underReviewAt, loss: NOTHING_LOST };
       const page: [string, Request][] = [
         ["GET", [`/admin/events/${eventId}`]],
         ["GET", [`/admin/reports?limit=100&queue=PLATFORM&queue=ORGANIZERS&eventId=${eventId}`]],
@@ -521,6 +530,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
           ],
         ],
         ["POST", [`/admin/events/${eventId}/lift-review`, { shown: review }]],
+        ["POST", [`/admin/events/${eventId}/suspend`, { shown: { loss: NOTHING_LOST } }]],
+        // As a report's page sends it, which doesn't show the event.
+        ["POST", [`/admin/events/${eventId}/suspend`]],
         dismiss("about the event"),
         dismiss("about a photo"),
         ...page,
@@ -548,8 +560,8 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
       const eventIn = (answers: Answers) => Object.values(answers)[0];
 
-      expect(eventIn(await toldAbout(usual))).toMatch(
-        /"lossIfRestored":null,"lossIfReviewEnds":null,.*"newestEventReportAt":null/,
+      expect(eventIn(await toldAbout(usual))).toContain(
+        '"lossIfRestored":null,"lossIfReviewEnds":null,"lossIfSuspended":null,"newestEventReportAt":null',
       );
       expect(eventIn(await toldAbout(usual, true))).toMatch(
         /"lossIfRestored":\{"photos":\d,.*"newestEventReportAt":"20/,
