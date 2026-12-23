@@ -12,7 +12,7 @@ How a deploy works is in [deployment.md](./deployment.md). Facts marked **today*
 
 | On `main`, but not running anywhere                                                      | Goes live with          |
 | ---------------------------------------------------------------------------------------- | ----------------------- |
-| Every API change since December 19, with 21 database migrations                          | The next staging deploy |
+| Every API change since December 19, with 22 database migrations                          | The next staging deploy |
 | The image worker that can read iPhone (HEIC) photos (#713), and its larger memory (#734) | `terraform apply`       |
 | Alarms on the API's copies, the load balancer and the two gallery notice jobs (#692)     | `terraform apply`       |
 | The stricter email check in the waitlist worker (#651)                                   | A Cloudflare deploy     |
@@ -49,7 +49,7 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
   gh run watch
   ```
 
-- [ ] **Watch the "Apply database migrations" step.** It applies 21 migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
+- [ ] **Watch the "Apply database migrations" step.** It applies 22 migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
 
   | You see                                                 | Do this                                                                                                                                                           |
   | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -161,7 +161,7 @@ Nothing here exists yet, except an empty `api-production` environment in GitHub 
 - [ ] **The first deploy.** It creates the API's role and log group, which the next step looks up.
 - [ ] **The bucket and image worker**: one more `photo-storage` module in [`photos.tf`](../../infra/photos.tf), **without** `expire_objects_after_days`, and added to `local.photo_storage` in [`photo-privacy.tf`](../../infra/photo-privacy.tf). Photos work only after this apply.
 - [ ] **The alarms**: `api_log_group_name`, `api_service` and `api_jobs_enabled` for production, as in [alerting.md](./alerting.md#applying). Repeat the delivery test in 2.3 with production's alarm name.
-- [ ] **At least two moderators**, both in `alert_emails`, and the dashboard's sign-in: [moderation-runbook.md](./moderation-runbook.md).
+- [ ] **Three moderators**, all in `alert_emails`, and the dashboard's sign-in: [moderation-runbook.md](./moderation-runbook.md). A moderator doesn't decide a case they have a part in, so with fewer a case can wait until someone else gets the role.
 - [ ] **Push notifications**: the Apple and Android setup in [notifications.md §6](../../docs/notifications.md#6-setup-and-testing), then its test command.
 - [ ] **Every check in 2.5 again**, with a build that points to production.
 
@@ -187,7 +187,7 @@ Each one deletes or changes data based on what the database says. So switch one 
 | `GALLERY_CLOSE_ENABLED`               | Deletes the photos of galleries that have closed                 | On, to try it                                     | On         |
 | `MODERATION_EVIDENCE_JOB_ENABLED`     | Retries evidence copies, and deletes closed reports after a year | On, to try it                                     | On         |
 | `PHOTO_HASH_BACKFILL_ENABLED`         | Fingerprints photos that didn't get one at upload                | On, to try it                                     | On         |
-| `PHOTO_ORPHAN_RECONCILER_ENABLED`     | Deletes files no database row points to, daily at 03:00          | On, to try it                                     | On, last   |
+| `PHOTO_ORPHAN_RECONCILER_ENABLED`     | Deletes files no database row points to, daily at 03:00          | On, together with the evidence job                | On, last   |
 | `ACCOUNT_DELETION_RECONCILER_ENABLED` | Finishes account deletions that stopped halfway                  | **Off** while it shares its Auth0 tenant with dev | On         |
 
 - [ ] **Try the first four in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
@@ -200,6 +200,7 @@ Each one deletes or changes data based on what the database says. So switch one 
 
 - [ ] CI is green on `main`, and staging runs the same commit without new alarms.
 - [ ] Every secret the manifest lists exists in that environment.
+- [ ] The API goes first. The staff dashboard follows right after it: its buttons send what the page showed, and the two have to agree on that. A new app version comes last, since it can use fields an older API refuses.
 - [ ] You have read the new migrations. They run **before** the new code, so for a few minutes the old code uses the new tables.
 
 **After**
@@ -213,8 +214,9 @@ Only the code goes back. The database keeps its new tables.
 
 1. Check that the older code can run on the new tables. Look for `DROP` or `RENAME` in the migrations since then. If there is one that the older code needs, fix forward instead.
 2. Going back to before December 21? Set every `ADMIN` to `MODERATOR` first ([moderation-runbook.md](./moderation-runbook.md#before-anything-who-is-a-moderator)).
-3. Revert the pull request on `main`, but **keep its migration files**. The workflow deploys the revert.
-4. In a hurry, check out the last good commit and deploy it from `api/`. This runs no migrations:
+3. Has a moderator used "Uphold"? Then don't go back to before December 23: the older code can't read that entry, and the audit log stops loading.
+4. Revert the pull request on `main`, but **keep its migration files**. The workflow deploys the revert.
+5. In a hurry, check out the last good commit and deploy it from `api/`. This runs no migrations:
 
    ```sh
    copilot svc deploy --app everglow --name api --env staging --tag "$(git rev-parse HEAD)"
@@ -233,6 +235,6 @@ Only the code goes back. The database keeps its new tables.
 | Decision                                                                                                                                   | Who                         |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | Guests per event. Free allows 30, organizers included ([event-quotas.md](../../docs/event-quotas.md#free-decided))                         | The founders                |
-| The app's id. It is still `com.anonymous.…` in `mobile/app.json`, and sign-in, push and the stores depend on it, so it comes first         | The founders                |
+| Registering the app's id, `social.everglow.app`, with Apple and Google. Sign-in, push and the stores depend on it, so it comes first       | The founders                |
 | The unfinished parts of the privacy policy and terms: company name and address, minimum age, how long data is kept (EV-62)                 | The founders and the lawyer |
 | Registering with NCMEC for child-safety reports ([moderation-runbook.md](./moderation-runbook.md#child-safety-child_safety-pages-act-now)) | The owner                   |
