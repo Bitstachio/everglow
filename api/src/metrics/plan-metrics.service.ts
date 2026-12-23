@@ -20,8 +20,8 @@ import { RecordedDays } from "./recorded-days";
 /** Rows of the storage chart, by the percent of its limit a gallery uses. The last one has no upper end. */
 const SHARES_FROM = [0, 25, 50, 75, 90];
 
-/** Rows of the storage table, by their fewest members. The last one has no upper end. */
-const SIZES_FROM = [1, 11, 21];
+/** Rows of the storage table, by their fewest members, 0 when everybody left. The last one has no upper end. */
+const SIZES_FROM = [0, 11, 21];
 
 interface ClosedGallery {
   day: string;
