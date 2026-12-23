@@ -24,7 +24,7 @@ import { RecordedDays } from "./recorded-days";
 export const LIVE_CONTRIBUTORS = 3;
 
 /** Rows of the event size chart, by their fewest members. The last one has no upper end. */
-const SIZES_FROM = [1, 6, 11, 21];
+const SIZES_FROM = [0, 6, 11, 21];
 
 /** What an event's limits depend on. */
 const LIMIT_FIELDS = {
@@ -195,10 +195,13 @@ export class EventMetricsService {
       galleries: 0,
     }));
     let full = 0;
-    for (const { eventId, _count } of members) {
-      const limit = limits.get(eventId)?.memberLimit ?? null;
-      if (limit !== null && _count._all >= limit) full += 1;
-      else bySize.findLast(({ from }) => from <= _count._all)!.galleries += 1;
+    const membersOf = new Map(members.map(({ eventId, _count }) => [eventId, _count._all]));
+    // One that everybody left stays open until its reports are closed.
+    for (const { id } of events) {
+      const count = membersOf.get(id) ?? 0;
+      const limit = limits.get(id)?.memberLimit ?? null;
+      if (limit !== null && count >= limit) full += 1;
+      else bySize.findLast(({ from }) => from <= count)!.galleries += 1;
     }
     return { memberLimit: plan.memberLimit, bySize, full };
   }

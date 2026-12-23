@@ -188,7 +188,7 @@ describeDbSuite("plan metrics")("the numbers about plans against Postgres", () =
   });
 
   it("says how full galleries were when they closed", async () => {
-    await closed({ bytes: 0n, members: 1 });
+    await closed({ bytes: 0n, members: 0 });
     await closed({ bytes: 249n, members: 10 });
     await closed({ bytes: 250n, members: 11 });
     await closed({ bytes: 899n, members: 20 });
@@ -215,7 +215,7 @@ describeDbSuite("plan metrics")("the numbers about plans against Postgres", () =
       ],
       withoutLimit: 1,
       bySize: [
-        { from: 1, to: 10, galleries: 2, averageBytes: "124" },
+        { from: 0, to: 10, galleries: 2, averageBytes: "124" },
         { from: 11, to: 20, galleries: 2, averageBytes: "574" },
         { from: 21, to: null, galleries: 3, averageBytes: "3000000700" },
       ],
