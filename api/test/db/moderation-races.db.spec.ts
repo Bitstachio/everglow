@@ -730,13 +730,12 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       started.push(running);
       return Promise.race([running, new Promise((resolve) => setTimeout(resolve, 200))]);
     };
+    const hold = async (service: PlatformModerationService, id: string, until: Date) =>
+      service.setHold(id, organizerId, until, ReportHoldReason.LEGAL, await reportAsShown(b, id));
     const holdOf = async (id: string) => (await a.report.findUniqueOrThrow({ where: { id } })).holdUntil;
 
     it.each<[string, (service: PlatformModerationService, reportId: string) => Promise<unknown>]>([
-      [
-        "shorter hold set",
-        (service, id) => service.setHold(id, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL),
-      ],
+      ["shorter hold set", async (service, id) => hold(service, id, new Date(Date.now() + DAY_MS))],
       ["hold released", async (service, id) => service.releaseHold(id, organizerId, await reportAsShown(b, id))],
     ])("keeps a year from a report to the authorities when a %s at the same time", async (_, act) => {
       const reportId = await newReport({
@@ -758,18 +757,26 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       );
     });
 
-    it("keeps a longer hold set while a report to the authorities is recorded", async () => {
+    it("refuses a hold set while a report to the authorities is recorded: its page didn't show that", async () => {
       const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
       const until = new Date(Date.now() + 900 * DAY_MS);
       const started: Promise<unknown>[] = [];
-      const hold = () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL);
-      const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(hold, started)));
-
-      expect(await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case", NEVER_REPORTED))).toBe(
-        "succeeded",
+      const page = await reportAsShown(b, reportId);
+      const late = platformOn(
+        changedAfter(
+          a,
+          "Report",
+          "findUnique",
+          meanwhile(() => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL, page), started),
+        ),
       );
-      expect(await started[0]).toBe("succeeded");
-      expect(await holdOf(reportId)).toEqual(until);
+      const submittedAt = new Date();
+
+      expect(
+        await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case", NEVER_REPORTED, submittedAt)),
+      ).toBe("succeeded");
+      expect(await started[0]).toBe("CHANGED_SINCE_SHOWN");
+      expect(await holdOf(reportId)).toEqual(authorityPreservedUntil(submittedAt));
     });
 
     it("keeps a report that is held just before the purge takes it", async () => {
@@ -780,7 +787,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         a,
         "Report",
         "findMany",
-        () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL),
+        () => hold(platformOn(b), reportId, until),
         // The purge's own list; the job reads others before it.
         ({ where }) => !!where && "resolvedAt" in where,
       );
@@ -796,8 +803,12 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       await a.reportEvidence.create({ data: { reportId, evidenceS3Key: `evidence/${reportId}/photo` } });
       const started: Promise<unknown>[] = [];
       const until = new Date(Date.now() + DAY_MS);
+      const page = await reportAsShown(b, reportId);
       s3.deleteObjects.mockImplementationOnce(async (keys) => {
-        await meanwhile(() => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL), started)();
+        await meanwhile(
+          () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL, page),
+          started,
+        )();
         return { deleted: keys, failed: [] };
       });
 
@@ -822,7 +833,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       });
       let held: Promise<{ evidence: { evidenceS3Key: string | null } | null }> | undefined;
       s3.deleteObject.mockImplementationOnce(async () => {
-        held = platformOn(b).setHold(reportId, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL);
+        held = hold(platformOn(b), reportId, new Date(Date.now() + DAY_MS));
         await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 200))]);
       });
 

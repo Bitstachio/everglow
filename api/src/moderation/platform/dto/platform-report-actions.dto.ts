@@ -68,6 +68,35 @@ export class ResolvePlatformReportDto extends ResolveReportDto {
   shown?: ShownBeforeDismissalDto;
 }
 
+/** The hold the page showed, with what else the decision depends on. */
+export class ShownHoldDto {
+  @ApiProperty({ enum: ReportStatus, enumName: "ReportStatus", description: "`status` as the page showed it." })
+  @IsEnum(ReportStatus)
+  status: ReportStatus;
+
+  @ApiProperty({ type: Date, nullable: true, description: "`holdUntil` as the page showed it." })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  holdUntil: Date | null;
+
+  @ApiProperty({
+    enum: ReportHoldReason,
+    enumName: "ReportHoldReason",
+    nullable: true,
+    description: "`holdReason` as the page showed it.",
+  })
+  @IsNullable()
+  @IsEnum(ReportHoldReason)
+  holdReason: ReportHoldReason | null;
+
+  @ApiProperty({ type: Date, nullable: true, description: "`authorityReportedAt` as the page showed it." })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  authorityReportedAt: Date | null;
+}
+
 export class SetReportHoldDto {
   @ApiProperty({
     description:
@@ -81,11 +110,23 @@ export class SetReportHoldDto {
   @ApiProperty({ enum: ReportHoldReason, enumName: "ReportHoldReason" })
   @IsEnum(ReportHoldReason)
   reason: ReportHoldReason;
+
+  @ApiProperty({
+    type: ShownHoldDto,
+    description: "What the page showed. A hold that is there now can be made shorter on purpose by sending it.",
+  })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownHoldDto)
+  shown: ShownHoldDto;
 }
 
 /**
  * What the page showed when the moderator chose to release the hold. Query
- * parameters, since a DELETE has no body everywhere on the way.
+ * parameters, since a DELETE has no body everywhere on the way. What is left
+ * out was shown as empty. Without a hold there is nothing to release, but the
+ * discard of a removed intimate image's copy runs again (api/docs/alerting.md).
  */
 export class ReleaseReportHoldQueryDto {
   @ApiProperty({
@@ -96,14 +137,20 @@ export class ReleaseReportHoldQueryDto {
   @IsEnum(ReportStatus)
   status: ReportStatus;
 
-  @ApiProperty({ description: "`holdUntil` as the page showed it." })
+  @ApiPropertyOptional({ description: "`holdUntil` as the page showed it. Leave it out when it was null." })
+  @IsOptional()
   @Type(() => Date)
   @IsDate()
-  holdUntil: Date;
+  holdUntil?: Date;
 
-  @ApiProperty({ enum: ReportHoldReason, enumName: "ReportHoldReason", description: "`holdReason` as it was shown." })
+  @ApiPropertyOptional({
+    enum: ReportHoldReason,
+    enumName: "ReportHoldReason",
+    description: "`holdReason` as the page showed it. Leave it out when it was null.",
+  })
+  @IsOptional()
   @IsEnum(ReportHoldReason)
-  holdReason: ReportHoldReason;
+  holdReason?: ReportHoldReason;
 
   @ApiPropertyOptional({ description: "`authorityReportedAt` as the page showed it. Leave it out when it was null." })
   @IsOptional()
