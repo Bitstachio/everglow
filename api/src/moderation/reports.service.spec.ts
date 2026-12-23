@@ -220,6 +220,8 @@ describe("ReportsService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     photoVisibilityService = { isVisibleTo: jest.fn().mockResolvedValue(true) };
     s3Service = {
       deleteObject: jest.fn().mockResolvedValue(undefined),
@@ -1907,11 +1909,15 @@ describe("ReportsService", () => {
         expect(prisma.report.updateMany).toHaveBeenCalledWith({
           where: {
             AND: [
-              { id: { not: reportId } },
-              { status: "OPEN" },
-              { queue: "ORGANIZERS" },
-              { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
-              { photoId },
+              {
+                AND: [
+                  { id: { not: reportId } },
+                  { status: "OPEN" },
+                  { queue: "ORGANIZERS" },
+                  { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
+                  { photoId },
+                ],
+              },
               { reason: { notIn: ["NUDITY_OR_SEXUAL", "VIOLENCE", "CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] } },
             ],
           },
@@ -1940,11 +1946,15 @@ describe("ReportsService", () => {
           expect.objectContaining({
             where: {
               AND: [
-                { id: { not: reportId } },
-                { status: "OPEN" },
-                { queue: "ORGANIZERS" },
-                { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
-                { eventId, targetType: "MEMBER", reportedUserId: uploaderId },
+                {
+                  AND: [
+                    { id: { not: reportId } },
+                    { status: "OPEN" },
+                    { queue: "ORGANIZERS" },
+                    { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
+                    { eventId, targetType: "MEMBER", reportedUserId: uploaderId },
+                  ],
+                },
                 {
                   reason: { notIn: ["NUDITY_OR_SEXUAL", "VIOLENCE", "CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] },
                 },
@@ -2175,6 +2185,8 @@ describe("ReportsService", () => {
     describe("a moderator's own case", () => {
       beforeEach(() => {
         prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
+        // None had to move to the platform.
+        prisma.$queryRaw.mockResolvedValue([]);
       });
 
       it.each([

@@ -80,6 +80,8 @@ describe("Identical copies of a removed image (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     for (const mock of Object.values(s3Service)) mock.mockReset();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     // The copies' rows are locked before they are removed; none is gone yet.

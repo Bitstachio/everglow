@@ -35,6 +35,8 @@ export interface RemoveMemberInput {
 }
 
 export interface RemovedMember {
+  /** They were out of the event and banned from it before this, so it changes nothing for them. */
+  alreadyRemoved: boolean;
   /** Objects to purge once the transaction has committed. */
   photoKeys: string[];
   photosDeleted: number;
@@ -108,17 +110,22 @@ export const removeMemberInTransaction = async (
   // Before the membership, as a delete of the event or of the account takes them. The ban needs both anyway.
   await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
   await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR KEY SHARE`;
-  await tx.eventAccess.deleteMany({ where: { eventId, userId } });
+  const left = await tx.eventAccess.deleteMany({ where: { eventId, userId } });
+  const ban = await tx.eventBan.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { id: true } });
   await tx.eventBan.upsert({
     where: { eventId_userId: { eventId, userId } },
     create: { eventId, userId, bannedById: removedById },
     update: {},
   });
   const filed = await settleReportsFiledBy(tx, input);
-  const filedReports = { filedReportsClosed: filed.closed, filedReportsEscalated: filed.escalated };
+  const removed = {
+    alreadyRemoved: left.count === 0 && !!ban,
+    filedReportsClosed: filed.closed,
+    filedReportsEscalated: filed.escalated,
+  };
 
   if (photos === MEMBER_PHOTOS.KEEP) {
-    return { photoKeys: [], photosDeleted: 0, reportsClosed: 0, reportsEscalated: [], ...filedReports };
+    return { photoKeys: [], photosDeleted: 0, reportsClosed: 0, reportsEscalated: [], ...removed };
   }
 
   const deleted = await deleteUploadsInTransaction(tx, {
@@ -132,6 +139,6 @@ export const removeMemberInTransaction = async (
     photosDeleted: deleted.photosDeleted,
     reportsClosed: deleted.reportsClosed,
     reportsEscalated: deleted.reportsEscalated,
-    ...filedReports,
+    ...removed,
   };
 };

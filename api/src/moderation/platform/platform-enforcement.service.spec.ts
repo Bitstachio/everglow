@@ -53,6 +53,8 @@ describe("PlatformEnforcementService", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.report.findMany.mockResolvedValue([]);
@@ -122,6 +124,7 @@ describe("PlatformEnforcementService", () => {
   });
 
   it("restores an event: lifts the suspension and the review, and dismisses its event reports", async () => {
+    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date() }]);
     const suspendedAt = new Date();
     prisma.event.findUnique.mockResolvedValue(event({ suspendedAt }) as never);
 
@@ -129,12 +132,13 @@ describe("PlatformEnforcementService", () => {
 
     expect(prisma.event.update).toHaveBeenCalledWith({
       where: { id: eventId },
-      data: { suspendedAt: null, underReviewAt: null },
+      data: { suspendedAt: null },
     });
     expect(prisma.report.updateMany).toHaveBeenCalledWith({
       where: settledWithTheEvent,
       data: closure("DISMISSED", "DISMISSED"),
     });
+    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { underReviewAt: null } });
   });
 
   it("edits the title alone", async () => {
@@ -274,6 +278,8 @@ describe("PlatformEnforcementService", () => {
       prisma.event.findUnique.mockResolvedValue(event({ coverS3Key: "covers/c" }) as never);
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, platformRole: null } as never);
       prisma.report.findMany.mockResolvedValue([ownReport] as never);
+      // None had to move to the platform.
+      prisma.$queryRaw.mockResolvedValue([]);
       // Those they filed; none is about them.
       prisma.report.count.mockImplementation(((query: Prisma.ReportCountArgs) =>
         Promise.resolve(query.where?.AND ? 1 : 0)) as never);

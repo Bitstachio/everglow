@@ -199,6 +199,49 @@ describeDbSuite("organizer dismissal")("an organizer's dismissal against Postgre
         expect(await reportNow(escalated)).toEqual(WITH_THE_PLATFORM);
       });
 
+      describe("about a moderator", () => {
+        beforeEach(() => a.user.update({ where: { id: memberId }, data: { platformRole: "MODERATOR" } }));
+
+        it.each([ReportReason.OTHER, ReportReason.VIOLENCE])(
+          "isn't held up by one filed since when it dismisses a %s one: the platform gets to read it",
+          async (reason) => {
+            const decided = await newReport({ reason });
+            const { id: unread } = await file(await newMember(AccessLevel.ORGANIZER));
+
+            expect(await dismiss(decided)).toBe("succeeded");
+
+            expect(await reportNow(decided)).toEqual(reason === "OTHER" ? DISMISSED : WITH_THE_PLATFORM);
+            expect(await reportNow(onScreen)).toEqual(WITH_THE_PLATFORM);
+            expect(await reportNow(unread)).toEqual(WITH_THE_PLATFORM);
+          },
+        );
+
+        // It marks the ones it leaves open, so it must not hold those either while it waits (see below).
+        it.each([ReportReason.OTHER, ReportReason.VIOLENCE])(
+          "holds none of the others while a %s one waits for one that is being filed",
+          async (reason) => {
+            const decided = await newReport({ reason });
+            const reporterId = await newMember(AccessLevel.ORGANIZER);
+            let dismissed: Promise<unknown> | undefined;
+            let free: unknown;
+            await file(
+              reporterId,
+              ReportReason.OTHER,
+              changedAfter(a, "Report", "createManyAndReturn", async () => {
+                dismissed = dismiss(decided, screenLoadedAt, b);
+                await new Promise((resolve) => setTimeout(resolve, 300));
+                free = await outcomeOf(
+                  b.$queryRaw`SELECT 1 FROM "Report" WHERE "id" = ${onScreen}::uuid FOR UPDATE NOWAIT`,
+                );
+              }),
+            );
+
+            expect(await dismissed).toBe("succeeded");
+            expect(free).toBe("succeeded");
+          },
+        );
+      });
+
       it("isn't held up by one of their own, which stays open", async () => {
         const { id: own } = await file(organizerId);
 

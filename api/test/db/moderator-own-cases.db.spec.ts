@@ -414,6 +414,12 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     const lookup = new EventLookupService(prisma as never, new EventPlanService(prisma as never), logger as never);
     const upheld = { status: ReportStatus.ACTIONED, resolvedAt: new Date() };
     const everyPhoto = { photos: 1, event: false };
+    // The report about an event that a moderator organizes is about them, so a restore leaves it OPEN, and with it the
+    // review that keeps the photos (docs/moderation.md §3).
+    const restored = (isAboutModerator: boolean) => ({
+      lossIfRestored: isAboutModerator ? { photos: 0, event: false } : everyPhoto,
+      newestEventReportAt: isAboutModerator ? null : (expect.any(Date) as Date),
+    });
     let reportId: string;
     beforeEach(async () => {
       const [galleryOpensAt, galleryClosesAt] = [48, 1].map((hours) => new Date(Date.now() - hours * 60 * 60 * 1000));
@@ -458,8 +464,8 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         (callerId, { report }) => reports.resolveAsPlatform(reportId, callerId, "DISMISS", undefined, report),
       ],
     ];
-    const theirOwn: [string, () => Promise<unknown>][] = [
-      ["they organize", () => organize(moderatorId)],
+    const theirOwn: [string, () => Promise<unknown>, isAboutModerator?: boolean][] = [
+      ["they organize", () => organize(moderatorId), true],
       ["with an open report about them", () => newReport({ reportedUserId: moderatorId })],
       ["they reported", () => prisma.report.update({ where: { id: reportId }, data: { reporterId: moderatorId } })],
       ["with an upheld report about them", () => newReport({ reportedUserId: moderatorId, ...upheld })],
@@ -476,7 +482,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       },
     );
 
-    it.each(theirOwn)("isn't shown for an event %s", async (_which, arrange) => {
+    it.each(theirOwn)("isn't shown for an event %s", async (_which, arrange, isAboutModerator = false) => {
       reportId = await newReport(aboutEvent());
       await arrange();
       const page = await pageOf(moderatorId);
@@ -493,7 +499,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         const refusal = does.startsWith("dismiss") ? "CANNOT_RESOLVE_OWN_REPORT" : "CANNOT_DECIDE_OWN_CASE";
         expect(await outcomeOf(act(moderatorId, page))).toBe(refusal);
       }
-      expect((await pageOf(anotherModeratorId)).event).toMatchObject({ lossIfRestored: everyPhoto });
+      expect((await pageOf(anotherModeratorId)).event).toMatchObject(restored(isAboutModerator));
     });
 
     it("isn't shown on a report about them", async () => {
@@ -558,6 +564,16 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe(outcome);
     },
   );
+
+  it("says that a moderator is free who only filed another report on the same photo of a moderator", async () => {
+    photoId = await createPhoto(prisma, eventId, anotherModeratorId);
+    const onTheirPhoto = { ...aboutPhoto(), reportedUserId: anotherModeratorId };
+    await newReport({ ...onTheirPhoto, reporterId: moderatorId });
+    const reportId = await newReport(onTheirPhoto);
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(false);
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
+  });
 
   it("leaves a report one moderator filed about another to a third one", async () => {
     const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });

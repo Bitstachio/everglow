@@ -49,6 +49,7 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
   const eventIds: string[] = [];
   const reportIds: string[] = [];
   let moderatorId: string;
+  let otherModeratorId: string;
   let hostId: string;
   let guestId: string;
 
@@ -146,12 +147,16 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
     await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
     // Another suite's leftover would count as a moderator who can act.
     expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
-    [moderatorId, hostId, guestId] = [
+    [moderatorId, otherModeratorId, hostId, guestId] = [
+      await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
     ];
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await prisma.user.updateMany({
+      where: { id: { in: [moderatorId, otherModeratorId] } },
+      data: { platformRole: PlatformRole.MODERATOR },
+    });
   });
 
   afterAll(async () => {
@@ -222,6 +227,48 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
 
       expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
     });
+  });
+
+  // It is about whoever organized the event when it was filed. A restore leaves one about a moderator open.
+  describe("a report about an event that a moderator organized", () => {
+    const aboutModerator = () => ({ formerOrganizers: { create: { userId: otherModeratorId } } });
+
+    it("keeps the photos of a closed gallery after a restore, with the review", async () => {
+      const eventId = await newEvent({ ...closed(), ...suspendedOnceClosed(), ...underReview() });
+      await newReport(eventId, aboutModerator());
+
+      expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
+    });
+
+    it("keeps an event nobody is in after a restore", async () => {
+      const eventId = await newEvent({ ...suspendedWhileOpen(), ...underReview() }, { members: false });
+      await newReport(eventId, aboutModerator());
+      await newReport(eventId, { reporterId: hostId });
+
+      expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
+    });
+
+    it("keeps an event nobody is in after a suspension", async () => {
+      const eventId = await newEvent({}, { members: false });
+      await newReport(eventId, aboutModerator());
+      await newReport(eventId, { reporterId: hostId });
+
+      expect(await checkedWarning(eventId, "SUSPEND")).toEqual({ photos: 0, event: false });
+    });
+
+    it("keeps the event alone when it was never under review: only its photos go", async () => {
+      const eventId = await newEvent({ ...closed(), ...suspendedOnceClosed() }, { members: false });
+      await newReport(eventId, aboutModerator());
+
+      expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 2, event: false });
+    });
+  });
+
+  it("keeps the photos of a closed gallery after a restore while an intimate-image report keeps its review", async () => {
+    const eventId = await newEvent({ ...closed(), ...underReview() });
+    await newReport(eventId, { reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE });
+
+    expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
   });
 
   describe("suspending an event", () => {

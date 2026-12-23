@@ -3,6 +3,7 @@ import {
   AccessLevel,
   ReportActorRole,
   ReportClosedReason,
+  ReportEscalation,
   ReportStatus,
   ReportTargetType,
   User,
@@ -21,12 +22,15 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
+import { keepModeratorReports } from "../moderator-reports";
 import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
+import { logEscalations } from "../report-escalation";
+import { liftReviewWhenEventReportsSettled } from "../review-lift";
 import { coverVersionOf } from "./event-covers";
 import { EventLossDto } from "./dto/event-loss.dto";
-import { eventLossAfter, NOTHING } from "./event-loss";
+import { eventLossAfter, NOTHING, outcomeForReports } from "./event-loss";
 import {
   lockEvent,
   newestEventReportAt,
@@ -61,7 +65,8 @@ export class PlatformEnforcementService {
   /**
    * Hides the event from its members and makes it read-only. Its OPEN reports
    * about the event itself close as EVENT_SUSPENDED: this is the verdict on
-   * them, except on the intimate-image ones (settledWithTheEvent). Idempotent.
+   * them, except on the intimate-image ones (settledWithTheEvent) and those
+   * about a moderator (keepModeratorReports). Idempotent.
    * They may be all that keeps an event nobody is in, so it is refused when it
    * would delete more than the page said (assertNoMoreLost). A page that
    * doesn't show the event said nothing.
@@ -76,8 +81,9 @@ export class PlatformEnforcementService {
       assertNoMoreLost(shownLoss, await eventLossAfter(tx, eventId, "SUSPEND"));
 
       await tx.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      const { settled } = await keepModeratorReports(tx, settledWithTheEvent(eventId));
       const { count: closedReports } = await tx.report.updateMany({
-        where: settledWithTheEvent(eventId),
+        where: settled,
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
       });
       await recordAdminAction(tx, {
@@ -96,9 +102,12 @@ export class PlatformEnforcementService {
   }
 
   /**
-   * Lifts a suspension and a review together, and dismisses the OPEN reports
-   * about the event itself: the event is fine as it is, or fine once fixed.
-   * Its intimate-image ones stay OPEN (settledWithTheEvent). Its gallery gets
+   * Lifts a suspension, and dismisses the OPEN reports about the event itself:
+   * the event is fine as it is, or fine once fixed. Its intimate-image ones
+   * stay OPEN (settledWithTheEvent), and so do those about a moderator
+   * (keepModeratorReports). With none left the review ends too. Otherwise it
+   * stays until they are decided: without it nothing would keep the photos once
+   * the gallery closes. Its gallery gets
    * back the days the suspension took (giveBackSuspendedDays), whatever number
    * of events its creator has open by now: a limit is no reason to keep one
    * suspended. It holds only for what the page showed (assertAsShown), and never
@@ -111,12 +120,16 @@ export class PlatformEnforcementService {
       if (!event) throw this.eventNotFound(eventId);
       await assertNotOwnEvent(tx, moderatorId, eventId);
       const { suspendedAt, underReviewAt } = event;
-      const isHeld = suspendedAt !== null || underReviewAt !== null;
+      // A review that a report left OPEN keeps up stays, and the same request again is still a repeat.
+      const isReviewKept =
+        underReviewAt !== null &&
+        underReviewAt.getTime() === shown.underReviewAt?.getTime() &&
+        (await outcomeForReports(tx, eventId)).keepsReview;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
         shown: { suspendedAt: shown.suspendedAt, underReviewAt: shown.underReviewAt },
         current: { suspendedAt, underReviewAt },
-        asked: { action: "EVENT_RESTORED", isSo: !isHeld },
+        asked: { action: "EVENT_RESTORED", isSo: !suspendedAt && (!underReviewAt || isReviewKept) },
         whoChanged: (changed) =>
           changed.includes("suspendedAt")
             ? whoChangedSuspension(tx, eventId, suspendedAt)
@@ -128,12 +141,14 @@ export class PlatformEnforcementService {
       assertNoNewerReport(shown.newestEventReportAt, await newestEventReportAt(tx, eventId));
 
       const galleryClosesAt = await giveBackSuspendedDays(tx, eventId);
-      if (isHeld) await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } });
+      if (suspendedAt) await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null } });
+      const { settled } = await keepModeratorReports(tx, settledWithTheEvent(eventId));
       const { count: closedReports } = await tx.report.updateMany({
-        where: settledWithTheEvent(eventId),
+        where: settled,
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
       });
-      if (!isHeld && closedReports === 0) return null;
+      const endedReview = await liftReviewWhenEventReportsSettled(tx, eventId);
+      if (!suspendedAt && !endedReview && closedReports === 0) return null;
       await recordAdminAction(tx, {
         action: "EVENT_RESTORED",
         actorId: moderatorId,
@@ -231,13 +246,14 @@ export class PlatformEnforcementService {
   /**
    * Deletes the event as the platform's verdict, whatever its state. Its OPEN
    * reports close first, as EVENT_DELETED, so they outlive it as a record
-   * with the event's title. Then it goes as an organizer's delete does: rows
+   * with the event's title. Those about a moderator outlive it OPEN, to be
+   * decided on what is kept of them (keepModeratorReports). Then it goes as an organizer's delete does: rows
    * in the transaction, objects after, with evidence copies made first.
    */
   async deleteEvent(eventId: string, moderatorId: string): Promise<void> {
     await this.findEvent(eventId);
 
-    const { photoKeys, coverKey, closedIds } = await this.prisma.$transaction(async (tx) => {
+    const { photoKeys, coverKey, closedIds, moved } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, eventId);
       // It settles the reports on the event's photos and members as well.
       await assertNotOwnEvent(tx, moderatorId, eventId, { eventId });
@@ -245,8 +261,9 @@ export class PlatformEnforcementService {
       // weaker one: another delete is then waited for and answered with a 404.
       // And before the reports: a repeat of one takes them in this order.
       await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
+      const { settled, moved } = await keepModeratorReports(tx, { eventId, status: ReportStatus.OPEN });
       const reports = await tx.report.updateManyAndReturn({
-        where: { eventId, status: ReportStatus.OPEN },
+        where: settled,
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
         select: { id: true },
       });
@@ -266,6 +283,7 @@ export class PlatformEnforcementService {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
         closedIds: reports.map((report) => report.id),
+        moved,
       };
     });
     const closed = closedIds.length;
@@ -281,6 +299,7 @@ export class PlatformEnforcementService {
       },
       "Event deleted by the platform",
     );
+    logEscalations(this.logger, moved, ReportEscalation.TARGET_IS_MODERATOR, { moderatorId });
     await this.photoPurgeService.purgeObjects(coverKey ? [...photoKeys, coverKey] : photoKeys, {
       event: ALERT_EVENTS.EVENT_PHOTOS_PURGED,
       eventId,

@@ -65,6 +65,8 @@ describe("Platform moderation (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
   });
@@ -901,6 +903,8 @@ describe("Platform moderation (integration)", () => {
 
     beforeEach(() => {
       asModerator(prisma);
+      // A restore reads the event's review under a lock.
+      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date(SHOWN_EVENT.underReviewAt) }]);
       s3Service.deleteObject.mockReset();
       s3Service.deleteObjects.mockReset();
       evidence.discardImages.mockClear();
