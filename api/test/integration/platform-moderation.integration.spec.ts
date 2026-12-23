@@ -958,6 +958,17 @@ describe("Platform moderation (integration)", () => {
       expect(prisma.event.update).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ["restore", SHOWN_EVENT],
+      ["lift-review", SHOWN_REVIEW],
+    ])("returns 400 for a %s from a review date that Postgres can't read", async (action, shown) => {
+      await request(httpServer)
+        .post(adminPath(`events/${TEST_EVENT_ID}/${action}`))
+        .set(authHeader())
+        .send({ shown: { ...shown, underReviewAt: "0000-01-01T00:00:00Z" } })
+        .expect(400);
+    });
+
     it.each(["", "?coverVersion=", "?coverVersion=%00", "?coverVersion=a%00b"])(
       "returns 400 for a cover removal that ends in '%s'",
       async (query) => {
