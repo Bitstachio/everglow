@@ -31,6 +31,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -51,7 +52,8 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
   const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS);
   const enforcementOn = (prisma: unknown) =>
     new PlatformEnforcementService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never);
-  const restore = (eventId: string, prisma: unknown = a) => enforcementOn(prisma).restoreEvent(eventId, moderatorId);
+  const restore = async (eventId: string, prisma: unknown = a) =>
+    enforcementOn(prisma).restoreEvent(eventId, moderatorId, await eventAsShown(b, eventId, "RESTORE"));
   const closeJobOn = (prisma: unknown, plans = new EventPlanService(prisma as never)) =>
     new GalleryCloseService(
       prisma as never,

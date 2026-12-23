@@ -20,9 +20,12 @@ import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
 import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import {
   ADMIN_ROUTES,
+  DISMISS_AS_PLATFORM,
   NEVER_REPORTED,
+  SHOWN_EVENT,
   SHOWN_HOLD,
   SHOWN_HOLD_QUERY,
+  SHOWN_REVIEW,
   TEST_REPORT_ID,
   adminRoutePath,
   asModerator,
@@ -73,7 +76,7 @@ describe("Platform moderation (integration)", () => {
     const response = await request(httpServer)
       [method.toLowerCase() as "get" | "post" | "patch"](adminPath(path))
       .set(authHeader())
-      .send({ action: "DISMISS" })
+      .send(DISMISS_AS_PLATFORM)
       .expect(403);
 
     expect(response.body).toMatchObject({ code: "PLATFORM_MODERATOR_ONLY" });
@@ -653,7 +656,7 @@ describe("Platform moderation (integration)", () => {
     await request(httpServer)
       .patch(adminPath(`reports/${TEST_REPORT_ID}`))
       .set(authHeader())
-      .send({ action: "DISMISS" })
+      .send(DISMISS_AS_PLATFORM)
       .expect(200);
 
     expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith(
@@ -674,7 +677,7 @@ describe("Platform moderation (integration)", () => {
       asModerator(prisma);
       prisma.report.findUnique.mockResolvedValue(null);
 
-      const response = await request(httpServer).patch(path).set(authHeader()).send({ action: "DISMISS" }).expect(404);
+      const response = await request(httpServer).patch(path).set(authHeader()).send(DISMISS_AS_PLATFORM).expect(404);
 
       expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
       expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
@@ -740,7 +743,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
         .set(authHeader())
-        .send({ action: "DISMISS" })
+        .send(DISMISS_AS_PLATFORM)
         .expect(200);
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -756,7 +759,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
         .set(authHeader())
-        .send({ action: "DISMISS" })
+        .send(DISMISS_AS_PLATFORM)
         .expect(200);
 
       expect(prisma.event.update).not.toHaveBeenCalled();
@@ -767,7 +770,7 @@ describe("Platform moderation (integration)", () => {
     // Each route with the write it makes on a live event.
     const routes = [
       ["suspend", "post", `events/${TEST_EVENT_ID}/suspend`, undefined, () => prisma.event.update],
-      ["restore", "post", `events/${TEST_EVENT_ID}/restore`, undefined, () => prisma.event.update],
+      ["restore", "post", `events/${TEST_EVENT_ID}/restore`, { shown: SHOWN_EVENT }, () => prisma.event.update],
       ["edit", "patch", `events/${TEST_EVENT_ID}`, { title: "Renamed", description: null }, () => prisma.event.update],
       ["cover removal", "delete", `events/${TEST_EVENT_ID}/cover`, undefined, () => prisma.event.updateMany],
       ["delete", "delete", `events/${TEST_EVENT_ID}`, undefined, () => prisma.event.delete],
@@ -782,9 +785,8 @@ describe("Platform moderation (integration)", () => {
 
     it.each(routes)("answers 204 with no body on %s", async (_name, method, path, body, write) => {
       prisma.event.findUnique.mockResolvedValue({
-        id: TEST_EVENT_ID,
-        suspendedAt: null,
-        coverS3Key: "covers/e/c",
+        ...buildEvent({ underReviewAt: new Date(SHOWN_EVENT.underReviewAt), coverS3Key: "covers/e/c" }),
+        _count: { eventAccesses: 1 },
       } as never);
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
@@ -807,7 +809,7 @@ describe("Platform moderation (integration)", () => {
       const response = await request(httpServer)[method](adminPath(path)).set(authHeader()).send(body).expect(404);
 
       expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.report.updateMany).not.toHaveBeenCalled();
       expect(prisma.event.update).not.toHaveBeenCalled();
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
       expect(prisma.event.delete).not.toHaveBeenCalled();
@@ -847,7 +849,7 @@ describe("Platform moderation (integration)", () => {
       const response = await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
         .set(authHeader())
-        .send({ action: "DISMISS" })
+        .send(DISMISS_AS_PLATFORM)
         .expect(403);
 
       expectApiError(response.body, "CANNOT_RESOLVE_OWN_REPORT", { reportId: TEST_REPORT_ID });
@@ -856,8 +858,8 @@ describe("Platform moderation (integration)", () => {
 
     it.each([
       ["post", "suspend", `events/${TEST_EVENT_ID}/suspend`, undefined],
-      ["post", "restore", `events/${TEST_EVENT_ID}/restore`, undefined],
-      ["post", "lift-review", `events/${TEST_EVENT_ID}/lift-review`, undefined],
+      ["post", "restore", `events/${TEST_EVENT_ID}/restore`, { shown: SHOWN_EVENT }],
+      ["post", "lift-review", `events/${TEST_EVENT_ID}/lift-review`, { shown: SHOWN_REVIEW }],
       ["patch", "edit", `events/${TEST_EVENT_ID}`, { title: "Renamed" }],
       ["delete", "cover removal", `events/${TEST_EVENT_ID}/cover`, undefined],
       ["delete", "delete", `events/${TEST_EVENT_ID}`, undefined],
@@ -1056,18 +1058,61 @@ describe("Platform moderation (integration)", () => {
 
   it("lifts an event's review", async () => {
     asModerator(prisma);
-    const underReviewAt = new Date();
-    prisma.event.findUnique.mockResolvedValue({ underReviewAt } as never);
-    prisma.event.updateMany.mockResolvedValue({ count: 1 });
+    prisma.event.findUnique.mockResolvedValue({
+      ...buildEvent({ underReviewAt: new Date(SHOWN_REVIEW.underReviewAt) }),
+      _count: { eventAccesses: 1 },
+    } as never);
+    prisma.report.findMany.mockResolvedValue([]);
+    prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
 
     await request(httpServer)
       .post(adminPath(`events/${TEST_EVENT_ID}/lift-review`))
       .set(authHeader())
+      .send({ shown: SHOWN_REVIEW })
       .expect(204);
 
-    expect(prisma.event.updateMany).toHaveBeenCalledWith({
-      where: { id: TEST_EVENT_ID, underReviewAt },
+    expect(prisma.event.update).toHaveBeenCalledWith({
+      where: { id: TEST_EVENT_ID },
       data: { underReviewAt: null },
     });
+  });
+
+  it.each([
+    ["restore", { shown: undefined }],
+    ["restore", { shown: { ...SHOWN_EVENT, suspendedAt: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, underReviewAt: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, loss: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, loss: { photos: 1 } } }],
+    ["restore", { shown: { ...SHOWN_EVENT, loss: { photos: -1, event: false } } }],
+    ["lift-review", { shown: undefined }],
+    ["lift-review", { shown: { ...SHOWN_REVIEW, underReviewAt: undefined } }],
+    ["lift-review", { shown: { ...SHOWN_REVIEW, loss: undefined } }],
+  ])("returns 400 for a %s that doesn't say all its page showed: %j", async (action, body) => {
+    asModerator(prisma);
+
+    await request(httpServer)
+      .post(adminPath(`events/${TEST_EVENT_ID}/${action}`))
+      .set(authHeader())
+      .send(body)
+      .expect(400);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["DISMISS without the photos it deletes", { action: "DISMISS" }],
+    ["DISMISS with a negative number", { action: "DISMISS", photosDeletedIfDismissed: -1 }],
+    ["another action with something else than a number", { action: "REMOVE_PHOTO", photosDeletedIfDismissed: "2" }],
+  ])("returns 400 for %s", async (_name, body) => {
+    asModerator(prisma);
+
+    await request(httpServer)
+      .patch(adminPath(`reports/${TEST_REPORT_ID}`))
+      .set(authHeader())
+      .send(body)
+      .expect(400);
+
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

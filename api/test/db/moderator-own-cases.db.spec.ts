@@ -36,6 +36,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -167,11 +168,17 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
   const eventDecisions: [string, Decision][] = [
     ["suspending the event", (callerId) => enforcement.suspendEvent(eventId, callerId)],
-    ["restoring the event", (callerId) => enforcement.restoreEvent(eventId, callerId)],
+    [
+      "restoring the event",
+      async (callerId) => enforcement.restoreEvent(eventId, callerId, await eventAsShown(prisma, eventId, "RESTORE")),
+    ],
     ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, { title: "Renamed" })],
     ["removing the event's cover", (callerId) => enforcement.removeCover(eventId, callerId)],
     ["deleting the event", (callerId) => enforcement.deleteEvent(eventId, callerId)],
-    ["lifting the event's review", (callerId) => moderation.liftReview(eventId, callerId)],
+    [
+      "lifting the event's review",
+      async (callerId) => moderation.liftReview(eventId, callerId, await eventAsShown(prisma, eventId, "END_REVIEW")),
+    ],
   ];
   const ownReports: [string, OwnCase][] = [
     ["a report they filed", async () => verdict(await newReport({ reporterId: moderatorId }), "DISMISS")],

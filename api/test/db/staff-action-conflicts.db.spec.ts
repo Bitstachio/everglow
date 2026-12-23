@@ -13,13 +13,19 @@ import { AccessLevel, PlatformRole, Prisma, Report, ReportReason, ReportTargetTy
 import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { ReportsService } from "src/moderation/reports.service";
+import { AbilityFactory } from "src/casl/ability.factory";
 import {
   addMember,
   cleanUp,
   createEvent,
+  createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   quietLogger,
   reportAsShown,
@@ -42,6 +48,25 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     { removeCopies: () => Promise.resolve([]), findReportsWithCopiesLeft: () => Promise.resolve([]) } as never,
   );
   const moderation = new PlatformModerationService(prisma as never, s3 as never, evidence, logger as never);
+
+  const enforcement = new PlatformEnforcementService(
+    prisma as never,
+    s3 as never,
+    evidence,
+    {} as never,
+    logger as never,
+  );
+  const reports = new ReportsService(
+    prisma as never,
+    new AbilityFactory(prisma as never),
+    new PhotoVisibilityService(prisma as never),
+    s3 as never,
+    {} as never,
+    evidence,
+    { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+    { getOrThrow: () => 365 } as never,
+    logger as never,
+  );
 
   let eventId: string;
   let memberId: string;
@@ -67,6 +92,9 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     return reportAsShown(prisma, id);
   };
   const entriesOf = (reportId: string) => prisma.adminAuditEntry.findMany({ where: { reportId } });
+  const eventEntries = () => prisma.adminAuditEntry.findMany({ where: { eventId, reportId: null } });
+  const eventNow = () => prisma.event.findUniqueOrThrow({ where: { id: eventId } });
+  const setEvent = (data: Prisma.EventUncheckedUpdateInput) => prisma.event.update({ where: { id: eventId }, data });
 
   /** What a request ended with: "done", or the 409's `lastChange`. Anything else fails the test. */
   const answerTo = (request: Promise<unknown>): Promise<unknown> =>
@@ -308,6 +336,160 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect(others).toEqual([]);
       expect((await reportAsShown(prisma, page.id)).authorityReference).toBe(`CT-${entry.actorId}`);
       expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
+    });
+  });
+
+  type Page = Awaited<ReturnType<typeof eventAsShown>>;
+  const anHourAgo = () => new Date(Date.now() - DAY_MS / 24);
+  const restore = (page: Page, moderatorId = me) => enforcement.restoreEvent(eventId, moderatorId, page);
+  const endReview = (page: Page, moderatorId = me) => moderation.liftReview(eventId, moderatorId, page);
+
+  describe.each([
+    ["restoring an event", "RESTORE", restore, "EVENT_RESTORED"],
+    ["ending a review", "END_REVIEW", endReview, "EVENT_REVIEW_LIFTED"],
+  ] as const)("%s", (_, decision, act, action) => {
+    const page = () => eventAsShown(prisma, eventId, decision);
+
+    beforeEach(async () => {
+      await setEvent({ underReviewAt: anHourAgo(), galleryOpensAt: new Date(Date.now() - 2 * DAY_MS) });
+      await createPhoto(prisma, eventId, memberId);
+    });
+
+    it("is refused when the gallery closed since, so no photo goes without a warning", async () => {
+      const old = await page();
+      expect(old.loss).toEqual({ photos: 0, event: false });
+      await setEvent({ galleryClosesAt: anHourAgo() });
+
+      expect(await answerTo(act(old))).toEqual(unknownChange);
+      expect((await eventNow()).underReviewAt).not.toBeNull();
+      expect(await eventEntries()).toEqual([]);
+
+      const fresh = await page();
+      expect(fresh.loss).toEqual({ photos: 1, event: false });
+      expect(await answerTo(act(fresh))).toBe("done");
+    });
+
+    it("is refused when the last member left since: the whole event would go", async () => {
+      const old = await page();
+      await prisma.eventAccess.deleteMany({ where: { eventId } });
+
+      expect(await answerTo(act(old))).toEqual(unknownChange);
+      expect(await answerTo(act(await page()))).toBe("done");
+    });
+
+    it("goes on when less would be lost than the page said", async () => {
+      await createPhoto(prisma, eventId, memberId);
+      await setEvent({ galleryClosesAt: anHourAgo() });
+      const old = await page();
+      expect(old.loss.photos).toBe(2);
+      await prisma.photo.delete({ where: { id: (await prisma.photo.findFirstOrThrow({ where: { eventId } })).id } });
+
+      expect(await answerTo(act(old))).toBe("done");
+    });
+
+    it("lets one of three moderators do it at the same moment, and records it once", async () => {
+      const old = await page();
+
+      const answers = await Promise.all(moderators.map((moderatorId) => answerTo(act(old, moderatorId))));
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(entry.action).toBe(action);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
+    });
+
+    it("answers the same moderator's requests at the same moment as done, and records them once", async () => {
+      const old = await page();
+
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(act(old))))).toEqual(["done", "done", "done"]);
+
+      expect(await eventEntries()).toHaveLength(1);
+    });
+
+    it("leaves a review that started after the page was opened", async () => {
+      const old = await page();
+      const newer = new Date();
+      await setEvent({ underReviewAt: newer });
+
+      expect(await answerTo(act(old))).toEqual(unknownChange);
+      expect((await eventNow()).underReviewAt).toEqual(newer);
+    });
+
+    it("says who ended the review by dismissing its last report", async () => {
+      const report = await newReport({ targetType: ReportTargetType.EVENT, reportedUserId: null });
+      const old = await page();
+      await reports.resolveAsPlatform(report.id, someoneElse, "DISMISS");
+
+      expect(await answerTo(act(old))).toEqual(changedBy(someoneElse));
+    });
+
+    it("keeps to itself who dismissed a report on a cover the moderator had set", async () => {
+      const report = await newReport({
+        targetType: ReportTargetType.EVENT,
+        reportedUserId: null,
+        evidence: { create: { objectS3Key: "event-covers/db-test", subjectUserId: me } },
+      });
+      const old = await page();
+      await reports.resolveAsPlatform(report.id, someoneElse, "DISMISS");
+
+      expect(await answerTo(act(old))).toEqual(unknownChange);
+    });
+  });
+
+  describe("restoring a suspended event", () => {
+    it("is refused when it was suspended again since, and says by whom", async () => {
+      await setEvent({ suspendedAt: anHourAgo() });
+      const old = await eventAsShown(prisma, eventId, "RESTORE");
+      await restore(old, someoneElse);
+      await enforcement.suspendEvent(eventId, moderators[2]);
+
+      expect(await answerTo(restore(old))).toEqual(changedBy(moderators[2]));
+      expect((await eventNow()).suspendedAt).not.toBeNull();
+    });
+
+    it("names nobody when the event was suspended with an account", async () => {
+      await setEvent({ suspendedAt: anHourAgo() });
+      const old = await eventAsShown(prisma, eventId, "RESTORE");
+      await restore(old, someoneElse);
+      await setEvent({ suspendedAt: new Date() });
+
+      expect(await answerTo(restore(old))).toEqual(unknownChange);
+    });
+  });
+
+  describe("dismissing a report", () => {
+    const dismiss = (page: Report, photosLost: number | null, moderatorId = me) =>
+      reports.resolveAsPlatform(page.id, moderatorId, "DISMISS", undefined, photosLost);
+    const underReview = () =>
+      setEvent({ underReviewAt: anHourAgo(), galleryOpensAt: new Date(Date.now() - 2 * DAY_MS) });
+    const aboutTheEvent = { targetType: ReportTargetType.EVENT, reportedUserId: null };
+
+    it.each([0, null])("is refused when the page warned of %s photos and one would go now", async (photosLost) => {
+      await underReview();
+      await createPhoto(prisma, eventId, memberId);
+      const report = await newReport(aboutTheEvent);
+      await setEvent({ galleryClosesAt: anHourAgo() });
+
+      expect(await answerTo(dismiss(report, photosLost))).toEqual(unknownChange);
+      expect((await reportAsShown(prisma, report.id)).status).toBe("OPEN");
+
+      expect(await answerTo(dismiss(report, 1))).toBe("done");
+    });
+
+    it("goes on when fewer photos would go than the page warned of", async () => {
+      await underReview();
+      const report = await newReport(aboutTheEvent);
+
+      expect(await answerTo(dismiss(report, 5))).toBe("done");
+    });
+
+    it("goes on for a report about the moderator, who is never told the number", async () => {
+      await prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
+      await setEvent({ galleryClosesAt: anHourAgo() });
+      const photoId = await createPhoto(prisma, eventId, me);
+      const report = await newReport({ targetType: ReportTargetType.PHOTO, photoId, reportedUserId: me });
+
+      expect(await answerTo(dismiss(report, null))).toBe("done");
     });
   });
 });

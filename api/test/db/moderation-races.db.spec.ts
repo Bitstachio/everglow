@@ -45,6 +45,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -476,16 +477,23 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(outcomes).toEqual(["succeeded", "succeeded"]);
     });
 
-    it.each<[string, (service: PlatformEnforcementService) => Promise<unknown>]>([
+    type Shown = Awaited<ReturnType<typeof eventAsShown>>;
+    it.each<[string, (service: PlatformEnforcementService, shown: Shown) => Promise<unknown>]>([
       ["suspending", (service) => service.suspendEvent(eventId, organizerId)],
-      ["restoring", (service) => service.restoreEvent(eventId, organizerId)],
+      ["restoring", (service, shown) => service.restoreEvent(eventId, organizerId, shown)],
     ])("ends without an error next to another moderator %s the event", async (_, change) => {
       await a.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } });
       const reportId = await newReport({ targetType: "EVENT", reportedUserId: null, queue: "PLATFORM" });
+      const shown = await eventAsShown(b, eventId, "RESTORE");
 
-      const outcomes = await Promise.all([verdictOn(reportId, "DISMISS"), meanwhile(() => change(enforcementOn(b)))]);
+      const [verdict, changed] = await Promise.all([
+        verdictOn(reportId, "DISMISS"),
+        meanwhile(() => change(enforcementOn(b), shown)),
+      ]);
 
-      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+      expect(verdict).toBe("succeeded");
+      // The dismissal ended the review, so a restore after it finds another event than its page showed.
+      expect(["succeeded", "CHANGED_SINCE_SHOWN"]).toContain(changed);
     });
   });
 
@@ -590,20 +598,23 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
   describe("lifting a review", () => {
     const review = (underReviewAt: Date | null) => b.event.update({ where: { id: eventId }, data: { underReviewAt } });
+    const shown = () => eventAsShown(b, eventId, "END_REVIEW");
 
     it("answers 404 when the event was just deleted", async () => {
       await review(new Date());
-      const late = platformOn(changedAfter(a, "Event", "findUnique", () => b.event.delete({ where: { id: eventId } })));
+      const page = await shown();
+      await b.event.delete({ where: { id: eventId } });
 
-      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBeInstanceOf(NotFoundException);
+      expect(await outcomeOf(platformOn(a).liftReview(eventId, organizerId, page))).toBeInstanceOf(NotFoundException);
     });
 
     it("leaves a review that started after the moderator looked", async () => {
       await review(new Date(Date.now() - DAY_MS));
+      const page = await shown();
       const newer = new Date();
-      const late = platformOn(changedAfter(a, "Event", "findUnique", () => review(newer)));
+      await review(newer);
 
-      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBe("succeeded");
+      expect(await outcomeOf(platformOn(a).liftReview(eventId, organizerId, page))).toBe("CHANGED_SINCE_SHOWN");
       expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt).toEqual(newer);
     });
   });
