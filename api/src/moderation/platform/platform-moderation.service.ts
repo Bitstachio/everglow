@@ -1,5 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, ReportHoldReason, ReportReason, ReportStatus } from "generated/prisma/client";
+import {
+  AdminAuditAction,
+  AdminAuditEntry,
+  Prisma,
+  Report,
+  ReportHoldReason,
+  ReportReason,
+  ReportStatus,
+} from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { Readable } from "node:stream";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
@@ -30,6 +38,7 @@ import {
   recentlyClosedCursor,
 } from "./platform-report-order";
 import { PlatformReportPage, ReportWithEvidence } from "./platform-report.mapper";
+import { assertAsShown, findLastAction, isAlready } from "./shown-state";
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
 export const MAX_HOLD_YEARS = 3;
@@ -57,6 +66,39 @@ const laterOf = (current: Date | null, floor: Date): Date => (current && current
 /** Whether the retention purge would skip the report now. */
 const isHeld = (report: { holdUntil: Date | null }, now: Date): boolean =>
   report.holdUntil !== null && report.holdUntil > now;
+
+type HoldState = Pick<Report, "status" | "holdUntil" | "holdReason" | "authorityReportedAt">;
+/** As a page showed it. A date that is left out was shown as empty. */
+type ShownHold = Omit<HoldState, "authorityReportedAt"> & Partial<Pick<HoldState, "authorityReportedAt">>;
+type AuthorityState = Pick<Report, "authorityReference" | "authorityReportedAt">;
+
+const VERDICTS = [
+  AdminAuditAction.REPORT_DISMISSED,
+  AdminAuditAction.REPORT_PHOTO_REMOVED,
+  AdminAuditAction.REPORT_MEMBER_REMOVED,
+];
+const HOLD_CHANGES = [
+  AdminAuditAction.REPORT_HOLD_SET,
+  AdminAuditAction.REPORT_HOLD_RELEASED,
+  AdminAuditAction.REPORT_AUTHORITY_REPORTED,
+];
+
+const holdStateOf = ({ status, holdUntil, holdReason, authorityReportedAt }: Report): HoldState => ({
+  status,
+  holdUntil,
+  holdReason,
+  authorityReportedAt,
+});
+
+/**
+ * Who changed what a decision about a hold depends on. Only moderators change
+ * a hold. A report can also be closed by its organizers, or by a verdict on
+ * another report, and then nobody is named.
+ */
+const whoChangedHold =
+  (tx: Prisma.TransactionClient, reportId: string) =>
+  (changed: (keyof HoldState)[]): Promise<AdminAuditEntry | null> =>
+    findLastAction(tx, { reportId }, changed.some((field) => field !== "status") ? HOLD_CHANGES : VERDICTS);
 
 /**
  * What platform moderators do besides giving verdicts, which ReportsService
@@ -306,19 +348,34 @@ export class PlatformModerationService {
    * Ends a hold. A report sent to the authorities stays held until a year
    * after the submission, which no release shortens. An actioned
    * intimate-image report loses its evidence copy at once, as it would have
-   * at the verdict without the hold (docs/moderation.md §7).
+   * at the verdict without the hold (docs/moderation.md §7). That can't be
+   * undone, so the release holds only for what the page showed (assertAsShown).
    */
-  async releaseHold(reportId: string, moderatorId: string, now: Date = new Date()): Promise<ReportWithEvidence> {
-    const { kept, ownCase } = await this.prisma.$transaction(async (tx) => {
+  async releaseHold(
+    reportId: string,
+    moderatorId: string,
+    shown: ShownHold,
+    now: Date = new Date(),
+  ): Promise<ReportWithEvidence> {
+    const { kept, released, ownCase } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
       const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
       const { authorityReportedAt } = current;
       const preservedUntil = authorityReportedAt ? authorityPreservedUntil(authorityReportedAt) : null;
       const keptUntil = preservedUntil && preservedUntil > now ? preservedUntil : null;
-      await tx.report.update({
-        where: { id: reportId },
-        data: keptUntil ? { holdUntil: keptUntil } : { holdUntil: null, holdReason: null },
+      const after = { holdUntil: keptUntil, holdReason: keptUntil && current.holdReason };
+      const isReleased = isAlready({ holdUntil: current.holdUntil, holdReason: current.holdReason }, after);
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown,
+        current: holdStateOf(current),
+        asked: { action: "REPORT_HOLD_RELEASED", isSo: isReleased },
+        whoChanged: whoChangedHold(tx, reportId),
       });
+      if (isRepeat || isReleased) return { kept: keptUntil, released: false, ownCase };
+
+      await tx.report.update({ where: { id: reportId }, data: after });
       await recordAdminAction(tx, {
         action: "REPORT_HOLD_RELEASED",
         actorId: moderatorId,
@@ -327,12 +384,15 @@ export class PlatformModerationService {
         ownCase,
         details: { holdUntil: keptUntil },
       });
-      return { kept: keptUntil, ownCase };
+      return { kept: keptUntil, released: true, ownCase };
     });
-    this.logger.info(
-      { event: "report.hold.released", reportId, moderatorId, keptUntil: kept, ownCase, audit: true },
-      kept ? "Report hold released down to the authorities' preservation date" : "Report hold released",
-    );
+    if (released) {
+      this.logger.info(
+        { event: "report.hold.released", reportId, moderatorId, keptUntil: kept, ownCase, audit: true },
+        kept ? "Report hold released down to the authorities' preservation date" : "Report hold released",
+      );
+    }
+    // After a repeat too: the first request may have ended before it got here.
     if (!kept) await this.evidenceService.discardImages([reportId], now);
 
     return this.getReport(reportId);
@@ -343,44 +403,68 @@ export class PlatformModerationService {
    * when (`authorityReportedAt`). The hold becomes the later of the current
    * one and a year from the submission: the preservation the law asks for
    * (18 U.S.C. §2258A(h); docs/moderation.md §7). A longer hold stays.
+   * The number it replaces is kept nowhere, so it is replaced only when the
+   * page showed it (assertAsShown).
    */
   async recordAuthorityReport(
     reportId: string,
     moderatorId: string,
     reference: string,
-    submittedAt: Date = new Date(),
+    shown: AuthorityState,
+    submitted?: Date,
   ): Promise<ReportWithEvidence> {
+    const submittedAt = submitted ?? new Date();
     if (submittedAt.getTime() > Date.now() + SUBMITTED_AT_CLOCK_SKEW_MS) {
       throw new BadRequestException(
         RESPONSE_TEMPLATES.INVALID_VALUE("submittedAt", submittedAt.toISOString(), "in the past"),
       );
     }
-    const { report, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { report, recorded, ownCase } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
       const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
-      const report = await tx.report.update({
-        where: { id: reportId },
-        data: {
-          authorityReference: reference,
-          authorityReportedAt: submittedAt,
-          holdUntil: laterOf(current.holdUntil, authorityPreservedUntil(submittedAt)),
-          holdReason:
-            current.reason === ReportReason.CHILD_SAFETY
-              ? ReportHoldReason.CHILD_SAFETY
-              : ReportHoldReason.LAW_ENFORCEMENT,
+      const { authorityReference, authorityReportedAt, holdUntil, holdReason } = current;
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown,
+        current: { authorityReference, authorityReportedAt },
+        asked: {
+          action: "REPORT_AUTHORITY_REPORTED",
+          // Without a date the request means "now", which the first one already filled in.
+          isSo:
+            authorityReference === reference && (!submitted || authorityReportedAt?.getTime() === submitted.getTime()),
         },
-        include: { evidence: true },
+        whoChanged: () => findLastAction(tx, { reportId }, ["REPORT_AUTHORITY_REPORTED"]),
       });
+      const after = {
+        authorityReference: reference,
+        authorityReportedAt: submittedAt,
+        holdUntil: laterOf(holdUntil, authorityPreservedUntil(submittedAt)),
+        holdReason:
+          current.reason === ReportReason.CHILD_SAFETY
+            ? ReportHoldReason.CHILD_SAFETY
+            : ReportHoldReason.LAW_ENFORCEMENT,
+      };
+      if (isRepeat || isAlready({ authorityReference, authorityReportedAt, holdUntil, holdReason }, after)) {
+        return { report: current, recorded: false, ownCase };
+      }
+
+      const report = await tx.report.update({ where: { id: reportId }, data: after, include: { evidence: true } });
       await recordAdminAction(tx, {
         action: "REPORT_AUTHORITY_REPORTED",
         actorId: moderatorId,
         reportId,
         eventId: report.eventId,
         ownCase,
-        details: { authorityReportedAt: submittedAt, holdUntil: report.holdUntil },
+        details: {
+          authorityReportedAt: submittedAt,
+          holdUntil: report.holdUntil,
+          referenceReplaced: authorityReference !== null && authorityReference !== reference,
+        },
       });
-      return { report, ownCase };
+      return { report, recorded: true, ownCase };
     });
+    if (!recorded) return report;
     // The reference itself is neither logged nor recorded: it identifies a case outside Everglow.
     this.logger.info(
       {

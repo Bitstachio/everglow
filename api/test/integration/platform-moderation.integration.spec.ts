@@ -20,6 +20,9 @@ import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
 import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import {
   ADMIN_ROUTES,
+  NEVER_REPORTED,
+  SHOWN_HOLD,
+  SHOWN_HOLD_QUERY,
   TEST_REPORT_ID,
   adminRoutePath,
   asModerator,
@@ -159,7 +162,7 @@ describe("Platform moderation (integration)", () => {
           return `${method.toLowerCase()} ${Reflect.getMetadata(PATH_METADATA, handler) as string}`;
         });
 
-      expect(ADMIN_ROUTES.map(([method, path]) => `${method} ${path}`).sort()).toEqual(declared.sort());
+      expect(ADMIN_ROUTES.map(([method, path]) => `${method} ${path.split("?")[0]}`).sort()).toEqual(declared.sort());
     });
 
     it.each(ADMIN_ROUTES.map(([method, path, body]) => [routeLabel(method, path), method, path, body] as const))(
@@ -402,13 +405,14 @@ describe("Platform moderation (integration)", () => {
         buildReportWithEvidence({
           reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
           status: "ACTIONED",
-          holdUntil: new Date(Date.now() + 86_400_000),
+          holdUntil: new Date(SHOWN_HOLD.holdUntil),
           holdReason: "LEGAL",
         }) as never,
       );
 
       await request(httpServer)
         .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .query({ ...SHOWN_HOLD, status: "ACTIONED" })
         .set(authHeader())
         .expect(200);
 
@@ -457,17 +461,60 @@ describe("Platform moderation (integration)", () => {
       asModerator(prisma);
       prisma.report.findUnique
         .mockResolvedValueOnce(
-          buildReportWithEvidence({ holdUntil: new Date(Date.now() + 86_400_000), holdReason: "LEGAL" }) as never,
+          buildReportWithEvidence({ holdUntil: new Date(SHOWN_HOLD.holdUntil), holdReason: "LEGAL" }) as never,
         )
         .mockResolvedValueOnce(buildReportWithEvidence() as never);
 
       const response = await request(httpServer)
-        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?${SHOWN_HOLD_QUERY}`))
         .set(authHeader())
         .expect(200);
 
       const body = response.body as { data: Record<string, unknown> };
       expect(body.data).toMatchObject({ id: TEST_REPORT_ID, holdUntil: null, holdReason: null });
+    });
+
+    it.each(["status", "holdUntil", "holdReason"])("returns 400 for a release that doesn't say %s", async (field) => {
+      asModerator(prisma);
+      const query = Object.fromEntries(Object.entries(SHOWN_HOLD).filter(([name]) => name !== field));
+
+      await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .query(query)
+        .set(authHeader())
+        .expect(400);
+
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
+    });
+
+    // Who gets which answer is in test/db/staff-action-conflicts.db.spec.ts.
+    it("answers 409 with who changed the hold when the page was old", async () => {
+      asModerator(prisma);
+      evidence.discardImages.mockClear();
+      prisma.report.findUnique.mockResolvedValue(
+        buildReportWithEvidence({ holdUntil: new Date("2027-06-01T00:00:00.000Z"), holdReason: "LEGAL" }) as never,
+      );
+      const at = new Date("2026-12-01T10:00:00.000Z");
+      prisma.adminAuditEntry.findFirst.mockResolvedValue({ actorId: TEST_TARGET_USER_ID, createdAt: at } as never);
+      prisma.user.findMany.mockResolvedValue([
+        { id: TEST_TARGET_USER_ID, details: { name: "Maya", username: "maya" } },
+      ] as never);
+
+      const response = await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?${SHOWN_HOLD_QUERY}`))
+        .set(authHeader())
+        .expect(409);
+
+      expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+      expect(response.body).toMatchObject({
+        lastChange: {
+          at: at.toISOString(),
+          by: { id: TEST_TARGET_USER_ID, name: "Maya", username: "maya" },
+          byCaller: false,
+        },
+      });
+      expect(prisma.report.update).not.toHaveBeenCalled();
+      expect(evidence.discardImages).not.toHaveBeenCalled();
     });
 
     it("returns 404 for an unknown report on release, discarding nothing", async () => {
@@ -476,7 +523,7 @@ describe("Platform moderation (integration)", () => {
       prisma.report.findUnique.mockResolvedValue(null);
 
       const response = await request(httpServer)
-        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?${SHOWN_HOLD_QUERY}`))
         .set(authHeader())
         .expect(404);
 
@@ -500,7 +547,7 @@ describe("Platform moderation (integration)", () => {
       const response = await request(httpServer)
         .put(path)
         .set(authHeader())
-        .send({ reference: "NCMEC-123", submittedAt: submittedAt.toISOString() })
+        .send({ reference: "NCMEC-123", submittedAt: submittedAt.toISOString(), shown: NEVER_REPORTED })
         .expect(200);
 
       const body = response.body as { data: Record<string, unknown> };
@@ -524,9 +571,13 @@ describe("Platform moderation (integration)", () => {
     });
 
     it.each([
-      ["an empty reference", { reference: "" }],
-      ["a reference over 100 characters", { reference: "r".repeat(101) }],
-      ["an unknown property", { reference: "NCMEC-123", note: "x" }],
+      ["an empty reference", { reference: "", shown: NEVER_REPORTED }],
+      ["a reference over 100 characters", { reference: "r".repeat(101), shown: NEVER_REPORTED }],
+      ["an unknown property", { reference: "NCMEC-123", note: "x", shown: NEVER_REPORTED }],
+      ["nothing about what the page showed", { reference: "NCMEC-123" }],
+      ["null for what the page showed", { reference: "NCMEC-123", shown: null }],
+      ["no shown number", { reference: "NCMEC-123", shown: { authorityReportedAt: null } }],
+      ["no shown date", { reference: "NCMEC-123", shown: { authorityReference: null } }],
     ])("returns 400 for %s", async (_name, body) => {
       asModerator(prisma);
 
@@ -543,7 +594,7 @@ describe("Platform moderation (integration)", () => {
       const response = await request(httpServer)
         .put(path)
         .set(authHeader())
-        .send({ reference: "NCMEC-123" })
+        .send({ reference: "NCMEC-123", shown: NEVER_REPORTED })
         .expect(404);
 
       expect(response.body).toMatchObject({ code: NOT_FOUND_CODE });
@@ -839,8 +890,8 @@ describe("Platform moderation (integration)", () => {
         "/hold",
         { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
       ],
-      ["delete", "its hold", "/hold", undefined],
-      ["put", "its authority report", "/authority-report", { reference: "NCMEC-123" }],
+      ["delete", "its hold", `/hold?${SHOWN_HOLD_QUERY}`, undefined],
+      ["put", "its authority report", "/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
     ] as const)(
       "answers 403 CANNOT_HANDLE_OWN_REPORT to a %s of %s when it is about them",
       async (method, _name, path, body) => {
