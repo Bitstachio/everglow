@@ -59,6 +59,9 @@ export const outcomeOf = (request: Promise<unknown>): Promise<unknown> =>
     (error: unknown): unknown => (error instanceof ApiException ? error.code : error),
   );
 
+/** The report as a moderator's page shows it at this moment, for an action that isn't about an old page. */
+export const reportAsShown = (prisma: PrismaClient, id: string) => prisma.report.findUniqueOrThrow({ where: { id } });
+
 export const quietLogger = () => ({
   setContext: jest.fn(),
   info: jest.fn(),

@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { Caller, CALLERS, EventState, World } from "./matrix-world";
+import { HELD_UNTIL, Caller, CALLERS, EventState, World } from "./matrix-world";
 
 /** Callers who mostly get the same answer. Whoever the platform or the guard stops is in none of them. */
 const GROUPS = {
@@ -450,8 +450,22 @@ export const ROUTES: MatrixRoute[] = [
     dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
   }),
   platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
-  platformReport("DELETE /admin/reports/:reportId/hold"),
-  platformReport("PUT /admin/reports/:reportId/authority-report", () => ({ reference: "CT-1" })),
+  event(
+    "DELETE /admin/reports/:reportId/hold",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    {
+      path: ({ reports }) => {
+        const shown = { status: "OPEN", holdUntil: HELD_UNTIL.toISOString(), holdReason: "LEGAL" };
+        return `/admin/reports/${reports.member}/hold?${new URLSearchParams(shown).toString()}`;
+      },
+      // Deleting the event closed the report, and the page still showed it open.
+      when: { deleted: { dashboardModerator: "409 CHANGED_SINCE_SHOWN" } },
+    },
+  ),
+  platformReport("PUT /admin/reports/:reportId/authority-report", () => ({
+    reference: "CT-1",
+    shown: { authorityReference: null, authorityReportedAt: null },
+  })),
   platform("POST /admin/events/:eventId/lift-review"),
   platform("POST /admin/events/:eventId/suspend"),
   platform("POST /admin/events/:eventId/restore"),

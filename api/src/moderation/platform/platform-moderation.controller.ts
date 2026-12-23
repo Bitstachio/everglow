@@ -36,6 +36,7 @@ import { ReportsService } from "../reports.service";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import {
   RecordAuthorityReportDto,
+  ReleaseReportHoldQueryDto,
   ResolvePlatformReportDto,
   SetReportHoldDto,
 } from "./dto/platform-report-actions.dto";
@@ -55,6 +56,12 @@ const OWN_EVENT =
 const OWN_REPORT =
   "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they " +
   "organize, and another moderator can act on it.";
+
+/** What an action does with the values its page showed (assertAsShown). */
+const AS_SHOWN =
+  "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which " +
+  "moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing " +
+  "is done twice. ";
 
 /**
  * The platform's moderation tools (docs/moderation.md §8). Platform
@@ -187,20 +194,26 @@ export class PlatformModerationController {
   }
 
   @Delete("reports/:reportId/hold")
-  @ApiOperation({ summary: "Release a report's hold (platform moderators)", description: OWN_REPORT })
+  @ApiOperation({
+    summary: "Release a report's hold (platform moderators)",
+    description: "An actioned intimate image's copy is deleted with it. " + AS_SHOWN + OWN_REPORT,
+  })
   @ApiWrappedResponse(PlatformReportResponseDto, "The report, no longer held")
   async releaseHold(
     @CurrentUser() user: AuthenticatedUser,
     @Param("reportId", ParseUUIDPipe) reportId: string,
+    @Query() shown: ReleaseReportHoldQueryDto,
   ): Promise<PlatformReportResponseDto> {
-    return this.toResponse(await this.platformModerationService.releaseHold(reportId, user.id), user.id);
+    return this.toResponse(await this.platformModerationService.releaseHold(reportId, user.id, shown), user.id);
   }
 
   @Put("reports/:reportId/authority-report")
   @ApiOperation({
     summary: "Record that a report went to NCMEC or the police (platform moderators)",
     description:
-      "Stores the reference and holds the report and its evidence for a year from the submission. " + OWN_REPORT,
+      "Stores the reference and holds the report and its evidence for a year from the submission. " +
+      AS_SHOWN +
+      OWN_REPORT,
   })
   @ApiWrappedResponse(PlatformReportResponseDto, "The report")
   async recordAuthorityReport(
@@ -209,7 +222,13 @@ export class PlatformModerationController {
     @Body() dto: RecordAuthorityReportDto,
   ): Promise<PlatformReportResponseDto> {
     return this.toResponse(
-      await this.platformModerationService.recordAuthorityReport(reportId, user.id, dto.reference, dto.submittedAt),
+      await this.platformModerationService.recordAuthorityReport(
+        reportId,
+        user.id,
+        dto.reference,
+        dto.shown,
+        dto.submittedAt,
+      ),
       user.id,
     );
   }
