@@ -6255,7 +6255,7 @@
           },
           "reportsReceivedCount": {
             "type": "number",
-            "description": "Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, every report GET /admin/reports lists under aboutCaller."
+            "description": "Reports about the account, its photos or an event cover it set, in either queue, OPEN and closed, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller."
           }
         },
         "required": [
@@ -6456,7 +6456,7 @@
             "description": "When it accepted the terms of use; null when it signed up before that was recorded."
           },
           "reportsReceived": {
-            "description": "Reports about the account or its photos, in either queue. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
+            "description": "Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportCountsDto"
@@ -8679,7 +8679,7 @@
         "properties": {
           "from": {
             "type": "integer",
-            "description": "Fewest members."
+            "description": "Fewest members. 0 in the first, for a gallery everybody left."
           },
           "to": {
             "type": "integer",
@@ -8774,7 +8774,7 @@
             "$ref": "#/components/schemas/FirstGuestDto"
           },
           "photoArrival": {
-            "description": "One per gallery length, shortest first. Without galleries closed early or whose event is deleted.",
+            "description": "One per gallery length, shortest first. Without galleries that were closed early, that got days back after a suspension, or whose event is deleted.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PhotoArrivalDto"
@@ -8938,7 +8938,7 @@
         "properties": {
           "from": {
             "type": "integer",
-            "description": "Fewest members."
+            "description": "Fewest members. 0 in the first, for a gallery everybody left."
           },
           "to": {
             "type": "integer",
