@@ -37,6 +37,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  untilOneWaits,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -109,6 +110,37 @@ describeDbSuite("account races")("account races against Postgres", () => {
   beforeAll(() => Promise.all([a.$connect(), b.$connect()]));
   afterEach(reset);
   afterAll(() => Promise.all([a.$disconnect(), b.$disconnect()]));
+
+  it("deletes an account while an organizer removes it from an event, and carries the ban", async () => {
+    const [hostId, memberId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+    const claimed = await a.user.update({
+      where: { id: memberId },
+      data: { deletionStartedAt: new Date(), auth0DeletedAt: new Date() },
+    });
+    const providerSubHash = hashProviderSub(claimed.providerSub);
+    const users = new UsersService(
+      b as never,
+      {} as never,
+      prepOn(b) as never,
+      {} as never,
+      {} as never,
+      { drain: jest.fn() } as never,
+      quietLogger() as never,
+    );
+    let deleted: Promise<unknown> = Promise.resolve();
+    // The membership is gone, the ban isn't written yet.
+    const removing = changedAfter(a, "EventAccess", "deleteMany", async () => {
+      deleted = users.completeAccountDeletion(claimed as never).catch((error: unknown) => error);
+      await untilOneWaits(a);
+    });
+
+    expect(await outcomeOf(eventsOn(removing).removeUserFromEvent(eventId, hostId, memberId))).toBe("succeeded");
+    expect(await deleted).toBe("deleted");
+    expect(await a.carriedBan.count({ where: { providerSubHash, eventId } })).toBe(1);
+    await a.deletedProviderSub.deleteMany({ where: { providerSubHash } });
+  });
 
   describe("an organizer deleting their account", () => {
     it("hands the event over when the other organizer leaves at the same moment", async () => {
