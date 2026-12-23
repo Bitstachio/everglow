@@ -1,0 +1,500 @@
+/**
+ * Only a verdict of its own closes a report about a moderator
+ * (docs/moderation.md §3), against a real Postgres and an S3 that is a map in
+ * memory: whatever else is decided, and whatever the report is for, it stays
+ * OPEN and can still be closed. Opt-in locally:
+ *
+ *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
+ *
+ * Point it at a database with every migration applied (prisma migrate deploy),
+ * holding no moderators. It creates its own users and events and deletes them
+ * afterwards. Push notifications and the logger are stubs.
+ */
+import { createHash, randomUUID } from "crypto";
+import {
+  AccessLevel,
+  PlatformRole,
+  Prisma,
+  ReportActorRole,
+  ReportClosedReason,
+  ReportEscalation,
+  ReportQueue,
+  ReportReason,
+  ReportStatus,
+  ReportTargetType,
+} from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
+import { MEMBER_PHOTOS } from "src/events/event-membership";
+import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
+import { isModeratorReport, withoutModeratorReports } from "src/moderation/moderator-reports";
+import { findReportsAbout } from "src/moderation/own-case";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
+import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
+import { closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
+import { ReportsService } from "src/moderation/reports.service";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import {
+  addMember,
+  changedAfter,
+  cleanUp,
+  createEvent,
+  createPhoto,
+  createUser,
+  describeDbSuite,
+  newClient,
+  outcomeOf,
+  quietLogger,
+} from "./helpers";
+
+// Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
+const SUB_PREFIX = "dbtest|modreports|";
+const HOUR_MS = 60 * 60 * 1000;
+const { TARGET_IS_MODERATOR } = ReportEscalation;
+const REASONS = Object.values(ReportReason);
+
+type ReportData = Partial<Prisma.ReportUncheckedCreateInput>;
+
+const hashOf = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
+
+const fakeS3 = () => {
+  const objects = new Map<string, string>();
+  const read = (key: string) => objects.get(key) ?? "";
+  return {
+    objects,
+    copyObject: (from: string, to: string) => {
+      objects.set(to, read(from));
+      return Promise.resolve({ sha256: hashOf(read(from)) });
+    },
+    headObject: (key: string) => Promise.resolve({ exists: objects.has(key) }),
+    sha256OfObject: (key: string) => Promise.resolve(hashOf(read(key))),
+    deleteObject: (key: string) => Promise.resolve(void objects.delete(key)),
+    deleteObjects: (keys: string[]) => {
+      keys.forEach((key) => objects.delete(key));
+      return Promise.resolve({ deleted: keys, failed: [] });
+    },
+  };
+};
+
+describeDbSuite("moderator reports")("a report about a moderator next to other decisions, against Postgres", () => {
+  const prisma = newClient();
+  const logger = quietLogger();
+  const config = { getOrThrow: () => 365 };
+  const notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
+  const eventIds: string[] = [];
+  let s3: ReturnType<typeof fakeS3>;
+  let eventId: string;
+  let deciderId: string;
+  let hostId: string;
+  /** Who is reported: a moderator, unless a case says otherwise. */
+  let subjectId: string;
+
+  const servicesOn = (client: unknown) => {
+    const args = [client as never, s3 as never, config as never] as const;
+    const copies = new IdenticalCopiesService(...args, undefined as never, logger as never);
+    const evidence = new EvidenceService(...args, logger as never, copies);
+    Object.assign(copies, { evidenceService: evidence });
+    const purge = new PhotoPurgeService(s3 as never, evidence, logger as never);
+    return {
+      reports: new ReportsService(
+        client as never,
+        new AbilityFactory(client as never),
+        new PhotoVisibilityService(client as never),
+        s3 as never,
+        purge,
+        evidence,
+        notifications as never,
+        config as never,
+        logger as never,
+      ),
+      moderation: new PlatformModerationService(client as never, s3 as never, evidence, logger as never),
+      enforcement: new PlatformEnforcementService(client as never, s3 as never, evidence, purge, logger as never),
+      upholder: new PlatformUpholdService(client as never, logger as never),
+    };
+  };
+  let services: ReturnType<typeof servicesOn>;
+
+  const setRole = (id: string, platformRole: PlatformRole | null) =>
+    prisma.user.update({ where: { id }, data: { platformRole } });
+  const newEvent = async (subjectRole: AccessLevel = AccessLevel.PARTICIPANT) => {
+    const id = await createEvent(prisma, { coverS3Key: `event-covers/${randomUUID()}` });
+    eventIds.push(id);
+    await addMember(prisma, id, hostId, AccessLevel.ORGANIZER);
+    await addMember(prisma, id, subjectId, subjectRole);
+    return id;
+  };
+  const newPhoto = async (inEvent = eventId, content = `photo ${randomUUID()}`) => {
+    const id = await createPhoto(prisma, inEvent, subjectId, { sha256: hashOf(content) });
+    const { s3Key } = await prisma.photo.findUniqueOrThrow({ where: { id } });
+    s3.objects.set(s3Key, content);
+    return { id, s3Key };
+  };
+  const newReport = async ({ queue = ReportQueue.PLATFORM, ...data }: ReportData = {}) => {
+    const { id } = await prisma.report.create({
+      data: {
+        eventId,
+        eventTitle: "Db test",
+        reporterId: await createUser(prisma, SUB_PREFIX),
+        reason: ReportReason.SPAM,
+        targetType: ReportTargetType.MEMBER,
+        reportedUserId: subjectId,
+        queue,
+        escalatedAt: queue === ReportQueue.PLATFORM ? new Date() : null,
+        ...data,
+      },
+    });
+    return id;
+  };
+  const onPhoto = ({ id, s3Key }: { id: string; s3Key: string }, data: ReportData = {}) =>
+    newReport({
+      targetType: ReportTargetType.PHOTO,
+      photoId: id,
+      evidence: { create: { objectS3Key: s3Key, subjectUserId: subjectId } },
+      ...data,
+    });
+  const onEvent = (data: ReportData = {}) =>
+    newReport({ targetType: ReportTargetType.EVENT, reportedUserId: null, ...data });
+  const organizes = () =>
+    prisma.eventAccess.updateMany({ where: { eventId, userId: subjectId }, data: { accessLevel: "ORGANIZER" } });
+
+  const find = (id: string) => prisma.report.findUniqueOrThrow({ where: { id } });
+  /** The status the moderator it is about is shown. */
+  const shownToSubject = async (reportId: string) => {
+    const page = await services.moderation.listReports(subjectId, { status: Object.values(ReportStatus) });
+    const { items, aboutCaller } = PlatformReportMapper.toListResponseDto(page);
+    expect(items.map(({ id }) => id)).not.toContain(reportId);
+    return aboutCaller.find(({ id }) => id === reportId)?.status;
+  };
+  const deleteReports = async () => {
+    // One whose event is gone is only found by its reporter or its resolver.
+    const theirs = { providerSub: { startsWith: SUB_PREFIX } };
+    await prisma.report.deleteMany({ where: { OR: [{ reporter: theirs }, { resolvedBy: theirs }] } });
+  };
+
+  const setUp = async () => {
+    s3 = fakeS3();
+    services = servicesOn(prisma);
+    deciderId = await createUser(prisma, SUB_PREFIX);
+    hostId = await createUser(prisma, SUB_PREFIX);
+    subjectId = await createUser(prisma, SUB_PREFIX);
+    await setRole(deciderId, PlatformRole.MODERATOR);
+    await setRole(subjectId, PlatformRole.MODERATOR);
+    eventId = await newEvent();
+  };
+  const tearDown = async () => {
+    await deleteReports();
+    await cleanUp(prisma, eventIds.splice(0), SUB_PREFIX);
+  };
+
+  beforeAll(async () => {
+    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    // Another suite's leftover would count as a moderator who can act.
+    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+  });
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    await setUp();
+  });
+  afterEach(tearDown);
+  afterAll(() => prisma.$disconnect());
+
+  /** A decision about something else: files the report under test for `reason`, and says what to do then. */
+  type Decision = (reason: ReportReason) => Promise<{ reportId: string; decide: () => Promise<unknown> }>;
+  const byPlatform = (reportId: string, action: "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS", photos?: "DELETE") =>
+    services.reports.resolveAsPlatform(reportId, deciderId, action, photos);
+  const decisions: Record<string, Decision> = {
+    "the event is suspended": async (reason) => {
+      await organizes();
+      const reportId = await onEvent({ reason });
+      return { reportId, decide: () => services.enforcement.suspendEvent(eventId, deciderId) };
+    },
+    "the event is restored": async (reason) => {
+      await organizes();
+      await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      const reportId = await onEvent({ reason });
+      return { reportId, decide: () => services.enforcement.restoreEvent(eventId, deciderId) };
+    },
+    "the event is deleted": async (reason) => {
+      await organizes();
+      const reportId = await onEvent({ reason });
+      return { reportId, decide: () => services.enforcement.deleteEvent(eventId, deciderId) };
+    },
+    "the event their photo is in is deleted": async (reason) => {
+      const reportId = await onPhoto(await newPhoto(), { reason });
+      return { reportId, decide: () => services.enforcement.deleteEvent(eventId, deciderId) };
+    },
+    "the event they are a member of is deleted": async (reason) => {
+      const reportId = await newReport({ reason });
+      return { reportId, decide: () => services.enforcement.deleteEvent(eventId, deciderId) };
+    },
+    "their photo is removed for another report": async (reason) => {
+      const photo = await newPhoto();
+      const [reportId, other] = [await onPhoto(photo, { reason }), await onPhoto(photo)];
+      return { reportId, decide: () => byPlatform(other, "REMOVE_PHOTO") };
+    },
+    "another report on their photo is dismissed": async (reason) => {
+      const photo = await newPhoto();
+      const [reportId, other] = [await onPhoto(photo, { reason }), await onPhoto(photo)];
+      return { reportId, decide: () => byPlatform(other, "DISMISS") };
+    },
+    "they are removed for another report, with their photos": async (reason) => {
+      const [reportId, other] = [await onPhoto(await newPhoto(), { reason }), await newReport()];
+      return { reportId, decide: () => byPlatform(other, "REMOVE_MEMBER", MEMBER_PHOTOS.DELETE) };
+    },
+    "they are removed for another report": async (reason) => {
+      const [reportId, other] = [await newReport({ reason }), await newReport()];
+      return { reportId, decide: () => byPlatform(other, "REMOVE_MEMBER") };
+    },
+    "another report about them is dismissed": async (reason) => {
+      const [reportId, other] = [await newReport({ reason }), await newReport()];
+      return { reportId, decide: () => byPlatform(other, "DISMISS") };
+    },
+    "an identical copy of their photo is removed elsewhere": async (reason) => {
+      const elsewhere = await newEvent();
+      const [mine, copy] = [await newPhoto(eventId, "twice"), await newPhoto(elsewhere, "twice")];
+      const reportId = await onPhoto(mine, { reason });
+      const other = await onPhoto(copy, { eventId: elsewhere, reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE });
+      return { reportId, decide: () => byPlatform(other, "REMOVE_PHOTO") };
+    },
+    "they delete the photo themselves": async (reason) => {
+      const photo = await newPhoto();
+      const reportId = await onPhoto(photo, { reason, queue: ReportQueue.ORGANIZERS });
+      const closer = { id: subjectId, role: ReportActorRole.SUBJECT };
+      return {
+        reportId,
+        decide: () =>
+          prisma.$transaction(async (tx) => {
+            await closeReportsOnDeletedPhotos(tx, [photo.id], closer);
+            await tx.photo.delete({ where: { id: photo.id } });
+          }),
+      };
+    },
+    "an organizer removes their photo for another report": async (reason) => {
+      const photo = await newPhoto();
+      const queue = ReportQueue.ORGANIZERS;
+      const [reportId, other] = [await onPhoto(photo, { reason, queue }), await onPhoto(photo, { queue })];
+      return { reportId, decide: () => services.reports.resolveReport(other, hostId, "REMOVE_PHOTO") };
+    },
+    "an organizer dismisses another report about them": async (reason) => {
+      const queue = ReportQueue.ORGANIZERS;
+      const [reportId, other] = [await newReport({ reason, queue }), await newReport({ queue })];
+      return { reportId, decide: () => services.reports.resolveReport(other, hostId, "DISMISS") };
+    },
+    "an organizer passes on a severe report about them": async (reason) => {
+      const queue = ReportQueue.ORGANIZERS;
+      const [reportId, other] = [
+        await newReport({ reason, queue }),
+        await newReport({ queue, reason: ReportReason.VIOLENCE }),
+      ];
+      return { reportId, decide: () => services.reports.resolveReport(other, hostId, "DISMISS") };
+    },
+  };
+  const names = Object.keys(decisions);
+
+  it.each(names)("stays open when %s, whatever it is for", async (name) => {
+    for (const reason of REASONS) {
+      const { reportId, decide } = await decisions[name](reason);
+      await decide();
+
+      expect([reason, await find(reportId)]).toMatchObject([
+        reason,
+        { status: ReportStatus.OPEN, queue: ReportQueue.PLATFORM, closedReason: null, resolvedById: null },
+      ]);
+      expect([reason, await shownToSubject(reportId)]).toEqual([reason, ReportStatus.OPEN]);
+      // The next reason starts over.
+      await tearDown();
+      await setUp();
+    }
+  });
+
+  it.each(names)("closes when %s if it is about anyone else", async (name) => {
+    await setRole(subjectId, null);
+    const { reportId, decide } = await decisions[name](ReportReason.SPAM);
+    await decide();
+
+    const { status, escalationReasons } = await find(reportId);
+    expect(status).not.toBe(ReportStatus.OPEN);
+    expect(escalationReasons).toEqual([]);
+  });
+
+  it.each(names)("says why it is open after %s, and can be found right even without the role", async (name) => {
+    const { reportId, decide } = await decisions[name](ReportReason.SPAM);
+    await decide();
+    const kept = await find(reportId);
+    expect(kept.escalationReasons).toEqual([TARGET_IS_MODERATOR]);
+    expect(kept.escalatedAt).not.toBeNull();
+    await setRole(subjectId, null);
+
+    if (kept.targetType === ReportTargetType.PHOTO) await byPlatform(reportId, "REMOVE_PHOTO");
+    else if (kept.targetType === ReportTargetType.MEMBER && kept.eventId) await byPlatform(reportId, "REMOVE_MEMBER");
+    else {
+      // The event has to be dealt with first, and a restore just undid that.
+      await prisma.event.updateMany({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      await services.upholder.uphold(reportId, deciderId);
+    }
+    expect((await find(reportId)).status).toBe(ReportStatus.ACTIONED);
+  });
+
+  it("is told from the others as findReportsAbout does, for every kind of report there is", async () => {
+    const organized = await newEvent(AccessLevel.ORGANIZER);
+    const left = await newEvent(AccessLevel.ORGANIZER);
+    const gone = await newEvent(AccessLevel.ORGANIZER);
+    const photo = await newPhoto();
+    const nobodys = { create: { objectS3Key: "event-covers/nobody", subjectUserId: null } };
+    const theirs = { create: { objectS3Key: "event-covers/theirs", subjectUserId: subjectId } };
+    const about = [
+      await newReport(),
+      await onPhoto(photo),
+      await onPhoto(photo, { evidence: undefined }),
+      await onPhoto(photo, { reportedUserId: null }),
+      await onEvent({ evidence: theirs }),
+      await onEvent({ eventId: organized }),
+      await onEvent({ eventId: organized, evidence: nobodys }),
+      await onEvent({ eventId: left }),
+      await onEvent({ eventId: gone }),
+    ];
+    const notAbout = [
+      await newReport({ reportedUserId: hostId }),
+      await newReport({ reportedUserId: hostId, reporterId: subjectId }),
+      await newReport({ reportedUserId: hostId, eventId: organized }),
+      await newReport({ reportedUserId: hostId, eventId: left }),
+      await newReport({ reportedUserId: hostId, eventId: gone }),
+      await newReport({ reportedUserId: null }),
+      await onPhoto(photo, { reportedUserId: null, evidence: nobodys }),
+      await onEvent(),
+      await onEvent({ evidence: nobodys }),
+    ];
+    await prisma.eventAccess.deleteMany({ where: { eventId: left, userId: subjectId } });
+    await prisma.event.delete({ where: { id: gone } });
+
+    const all = await prisma.report.findMany({
+      where: { id: { in: [...about, ...notAbout] } },
+      include: { evidence: true },
+    });
+    const others = await prisma.report.findMany({
+      where: await withoutModeratorReports(prisma, { id: { in: all.map(({ id }) => id) } }),
+    });
+    expect([...(await findReportsAbout(prisma, subjectId, all)).keys()].sort()).toEqual([...about].sort());
+    expect(others.map(({ id }) => id).sort()).toEqual([...notAbout].sort());
+    for (const report of all) expect(await isModeratorReport(prisma, report)).toBe(about.includes(report.id));
+  });
+
+  describe("the role", () => {
+    const isOpenOnceSuspended = async (reportId: string) => {
+      await services.enforcement.suspendEvent(eventId, deciderId);
+      return (await find(reportId)).status === ReportStatus.OPEN;
+    };
+
+    it("counts from when it is given, also for a report filed before", async () => {
+      await setRole(subjectId, null);
+      await organizes();
+      const reportId = await onEvent();
+      await setRole(subjectId, PlatformRole.ADMIN);
+      expect(await isOpenOnceSuspended(reportId)).toBe(true);
+    });
+
+    it("no longer counts for what is decided after it is taken away", async () => {
+      await organizes();
+      const reportId = await onEvent();
+      await setRole(subjectId, null);
+      expect(await isOpenOnceSuspended(reportId)).toBe(false);
+    });
+
+    it("no longer counts once they are deleting their account", async () => {
+      await organizes();
+      const reportId = await onEvent();
+      await prisma.user.update({ where: { id: subjectId }, data: { deletionStartedAt: new Date() } });
+      expect(await isOpenOnceSuspended(reportId)).toBe(false);
+    });
+  });
+
+  describe("UPHOLD", () => {
+    it("closes one about a moderator, whatever it is for", async () => {
+      await organizes();
+      await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      for (const reason of REASONS) {
+        const reportId = await onEvent({ reason });
+        await services.upholder.uphold(reportId, deciderId);
+        expect(await find(reportId)).toMatchObject({ status: "ACTIONED", closedReason: "EVENT_SUSPENDED" });
+      }
+    });
+
+    it("is for child safety only on a report about anyone else", async () => {
+      await prisma.user.update({
+        where: { id: subjectId },
+        data: { platformRole: null, suspendedAt: new Date() },
+      });
+      for (const reason of REASONS) {
+        const outcome = await outcomeOf(services.upholder.uphold(await newReport({ reason }), deciderId));
+        expect([reason, outcome === "succeeded"]).toEqual([reason, reason === ReportReason.CHILD_SAFETY]);
+      }
+    });
+  });
+
+  it("stays open when it is filed while the event is being suspended", async () => {
+    await organizes();
+    let late = "";
+    // Between the read of what to keep and the write that closes the rest.
+    const client = changedAfter(
+      prisma,
+      "Report",
+      "findMany",
+      async () => void (late = await onEvent()),
+      ({ where }) => JSON.stringify(where).includes("formerOrganizers"),
+    );
+    await servicesOn(client).enforcement.suspendEvent(eventId, deciderId);
+    expect(await find(late)).toMatchObject({ status: ReportStatus.OPEN });
+  });
+
+  it("is marked once, however often it is left open", async () => {
+    await organizes();
+    const reportId = await onEvent();
+    await services.enforcement.suspendEvent(eventId, deciderId);
+    await services.enforcement.restoreEvent(eventId, deciderId);
+    await services.enforcement.deleteEvent(eventId, deciderId);
+    expect((await find(reportId)).escalationReasons).toEqual([TARGET_IS_MODERATOR]);
+  });
+
+  it("tells them once that they were removed, however many reports are found right", async () => {
+    const [one, two] = [await newReport(), await newReport()];
+    await byPlatform(one, "REMOVE_MEMBER");
+    const told = notifications.notify.mock.calls.length;
+    expect(told).toBeGreaterThan(0);
+    await byPlatform(two, "REMOVE_MEMBER");
+    expect(notifications.notify).toHaveBeenCalledTimes(told);
+    expect(await find(two)).toMatchObject({ status: "ACTIONED", closedReason: ReportClosedReason.MEMBER_REMOVED });
+  });
+
+  it("keeps the photo when another report on it is dismissed after the gallery closed, and the answer says so", async () => {
+    const [galleryOpensAt, galleryClosesAt] = [48, 1].map((hours) => new Date(Date.now() - hours * HOUR_MS));
+    await prisma.event.update({ where: { id: eventId }, data: { galleryOpensAt, galleryClosesAt } });
+    const photo = await newPhoto();
+    const reportId = await onPhoto(photo);
+    await onPhoto(photo);
+    const lost = async () =>
+      services.reports.photosDeletedIfDismissed(await services.moderation.getReport(reportId), deciderId);
+
+    expect(await lost()).toBe(0);
+    await setRole(subjectId, null);
+    expect(await lost()).toBe(1);
+  });
+
+  it("is overdue a day after it came to the platform, and announced again weekly, with its event gone", async () => {
+    const reportId = await newReport({ queue: ReportQueue.ORGANIZERS });
+    await services.enforcement.deleteEvent(eventId, deciderId);
+    /** Whether the hourly check announced it, run so long from now. */
+    const isAnnouncedAfter = async (hours: number) => {
+      const now = new Date(Date.now() + hours * HOUR_MS);
+      await services.reports.reportStaleReports(now);
+      return (await find(reportId)).overdueAlertedAt?.getTime() === now.getTime();
+    };
+
+    expect(await isAnnouncedAfter(23)).toBe(false);
+    expect(await isAnnouncedAfter(25)).toBe(true);
+    expect(await isAnnouncedAfter(26)).toBe(false);
+    expect(await isAnnouncedAfter(25 + 8 * 24)).toBe(true);
+  });
+});
