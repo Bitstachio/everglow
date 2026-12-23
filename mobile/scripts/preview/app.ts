@@ -285,7 +285,7 @@ export class App {
         const meta = { timestamp: new Date(NOW).toISOString(), path: details.path };
         const body =
           "code" in final
-            ? { error: { code: final.code, message: "Refused by the preview" }, meta }
+            ? { message: "Refused by the preview", code: final.code, meta }
             : { data: final.data, meta };
         respond(JSON.stringify(body), "application/json", final.status);
       };
