@@ -549,6 +549,7 @@ export type {
   ShownEventStateDto,
   ShownEventTitleDto,
   ShownHoldDto,
+  ShownReportsDto,
   ShownReviewDto,
   StandingDto,
   StorageBySizeDto,

@@ -1184,7 +1184,7 @@
     },
     "/api/v2/reports/{reportId}": {
       "patch": {
-        "description": "Not available to the organizer the report is about. Resolving never deletes anything by itself.",
+        "description": "Not available to the organizer the report is about. Resolving never deletes anything by itself. 409 REPORT_ALREADY_RESOLVED once it is closed, and 409 CHANGED_SINCE_SHOWN when DISMISS would close a report filed after `shown`: nothing is done, and the reports have to be read again.",
         "operationId": "ReportsController_resolveReport",
         "parameters": [
           {
@@ -5407,6 +5407,19 @@
         ],
         "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed."
       },
+      "ShownReportsDto": {
+        "type": "object",
+        "properties": {
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The newest `createdAt` of the reports the screen showed on this photo or member, whichever queue they are in."
+          }
+        },
+        "required": [
+          "newestTargetReportAt"
+        ]
+      },
       "ResolveReportDto": {
         "type": "object",
         "properties": {
@@ -5424,6 +5437,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/MemberPhotos"
+              }
+            ]
+          },
+          "shown": {
+            "description": "With DISMISS: refuses it when it would close a report filed since, which the organizer hasn't seen (409 CHANGED_SINCE_SHOWN). Without it, such a report is closed too. The other actions don't read it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownReportsDto"
               }
             ]
           }
