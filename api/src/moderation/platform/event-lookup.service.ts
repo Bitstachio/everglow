@@ -16,7 +16,7 @@ import { EventLimits, EventPlanService, EventUsage, eventsInGalleryState } from 
 import { calendarDateOf, galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
-import { findReportIdsAbout } from "../own-case";
+import { findReportIdsAbout, isEventLeftToAnother } from "../own-case";
 import {
   EventDetailResponseDto,
   EventListResponseDto,
@@ -27,6 +27,8 @@ import {
   EventSummaryDto,
 } from "./dto/event-lookup-response.dto";
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
+import { eventLossAfter } from "./event-loss";
+import { newestEventReportAt } from "./event-state";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
 
 const personSelect = {
@@ -152,7 +154,7 @@ export class EventLookupService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const [limits, usage, openReports, organizers, members] = await Promise.all([
+    const [limits, usage, openReports, organizers, members, onceDecided] = await Promise.all([
       this.eventPlanService.limitsOf(event),
       this.eventPlanService.usageFor([eventId]),
       this.openReportsByQueue(eventId, moderatorId),
@@ -163,6 +165,7 @@ export class EventLookupService {
         take: LISTED_ORGANIZERS,
       }),
       this.pageOfMembers(eventId, {}),
+      this.onceDecided(eventId, moderatorId),
     ]);
     this.logger.info({ event: "event.viewed", eventId, moderatorId, audit: true }, "A moderator opened an event");
     return {
@@ -172,6 +175,7 @@ export class EventLookupService {
       galleryClosedAt: event.galleryClosedAt,
       galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
+      ...onceDecided,
       openReports,
       organizers: organizers.map(toMember),
       members,
@@ -211,6 +215,27 @@ export class EventLookupService {
     });
     const page = toKeysetPage(members, limit);
     return { items: page.items.map(toMember), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * What a decision on the event would delete and dismiss, for the page to warn
+   * of and send back. Null for a moderator who has to leave it to another one:
+   * every open report keeps its own photo, or the event nobody is in, so it
+   * would say what one about them is about. Whoever may decide always sees it.
+   */
+  private async onceDecided(
+    eventId: string,
+    moderatorId: string,
+  ): Promise<Pick<EventDetailResponseDto, "lossIfRestored" | "lossIfReviewEnds" | "newestEventReportAt">> {
+    if (await isEventLeftToAnother(this.prisma, moderatorId, eventId)) {
+      return { lossIfRestored: null, lossIfReviewEnds: null, newestEventReportAt: null };
+    }
+    const [lossIfRestored, lossIfReviewEnds, newestReportAt] = await Promise.all([
+      eventLossAfter(this.prisma, eventId, "RESTORE"),
+      eventLossAfter(this.prisma, eventId, "END_REVIEW"),
+      newestEventReportAt(this.prisma, eventId),
+    ]);
+    return { lossIfRestored, lossIfReviewEnds, newestEventReportAt: newestReportAt };
   }
 
   /**

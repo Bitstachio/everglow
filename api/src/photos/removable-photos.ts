@@ -7,6 +7,8 @@ export interface SettledFirst {
   reportIds: string[];
   /** Whether it would end the event's review. */
   review: boolean;
+  /** Whether it would end the event's suspension. */
+  suspension?: boolean;
 }
 
 /**
@@ -25,5 +27,9 @@ export const removablePhotos = (settledFirst?: SettledFirst): Prisma.PhotoWhereI
   reports: {
     none: { status: ReportStatus.OPEN, ...(settledFirst && { id: { notIn: settledFirst.reportIds } }) },
   },
-  event: settledFirst?.review ? { suspendedAt: null } : NOT_HELD_BY_PLATFORM,
+  event: {
+    ...NOT_HELD_BY_PLATFORM,
+    ...(settledFirst?.review && { underReviewAt: undefined }),
+    ...(settledFirst?.suspension && { suspendedAt: undefined }),
+  },
 });

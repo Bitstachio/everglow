@@ -65,7 +65,7 @@ Optional for Copilot-style agents: `gh skill install github/gh-stack`. Cursor ag
    gh stack add <next-branch>
    ```
    Use `gh stack add -Am "message"` only when that matches the repo commit rules; otherwise stage and `git commit` as usual on the current stack branch. Branch commit subjects are plain imperative prose, not Conventional Commits (see [commit-description-generator.md](./commit-description-generator.md)); the PR title carries the type/scope.
-4. Keep the stack linear: `gh stack rebase` after trunk moves; resolve conflicts, then continue. Prefer `gh stack sync` to fetch, rebase, and push when catching up.
+4. While nobody else works on the branches, keep the stack linear: `gh stack rebase` after trunk moves; resolve conflicts, then continue. Prefer `gh stack sync` to fetch, rebase, and push when catching up.
 5. Open the GitHub Stack and PRs in one step:
    ```bash
    gh stack submit --auto --open
@@ -79,7 +79,7 @@ Optional for Copilot-style agents: `gh skill install github/gh-stack`. Cursor ag
    )"
    ```
    Bottom PR targets `main`. Upper PRs keep the stacked first line (`Stacked on #N; …`) from that guide. Attach every PR on the Linear issue. Strip any tool footer or agent co-author line the CLI or editor may have inserted.
-7. After a lower PR merges, `gh stack sync --prune` (or rebase/push), retarget as needed, and update the stacked line on remaining PR bodies.
+7. When a lower PR merges, follow [Merge a stack](#merge-a-stack) for the next layer and update the stacked line in the remaining PR bodies.
 
 ## Recovering a classic chain
 
@@ -92,6 +92,21 @@ gh stack link 101 102
 ```
 
 Prefer not to need this: use `gh stack` from the first branch.
+
+# Merge a stack
+
+Merge from the bottom, one layer at a time. A PR in a stack can't be merged with `gh pr merge`, and `gh stack merge` takes no commit message, so use:
+
+```bash
+gh api -X PUT repos/Bitstachio/everglow/pulls/<n>/merge-async \
+  -f merge_method=squash -f sha=<head-sha> \
+  -f commit_title="<PR title> (#<n>)" -F commit_message=@<body-file>
+```
+
+1. Before each layer, run `gh pr view <n> --json baseRefName` and go on only if it says `main`. GitHub does not always retarget the next layer. If it did not, run `gh pr edit <n> --base main`. A layer merged into an old branch never reaches `main`.
+2. Wait until `gh pr view <n> --json state` says `MERGED`, then check that the commit is on `origin/main`.
+3. GitHub may rebase the next branch itself. Fetch before you push to it again.
+4. If the next layer now conflicts, merge `origin/main` into its branch and push. Do not rebase it: a merge needs no force-push.
 
 # Review expectations
 

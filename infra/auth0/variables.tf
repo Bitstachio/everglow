@@ -32,13 +32,13 @@ variable "app_scheme" {
 variable "ios_bundle_id" {
   description = "iOS bundle identifier. Must match mobile/app.json."
   type        = string
-  default     = "com.anonymous.everglow-mobile"
+  default     = "social.everglow.app"
 }
 
 variable "android_package" {
   description = "Android package name. Must match mobile/app.json."
   type        = string
-  default     = "com.anonymous.everglowmobile"
+  default     = "social.everglow.app"
 }
 
 variable "google_client_id" {

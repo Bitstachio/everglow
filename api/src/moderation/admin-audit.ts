@@ -1,4 +1,4 @@
-import { Prisma, ReportHoldReason } from "generated/prisma/client";
+import { Prisma, ReportClosedReason, ReportHoldReason } from "generated/prisma/client";
 
 /**
  * Each action with what its entry has to say. Ids, dates, counts, flags and
@@ -25,6 +25,17 @@ type AdminAction =
       };
     }
   | {
+      action: "REPORT_UPHELD";
+      reportId: string;
+      eventId: string | null;
+      details: {
+        /** What had been done about the member or the event. */
+        closedReason: ReportClosedReason;
+        /** Whether a report to the authorities was on record by then. */
+        authorityReported: boolean;
+      };
+    }
+  | {
       action: "REPORT_HOLD_SET";
       reportId: string;
       eventId: string | null;
@@ -41,7 +52,8 @@ type AdminAction =
       action: "REPORT_AUTHORITY_REPORTED";
       reportId: string;
       eventId: string | null;
-      details: { authorityReportedAt: Date; holdUntil: Date | null };
+      /** Whether another number was replaced: it is gone for good, and neither may be kept here. */
+      details: { authorityReportedAt: Date; holdUntil: Date | null; referenceReplaced: boolean };
     }
   | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean; descriptionChanged: boolean } }
   | { action: "EVENT_COVER_REMOVED" | "EVENT_REVIEW_LIFTED"; eventId: string }

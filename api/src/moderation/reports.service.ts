@@ -65,12 +65,15 @@ import {
   assertNoOwnReportWaits,
   assertNotAboutModerator,
   assertNotOwnCase,
+  assertNotOwnEvent,
   findReportsAbout,
-  PlatformCase,
-  reportSubjectSelect,
+  isEventLeftToAnother,
 } from "./own-case";
-import type { ReportWithEvidence } from "./platform/platform-report.mapper";
 import { PhotoVisibilityService } from "./photo-visibility.service";
+import { EventLossDto } from "./platform/dto/event-loss.dto";
+import { ShownBeforeDismissalDto } from "./platform/dto/platform-report-actions.dto";
+import { NOTHING } from "./platform/event-loss";
+import { assertNoMoreLost, assertNoNewerReport } from "./platform/shown-state";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
@@ -96,7 +99,13 @@ interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reported
   eventTitle: string;
 }
 
-const reportTargetLockKey = ({ targetType, eventId, photoId, reportedUserId }: ReportTarget): string =>
+/** The reports on one target take turns: filing one, and dismissing them all. */
+const reportTargetLockKey = ({
+  targetType,
+  eventId,
+  photoId,
+  reportedUserId,
+}: Pick<Report, "targetType" | "eventId" | "photoId" | "reportedUserId">): string =>
   `report-target:${targetType}:${eventId}:${photoId ?? reportedUserId ?? ""}`;
 
 /** Facts about the target that decide whether a new report is escalated. */
@@ -689,6 +698,7 @@ export class ReportsService {
     moderatorId: string,
     action: ReportResolutionAction,
     memberPhotos?: MemberPhotos,
+    shown?: ShownBeforeDismissalDto,
   ): Promise<Report> {
     if (memberPhotos && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       throw new BadRequestException(
@@ -701,12 +711,8 @@ export class ReportsService {
       include: { evidence: { select: { objectS3Key: true, sha256: true, subjectUserId: true } } },
     });
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
-    await assertNotAboutModerator(
-      this.prisma,
-      moderatorId,
-      loaded,
-      () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
-    );
+    const refusal = () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
+    const isAboutThem = await assertNotAboutModerator(this.prisma, moderatorId, loaded, refusal);
     if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
     const removesCover =
       action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
@@ -761,10 +767,7 @@ export class ReportsService {
     const settledWithIt = this.settledWithPlatformVerdict(loaded, action, memberPhotos, reportedCover);
     // Removing a member can settle the reports they filed too (§6).
     const filedByRemoved = removedMemberId ? { eventId: loaded.eventId, reporterId: removedMemberId } : null;
-    const decided: PlatformCase = {
-      reports: { OR: [{ id: reportId }, settledWithIt, filedByRemoved].filter((where) => where !== null) },
-      eventId: loaded.targetType === ReportTargetType.EVENT ? loaded.eventId : null,
-    };
+    const reports = { OR: [{ id: reportId }, settledWithIt, filedByRemoved].filter((where) => where !== null) };
 
     // The member may have filed one about the moderator, so nobody can be removed while one waits.
     const ownReport = removedMemberId
@@ -776,13 +779,29 @@ export class ReportsService {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
       await lockEventReports(tx, loaded.eventId);
-      const isParty = await assertNotOwnCase(
-        tx,
-        moderatorId,
-        decided,
-        () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
-      );
-      ownCase = isParty || ownReport;
+      ownCase = isAboutThem || ownReport;
+      // One about them that got this far is about every other moderator too, so it is nobody else's to decide.
+      if (!isAboutThem) {
+        const isParty =
+          loaded.targetType === ReportTargetType.EVENT && loaded.eventId
+            ? await assertNotOwnEvent(tx, moderatorId, loaded.eventId, reports, refusal)
+            : await assertNotOwnCase(
+                tx,
+                moderatorId,
+                { reports, ...(removedMemberId && { keptBy: { eventId: loaded.eventId } }) },
+                refusal,
+              );
+        ownCase ||= isParty;
+      }
+
+      if (!removes && shown) {
+        // A report on a photo or a member is filed under this lock alone. Without it, one could still be
+        // saved between this check and the write that closes them all.
+        await lockForTransaction(tx, reportTargetLockKey(loaded));
+        assertNoNewerReport(shown.newestTargetReportAt, await this.newestTargetReportAt(loaded, moderatorId, tx));
+        // More goes than the page warned of when the gallery has closed or the last member has left since.
+        assertNoMoreLost(shown.loss ?? NOTHING, (await this.lossIfDismissed(loaded, moderatorId, tx)) ?? NOTHING);
+      }
 
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
@@ -904,25 +923,35 @@ export class ReportsService {
   }
 
   /**
-   * How many photos would be deleted for good, soon after a platform moderator
-   * dismissed the report, because nothing holds them any more: the close job
+   * What would be deleted for good, soon after a platform moderator dismissed
+   * the report, because nothing holds it any more: the close job
    * empties a closed gallery of what no OPEN report or review needs, and the
    * daily evidence job deletes an event nobody is in (docs/moderation.md §7).
    * A dismissal says nothing of this itself; the other verdicts delete what
    * they name.
    *
-   * Null for a closed report, and for one about the moderator who asks: the
-   * number depends on the event's other reports, which may be about them too
-   * and not theirs to know of. For the same reason null for one about the event
-   * itself while such a report is OPEN there.
+   * Null for a closed report, and for one the moderator who asks has to leave
+   * to another one because it is about them or about an event that is their own
+   * case: the loss depends on the event's other reports, which may be about
+   * them too and not theirs to know of. Whoever may dismiss it is always told.
    */
-  async photosDeletedIfDismissed(report: ReportWithEvidence, moderatorId: string): Promise<number | null> {
+  async lossIfDismissed(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key" | "subjectUserId"> | null },
+    moderatorId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<EventLossDto | null> {
     const { eventId } = report;
     if (report.status !== ReportStatus.OPEN) return null;
-    if ((await findReportsAbout(this.prisma, moderatorId, [report])).size > 0) return null;
-    if (!eventId) return 0;
+    const waits = (await findReportsAbout(db, moderatorId, [report])).get(report.id);
+    if (waits) return null;
+    if (!eventId) return NOTHING;
+    const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    if (waits === undefined && report.targetType === ReportTargetType.EVENT) {
+      const closed = { OR: [{ id: report.id }, ...(settled ? [settled] : [])] };
+      if (await isEventLeftToAnother(db, moderatorId, eventId, closed)) return null;
+    }
 
-    const event = await this.prisma.event.findUnique({
+    const event = await db.event.findUnique({
       where: { id: eventId },
       select: {
         galleryOpensAt: true,
@@ -932,26 +961,16 @@ export class ReportsService {
         _count: { select: { eventAccesses: true } },
       },
     });
-    if (!event) return 0;
+    if (!event) return NOTHING;
     const closed = galleryStateOf(event) === GALLERY_STATES.CLOSED;
     const memberless = event._count.eventAccesses === 0;
-    if (!closed && !memberless) return 0;
+    if (!closed && !memberless) return NOTHING;
 
-    const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
-    const others: { id: string }[] = settled
-      ? await this.prisma.report.findMany({ where: settled, select: { id: true } })
-      : [];
-    const open = await this.prisma.report.findMany({
+    const others: { id: string }[] = settled ? await db.report.findMany({ where: settled, select: { id: true } }) : [];
+    const open = await db.report.findMany({
       where: { eventId, status: ReportStatus.OPEN },
-      select: reportSubjectSelect,
+      select: { id: true, targetType: true },
     });
-    // Whether theirs holds up the review as well would say what kind it is.
-    if (
-      report.targetType === ReportTargetType.EVENT &&
-      (await findReportsAbout(this.prisma, moderatorId, open)).size > 0
-    ) {
-      return null;
-    }
     const reportIds = [report.id, ...others.map(({ id }) => id)];
     const left = open.filter(({ id }) => !reportIds.includes(id));
     // As liftReviewWhenEventReportsSettled decides it, once the dismissal is saved.
@@ -959,9 +978,9 @@ export class ReportsService {
       report.targetType === ReportTargetType.EVENT &&
       !left.some(({ targetType }) => targetType === ReportTargetType.EVENT);
     const eventGoes = memberless && left.length === 0 && (endsReview || !event.underReviewAt);
-    if (!closed && !eventGoes) return 0;
+    if (!closed && !eventGoes) return NOTHING;
 
-    return this.prisma.photo.count({
+    const photos = await db.photo.count({
       where: {
         eventId,
         AND: [
@@ -971,6 +990,34 @@ export class ReportsService {
         ],
       },
     });
+    return { photos, event: eventGoes };
+  }
+
+  /**
+   * When the newest report that a platform dismissal of this one would close
+   * was filed, itself included. A page sends it back, so that none is
+   * dismissed that nobody has read.
+   *
+   * Null for a closed report, and for one about the moderator who asks that
+   * waits for another one: it would tell them that somebody reported them
+   * again. One who decides because nobody else can sees it like anyone else.
+   */
+  async newestTargetReportAt(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key" | "subjectUserId"> | null },
+    moderatorId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Date | null> {
+    if (report.status !== ReportStatus.OPEN) return null;
+    if ((await findReportsAbout(db, moderatorId, [report])).get(report.id)) return null;
+
+    const others = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    if (!others) return report.createdAt;
+    const newest = await db.report.findFirst({
+      where: { OR: [{ id: report.id }, others] },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    return newest?.createdAt ?? null;
   }
 
   /**

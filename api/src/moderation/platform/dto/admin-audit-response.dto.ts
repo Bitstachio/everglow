@@ -1,21 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { AdminAuditAction, ReportHoldReason, ReportReason, ReportTargetType } from "generated/prisma/client";
-
-/** An account an entry names. The entry holds the id alone; the names are looked up as they are now. */
-export class AdminAuditAccountDto {
-  @ApiProperty({ format: "uuid" })
-  id: string;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: "Null once the account is deleted or being deleted, or when it was never onboarded.",
-  })
-  name: string | null;
-
-  @ApiProperty({ type: String, nullable: true, description: "Null when the name is." })
-  username: string | null;
-}
+import {
+  AdminAuditAction,
+  ReportClosedReason,
+  ReportHoldReason,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
+import { AdminAuditAccountDto } from "./admin-audit-account.dto";
 
 export class AdminAuditReportDto {
   @ApiProperty({ format: "uuid" })
@@ -72,6 +63,18 @@ export class AdminAuditDetailsDto {
   })
   galleryClosesAt?: string | null;
 
+  @ApiPropertyOptional({
+    enum: ReportClosedReason,
+    enumName: "ReportClosedReason",
+    description: "REPORT_UPHELD: what had been done about the member or the event.",
+  })
+  closedReason?: ReportClosedReason;
+
+  @ApiPropertyOptional({
+    description: "REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld.",
+  })
+  authorityReported?: boolean;
+
   @ApiPropertyOptional({ description: "A verdict: whether it ended the event's review too." })
   reviewLifted?: boolean;
 
@@ -92,6 +95,13 @@ export class AdminAuditDetailsDto {
     description: "REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police.",
   })
   authorityReportedAt?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries " +
+      "from before this was recorded leave it out.",
+  })
+  referenceReplaced?: boolean;
 
   @ApiPropertyOptional({ description: "EVENT_EDITED: whether the title was changed." })
   titleChanged?: boolean;

@@ -36,6 +36,10 @@ ESLint enforces these globally. Still verify in review:
 
 - [ ] A tap renders only what it changes and answers at once, nothing off screen is built, and animations run on the UI thread; an optimization comes with its render counts ([Simplicity and smoothness](./code-conventions.md#simplicity-and-smoothness))
 
+## Design
+
+- [ ] A new or restyled screen was put side by side with its drawing, and the PR names each difference that is on purpose
+
 ## Feature structure
 
 - [ ] New work follows the profile feature layout: `screens/`, `hooks/`, `components/`, `api/`, and `types.ts`

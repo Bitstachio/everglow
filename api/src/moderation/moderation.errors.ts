@@ -31,6 +31,10 @@ export const MODERATION_API_ERRORS = {
     message: ({ reportId }: { reportId: string }) =>
       `Report "${reportId}" is about the caller, so another moderator has to handle it`,
   },
+  CHANGED_SINCE_SHOWN: {
+    status: HttpStatus.CONFLICT,
+    message: "What this was based on has changed since the page showed it, so nothing was done",
+  },
   REPORT_ALREADY_RESOLVED: {
     status: HttpStatus.CONFLICT,
     message: ({ reportId }: { reportId: string }) => `Report "${reportId}" was resolved by someone else first`,
@@ -69,6 +73,17 @@ export const MODERATION_API_ERRORS = {
   CANNOT_SUSPEND_MODERATOR: {
     status: HttpStatus.FORBIDDEN,
     message: "Platform moderators and admins, the caller included, cannot be suspended",
+  },
+  REPORTED_EVENT_STILL_ACTIVE: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    message: ({ reportId }: { reportId: string }) =>
+      `The event in report "${reportId}" is still running: suspend or delete it first, then uphold the report`,
+  },
+  REPORTED_MEMBER_STILL_ACTIVE: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    message: ({ reportId }: { reportId: string }) =>
+      `The member in report "${reportId}" hasn't been dealt with: suspend their account first, then uphold the ` +
+      `report, or remove them from the event, which upholds it`,
   },
   REPORTED_MEMBER_GONE: {
     status: HttpStatus.UNPROCESSABLE_ENTITY,

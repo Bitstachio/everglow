@@ -35,6 +35,7 @@ import {
   describeDbSuite,
   newClient,
   quietLogger,
+  reportAsShown,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -316,7 +317,7 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       await expectOnlyTheHashOf(other);
       expect(stored()).toEqual([copyOf(heldReport)]);
 
-      await platform.releaseHold(heldReport, moderatorId);
+      await platform.releaseHold(heldReport, moderatorId, await reportAsShown(prisma, heldReport));
 
       await expectOnlyTheHashOf(heldReport);
       expect(stored()).toEqual([]);
@@ -340,7 +341,13 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       const intimate = await newReport({ eventId, photo }, INTIMATE);
       const discard = (ids: string[]) => EvidenceService.prototype.discardImages.call(evidence, ids) as Promise<void>;
       jest.spyOn(evidence, "discardImages").mockImplementationOnce(async (ids) => {
-        await platform.setHold(other, moderatorId, held().holdUntil, ReportHoldReason.LAW_ENFORCEMENT);
+        await platform.setHold(
+          other,
+          moderatorId,
+          held().holdUntil,
+          ReportHoldReason.LAW_ENFORCEMENT,
+          await reportAsShown(prisma, other),
+        );
         await discard(ids);
       });
 

@@ -69,6 +69,10 @@ const each = (ids: Record<string, string>, path: (id: string) => string, ...bodi
     bodies.length > 0 ? bodies.map((body): Request => [path(id), body]) : [[path(id)] as Request],
   );
 const NOBODY = "00000000-0000-4000-8000-000000000000";
+const NOTHING_LOST = { photos: 0, event: false };
+const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
+/** A dismissal from a page that is up to date: no report is newer than now. */
+const dismissal = () => ({ action: "DISMISS", shown: { loss: NOTHING_LOST, newestTargetReportAt: inDays(0) } });
 
 /** Every action a verdict takes, with every value of `photos` and none, as the spec has them: a new one is asked too. */
 const VERDICTS = (() => {
@@ -81,7 +85,10 @@ const VERDICTS = (() => {
   };
   const { action, photos } = schemas.ResolvePlatformReportDto.properties as Record<string, Property>;
   return valuesOf(action).flatMap((value) =>
-    [undefined, ...valuesOf(photos)].map((kept) => ({ action: value, photos: kept })),
+    [undefined, ...valuesOf(photos)].map((kept) => ({
+      ...(value === "DISMISS" ? dismissal() : { action: value }),
+      photos: kept,
+    })),
   );
 })();
 
@@ -131,14 +138,22 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     each(
       reports,
       (id) => `/admin/reports/${id}/hold`,
-      ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason })),
+      ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason, shown: NOT_HELD })),
     ),
-  "DELETE /admin/reports/:reportId/hold": ({ reports }) => each(reports, (id) => `/admin/reports/${id}/hold`),
+  "DELETE /admin/reports/:reportId/hold": ({ reports }) =>
+    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/authority-report`, { reference: "CT-1" }),
-  "POST /admin/events/:eventId/lift-review": ({ events }) => each(events, (id) => `/admin/events/${id}/lift-review`),
+    each(reports, (id) => `/admin/reports/${id}/authority-report`, {
+      reference: "CT-1",
+      shown: { authorityReference: null, authorityReportedAt: null },
+    }),
+  "POST /admin/events/:eventId/lift-review": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/lift-review`, { shown: { underReviewAt: null, loss: NOTHING_LOST } }),
   "POST /admin/events/:eventId/suspend": ({ events }) => each(events, (id) => `/admin/events/${id}/suspend`),
-  "POST /admin/events/:eventId/restore": ({ events }) => each(events, (id) => `/admin/events/${id}/restore`),
+  "POST /admin/events/:eventId/restore": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/restore`, {
+      shown: { suspendedAt: null, underReviewAt: null, newestEventReportAt: null, loss: NOTHING_LOST },
+    }),
   "PATCH /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`, { title: "Edited" }),
   "DELETE /admin/events/:eventId/cover": ({ events }) => each(events, (id) => `/admin/events/${id}/cover`),
   "DELETE /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`),
@@ -243,6 +258,21 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       });
       reports[`about ${person}`] = id;
     }
+    // One that UPHOLD takes: child safety, about an account that is suspended already.
+    const { id: upholdable } = await client.report.create({
+      data: {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.host,
+        targetType: ReportTargetType.MEMBER,
+        reportedUserId: ids.suspended,
+        reason: ReportReason.CHILD_SAFETY,
+        createdAt: before(4),
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: before(4),
+      },
+    });
+    reports["about suspended"] = upholdable;
     const photoId = await createPhoto(client, eventId, ids.moderator, { createdAt: before(20) });
     const path = {
       MEMBER: `/events/${eventId}/participants/${ids.moderator}/reports`,
@@ -263,6 +293,20 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       where: { eventId: events["stopped organizing"], userId: ids.moderator },
       data: { accessLevel: AccessLevel.PARTICIPANT },
     });
+    // One on the event itself, from after they stopped organizing it: a verdict on it is a decision on the event.
+    const { id: later } = await client.report.create({
+      data: {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.stranger,
+        targetType: ReportTargetType.EVENT,
+        reason: ReportReason.OTHER,
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: filedAt,
+        createdAt: new Date(filedAt.getTime() + 1),
+      },
+    });
+    reports["about the event"] = later;
     return world;
   };
 
@@ -308,9 +352,12 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     await reports.reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     told["a day later"] = await answersTo(world, isRead);
     const own = `/admin/reports/${world.reports.own}`;
-    await ask(world, "anotherModerator", "GET", [own]);
-    await ask(world, "anotherModerator", "PUT", [`${own}/hold`, { until: inDays(30), reason: "CHILD_SAFETY" }]);
-    expect((await ask(world, "anotherModerator", "PATCH", [own, { action: "DISMISS" }])).status).toBe(200);
+    // Opening one about child safety holds it, so what the page showed isn't the same for every report.
+    const opened = (await ask(world, "anotherModerator", "GET", [own])).body.data as Record<string, unknown>;
+    const shown = Object.fromEntries(Object.keys(NOT_HELD).map((field) => [field, opened[field]]));
+    const hold = { until: inDays(30), reason: "CHILD_SAFETY", shown };
+    expect((await ask(world, "anotherModerator", "PUT", [`${own}/hold`, hold])).status).toBe(200);
+    expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (route) => !isRead(route), renew);
     const renewDecided = async () => {
@@ -339,6 +386,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     // Another suite's leftover would count as a moderator who can act.
     expect(await client.user.count({ where: { platformRole: { not: null } } })).toBe(0);
     app = await bootMatrixApp();
+    // The stale check below takes every report there is. It does what it would to another suite's now, so that those
+    // are the same in every world.
+    await app.get(ReportsService).reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     await app.listen(0, "127.0.0.1");
     (app.getHttpServer() as Server).keepAliveTimeout = 0;
   });
@@ -413,12 +463,133 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     expect(new Set(statuses)).toEqual(new Set([400, 403]));
   });
 
+  // What a decision deletes depends on the reports that are open: each keeps its own photo, or the event nobody is in.
+  describe.each([
+    ["with members", false],
+    ["nobody is in any more", true],
+  ])("in an event under review whose gallery has closed, %s", (_what, isEmpty) => {
+    const toldAbout = async (filed: Filed, isAlone = false): Promise<Answers> => {
+      const world = await createWorld("stopped organizing", filed);
+      const { ids, reports } = world;
+      const eventId = world.events["stopped organizing"];
+      const photoOf = async (person: Person) => createPhoto(client, eventId, ids[person], { createdAt: before(10) });
+      await photoOf("host");
+      const other = { eventId, eventTitle: titleOf("stopped organizing"), reason: ReportReason.OTHER };
+      const reported = { targetType: ReportTargetType.PHOTO, photoId: await photoOf("ana"), reportedUserId: ids.ana };
+      const data = { ...other, ...reported, reporterId: ids.host, createdAt: before(5) };
+      reports["about a photo"] = (await client.report.create({ data })).id;
+      // Before theirs, so that theirs is the newest when it is about the event too, and at a time of its own: reports
+      // filed at the same time come in the order of their ids.
+      await client.report.update({ where: { id: reports["about the event"] }, data: { createdAt: before(3.5) } });
+      if (isAlone) await client.user.update({ where: { id: ids.anotherModerator }, data: { platformRole: null } });
+      if (isEmpty) await client.eventAccess.deleteMany({ where: { eventId } });
+      const closedAt = before(-0.5);
+      const event = { galleryClosesAt: closedAt, galleryClosedAt: closedAt, underReviewAt: filedAt };
+      await client.event.update({ where: { id: eventId }, data: event });
+
+      const review = { underReviewAt: filedAt, loss: NOTHING_LOST };
+      const page: [string, Request][] = [
+        ["GET", [`/admin/events/${eventId}`]],
+        ["GET", [`/admin/reports?limit=100&queue=PLATFORM&queue=ORGANIZERS&eventId=${eventId}`]],
+        ...Object.values(reports).map((id): [string, Request] => ["GET", [`/admin/reports/${id}`]]),
+      ];
+      const dismiss = (name: string): [string, Request] => ["PATCH", [`/admin/reports/${reports[name]}`, dismissal()]];
+      const asked: [string, Request][] = [
+        ...page,
+        // The newest report there is without theirs: with theirs, it would be a newer one.
+        [
+          "POST",
+          [
+            `/admin/events/${eventId}/restore`,
+            { shown: { ...review, suspendedAt: null, newestEventReportAt: before(3.5) } },
+          ],
+        ],
+        ["POST", [`/admin/events/${eventId}/lift-review`, { shown: review }]],
+        dismiss("about the event"),
+        dismiss("about a photo"),
+        ...page,
+      ];
+      const answers: Answers = {};
+      for (const [index, [method, one]] of asked.entries()) {
+        const { status, body } = await ask(world, "moderator", method, one);
+        answers[`${index} ${method} ${readable(world, one[0])}`] = readable(world, [status, body]);
+      }
+      return answers;
+    };
+
+    it("tells nothing about the report by what would be deleted", async () => {
+      const usual = await toldAbout({ by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER });
+
+      for (const about of Object.values(ReportTargetType)) {
+        for (const reason of [ReportReason.SPAM, ReportReason.CHILD_SAFETY]) {
+          const other = await toldAbout({ by: "ben", reason, about });
+          expect(differences({ [about]: usual }, { [about]: other })).toEqual([]);
+        }
+      }
+    });
+
+    it("warns them of it when nobody else can decide", async () => {
+      const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
+      const eventIn = (answers: Answers) => Object.values(answers)[0];
+
+      expect(eventIn(await toldAbout(usual))).toContain(
+        '"lossIfRestored":null,"lossIfReviewEnds":null,"newestEventReportAt":null',
+      );
+      expect(eventIn(await toldAbout(usual, true))).toMatch(
+        /"lossIfRestored":\{"photos":\d,.*"newestEventReportAt":"20/,
+      );
+    });
+  });
+
   describe.each(PLACES)("in an event they %s", (place) => {
     const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
     let told: Record<string, Answers>;
 
     beforeAll(async () => {
       told = await everythingToldIn(place, usual);
+    });
+
+    // Two answers are also alike when neither request got as far as the rule, so what was sent has to be right.
+    it("answers what they send about the report by the rule, never by what was sent", () => {
+      const answers = Object.values(told).flatMap((asked) =>
+        Object.entries(asked).map(([request, answer]) => {
+          const [method, path] = JSON.parse(request) as [string, string];
+          const { status, code } = JSON.parse(answer) as { status: number; code?: string };
+          return { request: `${method} ${path.split("?")[0]}`, status, code };
+        }),
+      );
+      // A verdict can be one that this report doesn't take, or come with what that verdict doesn't.
+      const refusedAsSent = answers.filter(
+        ({ request, status }) => status === 400 && !request.startsWith("PATCH /admin/reports/"),
+      );
+      expect(refusedAsSent).toEqual([]);
+
+      const own = "/admin/reports/own";
+      const kept = [
+        `GET ${own}`,
+        `GET ${own}/evidence`,
+        `PUT ${own}/hold`,
+        `DELETE ${own}/hold`,
+        `PUT ${own}/authority-report`,
+      ];
+      for (const request of kept) {
+        const given = answers.filter((answer) => answer.request === request);
+        expect(given.length).toBeGreaterThan(0);
+        for (const answer of given) expect(answer).toEqual({ request, status: 403, code: "CANNOT_HANDLE_OWN_REPORT" });
+      }
+    });
+
+    it("answers UPHOLD on the report by the rule, and takes it on another", () => {
+      const upholding = (report: string, extra = {}) => {
+        const request = JSON.stringify(["PATCH", `/admin/reports/${report}`, { action: "UPHOLD", ...extra }]);
+        const { status, code } = JSON.parse(told.tried[request]) as { status: number; code?: string };
+        return code ?? status;
+      };
+
+      expect(upholding("own")).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      // Even when it is sent wrong: any other answer would say what kind of report it is.
+      expect(upholding("own", { photos: "DELETE" })).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(upholding("about suspended")).toBe(200);
     });
 
     it.each<[string, Partial<Filed>]>([

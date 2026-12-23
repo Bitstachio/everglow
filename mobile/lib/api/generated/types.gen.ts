@@ -929,6 +929,17 @@ export type EventListResponseDto = {
   nextCursor: string | null;
 };
 
+export type EventLossDto = {
+  /**
+   * How many of its photos.
+   */
+  photos: number;
+  /**
+   * Whether the event itself goes too, because nobody is in it any more.
+   */
+  event: boolean;
+};
+
 export type EventOpenReportsDto = {
   /**
    * In the queue of the event's organizers.
@@ -1016,6 +1027,18 @@ export type EventDetailResponseDto = {
    * When an organizer closed the event early; null otherwise.
    */
   deactivatedAt: string | null;
+  /**
+   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore. Null while another moderator has to decide on the event because it is the caller's own case.
+   */
+  lossIfRestored: EventLossDto | null;
+  /**
+   * What ending its review now would delete for good soon after. Send it back when you end the review. Null when lossIfRestored is.
+   */
+  lossIfReviewEnds: EventLossDto | null;
+  /**
+   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as well when lossIfRestored is.
+   */
+  newestEventReportAt: string | null;
   /**
    * Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.
    */
@@ -1147,7 +1170,7 @@ export type PlatformReportListItemDto = {
    */
   dueAt: string | null;
   /**
-   * When it was reported to NCMEC or the police. It is held at least a year from then.
+   * When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.
    */
   authorityReportedAt: string | null;
   /**
@@ -1247,7 +1270,7 @@ export type PlatformReportResponseDto = {
    */
   dueAt: string | null;
   /**
-   * When it was reported to NCMEC or the police. It is held at least a year from then.
+   * When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.
    */
   authorityReportedAt: string | null;
   /**
@@ -1261,20 +1284,69 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, on a report about the caller, and on one about an event in which a report about the caller is OPEN.
+   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or the event that another moderator has to decide.
+   */
+  lossIfDismissed: EventLossDto | null;
+  /**
+   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller that another moderator has to decide.
+   */
+  newestTargetReportAt: string | null;
+  /**
+   * Use lossIfDismissed.photos.
+   *
+   * @deprecated
    */
   photosDeletedIfDismissed: number | null;
 };
 
-export type ResolvePlatformReportDto = {
+/**
+ * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+ */
+export type PlatformReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS" | "UPHOLD";
+
+export type ShownBeforeDismissalDto = {
   /**
-   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. Every action closes all OPEN reports on the same target.
+   * `lossIfDismissed` as the page showed it, null included.
    */
-  action: ReportResolutionAction;
+  loss: EventLossDto | null;
+  /**
+   * `newestTargetReportAt` as the page showed it, null included.
+   */
+  newestTargetReportAt: string | null;
+};
+
+export type ResolvePlatformReportDto = {
   /**
    * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
    */
   photos?: MemberPhotos;
+  /**
+   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+   */
+  action: PlatformReportResolutionAction;
+  /**
+   * Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.
+   */
+  shown?: ShownBeforeDismissalDto;
+};
+
+export type ShownHoldDto = {
+  /**
+   * `status` as the page showed it.
+   */
+  status: ReportStatus;
+  /**
+   * `holdUntil` as the page showed it.
+   */
+  holdUntil: string | null;
+  /**
+   * `holdReason` as the page showed it.
+   */
+  holdReason: ReportHoldReason | null;
+  /**
+   * `authorityReportedAt` as the page showed it.
+   */
+  authorityReportedAt: string | null;
 };
 
 export type SetReportHoldDto = {
@@ -1283,6 +1355,21 @@ export type SetReportHoldDto = {
    */
   until: string;
   reason: ReportHoldReason;
+  /**
+   * What the page showed. A hold that is there now can be made shorter on purpose by sending it.
+   */
+  shown: ShownHoldDto;
+};
+
+export type ShownAuthorityReportDto = {
+  /**
+   * `authorityReference` as the page showed it.
+   */
+  authorityReference: string | null;
+  /**
+   * `authorityReportedAt` as the page showed it.
+   */
+  authorityReportedAt: string | null;
 };
 
 export type RecordAuthorityReportDto = {
@@ -1294,6 +1381,48 @@ export type RecordAuthorityReportDto = {
    * When it was submitted. Defaults to now; the report is held for a year from then.
    */
   submittedAt?: string;
+  /**
+   * What the page showed. Send the report that is recorded now to replace it on purpose.
+   */
+  shown: ShownAuthorityReportDto;
+};
+
+export type ShownReviewDto = {
+  /**
+   * `underReviewAt` as the page showed it.
+   */
+  underReviewAt: string | null;
+  /**
+   * What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.
+   */
+  loss: EventLossDto;
+};
+
+export type LiftReviewDto = {
+  shown: ShownReviewDto;
+};
+
+export type ShownEventStateDto = {
+  /**
+   * `underReviewAt` as the page showed it.
+   */
+  underReviewAt: string | null;
+  /**
+   * What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.
+   */
+  loss: EventLossDto;
+  /**
+   * `suspendedAt` as the page showed it.
+   */
+  suspendedAt: string | null;
+  /**
+   * `newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen.
+   */
+  newestEventReportAt: string | null;
+};
+
+export type RestoreEventDto = {
+  shown: ShownEventStateDto;
 };
 
 export type EditEventAsPlatformDto = {
@@ -1310,6 +1439,7 @@ export type AdminAuditAction =
   | "REPORT_DISMISSED"
   | "REPORT_PHOTO_REMOVED"
   | "REPORT_MEMBER_REMOVED"
+  | "REPORT_UPHELD"
   | "REPORT_HOLD_SET"
   | "REPORT_HOLD_RELEASED"
   | "REPORT_AUTHORITY_REPORTED"
@@ -1372,6 +1502,14 @@ export type AdminAuditDetailsDto = {
    */
   galleryClosesAt?: string | null;
   /**
+   * REPORT_UPHELD: what had been done about the member or the event.
+   */
+  closedReason?: ReportClosedReason;
+  /**
+   * REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld.
+   */
+  authorityReported?: boolean;
+  /**
    * A verdict: whether it ended the event's review too.
    */
   reviewLifted?: boolean;
@@ -1384,6 +1522,10 @@ export type AdminAuditDetailsDto = {
    * REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police.
    */
   authorityReportedAt?: string;
+  /**
+   * REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries from before this was recorded leave it out.
+   */
+  referenceReplaced?: boolean;
   /**
    * EVENT_EDITED: whether the title was changed.
    */
@@ -2126,6 +2268,18 @@ export type AppHealthResponseDto = {
   stuck: StuckWorkDto;
 };
 
+export type LastStaffChangeDto = {
+  /**
+   * When they changed it.
+   */
+  at: string;
+  by: AdminAuditAccountDto;
+  /**
+   * Whether it was the caller, in another tab for example.
+   */
+  byCaller: boolean;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -2148,6 +2302,7 @@ export type ApiErrorDto = {
     | "CANNOT_REPORT_SELF"
     | "CANNOT_RESOLVE_OWN_REPORT"
     | "CANNOT_SUSPEND_MODERATOR"
+    | "CHANGED_SINCE_SHOWN"
     | "CONFLICT"
     | "COVER_CHANGED_CONCURRENTLY"
     | "DETAILS_ALREADY_EXIST"
@@ -2182,7 +2337,9 @@ export type ApiErrorDto = {
     | "PLATFORM_MODERATOR_ONLY"
     | "RATE_LIMIT_EXCEEDED"
     | "REMOVED_FROM_EVENT"
+    | "REPORTED_EVENT_STILL_ACTIVE"
     | "REPORTED_MEMBER_GONE"
+    | "REPORTED_MEMBER_STILL_ACTIVE"
     | "REPORTED_PHOTO_GONE"
     | "REPORT_ALREADY_RESOLVED"
     | "REPORT_CHANGED_CONCURRENTLY"
@@ -2202,6 +2359,10 @@ export type ApiErrorDto = {
     | "USERNAME_TAKEN"
     | "VIEWER_CANNOT_UPLOAD";
   meta: ResponseMetaDto;
+  /**
+   * CHANGED_SINCE_SHOWN only: the moderator who changed it. Null when that can't be said for certain, because an organizer or Everglow itself may have done it, and when it is the caller's own case.
+   */
+  lastChange?: LastStaffChangeDto | null;
 };
 
 export type AppControllerGetHelloData = {
@@ -4449,7 +4610,24 @@ export type PlatformModerationControllerReleaseHoldData = {
   path: {
     reportId: string;
   };
-  query?: never;
+  query: {
+    /**
+     * `status` as the page showed it. A closed intimate-image report loses its copy with the hold.
+     */
+    status: ReportStatus;
+    /**
+     * `holdUntil` as the page showed it. Leave it out when it was null.
+     */
+    holdUntil?: string;
+    /**
+     * `holdReason` as the page showed it. Leave it out when it was null.
+     */
+    holdReason?: ReportHoldReason;
+    /**
+     * `authorityReportedAt` as the page showed it. Leave it out when it was null.
+     */
+    authorityReportedAt?: string;
+  };
   url: "/api/v2/admin/reports/{reportId}/hold";
 };
 
@@ -4565,7 +4743,7 @@ export type PlatformModerationControllerRecordAuthorityReportResponse =
   PlatformModerationControllerRecordAuthorityReportResponses[keyof PlatformModerationControllerRecordAuthorityReportResponses];
 
 export type PlatformModerationControllerLiftReviewData = {
-  body?: never;
+  body: LiftReviewDto;
   path: {
     eventId: string;
   };
@@ -4639,7 +4817,7 @@ export type PlatformModerationControllerSuspendEventResponse =
   PlatformModerationControllerSuspendEventResponses[keyof PlatformModerationControllerSuspendEventResponses];
 
 export type PlatformModerationControllerRestoreEventData = {
-  body?: never;
+  body: RestoreEventDto;
   path: {
     eventId: string;
   };

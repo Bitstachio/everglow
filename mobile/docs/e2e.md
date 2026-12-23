@@ -51,7 +51,7 @@ Run commands below from `mobile/`.
 1. Install dependencies with `pnpm install --frozen-lockfile`.
 2. Configure `mobile/.env` using `.env.example`, including a reachable API and working Auth0 settings. Android emulators use `http://10.0.2.2:3000` for a local API; iOS simulators use `http://localhost:3000`.
 3. Boot an iOS simulator or Android emulator, then build and install the app with `pnpm ios` or `pnpm android`. This app uses native Auth0, so use a native build. Expo Go is not supported by these flows.
-4. Keep Metro running for debug builds. Open the app, sign in with a test account, complete onboarding, and dismiss any development overlays before running the test. The API must remain available so the app can restore the session after relaunch.
+4. Keep Metro running for debug builds. If you use more than one checkout, run `lsof -nP -iTCP:8081 -sTCP:LISTEN` first: with two Metros on that port, the app can silently run the other checkout's code. Open the app, sign in with a test account, complete onboarding, and dismiss any development overlays before running the test. The API must remain available so the app can restore the session after relaunch.
 
 ## Run
 
@@ -77,12 +77,7 @@ xcrun simctl addmedia booted .maestro/fixtures/smoke-photo.jpg
 
 Point `EXPO_PUBLIC_API_URL` at staging when exercising seeded Neon users. Staging API Auth0 (`AUTH0_DOMAIN` / `AUTH0_AUDIENCE`) must match the mobile tenant or login succeeds in Auth0 and then fails on API calls. On iOS Simulator, disable Password AutoFill if Maestro cannot type into the Auth0 password field.
 
-The platform scripts supply the different identifiers from `app.json`:
-
-| Platform | App ID                          |
-| -------- | ------------------------------- |
-| iOS      | `com.anonymous.everglow-mobile` |
-| Android  | `com.anonymous.everglowmobile`  |
+The platform scripts supply the app ID from `app.json`, `social.everglow.app` on iOS and Android.
 
 For another build identifier, or to run one flow, pass the flow file. Its session must already be signed in:
 
@@ -95,7 +90,7 @@ A tag filter on the whole workspace must keep the login flow. Maestro refuses an
 With multiple devices connected, select one explicitly:
 
 ```sh
-maestro --device <device-id> test -e APP_ID=com.anonymous.everglow-mobile .maestro
+maestro --device <device-id> test -e APP_ID=social.everglow.app .maestro
 ```
 
 The package scripts write JUnit output to `.maestro/results/report.xml` and diagnostic artifacts to `.maestro/results/`. Generated results are ignored by Git and Prettier. Each run replaces the JUnit report; copy it elsewhere before another run if needed.
