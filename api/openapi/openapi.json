@@ -3358,7 +3358,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more photos than photosDeletedIfDismissed said. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -3703,7 +3703,7 @@
     },
     "/api/v2/admin/events/{eventId}/lift-review": {
       "post": {
-        "description": "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Joins and uploads work again. Its reports stay as they are; resolve them separately. The photos only the review keeps are deleted within the hour once its gallery has closed, and an event nobody is in goes as a whole (lossIfReviewEnds). 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_liftReview",
         "parameters": [
           {
@@ -3715,6 +3715,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiftReviewDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Review lifted (empty data envelope at runtime)"
@@ -3781,7 +3791,7 @@
     },
     "/api/v2/admin/events/{eventId}/restore": {
       "post": {
-        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt). 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt), and lossIfRestored how many photos go. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_restoreEvent",
         "parameters": [
           {
@@ -3793,6 +3803,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreEventDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Event restored (empty data envelope at runtime)"
@@ -6595,6 +6615,24 @@
           "nextCursor"
         ]
       },
+      "EventLossDto": {
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of its photos."
+          },
+          "event": {
+            "type": "boolean",
+            "description": "Whether the event itself goes too, because nobody is in it any more."
+          }
+        },
+        "required": [
+          "photos",
+          "event"
+        ]
+      },
       "EventOpenReportsDto": {
         "type": "object",
         "properties": {
@@ -6783,6 +6821,22 @@
             "nullable": true,
             "description": "When an organizer closed the event early; null otherwise."
           },
+          "lossIfRestored": {
+            "description": "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "lossIfReviewEnds": {
+            "description": "What ending its review now would delete for good soon after. Send it back when you end the review.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
           "openReports": {
             "$ref": "#/components/schemas/EventOpenReportsDto"
           },
@@ -6821,6 +6875,8 @@
           "galleryClosedAt",
           "galleryClosesAtOnceRestored",
           "deactivatedAt",
+          "lossIfRestored",
+          "lossIfReviewEnds",
           "openReports",
           "organizers",
           "members"
@@ -7390,6 +7446,12 @@
                 "$ref": "#/components/schemas/MemberPhotos"
               }
             ]
+          },
+          "photosDeletedIfDismissed": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true,
+            "description": "`photosDeletedIfDismissed` as the page showed it, null included. Required with DISMISS, which is refused when it would now delete more; leave it out with the other actions."
           }
         },
         "required": [
@@ -7461,6 +7523,81 @@
         },
         "required": [
           "reference",
+          "shown"
+        ]
+      },
+      "ShownReviewDto": {
+        "type": "object",
+        "properties": {
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`underReviewAt` as the page showed it."
+          },
+          "loss": {
+            "description": "What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "underReviewAt",
+          "loss"
+        ]
+      },
+      "LiftReviewDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownReviewDto"
+          }
+        },
+        "required": [
+          "shown"
+        ]
+      },
+      "ShownEventStateDto": {
+        "type": "object",
+        "properties": {
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`underReviewAt` as the page showed it."
+          },
+          "loss": {
+            "description": "What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`suspendedAt` as the page showed it."
+          }
+        },
+        "required": [
+          "underReviewAt",
+          "loss",
+          "suspendedAt"
+        ]
+      },
+      "RestoreEventDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownEventStateDto"
+          }
+        },
+        "required": [
           "shown"
         ]
       },

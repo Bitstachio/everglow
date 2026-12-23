@@ -929,6 +929,17 @@ export type EventListResponseDto = {
   nextCursor: string | null;
 };
 
+export type EventLossDto = {
+  /**
+   * How many of its photos.
+   */
+  photos: number;
+  /**
+   * Whether the event itself goes too, because nobody is in it any more.
+   */
+  event: boolean;
+};
+
 export type EventOpenReportsDto = {
   /**
    * In the queue of the event's organizers.
@@ -1016,6 +1027,14 @@ export type EventDetailResponseDto = {
    * When an organizer closed the event early; null otherwise.
    */
   deactivatedAt: string | null;
+  /**
+   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
+   */
+  lossIfRestored: EventLossDto;
+  /**
+   * What ending its review now would delete for good soon after. Send it back when you end the review.
+   */
+  lossIfReviewEnds: EventLossDto;
   openReports: EventOpenReportsDto;
   /**
    * The 50 longest-standing organizers, longest first. They are among the members too.
@@ -1272,6 +1291,10 @@ export type ResolvePlatformReportDto = {
    * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
    */
   photos?: MemberPhotos;
+  /**
+   * `photosDeletedIfDismissed` as the page showed it, null included. Required with DISMISS, which is refused when it would now delete more; leave it out with the other actions.
+   */
+  photosDeletedIfDismissed?: number | null;
 };
 
 export type SetReportHoldDto = {
@@ -1306,6 +1329,40 @@ export type RecordAuthorityReportDto = {
    * What the page showed. Send the report that is recorded now to replace it on purpose.
    */
   shown: ShownAuthorityReportDto;
+};
+
+export type ShownReviewDto = {
+  /**
+   * `underReviewAt` as the page showed it.
+   */
+  underReviewAt: string | null;
+  /**
+   * What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.
+   */
+  loss: EventLossDto;
+};
+
+export type LiftReviewDto = {
+  shown: ShownReviewDto;
+};
+
+export type ShownEventStateDto = {
+  /**
+   * `underReviewAt` as the page showed it.
+   */
+  underReviewAt: string | null;
+  /**
+   * What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.
+   */
+  loss: EventLossDto;
+  /**
+   * `suspendedAt` as the page showed it.
+   */
+  suspendedAt: string | null;
+};
+
+export type RestoreEventDto = {
+  shown: ShownEventStateDto;
 };
 
 export type EditEventAsPlatformDto = {
@@ -4614,7 +4671,7 @@ export type PlatformModerationControllerRecordAuthorityReportResponse =
   PlatformModerationControllerRecordAuthorityReportResponses[keyof PlatformModerationControllerRecordAuthorityReportResponses];
 
 export type PlatformModerationControllerLiftReviewData = {
-  body?: never;
+  body: LiftReviewDto;
   path: {
     eventId: string;
   };
@@ -4688,7 +4745,7 @@ export type PlatformModerationControllerSuspendEventResponse =
   PlatformModerationControllerSuspendEventResponses[keyof PlatformModerationControllerSuspendEventResponses];
 
 export type PlatformModerationControllerRestoreEventData = {
-  body?: never;
+  body: RestoreEventDto;
   path: {
     eventId: string;
   };
