@@ -1,7 +1,7 @@
 /**
  * The gallery close job against a real Postgres: the "photos no OPEN report
- * needs" filter and the under-review rule, which the unit suite only checks as
- * written. S3 is a stub. Runs in CI; opt-in locally:
+ * needs" filter and the rule for events the platform holds, which the unit
+ * suite only checks as written. S3 is a stub. Runs in CI; opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -124,24 +124,26 @@ describeDb("gallery close against Postgres", () => {
     expect(purgedKeys.some((key) => key.endsWith(reported))).toBe(false);
   });
 
-  it("removes nothing from a gallery of an event under review, and the sweep skips it until the review is lifted", async () => {
-    const eventId = await closedGallery({ underReviewAt: new Date(Date.now() - 2 * HOUR_MS) });
+  it.each<[string, { underReviewAt?: Date; suspendedAt?: Date }]>([
+    ["under review", { underReviewAt: new Date(Date.now() - 2 * HOUR_MS) }],
+    ["suspended", { suspendedAt: new Date(Date.now() - 2 * HOUR_MS) }],
+  ])("removes nothing from a gallery of an event that is %s, until the platform lets go", async (_, state) => {
+    const eventId = await closedGallery(state);
     const photos = [
       await createPhoto(a, eventId, uploaderId),
       await createPhoto(a, eventId, uploaderId, { status: PhotoStatus.PENDING }),
     ].sort();
 
-    // The close pass marks the gallery closed but keeps every photo for the review.
+    // The close pass marks the gallery closed but keeps every photo.
     await service.closeDueGalleries(new Date());
     expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).galleryClosedAt).not.toBeNull();
     expect(await photosLeft(eventId)).toEqual(photos);
 
-    // A later run's sweep leaves it alone while the review lasts.
+    // A later run's sweep leaves it alone meanwhile.
     await service.closeDueGalleries(new Date());
     expect(await photosLeft(eventId)).toEqual(photos);
 
-    // Once the platform lifts the review, the next sweep empties it.
-    await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+    await a.event.update({ where: { id: eventId }, data: { underReviewAt: null, suspendedAt: null } });
     await service.closeDueGalleries(new Date());
     expect(await photosLeft(eventId)).toEqual([]);
   });
@@ -166,13 +168,28 @@ describeDb("gallery close against Postgres", () => {
       expect(await emptiedAt(eventId)).not.toBeNull();
     });
 
-    it.each<[string, { underReviewAt?: Date }]>([
+    it("keeps a suspended event's photos through a review of it that ends", async () => {
+      const eventId = await closedGallery({ suspendedAt: new Date(), underReviewAt: new Date() });
+      const photo = await createPhoto(a, eventId, uploaderId);
+
+      await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+      await run();
+
+      expect(await photosLeft(eventId)).toEqual([photo]);
+    });
+
+    it.each<[string, { underReviewAt?: Date; suspendedAt?: Date }]>([
       ["a reported photo", {}],
       ["the photos of an event under review", { underReviewAt: new Date() }],
-    ])("comes back for %s until nothing holds it", async (_, state) => {
+      ["the photos of a suspended event", { suspendedAt: new Date() }],
+    ])("comes back for %s until nothing holds it", async (held, state) => {
       const eventId = await closedGallery(state);
       const kept = await createPhoto(a, eventId, uploaderId);
-      const { id } = await report(eventId, kept, state.underReviewAt ? ReportStatus.DISMISSED : ReportStatus.OPEN);
+      const { id } = await report(
+        eventId,
+        kept,
+        held === "a reported photo" ? ReportStatus.OPEN : ReportStatus.DISMISSED,
+      );
       for (const hour of [0, 1, 24, 24 * 60]) {
         await run(hour);
         expect(await photosLeft(eventId)).toEqual([kept]);
@@ -180,7 +197,7 @@ describeDb("gallery close against Postgres", () => {
       }
 
       await a.report.update({ where: { id }, data: { status: ReportStatus.DISMISSED, resolvedAt: new Date() } });
-      await a.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+      await a.event.update({ where: { id: eventId }, data: { underReviewAt: null, suspendedAt: null } });
       await run(24 * 60 + 1);
 
       expect(await photosLeft(eventId)).toEqual([]);
@@ -227,11 +244,14 @@ describeDb("gallery close against Postgres", () => {
       expect(await a.report.count({ where: { eventId, photoId: reported, status: ReportStatus.OPEN } })).toBe(1);
     });
 
-    it("keeps every photo of an event that is put under review just before they go", async () => {
+    it.each<[string, { underReviewAt?: Date; suspendedAt?: Date }]>([
+      ["put under review", { underReviewAt: new Date() }],
+      ["suspended", { suspendedAt: new Date() }],
+    ])("keeps every photo of an event that is %s just before they go", async (_, data) => {
       const eventId = await closedGallery();
       const photo = await createPhoto(a, eventId, uploaderId);
 
-      await closeWith(() => b.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } }));
+      await closeWith(() => b.event.update({ where: { id: eventId }, data }));
 
       expect(await photosLeft(eventId)).toEqual([photo]);
     });

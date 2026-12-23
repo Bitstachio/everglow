@@ -526,6 +526,17 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
       expect(await outcomeOf(late.deletePhoto(photoId, memberId))).toBe("succeeded");
     });
+
+    it("leaves them free to after the suspended event's gallery closed as well, which keeps its photos", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      await a.event.update({
+        where: { id: eventId },
+        data: { suspendedAt: new Date(), galleryClosesAt: new Date(), galleryClosedAt: new Date() },
+      });
+
+      expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
+      expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+    });
   });
 
   it.each<[string, (service: ReportsService, reportId: string) => Promise<unknown>]>([
