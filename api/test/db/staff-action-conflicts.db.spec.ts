@@ -21,7 +21,9 @@ import {
 import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { EventText } from "src/moderation/platform/event-state";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { ReportsService } from "src/moderation/reports.service";
@@ -549,6 +551,98 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       await setEvent({ suspendedAt: new Date() });
 
       expect(await answerTo(restore(old))).toEqual(unknownChange);
+    });
+  });
+
+  describe("fixing an event's title or description", () => {
+    const edit = (to: EventText, from: EventText, moderatorId = me) =>
+      enforcement.editEvent(eventId, moderatorId, to, from);
+
+    beforeEach(() => setEvent({ title: "Rude title", description: "Rude words" }));
+
+    it("keeps a title that an organizer changed since", async () => {
+      await setEvent({ title: "Lake weekend" });
+
+      expect(await answerTo(edit({ title: "Event" }, { title: "Rude title" }))).toEqual(unknownChange);
+      expect((await eventNow()).title).toBe("Lake weekend");
+      expect(await eventEntries()).toEqual([]);
+    });
+
+    it("compares only the field it changes", async () => {
+      await setEvent({ description: "Bring a dish" });
+
+      expect(await answerTo(edit({ title: "Event" }, { title: "Rude title" }))).toBe("done");
+      expect(await eventNow()).toMatchObject({ title: "Event", description: "Bring a dish" });
+      expect(await eventEntries()).toMatchObject([{ details: { titleChanged: true, descriptionChanged: false } }]);
+    });
+
+    it("removes the description the page showed, and no other", async () => {
+      expect(await answerTo(edit({ description: null }, { description: "Something else" }))).toEqual(unknownChange);
+      expect(await answerTo(edit({ description: null }, { description: "Rude words" }))).toBe("done");
+      expect((await eventNow()).description).toBeNull();
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      const again = () => answerTo(edit({ title: "Event" }, { title: "Rude title" }));
+
+      expect(await Promise.all([again(), again(), again()])).toEqual(["done", "done", "done"]);
+      expect(await eventEntries()).toHaveLength(1);
+    });
+
+    it("lets one of three moderators do it, and names nobody: an organizer may have done it too", async () => {
+      const answers = await Promise.all(
+        moderators.map((id, i) => answerTo(edit({ title: `Event ${i}` }, { title: "Rude title" }, id))),
+      );
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : unknownChange)));
+    });
+
+    it("records nothing when the title already is what was asked", async () => {
+      expect(await answerTo(edit({ title: "Rude title" }, { title: "Rude title" }))).toBe("done");
+      expect(await eventEntries()).toEqual([]);
+    });
+  });
+
+  describe("removing a cover", () => {
+    const shown = "event-covers/db-test/shown";
+    const newer = "event-covers/db-test/newer";
+    const remove = (moderatorId = me) => enforcement.removeCover(eventId, moderatorId, coverVersionOf(shown)!);
+
+    beforeEach(() => setEvent({ coverS3Key: shown }));
+
+    it("keeps a cover that an organizer uploaded since, and deletes no image", async () => {
+      await setEvent({ coverS3Key: newer });
+
+      expect(await answerTo(remove())).toEqual(unknownChange);
+      expect((await eventNow()).coverS3Key).toBe(newer);
+      expect(s3.deleteObject).not.toHaveBeenCalled();
+      expect(await eventEntries()).toEqual([]);
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(remove())))).toEqual(["done", "done", "done"]);
+
+      expect((await eventNow()).coverS3Key).toBeNull();
+      expect(await eventEntries()).toHaveLength(1);
+      expect(JSON.stringify(await eventEntries())).not.toContain(shown);
+    });
+
+    it("leaves a cover uploaded after the first request to a second one", async () => {
+      await remove();
+      await setEvent({ coverS3Key: newer });
+
+      expect(await answerTo(remove())).toBe("done");
+      expect((await eventNow()).coverS3Key).toBe(newer);
+    });
+
+    it("lets one of three moderators do it at the same moment, and tells the others who", async () => {
+      const answers = await Promise.all(moderators.map((id) => answerTo(remove(id))));
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
     });
   });
 

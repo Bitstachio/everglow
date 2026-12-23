@@ -24,6 +24,7 @@ import {
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { ReportsService } from "src/moderation/reports.service";
@@ -261,13 +262,20 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       "EVENT_EDITED",
       () =>
         Promise.resolve({
-          act: ({ enforcement }) => enforcement.editEvent(eventId, moderatorId, { title: "Renamed" }),
+          act: ({ enforcement }) =>
+            enforcement.editEvent(eventId, moderatorId, { title: "Renamed" }, { title: "Db test" }),
           entry: { details: { titleChanged: true, descriptionChanged: false } },
         }),
     ],
     [
       "EVENT_COVER_REMOVED",
-      () => Promise.resolve({ act: ({ enforcement }) => enforcement.removeCover(eventId, moderatorId), entry: {} }),
+      () => {
+        const coverVersion = coverVersionOf("event-covers/db-test")!;
+        return Promise.resolve({
+          act: ({ enforcement }) => enforcement.removeCover(eventId, moderatorId, coverVersion),
+          entry: { details: { coverVersion } },
+        });
+      },
     ],
     [
       "EVENT_SUSPENDED",
