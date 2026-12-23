@@ -49,7 +49,7 @@ To check an environment, delete a test account that signed up with an email and 
 2. The staging workflow watches `api/`, but it excludes the whole `api/docs/` tree and other markdown under `api/`, so a docs-only merge does not redeploy. The directory is excluded as well as `*.md` so images or other files under `api/docs/` do not trigger a deploy either.
 3. When the change counts, GitHub Actions starts the staging deploy against `api-staging`.
 4. Staging applies migrations, deploys the service, and checks that the API answers. If the migrations can't be applied, for example because the database doesn't answer, the job tries five times in a little under a minute of waiting and then stops before it deploys: the version that was running stays up, and nothing is sent to ECS.
-5. Only after staging succeeds is the same commit offered for `api-production`. That job does not start until staging has passed, and it still waits for someone with access to sign off.
+5. Only after staging succeeds is the same commit offered for `api-production` ([`.github/workflows/deploy-api-production.yml`](../../.github/workflows/deploy-api-production.yml)). That job does not start until staging has passed, and it still waits for someone with access to sign off.
 6. After approval, production deploys the same way staging did.
 
 Nothing is promoted by hand outside that chain. Staging is automatic. Production is deliberate, and it only opens on a commit whose staging deploy succeeded.
