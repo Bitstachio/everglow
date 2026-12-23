@@ -958,14 +958,17 @@ describe("Platform moderation (integration)", () => {
       expect(prisma.event.update).not.toHaveBeenCalled();
     });
 
-    it.each(["", "?coverVersion="])("returns 400 for a cover removal that ends in '%s'", async (query) => {
-      await request(httpServer)
-        .delete(adminPath(`events/${TEST_EVENT_ID}/cover${query}`))
-        .set(authHeader())
-        .expect(400);
+    it.each(["", "?coverVersion=", "?coverVersion=%00", "?coverVersion=a%00b"])(
+      "returns 400 for a cover removal that ends in '%s'",
+      async (query) => {
+        await request(httpServer)
+          .delete(adminPath(`events/${TEST_EVENT_ID}/cover${query}`))
+          .set(authHeader())
+          .expect(400);
 
-      expect(prisma.event.findUnique).not.toHaveBeenCalled();
-    });
+        expect(prisma.event.findUnique).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe("a moderator's own case", () => {

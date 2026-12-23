@@ -2,6 +2,7 @@ import { ApiProperty, PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsDate, IsDefined, IsNotEmpty, IsObject, IsString, ValidateNested } from "class-validator";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
+import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { CreateEventDto } from "src/events/dto/create-event.dto";
 import { EventLossDto } from "./event-loss.dto";
 
@@ -26,6 +27,7 @@ export class RemoveCoverQueryDto {
   @ApiProperty({ description: "`coverVersion` of the event as the page showed it." })
   @IsString()
   @IsNotEmpty()
+  @IsReadableLine()
   coverVersion: string;
 }
 
