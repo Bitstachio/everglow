@@ -39,6 +39,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -170,11 +171,17 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
   const eventDecisions: [string, Decision][] = [
     ["suspending the event", (callerId) => enforcement.suspendEvent(eventId, callerId)],
-    ["restoring the event", (callerId) => enforcement.restoreEvent(eventId, callerId)],
+    [
+      "restoring the event",
+      async (callerId) => enforcement.restoreEvent(eventId, callerId, await eventAsShown(prisma, eventId, "RESTORE")),
+    ],
     ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, { title: "Renamed" })],
     ["removing the event's cover", (callerId) => enforcement.removeCover(eventId, callerId)],
     ["deleting the event", (callerId) => enforcement.deleteEvent(eventId, callerId)],
-    ["lifting the event's review", (callerId) => moderation.liftReview(eventId, callerId)],
+    [
+      "lifting the event's review",
+      async (callerId) => moderation.liftReview(eventId, callerId, await eventAsShown(prisma, eventId, "END_REVIEW")),
+    ],
   ];
   const ownReports: [string, OwnCase][] = [
     ["a report they filed", async () => verdict(await newReport({ reporterId: moderatorId }), "DISMISS")],
@@ -553,52 +560,125 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     });
   });
 
-  // They come after everyone else who could act, and what only that decision needs is kept from them until then.
-  describe("what a dismissal would delete", () => {
-    const deletedBy = async (reportId: string, callerId: string) =>
-      reports.photosDeletedIfDismissed(await moderation.getReport(reportId), callerId);
+  // What only a decision needs is kept from whoever has to leave it to another moderator, and from nobody else: they
+  // send it back, so without it they could never decide.
+  describe("what a decision on an event under review would delete, with its gallery closed", () => {
+    const lookup = new EventLookupService(prisma as never, new EventPlanService(prisma as never), logger as never);
+    const decided = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
+    const everyPhoto = { photos: 1, event: false };
+    let reportId: string;
     beforeEach(async () => {
       const [galleryOpensAt, galleryClosesAt] = [48, 1].map((hours) => new Date(Date.now() - hours * 60 * 60 * 1000));
       const closed = { galleryOpensAt, galleryClosesAt, galleryClosedAt: galleryClosesAt };
       await prisma.event.update({ where: { id: eventId }, data: closed });
     });
 
-    it.each<[string, () => Promise<string>]>([
+    const pageOf = async (callerId: string) => {
+      const { lossIfRestored, lossIfReviewEnds, newestEventReportAt } = await lookup.open(callerId, eventId);
+      const report = await moderation.getReport(reportId);
+      return {
+        event: { lossIfRestored, lossIfReviewEnds, newestEventReportAt },
+        report: {
+          loss: await reports.lossIfDismissed(report, callerId),
+          newestTargetReportAt: await reports.newestTargetReportAt(report, callerId),
+        },
+      };
+    };
+    type Page = Awaited<ReturnType<typeof pageOf>>;
+    const sentBack: [string, (callerId: string, page: Page) => Promise<unknown>][] = [
       [
-        "a report about them is open in the event",
+        "restore",
+        async (callerId, { event }) =>
+          enforcement.restoreEvent(eventId, callerId, {
+            ...(await eventAsShown(prisma, eventId, "RESTORE")),
+            loss: event.lossIfRestored!,
+            newestEventReportAt: event.newestEventReportAt,
+          }),
+      ],
+      [
+        "end the review of",
+        async (callerId, { event }) =>
+          moderation.liftReview(eventId, callerId, {
+            ...(await eventAsShown(prisma, eventId, "END_REVIEW")),
+            loss: event.lossIfReviewEnds!,
+          }),
+      ],
+      [
+        "dismiss the report about",
+        (callerId, { report }) => reports.resolveAsPlatform(reportId, callerId, "DISMISS", undefined, report),
+      ],
+    ];
+    const theirOwn: [string, () => Promise<unknown>][] = [
+      ["they organize", () => organize(moderatorId)],
+      ["with an open report about them", () => newReport({ reportedUserId: moderatorId })],
+      ["they reported", () => prisma.report.update({ where: { id: reportId }, data: { reporterId: moderatorId } })],
+      ["with an old report about them", () => newReport({ reportedUserId: moderatorId, ...decided })],
+    ];
+    const nobodyBetter: [string, () => Promise<unknown>][] = [
+      ...theirOwn.map(([what, arrange]): [string, () => Promise<unknown>] => [
+        `an event ${what}, as the only moderator`,
         async () => {
-          await newReport({ reportedUserId: moderatorId });
-          return newReport(aboutEvent());
+          await leaveNobodyElse();
+          await arrange();
+        },
+      ]),
+      [
+        "an event in which both moderators were reported",
+        async () => {
+          await newReport({ reportedUserId: moderatorId, ...decided });
+          await newReport({ reportedUserId: anotherModeratorId, ...decided });
         },
       ],
       [
-        "they organize the event",
+        "an event in which they were reported, and which the other moderator organizes",
         async () => {
-          await organize(moderatorId);
-          return newReport(aboutEvent());
+          await newReport({ reportedUserId: moderatorId, ...decided });
+          await organize(anotherModeratorId);
         },
       ],
-      ["they filed it", () => newReport({ ...aboutEvent(), reporterId: moderatorId })],
-    ])("isn't told on a report about the event while %s and another moderator can decide", async (_when, arrange) => {
-      const reportId = await arrange();
+    ];
 
-      expect(await deletedBy(reportId, moderatorId)).toBeNull();
-      expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
-      expect(await deletedBy(reportId, anotherModeratorId)).toBe(1);
+    it.each(
+      sentBack.flatMap(([does, act]) => nobodyBetter.map(([which, arrange]) => [does, which, arrange, act] as const)),
+    )("lets them %s %s with just what their page showed", async (_does, _which, arrange, act) => {
+      reportId = await newReport(aboutEvent());
+      await arrange();
+      const page = await pageOf(moderatorId);
 
-      await leaveNobodyElse();
-      expect(await deletedBy(reportId, moderatorId)).toBe(1);
-      expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
+      expect(page.event).toMatchObject({ lossIfRestored: everyPhoto, lossIfReviewEnds: everyPhoto });
+      expect(page.event.newestEventReportAt).not.toBeNull();
+      expect(page.report).toMatchObject({ loss: everyPhoto, newestTargetReportAt: page.event.newestEventReportAt });
+      expect(await outcomeOf(act(moderatorId, page))).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(true);
     });
 
-    it("is told on a report about them once nobody else can decide it", async () => {
+    it.each(theirOwn)("isn't shown for an event %s while another moderator can decide", async (_which, arrange) => {
+      reportId = await newReport(aboutEvent());
+      await arrange();
+      const page = await pageOf(moderatorId);
+
+      expect(page.event).toEqual({ lossIfRestored: null, lossIfReviewEnds: null, newestEventReportAt: null });
+      expect(page.report.loss).toBeNull();
+      // The rule comes before any comparison with it, which would tell them as much.
+      for (const [does, act] of sentBack) {
+        const refusal = does.startsWith("dismiss") ? "CANNOT_RESOLVE_OWN_REPORT" : "CANNOT_DECIDE_OWN_CASE";
+        expect(await outcomeOf(act(moderatorId, page))).toBe(refusal);
+      }
+      expect((await pageOf(anotherModeratorId)).event).toMatchObject({ lossIfRestored: everyPhoto });
+    });
+
+    it("is shown on a report about them once nobody else can decide it", async () => {
       photoId = await createPhoto(prisma, eventId, moderatorId);
       await prisma.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
-      const reportId = await newReport({ ...aboutPhoto(), reportedUserId: moderatorId });
+      reportId = await newReport({ ...aboutPhoto(), reportedUserId: moderatorId });
 
-      expect(await deletedBy(reportId, moderatorId)).toBeNull();
+      expect((await pageOf(moderatorId)).report).toEqual({ loss: null, newestTargetReportAt: null });
       await leaveNobodyElse();
-      expect(await deletedBy(reportId, moderatorId)).toBe(1);
+      const { report } = await pageOf(moderatorId);
+      expect(report).toEqual({ loss: everyPhoto, newestTargetReportAt: expect.any(Date) as Date });
+      expect(await outcomeOf(reports.resolveAsPlatform(reportId, moderatorId, "DISMISS", undefined, report))).toBe(
+        "succeeded",
+      );
     });
   });
 

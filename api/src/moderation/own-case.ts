@@ -146,8 +146,9 @@ export const assertNotOwnCase = async (
   const filed = new Set(open.map((report) => report.reporterId));
   const partOf: PartOf = (id) => (about.has(id) ? PART.ABOUT : filed.has(id) ? PART.FILED : PART.NONE);
 
+  if (partOf(moderatorId) === PART.NONE) return false;
   if (await isLessPartOfIt(tx, moderatorId, partOf, keptBy)) throw refusal();
-  return partOf(moderatorId) > PART.NONE;
+  return true;
 };
 
 /**

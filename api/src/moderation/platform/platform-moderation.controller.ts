@@ -41,7 +41,7 @@ import {
   SetReportHoldDto,
 } from "./dto/platform-report-actions.dto";
 import { PlatformReportListResponseDto, PlatformReportResponseDto } from "./dto/platform-report-response.dto";
-import { EditEventAsPlatformDto } from "./dto/platform-event-actions.dto";
+import { EditEventAsPlatformDto, LiftReviewDto, RestoreEventDto } from "./dto/platform-event-actions.dto";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
@@ -62,6 +62,11 @@ const AS_SHOWN =
   "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which " +
   "moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing " +
   "is done twice. ";
+
+/** The same answer, for a decision that deletes photos (assertNoMoreLost). */
+const NO_MORE_LOST =
+  "Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or " +
+  "the last member has left since. ";
 
 /**
  * The platform's moderation tools (docs/moderation.md §8). Platform
@@ -162,7 +167,8 @@ export class PlatformModerationController {
       "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
-      "409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer " +
+      "409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more " +
+      "than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer " +
       "is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator " +
       "filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is " +
       "403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.",
@@ -173,7 +179,7 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: ResolvePlatformReportDto,
   ): Promise<PlatformReportResponseDto> {
-    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos);
+    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos, dto.shown);
     return this.toResponse(await this.platformModerationService.getReport(reportId), user.id);
   }
 
@@ -239,14 +245,20 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Lift an event's review (platform moderators)",
     description:
-      "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. " + OWN_EVENT,
+      "Joins and uploads work again. Its reports stay as they are; resolve them separately. The photos only the " +
+      "review keeps are deleted within the hour once its gallery has closed, and an event nobody is in goes as a " +
+      "whole (lossIfReviewEnds). " +
+      AS_SHOWN +
+      NO_MORE_LOST +
+      OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Review lifted (empty data envelope at runtime)" })
   async liftReview(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Body() { shown }: LiftReviewDto,
   ): Promise<void> {
-    await this.platformModerationService.liftReview(eventId, user.id);
+    await this.platformModerationService.liftReview(eventId, user.id, shown);
   }
 
   @Post("events/:eventId/suspend")
@@ -273,12 +285,19 @@ export class PlatformModerationController {
       "the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its " +
       "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
       "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +
-      "and after (galleryClosesAt). " +
+      "and after (galleryClosesAt), and lossIfRestored how many photos go. " +
+      AS_SHOWN +
+      NO_MORE_LOST +
+      "And when a report it would dismiss was filed since (newestEventReportAt). " +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
-  async restoreEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
-    await this.platformEnforcementService.restoreEvent(eventId, user.id);
+  async restoreEvent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Body() { shown }: RestoreEventDto,
+  ) {
+    await this.platformEnforcementService.restoreEvent(eventId, user.id, shown);
   }
 
   @Patch("events/:eventId")
@@ -350,9 +369,10 @@ export class PlatformModerationController {
 
   /** A single report, with what dismissing it would do to the event's photos as they are now. */
   private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(
-      report,
-      await this.reportsService.photosDeletedIfDismissed(report, moderatorId),
-    );
+    const [lossIfDismissed, newestTargetReportAt] = await Promise.all([
+      this.reportsService.lossIfDismissed(report, moderatorId),
+      this.reportsService.newestTargetReportAt(report, moderatorId),
+    ]);
+    return PlatformReportMapper.toResponseDto(report, { lossIfDismissed, newestTargetReportAt });
   }
 }

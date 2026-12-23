@@ -51,11 +51,15 @@ export class PlatformReportMapper {
     };
   }
 
-  static toResponseDto(report: ReportWithEvidence, photosDeletedIfDismissed: number | null): PlatformReportResponseDto {
+  static toResponseDto(
+    report: ReportWithEvidence,
+    now: Pick<PlatformReportResponseDto, "lossIfDismissed" | "newestTargetReportAt">,
+  ): PlatformReportResponseDto {
     return {
       ...PlatformReportMapper.toListItemDto(report),
       authorityReference: report.authorityReference,
-      photosDeletedIfDismissed,
+      ...now,
+      photosDeletedIfDismissed: now.lossIfDismissed && now.lossIfDismissed.photos,
     };
   }
 

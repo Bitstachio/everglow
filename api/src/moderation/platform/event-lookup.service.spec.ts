@@ -18,6 +18,8 @@ describe("EventLookupService", () => {
     bonusStorageBytes: 0n,
     createdAt: now,
     galleryOpensAt: now,
+    galleryClosesAt: null,
+    _count: { eventAccesses: 1 },
   };
   const plan = { id: "plan", code: "FREE", memberLimit: 30, storageLimitBytes: null, galleryWindowOptions: [7] };
   const logger = { setContext: jest.fn(), info: jest.fn() };
