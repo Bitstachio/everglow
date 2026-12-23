@@ -425,6 +425,39 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
     });
   });
 
+  it("finds a copy that was made again while the first was being deleted", async () => {
+    const photo = await newPhoto(eventId);
+    const intimate = await newReport({ eventId, photo }, INTIMATE);
+    const [copy, remove] = [s3.copyObject.getMockImplementation()!, s3.deleteObject.getMockImplementation()!];
+    let [onCopying, onDeleted] = [() => {}, () => {}];
+    const copying = new Promise<void>((resolve) => (onCopying = resolve));
+    const deleted = new Promise<void>((resolve) => (onDeleted = resolve));
+    // The uploader deletes the photo too, and S3 is slow with that copy.
+    s3.copyObject.mockImplementationOnce(async (from, to) => {
+      const result = await copy(from, to);
+      onCopying();
+      await deleted;
+      s3.objects.set(to, bytes);
+      return result;
+    });
+    const uploader = evidence.preserveBeforeDelete([photo.s3Key]);
+    await copying;
+    s3.deleteObject.mockImplementation(async (key) => {
+      await remove(key);
+      if (!key.startsWith("evidence/")) return;
+      onDeleted();
+      // Time to record its key, if nothing makes it wait.
+      await Promise.race([uploader, new Promise((resolve) => setTimeout(resolve, 300))]);
+    });
+
+    await removeAsPlatform(intimate);
+    await uploader;
+    await evidence.runEvidenceJob();
+
+    await expectOnlyTheHashOf(intimate);
+    expect(stored()).toEqual([]);
+  });
+
   it("lets two removals of the same image run at once", async () => {
     const intimate = await newReport({ eventId, photo: await newPhoto(eventId) }, INTIMATE);
     await removeAsPlatform(intimate);

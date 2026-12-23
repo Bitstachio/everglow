@@ -257,6 +257,8 @@ export class EvidenceService {
       async (tx) => {
         // A hold set before this keeps the copy; one that comes now waits and sees it gone.
         await lockReports(tx, [reportId]);
+        // quarantine doesn't: a copy it makes meanwhile records its key after this, so the daily job finds it.
+        await tx.$queryRaw`SELECT 1 FROM "ReportEvidence" WHERE "id" = ${id}::uuid FOR UPDATE`;
         const evidence = await tx.reportEvidence.findUnique({ where: { id }, include: { report: true } });
         if (!evidence || keepsItsCopy(evidence.report, now)) return null;
         if (evidence.evidenceS3Key) await this.s3Service.deleteObject(evidence.evidenceS3Key);
