@@ -7,8 +7,18 @@ For agents that review a PR, and for people who brief one. The author of a chang
 1. Read the PR body, the whole diff, and the code around it on today's `main`.
 2. Name the one fact that makes the change safe, for example "every caller that queues a notification also sends it". Test that fact by running code.
 3. Try to break it: other inputs, two requests at once, a failure halfway, an older version of the app.
-4. Check that no test got weaker, and that a new test fails without the change.
+4. [Check the tests](#check-the-tests).
 5. For a mobile change, also use the [mobile checklist](../mobile/docs/code-review-checklist.md).
+
+# Check the tests
+
+Whoever wrote the change usually wrote its tests, so a green run only shows that the two agree. Compare the tests with the linked issue and with what the PR says it does. On a stack, ask only for tests of what this layer changes.
+
+- **Missing:** no test fails when a new behavior or branch is taken out. Look for who is refused as well as who is allowed, bad input as well as good, and cleanup.
+- **Invalid:** the test passes for another reason. It checks a value it stubbed itself, mocks the code it is about, or gets the expected value from the same formula as the code.
+- **Weak:** it checks too little, such as only the status where `expectApiError` can check the code, or only `toBeDefined`. An existing test that got weaker counts too.
+
+To show one, break the behavior and run the tests: they still pass. [Testing](../api/docs/testing.md#choosing-a-layer) says which layer an API test belongs in. The repository is public and Linear is not, so don't quote an issue in the comment.
 
 # What counts as a finding
 
