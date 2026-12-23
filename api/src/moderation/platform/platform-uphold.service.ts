@@ -15,7 +15,7 @@ import type { MemberPhotos } from "src/events/event-membership";
 import { PrismaService } from "src/prisma/prisma.service";
 import { recordAdminAction } from "../admin-audit";
 import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
-import { assertNotOwnCase } from "../own-case";
+import { assertNotAboutModerator, assertNotOwnCase } from "../own-case";
 import { lockEventReports } from "../report-closure";
 
 /**
@@ -42,13 +42,20 @@ export class PlatformUpholdService {
    * find isn't due.
    */
   async uphold(reportId: string, moderatorId: string, memberPhotos?: MemberPhotos): Promise<void> {
+    const report = await this.prisma.report.findUnique({
+      where: { id: reportId },
+      include: { evidence: { select: { subjectUserId: true } } },
+    });
+    if (!report) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
+    const refusal = () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
+    // First of all: UPHOLD is for child safety only, so any other answer would
+    // tell a reported moderator whether that is what theirs is about.
+    await assertNotAboutModerator(this.prisma, moderatorId, report, refusal);
     if (memberPhotos) {
       throw new BadRequestException(
         RESPONSE_TEMPLATES.INVALID_VALUE("photos", memberPhotos, "sent only with REMOVE_MEMBER"),
       );
     }
-    const report = await this.prisma.report.findUnique({ where: { id: reportId } });
-    if (!report) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     if (report.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
     if (report.reason !== ReportReason.CHILD_SAFETY || report.targetType === ReportTargetType.PHOTO) {
       throw new BadRequestException(
@@ -69,7 +76,7 @@ export class PlatformUpholdService {
           reports: { id: reportId },
           eventId: report.targetType === ReportTargetType.EVENT ? report.eventId : null,
         },
-        () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
+        refusal,
       );
       const closedReason =
         report.targetType === ReportTargetType.EVENT
