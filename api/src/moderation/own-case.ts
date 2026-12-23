@@ -203,7 +203,8 @@ export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderator
 /**
  * Keeps a report about the moderator shut to them while it waits for another
  * one: who filed it, the note, its evidence and its hold (docs/moderation.md
- * §8). The exception is assertNotOwnCase's, logged as `ownCase` too.
+ * §8). Ask it as soon as the report is read: any other refusal before it says
+ * what kind of report it is. The exception is assertNotOwnCase's, logged as `ownCase` too.
  *
  * @returns Whether the report is about the moderator.
  */
@@ -211,8 +212,9 @@ export const assertNotAboutModerator = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   report: ReportSubject,
+  refusal = (): ApiException => new ApiException("CANNOT_HANDLE_OWN_REPORT", { reportId: report.id }),
 ): Promise<boolean> => {
   const waits = (await findReportsAbout(tx, moderatorId, [report])).get(report.id);
-  if (waits) throw new ApiException("CANNOT_HANDLE_OWN_REPORT", { reportId: report.id });
+  if (waits) throw refusal();
   return waits !== undefined;
 };

@@ -324,6 +324,7 @@ The platform has these and more (§8), among them one verdict of its own:
   - Someone who only left the event hasn't been removed: the invitation link lets them back in. `REMOVE_MEMBER` bans them, and upholds the report by itself.
   - It closes that one report. Each child-safety report gets its own look.
   - It removes nothing, tells nobody, and asks for no report to the authorities: a moderator may rightly find that none is due. `authorityReportedAt` in the answer is null when there is none, so the dashboard can ask, and the audit log keeps whether there was one (`authorityReported`).
+  - A moderator who is reported gets the same 403 to it whatever the report about them is for, open or closed: the check comes before every other (§8). `UPHOLD` is for child safety only, so nobody shows them that it was used either: `aboutCaller` has no `closedReason`, and the audit log leaves the entry out.
   - It stays as decided when the account's suspension is lifted or the event restored later.
   - On a photo report it is a 400: `REMOVE_PHOTO` upholds that one, also when the photo is gone.
 
