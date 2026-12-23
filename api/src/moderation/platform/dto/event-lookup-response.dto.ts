@@ -165,6 +165,14 @@ export class EventDetailResponseDto extends EventSummaryDto {
   deactivatedAt: Date | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover.",
+  })
+  coverVersion: string | null;
+
+  @ApiProperty({
     type: EventLossDto,
     description:
       "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and " +

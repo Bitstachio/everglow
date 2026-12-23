@@ -26,6 +26,7 @@ import {
   EventSummaryDto,
 } from "./dto/event-lookup-response.dto";
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
+import { coverVersionOf } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
 
@@ -174,6 +175,7 @@ export class EventLookupService {
       galleryClosedAt: event.galleryClosedAt,
       galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
+      coverVersion: coverVersionOf(event.coverS3Key),
       lossIfRestored,
       lossIfReviewEnds,
       openReports,
