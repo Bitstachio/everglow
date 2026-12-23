@@ -101,6 +101,17 @@ describe("Request input (integration)", () => {
       await expectRefused("patch", `/admin${EVENT}`, { title: `a${NUL}` });
     });
 
+    it("refuses a control character in every staff search", async () => {
+      asModerator(prisma);
+
+      for (const path of ["reports?search", "users?q", "events?q"]) {
+        const response = await request(httpServer).get(`/${API_GLOBAL_PREFIX}/admin/${path}=a%00b`).set(authHeader());
+
+        expect(response.status).toBe(400);
+        expectApiError(response.body, BAD_REQUEST_CODE);
+      }
+    });
+
     it("answers an invite with a control character as an unknown one, without a lookup", async () => {
       const response = await request(httpServer)
         .get(`/${API_GLOBAL_PREFIX}/events/invites/a%00b/preview`)
