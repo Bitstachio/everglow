@@ -13,8 +13,7 @@ const getFileStem = (basename) => {
 };
 
 /** Folders where files should stay flat (no per-component wrappers). */
-const isInFlatFileScope = (filename) =>
-  /(^|[/\\])(components|hooks|lib|context)([/\\]|$)/u.test(filename);
+const isInFlatFileScope = (filename) => /(^|[/\\])(components|hooks|lib|context)([/\\]|$)/u.test(filename);
 
 /** Next.js App Router owns its own nesting under `src/app/` (and `app/`). */
 const isUnderApp = (filename) => /(^|[/\\])app([/\\]|$)/u.test(filename);

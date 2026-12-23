@@ -28,10 +28,7 @@ export const FaqItem = ({ question, answer }: FaqItemProps) => {
         {question}
         <span
           aria-hidden
-          className={cn(
-            "font-mono shrink-0 text-[22px] leading-none font-medium",
-            open ? "text-strong" : "text-edge",
-          )}
+          className={cn("shrink-0 font-mono text-[22px] leading-none font-medium", open ? "text-strong" : "text-edge")}
         >
           {open ? "×" : "+"}
         </span>
