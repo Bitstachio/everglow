@@ -713,8 +713,14 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
   });
 
   describe("dismissing a report", () => {
-    const dismiss = (page: Report, loss: EventLossDto | null, moderatorId = me) =>
-      reports.resolveAsPlatform(page.id, moderatorId, "DISMISS", undefined, loss);
+    const dismiss = (page: Report, loss: EventLossDto | null, newestTargetReportAt: Date | null = page.createdAt) =>
+      reports.resolveAsPlatform(page.id, me, "DISMISS", undefined, { loss, newestTargetReportAt });
+    const newestShown = async (id: string) =>
+      reports.newestTargetReportAt(
+        await prisma.report.findUniqueOrThrow({ where: { id }, include: { evidence: true } }),
+        me,
+      );
+    const statusOf = async (id: string) => (await reportAsShown(prisma, id)).status;
     const underReview = () =>
       setEvent({ underReviewAt: anHourAgo(), galleryOpensAt: new Date(Date.now() - 2 * DAY_MS) });
     const aboutTheEvent = { targetType: ReportTargetType.EVENT, reportedUserId: null };
@@ -755,9 +761,60 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       await prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
       await setEvent({ galleryClosesAt: anHourAgo() });
       const photoId = await createPhoto(prisma, eventId, me);
-      const report = await newReport({ targetType: ReportTargetType.PHOTO, photoId, reportedUserId: me });
+      const onMyPhoto = { targetType: ReportTargetType.PHOTO, photoId, reportedUserId: me };
+      const report = await newReport({ ...onMyPhoto, createdAt: anHourAgo() });
+      expect(await newestShown(report.id)).toBeNull();
+      const since = await newReport(onMyPhoto);
 
-      expect(await answerTo(dismiss(report, null))).toBe("done");
+      expect(await answerTo(dismiss(report, null, null))).toBe("done");
+      expect(await statusOf(since.id)).toBe("DISMISSED");
+    });
+
+    describe.each([ReportTargetType.PHOTO, ReportTargetType.MEMBER])("on a %s that others report too", (targetType) => {
+      let onTarget: Partial<Prisma.ReportUncheckedCreateInput>;
+      let old: Report;
+
+      beforeEach(async () => {
+        const photoId = targetType === ReportTargetType.PHOTO ? await createPhoto(prisma, eventId, memberId) : null;
+        onTarget = { targetType, photoId };
+        old = await newReport({ ...onTarget, createdAt: anHourAgo() });
+      });
+
+      it("is refused when another one was filed since, so none is dismissed unread", async () => {
+        const shown = await newestShown(old.id);
+        expect(shown).toEqual(old.createdAt);
+        const since = await newReport(onTarget);
+
+        expect(await answerTo(dismiss(old, photos(0), shown))).toEqual(unknownChange);
+        expect([await statusOf(old.id), await statusOf(since.id)]).toEqual(["OPEN", "OPEN"]);
+        expect(await entriesOf(old.id)).toEqual([]);
+
+        expect(await newestShown(old.id)).toEqual(since.createdAt);
+        expect(await answerTo(dismiss(old, photos(0), since.createdAt))).toBe("done");
+        expect([await statusOf(old.id), await statusOf(since.id)]).toEqual(["DISMISSED", "DISMISSED"]);
+        expect(await newestShown(old.id)).toBeNull();
+      });
+
+      it("goes on when the new one is about something else, or stays open", async () => {
+        const others = [
+          await newReport({ ...onTarget, reason: ReportReason.CHILD_SAFETY }),
+          await newReport({ targetType: ReportTargetType.EVENT, reportedUserId: null }),
+          await newReport({ reportedUserId: someoneElse }),
+        ];
+
+        expect(await answerTo(dismiss(old, photos(0)))).toBe("done");
+        for (const { id } of others) expect(await statusOf(id)).toBe("OPEN");
+      });
+
+      it("goes on when the newest one was closed since", async () => {
+        const newest = await newReport(onTarget);
+        await prisma.report.update({
+          where: { id: newest.id },
+          data: { status: "DISMISSED", closedReason: "DISMISSED", closedByRole: "PLATFORM", resolvedAt: new Date() },
+        });
+
+        expect(await answerTo(dismiss(old, photos(0), newest.createdAt))).toBe("done");
+      });
     });
   });
 });

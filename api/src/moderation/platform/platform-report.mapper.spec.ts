@@ -3,6 +3,7 @@ import { ReportMapper } from "../mappers/report.mapper";
 import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
 
 describe("PlatformReportMapper", () => {
+  const nowOfEvent = { lossIfDismissed: null, newestTargetReportAt: null, eventHasAnotherCover: false };
   const now = new Date("2026-06-10T12:00:00.000Z");
   const reportId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
   const uploaderId = "22222222-2222-2222-2222-222222222222";
@@ -56,8 +57,6 @@ describe("PlatformReportMapper", () => {
     evidence: evidence(),
     ...overrides,
   });
-
-  const nowOfEvent = { lossIfDismissed: null, eventHasAnotherCover: false };
 
   it("maps a report with no evidence row to evidence: null", () => {
     const dto = PlatformReportMapper.toListItemDto(report({ targetType: "MEMBER", photoId: null, evidence: null }));

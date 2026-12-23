@@ -289,6 +289,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
     const others = await answers(anotherModeratorId);
     const opened = PlatformReportMapper.toResponseDto(await moderation.openReport(reportId, anotherModeratorId), {
       lossIfDismissed: null,
+      newestTargetReportAt: null,
       eventHasAnotherCover: false,
     });
     expect(others.items.map((report) => report.id)).toEqual([reportId]);

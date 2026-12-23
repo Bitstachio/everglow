@@ -1289,6 +1289,10 @@ export type PlatformReportResponseDto = {
    */
   lossIfDismissed: EventLossDto | null;
   /**
+   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller.
+   */
+  newestTargetReportAt: string | null;
+  /**
    * Use lossIfDismissed.photos.
    *
    * @deprecated
@@ -1305,6 +1309,10 @@ export type ShownBeforeDismissalDto = {
    * `lossIfDismissed` as the page showed it, null included.
    */
   loss: EventLossDto | null;
+  /**
+   * `newestTargetReportAt` as the page showed it, null included.
+   */
+  newestTargetReportAt: string | null;
 };
 
 export type ResolvePlatformReportDto = {
@@ -1317,7 +1325,7 @@ export type ResolvePlatformReportDto = {
    */
   photos?: MemberPhotos;
   /**
-   * Required with DISMISS, which is refused when it would now delete more. Leave it out with the other actions.
+   * Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.
    */
   shown?: ShownBeforeDismissalDto;
 };
