@@ -52,6 +52,7 @@ import {
   RESOLUTION_STATUS,
   ReportResolutionAction,
   CHILD_SAFETY_HOLD_DAYS,
+  NOT_CHILD_SAFETY,
   PLATFORM_ONLY_REPORT_REASONS,
   REPORT_DAILY_LIMIT_WINDOW_HOURS,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
@@ -734,12 +735,14 @@ export class ReportsService {
 
   /**
    * A platform moderator's verdict (docs/moderation.md §8): the organizer
-   * verdicts, on any OPEN report in either queue. It closes every OPEN report
-   * on the same target, whoever filed it and in whichever queue, except that a
-   * DISMISS leaves open the child-safety and intimate-image reports filed for
-   * another reason than the one dismissed: each is its own request, and gets
-   * its own decision. So does every other report about a moderator, whatever
-   * it is for (keepModeratorReports). On a photo that is already gone,
+   * verdicts, on any OPEN report in either queue. It closes every OPEN report on
+   * the same target, whoever filed it and in whichever queue, with three
+   * exceptions. A DISMISS leaves open the child-safety and intimate-image
+   * reports filed for another reason than the one dismissed: each is its own
+   * request, and gets its own decision. A removal leaves open the child-safety
+   * ones, unless it is the verdict on one about the same photo or member
+   * (NOT_CHILD_SAFETY). And every other report about a moderator stays open,
+   * whatever it is for (keepModeratorReports). On a photo that is already gone,
    * REMOVE_PHOTO upholds the reports. A report about the event itself takes
    * DISMISS, or REMOVE_PHOTO when it is an intimate-image one: its image is the
    * event's cover, and this is the verdict on it. Removing an intimate image
@@ -1103,12 +1106,20 @@ export class ReportsService {
     const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => reason !== report.reason);
 
     if (!sameTarget) return null;
+    // The photo or the member itself: a verdict on one child-safety report says
+    // nothing about another of the member's photos, which nobody looked at.
+    const sameMatter =
+      report.reason === ReportReason.CHILD_SAFETY
+        ? (goneObject ?? this.sameTargetWhere(report, REPORT_RESOLUTION_ACTIONS.DISMISS))
+        : null;
     return {
       AND: [
         { id: { not: report.id } },
         { status: ReportStatus.OPEN },
         sameTarget,
-        ...(action === REPORT_RESOLUTION_ACTIONS.DISMISS ? [{ reason: { notIn: judgedOnTheirOwn } }] : []),
+        action === REPORT_RESOLUTION_ACTIONS.DISMISS
+          ? { reason: { notIn: judgedOnTheirOwn } }
+          : { OR: [NOT_CHILD_SAFETY, ...(sameMatter ? [sameMatter] : [])] },
       ],
     };
   }

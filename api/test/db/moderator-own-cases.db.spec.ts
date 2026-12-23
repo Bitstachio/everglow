@@ -575,6 +575,28 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
   });
 
+  it("says that a moderator is free who only filed a child-safety report on the same photo", async () => {
+    await leaveNobodyElse();
+    photoId = await createPhoto(prisma, eventId, memberId);
+    const onThePhoto = { ...aboutPhoto(), reportedUserId: memberId };
+    await newReport({ ...onThePhoto, reporterId: moderatorId, reason: ReportReason.CHILD_SAFETY });
+    const reportId = await newReport({ ...onThePhoto, reason: ReportReason.SPAM });
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(false);
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
+  });
+
+  it("says that nobody is free when both reports on the photo are for child safety", async () => {
+    await leaveNobodyElse();
+    photoId = await createPhoto(prisma, eventId, memberId);
+    const onThePhoto = { ...aboutPhoto(), reportedUserId: memberId, reason: ReportReason.CHILD_SAFETY };
+    await newReport({ ...onThePhoto, reporterId: moderatorId });
+    const reportId = await newReport(onThePhoto);
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(true);
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+  });
+
   it("leaves a report one moderator filed about another to a third one", async () => {
     const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });
 
