@@ -4,6 +4,7 @@ import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { subjectUsernameScrubbable } from "src/moderation/evidence/subject-username";
+import { findReportedEventIds, lockEvents } from "src/moderation/report-closure";
 import { isRequiredRelationViolation, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { Auth0ManagementService } from "src/sdk/auth0/auth0-management.service";
@@ -317,6 +318,13 @@ export class UsersService {
     // Username frees immediately with the cascaded UserDetails row (EV-30 cool-down later).
     const providerSubHash = hashProviderSub(providerSub);
     const carried = await this.prisma.$transaction(async (tx) => {
+      // A verdict on a report that names the account needs both rows too: the report's first, then the account's.
+      // A report that a request from before the deletion files after this lookup is missed. That verdict and this
+      // could still block each other. Then one is cancelled: the verdict can be sent again, and the reconciler
+      // repeats this.
+      await lockEvents(tx, {
+        reports: await findReportedEventIds(tx, { OR: [{ reportedUserId: id }, { reporterId: id }] }),
+      });
       const sanctions = await this.lockSanctions(tx, id);
       await tx.deletedProviderSub.upsert({
         where: { providerSubHash },

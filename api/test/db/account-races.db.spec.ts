@@ -12,14 +12,18 @@
  */
 import { NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import { AccessLevel, AccountDeletionPhotoPolicy, PhotoStatus } from "generated/prisma/client";
+import { AccessLevel, AccountDeletionPhotoPolicy, PhotoStatus, ReportReason } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EventCoverService } from "src/events/event-cover.service";
 import { EventsService } from "src/events/events.service";
 import { lockOrganizers } from "src/events/last-organizer";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { lockEvents } from "src/moderation/report-closure";
+import { ReportsService } from "src/moderation/reports.service";
+import { NotificationsService } from "src/notifications/notifications.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
@@ -77,8 +81,39 @@ describeDbSuite("account races")("account races against Postgres", () => {
       new AccountDeletionOutboxService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never),
       quietLogger() as never,
     );
+  const evidenceOn = (prisma: unknown) =>
+    new EvidenceService(
+      prisma as never,
+      { deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })) } as never,
+      { getOrThrow: (key: string) => (key === "moderation.evidenceJobBatchSize" ? 50 : 365) } as never,
+      quietLogger() as never,
+      { removeCopies: () => Promise.resolve([]), findReportsWithCopiesLeft: () => Promise.resolve([]) } as never,
+    );
+  const reportsOn = (prisma: unknown) =>
+    new ReportsService(
+      prisma as never,
+      new AbilityFactory(prisma as never),
+      new PhotoVisibilityService(prisma as never),
+      {} as never,
+      { purgeObjects: jest.fn() } as never,
+      evidenceOn(prisma) as never,
+      new NotificationsService(
+        prisma as never,
+        { filterRecipients: (_tx: unknown, _type: unknown, userIds: string[]) => Promise.resolve(userIds) } as never,
+        { kick: jest.fn() } as never,
+        {} as never,
+      ) as never,
+      {} as never,
+      quietLogger() as never,
+    );
   const enforcementOn = (prisma: unknown) =>
-    new PlatformEnforcementService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never);
+    new PlatformEnforcementService(
+      prisma as never,
+      {} as never,
+      evidenceOn(prisma) as never,
+      { purgeObjects: jest.fn() } as never,
+      quietLogger() as never,
+    );
   const suspend = (prisma: unknown, id: string) => enforcementOn(prisma).suspendUser(id, randomUUID());
   const isSuspended = async (eventId: string) =>
     (await a.event.findUniqueOrThrow({ where: { id: eventId } })).suspendedAt !== null;
@@ -111,35 +146,120 @@ describeDbSuite("account races")("account races against Postgres", () => {
   afterEach(reset);
   afterAll(() => Promise.all([a.$disconnect(), b.$disconnect()]));
 
-  it("deletes an account while an organizer removes it from an event, and carries the ban", async () => {
-    const [hostId, memberId] = [await newUser(), await newUser()];
-    const eventId = await newEvent([hostId]);
-    await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
-    const claimed = await a.user.update({
-      where: { id: memberId },
-      data: { deletionStartedAt: new Date(), auth0DeletedAt: new Date() },
-    });
-    const providerSubHash = hashProviderSub(claimed.providerSub);
-    const users = new UsersService(
-      b as never,
-      {} as never,
-      prepOn(b) as never,
-      {} as never,
-      {} as never,
-      { drain: jest.fn() } as never,
-      quietLogger() as never,
-    );
-    let deleted: Promise<unknown> = Promise.resolve();
-    // The membership is gone, the ban isn't written yet.
-    const removing = changedAfter(a, "EventAccess", "deleteMany", async () => {
-      deleted = users.completeAccountDeletion(claimed as never).catch((error: unknown) => error);
-      await untilOneWaits(a);
+  describe("an account whose row is being deleted", () => {
+    /** What someone can do with a report, on a client that lets the deletion go on in between. */
+    interface On {
+      asModerator: (reportId: string, action: "REMOVE_MEMBER" | "REMOVE_PHOTO") => Promise<unknown>;
+      asOrganizer: (reportId: string, action: "REMOVE_MEMBER" | "REMOVE_PHOTO") => Promise<unknown>;
+      deleteEvent: () => Promise<unknown>;
+    }
+    let hostId: string;
+    let memberId: string;
+    let eventId: string;
+    let providerSubHash: string;
+
+    beforeEach(async () => {
+      [hostId, memberId] = [await newUser(), await newUser()];
+      eventId = await newEvent([hostId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
     });
 
-    expect(await outcomeOf(eventsOn(removing).removeUserFromEvent(eventId, hostId, memberId))).toBe("succeeded");
-    expect(await deleted).toBe("deleted");
-    expect(await a.carriedBan.count({ where: { providerSubHash, eventId } })).toBe(1);
-    await a.deletedProviderSub.deleteMany({ where: { providerSubHash } });
+    afterEach(() => a.deletedProviderSub.deleteMany({ where: { providerSubHash } }));
+
+    /** The deletion, ready to delete the account's row: that part runs when `finish` is called. */
+    const deletionUpToTheRow = async () => {
+      const claimed = await a.user.update({
+        where: { id: memberId },
+        data: { deletionStartedAt: new Date(), auth0DeletedAt: new Date() },
+      });
+      providerSubHash = hashProviderSub(claimed.providerSub);
+      let finish!: () => void;
+      const mayFinish = new Promise<void>((resolve) => (finish = resolve));
+      let deleted!: Promise<unknown>;
+      await new Promise<void>((prepared, failed) => {
+        const users = new UsersService(
+          b as never,
+          {} as never,
+          prepOn(b) as never,
+          {} as never,
+          {} as never,
+          {
+            drain: () => {
+              prepared();
+              return mayFinish;
+            },
+          } as never,
+          quietLogger() as never,
+        );
+        const running = users.completeAccountDeletion(claimed as never);
+        running.catch(failed);
+        deleted = running.catch((error: unknown) => error);
+      });
+      return { finish, deleted };
+    };
+
+    it("can be removed from an event at that moment, and its ban is carried", async () => {
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The membership is gone, the ban isn't written yet.
+      const removing = changedAfter(a, "EventAccess", "deleteMany", () => {
+        finish();
+        return untilOneWaits(a);
+      });
+
+      expect(await outcomeOf(eventsOn(removing).removeUserFromEvent(eventId, hostId, memberId))).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+      expect(await a.carriedBan.count({ where: { providerSubHash, eventId } })).toBe(1);
+    });
+
+    // Each closes the report and then writes it again, or bans its subject: both need the account's row.
+    it.each([
+      [
+        "a moderator removing its member",
+        "reportedUserId",
+        (on: On, id: string) => on.asModerator(id, "REMOVE_MEMBER"),
+      ],
+      [
+        "an organizer removing its member",
+        "reportedUserId",
+        (on: On, id: string) => on.asOrganizer(id, "REMOVE_MEMBER"),
+      ],
+      ["a moderator removing its photo", "reporterId", (on: On, id: string) => on.asModerator(id, "REMOVE_PHOTO")],
+      ["an organizer removing its photo", "reporterId", (on: On, id: string) => on.asOrganizer(id, "REMOVE_PHOTO")],
+      ["the platform deleting its event", "reporterId", (on: On) => on.deleteEvent()],
+    ] as const)("doesn't block a report that names it from being decided: %s", async (_, names, decide) => {
+      const uploaderId = names === "reportedUserId" ? memberId : await newUser();
+      const photoId = await createPhoto(a, eventId, uploaderId);
+      const { id: reportId } = await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: "PHOTO",
+          photoId,
+          reportedUserId: uploaderId,
+          [names]: memberId,
+          reason: ReportReason.OTHER,
+        },
+      });
+      const moderatorId = await newUser();
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The report is closed, and nothing else is done yet.
+      const deciding = changedAfter(a, "Report", "updateManyAndReturn", () => {
+        finish();
+        return untilOneWaits(a);
+      });
+
+      const decided = decide(
+        {
+          asModerator: (id, action) => reportsOn(deciding).resolveAsPlatform(id, moderatorId, action),
+          asOrganizer: (id, action) => reportsOn(deciding).resolveReport(id, hostId, action),
+          deleteEvent: () => enforcementOn(deciding).deleteEvent(eventId, moderatorId),
+        },
+        reportId,
+      );
+
+      expect(await outcomeOf(decided)).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+    });
   });
 
   describe("an organizer deleting their account", () => {

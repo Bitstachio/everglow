@@ -125,6 +125,7 @@ describe("UsersService", () => {
     outbox = { drain: jest.fn().mockResolvedValue({ done: 0, failed: 0, givenUp: 0 }) };
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
+    prisma.report.findMany.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
