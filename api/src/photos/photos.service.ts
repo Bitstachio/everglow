@@ -109,9 +109,9 @@ export class PhotosService {
         requestKey: file.requestKey,
       };
     });
-    // Quota check and insert run in one serializable transaction, so concurrent
-    // batches for the same uploader cannot both slip under the cap. A file asked
-    // for before comes back as the photo reserved then, not as its new row.
+    // Quota check and insert run under the gallery's lock, so concurrent batches
+    // cannot both slip under the cap. A file asked for before comes back as the
+    // photo reserved then, not as its new row.
     const reservations = await this.photoStorageService.reserveUploadBytes(event, rows).catch((error: unknown) => {
       // The event was deleted since the read above.
       if (!isForeignKeyViolation(error)) throw error;

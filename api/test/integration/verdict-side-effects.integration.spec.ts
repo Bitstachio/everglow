@@ -468,7 +468,7 @@ describe("Verdict side effects (integration)", () => {
         .expect(403);
 
       expectApiError(response.body, "CANNOT_SUSPEND_MODERATOR");
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("refuses suspending another moderator", async () => {
@@ -480,7 +480,7 @@ describe("Verdict side effects (integration)", () => {
         .expect(403);
 
       expectApiError(response.body, "CANNOT_SUSPEND_MODERATOR");
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("leaves an account the moderator has an open report about to another one", async () => {
@@ -497,14 +497,14 @@ describe("Verdict side effects (integration)", () => {
         .expect(403);
 
       expectApiError(response.body, "CANNOT_DECIDE_OWN_CASE");
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("still suspends an ordinary account", async () => {
       asModeratorWith({ platformRole: null });
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([]);
-      prisma.user.update.mockResolvedValue({} as never);
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
 
       await request(httpServer)
@@ -512,7 +512,9 @@ describe("Verdict side effects (integration)", () => {
         .set(authHeader())
         .expect(204);
 
-      expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: TEST_TARGET_USER_ID } }));
+      expect(prisma.user.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: TEST_TARGET_USER_ID, suspendedAt: null } }),
+      );
     });
   });
 });

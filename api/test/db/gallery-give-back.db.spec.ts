@@ -24,6 +24,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { DailyTotalsService } from "src/totals/daily-totals.service";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -209,7 +210,7 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       data: { suspendedAt, galleryClosesAt: daysFromNow(-1) },
     });
 
-    await enforcementOn(a).unsuspendUser(hostId, moderatorId);
+    await enforcementOn(a).unsuspendUser(hostId, moderatorId, await accountAsShown(b, hostId));
     expect(await stateOf(eventId)).toBe(GALLERY_STATES.CLOSED);
     await restore(eventId);
 

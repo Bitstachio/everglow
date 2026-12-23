@@ -1,74 +1,5 @@
-import { jitteredLinearBackoffMs, mapWithConcurrency, sleep } from "./async.utils";
-
-describe("sleep", () => {
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it("resolves only once the delay has elapsed", async () => {
-    jest.useFakeTimers();
-    let resolved = false;
-    const pending = sleep(1000).then(() => {
-      resolved = true;
-    });
-
-    jest.advanceTimersByTime(999);
-    await Promise.resolve();
-    expect(resolved).toBe(false);
-
-    jest.advanceTimersByTime(1);
-    await pending;
-    expect(resolved).toBe(true);
-  });
-
-  it("resolves on the next tick for a zero delay", async () => {
-    await expect(sleep(0)).resolves.toBeUndefined();
-  });
-});
-
-describe("jitteredLinearBackoffMs", () => {
-  const BASE = 25;
-
-  const withRandom = <T>(value: number, run: () => T): T => {
-    const spy = jest.spyOn(Math, "random").mockReturnValue(value);
-    try {
-      return run();
-    } finally {
-      spy.mockRestore();
-    }
-  };
-
-  it("grows linearly with the attempt number", () => {
-    // No jitter, so the growth is visible on its own.
-    const delays = withRandom(0, () => [1, 2, 3].map((attempt) => jitteredLinearBackoffMs(attempt, BASE)));
-
-    expect(delays).toEqual([BASE, BASE * 2, BASE * 3]);
-  });
-
-  it("adds at most one further base delay of jitter", () => {
-    // Math.random() is exclusive of 1, so this is the supremum, never reached.
-    expect(withRandom(0.999999, () => jitteredLinearBackoffMs(1, BASE))).toBeLessThan(BASE * 2);
-    expect(withRandom(0.5, () => jitteredLinearBackoffMs(1, BASE))).toBe(BASE * 1.5);
-  });
-
-  it("keeps every real sample inside its attempt's window", () => {
-    for (let attempt = 1; attempt <= 5; attempt++) {
-      for (let sample = 0; sample < 200; sample++) {
-        const delay = jitteredLinearBackoffMs(attempt, BASE);
-
-        expect(delay).toBeGreaterThanOrEqual(BASE * attempt);
-        expect(delay).toBeLessThan(BASE * (attempt + 1));
-      }
-    }
-  });
-
-  it("spreads concurrent losers of the same round apart", () => {
-    // The whole point of the jitter: identical callers must not wake together.
-    const delays = new Set(Array.from({ length: 50 }, () => jitteredLinearBackoffMs(1, BASE)));
-
-    expect(delays.size).toBeGreaterThan(1);
-  });
-});
+import { setTimeout as sleep } from "node:timers/promises";
+import { Lines, mapWithConcurrency } from "./async.utils";
 
 describe("mapWithConcurrency", () => {
   it("keeps the input order and never runs more than the limit at once", async () => {
@@ -97,5 +28,39 @@ describe("mapWithConcurrency", () => {
     await expect(
       mapWithConcurrency([1, 2], 2, (item) => (item === 2 ? Promise.reject(new Error("boom")) : Promise.resolve(item))),
     ).rejects.toThrow("boom");
+  });
+});
+
+describe("Lines", () => {
+  it("runs work with one key in the order asked for, also after one that failed, and other keys at once", async () => {
+    const lines = new Lines();
+    const ran: string[] = [];
+    const work =
+      (name: string, ms: number, fails = false) =>
+      async () => {
+        ran.push(`${name} starts`);
+        await sleep(ms);
+        ran.push(`${name} ends`);
+        if (fails) throw new Error(name);
+        return name;
+      };
+
+    const outcomes = await Promise.allSettled([
+      lines.inTurn("a", work("first", 30, true)),
+      lines.inTurn("a", work("second", 0)),
+      lines.inTurn("b", work("other", 0)),
+    ]);
+
+    expect(outcomes.map(({ status }) => status)).toEqual(["rejected", "fulfilled", "fulfilled"]);
+    expect(ran).toEqual(["first starts", "other starts", "other ends", "first ends", "second starts", "second ends"]);
+  });
+
+  it("forgets a key once nobody waits for it", async () => {
+    const lines = new Lines();
+
+    await Promise.all([lines.inTurn("a", () => sleep(1)), lines.inTurn("a", () => sleep(1))]);
+    await sleep(0);
+
+    expect(lines).toEqual(new Lines());
   });
 });

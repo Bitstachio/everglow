@@ -32,6 +32,7 @@ import { PlatformReportMapper } from "src/moderation/platform/platform-report.ma
 import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import { lockEventReports } from "src/moderation/report-closure";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -201,7 +202,7 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
     await uphold(reportId);
     const decided = await find(reportId);
 
-    await enforcement.unsuspendUser(memberId, moderatorId);
+    await enforcement.unsuspendUser(memberId, moderatorId, await accountAsShown(prisma, memberId));
 
     expect(await find(reportId)).toEqual(decided);
   });

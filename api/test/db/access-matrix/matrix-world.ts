@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { AccessLevel, Prisma, PrismaClient } from "generated/prisma/client";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { cleanUp } from "../helpers";
 
@@ -104,6 +105,10 @@ export type World = {
   eventId: string;
   /** The event's state as a moderator's page shows it. */
   shown: { suspendedAt: Date | null; underReviewAt: Date | null };
+  /** Since when the suspended accounts are. */
+  accountsSuspendedAt: Date;
+  /** Tells its cover from another one. */
+  coverVersion: string;
   /** When the report about the event was filed. */
   reportedAt: Date;
   participantToken: string;
@@ -189,6 +194,7 @@ export const createWorld = async (
   const reports = { photo: randomUUID(), member: randomUUID(), event: randomUUID() };
   const deviceId = randomUUID();
 
+  const coverS3Key = `event-covers/${eventId}/${randomUUID()}`;
   const schedule = scheduleOf(state);
   const shown = {
     suspendedAt: (schedule.suspendedAt as Date | undefined) ?? null,
@@ -205,7 +211,7 @@ export const createWorld = async (
       planId,
       creatorId: ids[organizer],
       invitationUrl: participantToken,
-      coverS3Key: `event-covers/${eventId}/${randomUUID()}`,
+      coverS3Key,
       coverUpdatedById: ids[organizer],
       ...(schedule as { galleryOpensAt: Date }),
       ...(state === "deactivated" && { deactivatedById: ids[organizer] }),
@@ -305,6 +311,8 @@ export const createWorld = async (
     ids,
     eventId,
     shown,
+    accountsSuspendedAt: now,
+    coverVersion: coverVersionOf(coverS3Key)!,
     reportedAt: now,
     participantToken,
     viewerToken,

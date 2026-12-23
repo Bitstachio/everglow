@@ -6,8 +6,9 @@ import { settledWithTheEvent } from "../report-closure";
 import { EventLossDto } from "./dto/event-loss.dto";
 
 /** A decision on an event that isn't made yet. */
-export type EventDecision = "RESTORE" | "END_REVIEW";
+export type EventDecision = "RESTORE" | "END_REVIEW" | "SUSPEND";
 
+/** Also what a page showed that knew nothing of the event, such as a report's. */
 export const NOTHING: EventLossDto = { photos: 0, event: false };
 
 type Gallery = Pick<
@@ -28,6 +29,10 @@ const isClosedOnceRestored = (event: Gallery, now: Date): boolean => {
  * keeps it any more: the hourly close job empties a closed gallery, and the
  * daily evidence job deletes an event nobody is in (docs/moderation.md §7).
  * What goes anyway isn't the decision's doing, and isn't counted.
+ *
+ * A suspension keeps the photos of an event with members. But it settles the
+ * reports about the event, and those can be the last thing that keeps one
+ * nobody is in: a suspension alone doesn't.
  *
  * GET /admin/events/:eventId shows it, and the decision works it out again
  * under its locks. The job deletes by the same rule (removablePhotos), and a
@@ -55,18 +60,21 @@ export const eventLossAfter = async (
   if (!event) return NOTHING;
 
   const restores = decision === "RESTORE";
+  const suspends = decision === "SUSPEND";
+  // Suspending it again changes nothing.
+  if (suspends && event.suspendedAt) return NOTHING;
+
   const isEmpty = event._count.eventAccesses === 0;
   const isClosed = galleryStateOf(event, now) === GALLERY_STATES.CLOSED;
-  const staysClosed = restores ? isClosedOnceRestored(event, now) : isClosed;
+  const staysClosed = !suspends && (restores ? isClosedOnceRestored(event, now) : isClosed);
   if (!staysClosed && !isEmpty) return NOTHING;
 
   const openReports = await db.report.count({ where: { eventId, status: ReportStatus.OPEN } });
   // Nothing keeps it now either.
   if (isEmpty && !event.underReviewAt && openReports === 0) return NOTHING;
-  const settled = restores
-    ? await db.report.findMany({ where: settledWithTheEvent(eventId), select: { id: true } })
-    : [];
-  const eventGoes = isEmpty && openReports === settled.length;
+  const settled =
+    restores || suspends ? await db.report.findMany({ where: settledWithTheEvent(eventId), select: { id: true } }) : [];
+  const eventGoes = isEmpty && openReports === settled.length && !(suspends && event.underReviewAt);
   if (!staysClosed && !eventGoes) return NOTHING;
 
   const photos = await db.photo.count({
