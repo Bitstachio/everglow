@@ -35,7 +35,7 @@ const urlSecondsLeft = ({ createdAt }: Photo): number =>
 /**
  * The photos earlier requests reserved for these files, by request key. The
  * same files asked for again get them back, so their space is taken once.
- * Run it in the reservation's Serializable transaction, and `keepUploadKeys`
+ * Run it in the reservation's transaction, after its lock, and `keepUploadKeys`
  * for the rows it then inserts.
  *
  * One whose upload URL has run out is renewed: the same photo, with a full new

@@ -9,13 +9,6 @@
  * learn it. Add new predicates to this file rather than to a service.
  */
 
-// Prisma's mapped code for a transaction that lost a write conflict or deadlock.
-const PRISMA_TRANSACTION_WRITE_CONFLICT = "P2034";
-// The driver adapter's own name for that failure when it surfaces at COMMIT.
-const DRIVER_TRANSACTION_WRITE_CONFLICT = "TransactionWriteConflict";
-// Postgres SQLSTATE 40001, the serialization failure behind both of the above.
-const POSTGRES_SERIALIZATION_FAILURE = "40001";
-
 // Prisma raises P2025 when a write targets a row that does not exist.
 const PRISMA_RECORD_NOT_FOUND = "P2025";
 
@@ -28,6 +21,10 @@ const PRISMA_FOREIGN_KEY_VIOLATION = "P2003";
 // Prisma raises P2014 when a nested write would give a one-to-one relation a
 // second row, for example a create under a parent that already has its child.
 const PRISMA_REQUIRED_RELATION_VIOLATION = "P2014";
+
+// Prisma raises P2028 when a transaction got no connection in time (maxWait) or
+// ran longer than it may (timeout).
+const PRISMA_TRANSACTION_TIMEOUT = "P2028";
 
 // Wrapped errors nest a few levels deep. The bound also stops a cyclic cause
 // chain from spinning forever.
@@ -44,21 +41,6 @@ const someCause = (error: unknown, predicate: (candidate: ErrorLike) => boolean)
   }
   return false;
 };
-
-/**
- * True when a transaction was aborted because it could not be serialized against
- * a concurrent one. Retrying the whole transaction is the correct response; the
- * caller decides how many times and how long to wait.
- */
-export const isSerializationFailure = (error: unknown): boolean =>
-  someCause(
-    error,
-    ({ code, kind, originalCode }) =>
-      code === PRISMA_TRANSACTION_WRITE_CONFLICT ||
-      code === POSTGRES_SERIALIZATION_FAILURE ||
-      kind === DRIVER_TRANSACTION_WRITE_CONFLICT ||
-      originalCode === POSTGRES_SERIALIZATION_FAILURE,
-  );
 
 /**
  * True when a write targeted a row that does not exist. Callers translate this
@@ -89,3 +71,10 @@ export const isForeignKeyViolation = (error: unknown): boolean =>
  */
 export const isRequiredRelationViolation = (error: unknown): boolean =>
   someCause(error, ({ code }) => code === PRISMA_REQUIRED_RELATION_VIOLATION);
+
+/**
+ * True when a transaction got no connection in time, or took longer than it may
+ * and was rolled back. Nothing was saved, so the same request can be sent again.
+ */
+export const isTransactionTimeout = (error: unknown): boolean =>
+  someCause(error, ({ code }) => code === PRISMA_TRANSACTION_TIMEOUT);
