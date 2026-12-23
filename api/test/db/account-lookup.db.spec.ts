@@ -290,6 +290,24 @@ describeDbSuite("account lookup")("Account lookup (Postgres)", () => {
       });
     });
 
+    it("counts the reports about a moderator who looks themselves up, one about their event too", async () => {
+      const received = async () => {
+        const { items } = await service.search(reviewerId, { q: reviewerId });
+        return [items[0].reportsReceivedCount, (await service.open(reviewerId, reviewerId)).reportsReceived.total];
+      };
+      const [before] = await received();
+      const hostedId = await eventAt({ title: "Hosted by the moderator" });
+      await addMember(prisma, hostedId, reviewerId, AccessLevel.ORGANIZER);
+      await prisma.report.createMany({
+        data: [
+          report({ reporterId: otherId, reportedUserId: reviewerId }),
+          report({ reporterId: otherId, eventId: hostedId, targetType: ReportTargetType.EVENT, reportedUserId: null }),
+        ],
+      });
+
+      expect(await received()).toEqual([before + 2, before + 2]);
+    });
+
     it("leaves the reports about the moderator who asks out of those the account filed", async () => {
       const aboutCover = randomUUID();
       const hostedId = await eventAt({ title: "Hosted by the moderator" });
