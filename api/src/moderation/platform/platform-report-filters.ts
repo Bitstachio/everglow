@@ -11,6 +11,11 @@ const placeFilters = (query: ListPlatformReportsQueryDto): Prisma.ReportWhereInp
   eventId: query.eventId,
 });
 
+/** The reports about an account: those that name it, and those on a photo or cover of theirs. */
+export const reportsAboutUser = (userId: string): Prisma.ReportWhereInput => ({
+  OR: [{ reportedUserId: userId }, { evidence: { subjectUserId: userId } }],
+});
+
 /** Those that ask what a report says. */
 const contentFilters = ({
   reason,
@@ -20,7 +25,7 @@ const contentFilters = ({
 }: ListPlatformReportsQueryDto): Prisma.ReportWhereInput[] => [
   ...(reason ? [{ reason: { in: reason } }] : []),
   ...(reporterId ? [{ reporterId }] : []),
-  ...(subjectUserId ? [{ OR: [{ reportedUserId: subjectUserId }, { evidence: { subjectUserId } }] }] : []),
+  ...(subjectUserId ? [reportsAboutUser(subjectUserId)] : []),
   ...(search
     ? [
         {
