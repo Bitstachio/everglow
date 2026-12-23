@@ -26,6 +26,7 @@ import {
   EventSummaryDto,
 } from "./dto/event-lookup-response.dto";
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
+import { eventLossAfter } from "./event-loss";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
 
 const personSelect = {
@@ -151,7 +152,7 @@ export class EventLookupService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const [limits, usage, openReports, organizers, members] = await Promise.all([
+    const [limits, usage, openReports, organizers, members, lossIfRestored, lossIfReviewEnds] = await Promise.all([
       this.eventPlanService.limitsOf(event),
       this.eventPlanService.usageFor([eventId]),
       this.openReportsByQueue(eventId),
@@ -162,6 +163,8 @@ export class EventLookupService {
         take: LISTED_ORGANIZERS,
       }),
       this.pageOfMembers(eventId, {}),
+      eventLossAfter(this.prisma, eventId, "RESTORE"),
+      eventLossAfter(this.prisma, eventId, "END_REVIEW"),
     ]);
     this.logger.info({ event: "event.viewed", eventId, moderatorId, audit: true }, "A moderator opened an event");
     return {
@@ -171,6 +174,8 @@ export class EventLookupService {
       galleryClosedAt: event.galleryClosedAt,
       galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
+      lossIfRestored,
+      lossIfReviewEnds,
       openReports,
       organizers: organizers.map(toMember),
       members,
