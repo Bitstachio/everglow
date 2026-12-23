@@ -1,0 +1,62 @@
+name: Review check
+
+# Sets the "Review" status on a pull request: passed once its current version was
+# reviewed. .github/scripts/review-check.mjs has the rules. It blocks a merge only
+# while "Review" is a required status check of main.
+#
+# These events have a token that can write, so nothing from the pull request may
+# run here: the script comes from the default branch, and git only reads the rest.
+on:
+  pull_request_target:
+    # "edited" covers a new base.
+    types: [opened, reopened, synchronize, edited]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+
+# One at a time for a pull request, so an older run can't overwrite a newer one.
+concurrency:
+  group: review-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event_name == 'issue_comment' && !contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Automated review') && github.run_id || 'status' }}
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    name: Set the review status
+    # Other comments change nothing. A review from a fork gets a token that can't write.
+    if: >-
+      (github.event_name != 'issue_comment' ||
+        (github.event.issue.pull_request && contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Automated review'))) &&
+      (github.event_name != 'pull_request_review' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write # the "Review" status
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Set the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          pull="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          gh api "$pull" > "$RUNNER_TEMP/pull.json"
+          gh api "$pull/reviews?per_page=100" --paginate --slurp > "$RUNNER_TEMP/reviews.json"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" --paginate --slurp > "$RUNNER_TEMP/comments.json"
+          git fetch --quiet origin "refs/pull/$PR_NUMBER/head"
+          node .github/scripts/review-check.mjs "$RUNNER_TEMP/pull.json" "$RUNNER_TEMP/reviews.json" "$RUNNER_TEMP/comments.json" > "$RUNNER_TEMP/status.json"
+          cat "$RUNNER_TEMP/status.json"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(jq -r .head.sha "$RUNNER_TEMP/pull.json")" --input "$RUNNER_TEMP/status.json" > /dev/null
