@@ -107,19 +107,20 @@ export const eventAsShown = async (prisma: PrismaClient, id: string, decision: E
 /** The report as a moderator's page shows it at this moment, for an action that isn't about an old page. */
 export const reportAsShown = (prisma: PrismaClient, id: string) => prisma.report.findUniqueOrThrow({ where: { id } });
 
-/** Until one request waits for a row another one has locked. */
-export const untilOneWaits = async (prisma: PrismaClient): Promise<void> => {
+/** Until this many requests wait for a row another one has locked. */
+export const untilSomeWait = async (prisma: PrismaClient, count: number): Promise<void> => {
   for (let tries = 0; tries < 100; tries++) {
-    const [{ waiting }] = await prisma.$queryRaw<{ waiting: boolean }[]>`
-      SELECT EXISTS (
-        SELECT 1 FROM pg_stat_activity
-        WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
-      ) AS waiting`;
-    if (waiting) return;
+    const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+    if (waiting >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error("Nobody ever waited.");
+  throw new Error(`Never saw ${count} waiting.`);
 };
+
+/** Until one request waits for a row another one has locked. */
+export const untilOneWaits = (prisma: PrismaClient): Promise<void> => untilSomeWait(prisma, 1);
 
 export const quietLogger = () => ({
   setContext: jest.fn(),
