@@ -72,7 +72,7 @@ To go back, unset it and deploy.
 | `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=`, `?status=` and `?reason=` (repeat each for several), `?eventId=`, `?reporterId=`, `?subjectUserId=` and `?search=` (event title or report id) to look elsewhere. `?sort=TIME_LEFT` puts the most urgent first, by `dueAt`; `?sort=RECENTLY_CLOSED` the last closed. Reports about you come apart, under `aboutCaller` |
 | `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt`. Logged with your id (`report.viewed`) |
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |
-| `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target. `UPHOLD` closes one child-safety report about a member or an event as right, once they have been dealt with |
+| `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target, except child-safety ones when it decides something else. `UPHOLD` closes one child-safety report about a member or an event as right, once they have been dealt with |
 | `PUT /admin/reports/:reportId/hold`             | `{ until, reason }`: keep the report and its evidence past the retention window. `until` in the future, at most 3 years away |
 | `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). An actioned intimate image's copy is deleted at once |
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
@@ -81,7 +81,7 @@ To go back, unset it and deploy.
 | `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
 | `PATCH /admin/events/:eventId`                  | `{ title?, description? }`: fix the event's text                                                          |
 | `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
-| `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
+| `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`, except the child-safety ones               |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
 | `POST /admin/users/:userId/unsuspend`           | Lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
 
@@ -100,6 +100,7 @@ To go back, unset it and deploy.
    - **Fine:** `POST /admin/events/:eventId/restore` dismisses its event reports and lifts the review. Dismissing the last OPEN event report with `PATCH` lifts the review as well.
    - **Fixable:** fix the title or description, or remove the cover, then restore.
    - **An intimate-image report on the cover:** decide it on its own with `PATCH /admin/reports/:reportId`, whatever happens to the event. `REMOVE_PHOTO` removes the cover and every identical photo; `DISMISS` keeps it. Suspending or restoring the event leaves this report open.
+   - **A child-safety report about the event:** it stays open through all of these. Follow the child-safety steps below: `UPHOLD` it once the event is suspended or deleted, or `DISMISS` it.
    - **Not acceptable:** `POST /admin/events/:eventId/suspend`, or `DELETE /admin/events/:eventId`.
 5. **Repeat offenders**, and anyone who targets others across events: `POST /admin/users/:userId/suspend`.
 
@@ -113,13 +114,15 @@ An old report may name an account that has since been deleted. Use that id: the 
 
 A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held for a year from the moment it was filed.
 
+**Only your decision on it closes it.** Removing the photo or the person for another reason, suspending the account or the event, and restoring or deleting the event leave it OPEN, with its evidence. So one can still be waiting for you after its photo is gone: go through the steps below all the same.
+
 1. Look only as far as needed to judge whether it is apparent child sexual abuse material. Don't copy, forward or download it.
 2. **If it is:**
    1. Report it to the **NCMEC CyberTipline** "as soon as reasonably possible" (18 U.S.C. §2258A). Use the provider account set up for Everglow. Registration is a one-time task for the owner.
    2. For a Canadian user or event, report it to **Cybertip.ca**, and notify the police (S.C. 2011, c. 4).
    3. Record the reference: `PUT /admin/reports/:reportId/authority-report` with `{ reference, submittedAt }`. That stores `authorityReportedAt` and holds the report and its evidence until the later of its current hold and a year from the submission.
-   4. Remove the content: `PATCH` with `REMOVE_MEMBER` and `photos: DELETE`. The evidence copy is kept under the hold. Every identical copy of the photo in any event is removed with it, each under its own `CHILD_SAFETY` report that is already actioned, held for a year, and pages. Each page is a copy uploaded by someone else, or by the same person elsewhere. Find it with `GET /admin/reports?status=ACTIONED`, and handle its uploader with steps 2.1 to 2.3 and 2.5 on that report.
-   5. Suspend the account: `POST /admin/users/:userId/suspend`. It closes their member reports; their photo reports stay open, so remove those photos with step 4 first.
+   4. Remove the content: `PATCH` with `REMOVE_MEMBER` and `photos: DELETE`. Child-safety reports on their other photos stay open: look at each, and uphold it with `REMOVE_PHOTO`, which works on a photo that is gone too. The evidence copy is kept under the hold. Every identical copy of the photo in any event is removed with it, each under its own `CHILD_SAFETY` report that is already actioned, held for a year, and pages. Each page is a copy uploaded by someone else, or by the same person elsewhere. Find it with `GET /admin/reports?status=ACTIONED`, and handle its uploader with steps 2.1 to 2.3 and 2.5 on that report.
+   5. Suspend the account: `POST /admin/users/:userId/suspend`. It closes their ordinary member reports; their photo reports stay open, so remove those photos with step 4 first.
    6. **If the report is still open and is about a person or an event, close it as right:** `PATCH` with `UPHOLD`. It answers 422 until the account or event is suspended or gone, or the person is removed from the event, and says which to do. Never dismiss a report that was right. Before you close it, check that step 2.3 is done: nothing in `UPHOLD` asks for the reference, and `authorityReportedAt` stays null without one.
    7. Tell nobody involved why. Nothing the person sees may prejudice an investigation.
 3. **If it isn't:** `DISMISS` it. If it is still objectionable, use the ordinary verdicts instead.
