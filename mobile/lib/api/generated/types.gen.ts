@@ -1046,6 +1046,9 @@ export type ReportClosedReason =
  */
 export type ReportActorRole = "ORGANIZER" | "PLATFORM" | "SUBJECT" | "SYSTEM";
 
+/**
+ * Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.
+ */
 export type ReportEscalation =
   | "SEVERE_REASON"
   | "TARGET_IS_ORGANIZER"
@@ -1058,7 +1061,8 @@ export type ReportEscalation =
   | "SEVERE_DISMISSED"
   | "TARGET_DELETED"
   | "CHILD_SAFETY"
-  | "INTIMATE_IMAGE";
+  | "INTIMATE_IMAGE"
+  | "TARGET_IS_MODERATOR";
 
 export type ReportHoldReason = "CHILD_SAFETY" | "INTIMATE_IMAGE" | "LAW_ENFORCEMENT" | "LEGAL";
 
@@ -1130,6 +1134,9 @@ export type PlatformReportListItemDto = {
    * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
+  /**
+   * Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.
+   */
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -1230,6 +1237,9 @@ export type PlatformReportResponseDto = {
    * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
+  /**
+   * Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.
+   */
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -1264,7 +1274,7 @@ export type PlatformReportResponseDto = {
 };
 
 /**
- * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+ * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
  */
 export type PlatformReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS" | "UPHOLD";
 
@@ -1274,7 +1284,7 @@ export type ResolvePlatformReportDto = {
    */
   photos?: MemberPhotos;
   /**
-   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
    */
   action: PlatformReportResolutionAction;
 };
