@@ -360,7 +360,7 @@ The platform has these and more (§8), among them one verdict of its own:
 - when they delete the reported photo themselves;
 - when whoever filed it is removed from the event (§6).
 
-A report left open like this goes to the platform if it was with the organizers, and is marked `TARGET_IS_MODERATOR` in `escalationReasons`. That is how the dashboard can say why it is still open. The moderator it is about isn't shown the mark.
+A report left open like this goes to the platform if it was with the organizers, and is marked `TARGET_IS_MODERATOR` in `escalationReasons`. That is how the dashboard can say why it is still open. One that the decision would have left open whoever it was about gets no mark, such as a child-safety report when the decision was about something else. The moderator it is about isn't shown the mark.
 
 This rule hides what closing would give away, not everything. One child-safety or intimate-image report about an event puts it under review and hides its cover from everyone at once (§4), and other reasons don't. A moderator who organizes that event sees both, and can guess that a serious report is behind them. In the same way, a photo is hidden from its own uploader after one report for those reasons, nudity or violence (§5), and not after one for spam.
 
