@@ -26,10 +26,6 @@ export const MODERATION_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: "A report about the caller waits for another moderator, who has to do this too until it is decided",
   },
-  OWN_REPORT_WAITS: {
-    status: HttpStatus.FORBIDDEN,
-    message: "A report about the caller waits for another moderator, who has to do this too until it is decided",
-  },
   CANNOT_HANDLE_OWN_REPORT: {
     status: HttpStatus.FORBIDDEN,
     message: ({ reportId }: { reportId: string }) =>
