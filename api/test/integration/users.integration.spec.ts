@@ -196,6 +196,8 @@ describe("UsersController (integration)", () => {
     // mockReset (unlike jest.clearAllMocks) also removes mockResolvedValue
     // implementations, preventing stubs from leaking between tests
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     mockReset(auth0Management);
     mockReset(appleSiwa);
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));

@@ -112,6 +112,8 @@ describe("PhotosController (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     // Every event is on the free plan's first version unless a test says otherwise.
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
     prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
