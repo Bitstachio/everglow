@@ -28,7 +28,7 @@ Copy [`example.ts`](../scripts/preview/example.ts) to a folder outside the repo 
 | `setup` | Gets to the screen. Not in the video                                                  |
 | `play`  | What the video shows. End with a pause of two seconds. Leave it out for pictures only |
 
-In both, `app` has `open(route)`, `see(words)`, `tap(label or words)`, `type`, `erase`, `drag`, `pause(ms)` and `picture(name)`.
+In both, `app` has `open(route)`, `see(words)`, `tap(label or words)`, `type`, `erase`, `scroll(points)`, `drag(label or words, points)`, `pause(ms)` and `picture(name)`. Use `scroll` for a page or a list, and `drag` for what follows a finger, such as a sheet.
 
 ## Before and after
 

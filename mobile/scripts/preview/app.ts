@@ -140,7 +140,18 @@ export class App {
     }
   };
 
-  /** Puts a finger on something, moves it down by this many points (up when negative) and lets go. */
+  /** Scrolls the page under the middle of the screen down by this many points (up when negative). */
+  scroll = async (distance: number) => {
+    const { width, height } = this.page.viewport() ?? { width: 390, height: 844 };
+    await this.page.mouse.move(width / 2, height / 2);
+    const steps = Math.max(1, Math.round(Math.abs(distance) / 40));
+    for (let i = 0; i < steps; i++) {
+      await this.page.mouse.wheel({ deltaY: distance / steps });
+      await this.pause(FRAME);
+    }
+  };
+
+  /** Puts a finger on something, such as a sheet, moves it down by this many points (up when negative) and lets go. */
   drag = async (name: string, distance: number, ms = 400) => {
     const { x, y } = await this.find(name);
     const finger = await this.page.touchscreen.touchStart(x, y);
