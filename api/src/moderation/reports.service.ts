@@ -1314,6 +1314,10 @@ export class ReportsService {
       if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
+      // The insert locks the photo and then the event, a delete of the event the other way round.
+      if (target.photoId) {
+        await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${target.eventId}::uuid FOR KEY SHARE`;
+      }
       const [row] = await tx.report.createManyAndReturn({
         data: [
           {
