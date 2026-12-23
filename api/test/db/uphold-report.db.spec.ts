@@ -30,6 +30,7 @@ import { PlatformEnforcementService } from "src/moderation/platform/platform-enf
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
 import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
+import { lockEventReports } from "src/moderation/report-closure";
 import {
   addMember,
   changedAfter,
@@ -284,6 +285,31 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       const outcomes = await Promise.all([outcomeOf(uphold(reportId)), outcomeOf(uphold(reportId, second))]);
       expect(outcomes.filter((outcome) => outcome === "REPORT_ALREADY_RESOLVED")).toHaveLength(1);
     });
+  });
+
+  it("waits for a restore that is being saved, and then finds the event running", async () => {
+    const reportId = await newReport(aboutEvent);
+    await suspendEvent();
+    let upholding: Promise<unknown> | undefined;
+
+    await prisma.$transaction(async (tx) => {
+      // What a restore does first: the reports' lock, then the event.
+      await lockEventReports(tx, eventId);
+      await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null } });
+      upholding = outcomeOf(uphold(reportId));
+      // Until it is done, or waits for this transaction.
+      const isWaiting = async () =>
+        (
+          await prisma.$queryRaw<unknown[]>`
+            SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        ).length > 0;
+      let isDone = false;
+      void upholding.then(() => (isDone = true));
+      while (!isDone && !(await isWaiting())) await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    expect(await upholding).toBe("REPORTED_EVENT_STILL_ACTIVE");
+    expect(await find(reportId)).toMatchObject({ status: ReportStatus.OPEN });
   });
 
   describe("the moderator's own case", () => {
