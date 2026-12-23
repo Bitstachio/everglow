@@ -1,10 +1,10 @@
 import { applyDecorators } from "@nestjs/common";
 import { IsISO8601, IsRFC3339, ValidateBy } from "class-validator";
 
-/** The database can only compare with the years 1 to 9999, and a UTC offset can carry a date out of them. */
+/** The database refuses a year after 9999, and a UTC offset can carry a date into one. */
 const isComparable = (value: unknown): boolean => {
   const date = new Date(String(value));
-  return !Number.isNaN(date.getTime()) && /^(?!0000)\d{4}-/.test(date.toISOString());
+  return !Number.isNaN(date.getTime()) && /^\d{4}-/.test(date.toISOString());
 };
 
 /**
@@ -19,7 +19,7 @@ export const IsDateTime = (): PropertyDecorator =>
       name: "isComparableDateTime",
       validator: {
         validate: isComparable,
-        defaultMessage: () => "$property must be between the years 1 and 9999 in UTC",
+        defaultMessage: () => "$property must not be after the year 9999 in UTC",
       },
     }),
   );
