@@ -32,8 +32,8 @@ const PEOPLE = [
 ] as const;
 type Person = (typeof PEOPLE)[number];
 
-/** The event the report is about: what the moderator is in it. */
-const PLACES = ["visited", "organized"] as const;
+/** The event the report is about, by what the moderator is in it. They organized the last one when it was filed. */
+const PLACES = ["visited", "organized", "stopped organizing"] as const;
 type Place = (typeof PLACES)[number];
 
 /** The one thing the worlds differ in. */
@@ -197,7 +197,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       events[name] = eventId;
       const roles = {
         host: AccessLevel.ORGANIZER,
-        moderator: name === "organized" ? AccessLevel.ORGANIZER : AccessLevel.PARTICIPANT,
+        moderator: name !== "visited" ? AccessLevel.ORGANIZER : AccessLevel.PARTICIPANT,
         ana: AccessLevel.PARTICIPANT,
         ben: AccessLevel.PARTICIPANT,
       };
@@ -240,6 +240,10 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       data: { createdAt: filedAt, escalatedAt: escalatedAt && filedAt },
     });
     reports.own = id;
+    await client.eventAccess.updateMany({
+      where: { eventId: events["stopped organizing"], userId: ids.moderator },
+      data: { accessLevel: AccessLevel.PARTICIPANT },
+    });
     return world;
   };
 
@@ -256,11 +260,11 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   let startedAt: Date;
 
   type Answers = Record<string, string>;
-  const answersTo = async (world: World, methods: (method: string) => boolean, renew?: () => Promise<World>) => {
+  const answersTo = async (world: World, isAsked: (route: string) => boolean, renew?: () => Promise<World>) => {
     const answers: Answers = {};
     for (const [route, requests] of Object.entries(REQUESTS)) {
       const [method] = route.split(" ");
-      if (!methods(method)) continue;
+      if (!isAsked(route)) continue;
       const count = requests(world).length;
       for (let index = 0; index < count; index += 1) {
         const [path, body] = requests(world)[index];
@@ -274,7 +278,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     }
     return answers;
   };
-  const isRead = (method: string) => method === "GET";
+  const isRead = (route: string) => route.startsWith("GET");
 
   /** Everything the moderator is ever told, from the moment they are reported until it is decided, and after. */
   const everythingToldIn = async (place: Place, filed: Filed): Promise<Record<string, Answers>> => {
@@ -289,7 +293,14 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     await ask(world, "anotherModerator", "PUT", [`${own}/hold`, { until: inDays(30), reason: "CHILD_SAFETY" }]);
     expect((await ask(world, "anotherModerator", "PATCH", [own, { action: "DISMISS" }])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
-    told.tried = await answersTo(await renew(), (method) => !isRead(method), renew);
+    told.tried = await answersTo(await renew(), (route) => !isRead(route), renew);
+    const renewDecided = async () => {
+      const decided = await renew();
+      await reports.resolveAsPlatform(decided.reports.own, decided.ids.anotherModerator, "DISMISS");
+      return decided;
+    };
+    const isAboutEvents = (route: string) => !isRead(route) && route.includes("/admin/events");
+    told["tried once decided"] = await answersTo(await renewDecided(), isAboutEvents, renewDecided);
     return told;
   };
 
@@ -336,8 +347,32 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       told = await everythingToldIn(place, usual);
     });
 
-    it.each<[string, Partial<Filed>]>([["who filed it", { by: "ben" }]])("doesn't tell %s", async (_what, other) => {
+    it.each<[string, Partial<Filed>]>([
+      ["who filed it", { by: "ben" }],
+      ["that it is about child safety", { reason: ReportReason.CHILD_SAFETY }],
+      ["that it is about violence", { reason: ReportReason.VIOLENCE }],
+      ["that it is about a photo", { about: ReportTargetType.PHOTO }],
+      ["that it is about a photo and child safety", { about: ReportTargetType.PHOTO, reason: "CHILD_SAFETY" }],
+      ...(place !== "visited"
+        ? [["that it is about the event", { about: ReportTargetType.EVENT }] as [string, Partial<Filed>]]
+        : []),
+    ])("doesn't tell %s", async (_what, other) => {
       expect(differences(told, await everythingToldIn(place, { ...usual, ...other }))).toEqual([]);
+    });
+
+    // The one kind they can tell, on purpose: its legal deadline is shown to everyone (docs/moderation.md §8).
+    it("tells of an intimate image only by its deadline", async () => {
+      const image = { about: ReportTargetType.PHOTO, reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE };
+      const withoutDeadline = (answers: Record<string, Answers>) =>
+        JSON.parse(
+          JSON.stringify(answers)
+            .replace(/\\"removalDueAt\\":(null|\\"[^"]*\\")/g, "")
+            .replace(/\\"intimateImages\\":\{.*?\}\}/g, ""),
+        ) as Record<string, Answers>;
+      const other = await everythingToldIn(place, { ...usual, ...image });
+
+      expect(differences(told, other)).not.toEqual([]);
+      expect(differences(withoutDeadline(told), withoutDeadline(other))).toEqual([]);
     });
   });
 });
