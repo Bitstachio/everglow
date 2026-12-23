@@ -57,6 +57,12 @@ export const withBrowser = async <T>(run: (browser: Browser) => Promise<T>) => {
   const executablePath = CHROME.find((file) => file && existsSync(file));
   if (!executablePath) throw new Error("Google Chrome was not found. Set CHROME_PATH.");
   const userDataDir = mkdtempSync(path.join(tmpdir(), "everglow-preview-"));
+  // Chrome underlines words it doesn't know, at a random moment. The app doesn't.
+  mkdirSync(path.join(userDataDir, "Default"));
+  writeFileSync(
+    path.join(userDataDir, "Default", "Preferences"),
+    JSON.stringify({ browser: { enable_spellchecking: false } }),
+  );
   const browser = await puppeteer.launch({
     executablePath,
     userDataDir,
