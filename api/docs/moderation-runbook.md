@@ -77,8 +77,8 @@ To go back, unset it and deploy.
 | `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). An actioned intimate image's copy is deleted at once |
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
 | `POST /admin/events/:eventId/lift-review`       | End an event's review                                                                                     |
-| `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only                                         |
-| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event                                       |
+| `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
+| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
 | `PATCH /admin/events/:eventId`                  | `{ title?, description? }`: fix the event's text                                                          |
 | `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
@@ -95,7 +95,7 @@ To go back, unset it and deploy.
 2. Look at the evidence if the reason needs it.
 3. Decide with `PATCH /admin/reports/:reportId`:
    - **Violates the terms:** `REMOVE_PHOTO` for a photo, `REMOVE_MEMBER` for a person (`photos: DELETE` to remove all their photos in the event). On a photo that is already gone, `REMOVE_PHOTO` upholds the report.
-   - **Doesn't:** `DISMISS`. A photo hidden by its reports comes back.
+   - **Doesn't:** `DISMISS`. A photo hidden by its reports comes back. After the gallery has closed it is deleted instead, as are all the event's photos once its last event report is dismissed: `photosDeletedIfDismissed` on the report says how many.
 4. For a report about the event itself, decide on the event:
    - **Fine:** `POST /admin/events/:eventId/restore` dismisses its event reports and lifts the review. Dismissing the last OPEN event report with `PATCH` lifts the review as well.
    - **Fixable:** fix the title or description, or remove the cover, then restore.
@@ -105,7 +105,7 @@ To go back, unset it and deploy.
 
 ## Lifting a suspension
 
-`POST /admin/users/:userId/unsuspend`, then restore the account's events one by one. 204 means the person isn't suspended any more.
+`POST /admin/users/:userId/unsuspend`, then restore the account's events one by one: until then they stay suspended and their photos are kept. 204 means the person isn't suspended any more.
 
 An old report may name an account that has since been deleted. Use that id: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
 

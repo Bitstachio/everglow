@@ -14,7 +14,7 @@ import {
   reservedEarlier,
   UploadReservation,
   UploadReservationRow,
-} from "./photo-upload-request";
+} from "./photo-request-key";
 import {
   STORAGE_RESERVATION_MAX_ATTEMPTS,
   STORAGE_RESERVATION_RETRY_DELAY_MS,

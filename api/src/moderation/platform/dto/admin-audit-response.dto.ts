@@ -62,6 +62,16 @@ export class AdminAuditDetailsDto {
   @ApiPropertyOptional({ description: "ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them." })
   suspendedEvents?: number;
 
+  @ApiPropertyOptional({
+    type: String,
+    format: "date-time",
+    nullable: true,
+    description:
+      "EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't " +
+      "change.",
+  })
+  galleryClosesAt?: string | null;
+
   @ApiPropertyOptional({ description: "A verdict: whether it ended the event's review too." })
   reviewLifted?: boolean;
 

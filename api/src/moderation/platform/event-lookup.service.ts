@@ -13,7 +13,7 @@ import {
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { EventStatus, eventStatusOf } from "src/events/events.constants";
 import { EventLimits, EventPlanService, EventUsage, eventsInGalleryState } from "src/plans/event-plan.service";
-import { calendarDateOf } from "src/plans/gallery-schedule";
+import { calendarDateOf, galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import {
@@ -169,6 +169,7 @@ export class EventLookupService {
       date: calendarDateOf(event.date),
       galleryWindowDays: event.galleryWindowDays,
       galleryClosedAt: event.galleryClosedAt,
+      galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
       openReports,
       organizers: organizers.map(toMember),

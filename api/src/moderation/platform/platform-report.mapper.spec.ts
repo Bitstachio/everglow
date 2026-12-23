@@ -68,9 +68,10 @@ describe("PlatformReportMapper", () => {
     const evidenceS3Key = `evidence/${reportId}/${objectS3Key}`;
     const sha256 = "a".repeat(64);
 
-    const live = PlatformReportMapper.toResponseDto(report());
+    const live = PlatformReportMapper.toResponseDto(report(), 0);
     const copied = PlatformReportMapper.toResponseDto(
       report({ evidence: evidence({ evidenceS3Key, sha256, quarantinedAt: now }) }),
+      0,
     );
 
     expect(live.evidence).toEqual({
@@ -97,7 +98,7 @@ describe("PlatformReportMapper", () => {
     const closed = report({ ...closure, status: "ACTIONED", resolvedAt: now });
 
     expect(PlatformReportMapper.toListItemDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
-    expect(PlatformReportMapper.toResponseDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    expect(PlatformReportMapper.toResponseDto(closed, null)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
     for (const field of Object.keys(closure)) {
       expect(ReportMapper.toResponseDto(closed)).not.toHaveProperty(field);
     }
