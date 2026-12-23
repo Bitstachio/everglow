@@ -62,11 +62,11 @@ export const changedAfter = (
  */
 export const clientChangedMidRead = (sql: RegExp, change: () => Promise<unknown>): PrismaClient => {
   const adapter = new PrismaPg({ connectionString: dbUrl as string });
-  const connect = adapter.connect.bind(adapter);
+  const connect = adapter.connect.bind(adapter) as typeof adapter.connect;
   let changed = false;
   adapter.connect = async () => {
     const connection = await connect();
-    const queryRaw = connection.queryRaw.bind(connection);
+    const queryRaw = connection.queryRaw.bind(connection) as typeof connection.queryRaw;
     connection.queryRaw = async (query) => {
       const result = await queryRaw(query);
       if (!changed && sql.test(query.sql)) {

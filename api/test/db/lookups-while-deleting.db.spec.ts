@@ -65,7 +65,11 @@ describeDbSuite("lookups while deleting")("Lookups while what they list is delet
 
     const openWhileDeleting = (table: "EventAccess" | "EventBan") =>
       readWhile(
-        () => prisma.event.delete({ where: { id: goneId } }),
+        async () => {
+          // Time for whatever is read at the same moment, such as a count that doesn't wait for the list.
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          await prisma.event.delete({ where: { id: goneId } });
+        },
         new RegExp(`^SELECT .*"createdAt".* FROM "public"."${table}"`),
         (client) => new AccountLookupService(client as never, quietLogger() as never).open(moderatorId, userId),
       );
@@ -100,7 +104,15 @@ describeDbSuite("lookups while deleting")("Lookups while what they list is delet
         await createUser(prisma, SUB_PREFIX),
         await createUser(prisma, SUB_PREFIX),
       ];
-      for (const id of [goneId, keptId]) await addMember(prisma, eventId, id, AccessLevel.ORGANIZER);
+      // The one who goes joined first, so the list of events names them.
+      await prisma.eventAccess.createMany({
+        data: [goneId, keptId].map((userId, day) => ({
+          eventId,
+          userId,
+          accessLevel: AccessLevel.ORGANIZER,
+          createdAt: new Date(Date.UTC(2026, 0, 1 + day)),
+        })),
+      });
     });
 
     const lookUpWhileDeleting = <T>(sql: RegExp, read: (lookup: EventLookupService) => Promise<T>) =>
