@@ -1449,7 +1449,7 @@ export type EditEventAsPlatformDto = {
 
 export type ShownAccountStateDto = {
   /**
-   * `suspendedAt` as the page showed it. Null for a deleted account, which has no page.
+   * `suspendedAt` as the page showed it. Null for the id of a deleted account, which has no page: that lifts whatever suspension it left. A date is compared for a deleted account too.
    */
   suspendedAt: string | null;
 };
