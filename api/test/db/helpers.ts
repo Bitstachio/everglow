@@ -60,6 +60,11 @@ export const outcomeOf = (request: Promise<unknown>): Promise<unknown> =>
     (error: unknown): unknown => (error instanceof ApiException ? error.code : error),
   );
 
+/** The account as a moderator's page shows it at this moment. A deleted one has no page. */
+export const accountAsShown = async (prisma: PrismaClient, id: string) => ({
+  suspendedAt: (await prisma.user.findUnique({ where: { id }, select: { suspendedAt: true } }))?.suspendedAt ?? null,
+});
+
 /** The event as a moderator's page shows it at this moment, before they restore it or end its review. */
 export const eventAsShown = async (prisma: PrismaClient, id: string, decision: EventDecision) => {
   const event = await prisma.event.findUnique({ where: { id }, select: { suspendedAt: true, underReviewAt: true } });

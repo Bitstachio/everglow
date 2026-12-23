@@ -24,6 +24,7 @@ import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { UserAvatarService } from "src/users/user-avatar.service";
 import { UsersService } from "src/users/users.service";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -203,7 +204,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await isSuspended(eventId)).toBe(false);
       expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("LAST_ORGANIZER");
 
-      await enforcementOn(a).unsuspendUser(suspended, randomUUID());
+      await enforcementOn(a).unsuspendUser(suspended, randomUUID(), await accountAsShown(b, suspended));
       expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("succeeded");
     });
 
@@ -216,7 +217,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       await suspend(a, second);
       expect(await isSuspended(eventId)).toBe(true);
 
-      await enforcementOn(a).unsuspendUser(second, randomUUID());
+      await enforcementOn(a).unsuspendUser(second, randomUUID(), await accountAsShown(b, second));
       expect(await isSuspended(eventId)).toBe(true);
     });
 
@@ -342,7 +343,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
     let sub: string;
 
     const signInOn = (prisma: unknown) => usersOn(prisma).resolveByProviderSub(sub, Math.floor(Date.now() / 1000));
-    const lift = () => enforcementOn(b).unsuspendUser(formerUserId, moderatorId);
+    const lift = () => enforcementOn(b).unsuspendUser(formerUserId, moderatorId, { suspendedAt: null });
     const suspendedAtOf = async (id: string) => (await a.user.findUniqueOrThrow({ where: { id } })).suspendedAt;
 
     beforeEach(async () => {

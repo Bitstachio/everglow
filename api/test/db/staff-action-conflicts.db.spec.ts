@@ -22,6 +22,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
+import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { EventText } from "src/moderation/platform/event-state";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
@@ -29,6 +30,7 @@ import { PhotoVisibilityService } from "src/moderation/photo-visibility.service"
 import { ReportsService } from "src/moderation/reports.service";
 import { AbilityFactory } from "src/casl/ability.factory";
 import {
+  accountAsShown,
   addMember,
   cleanUp,
   createEvent,
@@ -106,10 +108,10 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
   const eventNow = () => prisma.event.findUniqueOrThrow({ where: { id: eventId } });
   const setEvent = (data: Prisma.EventUncheckedUpdateInput) => prisma.event.update({ where: { id: eventId }, data });
 
-  /** What a request ended with: "done", or the 409's `lastChange`. Anything else fails the test. */
   /** A hold set from a page opened just before. */
   const hold = async (reportId: string, moderatorId: string, until: Date, reason: ReportHoldReason) =>
     moderation.setHold(reportId, moderatorId, until, reason, await reportAsShown(prisma, reportId));
+  /** What a request ended with: "done", or the 409's `lastChange`. Anything else fails the test. */
   const answerTo = (request: Promise<unknown>): Promise<unknown> =>
     request.then(
       () => "done",
@@ -551,6 +553,90 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       await setEvent({ suspendedAt: new Date() });
 
       expect(await answerTo(restore(old))).toEqual(unknownChange);
+    });
+  });
+
+  describe("suspending an event", () => {
+    const suspend = (moderatorId = me, loss?: EventLossDto) => enforcement.suspendEvent(eventId, moderatorId, loss);
+
+    it("suspends it once when three moderators do it at the same moment, and all of them get what they wanted", async () => {
+      expect(await Promise.all(moderators.map((id) => answerTo(suspend(id))))).toEqual(["done", "done", "done"]);
+
+      expect(await eventEntries()).toMatchObject([{ action: "EVENT_SUSPENDED" }]);
+    });
+
+    it("keeps the time of the first suspension, which its gallery is given back from", async () => {
+      await suspend(someoneElse);
+      const { suspendedAt } = await eventNow();
+      await suspend();
+
+      expect((await eventNow()).suspendedAt).toEqual(suspendedAt);
+    });
+
+    it("is refused when it would delete an event nobody is in, unless the page said so", async () => {
+      await newReport({ targetType: ReportTargetType.EVENT, reportedUserId: null });
+      const old = (await eventAsShown(prisma, eventId, "SUSPEND")).loss;
+      await prisma.eventAccess.deleteMany({ where: { eventId } });
+
+      expect(await answerTo(suspend(me, old))).toEqual(unknownChange);
+      // From a report's page, which knows nothing of the event.
+      expect(await answerTo(suspend())).toEqual(unknownChange);
+      expect((await eventNow()).suspendedAt).toBeNull();
+      expect(await prisma.report.count({ where: { eventId, status: "OPEN" } })).toBe(1);
+
+      const { loss } = await eventAsShown(prisma, eventId, "SUSPEND");
+      expect(loss).toEqual({ photos: 0, event: true });
+      expect(await answerTo(suspend(me, loss))).toBe("done");
+    });
+  });
+
+  describe("suspending an account and lifting its suspension", () => {
+    const accountEntries = () => prisma.adminAuditEntry.findMany({ where: { targetUserId: memberId } });
+    const suspendedAtNow = async () => (await accountAsShown(prisma, memberId)).suspendedAt;
+    const lift = (page: { suspendedAt: Date | null }, moderatorId = me) =>
+      enforcement.unsuspendUser(memberId, moderatorId, page);
+
+    it("suspends it once when three moderators do it at the same moment", async () => {
+      const suspendAll = moderators.map((id) => answerTo(enforcement.suspendUser(memberId, id)));
+
+      expect(await Promise.all(suspendAll)).toEqual(["done", "done", "done"]);
+      expect(await accountEntries()).toMatchObject([{ action: "ACCOUNT_SUSPENDED" }]);
+    });
+
+    it("keeps a suspension given since the page was opened, and says who gave it", async () => {
+      await enforcement.suspendUser(memberId, someoneElse);
+      const old = await accountAsShown(prisma, memberId);
+      await lift(old, someoneElse);
+      await enforcement.suspendUser(memberId, moderators[2]);
+
+      expect(await answerTo(lift(old))).toEqual(changedBy(moderators[2]));
+      expect(await suspendedAtNow()).not.toBeNull();
+    });
+
+    it("names nobody for a suspension the account brought along from a deleted one", async () => {
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: anHourAgo() } });
+
+      expect(await answerTo(lift({ suspendedAt: null }))).toEqual(unknownChange);
+    });
+
+    it("lets one of three moderators lift it at the same moment, and tells the others who", async () => {
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: anHourAgo() } });
+      const page = await accountAsShown(prisma, memberId);
+
+      const answers = await Promise.all(moderators.map((id) => answerTo(lift(page, id))));
+
+      const [entry, ...others] = await accountEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
+    });
+
+    it("answers the same moderator's requests at the same moment as done, and records them once", async () => {
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: anHourAgo() } });
+      const page = await accountAsShown(prisma, memberId);
+
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(lift(page))))).toEqual(["done", "done", "done"]);
+      expect(await accountEntries()).toHaveLength(1);
+      expect(await suspendedAtNow()).toBeNull();
     });
   });
 

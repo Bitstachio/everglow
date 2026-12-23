@@ -105,6 +105,8 @@ export type World = {
   eventId: string;
   /** The event's state as a moderator's page shows it. */
   shown: { suspendedAt: Date | null; underReviewAt: Date | null };
+  /** Since when the suspended accounts are. */
+  accountsSuspendedAt: Date;
   /** Tells its cover from another one. */
   coverVersion: string;
   participantToken: string;
@@ -306,6 +308,7 @@ export const createWorld = async (
     ids,
     eventId,
     shown,
+    accountsSuspendedAt: now,
     coverVersion: coverVersionOf(coverS3Key)!,
     participantToken,
     viewerToken,

@@ -1061,20 +1061,21 @@ describe("Platform moderation (integration)", () => {
 
   describe("POST /admin/users/:userId/unsuspend", () => {
     const targetId = "77777777-7777-7777-7777-777777777777";
+    const suspendedAt = new Date("2026-12-01T00:00:00.000Z");
     const moderator = () => ({ ...buildUserWithDetails(), platformRole: "MODERATOR" }) as never;
 
     it("lifts the account's suspension and any its identity's tombstone carries", async () => {
       prisma.user.findUnique
         .mockResolvedValueOnce(moderator())
-        .mockResolvedValueOnce({ suspendedAt: new Date(), providerSub: "google-oauth2|77" } as never);
-      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+        .mockResolvedValueOnce({ suspendedAt, providerSub: "google-oauth2|77" } as never);
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
+        .send({ shown: { suspendedAt } })
         .expect(204);
 
-      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: targetId }, data: { suspendedAt: null } });
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: targetId }, data: { suspendedAt: null } });
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
         where: { providerSubHash: hashProviderSub("google-oauth2|77"), suspendedAt: { not: null } },
         data: { suspendedAt: null },
@@ -1088,6 +1089,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
+        .send({ shown: { suspendedAt } })
         .expect(204);
 
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
@@ -1104,7 +1106,73 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
         .set(authHeader())
+        .send({ shown: { suspendedAt } })
         .expect(404);
+    });
+
+    it("returns 400 without the suspension the page showed, lifting nothing", async () => {
+      asModerator(prisma);
+
+      for (const body of [undefined, {}, { shown: null }, { shown: {} }, { shown: { suspendedAt: "yesterday" } }]) {
+        const response = await request(httpServer)
+          .post(adminPath(`users/${targetId}/unsuspend`))
+          .set(authHeader())
+          .send(body)
+          .expect(400);
+        expectApiError(response.body, BAD_REQUEST_CODE);
+      }
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("POST /admin/events/:eventId/suspend", () => {
+    const suspend = (body?: object) =>
+      request(httpServer)
+        .post(adminPath(`events/${TEST_EVENT_ID}/suspend`))
+        .set(authHeader())
+        .send(body);
+
+    /** Nobody is in it, and one report about it is all that keeps it. */
+    const asLastKeptByItsReport = () => {
+      asModerator(prisma);
+      prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 0 } } as never);
+      prisma.report.findMany.mockImplementation(((args: { where: object }) =>
+        Promise.resolve("reason" in args.where ? [{ id: TEST_REPORT_ID }] : [])) as never);
+      prisma.report.count.mockResolvedValue(1);
+      prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      prisma.photo.count.mockResolvedValue(3);
+    };
+
+    it("suspends an event from a request with no body, as a report's page sends it", async () => {
+      asModerator(prisma);
+      prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 1 } } as never);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.report.updateMany.mockResolvedValue({ count: 0 });
+
+      await suspend().expect(204);
+
+      expect(prisma.event.update).toHaveBeenCalled();
+    });
+
+    it("answers 409 to it when the suspension would delete the event, and suspends once the page said so", async () => {
+      asLastKeptByItsReport();
+
+      const refused = await suspend().expect(409);
+      expectApiError(refused.body, "CHANGED_SINCE_SHOWN");
+      expect(prisma.event.update).not.toHaveBeenCalled();
+
+      await suspend({ shown: { loss: { photos: 3, event: true } } }).expect(204);
+      expect(prisma.event.update).toHaveBeenCalled();
+    });
+
+    it("returns 400 for a loss that can't be read, suspending nothing", async () => {
+      asModerator(prisma);
+
+      for (const shown of [null, {}, { loss: null }, { loss: { photos: -1, event: false } }]) {
+        await suspend({ shown }).expect(400);
+      }
+      expect(prisma.event.update).not.toHaveBeenCalled();
     });
   });
 

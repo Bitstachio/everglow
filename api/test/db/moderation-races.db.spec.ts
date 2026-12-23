@@ -38,6 +38,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -642,19 +643,16 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     it("lifts the suspension its tombstone carries", async () => {
       await a.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
       const providerSubHash = "f".repeat(64);
-      const late = enforcementOn(
-        changedAfter(a, "User", "findUnique", () =>
-          b.$transaction([
-            b.deletedProviderSub.create({
-              data: { providerSubHash, formerUserId: memberId, suspendedAt: new Date() },
-            }),
-            b.user.delete({ where: { id: memberId } }),
-          ]),
-        ),
-      );
+      const shown = await accountAsShown(a, memberId);
+      await b.$transaction([
+        b.deletedProviderSub.create({
+          data: { providerSubHash, formerUserId: memberId, suspendedAt: new Date() },
+        }),
+        b.user.delete({ where: { id: memberId } }),
+      ]);
 
       try {
-        expect(await outcomeOf(late.unsuspendUser(memberId, organizerId))).toBe("succeeded");
+        expect(await outcomeOf(enforcementOn(a).unsuspendUser(memberId, organizerId, shown))).toBe("succeeded");
         const tombstone = await a.deletedProviderSub.findUniqueOrThrow({ where: { providerSubHash } });
         expect(tombstone.suspendedAt).toBeNull();
       } finally {
