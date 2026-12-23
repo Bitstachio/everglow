@@ -71,7 +71,7 @@ xcrun simctl openurl booted "everglowmobile:///events/<eventId>/settings"
 xcrun simctl openurl booted "everglowmobile:///join/<envelope token>"
 ```
 
-The app caches what it last loaded. After changing rows in the database, relaunch the app (`xcrun simctl terminate booted com.anonymous.everglow-mobile`, then open it) before checking the screen.
+The app caches what it last loaded. After changing rows in the database, relaunch the app (`xcrun simctl terminate booted social.everglow.app`, then open it) before checking the screen.
 
 Some cases need a second person on another device or simulator signed in as another account (marked **2 devices**). Push notifications need a physical device.
 

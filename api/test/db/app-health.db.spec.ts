@@ -47,7 +47,8 @@ describeDbSuite("app health")("how the background work is doing, against Postgre
   let module: TestingModule;
   let service: AppHealthService;
 
-  const healthOf = async (job: string) => (await service.appHealth(NOW)).jobs.find((health) => health.job === job)!;
+  const healthOf = async (job: string, now = NOW) =>
+    (await service.appHealth(now)).jobs.find((health) => health.job === job)!;
   const ran = (job: string, day: string, data: Partial<Prisma.JobRunDayUncheckedCreateInput>) =>
     db.jobRunDay.create({ data: { job, day: date(day), runs: 1, failures: 0, ...data } });
 
@@ -101,6 +102,14 @@ describeDbSuite("app health")("how the background work is doing, against Postgre
     await db.jobRunDay.updateMany({ where: { job: HOURLY }, data: { lastSucceededAt: at("10T15:01") } });
     // Due at 16:00, and a run can take that long to be written.
     expect(await healthOf(HOURLY)).toMatchObject({ status: "HEALTHY", expectedAt: at("10T16:00") });
+  });
+
+  it("is on time until half an hour after a run was due, and late a moment later", async () => {
+    await ran(HOURLY, "10", { lastStartedAt: at("10T14:00"), lastSucceededAt: at("10T14:01") });
+    const limit = at("10T15:30");
+
+    expect(await healthOf(HOURLY, limit)).toMatchObject({ status: "HEALTHY", expectedAt: at("10T15:00") });
+    expect((await healthOf(HOURLY, new Date(limit.getTime() + 1))).status).toBe("LATE");
   });
 
   it("is late, not unseen, when it stopped weeks ago", async () => {
