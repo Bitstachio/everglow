@@ -48,11 +48,13 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  reportAsShown,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|modraces|";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const NEVER_REPORTED = { authorityReference: null, authorityReportedAt: null };
 
 describeDbSuite("moderation races")("moderation races against Postgres", () => {
   const a = newClient();
@@ -664,12 +666,18 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         "shorter hold set",
         (service, id) => service.setHold(id, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL),
       ],
-      ["hold released", (service, id) => service.releaseHold(id, organizerId)],
+      ["hold released", async (service, id) => service.releaseHold(id, organizerId, await reportAsShown(b, id))],
     ])("keeps a year from a report to the authorities when a %s at the same time", async (_, act) => {
-      const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
+      const reportId = await newReport({
+        queue: "PLATFORM",
+        reason: ReportReason.CHILD_SAFETY,
+        holdUntil: new Date(Date.now() + 2 * DAY_MS),
+        holdReason: ReportHoldReason.CHILD_SAFETY,
+      });
       const submittedAt = new Date();
       const started: Promise<unknown>[] = [];
-      const record = () => platformOn(b).recordAuthorityReport(reportId, organizerId, "case", submittedAt);
+      const record = () =>
+        platformOn(b).recordAuthorityReport(reportId, organizerId, "case", NEVER_REPORTED, submittedAt);
       const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(record, started)));
 
       expect(await outcomeOf(act(late, reportId))).toBe("succeeded");
@@ -686,7 +694,9 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       const hold = () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL);
       const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(hold, started)));
 
-      expect(await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case"))).toBe("succeeded");
+      expect(await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case", NEVER_REPORTED))).toBe(
+        "succeeded",
+      );
       expect(await started[0]).toBe("succeeded");
       expect(await holdOf(reportId)).toEqual(until);
     });

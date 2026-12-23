@@ -39,6 +39,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  reportAsShown,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -387,6 +388,8 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     const withSubject = (subjectUserId: string | null) => ({
       note: NOTE,
       queue: ReportQueue.PLATFORM,
+      holdUntil: inADay(),
+      holdReason: "LEGAL" as const,
       evidence: { create: { objectS3Key: `photos/${randomUUID()}`, subjectUserId } },
     });
     const closedAndHeld = () => ({ status: ReportStatus.DISMISSED, resolvedAt: new Date(), holdUntil: inADay() });
@@ -417,10 +420,14 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       ["opened", (reportId, callerId) => moderation.openReport(reportId, callerId)],
       ["looked at", (reportId, callerId) => moderation.openEvidence(reportId, callerId)],
       ["held", (reportId, callerId) => moderation.setHold(reportId, callerId, inADay(), "LEGAL")],
-      ["released", (reportId, callerId) => moderation.releaseHold(reportId, callerId)],
+      [
+        "released",
+        async (reportId, callerId) => moderation.releaseHold(reportId, callerId, await reportAsShown(prisma, reportId)),
+      ],
       [
         "sent to the authorities",
-        (reportId, callerId) => moderation.recordAuthorityReport(reportId, callerId, "REF-1"),
+        async (reportId, callerId) =>
+          moderation.recordAuthorityReport(reportId, callerId, "REF-1", await reportAsShown(prisma, reportId)),
       ],
     ];
     const everyAction = aboutThem.flatMap(([about, arrange]) =>

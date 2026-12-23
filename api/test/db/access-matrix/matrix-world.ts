@@ -142,6 +142,9 @@ const scheduleOf = (state: EventState): Partial<Prisma.EventUncheckedCreateInput
 /** Most of the id: a run makes thousands of people, and 8 characters of it were now and then the same for two. */
 const usernameOf = (id: string): string => `mx${id.replaceAll("-", "").slice(0, 24)}`;
 
+/** How long the member report is held. */
+export const HELD_UNTIL = new Date("2030-01-01T00:00:00.000Z");
+
 /** One event with every kind of member in it, its reports, bans and blocks, and the people outside it. */
 export const createWorld = async (
   client: PrismaClient,
@@ -250,7 +253,15 @@ export const createWorld = async (
     await client.report.createMany({
       data: [
         { ...common, id: reports.photo, targetType: "PHOTO", photoId, reportedUserId: ids.uploader, reason: "SPAM" },
-        { ...common, id: reports.member, targetType: "MEMBER", reportedUserId: ids.reported, reason: "HARASSMENT" },
+        {
+          ...common,
+          id: reports.member,
+          targetType: "MEMBER",
+          reportedUserId: ids.reported,
+          reason: "HARASSMENT",
+          holdUntil: HELD_UNTIL,
+          holdReason: "LEGAL",
+        },
         {
           ...common,
           id: reports.event,
