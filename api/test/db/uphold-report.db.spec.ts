@@ -9,8 +9,10 @@
  * holding no moderators. It creates its own users and events and deletes them
  * afterwards. The logger is a stub.
  */
+import { BadRequestException, HttpException } from "@nestjs/common";
 import {
   AccessLevel,
+  AdminAuditAction,
   PlatformRole,
   Prisma,
   ReportActorRole,
@@ -21,8 +23,12 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { reportingDay } from "src/common/utils/reporting-day";
+import { ApiException } from "src/common/errors/api.exception";
 import { SafetyMetricsService } from "src/metrics/safety-metrics.service";
+import { AdminAuditLogService } from "src/moderation/platform/admin-audit-log.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
 import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import {
   addMember,
@@ -303,6 +309,106 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       await suspendMember();
       await uphold(reportId);
       expect(await entries()).toMatchObject([{ action: "REPORT_UPHELD", ownCase: true }]);
+    });
+  });
+
+  // UPHOLD is for child safety only, so one different answer to a moderator
+  // who is reported tells them that theirs is about that (docs/moderation.md §8).
+  describe("a report about the moderator who asks", () => {
+    const aboutThem: Record<ReportTargetType, () => Promise<string>> = {
+      MEMBER: () => newReport({ reportedUserId: moderatorId }),
+      EVENT: async () => {
+        await addMember(prisma, eventId, moderatorId, AccessLevel.ORGANIZER);
+        return newReport(aboutEvent);
+      },
+      PHOTO: async () => {
+        const photoId = await createPhoto(prisma, eventId, moderatorId);
+        const evidence = { create: { objectS3Key: `photos/${photoId}`, subjectUserId: moderatorId } };
+        return newReport({ targetType: ReportTargetType.PHOTO, photoId, reportedUserId: moderatorId, evidence });
+      },
+    };
+    const lists = new PlatformModerationService(prisma as never, {} as never, {} as never, logger as never);
+    const auditLog = new AdminAuditLogService(prisma as never, logger as never);
+
+    /** Every UPHOLD there is, of a report in every state, about something in every state: the whole answers. */
+    const answersTo = async (reportId: string) => {
+      const answers: unknown[] = [];
+      for (const suspendedAt of [null, new Date()]) {
+        await prisma.event.update({ where: { id: eventId }, data: { suspendedAt } });
+        for (const status of Object.values(ReportStatus)) {
+          for (const authorityReportedAt of [null, new Date()]) {
+            const resolvedAt = status === ReportStatus.OPEN ? null : new Date();
+            const authorityReference = authorityReportedAt && "CT-1";
+            await prisma.report.update({
+              where: { id: reportId },
+              data: { status, resolvedAt, authorityReportedAt, authorityReference },
+            });
+            for (const photos of [undefined, "KEEP", "DELETE"] as const) {
+              const error: unknown = await upholdOn(prisma)
+                .uphold(reportId, moderatorId, photos)
+                .catch((error: unknown) => error);
+              answers.push(error instanceof HttpException ? [error.getStatus(), error.getResponse()] : error);
+            }
+          }
+        }
+      }
+      return answers;
+    };
+
+    it.each(Object.values(ReportTargetType))("answers the same whatever it is for (%s)", async (targetType) => {
+      const reportId = await aboutThem[targetType]();
+      await newModerator();
+
+      const refusal = new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
+      // The same report every time, so nothing but the reason can make a difference.
+      for (const reason of Object.values(ReportReason)) {
+        await prisma.report.update({ where: { id: reportId }, data: { reason } });
+        const answers = await answersTo(reportId);
+        expect(answers).toEqual(answers.map(() => [403, refusal.getResponse()]));
+      }
+      expect(await entries()).toEqual([]);
+    });
+
+    it("is answered by what it says when nobody else is left, since they may open it then", async () => {
+      const reportId = await aboutThem.MEMBER();
+      expect(await outcomeOf(uphold(reportId))).toBe("REPORTED_MEMBER_STILL_ACTIVE");
+      await prisma.report.update({ where: { id: reportId }, data: { reason: ReportReason.HARASSMENT } });
+      expect(await outcomeOf(uphold(reportId))).toBeInstanceOf(BadRequestException);
+    });
+
+    it("doesn't show them that it was upheld", async () => {
+      const reportId = await aboutThem.EVENT();
+      const second = await newModerator();
+      await suspendEvent();
+      await uphold(reportId, second);
+
+      const listed = async () => {
+        const page = await lists.listReports(moderatorId, { status: [ReportStatus.ACTIONED], eventId });
+        return PlatformReportMapper.toListResponseDto(page);
+      };
+      const upheld = await listed();
+      expect(upheld.items).toEqual([]);
+      expect(upheld.aboutCaller).toEqual([
+        {
+          id: reportId,
+          status: "ACTIONED",
+          createdAt: expect.any(Date) as Date,
+          removalDueAt: null,
+          waitsForAnotherModerator: true,
+        },
+      ]);
+      // An ordinary report that was decided looks the same.
+      await prisma.report.update({
+        where: { id: reportId },
+        data: { reason: ReportReason.SPAM, closedReason: ReportClosedReason.EVENT_SUSPENDED },
+      });
+      expect(await listed()).toEqual(upheld);
+
+      const logged = async (by: string, action?: AdminAuditAction[]) =>
+        (await auditLog.list(by, { action, actorId: second })).items.map((entry) => entry.report?.id);
+      expect(await logged(second, [AdminAuditAction.REPORT_UPHELD])).toEqual([reportId]);
+      expect(await logged(moderatorId, [AdminAuditAction.REPORT_UPHELD])).toEqual([]);
+      expect(await logged(moderatorId)).toEqual([]);
     });
   });
 
