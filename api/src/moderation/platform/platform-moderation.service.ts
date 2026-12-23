@@ -291,13 +291,16 @@ export class PlatformModerationService {
   /**
    * Keeps a report and its evidence past the retention window, until `until`:
    * a time in the future, at most MAX_HOLD_YEARS away. A report sent to the
-   * authorities is never held for less than a year from the submission.
+   * authorities is never held for less than a year from the submission. It
+   * replaces the hold before it, so it holds only for what the page showed
+   * (assertAsShown).
    */
   async setHold(
     reportId: string,
     moderatorId: string,
     until: Date,
     reason: ReportHoldReason,
+    shown: ShownHold,
     now: Date = new Date(),
   ): Promise<ReportWithEvidence> {
     const latest = new Date(now);
@@ -311,40 +314,42 @@ export class PlatformModerationService {
         ),
       );
     }
-    const { report, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { set, ownCase } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
       const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
       const holdUntil = current.authorityReportedAt
         ? laterOf(until, authorityPreservedUntil(current.authorityReportedAt))
         : until;
-      const report = await tx.report.update({
-        where: { id: reportId },
-        data: { holdUntil, holdReason: reason },
-        include: { evidence: true },
+      const after = { holdUntil, holdReason: reason };
+      const isSet = isAlready({ holdUntil: current.holdUntil, holdReason: current.holdReason }, after);
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown,
+        current: holdStateOf(current),
+        asked: { action: "REPORT_HOLD_SET", isSo: isSet },
+        whoChanged: whoChangedHold(tx, reportId),
       });
+      if (isRepeat || isSet) return { set: null, ownCase };
+
+      await tx.report.update({ where: { id: reportId }, data: after });
       await recordAdminAction(tx, {
         action: "REPORT_HOLD_SET",
         actorId: moderatorId,
         reportId,
-        eventId: report.eventId,
+        eventId: current.eventId,
         ownCase,
-        details: { holdUntil, holdReason: reason },
+        details: after,
       });
-      return { report, ownCase };
+      return { set: after, ownCase };
     });
-    this.logger.info(
-      {
-        event: "report.hold.set",
-        reportId,
-        moderatorId,
-        holdUntil: report.holdUntil,
-        holdReason: reason,
-        ownCase,
-        audit: true,
-      },
-      "Report held",
-    );
-    return report;
+    if (set) {
+      this.logger.info(
+        { event: "report.hold.set", reportId, moderatorId, ...set, ownCase, audit: true },
+        "Report held",
+      );
+    }
+    return this.getReport(reportId);
   }
 
   /**

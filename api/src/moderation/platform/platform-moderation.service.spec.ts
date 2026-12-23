@@ -179,7 +179,7 @@ describe("PlatformModerationService", () => {
       [
         "holding it",
         "report.hold.set",
-        () => service.setHold(reportId, moderatorId, new Date(now.getTime() + DAY_MS), "LEGAL", now),
+        () => service.setHold(reportId, moderatorId, new Date(now.getTime() + DAY_MS), "LEGAL", report(), now),
       ],
       [
         "releasing its hold",
@@ -432,13 +432,12 @@ describe("PlatformModerationService", () => {
     it("sets and releases a hold, logging both", async () => {
       const until = new Date("2028-01-01T00:00:00.000Z");
 
-      await service.setHold(reportId, moderatorId, until, "LEGAL", now);
+      await service.setHold(reportId, moderatorId, until, "LEGAL", held, now);
       await service.releaseHold(reportId, moderatorId, held, now);
 
       expect(prisma.report.update).toHaveBeenNthCalledWith(1, {
         where: { id: reportId },
         data: { holdUntil: until, holdReason: "LEGAL" },
-        include: { evidence: true },
       });
       expect(prisma.report.update).toHaveBeenNthCalledWith(2, {
         where: { id: reportId },
@@ -455,7 +454,7 @@ describe("PlatformModerationService", () => {
       ["now", now],
       ["more than 3 years away", new Date("2029-11-02T12:00:00.000Z")],
     ])("refuses a hold %s with 400, changing nothing", async (_, until) => {
-      await expect(service.setHold(reportId, moderatorId, until, "LEGAL", now)).rejects.toBeInstanceOf(
+      await expect(service.setHold(reportId, moderatorId, until, "LEGAL", held, now)).rejects.toBeInstanceOf(
         BadRequestException,
       );
       expect(prisma.report.update).not.toHaveBeenCalled();
@@ -464,7 +463,7 @@ describe("PlatformModerationService", () => {
     it("accepts a hold exactly 3 years away", async () => {
       const until = new Date("2029-11-01T12:00:00.000Z");
 
-      await service.setHold(reportId, moderatorId, until, "LEGAL", now);
+      await service.setHold(reportId, moderatorId, until, "LEGAL", held, now);
 
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { holdUntil: until, holdReason: "LEGAL" } }),
@@ -473,9 +472,10 @@ describe("PlatformModerationService", () => {
 
     it("never holds a report sent to the authorities for less than a year from the submission", async () => {
       const authorityReportedAt = new Date("2026-10-01T00:00:00.000Z");
-      prisma.report.findUnique.mockResolvedValue(report({ authorityReportedAt }) as never);
+      const shown = report({ authorityReportedAt });
+      prisma.report.findUnique.mockResolvedValue(shown as never);
 
-      await service.setHold(reportId, moderatorId, new Date("2026-12-01T00:00:00.000Z"), "LAW_ENFORCEMENT", now);
+      await service.setHold(reportId, moderatorId, new Date("2026-12-01T00:00:00.000Z"), "LAW_ENFORCEMENT", shown, now);
 
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({

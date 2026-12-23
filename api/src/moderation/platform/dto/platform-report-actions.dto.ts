@@ -44,6 +44,35 @@ export class ResolvePlatformReportDto extends ResolveReportDto {
   photosDeletedIfDismissed?: number | null;
 }
 
+/** The hold the page showed, with what else the decision depends on. */
+export class ShownHoldDto {
+  @ApiProperty({ enum: ReportStatus, enumName: "ReportStatus", description: "`status` as the page showed it." })
+  @IsEnum(ReportStatus)
+  status: ReportStatus;
+
+  @ApiProperty({ type: Date, nullable: true, description: "`holdUntil` as the page showed it." })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  holdUntil: Date | null;
+
+  @ApiProperty({
+    enum: ReportHoldReason,
+    enumName: "ReportHoldReason",
+    nullable: true,
+    description: "`holdReason` as the page showed it.",
+  })
+  @IsNullable()
+  @IsEnum(ReportHoldReason)
+  holdReason: ReportHoldReason | null;
+
+  @ApiProperty({ type: Date, nullable: true, description: "`authorityReportedAt` as the page showed it." })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  authorityReportedAt: Date | null;
+}
+
 export class SetReportHoldDto {
   @ApiProperty({
     description:
@@ -57,6 +86,16 @@ export class SetReportHoldDto {
   @ApiProperty({ enum: ReportHoldReason, enumName: "ReportHoldReason" })
   @IsEnum(ReportHoldReason)
   reason: ReportHoldReason;
+
+  @ApiProperty({
+    type: ShownHoldDto,
+    description: "What the page showed. A hold that is there now can be made shorter on purpose by sending it.",
+  })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownHoldDto)
+  shown: ShownHoldDto;
 }
 
 /**
