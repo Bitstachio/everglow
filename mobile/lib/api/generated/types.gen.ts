@@ -1261,7 +1261,7 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, on a report about the caller, and on one about an event in which a report about the caller is OPEN.
+   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or the event that another moderator has to decide.
    */
   photosDeletedIfDismissed: number | null;
 };
