@@ -16,7 +16,7 @@ import {
 import { ReportHoldReason, ReportStatus } from "generated/prisma/client";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
-import { ResolveReportDto } from "../../dto/resolve-report.dto";
+import { ReportVerdictDto } from "../../dto/resolve-report.dto";
 import { REPORT_RESOLUTION_ACTIONS } from "../../moderation.constants";
 import { EventLossDto } from "./event-loss.dto";
 
@@ -50,7 +50,7 @@ export class ShownBeforeDismissalDto {
  * upholds it. A report about the event itself takes DISMISS only; suspending
  * or deleting the event are their own endpoints.
  */
-export class ResolvePlatformReportDto extends ResolveReportDto {
+export class ResolvePlatformReportDto extends ReportVerdictDto {
   @ApiPropertyOptional({
     type: ShownBeforeDismissalDto,
     description:
