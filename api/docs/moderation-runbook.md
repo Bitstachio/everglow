@@ -74,7 +74,7 @@ To go back, unset it and deploy.
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |
 | `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target, except child-safety ones when it decides something else. `UPHOLD` closes one child-safety report about a member or an event as right, once they have been dealt with |
 | `PUT /admin/reports/:reportId/hold`             | `{ until, reason }`: keep the report and its evidence past the retention window. `until` in the future, at most 3 years away |
-| `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). An actioned intimate image's copy is deleted at once |
+| `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). The copy of an intimate image that was removed is deleted at once, whatever this report is about |
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
 | `POST /admin/events/:eventId/lift-review`       | End an event's review                                                                                     |
 | `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
@@ -132,7 +132,7 @@ A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held f
 The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S.C. §223a). The report hides the image from everyone at once; the deadline is the report's `removalDueAt`, 48 hours after filing. `report.removal_due_soon` pages at 36 hours and `report.removal_overdue` at 48 if it is still OPEN. If it is about you, hand it on at once: "A report about you stays shut to you", above.
 
 1. Check it is plausibly the person shown asking. A request by the person shown is enough. You don't have to prove it.
-2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes its evidence copy and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. On an event's cover it removes the cover. Either way every identical photo in any event goes too, for good, so judge the image first.
+2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes our evidence copies of it, those of other reports on the same image included, and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. Only a report under a hold and a child-safety report keep theirs. On an event's cover it removes the cover. Either way every identical photo in any event goes too, for good, so judge the image first.
 3. Requests from someone who isn't a member arrive through the website form (planned). File them as reports on their behalf.
 
 ## Law enforcement and legal requests
