@@ -542,6 +542,7 @@ export type {
   SafetyTotalsDto,
   SetReportHoldDto,
   ShownAuthorityReportDto,
+  ShownBeforeDismissalDto,
   ShownEventStateDto,
   ShownReviewDto,
   StandingDto,
