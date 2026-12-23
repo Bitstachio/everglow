@@ -351,7 +351,8 @@ The platform has these and more (§8), among them one verdict of its own:
 - when the event is suspended, restored or deleted;
 - when their photo or they themselves are removed for another report, or an identical photo is removed elsewhere (§7);
 - when another report about the same photo or person is dismissed or upheld, by the platform or by an organizer;
-- when they delete the reported photo themselves.
+- when they delete the reported photo themselves;
+- when whoever filed it is removed from the event (§6).
 
 A report left open like this goes to the platform if it was with the organizers, and is marked `TARGET_IS_MODERATOR` in `escalationReasons`. That is how the dashboard can say why it is still open. The moderator it is about isn't shown the mark.
 
@@ -361,7 +362,7 @@ This rule hides what closing would give away, not everything. One child-safety o
 - **What counts is the role at the moment of the other decision.** A report filed before someone got the role is kept open from then on. After the role is taken away, a report settles like anyone's, except that a marked one can still be upheld.
 - **It can always be closed**, also when what it is about is gone: `REMOVE_PHOTO` upholds a photo report, `REMOVE_MEMBER` or `UPHOLD` one about a person, `UPHOLD` one about an event, or `REMOVE_PHOTO` when it is about an intimate image, and `DISMISS` any. Someone who was removed already isn't told again.
 - **Until then it waits like any other**: its evidence is kept (§7), it is overdue after 24 hours with the platform, and it is announced again every week (§9).
-- **Two things still close it without a verdict.** One is still with the organizers when its reporter is removed from the event (§6). The other is the evidence job, for a report whose target has been gone for the longest we keep evidence (§7).
+- **Only the evidence job still closes it without a verdict**, when its target has been gone for the longest we keep evidence (§7).
 
 ### Closing without a verdict
 
@@ -471,7 +472,7 @@ Hiding is a **filter in the photo read paths**. `PhotoStatus` is untouched and n
 3. **A photo is hidden from everyone except the event's organizers after one OPEN report for nudity or violence**, or one OPEN automated report (§11). Leaving such a photo up while it collects more reports costs more than hiding a harmless one until someone looks.
 4. **A photo is hidden from everyone, organizers included, after one OPEN report with a reason in `PLATFORM_ONLY_REPORT_REASONS`.** Only the platform looks at it.
 5. **Resolving restores.** A dismissal brings the photo back for everyone, reporters included; a removal deletes it, so there is nothing to restore. **No other verdict un-hides a photo:** removing its uploader with `photos: KEEP` leaves the reports on it OPEN (§3), so it stays hidden until someone judges the photo itself.
-6. **Removed reporters stop counting.** Removing a member closes the non-severe `ORGANIZERS` reports they filed in the event as `REPORTER_REMOVED` (§6), so three accounts can't keep a host's photo hidden after the host has removed them. Their severe reports move to the platform instead, so a host can't clear a nudity report by removing whoever filed it.
+6. **Removed reporters stop counting.** Removing a member closes the non-severe `ORGANIZERS` reports they filed in the event as `REPORTER_REMOVED` (§6), so three accounts can't keep a host's photo hidden after the host has removed them. Their severe reports move to the platform instead, so a host can't clear a nudity report by removing whoever filed it. One about a moderator stays open and moves to the platform too (§3).
 
 "Everyone" includes the uploader. Under rules 2 and 3, organizers still see the photo, because they are the ones who have to judge it.
 
@@ -557,7 +558,7 @@ An organizer removes a member either with `DELETE /events/:eventId/participants/
 
 1. The membership is deleted.
 2. An `EventBan` row is recorded (event, member, the organizer or moderator who removed them). Removing someone again keeps the first record.
-3. **The reports they filed in the event and that are still with the organizers stop counting.** Non-severe ones close as `DISMISSED`, `REPORTER_REMOVED`, by the remover; removing the reporter is the remover's judgment that their reports there no longer count, and it takes them out of the hide threshold (§5). Severe ones move to the platform (`severe_dismissed`), as a dismissal of them would, and what they hide stays hidden until the platform has looked. Reports already with the platform are left alone. A member who leaves on their own keeps their reports.
+3. **The reports they filed in the event and that are still with the organizers stop counting.** Non-severe ones close as `DISMISSED`, `REPORTER_REMOVED`, by the remover; removing the reporter is the remover's judgment that their reports there no longer count, and it takes them out of the hide threshold (§5). Severe ones move to the platform (`severe_dismissed`), as a dismissal of them would, and what they hide stays hidden until the platform has looked. One about a moderator, severe or not, stays open and moves there too (§3). Reports already with the platform are left alone. A member who leaves on their own keeps their reports.
 4. The remover chooses what happens to the member's photos in that event:
 
    | `photos`         | Effect                                                                                                                                                                                       |
