@@ -31,6 +31,7 @@ import {
   TEST_REPORT_ID,
   adminRoutePath,
   asModerator,
+  withOpenReports,
   buildFailingEvidenceStream,
   buildReport,
   buildReportWithEvidence,
@@ -864,7 +865,7 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("keeps the review while another event report is OPEN", async () => {
-      prisma.report.count.mockResolvedValue(1);
+      withOpenReports(prisma, 1);
 
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
@@ -1217,7 +1218,7 @@ describe("Platform moderation (integration)", () => {
       prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 0 } } as never);
       prisma.report.findMany.mockImplementation(((args: { where: object }) =>
         Promise.resolve("reason" in args.where ? [{ id: TEST_REPORT_ID }] : [])) as never);
-      prisma.report.count.mockResolvedValue(1);
+      withOpenReports(prisma, 1);
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
       prisma.photo.count.mockResolvedValue(3);
     };
