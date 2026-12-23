@@ -47,6 +47,7 @@ describe("EvidenceService", () => {
       identicalCopies as unknown as IdenticalCopiesService,
     );
     prisma.reportEvidence.update.mockResolvedValue({} as never);
+    prisma.reportEvidence.updateMany.mockResolvedValue({ count: 1 });
   });
 
   describe("writeSnapshot", () => {
@@ -111,8 +112,8 @@ describe("EvidenceService", () => {
 
       const evidenceS3Key = `evidence/${reportId}/${photoKey}`;
       expect(s3Service.copyObject).toHaveBeenCalledWith(photoKey, evidenceS3Key);
-      expect(prisma.reportEvidence.update).toHaveBeenCalledWith({
-        where: { id: "ev-1" },
+      expect(prisma.reportEvidence.updateMany).toHaveBeenCalledWith({
+        where: { id: "ev-1", objectS3Key: { not: null } },
         data: {
           evidenceS3Key,
           sha256: "ab".repeat(32),

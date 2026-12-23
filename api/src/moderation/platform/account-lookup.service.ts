@@ -7,6 +7,7 @@ import { KEYSET_ORDER_BY, keysetAfter, toKeysetPage } from "src/common/paginatio
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { eventStatusOf } from "src/events/events.constants";
 import { galleryStateOf } from "src/plans/plans.constants";
+import { withPresentRelation } from "src/prisma/present-relation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { normalizeUsername } from "src/users/username";
 import { findReportsAbout } from "../own-case";
@@ -129,6 +130,7 @@ export class AccountLookupService {
     });
     if (!account) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
 
+    const latestBans = this.latestBans(userId);
     const [events, eventCounts, reportsReceived, reportsFiled, blocksMade, blocksReceived, eventBanCount, eventBans] =
       await Promise.all([
         this.pageOfEvents(userId, {}),
@@ -138,8 +140,9 @@ export class AccountLookupService {
         // Nobody is told who blocked them (docs/moderation.md §6), a moderator included.
         this.prisma.userBlock.count({ where: { blockerId: userId, blockedId: { not: moderatorId } } }),
         userId === moderatorId ? null : this.prisma.userBlock.count({ where: { blockedId: userId } }),
-        this.prisma.eventBan.count({ where: { userId } }),
-        this.latestBans(userId),
+        // After the list, so an event deleted meanwhile is in neither.
+        latestBans.then(() => this.prisma.eventBan.count({ where: { userId } })),
+        latestBans,
       ]);
     this.logger.info({ event: "user.viewed", userId, moderatorId, audit: true }, "A moderator opened an account");
     return {
@@ -203,7 +206,7 @@ export class AccountLookupService {
     });
     const page = toKeysetPage(memberships, limit);
     return {
-      items: page.items.map(({ event, accessLevel, createdAt }) => ({
+      items: withPresentRelation(page.items, "event").map(({ event, accessLevel, createdAt }) => ({
         eventId: event.id,
         title: event.title,
         status: eventStatusOf(event),
@@ -222,7 +225,11 @@ export class AccountLookupService {
       orderBy: KEYSET_ORDER_BY,
       take: LISTED_BANS,
     });
-    return bans.map(({ createdAt, event }) => ({ eventId: event.id, title: event.title, bannedAt: createdAt }));
+    return withPresentRelation(bans, "event").map(({ createdAt, event }) => ({
+      eventId: event.id,
+      title: event.title,
+      bannedAt: createdAt,
+    }));
   }
 
   private async reportsAbout(userId: string): Promise<ReportCountsDto> {
