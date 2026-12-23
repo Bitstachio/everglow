@@ -69,7 +69,14 @@ export class PlatformReportListItemDto extends ReportResponseDto {
   })
   resolvedById: string | null;
 
-  @ApiProperty({ enum: ReportEscalation, enumName: "ReportEscalation", isArray: true })
+  @ApiProperty({
+    enum: ReportEscalation,
+    enumName: "ReportEscalation",
+    isArray: true,
+    description:
+      "Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one " +
+      "open, because it is about a moderator and needs a verdict of its own.",
+  })
   escalationReasons: ReportEscalation[];
 
   @ApiProperty({ type: Date, nullable: true, description: "When it reached the platform's queue." })
