@@ -1,0 +1,59 @@
+<!doctype html><meta charset=utf8><title>Six story designs</title><link rel=stylesheet href=cards.css><div class=story id=s></div><script>
+// ?d=1..6 picks the design. top, main and low are the three lines a person can write.
+const q=new URLSearchParams(location.search),d=q.get('d')||'1',T=(k,v)=>q.has(k)?q.get(k):v;
+const off=q.has('off');
+const ph=(n,x,y,w,h,o={})=>`<div class="ph ${o.bw?'bw':''}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background-image:url(photos/${n}.jpg);${o.pos?`background-position:${o.pos};`:''}${o.size?`background-size:${o.size};`:''}"></div>`;
+const rnd=s=>()=>{s=(s+0x6d2b79f5)|0;let v=Math.imul(s^(s>>>15),1|s);v^=v+Math.imul(v^(v>>>7),61|v);return((v^(v>>>14))>>>0)/4294967296};
+const mark=(r,b)=>`<div class=mark style="right:${r}px;bottom:${b}px">everglow</div>`;
+const amp=t=>t.replace(/ (&|and) /,' <i>$1</i> ');
+const D={
+1(){// The print is held up in front of the place itself: the scene carries on past the card, in line with it.
+ const n=T('p','dusk'),main=T('main','Harvest weekend'),low=T('low','14 November 2026'),top=T('top',''),bw=q.get('look')=='bw',Z=1250,X=-97,Y=-106;
+ return`<div class="a ${bw?'bw':''}" style="inset:0"><div class=a style="inset:-60px;filter:blur(13px) brightness(1.06) saturate(.92)"><div class=a style="left:${X}px;top:${Y+Z-140}px;width:${Z+120}px;height:1100px;background:url(photos/${n}.jpg) 0 100%/${Z+120}px 11000px;filter:blur(50px)"></div><div class=a style="left:${X+60}px;top:${Y+60}px;width:${Z}px;height:${Z}px;background:url(photos/${n}.jpg) 0 0/${Z}px ${Z}px;-webkit-mask:linear-gradient(#000 78%,#0000 97%)"></div></div><div class=a style="inset:0;background:linear-gradient(#fff3 0,#fff1 45%,#0000 60%,#1a0f0733)"></div></div>
+ <div class="card" style="left:130px;top:285px;width:820px;height:${off?820:990}px;box-shadow:0 2px 5px #2a140a33,0 40px 90px #2a140a59">${ph(n,40,40,740,740,{bw,size:Z+'px '+Z+'px',pos:`${X-170}px ${Y-325}px`})}
+ <div class=a style="left:40px;right:40px;top:792px;height:164px;display:${off?'none':'flex'};flex-direction:column;justify-content:center;color:#1a1714">${top?`<div style="font:27px/1.2 Sans;color:#6b645c;margin-bottom:6px">${top}</div>`:''}<div class=fit data-max=84 data-min=44 data-h=96 style="font-family:Display;line-height:1.04;letter-spacing:-.03em">${main}</div>${low?`<div style="font:29px/1.2 Sans;color:#6b645c;margin-top:8px">${low}</div>`:''}</div>${mark(40,11)}</div>`},
+2(){// Two photos wrapped in a band of translucent paper, as wedding stationery is.
+ const top=T('top','twelve years later'),main=T('main','Leila & Tom'),low=T('low','14 November 2026'),bw=q.get('look')!='colour';
+ const inner=ph('vows',40,40,820,638,{bw})+ph('walk',40,692,820,638,{bw,pos:'50% 60%'});
+ return`<div class=a style="inset:0;background:linear-gradient(160deg,#f1eee9,#dcd7cf 62%,#cbc5bc)"></div>
+ <div class="card sh" style="left:90px;top:275px;width:900px;height:1370px">${inner}${mark(40,11)}</div>
+ <div class=a style="${off?'display:none;':''}left:74px;top:828px;width:932px;height:264px;overflow:hidden;box-shadow:0 1px 2px #0003,0 14px 30px #0000002b"><div class=a style="left:16px;top:-553px;width:900px;height:1370px;background:#fdfcfa;filter:blur(9px)">${inner}</div><div class=a style="inset:0;background:linear-gradient(100deg,#fffdf9d9,#fbf8f2cf 50%,#fffdf9db)"></div>
+ <div class=a style="left:0;top:0;bottom:0;width:16px;background:linear-gradient(90deg,#0000001c,#ffffff70)"></div><div class=a style="right:0;top:0;bottom:0;width:16px;background:linear-gradient(270deg,#00000020,#ffffff60)"></div>
+ <div class="a serif" style="inset:0 60px;display:flex;flex-direction:column;justify-content:center;text-align:center;color:#1a1714">${top?`<div style="font-size:33px;font-style:italic;line-height:1.1;margin-bottom:0">${top}</div>`:''}<div class=fit data-max=124 data-min=62 data-h=132 style="line-height:1.02;letter-spacing:-.015em">${amp(main)}</div><div style="font:24px/1 SansM;letter-spacing:.14em;margin-top:14px;color:#3d3832">${low}</div></div></div>`},
+3(){// One card folded into a zigzag, seen from above.
+ const main=T('main','Three days on foot'),low=T('low','9 to 11 October 2026'),top=T('top','');
+ const S=34,X=122,W=802;let y=280,h='',sh='';const P=[['lake',380,'50% 62%'],[null,226],['hills',380,'50% 74%'],['camp',380,'50% 88%']];
+ P.forEach(([n,H,pos],i)=>{const dir=i%2?-1:1,a=Math.atan(S/H)*180/Math.PI*dir,x=X+S/2;
+  sh+=`<div class=a style="left:${x+34}px;top:${y+26}px;width:${W}px;height:${H}px;background:#14262e;transform:skewX(${a}deg)"></div>`;
+  h+=`<div class=card style="left:${x}px;top:${y}px;width:${W}px;height:${H+.6}px;transform:skewX(${a}deg)">${n?ph(n,30,30,W-60,H-60,{pos}):`<div class=a style="inset:0 30px;display:flex;flex-direction:column;justify-content:center;color:#16262d">${top?`<div style="font:26px/1.2 Sans;color:#5d6a70;margin-bottom:6px">${top}</div>`:''}<div class=fit data-max=84 data-min=42 data-h=112 style="font-family:Display;line-height:1.02;letter-spacing:-.035em">${main}</div><div style="font:27px/1.2 Sans;color:#5d6a70;margin-top:12px">${low}</div></div>`}<div class=a style="inset:0;background:${i%2?'linear-gradient(#2a44502e,#2a445014)':'linear-gradient(#fff0,#2a445012)'}"></div>${i==3?mark(30,7):''}</div>`;y+=H});
+ return`<div class=a style="inset:0;background:linear-gradient(155deg,#a9bcc3,#8099a3 60%,#6c8590)"></div><div class=a style="inset:0;filter:blur(30px);opacity:.42">${sh}</div>${h}`},
+4(){// A booth strip torn in two, one half each. The tear is the same line on both.
+ const PH=T('p','cake.crowd.dance.street').split('.'),bw=q.get('look')!='colour',main=T('main','Theo is thirty'),low=T('low','half for you, half for me'),top=T('top','');const r=rnd(9),W=440,m=30,G=16,p=W-2*m,E=[];for(let i=0;i<=44;i++)E.push([i*10,12*Math.sin(i*.21+1)+ (r()-.5)*11+ (i-22)*.5]);
+ const TX=off?0:190,L=44+TX+p+G+p+44,B=46+p+G+p+44,poly=a=>'polygon('+a.map(([x,y])=>`${x}px ${y.toFixed(1)}px`).join(',')+')';
+ const lp=e=>poly([[0,0],[W,0],...[...E].reverse().map(([x,y])=>[x,L-22+y+e])]),rp=e=>poly([...E.map(([x,y])=>[x,24+y-e]),[W,B],[0,B]]);
+ const f=(x,y,rot,H,clip,inner)=>`<div class=a style="left:${x}px;top:${y}px;width:${W}px;height:${H}px;transform:rotate(${rot}deg);filter:drop-shadow(0 2px 3px #5b001640) drop-shadow(0 26px 40px #5b00164a)"><div class=a style="inset:0;background:#e9e3da;clip-path:${clip(0)}"></div><div class=a style="inset:0;background:#fdfcfa;clip-path:${clip(-7)}">${inner}</div></div>`;
+ return`<div class=a style="inset:0;background:#ff5a75"></div><div class=a style="inset:0;background:radial-gradient(ellipse 90% 70% at 40% 35%,#ffffff2b,#0000 60%)"></div>`
+ +f(66,262,-3,L,lp,`<div class=a style="left:${m}px;right:${m-6}px;top:40px;height:176px;display:${off?'none':'flex'};flex-direction:column;justify-content:center;color:#1a1714">${top?`<div style="font:24px/1.2 Sans;color:#6b645c">${top}</div>`:''}<div class=fit data-max=66 data-min=34 data-h=106 style="font-family:Display;line-height:1;letter-spacing:-.035em">${main}</div>${low?`<div class=fit data-max=46 data-min=34 data-h=80 style="font-family:Hand;line-height:1;color:#d3143f;margin-top:12px">${low}</div>`:''}</div>${ph(PH[0],m,44+TX,p,p,{bw,pos:'50% 70%'})}${ph(PH[1],m,44+TX+p+G,p,p,{bw,pos:'44% 60%'})}`)
+ +f(574,560,2.5,B,rp,`${ph(PH[2],m,46,p,p,{bw,pos:'50% 78%'})}${ph(PH[3],m,46+p+G,p,p,{bw,pos:'50% 78%'})}${mark(m,13)}`)},
+5(){// A postcard, front and back. The second photo is the stamp.
+ const top=T('top','Lake weekend'),main=T('main','No signal, cold water, best coffee of the year.'),low=T('low','August 2026');
+ let holes='';const sw=176,sh=222,k=11;for(let i=0;i<=k;i++){}
+ const perf=`radial-gradient(circle at 9px 9px,#0000 6px,#000 6.6px) -9px -9px/18.4px 18.5px`;
+ const stamp=`<div class=a style="right:44px;top:44px;width:${sw}px;height:${sh}px;filter:drop-shadow(0 1px 2px #0005)"><svg width=${sw} height=${sh} style="position:absolute"><defs><mask id=m><rect width=100% height=100% fill=#fff />${[...Array(12)].map((_,i)=>`<circle cx=${i*16} cy=0 r=5 /><circle cx=${i*16} cy=${sh} r=5 />`).join('')}${[...Array(15)].map((_,i)=>`<circle cx=0 cy=${i*15.857} r=5 /><circle cx=${sw} cy=${i*15.857} r=5 />`).join('')}</mask></defs><rect width=100% height=100% fill=#fff mask=url(#m) /></svg>${ph('sea',15,15,sw-30,sh-30,{pos:'44% 78%',size:'190%'})}</div>`;
+ return`<div class=a style="inset:0;background:linear-gradient(165deg,#dcd2c3,#c9bca9 70%,#b7a993)"></div>
+ <div class="card sh" style="left:80px;top:905px;width:920px;height:650px;transform:rotate(1.6deg);background:#fbf9f4"><div class=fit data-max=98 data-min=46 data-h=500 data-w=1 style="position:absolute;left:44px;top:66px;width:470px;font-family:Hand;line-height:.98;color:#1d2a6b">${main}</div>
+ <div class=a style="left:548px;top:44px;bottom:44px;width:2px;background:#1a171424"></div>${stamp}
+ <svg class=a style="left:560px;top:150px" width=230 height=170 fill=none stroke="#1d2a6b" stroke-width=3 opacity=.72><circle cx=84 cy=84 r=70 /><circle cx=84 cy=84 r=48 /></svg><div class=a style="left:596px;top:214px;width:96px;text-align:center;font:19px/21px MonoS;color:#1d2a6b;opacity:.8">22<br>AUG</div>
+ ${[380,460,540].map(y=>`<div class=a style="left:586px;right:44px;top:${y}px;height:2px;background:#1a171430"></div>`).join('')}<div class=fit data-max=60 data-min=36 data-h=64 style="position:absolute;left:586px;top:322px;width:290px;font-family:Hand;line-height:1;color:#1d2a6b">${top}</div><div class=a style="left:586px;top:416px;font:44px/1 Hand;color:#1d2a6b">${low}</div>${mark(44,13)}</div>
+ <div class="card sh" style="left:80px;top:275px;width:920px;height:660px;transform:rotate(-1.4deg)">${ph('lake',40,40,840,580,{pos:'50% 60%'})}</div>`},
+6(){// Six prints in their own shapes. One more lies face down, with the name on its back.
+ const main=T('main','Nadia and Sam’s wedding weekend'),low=T('low','4 to 6 September 2026'),top=T('top','');const b=18,g=20,L=65;let y=280,h='';
+ const pr=(n,x,y,pw,phh,pos,m)=>`<div class="card sh2" style="left:${x.toFixed(1)}px;top:${y}px;width:${(pw+2*b).toFixed(1)}px;height:${(phh+2*b).toFixed(1)}px">${ph(n,b,b,pw,phh,{pos})}${m||''}</div>`;
+ const h1=(950-6*b-2*g)/(3*.7143);let x=L;['window','dance','street'].forEach(n=>{h+=pr(n,x,y,h1*.7143,h1);x+=h1*.7143+2*b+g});y+=h1+2*b+g;
+ const h2=330;h+=pr('table',L,y,h2*1.5,h2);const tx=L+h2*1.5+2*b+g,tw=950-(tx-L);h+=`<div class="card sh2" style="left:${tx}px;top:${y}px;width:${tw}px;height:${h2+2*b}px;background:#f4efe6;transform:rotate(1.1deg)"><div class=a style="inset:22px 28px;display:flex;flex-direction:column;justify-content:center;font-family:Hand;color:#d3143f">${top?`<div style="font-size:40px;line-height:1">${top}</div>`:''}<div class=fit data-max=96 data-min=48 data-h=210 style="line-height:.92">${main}</div><div style="font-size:42px;line-height:1;margin-top:18px">${low}</div></div></div>`;y+=h2+2*b+g;
+ const h3=(950-4*b-g)/(1.4+.7143);h+=pr('sea',L,y,h3*.7143,h3)+pr('vows',L+h3*.7143+2*b+g,y,h3*1.4,h3,'50% 50%');
+ return`<style>.sh2{box-shadow:0 1px 2px #0003,0 8px 18px #0000002b}</style><div class=a style="inset:0;background:linear-gradient(160deg,#8d9a86,#728069 65%,#5f6d58)"></div>${h}<div class=mark style="right:${65+18}px;top:${y+h3+2*b-18}px;font-size:15px">everglow</div>`}
+};
+document.getElementById('s').innerHTML=D[d]();
+document.fonts.ready.then(async()=>{await Promise.all(['Display','Sans','SansM','Hand','MonoS'].map(f=>document.fonts.load('40px '+f)));document.querySelectorAll('.fit').forEach(e=>{let z=+e.dataset.max;const o=()=>{e.style.fontSize=z+'px';return e.offsetHeight>+e.dataset.h||e.scrollWidth>e.clientWidth+1};while(z>+e.dataset.min&&o())z-=2;e.style.fontSize=z+'px'})});
+</script>

@@ -1,0 +1,13 @@
+@font-face{font-family:Display;src:url(fonts/FunnelDisplay-SemiBold.ttf)}
+@font-face{font-family:Sans;src:url(fonts/FunnelSans-Regular.ttf)}
+@font-face{font-family:SansM;src:url(fonts/FunnelSans-Medium.ttf)}
+@font-face{font-family:Mono;src:url(fonts/IBMPlexMono-Medium.ttf)}
+@font-face{font-family:MonoS;src:url(fonts/IBMPlexMono-SemiBold.ttf)}
+@font-face{font-family:Hand;src:url(fonts/NanumPen-Regular.ttf)}
+:root{--ground:#0e0e0e;--rebate:#050505;--empty:#1b1b1b;--sheet:#151515;--line:#1f1f1f;--text:#f4f4f4;--text2:#a3a3a3;--edge:#8a8a8a;--pencil:#ff4f6d;--stamp:#e11d48;--paper:#eee8df;--ink:#1a1714;--ink2:#6b645c;--rule:#1a171438;--blue:#1d2a6b;--flap:#e2dbd0;--outline:#ffffff66;--soft:#ffffff2e}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--text);font-family:Sans;-webkit-font-smoothing:antialiased}
+.story{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--ground)}
+.grain{position:absolute;inset:0;background:url(photos/grain.png);pointer-events:none}
+.abs{position:absolute}.mono{font-family:MonoS;text-transform:uppercase}.hand{font-family:Hand;color:var(--pencil)}.display{font-family:Display}
+svg.pencil{position:absolute;overflow:visible;pointer-events:none}

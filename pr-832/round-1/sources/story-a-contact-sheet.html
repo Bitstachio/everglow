@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf8><title>A. Contact sheet</title><link rel=stylesheet href=kit.css><script src=kit.js></script>
+<style>
+.strip{position:absolute;height:584px;background:#030303;box-shadow:0 0 0 1px #242424}
+.fr{position:absolute;top:70px;width:336px;height:444px;background:#141414 center/cover;border-radius:3px}
+.fr.bw{filter:grayscale(1) contrast(1.08)}
+.hole{position:absolute;width:26px;height:34px;border-radius:7px;background:#3a3a3a}
+.ep{position:absolute;font:21px MonoS;letter-spacing:.12em;color:#d9d9d9;text-transform:uppercase;white-space:nowrap;background:#030303;padding:0 12px;line-height:36px}
+</style><body><div class=story id=s></div><script>
+const q=new URLSearchParams(location.search),few=q.get("n")==="3",swap=q.get("swap");
+const title=q.get("t")||"Rooftop supper";
+const sets=few?[["","sea","sparkler","lights"]]:[["","lights","sparkler","cake"],["drinks","disco","fireworks",""]];
+if(swap)sets[1][1]=swap;
+const long=title.length>16;
+let h=`<div class="abs display" style="left:65px;right:65px;top:${long?262:276}px;font-size:${long?108:132}px;line-height:1;letter-spacing:-.035em">${title}</div>
+<div class="abs hand" style="left:68px;top:${long?492:424}px;font-size:92px;line-height:1">23 of us, 142 photos</div>`;
+const y0=few?700:long?640:604;
+const strips=sets.map((set,k)=>{const x0=k?-70:-250;let s="";
+ const L=few?[[404,680]]:k?[[96,290],[322,620]]:[[288,472],[504,800]],N=[...[0,1,2,3].map(i=>[140+i*356,222+i*356]),...(few?[[586,740]]:[])],free=(x,a)=>!a.some(([p,q])=>x+26>p&&x<q);
+ for(let x=16;x<1500;x+=57){if(free(x,L))s+=`<i class=hole style="left:${x}px;top:16px"></i>`;if(free(x,N))s+=`<i class=hole style="left:${x}px;bottom:16px"></i>`}
+ set.forEach((n,i)=>{const chosen=n==="sparkler";s+=`<div class="fr ${chosen?"":"bw"}" style="left:${24+i*356}px;${n?`background-image:url(photos/${n}.jpg)`:""}"></div>`});
+ s+=`<div class=ep style="left:${few?592:k?110:302}px;${few?"bottom:14px":"top:15px"}">Everglow</div><div class=ep style="left:${few?414:k?336:518}px;top:15px">Sat 14 Nov 2026</div>`;
+ [1,2,3,4].forEach((_,i)=>{s+=`<div class=ep style="left:${140+i*356}px;width:82px;text-align:center;padding:0;bottom:14px">${k*4+i}${i%2?"A":""}</div>`});
+ return`<div class=strip style="left:${x0}px;top:${k*612}px;width:1500px">${s}</div>`}).join("");
+h+=`<div class=abs style="left:0;top:${y0}px;width:1080px;height:1200px;transform:rotate(-2.4deg) ${few?"scale(1.4)":""};transform-origin:50% ${few?0:25}%">${strips}${ringSvg(-250+24+2*356-48,28,434,528,13,few?31:12)}</div><div class=grain style="opacity:.7"></div>`;
+document.getElementById("s").innerHTML=h;
+</script>

@@ -1,0 +1,8 @@
+@font-face{font-family:Display;src:url(fonts/FunnelDisplay-SemiBold.ttf)}@font-face{font-family:Sans;src:url(fonts/FunnelSans-Regular.ttf)}@font-face{font-family:SansM;src:url(fonts/FunnelSans-Medium.ttf)}@font-face{font-family:Mono;src:url(fonts/IBMPlexMono-Medium.ttf)}@font-face{font-family:MonoS;src:url(fonts/IBMPlexMono-SemiBold.ttf)}@font-face{font-family:Hand;src:url(fonts/NanumPen-Regular.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}body{-webkit-font-smoothing:antialiased;background:#777}
+.story{position:relative;width:1080px;height:1920px;overflow:hidden}.a{position:absolute}
+.card{position:absolute;background:#fdfcfa}
+.sh{box-shadow:0 1px 3px #0000002e,0 10px 22px #0000001f,0 44px 90px #00000038}
+.ph{position:absolute;background-position:50% 50%;background-size:cover}.bw{filter:grayscale(1) contrast(1.08)}
+.mark{position:absolute;font:18px/18px SansM;color:#8b857c;letter-spacing:.02em}
+.serif{font-family:"Bodoni 72","Bodoni 72 Book",serif;font-weight:400}

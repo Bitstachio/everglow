@@ -1,0 +1,32 @@
+<!doctype html><meta charset=utf8><link rel=stylesheet href=../kit.css><style>
+body{width:390px;height:844px;overflow:hidden}.ph{position:relative;width:390px;height:844px;overflow:hidden;background:var(--ground)}
+.sb{position:absolute;top:15px;left:0;right:0;padding:0 32px;font:15px SansM;z-index:5}.home{position:absolute;bottom:8px;left:128px;width:134px;height:5px;border-radius:3px;background:#f4f4f4;z-index:9}
+.ghost{font:12.5px/16px MonoS;letter-spacing:1.5px;text-transform:uppercase;color:var(--text)}.edge{font:10.5px/14px MonoS;letter-spacing:1.26px;text-transform:uppercase;color:#a3a3a3}
+.btn{position:absolute;left:20px;right:20px;height:58px;border-radius:6px;background:#f4f4f4;color:#0e0e0e;font:13.5px MonoS;letter-spacing:1.35px;text-transform:uppercase;display:flex;align-items:center;justify-content:center}
+.prev{position:absolute;width:304px;height:540px;background:center/cover;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px #2e2e2e}.body{font:15px/20px Sans;color:var(--text2)}
+.dot{width:6px;height:6px;border-radius:3px;background:#5a5a5a}.dot.on{background:#f4f4f4}.tile{position:absolute;background:#1b1b1b center/cover}
+.f{position:absolute;left:20px;right:20px;border-bottom:1px solid #3a3a3a}.f .edge{position:absolute;top:0;left:0}.f div+div{position:absolute;bottom:10px;left:0;color:#f4f4f4;white-space:nowrap}
+.sheet{position:absolute;left:0;right:0;background:#151515;border-radius:20px 20px 0 0;box-shadow:0 0 0 1px #262626}.grab{position:absolute;left:178px;top:12px;width:34px;height:3px;border-radius:2px;background:#3a3a3a}
+.key{position:absolute;background:#6b6b6b;border-radius:5px;height:42px;display:flex;align-items:center;justify-content:center;font:22px Sans;color:#fff}
+</style><body><div class=ph id=p></div><script>
+const s=new URLSearchParams(location.search).get('s'),X='<svg width=20 height=20 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M5 5L19 19M19 5L5 19"/></svg>';
+const sb='<div class=sb>9:41</div><div class=home></div>',I=n=>`src/ev-${n}.png`;
+const pv=(img,x,y=96,st='',inner='')=>`<div class=prev style="left:${x}px;top:${y}px;background-image:url(${img});${st}">${inner}</div>`;
+const story=(l,c,r,on,look,dx=0)=>`${sb}<div class=abs style="left:20px;top:58px">${X}</div>${l?pv(l,43-316+dx):''}${pv(c,43+dx)}${r?pv(r,43+316+dx):''}
+<div class=abs style="left:0;right:0;top:649px;display:flex;gap:7px;justify-content:center">${[0,1,2].map(i=>`<div class="dot ${i==on?'on':''}"></div>`).join('')}</div>
+<div class="ghost abs" style="left:20px;top:672px">Shuffle</div><div class="ghost abs" style="left:0;right:0;top:672px;text-align:center">${look}</div><div class="ghost abs" style="right:20px;top:672px">Save</div>
+<div class="body abs" style="left:0;right:0;top:700px;text-align:center">Ask the people in it before you post.</div><div class=btn style="top:734px">Share to Instagram</div>`;
+const keys=()=>{let h='<div class=abs style="left:0;right:0;bottom:0;height:291px;background:#2b2b2d">';['qwertyuiop','asdfghjkl','zxcvbnm'].forEach((r,j)=>{const w=33,g=6,n=r.length,x0=(390-n*w-(n-1)*g)/2;[...r].forEach((c,i)=>h+=`<div class=key style="left:${x0+i*(w+g)}px;top:${10+j*54}px;width:${w}px">${c}</div>`)});return h+'<div class=key style="left:98px;top:172px;width:194px;font-size:16px">space</div><div class=key style="left:298px;top:172px;width:89px;font-size:16px;background:#474749">next</div><div class=key style="left:3px;top:172px;width:89px;font-size:16px;background:#474749">123</div></div>'};
+const V={
+story:()=>story(I(4),I(1),I(2),0,'Black & white').replace(/<div class=prev style="left:-273px.*?<\/div>/,''),
+swipe:()=>story(I(1),I(2),I(4),1,'Color',-118),
+text:()=>{const k=304/1080,z=1.0;return`<div class=abs style="left:0;top:0;width:390px;height:310px;overflow:hidden"><div class=abs style="left:0;top:-232px;width:390px;height:693px;background:url(design-2.png) center/cover"></div></div><div class=abs style="left:0;right:0;top:0;height:64px;background:linear-gradient(#000d 35%,#0000)"></div>${sb}
+<div class=sheet style="top:284px;height:560px"><div class=grab></div><div class="ghost abs" style="left:20px;top:28px;color:#a3a3a3">No text</div><div class="ghost abs" style="right:20px;top:28px">Done</div>
+<div class=f style="top:62px;height:54px"><div class=edge>Small line above</div><div style="font:17px/22px Sans">twelve years later<span style="display:inline-block;width:2px;height:20px;background:#ff4f6d;vertical-align:-4px;margin-left:2px"></span></div></div>
+<div class=f style="top:130px;height:54px"><div class=edge>Main line</div><div style="font:17px/22px Sans">Leila &amp; Tom</div></div>
+<div class=f style="top:198px;height:54px"><div class=edge>Small line below</div><div style="font:17px/22px Sans">14 November 2026</div></div></div>${keys()}`},
+swap:()=>{const L=['walk','vows','window','dance','table','sea','lake','street','dusk','hills','crowd','cake'];let t='';L.forEach((n,i)=>{t+=`<div class=tile style="left:${20+(i%4)*88}px;top:${72+Math.floor(i/4)*88}px;width:86px;height:86px;background-image:url(photos/${n}.jpg);${i==1?'opacity:.35;':''}${i==0?'box-shadow:inset 0 0 0 2.5px #fff;':''}"></div>`});
+return`${pv(I(2),43,-120,'',`<div class=abs style="inset:0;background:#0e0e0e99"></div><div class=abs style="inset:0;background:url(${I(2)}) center/cover;clip-path:inset(307.5px 36.8px 88.5px 36.8px)"></div>`)}<div class=abs style="left:0;right:0;top:0;height:60px;background:linear-gradient(#0e0e0e 50%,#0e0e0e00)"></div>${sb}
+<div class=sheet style="top:430px;height:414px"><div class=grab></div><div class="display abs" style="left:20px;top:32px;font-size:18px;letter-spacing:-.36px">Swap this photo</div>${t}<div class="ghost abs" style="left:0;right:0;top:356px;text-align:center">Cancel</div></div>`}};
+document.getElementById('p').innerHTML=V[s]();
+</script>

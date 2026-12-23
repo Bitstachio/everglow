@@ -1,0 +1,56 @@
+<!doctype html><meta charset=utf8><title>Phone screens</title><link rel=stylesheet href=kit.css><script src=kit.js></script>
+<style>
+body{width:390px;height:844px;overflow:hidden}
+.ph{position:relative;width:390px;height:844px;overflow:hidden;background:var(--ground)}
+.sb{position:absolute;top:15px;left:0;right:0;padding:0 32px;font:15px SansM;display:flex;justify-content:space-between;z-index:5}
+.home{position:absolute;bottom:8px;left:128px;width:134px;height:5px;border-radius:3px;background:#f4f4f4;z-index:9}
+.edge{font:10.5px/14px MonoS;letter-spacing:1.26px;text-transform:uppercase;color:var(--edge)}.edge b{color:var(--text);font-weight:400}
+.ghost{font:12.5px/16px MonoS;letter-spacing:1.5px;text-transform:uppercase;color:var(--text)}
+.btn{position:absolute;left:20px;right:20px;height:58px;border-radius:6px;background:#f4f4f4;color:#0e0e0e;font:13.5px MonoS;letter-spacing:1.35px;text-transform:uppercase;display:flex;align-items:center;justify-content:center}
+.btn.off{opacity:.5}
+.rnd{position:absolute;width:35px;height:35px;border-radius:50%;background:#000000b3;border:1px solid var(--soft);display:flex;align-items:center;justify-content:center}
+.chip{height:36px;border:1px solid var(--soft);border-radius:4px;display:flex;align-items:center;gap:6px;padding:0 12px}
+.tile{position:absolute;background:#1b1b1b center/cover}
+.body{font:15px/20px Sans;color:var(--text2)}
+.prev{position:absolute;left:43px;top:100px;width:304px;height:540px;background:center/cover;border-radius:4px;box-shadow:0 0 0 1px #2e2e2e;overflow:hidden}
+.spin{width:22px;height:22px;border-radius:50%;border:2.5px solid #0e0e0e33;border-top-color:#0e0e0e}
+.note{position:absolute;left:20px;right:20px;background:#f4f4f4;color:#0e0e0e;border-radius:6px;font:15px/20px SansM;padding:14px 16px}
+</style><body><div class=ph id=p></div><script>
+const s=new URLSearchParams(location.search).get("s"),P=(d,x=20)=>`<svg width="${x}" height="${x}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const X=P('<path d="M5 5L19 19M19 5L5 19"/>'),back=P('<path d="M15 4L7 12L15 20"/>',18),dots=P('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),fun=P('<path d="M3 5h18l-7 8v5l-4 2v-7z"/>',14),st=P('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M2.5 6v12M21.5 6v12"/>',14);
+const sb='<div class=sb><span>9:41</span><span></span></div><div class=home></div>',A="story-a-contact-sheet.png";
+const ed=(o={})=>`${sb}<div class=abs style="left:20px;top:58px">${X}</div>
+<div class=prev style="background-image:url(${o.img||A});${o.style||""}">${o.over||""}</div>
+<div class="ghost abs" style="left:43px;top:656px;${o.dim?"opacity:.4":""}">Shuffle</div><div class="ghost abs" style="right:43px;top:656px;${o.dim?"opacity:.4":""}">Save</div>${o.hint?`<div class="edge abs" style="left:0;right:0;top:657px;text-align:center;color:#a3a3a3">Tap a photo to swap</div>`:""}
+<div class="body abs" style="left:20px;right:20px;top:693px;text-align:center">${o.line||"Ask the people in it before you post."}</div>
+<div class="btn ${o.off?"off":""}" style="top:732px">${o.btn||"Share to Instagram"}</div>${o.end||""}<div class=grain style="opacity:.6"></div>`;
+const own=["sparkler","lights","cake","drinks","fireworks","disco","record","sea","flowers","balloons"];
+const V={
+event(){const g=["sparkler","drinks","balloons","cake","sea","record","disco","flowers","fireworks"];let t="";g.forEach((n,i)=>t+=`<div class=tile style="left:${4+(i%3)*128}px;top:${430+Math.floor(i/3)*129}px;width:126px;height:126px;background-image:url(photos/${n}.jpg)"></div>`);
+return`<div class=tile style="left:0;top:0;width:390px;height:292px;background-image:linear-gradient(#0000 45%,#0e0e0e 98%),url(photos/lights.jpg);background-position:50% 38%"></div>${sb}
+<div class=rnd style="left:18px;top:55px">${back}</div><div class=rnd style="right:18px;top:55px">${dots}</div>
+<div class="display abs" style="left:18px;top:240px;font-size:40px;line-height:40px;letter-spacing:-1.4px">Rooftop supper</div><div class="edge abs" style="left:18px;top:290px">Until Sun, 13 Dec</div>
+<div class=abs style="left:0;right:0;top:318px;height:43px;background:#050505;border:solid var(--soft);border-width:1px 0;display:flex;justify-content:space-between;align-items:center;padding:0 18px"><span class=edge><b>1.1 GB</b> / 3 GB</span><span class=edge><b>28 days</b> left</span><span class=edge><b>23</b> people ›</span></div>
+<div class=abs style="left:18px;top:384px"><span class=display style="font-size:18px;letter-spacing:-.36px">Gallery</span> <span class=body>(142)</span></div>
+<div class=abs style="right:18px;top:377px;display:flex;gap:8px"><div class=chip style="border-color:#ffffff66;color:#f4f4f4">${st}<span class=edge style="color:#f4f4f4">Story</span></div><div class=chip style="color:#8a8a8a">${fun}<span class=edge>Filter</span></div></div>${t}
+<div class=abs style="left:0;right:0;top:690px;height:64px;background:linear-gradient(#0e0e0e00,#0e0e0e)"></div><div class=abs style="left:0;right:0;top:754px;bottom:0;background:#0e0e0e"></div>
+<div class="ghost abs" style="left:18px;top:780px">Save all</div><div class="ghost abs" style="right:18px;top:780px">Invite ▸</div>
+<div class=abs style="left:161px;top:752px;width:68px;height:68px;border-radius:50%;background:#f4f4f4;box-shadow:inset 0 0 0 4px #f4f4f4,inset 0 0 0 8px #0e0e0e;color:#0e0e0e;display:flex;align-items:center;justify-content:center">${P('<path d="M12 4v16M4 12h16"/>',24)}</div><div class=grain></div>`},
+preview(){return ed({hint:1})},
+swap(){let t="";own.forEach((n,i)=>{const w=86,x=20+(i%4)*88,y=76+Math.floor(i/4)*88;t+=`<div class=tile style="left:${x}px;top:${y}px;width:${w}px;height:${w}px;background-image:url(photos/${n}.jpg)"></div>`;if(i<6)t+=ringSvg(x,y,w,w,3.2,i*7+3)});
+return`<div class=prev style="top:-150px;background-image:url(${A})"><div class=abs style="inset:0;background:#0e0e0ea0"></div><div class=abs style="inset:0;background:url(${A}) center/cover;clip-path:polygon(94px 366px,188.5px 362px,193.5px 485.5px,99px 489.5px)"></div><svg class=pencil style="left:0;top:0" width=304 height=540><polygon points="94,366 188.5,362 193.5,485.5 99,489.5" fill="none" stroke="#fff" stroke-width="2"/></svg></div><div class=abs style="left:0;right:0;top:0;height:76px;background:linear-gradient(#0e0e0e 55%,#0e0e0e00)"></div>${sb}
+<div class=abs style="left:0;right:0;bottom:0;height:432px;background:#151515;border-radius:20px 20px 0 0;box-shadow:0 0 0 1px #262626"><div class=abs style="left:178px;top:12px;width:34px;height:3px;border-radius:2px;background:#3a3a3a"></div>
+<div class="display abs" style="left:20px;top:34px;font-size:18px;letter-spacing:-.36px">Swap this photo</div><div class="ghost abs" style="right:20px;top:37px">Circle it</div>${t}
+<div class="ghost abs" style="left:0;right:0;top:366px;text-align:center">Cancel</div></div>`},
+handoff(){const bar='background:repeating-linear-gradient(135deg,#ffffff1f 0 8px,#ffffff0d 8px 16px);border:1px dashed #ffffff80;display:flex;align-items:center;justify-content:center;text-align:center';
+return`<div class=abs style="left:0;top:52px;width:390px;height:693px;background:url(photos/story-swapped.png) center/cover;border-radius:12px"></div>${sb}
+<div class=abs style="left:8px;right:8px;top:60px;height:84px;${bar}"><span class=edge style="color:#fff">Instagram's own controls</span></div>
+<div class=abs style="left:8px;right:8px;top:762px;height:58px;${bar}"><span class=edge style="color:#fff">Instagram's own controls</span></div>`},
+making(){let o='<div class=abs style="inset:0;background:#0e0e0e"></div><div class="display abs" style="left:18px;top:78px;font-size:37px;line-height:1;letter-spacing:-.035em">Rooftop supper</div><div class="hand abs" style="left:19px;top:119px;font-size:26px;line-height:1">23 of us, 142 photos</div>';
+const im=["","lights","","","drinks","",""];o+='<div class=abs style="left:0;top:170px;width:304px;height:340px;transform:rotate(-2.4deg)">';for(let k=0;k<2;k++){o+=`<div class=abs style="left:-60px;width:440px;top:${k*172}px;height:164px;background:#030303;box-shadow:0 0 0 1px #242424"></div>`;for(let i=0;i<4;i++){const n=im[k*3+i];o+=`<div class=abs style="left:${(k?-13:-64)+i*100}px;top:${k*172+20}px;width:95px;height:125px;background:#1f1f1f ${n?`url(photos/${n}.jpg)`:""} center/cover;${n?"filter:grayscale(1)":""}"></div>`}}o+="</div>";
+return ed({over:o,dim:1,btn:'<div class=spin></div>'})},
+noinsta(){return ed({btn:"Share"})},
+offline(){return ed({dim:1,line:"No connection. Your story is still here.",btn:"Try again"})},
+failed(){return ed({end:'<div class=note style="top:560px">That didn’t work. Try again, or pick another photo.</div>'})}
+};document.getElementById("p").innerHTML=V[s]();
+</script>

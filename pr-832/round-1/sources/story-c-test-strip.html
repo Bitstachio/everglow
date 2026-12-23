@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf8><title>C. Test strip</title><link rel=stylesheet href=kit.css><script src=kit.js></script>
+<body><div class=story id=s></div><script>
+// One photo, printed in steps the way a darkroom test strip is: pale to right, then in colour.
+const ph=(document.location.search.match(/p=(\w+)/)||[])[1]||"disco",B=[[0,520],[520,180],[700,180],[880,180],[1060,860]];
+const f=["grayscale(1)","grayscale(1)","grayscale(1)","grayscale(1)","none"],o=[0,.16,.34,.66,1];
+let h="";B.forEach(([y,t],i)=>{h+=`<div class=abs style="left:0;top:${y}px;width:1080px;height:${t}px;overflow:hidden;background:var(--paper)"><div class=abs style="left:-98px;top:${220-y}px;width:1276px;height:1701px;background:url(photos/${ph}.jpg) center/cover;filter:${f[i]};opacity:${o[i]}"></div></div>`;if(i)h+=`<div class=abs style="left:0;right:0;top:${y-1}px;height:2px;background:#0003"></div>`});
+h+=`<div class="abs display" style="left:65px;right:65px;top:276px;font-size:132px;line-height:1;letter-spacing:-.035em;color:var(--ink)">Rooftop supper</div>
+<div class="abs mono" style="left:70px;top:436px;font-size:28px;letter-spacing:.12em;color:var(--ink)">Sat 14 Nov 2026</div>
+<div class="abs mono" style="right:65px;top:436px;font-size:28px;letter-spacing:.12em;color:var(--ink)">Everglow</div>`;
+[["2",556,"#c2103c"],["4",736,"#a00a2e"],["8",916,"#ffffff"]].forEach(([n,y,c])=>h+=`<div class="abs hand" style="left:66px;top:${y}px;font-size:112px;line-height:1;color:${c}">${n}</div>`);
+h+=tick(62,1130,118,96,13);
+h+=`<div class=grain style="opacity:.8"></div>`;document.getElementById("s").innerHTML=h;
+</script>
