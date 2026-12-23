@@ -25,6 +25,7 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
@@ -62,7 +63,6 @@ import {
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { assertNotOwnCase, findReportsAbout, PlatformCase } from "./own-case";
-import type { ReportWithEvidence } from "./platform/platform-report.mapper";
 import { PhotoVisibilityService } from "./photo-visibility.service";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
@@ -682,6 +682,7 @@ export class ReportsService {
     moderatorId: string,
     action: ReportResolutionAction,
     memberPhotos?: MemberPhotos,
+    photosShownLost?: number | null,
   ): Promise<Report> {
     if (memberPhotos && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       throw new BadRequestException(
@@ -691,7 +692,7 @@ export class ReportsService {
 
     const loaded = await this.prisma.report.findUnique({
       where: { id: reportId },
-      include: { evidence: { select: { objectS3Key: true } } },
+      include: { evidence: { select: { objectS3Key: true, subjectUserId: true } } },
     });
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
@@ -761,6 +762,11 @@ export class ReportsService {
         decided,
         () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
       );
+      // More goes than the page warned of when the gallery has closed since.
+      if (!removes && photosShownLost !== undefined) {
+        const photosLost = await this.photosDeletedIfDismissed(loaded, moderatorId, tx);
+        if ((photosLost ?? 0) > (photosShownLost ?? 0)) throw new ChangedSinceShownException(null);
+      }
 
       const [acted] = await tx.report.updateManyAndReturn({
         where: { id: reportId, status: ReportStatus.OPEN },
@@ -893,13 +899,17 @@ export class ReportsService {
    * number depends on the event's other reports, which may be about them too
    * and not theirs to know of.
    */
-  async photosDeletedIfDismissed(report: ReportWithEvidence, moderatorId: string): Promise<number | null> {
+  async photosDeletedIfDismissed(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key" | "subjectUserId"> | null },
+    moderatorId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<number | null> {
     const { eventId } = report;
     if (report.status !== ReportStatus.OPEN) return null;
-    if ((await findReportsAbout(this.prisma, moderatorId, [report])).size > 0) return null;
+    if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
     if (!eventId) return 0;
 
-    const event = await this.prisma.event.findUnique({
+    const event = await db.event.findUnique({
       where: { id: eventId },
       select: {
         galleryOpensAt: true,
@@ -915,10 +925,8 @@ export class ReportsService {
     if (!closed && !memberless) return 0;
 
     const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
-    const others: { id: string }[] = settled
-      ? await this.prisma.report.findMany({ where: settled, select: { id: true } })
-      : [];
-    const open = await this.prisma.report.findMany({
+    const others: { id: string }[] = settled ? await db.report.findMany({ where: settled, select: { id: true } }) : [];
+    const open = await db.report.findMany({
       where: { eventId, status: ReportStatus.OPEN },
       select: { id: true, targetType: true },
     });
@@ -931,7 +939,7 @@ export class ReportsService {
     const eventGoes = memberless && left.length === 0 && (endsReview || !event.underReviewAt);
     if (!closed && !eventGoes) return 0;
 
-    return this.prisma.photo.count({
+    return db.photo.count({
       where: {
         eventId,
         AND: [

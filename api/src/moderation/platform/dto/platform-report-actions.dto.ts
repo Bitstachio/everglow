@@ -4,18 +4,22 @@ import {
   IsDate,
   IsDefined,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
   MaxLength,
+  Min,
   MinDate,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 import { ReportHoldReason, ReportStatus } from "generated/prisma/client";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { ResolveReportDto } from "../../dto/resolve-report.dto";
+import { REPORT_RESOLUTION_ACTIONS } from "../../moderation.constants";
 
 /**
  * The organizer verdicts, given by the platform: on any report in either
@@ -23,7 +27,22 @@ import { ResolveReportDto } from "../../dto/resolve-report.dto";
  * upholds it. A report about the event itself takes DISMISS only; suspending
  * or deleting the event are their own endpoints.
  */
-export class ResolvePlatformReportDto extends ResolveReportDto {}
+export class ResolvePlatformReportDto extends ResolveReportDto {
+  @ApiPropertyOptional({
+    type: "integer",
+    minimum: 0,
+    nullable: true,
+    description:
+      "`photosDeletedIfDismissed` as the page showed it, null included. Required with DISMISS, which is refused when " +
+      "it would now delete more; leave it out with the other actions.",
+  })
+  @ValidateIf(({ action }: ResolvePlatformReportDto, value) =>
+    action === REPORT_RESOLUTION_ACTIONS.DISMISS ? value !== null : value !== undefined,
+  )
+  @IsInt()
+  @Min(0)
+  photosDeletedIfDismissed?: number | null;
+}
 
 export class SetReportHoldDto {
   @ApiProperty({
