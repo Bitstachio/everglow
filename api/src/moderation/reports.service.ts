@@ -820,12 +820,7 @@ export class ReportsService {
         const isParty =
           loaded.targetType === ReportTargetType.EVENT && loaded.eventId
             ? await assertNotOwnEvent(tx, moderatorId, loaded.eventId, reports, refusal)
-            : await assertNotOwnCase(
-                tx,
-                moderatorId,
-                { reports, ...(removedMemberId && { keptBy: { eventId: loaded.eventId } }) },
-                refusal,
-              );
+            : await assertNotOwnCase(tx, moderatorId, reports, refusal);
         ownCase ||= isParty;
       }
 

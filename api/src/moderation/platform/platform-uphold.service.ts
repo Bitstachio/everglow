@@ -76,7 +76,7 @@ export class PlatformUpholdService {
         isAboutThem ||
         (targetType === ReportTargetType.EVENT && eventId
           ? await assertNotOwnEvent(tx, moderatorId, eventId, reports, refusal)
-          : await assertNotOwnCase(tx, moderatorId, { reports }, refusal));
+          : await assertNotOwnCase(tx, moderatorId, reports, refusal));
       const closedReason =
         report.targetType === ReportTargetType.EVENT
           ? await this.whatWasDoneToTheEvent(tx, report)

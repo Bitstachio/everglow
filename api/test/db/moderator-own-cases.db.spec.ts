@@ -484,21 +484,21 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         expect(await outcomeOf(verdict(aboutThem, "DISMISS")(anotherModeratorId))).toBe("succeeded");
         expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
       });
-    });
 
-    it.each(eventDecisions)(
-      "%s is for the one who organizes it while a report about the other one waits for them",
-      async (_name, decide) => {
-        await newReport({ reportedUserId: moderatorId });
+      it("waits for the open report about one of two, and stays theirs when the other one organizes it", async () => {
+        const aboutThem = await newReport({ reportedUserId: moderatorId, reporterId: anotherModeratorId });
         await organize(anotherModeratorId);
 
-        expect(await outcomeOf(decide(moderatorId))).toBe("CANNOT_DECIDE_OWN_CASE");
-        expect(await outcomeOf(decide(anotherModeratorId))).toBe("succeeded");
-        expect(loggedOwnCase()).toBe(true);
-      },
-    );
+        expect(await outcomeOf(decide(moderatorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(decide(anotherModeratorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(verdict(aboutThem, "DISMISS")(anotherModeratorId))).toBe("succeeded");
+        expect(await outcomeOf(decide(anotherModeratorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
+      });
+    });
 
-    // Every way each of two can be part of it. Only while both have an open report does it wait, and only for these.
+    // Every way each of two can be part of it. It waits only while one has an open report, and the other has one too or
+    // organizes the event.
     it("is always somebody's to take", async () => {
       const parts: Record<string, (id: string) => Promise<unknown>> = {
         none: () => Promise.resolve(),
@@ -541,26 +541,39 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       }
 
       const former = "organized it, and that report is open";
-      expect(waited).toEqual(["is reported / is reported", `is reported / ${former}`, `${former} / is reported`]);
+      expect(waited).toEqual([
+        "organizes / is reported",
+        "is reported / organizes",
+        "is reported / is reported",
+        `is reported / ${former}`,
+        `${former} / is reported`,
+      ]);
       expect(nobody).toEqual([]);
     });
 
-    it("leaves an account to the one who reported it while a report about the other one waits", async () => {
+    it("keeps an account for the one who didn't report it, until the report about them is decided", async () => {
       await newReport({ reporterId: moderatorId });
-      await newReport({ reportedUserId: anotherModeratorId });
+      const aboutTheOther = await newReport({ reportedUserId: anotherModeratorId });
+      const suspend = (callerId: string) => outcomeOf(enforcement.suspendUser(memberId, callerId));
 
-      expect(await outcomeOf(enforcement.suspendUser(memberId, anotherModeratorId))).toBe("OWN_REPORT_WAITS");
-      expect(await outcomeOf(enforcement.suspendUser(memberId, moderatorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(true);
+      expect(await suspend(anotherModeratorId)).toBe("OWN_REPORT_WAITS");
+      expect(await suspend(moderatorId)).toBe("CANNOT_DECIDE_OWN_CASE");
+      expect(await outcomeOf(verdict(aboutTheOther, "DISMISS")(moderatorId))).toBe("succeeded");
+      expect(await suspend(moderatorId)).toBe("CANNOT_DECIDE_OWN_CASE");
+      expect(await suspend(anotherModeratorId)).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(false);
     });
 
-    it("leaves a removal to the one who reported the member while a report about the other one waits", async () => {
+    it("keeps a removal for the one who didn't report the member, until the report about them is decided", async () => {
       const removal = verdict(await newReport({ reporterId: moderatorId }), "REMOVE_MEMBER");
-      await newReport({ reportedUserId: anotherModeratorId });
+      const aboutTheOther = await newReport({ reportedUserId: anotherModeratorId });
 
       expect(await outcomeOf(removal(anotherModeratorId))).toBe("OWN_REPORT_WAITS");
-      expect(await outcomeOf(removal(moderatorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(true);
+      expect(await outcomeOf(removal(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await outcomeOf(verdict(aboutTheOther, "DISMISS")(moderatorId))).toBe("succeeded");
+      expect(await outcomeOf(removal(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await outcomeOf(removal(anotherModeratorId))).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(false);
     });
 
     // The runbook says what to do then (api/docs/moderation-runbook.md).

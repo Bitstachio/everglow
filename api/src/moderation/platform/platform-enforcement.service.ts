@@ -339,8 +339,7 @@ export class PlatformEnforcementService {
         organizers: memberships.map((access) => access.eventId),
         reports: await findReportedEventIds(tx, aboutMember),
       });
-      const ownCase =
-        (await assertNotOwnCase(tx, moderatorId, { reports: { reportedUserId: userId }, keptBy: {} })) || ownReport;
+      const ownCase = (await assertNotOwnCase(tx, moderatorId, { reportedUserId: userId })) || ownReport;
       const { count } = await tx.user.updateMany({
         where: { id: userId, suspendedAt: null },
         data: { suspendedAt: now },
