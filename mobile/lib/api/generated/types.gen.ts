@@ -1417,27 +1417,16 @@ export type RestoreEventDto = {
   shown: ShownEventStateDto;
 };
 
-export type ShownEventTextDto = {
+export type ShownEventTitleDto = {
   /**
    * `title` as the page showed it.
    */
-  title?: string;
-  /**
-   * `description` as the page showed it.
-   */
-  description?: string | null;
+  title: string;
 };
 
 export type EditEventAsPlatformDto = {
-  title?: string;
-  /**
-   * A new description, or null to remove it.
-   */
-  description?: string | null;
-  /**
-   * Each field that is changed, as the page showed it. 400 when one is missing.
-   */
-  shown: ShownEventTextDto;
+  title: string;
+  shown: ShownEventTitleDto;
 };
 
 export type AdminAuditAction =
@@ -1529,7 +1518,7 @@ export type AdminAuditDetailsDto = {
    */
   titleChanged?: boolean;
   /**
-   * EVENT_EDITED: whether the description was changed.
+   * EVENT_EDITED: whether the description was changed. Only in entries from when staff could.
    */
   descriptionChanged?: boolean;
   /**

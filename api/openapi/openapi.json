@@ -3019,7 +3019,7 @@
             "access-token": []
           }
         ],
-        "summary": "Fix a reported event's title or description (platform moderators)",
+        "summary": "Fix a reported event's title (platform moderators)",
         "tags": [
           "admin"
         ]
@@ -7717,19 +7717,17 @@
           "shown"
         ]
       },
-      "ShownEventTextDto": {
+      "ShownEventTitleDto": {
         "type": "object",
         "properties": {
           "title": {
             "type": "string",
             "description": "`title` as the page showed it."
-          },
-          "description": {
-            "type": "string",
-            "nullable": true,
-            "description": "`description` as the page showed it."
           }
-        }
+        },
+        "required": [
+          "title"
+        ]
       },
       "EditEventAsPlatformDto": {
         "type": "object",
@@ -7738,22 +7736,12 @@
             "type": "string",
             "maxLength": 100
           },
-          "description": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255,
-            "description": "A new description, or null to remove it."
-          },
           "shown": {
-            "description": "Each field that is changed, as the page showed it. 400 when one is missing.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ShownEventTextDto"
-              }
-            ]
+            "$ref": "#/components/schemas/ShownEventTitleDto"
           }
         },
         "required": [
+          "title",
           "shown"
         ]
       },
@@ -7905,7 +7893,7 @@
           },
           "descriptionChanged": {
             "type": "boolean",
-            "description": "EVENT_EDITED: whether the description was changed."
+            "description": "EVENT_EDITED: whether the description was changed. Only in entries from when staff could."
           },
           "coverVersion": {
             "type": "string",
