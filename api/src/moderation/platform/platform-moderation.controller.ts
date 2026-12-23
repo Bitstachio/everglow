@@ -110,9 +110,9 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "List reports across events (platform moderators)",
     description:
-      "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or " +
-      "whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, " +
-      "whatever the queue, without who filed them or what they say.",
+      "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by " +
+      "queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. " +
+      "Reports about the caller come apart in aboutCaller, whatever the queue, without who filed them or what they say.",
   })
   @ApiWrappedResponse(PlatformReportListResponseDto, "Reports, in the order asked for")
   async listReports(
@@ -385,8 +385,8 @@ export class PlatformModerationController {
       "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports " +
       "as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
       "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the " +
-      "moderator has an OPEN report about the account. While a report about the moderator is OPEN, every account answers 403 OWN_REPORT_WAITS, before anything else is " +
-      "checked: a refusal for one account would say who filed it.",
+      "moderator has an OPEN report about the account. While a report about the moderator is OPEN, every account " +
+      "answers 403 OWN_REPORT_WAITS, before anything else is checked: a refusal for one account would say who filed it.",
   })
   @ApiNoContentResponse({ description: "Account suspended (empty data envelope at runtime)" })
   async suspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {
