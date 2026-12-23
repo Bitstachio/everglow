@@ -27,6 +27,7 @@ import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { ShownBeforeDismissalDto } from "src/moderation/platform/dto/platform-report-actions.dto";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import {
   authorityPreservedUntil,
@@ -375,6 +376,29 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
     expect(await deleted).toBe("succeeded");
     expect(filed).toBeInstanceOf(NotFoundException);
+  });
+
+  it("keeps a copy of a removed cover for a report filed while the first one's is made", async () => {
+    const coverS3Key = `event-covers/${eventId}/db-test`;
+    await a.event.update({ where: { id: eventId }, data: { coverS3Key } });
+    const file = async (reporter: string) => {
+      const report = await reportsOn(b).reportEvent(eventId, reporter, { reason: ReportReason.OTHER });
+      reportIds.push(report.id);
+    };
+    await file(reporterId);
+    s3.copyObject.mockImplementationOnce(async () => {
+      await file(memberId);
+      return { sha256: null };
+    });
+
+    const moderatorId = await createUser(a, SUB_PREFIX);
+    await enforcementOn(a).removeCover(eventId, moderatorId, coverVersionOf(coverS3Key)!);
+
+    expect(s3.deleteObject).toHaveBeenCalledWith(coverS3Key);
+    expect(await a.report.count({ where: { eventId } })).toBe(2);
+    // None points at the deleted cover without a copy of it.
+    expect(await a.reportEvidence.count({ where: { objectS3Key: coverS3Key, evidenceS3Key: null } })).toBe(0);
+    expect(await a.reportEvidence.count({ where: { objectS3Key: coverS3Key } })).toBe(1);
   });
 
   describe.each(["photo", "member"] as const)(
