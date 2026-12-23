@@ -260,6 +260,18 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
       expect(await find(second)).toMatchObject({ status: "ACTIONED", closedReason: "PHOTO_REMOVED" });
     });
 
+    it("closes the others on the same photo when it is gone already", async () => {
+      const [first, second] = [await onPhoto(CHILD_SAFETY), await onPhoto(CHILD_SAFETY)];
+      const onAnother = await onPhoto(CHILD_SAFETY, await newPhoto(eventId, "another photo"));
+      await decide(await onPhoto(SPAM), "REMOVE_PHOTO");
+      await expectOpen(first, second);
+
+      await decide(first, "REMOVE_PHOTO");
+
+      expect(await find(second)).toMatchObject({ status: "ACTIONED", closedReason: "PHOTO_REMOVED" });
+      await expectOpen(onAnother);
+    });
+
     it("closes the others about the same member, not those on their photos", async () => {
       const [first, second] = [await newReport(CHILD_SAFETY), await newReport(CHILD_SAFETY)];
       const childSafetyOnPhoto = await onPhoto(CHILD_SAFETY);
@@ -309,14 +321,18 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
     });
   });
 
-  it("restoring the event leaves it open, to be dismissed or acted on", async () => {
+  it("restoring the event leaves it open, and the event under review until it is decided", async () => {
+    const isUnderReview = async () => (await prisma.event.count({ where: { id: eventId, underReviewAt: null } })) === 0;
+    await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date(), underReviewAt: new Date() } });
     const childSafety = await onEvent(CHILD_SAFETY);
     const ordinary = await onEvent(SPAM);
     await enforcement.restoreEvent(eventId, moderatorId);
     expect(await find(ordinary)).toMatchObject({ status: ReportStatus.DISMISSED });
     await expectOpen(childSafety);
+    expect(await isUnderReview()).toBe(true);
     await decide(childSafety, "DISMISS");
     expect(await find(childSafety)).toMatchObject({ status: ReportStatus.DISMISSED });
+    expect(await isUnderReview()).toBe(false);
   });
 
   it("deleting the event leaves every one of them open, and each can still be upheld", async () => {
