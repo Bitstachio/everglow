@@ -1713,7 +1713,7 @@ export type EventMetricsResponseDto = {
   steps: EventStepsDto;
   firstGuest: FirstGuestDto;
   /**
-   * One per gallery length, shortest first. Without galleries closed early or whose event is deleted.
+   * One per gallery length, shortest first. Without galleries that were closed early, that got days back after a suspension, or whose event is deleted.
    */
   photoArrival: Array<PhotoArrivalDto>;
   openGalleries: OpenGalleriesDto;
