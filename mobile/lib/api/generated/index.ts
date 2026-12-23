@@ -545,6 +545,7 @@ export type {
   ShownAuthorityReportDto,
   ShownBeforeDismissalDto,
   ShownEventStateDto,
+  ShownEventTitleDto,
   ShownHoldDto,
   ShownReviewDto,
   StandingDto,

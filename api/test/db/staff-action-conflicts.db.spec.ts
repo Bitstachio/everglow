@@ -22,6 +22,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
@@ -633,6 +634,99 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       await setEvent({ suspendedAt: new Date() });
 
       expect(await answerTo(restore(old))).toEqual(unknownChange);
+    });
+  });
+
+  describe("fixing an event's title", () => {
+    const edit = (to: string, from: string, moderatorId = me) =>
+      enforcement.editEvent(eventId, moderatorId, to, { title: from });
+
+    beforeEach(() => setEvent({ title: "Rude title", description: "Rude words" }));
+
+    it("keeps a title that an organizer changed since", async () => {
+      await setEvent({ title: "Lake weekend" });
+
+      expect(await answerTo(edit("Event", "Rude title"))).toEqual(unknownChange);
+      expect((await eventNow()).title).toBe("Lake weekend");
+      expect(await eventEntries()).toEqual([]);
+    });
+
+    it("changes the title although the description changed since", async () => {
+      await setEvent({ description: "Bring a dish" });
+
+      expect(await answerTo(edit("Event", "Rude title"))).toBe("done");
+      expect(await eventNow()).toMatchObject({ title: "Event", description: "Bring a dish" });
+      expect(await eventEntries()).toMatchObject([{ details: { titleChanged: true } }]);
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      const again = () => answerTo(edit("Event", "Rude title"));
+
+      expect(await Promise.all([again(), again(), again()])).toEqual(["done", "done", "done"]);
+      expect(await eventEntries()).toHaveLength(1);
+    });
+
+    it("lets one of three moderators do it, and names nobody: an organizer may have done it too", async () => {
+      const answers = await Promise.all(moderators.map((id, i) => answerTo(edit(`Event ${i}`, "Rude title", id))));
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : unknownChange)));
+    });
+
+    it("records nothing when the title already is what was asked", async () => {
+      expect(await answerTo(edit("Rude title", "Rude title"))).toBe("done");
+      expect(await eventEntries()).toEqual([]);
+    });
+  });
+
+  describe("removing a cover", () => {
+    const shown = "event-covers/db-test/shown";
+    const newer = "event-covers/db-test/newer";
+    const remove = (moderatorId = me) => enforcement.removeCover(eventId, moderatorId, coverVersionOf(shown)!);
+
+    beforeEach(() => setEvent({ coverS3Key: shown }));
+
+    it("keeps a cover that an organizer uploaded since, and deletes no image", async () => {
+      await setEvent({ coverS3Key: newer });
+
+      expect(await answerTo(remove())).toEqual(unknownChange);
+      expect((await eventNow()).coverS3Key).toBe(newer);
+      expect(s3.deleteObject).not.toHaveBeenCalled();
+      expect(await eventEntries()).toEqual([]);
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(remove())))).toEqual(["done", "done", "done"]);
+
+      expect((await eventNow()).coverS3Key).toBeNull();
+      expect(await eventEntries()).toHaveLength(1);
+      expect(JSON.stringify(await eventEntries())).not.toContain(shown);
+    });
+
+    it("leaves a cover uploaded after the first request to a second one", async () => {
+      await remove();
+      await setEvent({ coverS3Key: newer });
+
+      expect(await answerTo(remove())).toBe("done");
+      expect((await eventNow()).coverS3Key).toBe(newer);
+    });
+
+    it("doesn't take their removal of an earlier cover for that of a later one", async () => {
+      await remove();
+      await setEvent({ coverS3Key: newer });
+      const second = coverVersionOf("event-covers/db-test/second")!;
+
+      expect(await answerTo(enforcement.removeCover(eventId, me, second))).toEqual(unknownChange);
+      expect((await eventNow()).coverS3Key).toBe(newer);
+    });
+
+    it("lets one of three moderators do it at the same moment, and tells the others who", async () => {
+      const answers = await Promise.all(moderators.map((id) => answerTo(remove(id))));
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
     });
   });
 

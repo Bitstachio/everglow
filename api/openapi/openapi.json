@@ -2978,7 +2978,7 @@
         ]
       },
       "patch": {
-        "description": "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_editEvent",
         "parameters": [
           {
@@ -3019,7 +3019,7 @@
             "access-token": []
           }
         ],
-        "summary": "Fix a reported event's title or description (platform moderators)",
+        "summary": "Fix a reported event's title (platform moderators)",
         "tags": [
           "admin"
         ]
@@ -3840,13 +3840,22 @@
     },
     "/api/v2/admin/events/{eventId}/cover": {
       "delete": {
-        "description": "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_removeCover",
         "parameters": [
           {
             "name": "eventId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "coverVersion",
+            "required": true,
+            "in": "query",
+            "description": "`coverVersion` of the event as the page showed it.",
             "schema": {
               "type": "string"
             }
@@ -6821,6 +6830,11 @@
             "nullable": true,
             "description": "When an organizer closed the event early; null otherwise."
           },
+          "coverVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover."
+          },
           "lossIfRestored": {
             "description": "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.",
             "allOf": [
@@ -6881,6 +6895,7 @@
           "galleryClosedAt",
           "galleryClosesAtOnceRestored",
           "deactivatedAt",
+          "coverVersion",
           "lossIfRestored",
           "lossIfReviewEnds",
           "newestEventReportAt",
@@ -7420,6 +7435,11 @@
             "nullable": true,
             "deprecated": true,
             "description": "Use lossIfDismissed.photos."
+          },
+          "eventHasAnotherCover": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller."
           }
         },
         "required": [
@@ -7450,7 +7470,8 @@
           "authorityReference",
           "lossIfDismissed",
           "newestTargetReportAt",
-          "photosDeletedIfDismissed"
+          "photosDeletedIfDismissed",
+          "eventHasAnotherCover"
         ]
       },
       "PlatformReportResolutionAction": {
@@ -7720,6 +7741,18 @@
           "shown"
         ]
       },
+      "ShownEventTitleDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "`title` as the page showed it."
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
       "EditEventAsPlatformDto": {
         "type": "object",
         "properties": {
@@ -7727,13 +7760,14 @@
             "type": "string",
             "maxLength": 100
           },
-          "description": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255,
-            "description": "A new description, or null to remove it."
+          "shown": {
+            "$ref": "#/components/schemas/ShownEventTitleDto"
           }
-        }
+        },
+        "required": [
+          "title",
+          "shown"
+        ]
       },
       "AdminAuditAction": {
         "type": "string",
@@ -7896,7 +7930,11 @@
           },
           "descriptionChanged": {
             "type": "boolean",
-            "description": "EVENT_EDITED: whether the description was changed."
+            "description": "EVENT_EDITED: whether the description was changed. Only in entries from when staff could."
+          },
+          "coverVersion": {
+            "type": "string",
+            "description": "EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image."
           }
         }
       },

@@ -489,8 +489,15 @@ export const ROUTES: MatrixRoute[] = [
   platform("POST /admin/events/:eventId/restore", ({ shown, reportedAt }) => ({
     shown: { ...shown, loss: NO_LOSS, newestEventReportAt: reportedAt },
   })),
-  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited" })),
-  platform("DELETE /admin/events/:eventId/cover"),
+  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited", shown: { title: "Matrix party" } })),
+  event(
+    "DELETE /admin/events/:eventId/cover",
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    {
+      path: ({ eventId, coverVersion }) => `/admin/events/${eventId}/cover?coverVersion=${coverVersion}`,
+      when: { deleted: { dashboardModerator: "404 NOT_FOUND" } },
+    },
+  ),
   platform("DELETE /admin/events/:eventId"),
   account(
     "POST /admin/users/:userId/suspend",

@@ -3,6 +3,7 @@ import { INestApplication } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Agent, type Server } from "node:http";
 import { AccessLevel, PrismaClient, ReportQueue, ReportReason, ReportTargetType } from "generated/prisma/client";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { ReportsService } from "src/moderation/reports.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
@@ -54,6 +55,12 @@ interface World {
 type Request = [path: string, body?: object];
 
 const titleOf = (place: Place) => `A party they ${place}`;
+const coverOf = (place: Place) => `event-covers/${place}`;
+/** Each event with what its page shows, so that a request gets as far as the rule. */
+const eachEvent = (events: World["events"], request: (id: string, place: Place) => Request): Request[] => [
+  ...PLACES.map((place) => request(events[place], place)),
+  request(NOBODY, "visited"),
+];
 const inDays = (days: number) => new Date(Date.now() + days * 24 * HOUR_MS).toISOString();
 const each = (ids: Record<string, string>, path: (id: string) => string, ...bodies: object[]): Request[] =>
   [...Object.values(ids), NOBODY].flatMap((id) =>
@@ -134,8 +141,10 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     each(events, (id) => `/admin/events/${id}/restore`, {
       shown: { suspendedAt: null, underReviewAt: null, newestEventReportAt: null, loss: NOTHING_LOST },
     }),
-  "PATCH /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`, { title: "Edited" }),
-  "DELETE /admin/events/:eventId/cover": ({ events }) => each(events, (id) => `/admin/events/${id}/cover`),
+  "PATCH /admin/events/:eventId": ({ events }) =>
+    eachEvent(events, (id, place) => [`/admin/events/${id}`, { title: "Edited", shown: { title: titleOf(place) } }]),
+  "DELETE /admin/events/:eventId/cover": ({ events }) =>
+    eachEvent(events, (id, place) => [`/admin/events/${id}/cover?coverVersion=${coverVersionOf(coverOf(place))}`]),
   "DELETE /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`),
   "POST /admin/users/:userId/suspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/suspend`),
   "POST /admin/users/:userId/unsuspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/unsuspend`),
@@ -205,7 +214,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
         createdAt: before(100 - index),
         galleryOpensAt: before(50),
         galleryClosesAt: new Date(filedAt.getTime() + 500 * HOUR_MS),
-        coverS3Key: `event-covers/${name}`,
+        coverS3Key: coverOf(name),
       });
       eventIds.push(eventId);
       events[name] = eventId;

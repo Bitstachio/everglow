@@ -6,16 +6,15 @@ import { findAuditAccounts } from "./audit-accounts";
 import { EventLossDto } from "./dto/event-loss.dto";
 
 type Value = Date | string | null;
-type Values<T> = Record<keyof T, Value>;
-/** A field that is left out was shown as empty. */
-type Shown<T> = { [K in keyof T]?: Value };
+/** A field that is left out is empty. */
+type Values<T> = { [K in keyof T]?: Value };
 
 /** Dates are the same when they are the same moment. */
-const isSame = (one: Value, other: Value): boolean =>
+const isSame = (one: Value = null, other: Value = null): boolean =>
   one instanceof Date && other instanceof Date ? one.getTime() === other.getTime() : one === other;
 
-const differing = <T extends Values<T>>(current: T, other: Shown<T>): (keyof T)[] =>
-  (Object.keys(current) as (keyof T)[]).filter((field) => !isSame(current[field], other[field] ?? null));
+const differing = <T extends Values<T>>(current: T, other: Values<T>): (keyof T)[] =>
+  (Object.keys(current) as (keyof T)[]).filter((field) => !isSame(current[field], other[field]));
 
 /** Whether an action that writes `wanted` would change nothing. */
 export const isAlready = <T extends Values<T>>(current: T, wanted: NoInfer<T>): boolean =>
@@ -27,7 +26,7 @@ export interface ShownDecision<T> {
   /** What the own-case rule returned. It runs first: it decides whether the caller may be told anything. */
   ownCase: boolean;
   /** The values the decision depends on, as the moderator's page showed them. */
-  shown: Shown<T>;
+  shown: Values<T>;
   /** The same values now. */
   current: T;
   /** What was asked, and whether it is so now. */

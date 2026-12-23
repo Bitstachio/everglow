@@ -1028,6 +1028,10 @@ export type EventDetailResponseDto = {
    */
   deactivatedAt: string | null;
   /**
+   * Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover.
+   */
+  coverVersion: string | null;
+  /**
    * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
    */
   lossIfRestored: EventLossDto;
@@ -1294,6 +1298,10 @@ export type PlatformReportResponseDto = {
    * @deprecated
    */
   photosDeletedIfDismissed: number | null;
+  /**
+   * Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller.
+   */
+  eventHasAnotherCover: boolean | null;
 };
 
 /**
@@ -1422,12 +1430,16 @@ export type RestoreEventDto = {
   shown: ShownEventStateDto;
 };
 
-export type EditEventAsPlatformDto = {
-  title?: string;
+export type ShownEventTitleDto = {
   /**
-   * A new description, or null to remove it.
+   * `title` as the page showed it.
    */
-  description?: string | null;
+  title: string;
+};
+
+export type EditEventAsPlatformDto = {
+  title: string;
+  shown: ShownEventTitleDto;
 };
 
 export type AdminAuditAction =
@@ -1528,9 +1540,13 @@ export type AdminAuditDetailsDto = {
    */
   titleChanged?: boolean;
   /**
-   * EVENT_EDITED: whether the description was changed.
+   * EVENT_EDITED: whether the description was changed. Only in entries from when staff could.
    */
   descriptionChanged?: boolean;
+  /**
+   * EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.
+   */
+  coverVersion?: string;
 };
 
 export type AdminAuditEntryResponseDto = {
@@ -4855,7 +4871,12 @@ export type PlatformModerationControllerRemoveCoverData = {
   path: {
     eventId: string;
   };
-  query?: never;
+  query: {
+    /**
+     * `coverVersion` of the event as the page showed it.
+     */
+    coverVersion: string;
+  };
   url: "/api/v2/admin/events/{eventId}/cover";
 };
 

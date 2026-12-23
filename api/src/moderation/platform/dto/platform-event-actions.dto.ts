@@ -1,12 +1,35 @@
 import { ApiProperty, PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsDate, IsDefined, IsObject, ValidateNested } from "class-validator";
+import { IsDate, IsDefined, IsNotEmpty, IsObject, IsString, MinDate, ValidateNested } from "class-validator";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
-import { UpdateEventDto } from "src/events/dto/update-event.dto";
+import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
+import { CreateEventDto } from "src/events/dto/create-event.dto";
 import { EventLossDto } from "./event-loss.dto";
 
-/** The smaller fixes the platform makes to a reported event: its title, or its description (null removes it). */
-export class EditEventAsPlatformDto extends PickType(UpdateEventDto, ["title", "description"] as const) {}
+/** The event's title as the page showed it when the moderator chose to change it. */
+export class ShownEventTitleDto {
+  @ApiProperty({ description: "`title` as the page showed it." })
+  @IsString()
+  title: string;
+}
+
+/** The smaller fix the platform makes to a reported event's text. Staff see its title, never its description. */
+export class EditEventAsPlatformDto extends PickType(CreateEventDto, ["title"] as const) {
+  @ApiProperty({ type: ShownEventTitleDto })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownEventTitleDto)
+  shown: ShownEventTitleDto;
+}
+
+export class RemoveCoverQueryDto {
+  @ApiProperty({ description: "`coverVersion` of the event as the page showed it." })
+  @IsString()
+  @IsNotEmpty()
+  @IsReadableLine()
+  coverVersion: string;
+}
 
 /** The review the page showed when the moderator chose to end it. */
 export class ShownReviewDto {
@@ -14,6 +37,8 @@ export class ShownReviewDto {
   @IsNullable()
   @Type(() => Date)
   @IsDate()
+  // The audit log is searched from this date on, and Postgres can't read one before year 1.
+  @MinDate(new Date(0))
   underReviewAt: Date | null;
 
   @ApiProperty({

@@ -233,6 +233,7 @@ describe("Platform lookups (integration)", () => {
         galleryClosesAtOnceRestored: null,
         galleryWindowDays: event.galleryWindowDays,
         deactivatedAt: null,
+        coverVersion: null,
         lossIfRestored: { photos: 3, event: false },
         lossIfReviewEnds: { photos: 3, event: false },
         newestEventReportAt: TEST_NOW.toISOString(),
