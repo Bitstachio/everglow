@@ -681,6 +681,16 @@ export class EvidenceService {
     );
   }
 
+  /** The image was discarded (discardImage) while this copy was made. One that can't be deleted is left to the daily job. */
+  private async discardLateCopy({ id, reportId }: QuarantineCandidate, evidenceS3Key: string): Promise<void> {
+    try {
+      await this.s3Service.deleteObject(evidenceS3Key);
+    } catch (error) {
+      this.logDiscardFailed(error, reportId);
+      await this.prisma.reportEvidence.updateMany({ where: { id }, data: { evidenceS3Key } });
+    }
+  }
+
   private async quarantine(candidate: QuarantineCandidate): Promise<boolean> {
     if (!candidate.objectS3Key) return true;
 
@@ -693,8 +703,7 @@ export class EvidenceService {
         data: { evidenceS3Key, sha256: sha256 ?? undefined, quarantinedAt: new Date(), quarantineFailedAt: null },
       });
       if (count === 0) {
-        // Discarded while this copied it (discardImage), so this copy goes too.
-        await this.s3Service.deleteObject(evidenceS3Key);
+        await this.discardLateCopy(candidate, evidenceS3Key);
         return true;
       }
       this.logger.info(
