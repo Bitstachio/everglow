@@ -367,12 +367,13 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Suspend an account (platform moderators)",
     description:
-      "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports " +
-      "as ACCOUNT_SUSPENDED, except the child-safety ones, which need a verdict of their own, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
-      "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the " +
-      "moderator has an OPEN report about the account and another moderator can decide it. While a report about the " +
-      "moderator waits for another one, every account answers 403 OWN_REPORT_WAITS, before anything else is " +
-      "checked: a refusal for one account would say who filed it.",
+      "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as " +
+      "ACCOUNT_SUSPENDED, except the child-safety ones, which need a verdict of their own, and suspends the events " +
+      "it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 " +
+      "CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account " +
+      "and another moderator can decide it. While a report about the moderator waits for another one, every account " +
+      "answers 403 OWN_REPORT_WAITS, before anything else is checked: a refusal for one account would say who filed " +
+      "it.",
   })
   @ApiNoContentResponse({ description: "Account suspended (empty data envelope at runtime)" })
   async suspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {

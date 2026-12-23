@@ -697,19 +697,20 @@ export class ReportsService {
 
   /**
    * A platform moderator's verdict (docs/moderation.md §8): the organizer
-   * verdicts, on any OPEN report in either queue. It closes every OPEN report
-   * on the same target, whoever filed it and in whichever queue, with three
+   * verdicts, on any OPEN report in either queue. It closes every OPEN report on
+   * the same target, whoever filed it and in whichever queue, with three
    * exceptions. A DISMISS leaves open the child-safety and intimate-image
    * reports filed for another reason than the one dismissed: each is its own
    * request, and gets its own decision. A removal leaves open the child-safety
    * ones, unless it is the verdict on one about the same photo or member
    * (NOT_CHILD_SAFETY). And every other report about a moderator stays open,
-   * whatever it is for (keepModeratorReports). On a photo that is already gone, REMOVE_PHOTO upholds the
-   * reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO
-   * when it is an intimate-image one: its image is the event's cover, and this
-   * is the verdict on it. Removing an intimate image also deletes its evidence
-   * copy: only the hash is kept (§7). A moderator leaves a report that is their
-   * own case to another one, if there is one (assertNotOwnCase).
+   * whatever it is for (keepModeratorReports). On a photo that is already gone,
+   * REMOVE_PHOTO upholds the reports. A report about the event itself takes
+   * DISMISS, or REMOVE_PHOTO when it is an intimate-image one: its image is the
+   * event's cover, and this is the verdict on it. Removing an intimate image
+   * also deletes its evidence copy: only the hash is kept (§7). A moderator
+   * leaves a report that is their own case to another one, if there is one
+   * (assertNotOwnCase).
    */
   async resolveAsPlatform(
     reportId: string,
