@@ -425,7 +425,7 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
     });
   });
 
-  it("finds a copy that was made again while the first was being deleted", async () => {
+  it.each(["before", "after"])("leaves no second copy that reached S3 %s the first was deleted", async (order) => {
     const photo = await newPhoto(eventId);
     const intimate = await newReport({ eventId, photo }, INTIMATE);
     const [copy, remove] = [s3.copyObject.getMockImplementation()!, s3.deleteObject.getMockImplementation()!];
@@ -437,7 +437,7 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       const result = await copy(from, to);
       onCopying();
       await deleted;
-      s3.objects.set(to, bytes);
+      if (order === "after") s3.objects.set(to, bytes);
       return result;
     });
     const uploader = evidence.preserveBeforeDelete([photo.s3Key]);
@@ -452,7 +452,6 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
 
     await removeAsPlatform(intimate);
     await uploader;
-    await evidence.runEvidenceJob();
 
     await expectOnlyTheHashOf(intimate);
     expect(stored()).toEqual([]);

@@ -102,6 +102,7 @@ describe("Identical copies of a removed image (integration)", () => {
     ]);
     prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+    prisma.reportEvidence.updateMany.mockResolvedValue({ count: 1 });
     // The removed image's snapshot, hashed by S3 when it was quarantined.
     prisma.report.findMany.mockResolvedValue([
       {
