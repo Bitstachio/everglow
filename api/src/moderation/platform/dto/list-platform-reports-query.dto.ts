@@ -4,6 +4,7 @@ import { ArrayUnique, IsArray, IsEnum, IsOptional, IsString, IsUUID, MaxLength }
 import { ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
+import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { toQueryList } from "src/common/validation/to-query-list";
 import { PlatformReportSort } from "../platform-report-order";
 
@@ -90,6 +91,7 @@ export class ListPlatformReportsQueryDto extends CursorPageQueryDto {
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() || undefined : value))
   @IsString()
+  @IsReadableLine()
   @MaxLength(STRING_LIMITS.STANDARD)
   search?: string;
 }
