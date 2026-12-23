@@ -731,6 +731,25 @@ describe("Platform moderation (integration)", () => {
     );
   });
 
+  // What counts as newer, and which reports a dismissal closes, is in test/db/staff-action-conflicts.db.spec.ts.
+  it("answers 409 to a dismissal from before another report was filed, and closes neither", async () => {
+    asModerator(prisma);
+    prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+    const filedAt = new Date(new Date(DISMISS_AS_PLATFORM.shown.newestTargetReportAt).getTime() + 1);
+    prisma.report.findFirst.mockResolvedValue({ createdAt: filedAt } as never);
+    prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: "DISMISSED" })]);
+
+    const response = await request(httpServer)
+      .patch(adminPath(`reports/${TEST_REPORT_ID}`))
+      .set(authHeader())
+      .send(DISMISS_AS_PLATFORM)
+      .expect(409);
+
+    expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+    expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
+  });
+
   describe("resolving a report as the platform", () => {
     const path = adminPath(`reports/${TEST_REPORT_ID}`);
 

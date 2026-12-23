@@ -73,6 +73,17 @@ export const MODERATION_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: "Platform moderators and admins, the caller included, cannot be suspended",
   },
+  REPORTED_EVENT_STILL_ACTIVE: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    message: ({ reportId }: { reportId: string }) =>
+      `The event in report "${reportId}" is still running: suspend or delete it first, then uphold the report`,
+  },
+  REPORTED_MEMBER_STILL_ACTIVE: {
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    message: ({ reportId }: { reportId: string }) =>
+      `The member in report "${reportId}" hasn't been dealt with: suspend their account first, then uphold the ` +
+      `report, or remove them from the event, which upholds it`,
+  },
   REPORTED_MEMBER_GONE: {
     status: HttpStatus.UNPROCESSABLE_ENTITY,
     message: ({ reportId }: { reportId: string }) => `The member reported in report "${reportId}" no longer exists`,

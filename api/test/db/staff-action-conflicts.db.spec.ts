@@ -24,6 +24,7 @@ import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -180,6 +181,14 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
       expect(await answerTo(release(await reportAsShown(prisma, page.id)))).toBe("done");
       expect(s3.deleteObject).toHaveBeenCalledTimes(1);
+    });
+
+    it("says who upheld the report since", async () => {
+      const page = await newReport({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
+      await new PlatformUpholdService(prisma as never, logger as never).uphold(page.id, someoneElse);
+
+      expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
     });
 
     it("is refused when the report went to the authorities since", async () => {
