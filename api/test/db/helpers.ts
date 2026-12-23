@@ -54,6 +54,32 @@ export const changedAfter = (
   });
 };
 
+/**
+ * A client whose `change` runs once, right after its first statement that
+ * matches `sql`. Prisma reads a relation with a second statement, so this is
+ * what another request does between a row and its relation, which changedAfter
+ * can't reach: it waits for both.
+ */
+export const clientChangedMidRead = (sql: RegExp, change: () => Promise<unknown>): PrismaClient => {
+  const adapter = new PrismaPg({ connectionString: dbUrl as string });
+  const connect = adapter.connect.bind(adapter) as typeof adapter.connect;
+  let changed = false;
+  adapter.connect = async () => {
+    const connection = await connect();
+    const queryRaw = connection.queryRaw.bind(connection) as typeof connection.queryRaw;
+    connection.queryRaw = async (query) => {
+      const result = await queryRaw(query);
+      if (!changed && sql.test(query.sql)) {
+        changed = true;
+        await change();
+      }
+      return result;
+    };
+    return connection;
+  };
+  return new PrismaClient({ adapter });
+};
+
 /** What a request answered: "succeeded", its error code, or the error itself when it has none. */
 export const outcomeOf = (request: Promise<unknown>): Promise<unknown> =>
   request.then(
