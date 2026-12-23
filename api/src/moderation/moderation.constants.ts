@@ -89,6 +89,15 @@ export const REPORT_RESOLUTION_ACTIONS = {
 
 export type ReportResolutionAction = (typeof REPORT_RESOLUTION_ACTIONS)[keyof typeof REPORT_RESOLUTION_ACTIONS];
 
+/**
+ * What a platform moderator does with one: the same, and UPHOLD for a
+ * child-safety report about a member or an event that has been dealt with
+ * already (PlatformUpholdService).
+ */
+export const PLATFORM_RESOLUTION_ACTIONS = { ...REPORT_RESOLUTION_ACTIONS, UPHOLD: "UPHOLD" } as const;
+
+export type PlatformResolutionAction = (typeof PLATFORM_RESOLUTION_ACTIONS)[keyof typeof PLATFORM_RESOLUTION_ACTIONS];
+
 /** The status a report ends up in for each action. */
 export const RESOLUTION_STATUS: Record<ReportResolutionAction, ReportStatus> = {
   REMOVE_PHOTO: ReportStatus.ACTIONED,

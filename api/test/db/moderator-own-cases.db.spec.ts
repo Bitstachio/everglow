@@ -558,6 +558,24 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(removal(moderatorId))).toBe("succeeded");
       expect(loggedOwnCase()).toBe(true);
     });
+
+    // The runbook says what to do then (api/docs/moderation-runbook.md).
+    it("leaves the removal of two moderators who are both reported in the event to a third one", async () => {
+      const reported = [moderatorId, anotherModeratorId];
+      const about: string[] = [];
+      for (const reportedUserId of reported) {
+        await addMember(prisma, eventId, reportedUserId, AccessLevel.PARTICIPANT);
+        about.push(await newReport({ reportedUserId }));
+      }
+
+      expect(await outcomeOf(verdict(about[1], "REMOVE_MEMBER")(moderatorId))).toBe("OWN_REPORT_WAITS");
+      expect(await outcomeOf(verdict(about[0], "REMOVE_MEMBER")(anotherModeratorId))).toBe("OWN_REPORT_WAITS");
+
+      await prisma.user.update({ where: { id: reporterId }, data: { platformRole: "MODERATOR" } });
+      await prisma.report.updateMany({ where: { id: { in: about } }, data: { reporterId: null } });
+      for (const id of about) expect(await outcomeOf(verdict(id, "REMOVE_MEMBER")(reporterId))).toBe("succeeded");
+      expect(await prisma.eventAccess.count({ where: { eventId, userId: { in: reported } } })).toBe(0);
+    });
   });
 
   // What only a decision needs is kept from whoever has to leave it to another moderator, and from nobody else: they

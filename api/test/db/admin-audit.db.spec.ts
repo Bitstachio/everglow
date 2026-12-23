@@ -26,6 +26,7 @@ import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import {
@@ -95,6 +96,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         config as never,
         logger as never,
       ),
+      uphold: new PlatformUpholdService(client as never, logger as never),
       moderation: new PlatformModerationService(client as never, s3 as never, evidence, logger as never),
       enforcement: new PlatformEnforcementService(
         client as never,
@@ -207,6 +209,21 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
             targetUserId: memberId,
             details: { closedReports: 1, deletedPhotos: 0, reviewLifted: false },
           },
+        };
+      },
+    ],
+    [
+      "REPORT_UPHELD",
+      async () => {
+        const reportId = await newReport({
+          targetType: ReportTargetType.MEMBER,
+          photoId: null,
+          reason: ReportReason.CHILD_SAFETY,
+        });
+        await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
+        return {
+          act: ({ uphold }) => uphold.uphold(reportId, moderatorId),
+          entry: { reportId, details: { closedReason: "ACCOUNT_SUSPENDED", authorityReported: false } },
         };
       },
     ],

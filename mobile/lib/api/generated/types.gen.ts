@@ -1170,7 +1170,7 @@ export type PlatformReportListItemDto = {
    */
   dueAt: string | null;
   /**
-   * When it was reported to NCMEC or the police. It is held at least a year from then.
+   * When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.
    */
   authorityReportedAt: string | null;
   /**
@@ -1270,7 +1270,7 @@ export type PlatformReportResponseDto = {
    */
   dueAt: string | null;
   /**
-   * When it was reported to NCMEC or the police. It is held at least a year from then.
+   * When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.
    */
   authorityReportedAt: string | null;
   /**
@@ -1299,6 +1299,11 @@ export type PlatformReportResponseDto = {
   photosDeletedIfDismissed: number | null;
 };
 
+/**
+ * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+ */
+export type PlatformReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS" | "UPHOLD";
+
 export type ShownBeforeDismissalDto = {
   /**
    * `lossIfDismissed` as the page showed it, null included.
@@ -1312,13 +1317,13 @@ export type ShownBeforeDismissalDto = {
 
 export type ResolvePlatformReportDto = {
   /**
-   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. Every action closes all OPEN reports on the same target.
-   */
-  action: ReportResolutionAction;
-  /**
    * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
    */
   photos?: MemberPhotos;
+  /**
+   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+   */
+  action: PlatformReportResolutionAction;
   /**
    * Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.
    */
@@ -1411,6 +1416,7 @@ export type AdminAuditAction =
   | "REPORT_DISMISSED"
   | "REPORT_PHOTO_REMOVED"
   | "REPORT_MEMBER_REMOVED"
+  | "REPORT_UPHELD"
   | "REPORT_HOLD_SET"
   | "REPORT_HOLD_RELEASED"
   | "REPORT_AUTHORITY_REPORTED"
@@ -1472,6 +1478,14 @@ export type AdminAuditDetailsDto = {
    * EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't change.
    */
   galleryClosesAt?: string | null;
+  /**
+   * REPORT_UPHELD: what had been done about the member or the event.
+   */
+  closedReason?: ReportClosedReason;
+  /**
+   * REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld.
+   */
+  authorityReported?: boolean;
   /**
    * A verdict: whether it ended the event's review too.
    */
@@ -2300,7 +2314,9 @@ export type ApiErrorDto = {
     | "PLATFORM_MODERATOR_ONLY"
     | "RATE_LIMIT_EXCEEDED"
     | "REMOVED_FROM_EVENT"
+    | "REPORTED_EVENT_STILL_ACTIVE"
     | "REPORTED_MEMBER_GONE"
+    | "REPORTED_MEMBER_STILL_ACTIVE"
     | "REPORTED_PHOTO_GONE"
     | "REPORT_ALREADY_RESOLVED"
     | "REPORT_CHANGED_CONCURRENTLY"

@@ -257,6 +257,21 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       });
       reports[`about ${person}`] = id;
     }
+    // One that UPHOLD takes: child safety, about an account that is suspended already.
+    const { id: upholdable } = await client.report.create({
+      data: {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.host,
+        targetType: ReportTargetType.MEMBER,
+        reportedUserId: ids.suspended,
+        reason: ReportReason.CHILD_SAFETY,
+        createdAt: before(4),
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: before(4),
+      },
+    });
+    reports["about suspended"] = upholdable;
     const photoId = await createPhoto(client, eventId, ids.moderator, { createdAt: before(20) });
     const path = {
       MEMBER: `/events/${eventId}/participants/${ids.moderator}/reports`,
@@ -459,8 +474,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       const reported = { targetType: ReportTargetType.PHOTO, photoId: await photoOf("ana"), reportedUserId: ids.ana };
       const data = { ...other, ...reported, reporterId: ids.host, createdAt: before(5) };
       reports["about a photo"] = (await client.report.create({ data })).id;
-      // Before theirs, so that theirs is the newest when it is about the event too.
-      await client.report.update({ where: { id: reports["about the event"] }, data: { createdAt: before(4) } });
+      // Before theirs, so that theirs is the newest when it is about the event too, and at a time of its own: reports
+      // filed at the same time come in the order of their ids.
+      await client.report.update({ where: { id: reports["about the event"] }, data: { createdAt: before(3.5) } });
       if (isAlone) await client.user.update({ where: { id: ids.anotherModerator }, data: { platformRole: null } });
       if (isEmpty) await client.eventAccess.deleteMany({ where: { eventId } });
       const closedAt = before(-0.5);
@@ -481,7 +497,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
           "POST",
           [
             `/admin/events/${eventId}/restore`,
-            { shown: { ...review, suspendedAt: null, newestEventReportAt: before(4) } },
+            { shown: { ...review, suspendedAt: null, newestEventReportAt: before(3.5) } },
           ],
         ],
         ["POST", [`/admin/events/${eventId}/lift-review`, { shown: review }]],
@@ -557,6 +573,19 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
         expect(given.length).toBeGreaterThan(0);
         for (const answer of given) expect(answer).toEqual({ request, status: 403, code: "CANNOT_HANDLE_OWN_REPORT" });
       }
+    });
+
+    it("answers UPHOLD on the report by the rule, and takes it on another", () => {
+      const upholding = (report: string, extra = {}) => {
+        const request = JSON.stringify(["PATCH", `/admin/reports/${report}`, { action: "UPHOLD", ...extra }]);
+        const { status, code } = JSON.parse(told.tried[request]) as { status: number; code?: string };
+        return code ?? status;
+      };
+
+      expect(upholding("own")).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      // Even when it is sent wrong: any other answer would say what kind of report it is.
+      expect(upholding("own", { photos: "DELETE" })).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(upholding("about suspended")).toBe(200);
     });
 
     it.each<[string, Partial<Filed>]>([
