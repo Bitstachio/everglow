@@ -1314,7 +1314,7 @@ export const platformModerationControllerReleaseHold = <ThrowOnError extends boo
 /**
  * Hold a report and its evidence past the retention window (platform moderators)
  *
- * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerSetHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSetHoldData, ThrowOnError>,
