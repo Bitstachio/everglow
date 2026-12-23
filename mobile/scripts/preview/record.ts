@@ -15,10 +15,10 @@ export type Scenario = Start & {
 export type Side = { label: string; build: string };
 
 const ffmpeg = (...args: string[]) => {
-  const { status, error } = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], {
+  const { status } = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], {
     stdio: ["ignore", "ignore", "inherit"],
   });
-  if (status !== 0) throw new Error(error ? "Recording needs ffmpeg" : "ffmpeg failed");
+  if (status !== 0) throw new Error("ffmpeg failed");
 };
 
 /** Runs a scenario on one build: pictures as <folder>/<name>.png, and the video as an exact copy of each frame. */
@@ -80,6 +80,7 @@ const encode = async (browser: Browser, sides: Side[], videos: string[], width: 
 
 /** Leaves the pictures and the video in <out>, with a folder for each side when there are two. */
 export const run = async (browser: Browser, scenario: Scenario, sides: Side[], out: string) => {
+  if (scenario.play && spawnSync("ffmpeg", ["-version"]).error) throw new Error("Recording needs ffmpeg");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const videos = sides.map((_, i) => path.join(out, `side-${i}.mkv`));
