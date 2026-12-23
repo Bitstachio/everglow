@@ -1,5 +1,6 @@
 import type {
   AccountDeletionPreviewResponseDto,
+  ApiErrorDto,
   BlockedUserListResponseDto,
   PhotoListResponseDto,
   ReportListResponseDto,
@@ -8,7 +9,7 @@ import type { World } from "./data";
 
 export type Request = { method: string; path: string; query: URLSearchParams; body: unknown; world: World };
 /** What the made-up API answers. "offline" is a request that never arrives. */
-export type Answer = { data: unknown; status?: number } | { code: string; status: number } | "offline";
+export type Answer = { data: unknown; status?: number } | { code: ApiErrorDto["code"]; status: number } | "offline";
 export type Api = (request: Request) => Answer | undefined;
 
 const one = <T extends { id: string }>(items: T[], id: string): Answer => {
