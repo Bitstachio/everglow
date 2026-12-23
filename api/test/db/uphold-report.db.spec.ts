@@ -344,7 +344,7 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
 
     it("can be decided on an event in which every moderator was reported", async () => {
       const second = await newModerator();
-      const closed = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
+      const closed = { status: ReportStatus.ACTIONED, resolvedAt: new Date() };
       await newReport({ reportedUserId: moderatorId, ...closed });
       await newReport({ reportedUserId: second, ...closed });
       const reportId = await newReport(aboutEvent);

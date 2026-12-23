@@ -131,9 +131,11 @@ type Part = (typeof PART)[keyof typeof PART];
  * Whether a decision on the event is the moderator's own case, and whether it
  * is another one's to take. It is theirs when they organize the event, filed
  * one of the OPEN reports it settles, or any report in the event is about
- * them, OPEN or closed, whatever it is about. Were it only one about the
- * event, the answer would tell someone who no longer organizes it what kind
- * theirs is.
+ * them, whatever it is about. Were it only one about the event, the answer
+ * would tell someone who no longer organizes it what kind theirs is.
+ *
+ * A DISMISSED report doesn't count, of any kind: nothing was wrong, so it takes
+ * nothing from whom it was about. They know its status from GET /admin/reports.
  *
  * While one about them waits for another moderator, they decide nothing on the
  * event: what the decision would delete says what is reported there. That moves
@@ -150,7 +152,10 @@ const findEventCase = async (
   // After the organizers, for the reason findFormerOrganizers gives.
   const about = await findEveryoneAbout(
     tx,
-    await tx.report.findMany({ where: { eventId }, select: reportSubjectSelect }),
+    await tx.report.findMany({
+      where: { eventId, status: { not: ReportStatus.DISMISSED } },
+      select: reportSubjectSelect,
+    }),
   );
   const filed = await tx.report.findMany({
     where: { AND: [{ status: ReportStatus.OPEN }, settled] },
