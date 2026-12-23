@@ -247,6 +247,16 @@ describeDbSuite("safety metrics")("the numbers about reports against Postgres", 
       expect((await safetyOf(DAY)).days[0].outcomes).toEqual({ ...NONE, removed: 1 });
     });
 
+    it("leaves them out of how long moderators took, which would say when theirs got to them", async () => {
+      const otherId = await createUser(db, SUB_PREFIX);
+      await newDecided(1);
+      await newDecided(5, { targetType: ReportTargetType.MEMBER, reportedUserId: moderatorId });
+      const decidedFor = async (callerId: string) => (await safetyOf(DAY, DAY, callerId)).platform.decided;
+
+      expect(await decidedFor(moderatorId)).toBe(1);
+      expect(await decidedFor(otherId)).toBe(2);
+    });
+
     it("counts only those filed in the range", async () => {
       await newReport({ targetType: ReportTargetType.MEMBER, reportedUserId: moderatorId, createdAt: DAY_END });
 
