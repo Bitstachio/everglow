@@ -1,12 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsIn, IsOptional } from "class-validator";
+import { Type } from "class-transformer";
+import { IsDate, IsIn, IsObject, IsOptional, ValidateIf, ValidateNested } from "class-validator";
 import { MEMBER_PHOTOS, type MemberPhotos } from "src/events/event-membership";
 import { REPORT_RESOLUTION_ACTIONS, type ReportResolutionAction } from "../moderation.constants";
 
 const ACTIONS = Object.values(REPORT_RESOLUTION_ACTIONS);
 const PHOTOS = Object.values(MEMBER_PHOTOS);
 
-export class ResolveReportDto {
+/** What an organizer and the platform send alike. Each adds what their own screen showed. */
+export class ReportVerdictDto {
   @ApiProperty({
     enum: ACTIONS,
     enumName: "ReportResolutionAction",
@@ -29,4 +31,30 @@ export class ResolveReportDto {
   @IsOptional()
   @IsIn(PHOTOS)
   photos?: MemberPhotos;
+}
+
+/** The reports the organizer's screen showed before a dismissal. */
+export class ShownReportsDto {
+  @ApiProperty({
+    description:
+      "The newest `createdAt` of the reports the screen showed on this photo or member, whichever queue they are in.",
+  })
+  @Type(() => Date)
+  @IsDate()
+  newestTargetReportAt: Date;
+}
+
+export class ResolveReportDto extends ReportVerdictDto {
+  // Not required: an app from before this field doesn't send it.
+  @ApiPropertyOptional({
+    type: ShownReportsDto,
+    description:
+      "With DISMISS: refuses it when it would close a report filed since, which the organizer hasn't seen (409 " +
+      "CHANGED_SINCE_SHOWN). Without it, such a report is closed too. The other actions don't read it.",
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownReportsDto)
+  shown?: ShownReportsDto;
 }

@@ -1055,7 +1055,7 @@ export const reportsControllerReportEventMutation = (
 /**
  * Resolve a report (organizers only)
  *
- * Not available to the organizer the report is about. Resolving never deletes anything by itself.
+ * Not available to the organizer the report is about. Resolving never deletes anything by itself. 409 REPORT_ALREADY_RESOLVED once it is closed, and 409 CHANGED_SINCE_SHOWN when DISMISS would close a report filed after `shown`: nothing is done, and the reports have to be read again.
  */
 export const reportsControllerResolveReportMutation = (
   options?: Partial<Options<ReportsControllerResolveReportData>>,
