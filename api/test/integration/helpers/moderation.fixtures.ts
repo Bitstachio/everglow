@@ -10,6 +10,7 @@ import {
 import { DeepMockProxy } from "jest-mock-extended";
 import { Readable } from "node:stream";
 import { BlockWithBlockedUser } from "src/moderation/moderation.types";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { TEST_OTHER_USER_ID, TEST_TARGET_USER_ID } from "./auth.fixtures";
 import { TEST_EVENT_ID, buildTargetUserWithDetails } from "./events.fixtures";
 import { TEST_PHOTO_ID } from "./photos.fixtures";
@@ -130,6 +131,9 @@ type AdminRoute = readonly [method: "get" | "post" | "put" | "patch" | "delete",
 export const SHOWN_HOLD = { status: "OPEN", holdUntil: "2027-01-01T00:00:00.000Z", holdReason: "LEGAL" };
 export const SHOWN_HOLD_QUERY = new URLSearchParams(SHOWN_HOLD).toString();
 
+/** What the page shows of an open report that isn't held. */
+export const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
+
 /** What the page shows of a report that never went to the authorities. */
 export const NEVER_REPORTED = { authorityReference: null, authorityReportedAt: null };
 
@@ -141,6 +145,9 @@ export const SHOWN_EVENT = {
   newestEventReportAt: null,
 };
 export const SHOWN_REVIEW = { underReviewAt: SHOWN_EVENT.underReviewAt, loss: SHOWN_EVENT.loss };
+
+/** The cover "covers/e/c" as the page tells it from another one. */
+export const COVER_VERSION = coverVersionOf("covers/e/c")!;
 
 /** A dismissal of a report whose page warned of no loss, and showed this as its target's newest report. */
 export const DISMISS_AS_PLATFORM = {
@@ -162,18 +169,18 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   [
     "put",
     "reports/:reportId/hold",
-    { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+    { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL", shown: NOT_HELD },
   ],
   ["delete", `reports/:reportId/hold?${SHOWN_HOLD_QUERY}`],
   ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
   ["post", "events/:eventId/lift-review", { shown: SHOWN_REVIEW }],
   ["post", "events/:eventId/suspend"],
   ["post", "events/:eventId/restore", { shown: SHOWN_EVENT }],
-  ["patch", "events/:eventId", { title: "Renamed" }],
-  ["delete", "events/:eventId/cover"],
+  ["patch", "events/:eventId", { title: "Renamed", shown: { title: "Summer BBQ" } }],
+  ["delete", `events/:eventId/cover?coverVersion=${COVER_VERSION}`],
   ["delete", "events/:eventId"],
   ["post", "users/:userId/suspend"],
-  ["post", "users/:userId/unsuspend"],
+  ["post", "users/:userId/unsuspend", { shown: { suspendedAt: null } }],
 ];
 
 const ADMIN_PATH_IDS: Record<string, string> = {

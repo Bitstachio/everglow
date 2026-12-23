@@ -165,6 +165,14 @@ export class EventDetailResponseDto extends EventSummaryDto {
   deactivatedAt: Date | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover.",
+  })
+  coverVersion: string | null;
+
+  @ApiProperty({
     type: EventLossDto,
     description:
       "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and " +
@@ -177,6 +185,15 @@ export class EventDetailResponseDto extends EventSummaryDto {
     description: "What ending its review now would delete for good soon after. Send it back when you end the review.",
   })
   lossIfReviewEnds: EventLossDto;
+
+  @ApiProperty({
+    type: EventLossDto,
+    description:
+      "What suspending it now would delete for good soon after. A suspension keeps the photos of an event with " +
+      "members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it " +
+      "back with the suspension.",
+  })
+  lossIfSuspended: EventLossDto;
 
   @ApiProperty({
     type: Date,

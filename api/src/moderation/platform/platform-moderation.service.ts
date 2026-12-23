@@ -28,6 +28,7 @@ import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { lockEventReports } from "../report-closure";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
+import { eventHasAnotherCover } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
 import { lockEvent, ShownReview, whoEndedReview } from "./event-state";
 import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
@@ -71,14 +72,15 @@ const isHeld = (report: { holdUntil: Date | null }, now: Date): boolean =>
   report.holdUntil !== null && report.holdUntil > now;
 
 type HoldState = Pick<Report, "status" | "holdUntil" | "holdReason" | "authorityReportedAt">;
-/** As a page showed it. A date that is left out was shown as empty. */
-type ShownHold = Omit<HoldState, "authorityReportedAt"> & Partial<Pick<HoldState, "authorityReportedAt">>;
+/** As a page showed it. What is left out was shown as empty. */
+type ShownHold = Pick<HoldState, "status"> & Partial<HoldState>;
 type AuthorityState = Pick<Report, "authorityReference" | "authorityReportedAt">;
 
 const VERDICTS = [
   AdminAuditAction.REPORT_DISMISSED,
   AdminAuditAction.REPORT_PHOTO_REMOVED,
   AdminAuditAction.REPORT_MEMBER_REMOVED,
+  AdminAuditAction.REPORT_UPHELD,
 ];
 const HOLD_CHANGES = [
   AdminAuditAction.REPORT_HOLD_SET,
@@ -291,13 +293,16 @@ export class PlatformModerationService {
   /**
    * Keeps a report and its evidence past the retention window, until `until`:
    * a time in the future, at most MAX_HOLD_YEARS away. A report sent to the
-   * authorities is never held for less than a year from the submission.
+   * authorities is never held for less than a year from the submission. It
+   * replaces the hold before it, so it holds only for what the page showed
+   * (assertAsShown).
    */
   async setHold(
     reportId: string,
     moderatorId: string,
     until: Date,
     reason: ReportHoldReason,
+    shown: ShownHold,
     now: Date = new Date(),
   ): Promise<ReportWithEvidence> {
     const latest = new Date(now);
@@ -311,40 +316,42 @@ export class PlatformModerationService {
         ),
       );
     }
-    const { report, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { set, ownCase } = await this.prisma.$transaction(async (tx) => {
       const current = await this.lockReport(tx, reportId);
       const ownCase = await assertNotAboutModerator(tx, moderatorId, current);
       const holdUntil = current.authorityReportedAt
         ? laterOf(until, authorityPreservedUntil(current.authorityReportedAt))
         : until;
-      const report = await tx.report.update({
-        where: { id: reportId },
-        data: { holdUntil, holdReason: reason },
-        include: { evidence: true },
+      const after = { holdUntil, holdReason: reason };
+      const isSet = isAlready({ holdUntil: current.holdUntil, holdReason: current.holdReason }, after);
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown,
+        current: holdStateOf(current),
+        asked: { action: "REPORT_HOLD_SET", isSo: isSet },
+        whoChanged: whoChangedHold(tx, reportId),
       });
+      if (isRepeat || isSet) return { set: null, ownCase };
+
+      await tx.report.update({ where: { id: reportId }, data: after });
       await recordAdminAction(tx, {
         action: "REPORT_HOLD_SET",
         actorId: moderatorId,
         reportId,
-        eventId: report.eventId,
+        eventId: current.eventId,
         ownCase,
-        details: { holdUntil, holdReason: reason },
+        details: after,
       });
-      return { report, ownCase };
+      return { set: after, ownCase };
     });
-    this.logger.info(
-      {
-        event: "report.hold.set",
-        reportId,
-        moderatorId,
-        holdUntil: report.holdUntil,
-        holdReason: reason,
-        ownCase,
-        audit: true,
-      },
-      "Report held",
-    );
-    return report;
+    if (set) {
+      this.logger.info(
+        { event: "report.hold.set", reportId, moderatorId, ...set, ownCase, audit: true },
+        "Report held",
+      );
+    }
+    return this.getReport(reportId);
   }
 
   /**
@@ -495,6 +502,11 @@ export class PlatformModerationService {
     const report = await tx.report.findUnique({ where: { id: reportId }, include: { evidence: true } });
     if (!report) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     return report;
+  }
+
+  /** Whether removing the reported cover leaves another one that nobody looked at (eventHasAnotherCover). */
+  eventHasAnotherCover(report: ReportWithEvidence, moderatorId: string): Promise<boolean | null> {
+    return eventHasAnotherCover(this.prisma, report, moderatorId);
   }
 
   /**

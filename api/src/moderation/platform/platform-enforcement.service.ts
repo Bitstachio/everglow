@@ -5,6 +5,7 @@ import {
   ReportClosedReason,
   ReportStatus,
   ReportTargetType,
+  User,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
@@ -23,9 +24,18 @@ import { EvidenceService } from "../evidence/evidence.service";
 import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
-import { eventLossAfter } from "./event-loss";
-import { lockEvent, newestEventReportAt, ShownEventState, whoChangedSuspension, whoEndedReview } from "./event-state";
-import { assertAsShown, assertNoMoreLost, assertNoNewerReport } from "./shown-state";
+import { coverVersionOf } from "./event-covers";
+import { EventLossDto } from "./dto/event-loss.dto";
+import { eventLossAfter, NOTHING } from "./event-loss";
+import {
+  lockEvent,
+  newestEventReportAt,
+  ShownEventState,
+  whoChangedAccountSuspension,
+  whoChangedSuspension,
+  whoEndedReview,
+} from "./event-state";
+import { assertAsShown, assertNoMoreLost, assertNoNewerReport, findLastAction } from "./shown-state";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -52,18 +62,21 @@ export class PlatformEnforcementService {
    * Hides the event from its members and makes it read-only. Its OPEN reports
    * about the event itself close as EVENT_SUSPENDED: this is the verdict on
    * them, except on the intimate-image ones (settledWithTheEvent). Idempotent.
+   * They may be all that keeps an event nobody is in, so it is refused when it
+   * would delete more than the page said (assertNoMoreLost). A page that
+   * doesn't show the event said nothing.
    */
-  async suspendEvent(eventId: string, moderatorId: string): Promise<void> {
-    const event = await this.findEvent(eventId);
-    if (event.suspendedAt) return;
-
-    const { closed, ownCase } = await this.prisma.$transaction(async (tx) => {
+  async suspendEvent(eventId: string, moderatorId: string, shownLoss: EventLossDto = NOTHING): Promise<void> {
+    const suspended = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, eventId);
+      const event = await lockEvent(tx, eventId);
+      if (!event) throw this.eventNotFound(eventId);
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
-      await tx.event
-        .update({ where: { id: eventId }, data: { suspendedAt: new Date() } })
-        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
-      const { count } = await tx.report.updateMany({
+      if (event.suspendedAt) return null;
+      assertNoMoreLost(shownLoss, await eventLossAfter(tx, eventId, "SUSPEND"));
+
+      await tx.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+      const { count: closedReports } = await tx.report.updateMany({
         where: settledWithTheEvent(eventId),
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_SUSPENDED, moderatorId),
       });
@@ -72,12 +85,13 @@ export class PlatformEnforcementService {
         actorId: moderatorId,
         eventId,
         ownCase,
-        details: { closedReports: count },
+        details: { closedReports },
       });
-      return { closed: count, ownCase };
+      return { closedReports, ownCase };
     });
+    if (!suspended) return;
     this.logger.info(
-      { event: "event.suspended", eventId, moderatorId, closedReports: closed, ownCase, audit: true },
+      { event: "event.suspended", eventId, moderatorId, ...suspended, audit: true },
       "Event suspended by the platform",
     );
   }
@@ -138,45 +152,36 @@ export class PlatformEnforcementService {
     );
   }
 
-  /** A smaller fix to a reported event: its title, or its description. */
-  async editEvent(
-    eventId: string,
-    moderatorId: string,
-    edit: { title?: string; description?: string | null },
-  ): Promise<void> {
-    await this.findEvent(eventId);
-    // Which of the two changed, never what they said or say now.
-    const [titleChanged, descriptionChanged] = [edit.title !== undefined, edit.description !== undefined];
-    const ownCase = await this.prisma.$transaction(async (tx) => {
+  /** A smaller fix to a reported event: its title. */
+  async editEvent(eventId: string, moderatorId: string, title: string, shown: { title: string }): Promise<void> {
+    const edited = await this.prisma.$transaction(async (tx) => {
+      const event = await lockEvent(tx, eventId);
+      if (!event) throw this.eventNotFound(eventId);
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
-      await tx.event
-        .update({
-          where: { id: eventId },
-          data: {
-            ...(edit.title !== undefined && { title: edit.title }),
-            ...(edit.description !== undefined && { description: edit.description }),
-          },
-        })
-        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
-      await recordAdminAction(tx, {
-        action: "EVENT_EDITED",
-        actorId: moderatorId,
-        eventId,
-        ownCase,
-        details: { titleChanged, descriptionChanged },
-      });
-      return ownCase;
-    });
-    this.logger.info(
-      {
-        event: "event.edited_by_platform",
-        eventId,
+      const isDone = event.title === title;
+      const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        title: titleChanged,
-        description: descriptionChanged,
         ownCase,
-        audit: true,
-      },
+        shown: { title: shown.title },
+        current: { title: event.title },
+        asked: { action: "EVENT_EDITED", isSo: isDone },
+        // An organizer may have changed it as well, so nobody else is ever named.
+        whoChanged: async () => {
+          const last = await findLastAction(tx, { eventId }, ["EVENT_EDITED"]);
+          return isDone && last?.actorId === moderatorId ? last : null;
+        },
+      });
+      if (isRepeat || isDone) return null;
+
+      await tx.event.update({ where: { id: eventId }, data: { title } });
+      // That it changed, never what it said or says now.
+      const details = { titleChanged: true };
+      await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, ownCase, details });
+      return { ownCase };
+    });
+    if (!edited) return;
+    this.logger.info(
+      { event: "event.edited_by_platform", eventId, moderatorId, ...edited, audit: true },
       "Event edited by the platform",
     );
   }
@@ -187,24 +192,46 @@ export class PlatformEnforcementService {
    * entry are saved, a failed delete only leaves an object no event points at,
    * which the orphan reconciler takes.
    */
-  async removeCover(eventId: string, moderatorId: string): Promise<void> {
+  async removeCover(eventId: string, moderatorId: string, coverVersion: string): Promise<void> {
     const event = await this.findEvent(eventId);
-    if (!event.coverS3Key) return;
     const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
-    const { deletable } = await this.evidenceService.preserveBeforeDelete([event.coverS3Key]);
+    // Another cover than the page showed is refused below, with nothing copied.
+    const key = coverVersionOf(event.coverS3Key) === coverVersion ? event.coverS3Key : null;
+    const { deletable } = await this.evidenceService.preserveBeforeDelete(key ? [key] : []);
     const removed = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.event.updateMany({
-        where: { id: eventId, coverS3Key: event.coverS3Key },
-        data: { coverS3Key: null, coverUpdatedById: null },
+      const current = await lockEvent(tx, eventId);
+      if (!current) throw this.eventNotFound(eventId);
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown: { coverVersion },
+        current: { coverVersion: coverVersionOf(current.coverS3Key) },
+        // A cover never comes back, so the one the page showed is gone.
+        asked: { action: "EVENT_COVER_REMOVED", isSo: true },
+        whoChanged: () =>
+          tx.adminAuditEntry.findFirst({
+            where: {
+              eventId,
+              action: "EVENT_COVER_REMOVED",
+              details: { path: ["coverVersion"], equals: coverVersion },
+            },
+          }),
       });
-      if (count === 0) return false;
-      await recordAdminAction(tx, { action: "EVENT_COVER_REMOVED", actorId: moderatorId, eventId, ownCase });
+      if (isRepeat) return false;
+
+      await tx.event.update({ where: { id: eventId }, data: { coverS3Key: null, coverUpdatedById: null } });
+      await recordAdminAction(tx, {
+        action: "EVENT_COVER_REMOVED",
+        actorId: moderatorId,
+        eventId,
+        ownCase,
+        details: { coverVersion },
+      });
       return true;
     });
-    // An organizer replaced or removed it since the read above, and its object with it.
     if (!removed) return;
-    if (deletable.length > 0) await this.deleteCoverObject(eventId, event.coverS3Key);
+    if (key && deletable.length > 0) await this.deleteCoverObject(eventId, key);
     this.logger.info(
       { event: "event.cover.removed_by_platform", eventId, moderatorId, ownCase, audit: true },
       "Cover removed",
@@ -304,7 +331,7 @@ export class PlatformEnforcementService {
 
     const now = new Date();
     const aboutMember = { reportedUserId: userId, targetType: ReportTargetType.MEMBER };
-    const { closed, events, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const suspension = await this.prisma.$transaction(async (tx) => {
       // Every event they are in, whatever their role: an organizer's account
       // deletion may be handing one to them right now.
       const memberships = await tx.eventAccess.findMany({ where: { userId }, select: { eventId: true } });
@@ -313,11 +340,15 @@ export class PlatformEnforcementService {
         reports: await findReportedEventIds(tx, aboutMember),
       });
       const ownCase = (await assertNotOwnCase(tx, moderatorId, { reports: { reportedUserId: userId } })) || ownReport;
-      await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } }).catch((error: unknown) => {
-        // Their account was deleted since the read above.
-        if (!isRecordNotFound(error)) throw error;
-        throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, suspendedAt: null },
+        data: { suspendedAt: now },
       });
+      if (count === 0) {
+        // Suspended by another request since the read above, or their account was deleted.
+        if ((await tx.user.count({ where: { id: userId } })) > 0) return null;
+        throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
+      }
       const reports = await tx.report.updateMany({
         where: { ...aboutMember, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
@@ -345,6 +376,8 @@ export class PlatformEnforcementService {
       });
       return { closed: reports.count, events: suspended.count, ownCase };
     });
+    if (!suspension) return;
+    const { closed, events, ownCase } = suspension;
     this.logger.info(
       {
         event: "user.suspended",
@@ -376,42 +409,83 @@ export class PlatformEnforcementService {
    * is kept for good, and would tie the two accounts to one person after the
    * tombstone that does is purged.
    */
-  async unsuspendUser(userId: string, moderatorId: string): Promise<void> {
-    await this.liftSuspension(userId, { moderatorId });
+  async unsuspendUser(userId: string, moderatorId: string, shown: Pick<User, "suspendedAt">): Promise<void> {
+    await this.liftSuspension(userId, { moderatorId }, shown);
   }
 
-  private async liftSuspension(userId: string, by: { moderatorId: string; formerUserId?: string }): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { suspendedAt: true, providerSub: true },
-    });
-    if (!user) return this.unsuspendDeletedAccount(userId, by.moderatorId);
-    if (!user.suspendedAt) return;
+  /** @param shown Left out when the page showed no suspension: it was about a deleted account. */
+  private async liftSuspension(
+    userId: string,
+    by: { moderatorId: string; formerUserId?: string },
+    shown?: Pick<User, "suspendedAt">,
+  ): Promise<void> {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { suspendedAt: true, providerSub: true },
+      });
+      if (!user) return "DELETED";
+      const { suspendedAt } = user;
+      if (shown) {
+        await assertAsShown(tx, {
+          moderatorId: by.moderatorId,
+          // Lifting a suspension is nobody's own case: a moderator can't be suspended.
+          ownCase: false,
+          shown: { suspendedAt: shown.suspendedAt },
+          current: { suspendedAt },
+          asked: { action: "ACCOUNT_UNSUSPENDED", isSo: !suspendedAt },
+          whoChanged: () => whoChangedAccountSuspension(tx, userId, suspendedAt),
+        });
+      }
+      if (!suspendedAt) return "NOT_SUSPENDED";
 
-    const lifted = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.user.updateMany({ where: { id: userId }, data: { suspendedAt: null } });
-      if (count === 0) return false;
+      await tx.user.update({ where: { id: userId }, data: { suspendedAt: null } });
       await tx.deletedProviderSub.updateMany({
         where: { providerSubHash: hashProviderSub(user.providerSub), suspendedAt: { not: null } },
         data: { suspendedAt: null },
       });
       await recordAdminAction(tx, { action: "ACCOUNT_UNSUSPENDED", actorId: by.moderatorId, targetUserId: userId });
-      return true;
+      return "LIFTED";
     });
-    // Deleted since the read above: the suspension is on its tombstone now.
-    if (!lifted) return this.unsuspendDeletedAccount(userId, by.moderatorId);
+    // The suspension is on the deleted account's tombstone.
+    if (outcome === "DELETED") return this.unsuspendDeletedAccount(userId, by.moderatorId, shown);
+    if (outcome === "NOT_SUSPENDED") return;
     this.logger.info({ event: "user.unsuspended", userId, ...by, audit: true }, "Account suspension lifted");
   }
 
-  private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
-    // Written without reading first: a sign-in takes the suspension off the
-    // tombstone, and the reconciler purges old ones, at any moment.
+  /**
+   * The deletion keeps the suspension's time (completeAccountDeletion), and so
+   * does a sign-in that moves it on. So a page opened while the account was
+   * alive is still held to the suspension it showed, wherever that is now. One
+   * that showed none lifts whatever is there: a deleted account has no page.
+   */
+  private async unsuspendDeletedAccount(
+    formerUserId: string,
+    moderatorId: string,
+    page?: Pick<User, "suspendedAt">,
+  ): Promise<void> {
+    const shown = page?.suspendedAt ? { suspendedAt: page.suspendedAt } : undefined;
     const lifted = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.deletedProviderSub.updateMany({
+      // A sign-in takes the suspension off the tombstone, and the reconciler purges old ones, at any moment.
+      await tx.$queryRaw`SELECT 1 FROM "DeletedProviderSub" WHERE "formerUserId" = ${formerUserId}::uuid FOR UPDATE`;
+      const tombstone = await tx.deletedProviderSub.findFirst({
         where: { formerUserId, suspendedAt: { not: null } },
-        data: { suspendedAt: null },
+        select: { suspendedAt: true },
       });
-      if (count === 0) return false;
+      if (!tombstone) return false;
+      const { suspendedAt } = tombstone;
+      if (shown) {
+        await assertAsShown(tx, {
+          moderatorId,
+          ownCase: false,
+          shown,
+          current: { suspendedAt },
+          asked: { action: "ACCOUNT_UNSUSPENDED", isSo: false },
+          whoChanged: () => whoChangedAccountSuspension(tx, formerUserId, suspendedAt),
+        });
+      }
+      await tx.deletedProviderSub.updateMany({ where: { formerUserId }, data: { suspendedAt: null } });
       await recordAdminAction(tx, {
         action: "ACCOUNT_UNSUSPENDED",
         actorId: moderatorId,
@@ -419,7 +493,7 @@ export class PlatformEnforcementService {
       });
       return true;
     });
-    if (!lifted) return this.unsuspendSuccessor(formerUserId, moderatorId);
+    if (!lifted) return this.unsuspendSuccessor(formerUserId, moderatorId, shown);
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",
@@ -432,7 +506,11 @@ export class PlatformEnforcementService {
    * itself: a suspension given to the new account is a decision of its own,
    * lifted by that account's id.
    */
-  private async unsuspendSuccessor(formerUserId: string, moderatorId: string): Promise<void> {
+  private async unsuspendSuccessor(
+    formerUserId: string,
+    moderatorId: string,
+    shown?: Pick<User, "suspendedAt">,
+  ): Promise<void> {
     const notFound = new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
     if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) === 0) throw notFound;
 
@@ -445,7 +523,7 @@ export class PlatformEnforcementService {
       WHERE d."formerUserId" = ${formerUserId}::uuid AND u."suspendedAt" IS NOT NULL`;
     if (!successor) return;
     if (!successor.carriedOver) throw notFound;
-    await this.liftSuspension(successor.id, { moderatorId, formerUserId });
+    await this.liftSuspension(successor.id, { moderatorId, formerUserId }, shown);
   }
 
   // Best effort, like ReportsService: the cover is gone from the event already.

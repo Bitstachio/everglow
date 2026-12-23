@@ -1155,9 +1155,9 @@ export const eventLookupControllerOpen = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Fix a reported event's title or description (platform moderators)
+ * Fix a reported event's title (platform moderators)
  *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
@@ -1244,7 +1244,7 @@ export const platformModerationControllerGetReport = <ThrowOnError extends boole
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator waits for another one.
  */
 export const platformModerationControllerResolveReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerResolveReportData, ThrowOnError>,
@@ -1314,7 +1314,7 @@ export const platformModerationControllerReleaseHold = <ThrowOnError extends boo
 /**
  * Hold a report and its evidence past the retention window (platform moderators)
  *
- * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerSetHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSetHoldData, ThrowOnError>,
@@ -1391,7 +1391,7 @@ export const platformModerationControllerLiftReview = <ThrowOnError extends bool
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. When those are all that keeps an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the page said so. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSuspendEventData, ThrowOnError>,
@@ -1404,7 +1404,14 @@ export const platformModerationControllerSuspendEvent = <ThrowOnError extends bo
     PlatformModerationControllerSuspendEventResponses,
     PlatformModerationControllerSuspendEventErrors,
     ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}/suspend", ...options });
+  >({
+    url: "/api/v2/admin/events/{eventId}/suspend",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
 
 /**
  * Restore an event (platform moderators)
@@ -1434,7 +1441,7 @@ export const platformModerationControllerRestoreEvent = <ThrowOnError extends bo
 /**
  * Remove a reported event's cover (platform moderators)
  *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRemoveCover = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRemoveCoverData, ThrowOnError>,
@@ -1470,7 +1477,7 @@ export const platformModerationControllerSuspendUser = <ThrowOnError extends boo
 /**
  * Lift an account's suspension (platform moderators)
  *
- * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice.
  */
 export const platformModerationControllerUnsuspendUser = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerUnsuspendUserData, ThrowOnError>,
@@ -1483,7 +1490,14 @@ export const platformModerationControllerUnsuspendUser = <ThrowOnError extends b
     PlatformModerationControllerUnsuspendUserResponses,
     PlatformModerationControllerUnsuspendUserErrors,
     ThrowOnError
-  >({ url: "/api/v2/admin/users/{userId}/unsuspend", ...options });
+  >({
+    url: "/api/v2/admin/users/{userId}/unsuspend",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
 
 /**
  * List what moderators did (platform moderators)

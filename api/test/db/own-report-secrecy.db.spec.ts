@@ -3,6 +3,7 @@ import { INestApplication } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Agent, type Server } from "node:http";
 import { AccessLevel, PrismaClient, ReportQueue, ReportReason, ReportTargetType } from "generated/prisma/client";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { ReportsService } from "src/moderation/reports.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
@@ -49,11 +50,19 @@ interface World {
   /** Everything else that could be asked about, by name. */
   reports: Record<string, string>;
   since: string;
+  /** Since when the suspended person is, as their page shows it. */
+  suspendedAt: string;
 }
 
 type Request = [path: string, body?: object];
 
 const titleOf = (place: Place) => `A party they ${place}`;
+const coverOf = (place: Place) => `event-covers/${place}`;
+/** Each event with what its page shows, so that a request gets as far as the rule. */
+const eachEvent = (events: World["events"], request: (id: string, place: Place) => Request): Request[] => [
+  ...PLACES.map((place) => request(events[place], place)),
+  request(NOBODY, "visited"),
+];
 const inDays = (days: number) => new Date(Date.now() + days * 24 * HOUR_MS).toISOString();
 const each = (ids: Record<string, string>, path: (id: string) => string, ...bodies: object[]): Request[] =>
   [...Object.values(ids), NOBODY].flatMap((id) =>
@@ -61,6 +70,7 @@ const each = (ids: Record<string, string>, path: (id: string) => string, ...bodi
   );
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const NOTHING_LOST = { photos: 0, event: false };
+const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
 /** A dismissal from a page that is up to date: no report is newer than now. */
 const dismissal = () => ({ action: "DISMISS", shown: { loss: NOTHING_LOST, newestTargetReportAt: inDays(0) } });
 
@@ -114,11 +124,13 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
       { action: "REMOVE_MEMBER" },
       { action: "REMOVE_MEMBER", photos: "DELETE" },
       { ...dismissal(), photos: "DELETE" },
+      { action: "UPHOLD" },
+      { action: "UPHOLD", photos: "DELETE" },
     ),
   "PUT /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL" }),
+    each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL", shown: NOT_HELD }),
   "DELETE /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN&holdUntil=${inDays(30)}&holdReason=LEGAL`),
+    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
     each(reports, (id) => `/admin/reports/${id}/authority-report`, {
       reference: "CT-1",
@@ -126,16 +138,23 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     }),
   "POST /admin/events/:eventId/lift-review": ({ events }) =>
     each(events, (id) => `/admin/events/${id}/lift-review`, { shown: { underReviewAt: null, loss: NOTHING_LOST } }),
-  "POST /admin/events/:eventId/suspend": ({ events }) => each(events, (id) => `/admin/events/${id}/suspend`),
+  "POST /admin/events/:eventId/suspend": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/suspend`, { shown: { loss: NOTHING_LOST } }),
   "POST /admin/events/:eventId/restore": ({ events }) =>
     each(events, (id) => `/admin/events/${id}/restore`, {
       shown: { suspendedAt: null, underReviewAt: null, newestEventReportAt: null, loss: NOTHING_LOST },
     }),
-  "PATCH /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`, { title: "Edited" }),
-  "DELETE /admin/events/:eventId/cover": ({ events }) => each(events, (id) => `/admin/events/${id}/cover`),
+  "PATCH /admin/events/:eventId": ({ events }) =>
+    eachEvent(events, (id, place) => [`/admin/events/${id}`, { title: "Edited", shown: { title: titleOf(place) } }]),
+  "DELETE /admin/events/:eventId/cover": ({ events }) =>
+    eachEvent(events, (id, place) => [`/admin/events/${id}/cover?coverVersion=${coverVersionOf(coverOf(place))}`]),
   "DELETE /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`),
   "POST /admin/users/:userId/suspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/suspend`),
-  "POST /admin/users/:userId/unsuspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/unsuspend`),
+  "POST /admin/users/:userId/unsuspend": ({ ids, suspendedAt }) =>
+    [...Object.values(ids), NOBODY].map((id) => [
+      `/admin/users/${id}/unsuspend`,
+      { shown: { suspendedAt: id === ids.suspended ? suspendedAt : null } },
+    ]),
 };
 
 // A moderator who was reported must not find out who did it, nor for what
@@ -202,7 +221,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
         createdAt: before(100 - index),
         galleryOpensAt: before(50),
         galleryClosesAt: new Date(filedAt.getTime() + 500 * HOUR_MS),
-        coverS3Key: `event-covers/${name}`,
+        coverS3Key: coverOf(name),
       });
       eventIds.push(eventId);
       events[name] = eventId;
@@ -235,13 +254,28 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       });
       reports[`about ${person}`] = id;
     }
+    // One that UPHOLD takes: child safety, about an account that is suspended already.
+    const { id: upholdable } = await client.report.create({
+      data: {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.host,
+        targetType: ReportTargetType.MEMBER,
+        reportedUserId: ids.suspended,
+        reason: ReportReason.CHILD_SAFETY,
+        createdAt: before(4),
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: before(4),
+      },
+    });
+    reports["about suspended"] = upholdable;
     const photoId = await createPhoto(client, eventId, ids.moderator, { createdAt: before(20) });
     const path = {
       MEMBER: `/events/${eventId}/participants/${ids.moderator}/reports`,
       PHOTO: `/photos/${photoId}/reports`,
       EVENT: `/events/${eventId}/reports`,
     }[filed.about];
-    const world = { ids, events, reports, since };
+    const world = { ids, events, reports, since, suspendedAt: before(1).toISOString() };
     const answer = await ask(world, filed.by, "POST", [path, { reason: filed.reason }], true);
     expect(answer.status).toBe(201);
     const { id } = answer.body.data as { id: string };
@@ -297,7 +331,8 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     told["a day later"] = await answersTo(world, isRead);
     const own = `/admin/reports/${world.reports.own}`;
     await ask(world, "anotherModerator", "GET", [own]);
-    await ask(world, "anotherModerator", "PUT", [`${own}/hold`, { until: inDays(30), reason: "CHILD_SAFETY" }]);
+    const hold = { until: inDays(30), reason: "CHILD_SAFETY", shown: NOT_HELD };
+    expect((await ask(world, "anotherModerator", "PUT", [`${own}/hold`, hold])).status).toBe(200);
     expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (method) => !isRead(method), renew);
@@ -378,6 +413,19 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
         expect(given.length).toBeGreaterThan(0);
         for (const answer of given) expect(answer).toEqual({ request, status: 403, code: "CANNOT_HANDLE_OWN_REPORT" });
       }
+    });
+
+    it("answers UPHOLD on the report by the rule, and takes it on another", () => {
+      const upholding = (report: string, extra = {}) => {
+        const request = JSON.stringify(["PATCH", `/admin/reports/${report}`, { action: "UPHOLD", ...extra }]);
+        const { status, code } = JSON.parse(told.tried[request]) as { status: number; code?: string };
+        return code ?? status;
+      };
+
+      expect(upholding("own")).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      // Even when it is sent wrong: any other answer would say what kind of report it is.
+      expect(upholding("own", { photos: "DELETE" })).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(upholding("about suspended")).toBe(200);
     });
 
     it.each<[string, Partial<Filed>]>([["who filed it", { by: "ben" }]])("doesn't tell %s", async (_what, other) => {

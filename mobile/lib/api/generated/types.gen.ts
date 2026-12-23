@@ -1039,6 +1039,10 @@ export type EventDetailResponseDto = {
    */
   deactivatedAt: string | null;
   /**
+   * Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover.
+   */
+  coverVersion: string | null;
+  /**
    * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
    */
   lossIfRestored: EventLossDto;
@@ -1046,6 +1050,10 @@ export type EventDetailResponseDto = {
    * What ending its review now would delete for good soon after. Send it back when you end the review.
    */
   lossIfReviewEnds: EventLossDto;
+  /**
+   * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension.
+   */
+  lossIfSuspended: EventLossDto;
   /**
    * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore.
    */
@@ -1178,7 +1186,7 @@ export type PlatformReportListItemDto = {
    */
   dueAt: string | null;
   /**
-   * When it was reported to NCMEC or the police. It is held at least a year from then.
+   * When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.
    */
   authorityReportedAt: string | null;
   /**
@@ -1278,7 +1286,7 @@ export type PlatformReportResponseDto = {
    */
   dueAt: string | null;
   /**
-   * When it was reported to NCMEC or the police. It is held at least a year from then.
+   * When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.
    */
   authorityReportedAt: string | null;
   /**
@@ -1305,7 +1313,16 @@ export type PlatformReportResponseDto = {
    * @deprecated
    */
   photosDeletedIfDismissed: number | null;
+  /**
+   * Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller.
+   */
+  eventHasAnotherCover: boolean | null;
 };
+
+/**
+ * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+ */
+export type PlatformReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS" | "UPHOLD";
 
 export type ShownBeforeDismissalDto = {
   /**
@@ -1320,17 +1337,36 @@ export type ShownBeforeDismissalDto = {
 
 export type ResolvePlatformReportDto = {
   /**
-   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. Every action closes all OPEN reports on the same target.
-   */
-  action: ReportResolutionAction;
-  /**
    * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
    */
   photos?: MemberPhotos;
   /**
+   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+   */
+  action: PlatformReportResolutionAction;
+  /**
    * Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.
    */
   shown?: ShownBeforeDismissalDto;
+};
+
+export type ShownHoldDto = {
+  /**
+   * `status` as the page showed it.
+   */
+  status: ReportStatus;
+  /**
+   * `holdUntil` as the page showed it.
+   */
+  holdUntil: string | null;
+  /**
+   * `holdReason` as the page showed it.
+   */
+  holdReason: ReportHoldReason | null;
+  /**
+   * `authorityReportedAt` as the page showed it.
+   */
+  authorityReportedAt: string | null;
 };
 
 export type SetReportHoldDto = {
@@ -1339,6 +1375,10 @@ export type SetReportHoldDto = {
    */
   until: string;
   reason: ReportHoldReason;
+  /**
+   * What the page showed. A hold that is there now can be made shorter on purpose by sending it.
+   */
+  shown: ShownHoldDto;
 };
 
 export type ShownAuthorityReportDto = {
@@ -1382,6 +1422,20 @@ export type LiftReviewDto = {
   shown: ShownReviewDto;
 };
 
+export type ShownBeforeSuspensionDto = {
+  /**
+   * `lossIfSuspended` as the page showed it.
+   */
+  loss: EventLossDto;
+};
+
+export type SuspendEventDto = {
+  /**
+   * Leave it out from a page that doesn't show the event, such as a report's. That page warned of nothing, so the suspension is then refused when it would delete anything.
+   */
+  shown?: ShownBeforeSuspensionDto;
+};
+
 export type ShownEventStateDto = {
   /**
    * `underReviewAt` as the page showed it.
@@ -1405,12 +1459,27 @@ export type RestoreEventDto = {
   shown: ShownEventStateDto;
 };
 
-export type EditEventAsPlatformDto = {
-  title?: string;
+export type ShownEventTitleDto = {
   /**
-   * A new description, or null to remove it.
+   * `title` as the page showed it.
    */
-  description?: string | null;
+  title: string;
+};
+
+export type EditEventAsPlatformDto = {
+  title: string;
+  shown: ShownEventTitleDto;
+};
+
+export type ShownAccountStateDto = {
+  /**
+   * `suspendedAt` as the page showed it. Null for the id of a deleted account, which has no page: that lifts whatever suspension it left. A date is compared for a deleted account too.
+   */
+  suspendedAt: string | null;
+};
+
+export type UnsuspendUserDto = {
+  shown: ShownAccountStateDto;
 };
 
 export type AdminAuditAction =
@@ -1419,6 +1488,7 @@ export type AdminAuditAction =
   | "REPORT_DISMISSED"
   | "REPORT_PHOTO_REMOVED"
   | "REPORT_MEMBER_REMOVED"
+  | "REPORT_UPHELD"
   | "REPORT_HOLD_SET"
   | "REPORT_HOLD_RELEASED"
   | "REPORT_AUTHORITY_REPORTED"
@@ -1481,6 +1551,14 @@ export type AdminAuditDetailsDto = {
    */
   galleryClosesAt?: string | null;
   /**
+   * REPORT_UPHELD: what had been done about the member or the event.
+   */
+  closedReason?: ReportClosedReason;
+  /**
+   * REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld.
+   */
+  authorityReported?: boolean;
+  /**
    * A verdict: whether it ended the event's review too.
    */
   reviewLifted?: boolean;
@@ -1502,9 +1580,13 @@ export type AdminAuditDetailsDto = {
    */
   titleChanged?: boolean;
   /**
-   * EVENT_EDITED: whether the description was changed.
+   * EVENT_EDITED: whether the description was changed. Only in entries from when staff could.
    */
   descriptionChanged?: boolean;
+  /**
+   * EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.
+   */
+  coverVersion?: string;
 };
 
 export type AdminAuditEntryResponseDto = {
@@ -2308,7 +2390,9 @@ export type ApiErrorDto = {
     | "PLATFORM_MODERATOR_ONLY"
     | "RATE_LIMIT_EXCEEDED"
     | "REMOVED_FROM_EVENT"
+    | "REPORTED_EVENT_STILL_ACTIVE"
     | "REPORTED_MEMBER_GONE"
+    | "REPORTED_MEMBER_STILL_ACTIVE"
     | "REPORTED_PHOTO_GONE"
     | "REPORT_ALREADY_RESOLVED"
     | "REPORT_CHANGED_CONCURRENTLY"
@@ -4585,13 +4669,13 @@ export type PlatformModerationControllerReleaseHoldData = {
      */
     status: ReportStatus;
     /**
-     * `holdUntil` as the page showed it.
+     * `holdUntil` as the page showed it. Leave it out when it was null.
      */
-    holdUntil: string;
+    holdUntil?: string;
     /**
-     * `holdReason` as it was shown.
+     * `holdReason` as the page showed it. Leave it out when it was null.
      */
-    holdReason: ReportHoldReason;
+    holdReason?: ReportHoldReason;
     /**
      * `authorityReportedAt` as the page showed it. Leave it out when it was null.
      */
@@ -4749,7 +4833,7 @@ export type PlatformModerationControllerLiftReviewResponse =
   PlatformModerationControllerLiftReviewResponses[keyof PlatformModerationControllerLiftReviewResponses];
 
 export type PlatformModerationControllerSuspendEventData = {
-  body?: never;
+  body?: SuspendEventDto;
   path: {
     eventId: string;
   };
@@ -4827,7 +4911,12 @@ export type PlatformModerationControllerRemoveCoverData = {
   path: {
     eventId: string;
   };
-  query?: never;
+  query: {
+    /**
+     * `coverVersion` of the event as the page showed it.
+     */
+    coverVersion: string;
+  };
   url: "/api/v2/admin/events/{eventId}/cover";
 };
 
@@ -4897,7 +4986,7 @@ export type PlatformModerationControllerSuspendUserResponse =
   PlatformModerationControllerSuspendUserResponses[keyof PlatformModerationControllerSuspendUserResponses];
 
 export type PlatformModerationControllerUnsuspendUserData = {
-  body?: never;
+  body: UnsuspendUserDto;
   path: {
     userId: string;
   };

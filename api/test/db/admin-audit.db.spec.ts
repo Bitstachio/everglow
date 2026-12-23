@@ -24,11 +24,14 @@ import {
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import {
+  accountAsShown,
   addMember,
   cleanUp,
   createEvent,
@@ -95,6 +98,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         config as never,
         logger as never,
       ),
+      uphold: new PlatformUpholdService(client as never, logger as never),
       moderation: new PlatformModerationService(client as never, s3 as never, evidence, logger as never),
       enforcement: new PlatformEnforcementService(
         client as never,
@@ -211,11 +215,27 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       },
     ],
     [
+      "REPORT_UPHELD",
+      async () => {
+        const reportId = await newReport({
+          targetType: ReportTargetType.MEMBER,
+          photoId: null,
+          reason: ReportReason.CHILD_SAFETY,
+        });
+        await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
+        return {
+          act: ({ uphold }) => uphold.uphold(reportId, moderatorId),
+          entry: { reportId, details: { closedReason: "ACCOUNT_SUSPENDED", authorityReported: false } },
+        };
+      },
+    ],
+    [
       "REPORT_HOLD_SET",
       async () => {
         const reportId = await newReport();
         return {
-          act: ({ moderation }) => moderation.setHold(reportId, moderatorId, until, "LEGAL"),
+          act: async ({ moderation }) =>
+            moderation.setHold(reportId, moderatorId, until, "LEGAL", await reportAsShown(prisma, reportId)),
           entry: { reportId, details: { holdUntil: until.toISOString(), holdReason: "LEGAL" } },
         };
       },
@@ -260,13 +280,19 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       "EVENT_EDITED",
       () =>
         Promise.resolve({
-          act: ({ enforcement }) => enforcement.editEvent(eventId, moderatorId, { title: "Renamed" }),
-          entry: { details: { titleChanged: true, descriptionChanged: false } },
+          act: ({ enforcement }) => enforcement.editEvent(eventId, moderatorId, "Renamed", { title: "Db test" }),
+          entry: { details: { titleChanged: true } },
         }),
     ],
     [
       "EVENT_COVER_REMOVED",
-      () => Promise.resolve({ act: ({ enforcement }) => enforcement.removeCover(eventId, moderatorId), entry: {} }),
+      () => {
+        const coverVersion = coverVersionOf("event-covers/db-test")!;
+        return Promise.resolve({
+          act: ({ enforcement }) => enforcement.removeCover(eventId, moderatorId, coverVersion),
+          entry: { details: { coverVersion } },
+        });
+      },
     ],
     [
       "EVENT_SUSPENDED",
@@ -324,7 +350,8 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       async () => {
         await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
         return {
-          act: ({ enforcement }) => enforcement.unsuspendUser(memberId, moderatorId),
+          act: async ({ enforcement }) =>
+            enforcement.unsuspendUser(memberId, moderatorId, await accountAsShown(prisma, memberId)),
           entry: { eventId: null, targetUserId: memberId },
         };
       },
@@ -412,12 +439,16 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       await deleteSuspended();
       const before = await snapshot();
 
-      await expect(servicesOn(withoutAudit(prisma)).enforcement.unsuspendUser(memberId, moderatorId)).rejects.toThrow(
-        NOT_SAVED,
-      );
+      await expect(
+        servicesOn(withoutAudit(prisma)).enforcement.unsuspendUser(
+          memberId,
+          moderatorId,
+          await accountAsShown(prisma, memberId),
+        ),
+      ).rejects.toThrow(NOT_SAVED);
       expect(await snapshot()).toEqual(before);
 
-      await servicesOn(prisma).enforcement.unsuspendUser(memberId, moderatorId);
+      await servicesOn(prisma).enforcement.unsuspendUser(memberId, moderatorId, await accountAsShown(prisma, memberId));
       expect(await entriesOf()).toMatchObject([{ action: "ACCOUNT_UNSUSPENDED", targetUserId: memberId }]);
     });
 
@@ -431,7 +462,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         data: { providerSub, suspendedAt: new Date(Date.now() - 60 * 60_000) },
       });
 
-      await servicesOn(prisma).enforcement.unsuspendUser(memberId, moderatorId);
+      await servicesOn(prisma).enforcement.unsuspendUser(memberId, moderatorId, await accountAsShown(prisma, memberId));
 
       const entries = await entriesOf();
       expect(entries).toMatchObject([{ action: "ACCOUNT_UNSUSPENDED", targetUserId: successor }]);
@@ -451,7 +482,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     await moderation.liftReview(eventId, moderatorId, await eventAsShown(prisma, eventId, "END_REVIEW"));
     await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: null } });
     await enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(prisma, eventId, "RESTORE"));
-    await enforcement.unsuspendUser(memberId, moderatorId);
+    await enforcement.unsuspendUser(memberId, moderatorId, await accountAsShown(prisma, memberId));
 
     expect(await entriesOf()).toEqual([]);
   });

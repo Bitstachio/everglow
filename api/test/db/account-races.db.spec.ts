@@ -16,14 +16,17 @@ import { AccessLevel, AccountDeletionPhotoPolicy, PhotoStatus } from "generated/
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EventCoverService } from "src/events/event-cover.service";
 import { EventsService } from "src/events/events.service";
+import { lockOrganizers } from "src/events/last-organizer";
 import { ImageUploadService } from "src/images/image-upload.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { lockEvents } from "src/moderation/report-closure";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { UserAvatarService } from "src/users/user-avatar.service";
 import { UsersService } from "src/users/users.service";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -203,7 +206,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await isSuspended(eventId)).toBe(false);
       expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("LAST_ORGANIZER");
 
-      await enforcementOn(a).unsuspendUser(suspended, randomUUID());
+      await enforcementOn(a).unsuspendUser(suspended, randomUUID(), await accountAsShown(b, suspended));
       expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("succeeded");
     });
 
@@ -216,7 +219,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       await suspend(a, second);
       expect(await isSuspended(eventId)).toBe(true);
 
-      await enforcementOn(a).unsuspendUser(second, randomUUID());
+      await enforcementOn(a).unsuspendUser(second, randomUUID(), await accountAsShown(b, second));
       expect(await isSuspended(eventId)).toBe(true);
     });
 
@@ -336,19 +339,57 @@ describeDbSuite("account races")("account races against Postgres", () => {
     });
   });
 
+  describe("the locks of many events at once", () => {
+    type Lock = { key: string; granted: boolean };
+
+    it("are taken one by one in the order of the ids, so two such changes never wait for each other", async () => {
+      const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()].sort();
+      let locks: Lock[] = [];
+      let waiting: Promise<unknown> = Promise.resolve();
+
+      await b.$transaction(async (holder) => {
+        await lockOrganizers(holder, second);
+        let pid = 0;
+        waiting = a.$transaction(async (tx) => {
+          [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS "pid"`;
+          await lockEvents(tx, { organizers: [third, first, second], reports: [second, first] });
+        });
+        for (let i = 0; i < 50 && !locks.some((lock) => !lock.granted); i++) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          locks = await holder.$queryRaw<Lock[]>`
+            SELECT k."key", l."granted"
+            FROM pg_locks AS l
+            JOIN unnest(${[first, second, third].flatMap((id) => [`event-organizers:${id}`, `event-reports:${id}`])}::text[]) AS k("key")
+              ON hashtextextended(k."key", 0) = (l."classid"::bigint << 32) | l."objid"::bigint
+            WHERE l."locktype" = 'advisory' AND l."pid" = ${pid}::int
+            ORDER BY k."key"`;
+        }
+      });
+      await waiting;
+
+      expect(locks).toEqual([
+        { key: `event-organizers:${first}`, granted: true },
+        { key: `event-organizers:${second}`, granted: false },
+        { key: `event-reports:${first}`, granted: true },
+      ]);
+    });
+  });
+
   describe("lifting a deleted account's suspension by its old id", () => {
     const moderatorId = randomUUID();
     let formerUserId: string;
     let sub: string;
+    let deletedAt: Date;
 
     const signInOn = (prisma: unknown) => usersOn(prisma).resolveByProviderSub(sub, Math.floor(Date.now() / 1000));
-    const lift = () => enforcementOn(b).unsuspendUser(formerUserId, moderatorId);
+    const lift = (suspendedAt: Date | null = null) =>
+      enforcementOn(b).unsuspendUser(formerUserId, moderatorId, { suspendedAt });
     const suspendedAtOf = async (id: string) => (await a.user.findUniqueOrThrow({ where: { id } })).suspendedAt;
 
     beforeEach(async () => {
       formerUserId = randomUUID();
       sub = `${SUB_PREFIX}${formerUserId}`;
-      const deletedAt = new Date(Date.now() - 3_600_000);
+      deletedAt = new Date(Date.now() - 3_600_000);
       await a.deletedProviderSub.create({
         data: { providerSubHash: hashProviderSub(sub), formerUserId, deletedAt, suspendedAt: deletedAt },
       });
@@ -387,6 +428,16 @@ describeDbSuite("account races")("account races against Postgres", () => {
 
       expect(await outcomeOf(lift())).toBeInstanceOf(NotFoundException);
       expect(await suspendedAtOf(created.id)).not.toBeNull();
+    });
+
+    it("still finds the suspension a page showed from before the deletion, on the new account", async () => {
+      const created = await signInOn(a);
+
+      expect(await outcomeOf(lift(new Date(deletedAt.getTime() - 1)))).toBe("CHANGED_SINCE_SHOWN");
+      expect(await suspendedAtOf(created.id)).toEqual(deletedAt);
+
+      await lift(deletedAt);
+      expect(await suspendedAtOf(created.id)).toBeNull();
     });
 
     it("leaves other people's suspensions alone", async () => {

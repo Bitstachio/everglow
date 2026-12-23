@@ -9,17 +9,29 @@
  * holding no moderators. It creates its own users and events and deletes them
  * afterwards. S3, push notifications and the logger are stubs.
  */
-import { AccessLevel, PlatformRole, Prisma, Report, ReportReason, ReportTargetType } from "generated/prisma/client";
+import {
+  AccessLevel,
+  PlatformRole,
+  Prisma,
+  Report,
+  ReportHoldReason,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { ReportsService } from "src/moderation/reports.service";
+import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { AbilityFactory } from "src/casl/ability.factory";
 import {
+  accountAsShown,
   addMember,
   cleanUp,
   createEvent,
@@ -97,6 +109,9 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
   const eventNow = () => prisma.event.findUniqueOrThrow({ where: { id: eventId } });
   const setEvent = (data: Prisma.EventUncheckedUpdateInput) => prisma.event.update({ where: { id: eventId }, data });
 
+  /** A hold set from a page opened just before. */
+  const hold = async (reportId: string, moderatorId: string, until: Date, reason: ReportHoldReason) =>
+    moderation.setHold(reportId, moderatorId, until, reason, await reportAsShown(prisma, reportId));
   /** What a request ended with: "done", or the 409's `lastChange`. Anything else fails the test. */
   const answerTo = (request: Promise<unknown>): Promise<unknown> =>
     request.then(
@@ -144,7 +159,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     it("keeps a hold that another moderator made longer, and says who did", async () => {
       const page = await newReport();
       const longer = new Date(Date.now() + 500 * DAY_MS);
-      await moderation.setHold(page.id, someoneElse, longer, "LAW_ENFORCEMENT");
+      await hold(page.id, someoneElse, longer, "LAW_ENFORCEMENT");
 
       expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
 
@@ -171,6 +186,14 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect(s3.deleteObject).toHaveBeenCalledTimes(1);
     });
 
+    it("says who upheld the report since", async () => {
+      const page = await newReport({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" });
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
+      await new PlatformUpholdService(prisma as never, logger as never).uphold(page.id, someoneElse);
+
+      expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
+    });
+
     it("is refused when the report went to the authorities since", async () => {
       const page = await newReport({ holdUntil: new Date(Date.now() + 1000 * DAY_MS), holdReason: "LAW_ENFORCEMENT" });
       await moderation.recordAuthorityReport(page.id, someoneElse, "CT-1", NEVER_REPORTED);
@@ -182,7 +205,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
     it("tells a moderator who changed it in another tab that it was them", async () => {
       const page = await newReport();
-      await moderation.setHold(page.id, me, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
+      await hold(page.id, me, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
 
       expect(await answerTo(release(page))).toEqual(changedBy(me, true));
     });
@@ -208,7 +231,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     it("doesn't take a hold set after the first release for a repeat", async () => {
       const page = await newReport();
       await release(page);
-      await moderation.setHold(page.id, someoneElse, heldUntil, "LAW_ENFORCEMENT");
+      await hold(page.id, someoneElse, heldUntil, "LAW_ENFORCEMENT");
 
       expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
       expect((await reportAsShown(prisma, page.id)).holdUntil).toEqual(heldUntil);
@@ -234,7 +257,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
     it("never names who acted on a report about the moderator, when they may handle it themselves", async () => {
       const page = await newReport({ reportedUserId: me });
-      await moderation.setHold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
+      await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
 
       // While another moderator can act, they don't even learn that something changed.
       await expect(release(page)).rejects.toMatchObject({
@@ -247,12 +270,96 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
     it("gives no name for a moderator whose account is being deleted", async () => {
       const page = await newReport();
-      await moderation.setHold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
+      await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
       await prisma.user.update({ where: { id: someoneElse }, data: { deletionStartedAt: new Date() } });
 
       expect(await answerTo(release(page))).toMatchObject({
         lastChange: { by: { id: someoneElse, name: null, username: null } },
       });
+    });
+  });
+
+  describe("setting a hold", () => {
+    const inDays = (days: number) => new Date(Date.now() + days * DAY_MS);
+    const set = (page: Report, until: Date, moderatorId = me, reason: ReportHoldReason = "LEGAL") =>
+      moderation.setHold(page.id, moderatorId, until, reason, page);
+
+    it("doesn't shorten a hold that another moderator made longer, and says who did", async () => {
+      const page = await newReport();
+      const longer = inDays(500);
+      await hold(page.id, someoneElse, longer, "LAW_ENFORCEMENT");
+
+      expect(await answerTo(set(page, inDays(30)))).toEqual(changedBy(someoneElse));
+
+      expect(await reportAsShown(prisma, page.id)).toMatchObject({ holdUntil: longer, holdReason: "LAW_ENFORCEMENT" });
+    });
+
+    it("shortens a hold on purpose, from a page that shows it", async () => {
+      const page = await newReport();
+      const sooner = inDays(1);
+
+      expect(await answerTo(set(page, sooner))).toBe("done");
+      expect((await reportAsShown(prisma, page.id)).holdUntil).toEqual(sooner);
+    });
+
+    it("doesn't put back a hold that was released since", async () => {
+      const page = await newReport();
+      await moderation.releaseHold(page.id, someoneElse, page);
+
+      expect(await answerTo(set(page, inDays(300)))).toEqual(changedBy(someoneElse));
+      expect((await reportAsShown(prisma, page.id)).holdUntil).toBeNull();
+    });
+
+    it("is refused when the report was closed since", async () => {
+      const page = await newReport();
+      await reports.resolveAsPlatform(page.id, someoneElse, "DISMISS");
+
+      expect(await answerTo(set(page, inDays(300)))).toEqual(changedBy(someoneElse));
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      const page = await newReport();
+      const until = inDays(300);
+
+      expect(await answerTo(set(page, until))).toBe("done");
+      expect(await answerTo(set(page, until))).toBe("done");
+
+      expect(await entriesOf(page.id)).toMatchObject([{ action: "REPORT_HOLD_SET", actorId: me }]);
+      expect(logger.info).toHaveBeenCalledTimes(1);
+    });
+
+    it("does nothing when the page already showed that hold", async () => {
+      const page = await newReport();
+
+      expect(await answerTo(set(page, page.holdUntil!, me, page.holdReason!))).toBe("done");
+      expect(await entriesOf(page.id)).toEqual([]);
+    });
+
+    it("doesn't take another moderator's identical hold for its own", async () => {
+      const page = await newReport();
+      const until = inDays(300);
+      await set(page, until, someoneElse);
+
+      expect(await answerTo(set(page, until))).toEqual(changedBy(someoneElse));
+    });
+
+    it("lets one of three moderators do it at the same moment, and tells the others who", async () => {
+      const page = await newReport();
+
+      const answers = await Promise.all(moderators.map((id, i) => answerTo(set(page, inDays(100 + i), id))));
+
+      const [entry, ...others] = await entriesOf(page.id);
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
+    });
+
+    it("records the same moderator's requests at the same moment once", async () => {
+      const page = await newReport();
+      const until = inDays(300);
+
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(set(page, until))))).toEqual(["done", "done", "done"]);
+
+      expect(await entriesOf(page.id)).toHaveLength(1);
     });
   });
 
@@ -529,6 +636,207 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       await setEvent({ suspendedAt: new Date() });
 
       expect(await answerTo(restore(old))).toEqual(unknownChange);
+    });
+  });
+
+  describe("suspending an event", () => {
+    const suspend = (moderatorId = me, loss?: EventLossDto) => enforcement.suspendEvent(eventId, moderatorId, loss);
+
+    it("suspends it once when three moderators do it at the same moment, and all of them get what they wanted", async () => {
+      expect(await Promise.all(moderators.map((id) => answerTo(suspend(id))))).toEqual(["done", "done", "done"]);
+
+      expect(await eventEntries()).toMatchObject([{ action: "EVENT_SUSPENDED" }]);
+    });
+
+    it("keeps the time of the first suspension, which its gallery is given back from", async () => {
+      await suspend(someoneElse);
+      const { suspendedAt } = await eventNow();
+      await suspend();
+
+      expect((await eventNow()).suspendedAt).toEqual(suspendedAt);
+    });
+
+    it("is refused when it would delete an event nobody is in, unless the page said so", async () => {
+      await newReport({ targetType: ReportTargetType.EVENT, reportedUserId: null });
+      const old = (await eventAsShown(prisma, eventId, "SUSPEND")).loss;
+      await prisma.eventAccess.deleteMany({ where: { eventId } });
+
+      expect(await answerTo(suspend(me, old))).toEqual(unknownChange);
+      // From a report's page, which knows nothing of the event.
+      expect(await answerTo(suspend())).toEqual(unknownChange);
+      expect((await eventNow()).suspendedAt).toBeNull();
+      expect(await prisma.report.count({ where: { eventId, status: "OPEN" } })).toBe(1);
+
+      const { loss } = await eventAsShown(prisma, eventId, "SUSPEND");
+      expect(loss).toEqual({ photos: 0, event: true });
+      expect(await answerTo(suspend(me, loss))).toBe("done");
+    });
+  });
+
+  describe("suspending an account and lifting its suspension", () => {
+    const accountEntries = () => prisma.adminAuditEntry.findMany({ where: { targetUserId: memberId } });
+    const suspendedAtNow = async () => (await accountAsShown(prisma, memberId)).suspendedAt;
+    const lift = (page: { suspendedAt: Date | null }, moderatorId = me) =>
+      enforcement.unsuspendUser(memberId, moderatorId, page);
+
+    it("suspends it once when three moderators do it at the same moment", async () => {
+      const suspendAll = moderators.map((id) => answerTo(enforcement.suspendUser(memberId, id)));
+
+      expect(await Promise.all(suspendAll)).toEqual(["done", "done", "done"]);
+      expect(await accountEntries()).toMatchObject([{ action: "ACCOUNT_SUSPENDED" }]);
+    });
+
+    it("keeps a suspension given since the page was opened, and says who gave it", async () => {
+      await enforcement.suspendUser(memberId, someoneElse);
+      const old = await accountAsShown(prisma, memberId);
+      await lift(old, someoneElse);
+      await enforcement.suspendUser(memberId, moderators[2]);
+
+      expect(await answerTo(lift(old))).toEqual(changedBy(moderators[2]));
+      expect(await suspendedAtNow()).not.toBeNull();
+    });
+
+    it("keeps it also when the account was deleted since, and lifts the one a page showed", async () => {
+      await enforcement.suspendUser(memberId, someoneElse);
+      const old = await accountAsShown(prisma, memberId);
+      await lift(old, someoneElse);
+      await enforcement.suspendUser(memberId, moderators[2]);
+      const page = await accountAsShown(prisma, memberId);
+      const { providerSub } = await prisma.user.findUniqueOrThrow({ where: { id: memberId } });
+      const providerSubHash = hashProviderSub(providerSub);
+      const tombstone = () => prisma.deletedProviderSub.findUniqueOrThrow({ where: { providerSubHash } });
+      await prisma.deletedProviderSub.create({ data: { providerSubHash, formerUserId: memberId, ...page } });
+      await prisma.user.delete({ where: { id: memberId } });
+
+      try {
+        expect(await answerTo(lift(old))).toEqual(changedBy(moderators[2]));
+        expect((await tombstone()).suspendedAt).toEqual(page.suspendedAt);
+        expect(await answerTo(lift(page))).toBe("done");
+        expect((await tombstone()).suspendedAt).toBeNull();
+        // The browser sent it again.
+        expect(await answerTo(lift(page))).toBe("done");
+      } finally {
+        await prisma.deletedProviderSub.delete({ where: { providerSubHash } });
+      }
+    });
+
+    it("names nobody for a suspension the account brought along from a deleted one", async () => {
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: anHourAgo() } });
+
+      expect(await answerTo(lift({ suspendedAt: null }))).toEqual(unknownChange);
+    });
+
+    it("lets one of three moderators lift it at the same moment, and tells the others who", async () => {
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: anHourAgo() } });
+      const page = await accountAsShown(prisma, memberId);
+
+      const answers = await Promise.all(moderators.map((id) => answerTo(lift(page, id))));
+
+      const [entry, ...others] = await accountEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
+    });
+
+    it("answers the same moderator's requests at the same moment as done, and records them once", async () => {
+      await prisma.user.update({ where: { id: memberId }, data: { suspendedAt: anHourAgo() } });
+      const page = await accountAsShown(prisma, memberId);
+
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(lift(page))))).toEqual(["done", "done", "done"]);
+      expect(await accountEntries()).toHaveLength(1);
+      expect(await suspendedAtNow()).toBeNull();
+    });
+  });
+
+  describe("fixing an event's title", () => {
+    const edit = (to: string, from: string, moderatorId = me) =>
+      enforcement.editEvent(eventId, moderatorId, to, { title: from });
+
+    beforeEach(() => setEvent({ title: "Rude title", description: "Rude words" }));
+
+    it("keeps a title that an organizer changed since", async () => {
+      await setEvent({ title: "Lake weekend" });
+
+      expect(await answerTo(edit("Event", "Rude title"))).toEqual(unknownChange);
+      expect((await eventNow()).title).toBe("Lake weekend");
+      expect(await eventEntries()).toEqual([]);
+    });
+
+    it("changes the title although the description changed since", async () => {
+      await setEvent({ description: "Bring a dish" });
+
+      expect(await answerTo(edit("Event", "Rude title"))).toBe("done");
+      expect(await eventNow()).toMatchObject({ title: "Event", description: "Bring a dish" });
+      expect(await eventEntries()).toMatchObject([{ details: { titleChanged: true } }]);
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      const again = () => answerTo(edit("Event", "Rude title"));
+
+      expect(await Promise.all([again(), again(), again()])).toEqual(["done", "done", "done"]);
+      expect(await eventEntries()).toHaveLength(1);
+    });
+
+    it("lets one of three moderators do it, and names nobody: an organizer may have done it too", async () => {
+      const answers = await Promise.all(moderators.map((id, i) => answerTo(edit(`Event ${i}`, "Rude title", id))));
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : unknownChange)));
+    });
+
+    it("records nothing when the title already is what was asked", async () => {
+      expect(await answerTo(edit("Rude title", "Rude title"))).toBe("done");
+      expect(await eventEntries()).toEqual([]);
+    });
+  });
+
+  describe("removing a cover", () => {
+    const shown = "event-covers/db-test/shown";
+    const newer = "event-covers/db-test/newer";
+    const remove = (moderatorId = me) => enforcement.removeCover(eventId, moderatorId, coverVersionOf(shown)!);
+
+    beforeEach(() => setEvent({ coverS3Key: shown }));
+
+    it("keeps a cover that an organizer uploaded since, and deletes no image", async () => {
+      await setEvent({ coverS3Key: newer });
+
+      expect(await answerTo(remove())).toEqual(unknownChange);
+      expect((await eventNow()).coverS3Key).toBe(newer);
+      expect(s3.deleteObject).not.toHaveBeenCalled();
+      expect(await eventEntries()).toEqual([]);
+    });
+
+    it("answers a request that arrives twice as done, and records it once", async () => {
+      expect(await Promise.all([1, 2, 3].map(() => answerTo(remove())))).toEqual(["done", "done", "done"]);
+
+      expect((await eventNow()).coverS3Key).toBeNull();
+      expect(await eventEntries()).toHaveLength(1);
+      expect(JSON.stringify(await eventEntries())).not.toContain(shown);
+    });
+
+    it("leaves a cover uploaded after the first request to a second one", async () => {
+      await remove();
+      await setEvent({ coverS3Key: newer });
+
+      expect(await answerTo(remove())).toBe("done");
+      expect((await eventNow()).coverS3Key).toBe(newer);
+    });
+
+    it("doesn't take their removal of an earlier cover for that of a later one", async () => {
+      await remove();
+      await setEvent({ coverS3Key: newer });
+      const second = coverVersionOf("event-covers/db-test/second")!;
+
+      expect(await answerTo(enforcement.removeCover(eventId, me, second))).toEqual(unknownChange);
+      expect((await eventNow()).coverS3Key).toBe(newer);
+    });
+
+    it("lets one of three moderators do it at the same moment, and tells the others who", async () => {
+      const answers = await Promise.all(moderators.map((id) => answerTo(remove(id))));
+
+      const [entry, ...others] = await eventEntries();
+      expect(others).toEqual([]);
+      expect(answers).toEqual(moderators.map((id) => (id === entry.actorId ? "done" : changedBy(entry.actorId))));
     });
   });
 

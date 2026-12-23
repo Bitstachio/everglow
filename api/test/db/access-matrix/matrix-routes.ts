@@ -456,7 +456,16 @@ export const ROUTES: MatrixRoute[] = [
       dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
     },
   ),
-  platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
+  platformReport(
+    "PUT /admin/reports/:reportId/hold",
+    () => ({
+      until: inDays(30),
+      reason: "LEGAL",
+      shown: { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null },
+    }),
+    // Deleting the event closed the report, and the page still showed it open.
+    { dashboardModerator: "409 CHANGED_SINCE_SHOWN" },
+  ),
   event(
     "DELETE /admin/reports/:reportId/hold",
     { ...MODERATORS_ONLY, dashboardModerator: "200" },
@@ -480,8 +489,15 @@ export const ROUTES: MatrixRoute[] = [
   platform("POST /admin/events/:eventId/restore", ({ shown, reportedAt }) => ({
     shown: { ...shown, loss: NO_LOSS, newestEventReportAt: reportedAt },
   })),
-  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited" })),
-  platform("DELETE /admin/events/:eventId/cover"),
+  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited", shown: { title: "Matrix party" } })),
+  event(
+    "DELETE /admin/events/:eventId/cover",
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    {
+      path: ({ eventId, coverVersion }) => `/admin/events/${eventId}/cover?coverVersion=${coverVersion}`,
+      when: { deleted: { dashboardModerator: "404 NOT_FOUND" } },
+    },
+  ),
   platform("DELETE /admin/events/:eventId"),
   account(
     "POST /admin/users/:userId/suspend",
@@ -491,6 +507,9 @@ export const ROUTES: MatrixRoute[] = [
   account(
     "POST /admin/users/:userId/unsuspend",
     { ...MODERATORS_ONLY, dashboardModerator: "204" },
-    { path: (world) => `/admin/users/${world.ids.suspended}/unsuspend` },
+    {
+      path: (world) => `/admin/users/${world.ids.suspended}/unsuspend`,
+      body: ({ accountsSuspendedAt }) => ({ shown: { suspendedAt: accountsSuspendedAt } }),
+    },
   ),
 ];

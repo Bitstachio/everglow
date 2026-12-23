@@ -96,7 +96,9 @@ export class PlatformReportListItemDto extends ReportResponseDto {
   @ApiProperty({
     type: Date,
     nullable: true,
-    description: "When it was reported to NCMEC or the police. It is held at least a year from then.",
+    description:
+      "When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on " +
+      "record, which no verdict requires: after upholding a child-safety report, ask whether it has to be.",
   })
   authorityReportedAt: Date | null;
 
@@ -143,6 +145,17 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
   // For a dashboard that is still open or running from before lossIfDismissed. Remove it once none reads it.
   @ApiProperty({ type: "integer", nullable: true, deprecated: true, description: "Use lossIfDismissed.photos." })
   photosDeletedIfDismissed: number | null;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      "Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the " +
+      "first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. " +
+      "Null when the report isn't about the event itself, when the event is gone or what was reported is no longer " +
+      "known, and on a report about the caller.",
+  })
+  eventHasAnotherCover: boolean | null;
 }
 
 export class PlatformReportListResponseDto {
