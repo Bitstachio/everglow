@@ -33,6 +33,8 @@ describe("PlatformEnforcementService", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.report.findMany.mockResolvedValue([]);
@@ -266,6 +268,8 @@ describe("PlatformEnforcementService", () => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, platformRole: null } as never);
       prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: anotherModeratorId }] as never);
       prisma.report.findMany.mockResolvedValue([ownReport] as never);
+      // None had to move to the platform.
+      prisma.$queryRaw.mockResolvedValue([]);
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
       prisma.photo.findMany.mockResolvedValue([]);
       prisma.event.delete.mockResolvedValue({ coverS3Key: null } as never);
@@ -318,7 +322,10 @@ describe("PlatformEnforcementService", () => {
           expect.objectContaining({ event, ownCase: false }),
           expect.any(String),
         );
-        expect(prisma.user.findMany).not.toHaveBeenCalled();
+        // It isn't asked who else could decide.
+        expect(prisma.user.findMany).not.toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ suspendedAt: null }) as unknown }),
+        );
       },
     );
 

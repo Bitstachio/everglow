@@ -2048,7 +2048,7 @@ export const eventLookupControllerSearchInfiniteOptions = (options?: Options<Eve
 /**
  * Delete an event (platform moderators)
  *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. Child-safety ones outlive it OPEN, for a verdict of their own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. Child-safety ones outlive it OPEN, for a verdict of their own. Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
  */
 export const platformModerationControllerDeleteEventMutation = (
   options?: Partial<Options<PlatformModerationControllerDeleteEventData>>,
@@ -2321,7 +2321,7 @@ export const platformModerationControllerGetReportOptions = (
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, and a removal leaves open the child-safety ones, unless it decides one about the same photo or member. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, that a removal leaves open the child-safety ones, unless it decides one about the same photo or member, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.
  */
 export const platformModerationControllerResolveReportMutation = (
   options?: Partial<Options<PlatformModerationControllerResolveReportData>>,
@@ -2496,7 +2496,7 @@ export const platformModerationControllerLiftReviewMutation = (
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED, except the child-safety and intimate-image ones, which need a verdict of their own. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED, except the child-safety and intimate-image ones, which need a verdict of their own. Idempotent. Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEventMutation = (
   options?: Partial<Options<PlatformModerationControllerSuspendEventData>>,
@@ -2525,7 +2525,7 @@ export const platformModerationControllerSuspendEventMutation = (
 /**
  * Restore an event (platform moderators)
  *
- * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself, except the child-safety and intimate-image ones, which need a verdict of their own. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt). 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself, except the child-safety and intimate-image ones, which need a verdict of their own. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt). Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRestoreEventMutation = (
   options?: Partial<Options<PlatformModerationControllerRestoreEventData>>,

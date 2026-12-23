@@ -9,7 +9,7 @@
  * holding no moderators. It creates its own users and events and deletes them
  * afterwards. The logger is a stub.
  */
-import { BadRequestException, HttpException } from "@nestjs/common";
+import { HttpException } from "@nestjs/common";
 import {
   AccessLevel,
   AdminAuditAction,
@@ -372,8 +372,9 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
     it("is answered by what it says when nobody else is left, since they may open it then", async () => {
       const reportId = await aboutThem.MEMBER();
       expect(await outcomeOf(uphold(reportId))).toBe("REPORTED_MEMBER_STILL_ACTIVE");
+      // One about a moderator can be upheld whatever it is for, so this answers the same.
       await prisma.report.update({ where: { id: reportId }, data: { reason: ReportReason.HARASSMENT } });
-      expect(await outcomeOf(uphold(reportId))).toBeInstanceOf(BadRequestException);
+      expect(await outcomeOf(uphold(reportId))).toBe("REPORTED_MEMBER_STILL_ACTIVE");
     });
 
     it("doesn't show them that it was upheld", async () => {

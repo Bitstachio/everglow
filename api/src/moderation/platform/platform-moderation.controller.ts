@@ -58,6 +58,9 @@ const OWN_REPORT =
   "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they " +
   "organize, and another moderator can act on it.";
 
+const MODERATOR_REPORTS_STAY =
+  "Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. ";
+
 /**
  * The platform's moderation tools (docs/moderation.md §8). Platform
  * moderators only: anyone else gets 403 PLATFORM_MODERATOR_ONLY. Every
@@ -155,11 +158,13 @@ export class PlatformModerationController {
     summary: "Resolve any report (platform moderators)",
     description:
       "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, " +
-      "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, and " +
-      "a removal leaves open the child-safety ones, unless it decides one about the same photo or member. " +
+      "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, " +
+      "that a removal leaves open the child-safety ones, unless it decides one about the same photo or member, and " +
+      "that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
-      "UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the " +
+      "UPHOLD closes one report about a member or an event as right, when it is for child safety or about a " +
+      "moderator (400 on any other), once the " +
       "account or event is suspended or gone, or the member is removed from the event: until then 422 " +
       "REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; " +
       "authorityReportedAt in the answer is null when there is none. " +
@@ -250,6 +255,7 @@ export class PlatformModerationController {
       "Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. " +
       "Closes its OPEN reports about the event itself as EVENT_SUSPENDED, except the child-safety and intimate-image " +
       "ones, which need a verdict of their own. Idempotent. " +
+      MODERATOR_REPORTS_STAY +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event suspended (empty data envelope at runtime)" })
@@ -268,6 +274,7 @@ export class PlatformModerationController {
       "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
       "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +
       "and after (galleryClosesAt). " +
+      MODERATOR_REPORTS_STAY +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
@@ -305,6 +312,7 @@ export class PlatformModerationController {
     description:
       "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. Child-safety ones outlive " +
       "it OPEN, for a verdict of their own. " +
+      MODERATOR_REPORTS_STAY +
       "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those " +
       "reports, and another moderator can decide it.",
   })
