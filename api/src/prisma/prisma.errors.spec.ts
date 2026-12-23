@@ -143,6 +143,18 @@ describe("isWriteConflict", () => {
     expect(isWriteConflict(knownRequestError("P2034"))).toBe(true);
   });
 
+  const rawQueryError = (kind: string) =>
+    new Prisma.PrismaClientKnownRequestError("Raw query failed", {
+      code: "P2010",
+      clientVersion: "7.8.0",
+      meta: { driverAdapterError: Object.assign(new Error(kind), { cause: { kind } }) },
+    });
+
+  it("matches a deadlock in a raw query, and no other raw query that failed", () => {
+    expect(isWriteConflict(rawQueryError("TransactionWriteConflict"))).toBe(true);
+    expect(isWriteConflict(rawQueryError("TableDoesNotExist"))).toBe(false);
+  });
+
   it.each([
     ["a transaction that ran out of time", knownRequestError("P2028")],
     ["a unique constraint violation", knownRequestError("P2002")],

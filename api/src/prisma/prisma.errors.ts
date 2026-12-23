@@ -30,11 +30,15 @@ const PRISMA_TRANSACTION_TIMEOUT = "P2028";
 // or because it conflicted with another write.
 const PRISMA_WRITE_CONFLICT = "P2034";
 
+// In a raw query ($queryRaw, $executeRaw) the same failure is a P2010, which any
+// refused raw query is. Only the driver adapter's error in its meta tells.
+const ADAPTER_WRITE_CONFLICT = "TransactionWriteConflict";
+
 // Wrapped errors nest a few levels deep. The bound also stops a cyclic cause
 // chain from spinning forever.
 const MAX_CAUSE_DEPTH = 5;
 
-type ErrorLike = { code?: unknown; kind?: unknown; originalCode?: unknown; cause?: unknown };
+type ErrorLike = { code?: unknown; kind?: unknown; originalCode?: unknown; cause?: unknown; meta?: unknown };
 
 /** Applies a predicate to the thrown error and each error in its cause chain. */
 const someCause = (error: unknown, predicate: (candidate: ErrorLike) => boolean): boolean => {
@@ -88,4 +92,12 @@ export const isTransactionTimeout = (error: unknown): boolean =>
  * at the same time, such as a deadlock. Nothing was saved: run all of it again.
  */
 export const isWriteConflict = (error: unknown): boolean =>
-  someCause(error, ({ code }) => code === PRISMA_WRITE_CONFLICT);
+  someCause(
+    error,
+    ({ code, meta }) =>
+      code === PRISMA_WRITE_CONFLICT ||
+      someCause(
+        (meta as { driverAdapterError?: unknown } | undefined)?.driverAdapterError,
+        ({ kind }) => kind === ADAPTER_WRITE_CONFLICT,
+      ),
+  );
