@@ -867,7 +867,7 @@ describe("Platform moderation (integration)", () => {
         "edit",
         "patch",
         `events/${TEST_EVENT_ID}`,
-        { title: "Renamed", description: null, shown: { title: "Summer BBQ", description: null } },
+        { title: "Renamed", shown: { title: "Summer BBQ" } },
         () => prisma.event.update,
       ],
       [
@@ -928,7 +928,9 @@ describe("Platform moderation (integration)", () => {
       ["a field the event does not have", { suspendedAt: null }],
       ["a title over 100 characters", { title: "t".repeat(101) }],
       ["nothing about what the page showed", { title: "Renamed", shown: undefined }],
-      ["only the other field as the page showed it", { description: "Hi", shown: { title: "Summer BBQ" } }],
+      ["no title", {}],
+      ["a description, which staff can't see", { title: "Renamed", description: null }],
+      ["the description the page showed", { title: "Renamed", shown: { title: "Summer BBQ", description: null } }],
       ["null for the title the page showed", { title: "Renamed", shown: { title: null } }],
     ])("returns 400 for a PATCH with %s", async (_name, body) => {
       await request(httpServer)
@@ -1163,22 +1165,6 @@ describe("Platform moderation (integration)", () => {
 
       expectApiError(response.body, BAD_REQUEST_CODE);
       expect(prisma.event.update).not.toHaveBeenCalled();
-    });
-
-    it("removes the description when it is null", async () => {
-      asModerator(prisma);
-      prisma.event.findUnique.mockResolvedValue(buildEvent({ description: "Rude" }));
-      prisma.report.findMany.mockResolvedValue([]);
-      prisma.eventAccess.findMany.mockResolvedValue([]);
-      prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
-
-      await request(httpServer)
-        .patch(path)
-        .set(authHeader())
-        .send({ description: null, shown: { description: "Rude" } })
-        .expect(204);
-
-      expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: TEST_EVENT_ID }, data: { description: null } });
     });
   });
 

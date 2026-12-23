@@ -307,16 +307,16 @@ export class PlatformModerationController {
   @Patch("events/:eventId")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: "Fix a reported event's title or description (platform moderators)",
+    summary: "Fix a reported event's title (platform moderators)",
     description: AS_SHOWN + OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event updated (empty data envelope at runtime)" })
   async editEvent(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
-    @Body() { shown, ...edit }: EditEventAsPlatformDto,
+    @Body() { title, shown }: EditEventAsPlatformDto,
   ) {
-    await this.platformEnforcementService.editEvent(eventId, user.id, edit, shown);
+    await this.platformEnforcementService.editEvent(eventId, user.id, title, shown);
   }
 
   @Delete("events/:eventId/cover")

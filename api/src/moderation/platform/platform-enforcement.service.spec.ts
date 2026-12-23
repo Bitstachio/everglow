@@ -137,12 +137,12 @@ describe("PlatformEnforcementService", () => {
     });
   });
 
-  it("edits only the fields it is given", async () => {
-    prisma.event.findUnique.mockResolvedValue(event({ title: "Old", description: "Rude" }) as never);
+  it("edits the title alone", async () => {
+    prisma.event.findUnique.mockResolvedValue(event({ title: "Rude", description: "Bring a dish" }) as never);
 
-    await service.editEvent(eventId, moderatorId, { description: null }, { description: "Rude" });
+    await service.editEvent(eventId, moderatorId, "Event", { title: "Rude" });
 
-    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { description: null } });
+    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { title: "Event" } });
   });
 
   describe("removeCover", () => {
@@ -298,7 +298,7 @@ describe("PlatformEnforcementService", () => {
       [
         "editing the event",
         "event.edited_by_platform",
-        () => service.editEvent(eventId, moderatorId, { title: "New" }, { title: "Old" }),
+        () => service.editEvent(eventId, moderatorId, "New", { title: "Old" }),
       ],
       [
         "removing its cover",

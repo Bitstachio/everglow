@@ -24,7 +24,6 @@ import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
-import { EventText } from "src/moderation/platform/event-state";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { ReportsService } from "src/moderation/reports.service";
@@ -629,45 +628,37 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     });
   });
 
-  describe("fixing an event's title or description", () => {
-    const edit = (to: EventText, from: EventText, moderatorId = me) =>
-      enforcement.editEvent(eventId, moderatorId, to, from);
+  describe("fixing an event's title", () => {
+    const edit = (to: string, from: string, moderatorId = me) =>
+      enforcement.editEvent(eventId, moderatorId, to, { title: from });
 
     beforeEach(() => setEvent({ title: "Rude title", description: "Rude words" }));
 
     it("keeps a title that an organizer changed since", async () => {
       await setEvent({ title: "Lake weekend" });
 
-      expect(await answerTo(edit({ title: "Event" }, { title: "Rude title" }))).toEqual(unknownChange);
+      expect(await answerTo(edit("Event", "Rude title"))).toEqual(unknownChange);
       expect((await eventNow()).title).toBe("Lake weekend");
       expect(await eventEntries()).toEqual([]);
     });
 
-    it("compares only the field it changes", async () => {
+    it("changes the title although the description changed since", async () => {
       await setEvent({ description: "Bring a dish" });
 
-      expect(await answerTo(edit({ title: "Event" }, { title: "Rude title" }))).toBe("done");
+      expect(await answerTo(edit("Event", "Rude title"))).toBe("done");
       expect(await eventNow()).toMatchObject({ title: "Event", description: "Bring a dish" });
-      expect(await eventEntries()).toMatchObject([{ details: { titleChanged: true, descriptionChanged: false } }]);
-    });
-
-    it("removes the description the page showed, and no other", async () => {
-      expect(await answerTo(edit({ description: null }, { description: "Something else" }))).toEqual(unknownChange);
-      expect(await answerTo(edit({ description: null }, { description: "Rude words" }))).toBe("done");
-      expect((await eventNow()).description).toBeNull();
+      expect(await eventEntries()).toMatchObject([{ details: { titleChanged: true } }]);
     });
 
     it("answers a request that arrives twice as done, and records it once", async () => {
-      const again = () => answerTo(edit({ title: "Event" }, { title: "Rude title" }));
+      const again = () => answerTo(edit("Event", "Rude title"));
 
       expect(await Promise.all([again(), again(), again()])).toEqual(["done", "done", "done"]);
       expect(await eventEntries()).toHaveLength(1);
     });
 
     it("lets one of three moderators do it, and names nobody: an organizer may have done it too", async () => {
-      const answers = await Promise.all(
-        moderators.map((id, i) => answerTo(edit({ title: `Event ${i}` }, { title: "Rude title" }, id))),
-      );
+      const answers = await Promise.all(moderators.map((id, i) => answerTo(edit(`Event ${i}`, "Rude title", id))));
 
       const [entry, ...others] = await eventEntries();
       expect(others).toEqual([]);
@@ -675,7 +666,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     });
 
     it("records nothing when the title already is what was asked", async () => {
-      expect(await answerTo(edit({ title: "Rude title" }, { title: "Rude title" }))).toBe("done");
+      expect(await answerTo(edit("Rude title", "Rude title"))).toBe("done");
       expect(await eventEntries()).toEqual([]);
     });
   });

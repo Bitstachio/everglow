@@ -10,9 +10,6 @@ export type ShownReview = Pick<Event, "underReviewAt"> & { loss: EventLossDto };
 /** The event's state as the page showed it, with what it said that a restore would delete and dismiss. */
 export type ShownEventState = ShownReview & Pick<Event, "suspendedAt"> & { newestEventReportAt: Date | null };
 
-/** The parts of an event's text that the platform may fix. */
-export type EventText = { title?: string; description?: string | null };
-
 /** The event, with its row locked until the transaction ends. Null when it is gone. */
 export const lockEvent = async (tx: Prisma.TransactionClient, eventId: string): Promise<Event | null> => {
   await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;

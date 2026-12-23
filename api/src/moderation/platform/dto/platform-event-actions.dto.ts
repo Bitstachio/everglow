@@ -1,43 +1,25 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from "@nestjs/swagger";
+import { ApiProperty, PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import {
-  IsDate,
-  IsDefined,
-  IsNotEmpty,
-  IsObject,
-  IsOptional,
-  IsString,
-  ValidateIf,
-  ValidateNested,
-} from "class-validator";
+import { IsDate, IsDefined, IsNotEmpty, IsObject, IsString, ValidateNested } from "class-validator";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
-import { UpdateEventDto } from "src/events/dto/update-event.dto";
+import { CreateEventDto } from "src/events/dto/create-event.dto";
 import { EventLossDto } from "./event-loss.dto";
 
-/** The event's text as the page showed it when the moderator chose to change it. */
-export class ShownEventTextDto {
-  @ApiPropertyOptional({ description: "`title` as the page showed it." })
-  @ValidateIf((_object, value) => value !== undefined)
+/** The event's title as the page showed it when the moderator chose to change it. */
+export class ShownEventTitleDto {
+  @ApiProperty({ description: "`title` as the page showed it." })
   @IsString()
-  title?: string;
-
-  @ApiPropertyOptional({ type: String, nullable: true, description: "`description` as the page showed it." })
-  @IsOptional()
-  @IsString()
-  description?: string | null;
+  title: string;
 }
 
-/** The smaller fixes the platform makes to a reported event: its title, or its description (null removes it). */
-export class EditEventAsPlatformDto extends PickType(UpdateEventDto, ["title", "description"] as const) {
-  @ApiProperty({
-    type: ShownEventTextDto,
-    description: "Each field that is changed, as the page showed it. 400 when one is missing.",
-  })
+/** The smaller fix the platform makes to a reported event's text. Staff see its title, never its description. */
+export class EditEventAsPlatformDto extends PickType(CreateEventDto, ["title"] as const) {
+  @ApiProperty({ type: ShownEventTitleDto })
   @IsDefined()
   @IsObject()
   @ValidateNested()
-  @Type(() => ShownEventTextDto)
-  shown: ShownEventTextDto;
+  @Type(() => ShownEventTitleDto)
+  shown: ShownEventTitleDto;
 }
 
 export class RemoveCoverQueryDto {
