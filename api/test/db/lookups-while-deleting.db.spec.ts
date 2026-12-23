@@ -133,7 +133,9 @@ describeDbSuite("lookups while deleting")("Lookups while what they list is delet
     });
 
     it("leaves them out of the organizers", async () => {
-      const { organizers } = await lookUpWhileDeleting(organizersRead, (lookup) => lookup.open(moderatorId, eventId));
+      // The page's own list: the own-case rule reads the organizers at the same moment, by id only.
+      const listRead = /^SELECT .*"createdAt".* FROM "public"."EventAccess" WHERE .*"accessLevel"/;
+      const { organizers } = await lookUpWhileDeleting(listRead, (lookup) => lookup.open(moderatorId, eventId));
 
       expect(organizers.map(({ userId }) => userId)).toEqual([keptId]);
     });
