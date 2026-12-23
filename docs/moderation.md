@@ -195,7 +195,7 @@ The photo index needs no `targetType` predicate: MEMBER reports have a null `pho
 | `POST /events/:eventId/participants/:targetUserId/reports` | any member | 201, the caller's OPEN report on the member |
 | `POST /events/:eventId/reports`                            | any member | 201, the caller's OPEN report on the event  |
 | `GET /events/:eventId/reports?status=&cursor=&limit=`      | organizers | 200, `{ items, nextCursor }`, newest first  |
-| `PATCH /reports/:reportId` `{ action }`                    | organizers | 200, the closed report                      |
+| `PATCH /reports/:reportId` `{ action, photos?, shown? }`   | organizers | 200, the closed report                      |
 
 The target is in the route, so all three `POST`s share one body: `{ reason, note? }`. The platform's endpoints are in §8.
 
@@ -313,6 +313,10 @@ The platform has these and more (§8).
   - **`REMOVE_MEMBER` never shows a hidden photo again.** With `photos: KEEP` (the default) the member's photos stay, so it closes only the MEMBER reports about them, plus, on a photo report, the reports on that photo, which it deletes. Reports on their other photos stay OPEN, and so does whatever they hide (§5): closing them would show a photo hidden for nudity to the whole event after a routine removal. They are judged on their own, by a removal of the photo, a dismissal, or the 24-hour move to the platform. With `photos: DELETE` it closes everything reported about the member in the event, photos included, since the photos go too. The platform's `REMOVE_MEMBER` follows the same rule, in both queues.
   - A removal by an organizer leaves the target's `PLATFORM` reports OPEN. The photo is gone and its evidence is kept (§7), and the platform still reviews, for example to report to NCMEC.
   - A dismissal by an organizer closes only non-severe `ORGANIZERS` reports. Severe ones move to `PLATFORM`.
+- **An organizer dismisses no report they haven't seen.** The app sends when the newest report was filed that its screen showed (`shown.newestTargetReportAt`). A dismissal that would close a newer one gets 409 `CHANGED_SINCE_SHOWN` and does nothing, and the organizer reads the reports again. Without this the newer one is dismissed unread, a photo it helped hide comes back, and its reporter can't send it again for days (§2).
+  - **Only what the dismissal would close counts**, and the organizer can list all of that. So the refusal never hints at a report they can't see. It comes after every other one, and names nobody.
+  - **A severe report doesn't count**, since it moves to the platform and is read there. Nor does a removal ask: it does what the newer reports want.
+  - **An app from before this sends nothing**, and its dismissal closes the newer ones too.
 - **Removing a member settles the reports they filed** in the event, whichever route removed them (§6).
 - **A report is closed once.** The update is guarded on `status = OPEN`. A second verdict, including one racing the first, gets 409 `REPORT_ALREADY_RESOLVED` and removes nothing (built).
 - **A removal needs something to remove.** `REMOVE_PHOTO` when the photo is gone, or `REMOVE_MEMBER` when the account is gone, is a 422 (`REPORTED_PHOTO_GONE`, `REPORTED_MEMBER_GONE`) (built). Today a dismissal closes such a report. Once evidence is kept, these close without a verdict instead (below).
