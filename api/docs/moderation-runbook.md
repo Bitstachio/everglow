@@ -83,7 +83,7 @@ To go back, unset it and deploy.
 | `DELETE /admin/events/:eventId/cover`           | `?coverVersion=`, as the event shows it now: remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
-| `POST /admin/users/:userId/unsuspend`           | `{ shown: { suspendedAt } }`, as the account shows it, or null for a deleted account's id: lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
+| `POST /admin/users/:userId/unsuspend`           | `{ shown: { suspendedAt } }`, as the account shows it, or null when all you have is a deleted account's id: lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
 
 **409 `CHANGED_SINCE_SHOWN`** means that the report, event or account changed after you opened it, or that the decision would now delete more than it said, and that nothing was done. `lastChange` says which moderator changed it, when that is known. Open it again and decide from what it shows now.
 
