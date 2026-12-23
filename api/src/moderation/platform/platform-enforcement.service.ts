@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   AccessLevel,
   ReportActorRole,
@@ -23,9 +23,10 @@ import { EvidenceService } from "../evidence/evidence.service";
 import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
+import { coverVersionOf } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
-import { lockEvent, ShownEventState, whoChangedSuspension, whoEndedReview } from "./event-state";
-import { assertAsShown, assertNoMoreLost } from "./shown-state";
+import { EventText, lockEvent, ShownEventState, whoChangedSuspension, whoEndedReview } from "./event-state";
+import { assertAsShown, assertNoMoreLost, findLastAction, isAlready } from "./shown-state";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -137,44 +138,52 @@ export class PlatformEnforcementService {
   }
 
   /** A smaller fix to a reported event: its title, or its description. */
-  async editEvent(
-    eventId: string,
-    moderatorId: string,
-    edit: { title?: string; description?: string | null },
-  ): Promise<void> {
-    await this.findEvent(eventId);
-    // Which of the two changed, never what they said or say now.
-    const [titleChanged, descriptionChanged] = [edit.title !== undefined, edit.description !== undefined];
-    const ownCase = await this.prisma.$transaction(async (tx) => {
-      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
-      await tx.event
-        .update({
-          where: { id: eventId },
-          data: {
-            ...(edit.title !== undefined && { title: edit.title }),
-            ...(edit.description !== undefined && { description: edit.description }),
-          },
-        })
-        .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
-      await recordAdminAction(tx, {
-        action: "EVENT_EDITED",
-        actorId: moderatorId,
-        eventId,
-        ownCase,
-        details: { titleChanged, descriptionChanged },
-      });
-      return ownCase;
+  async editEvent(eventId: string, moderatorId: string, edit: EventText, shown: EventText): Promise<void> {
+    /** Only the fields the edit changes. */
+    const given = ({ title, description }: EventText): EventText => ({
+      ...(edit.title !== undefined && { title }),
+      ...(edit.description !== undefined && { description }),
     });
-    this.logger.info(
-      {
-        event: "event.edited_by_platform",
-        eventId,
+    const [asked, asShown] = [given(edit), given(shown)];
+    const unshown = Object.entries(asShown).find(([, value]) => value === undefined);
+    if (unshown) {
+      throw new BadRequestException(
+        RESPONSE_TEMPLATES.INVALID_VALUE(`shown.${unshown[0]}`, "undefined", "as the page showed it"),
+      );
+    }
+
+    const edited = await this.prisma.$transaction(async (tx) => {
+      const event = await lockEvent(tx, eventId);
+      if (!event) throw this.eventNotFound(eventId);
+      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      const current = given(event);
+      const isDone = isAlready(current, asked);
+      const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        title: titleChanged,
-        description: descriptionChanged,
         ownCase,
-        audit: true,
-      },
+        shown: asShown,
+        current,
+        asked: { action: "EVENT_EDITED", isSo: isDone },
+        // An organizer may have changed it as well, so nobody else is ever named.
+        whoChanged: async () => {
+          const last = await findLastAction(tx, { eventId }, ["EVENT_EDITED"]);
+          return isDone && last?.actorId === moderatorId ? last : null;
+        },
+      });
+      if (isRepeat || isDone) return null;
+
+      await tx.event.update({ where: { id: eventId }, data: asked });
+      // Which of the two changed, never what they said or say now.
+      const details = {
+        titleChanged: asked.title !== undefined && asked.title !== event.title,
+        descriptionChanged: asked.description !== undefined && asked.description !== event.description,
+      };
+      await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, ownCase, details });
+      return { title: details.titleChanged, description: details.descriptionChanged, ownCase };
+    });
+    if (!edited) return;
+    this.logger.info(
+      { event: "event.edited_by_platform", eventId, moderatorId, ...edited, audit: true },
       "Event edited by the platform",
     );
   }
@@ -185,24 +194,46 @@ export class PlatformEnforcementService {
    * entry are saved, a failed delete only leaves an object no event points at,
    * which the orphan reconciler takes.
    */
-  async removeCover(eventId: string, moderatorId: string): Promise<void> {
+  async removeCover(eventId: string, moderatorId: string, coverVersion: string): Promise<void> {
     const event = await this.findEvent(eventId);
-    if (!event.coverS3Key) return;
     const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
-    const { deletable } = await this.evidenceService.preserveBeforeDelete([event.coverS3Key]);
+    // Another cover than the page showed is refused below, with nothing copied.
+    const key = coverVersionOf(event.coverS3Key) === coverVersion ? event.coverS3Key : null;
+    const { deletable } = await this.evidenceService.preserveBeforeDelete(key ? [key] : []);
     const removed = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.event.updateMany({
-        where: { id: eventId, coverS3Key: event.coverS3Key },
-        data: { coverS3Key: null, coverUpdatedById: null },
+      const current = await lockEvent(tx, eventId);
+      if (!current) throw this.eventNotFound(eventId);
+      const isRepeat = await assertAsShown(tx, {
+        moderatorId,
+        ownCase,
+        shown: { coverVersion },
+        current: { coverVersion: coverVersionOf(current.coverS3Key) },
+        // A cover never comes back, so the one the page showed is gone.
+        asked: { action: "EVENT_COVER_REMOVED", isSo: true },
+        whoChanged: () =>
+          tx.adminAuditEntry.findFirst({
+            where: {
+              eventId,
+              action: "EVENT_COVER_REMOVED",
+              details: { path: ["coverVersion"], equals: coverVersion },
+            },
+          }),
       });
-      if (count === 0) return false;
-      await recordAdminAction(tx, { action: "EVENT_COVER_REMOVED", actorId: moderatorId, eventId, ownCase });
+      if (isRepeat) return false;
+
+      await tx.event.update({ where: { id: eventId }, data: { coverS3Key: null, coverUpdatedById: null } });
+      await recordAdminAction(tx, {
+        action: "EVENT_COVER_REMOVED",
+        actorId: moderatorId,
+        eventId,
+        ownCase,
+        details: { coverVersion },
+      });
       return true;
     });
-    // An organizer replaced or removed it since the read above, and its object with it.
     if (!removed) return;
-    if (deletable.length > 0) await this.deleteCoverObject(eventId, event.coverS3Key);
+    if (key && deletable.length > 0) await this.deleteCoverObject(eventId, key);
     this.logger.info(
       { event: "event.cover.removed_by_platform", eventId, moderatorId, ownCase, audit: true },
       "Cover removed",

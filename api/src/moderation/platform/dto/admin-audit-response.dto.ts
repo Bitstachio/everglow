@@ -90,6 +90,11 @@ export class AdminAuditDetailsDto {
 
   @ApiPropertyOptional({ description: "EVENT_EDITED: whether the description was changed." })
   descriptionChanged?: boolean;
+
+  @ApiPropertyOptional({
+    description: "EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.",
+  })
+  coverVersion?: string;
 }
 
 /** One thing a moderator or admin did. */

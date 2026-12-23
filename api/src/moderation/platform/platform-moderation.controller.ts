@@ -41,7 +41,12 @@ import {
   SetReportHoldDto,
 } from "./dto/platform-report-actions.dto";
 import { PlatformReportListResponseDto, PlatformReportResponseDto } from "./dto/platform-report-response.dto";
-import { EditEventAsPlatformDto, LiftReviewDto, RestoreEventDto } from "./dto/platform-event-actions.dto";
+import {
+  EditEventAsPlatformDto,
+  LiftReviewDto,
+  RemoveCoverQueryDto,
+  RestoreEventDto,
+} from "./dto/platform-event-actions.dto";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
@@ -308,23 +313,27 @@ export class PlatformModerationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Fix a reported event's title or description (platform moderators)",
-    description: OWN_EVENT,
+    description: AS_SHOWN + OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event updated (empty data envelope at runtime)" })
   async editEvent(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
-    @Body() dto: EditEventAsPlatformDto,
+    @Body() { shown, ...edit }: EditEventAsPlatformDto,
   ) {
-    await this.platformEnforcementService.editEvent(eventId, user.id, dto);
+    await this.platformEnforcementService.editEvent(eventId, user.id, edit, shown);
   }
 
   @Delete("events/:eventId/cover")
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: "Remove a reported event's cover (platform moderators)", description: OWN_EVENT })
+  @ApiOperation({ summary: "Remove a reported event's cover (platform moderators)", description: AS_SHOWN + OWN_EVENT })
   @ApiNoContentResponse({ description: "Cover removed (empty data envelope at runtime)" })
-  async removeCover(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
-    await this.platformEnforcementService.removeCover(eventId, user.id);
+  async removeCover(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Query() { coverVersion }: RemoveCoverQueryDto,
+  ) {
+    await this.platformEnforcementService.removeCover(eventId, user.id, coverVersion);
   }
 
   @Delete("events/:eventId")
@@ -369,11 +378,12 @@ export class PlatformModerationController {
     await this.platformEnforcementService.unsuspendUser(userId, user.id);
   }
 
-  /** A single report, with what dismissing it would do to the event's photos as they are now. */
+  /** A single report, with what it says of the event as it is now. */
   private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(
-      report,
-      await this.reportsService.photosDeletedIfDismissed(report, moderatorId),
-    );
+    const [photosDeletedIfDismissed, eventHasAnotherCover] = await Promise.all([
+      this.reportsService.photosDeletedIfDismissed(report, moderatorId),
+      this.platformModerationService.eventHasAnotherCover(report, moderatorId),
+    ]);
+    return PlatformReportMapper.toResponseDto(report, { photosDeletedIfDismissed, eventHasAnotherCover });
   }
 }
