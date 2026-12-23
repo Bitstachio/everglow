@@ -1,5 +1,14 @@
-import { AccessLevel, Prisma, Report, ReportEvidence, ReportStatus, ReportTargetType } from "generated/prisma/client";
+import {
+  AccessLevel,
+  Prisma,
+  Report,
+  ReportEvidence,
+  ReportReason,
+  ReportStatus,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
+import { NOT_CHILD_SAFETY } from "./moderation.constants";
 import { withoutModeratorReports } from "./moderator-reports";
 import { PLATFORM_TEAM } from "./platform-team";
 
@@ -263,17 +272,25 @@ export const assertNotAboutModerator = async (
  */
 export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: string): Promise<boolean | null> => {
   try {
-    const { eventId, targetType, photoId, reportedUserId } = await db.report.findUniqueOrThrow({
+    const { eventId, targetType, photoId, reportedUserId, reason } = await db.report.findUniqueOrThrow({
       where: { id: reportId },
     });
     // A verdict closes the reports on the same photo or member together, but
     // one about the event alone: the others may be about something else in it.
-    // Nor does it close another one about a moderator, which waits for its own.
+    // Nor does it close another one about a moderator, or a child-safety one
+    // when it is for something else: those wait for their own.
+    const onTarget = {
+      eventId,
+      targetType,
+      photoId,
+      reportedUserId,
+      ...(reason !== ReportReason.CHILD_SAFETY && NOT_CHILD_SAFETY),
+    };
     const settled =
       targetType === ReportTargetType.EVENT
         ? { id: reportId }
         : {
-            OR: [{ id: reportId }, await withoutModeratorReports(db, { eventId, targetType, photoId, reportedUserId })],
+            OR: [{ id: reportId }, await withoutModeratorReports(db, onTarget)],
           };
     for (const { id } of await db.user.findMany({ where: WORKING_MODERATOR, select: { id: true } })) {
       const isTheirs =

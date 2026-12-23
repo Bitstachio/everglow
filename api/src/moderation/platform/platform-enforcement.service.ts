@@ -22,6 +22,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
+import { NOT_CHILD_SAFETY } from "../moderation.constants";
 import { keepModeratorReports } from "../moderator-reports";
 import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
@@ -65,11 +66,11 @@ export class PlatformEnforcementService {
   /**
    * Hides the event from its members and makes it read-only. Its OPEN reports
    * about the event itself close as EVENT_SUSPENDED: this is the verdict on
-   * them, except on the intimate-image ones (settledWithTheEvent) and those
-   * about a moderator (keepModeratorReports). Idempotent.
-   * They may be all that keeps an event nobody is in, so it is refused when it
-   * would delete more than the page said (assertNoMoreLost). A page that
-   * doesn't show the event said nothing.
+   * them, except on the intimate-image and child-safety ones
+   * (settledWithTheEvent) and those about a moderator (keepModeratorReports).
+   * Idempotent. They may be all that keeps an event nobody is in, so it is
+   * refused when it would delete more than the page said (assertNoMoreLost). A
+   * page that doesn't show the event said nothing.
    */
   async suspendEvent(eventId: string, moderatorId: string, shownLoss: EventLossDto = NOTHING): Promise<void> {
     const suspended = await this.prisma.$transaction(async (tx) => {
@@ -103,11 +104,11 @@ export class PlatformEnforcementService {
 
   /**
    * Lifts a suspension, and dismisses the OPEN reports about the event itself:
-   * the event is fine as it is, or fine once fixed. Its intimate-image ones
-   * stay OPEN (settledWithTheEvent), and so do those about a moderator
-   * (keepModeratorReports). With none left the review ends too. Otherwise it
-   * stays until they are decided: without it nothing would keep the photos once
-   * the gallery closes. Its gallery gets
+   * the event is fine as it is, or fine once fixed. Its intimate-image and
+   * child-safety ones stay OPEN (settledWithTheEvent), and so do those about a
+   * moderator (keepModeratorReports). With none left the review ends too.
+   * Otherwise it stays until they are decided: without it nothing would keep the
+   * photos once the gallery closes. Its gallery gets
    * back the days the suspension took (giveBackSuspendedDays), whatever number
    * of events its creator has open by now: a limit is no reason to keep one
    * suspended. It holds only for what the page showed (assertAsShown), and never
@@ -246,8 +247,9 @@ export class PlatformEnforcementService {
   /**
    * Deletes the event as the platform's verdict, whatever its state. Its OPEN
    * reports close first, as EVENT_DELETED, so they outlive it as a record
-   * with the event's title. Those about a moderator outlive it OPEN, to be
-   * decided on what is kept of them (keepModeratorReports). Then it goes as an organizer's delete does: rows
+   * with the event's title. Child-safety ones and those about a moderator
+   * outlive it OPEN, to be decided on what is kept of them (NOT_CHILD_SAFETY,
+   * keepModeratorReports). Then it goes as an organizer's delete does: rows
    * in the transaction, objects after, with evidence copies made first.
    */
   async deleteEvent(eventId: string, moderatorId: string): Promise<void> {
@@ -261,7 +263,11 @@ export class PlatformEnforcementService {
       // weaker one: another delete is then waited for and answered with a 404.
       // And before the reports: a repeat of one takes them in this order.
       await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
-      const { settled, moved } = await keepModeratorReports(tx, { eventId, status: ReportStatus.OPEN });
+      const { settled, moved } = await keepModeratorReports(tx, {
+        eventId,
+        status: ReportStatus.OPEN,
+        ...NOT_CHILD_SAFETY,
+      });
       const reports = await tx.report.updateManyAndReturn({
         where: settled,
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
@@ -312,7 +318,8 @@ export class PlatformEnforcementService {
 
   /**
    * Suspends an account everywhere. Its OPEN member reports close as
-   * ACCOUNT_SUSPENDED: this is the verdict on them. Reports on its photos stay
+   * ACCOUNT_SUSPENDED: this is the verdict on them, except on the child-safety
+   * ones (NOT_CHILD_SAFETY). Reports on its photos stay
    * open, since closing them would show the photos again; the platform
    * removes those with its verdicts. Events it leaves without a working
    * organizer (WORKING_ORGANIZER) are suspended with it: nobody in them could
@@ -357,7 +364,7 @@ export class PlatformEnforcementService {
         throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
       }
       const reports = await tx.report.updateMany({
-        where: { ...aboutMember, status: ReportStatus.OPEN },
+        where: { ...aboutMember, status: ReportStatus.OPEN, ...NOT_CHILD_SAFETY },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
       // Read again under the locks: who organizes what may have changed since

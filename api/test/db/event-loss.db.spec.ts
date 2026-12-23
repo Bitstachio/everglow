@@ -264,11 +264,30 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
     });
   });
 
-  it("keeps the photos of a closed gallery after a restore while an intimate-image report keeps its review", async () => {
-    const eventId = await newEvent({ ...closed(), ...underReview() });
-    await newReport(eventId, { reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE });
+  // A restore leaves these open too, whomever they are about.
+  describe.each([ReportReason.CHILD_SAFETY, ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE])("a %s report", (reason) => {
+    it("keeps the photos of a closed gallery after a restore, with the review", async () => {
+      const eventId = await newEvent({ ...closed(), ...suspendedOnceClosed(), ...underReview() });
+      await newReport(eventId, { reason });
 
-    expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
+      expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
+    });
+
+    it("keeps an event nobody is in after a restore", async () => {
+      const eventId = await newEvent(underReview(), { members: false });
+      await newReport(eventId, { reason });
+      await newReport(eventId, { reporterId: hostId });
+
+      expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
+    });
+
+    it("keeps an event nobody is in after a suspension", async () => {
+      const eventId = await newEvent({}, { members: false });
+      await newReport(eventId, { reason });
+      await newReport(eventId, { reporterId: hostId });
+
+      expect(await checkedWarning(eventId, "SUSPEND")).toEqual({ photos: 0, event: false });
+    });
   });
 
   describe("suspending an event", () => {
