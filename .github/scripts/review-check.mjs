@@ -5,16 +5,18 @@
 // Two things count as a review:
 //   - an approval on GitHub by someone other than the author
 //   - a comment by someone with access to the repository that starts with
-//     "**Automated review" and has a line "Reviewed commit: <full hash>"
-// A review counts for later commits only if they change nothing: merging the
-// reviewed commit into the base has to give the same files as merging the head.
+//     "**Automated review" and has a line "Reviewed commit: <hash> on <hash of the base>"
+// A review counts for later commits only if they change nothing: putting the
+// reviewed changes on the base has to give the same files as merging the head.
+// A new base can bring in changes nobody looked at. The comment says which base
+// was reviewed; an approval doesn't, so it ends when the base changes.
 //
 // It catches a forgotten review. It can't stop someone with write access who
 // wants to get around it.
 //
-// Usage: node review-check.mjs <pull.json> <reviews.json> <comments.json>
+// Usage: node review-check.mjs <pull.json> <reviews.json> <comments.json> [<time>]
 //   Run it in a clone that has the base branch. The last two files are pages
-//   from `gh api --paginate --slurp`.
+//   from `gh api --paginate --slurp`; the time is when the base last changed.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -32,12 +34,15 @@ export const readComment = (body) => {
   const [title] = body.split("\n");
   if (!/^\*\*Automated review\b/.test(title)) return null;
   const verdict = ["needs a fix", "needs the owner", "good to merge"].find((words) => title.includes(words));
-  const commit = /^Reviewed commit: `?([0-9a-f]{40})`?\s*$/m.exec(body)?.[1];
-  return { verdict, commit };
+  const [, commit, base] = /^Reviewed commit: `?([0-9a-f]{40})`? on `?([0-9a-f]{40})`?\s*$/m.exec(body) ?? [];
+  return { verdict, commit, base };
 };
 
-/** @param isCurrent whether a commit has the same changes as the head */
-export const decide = ({ author, reviews, comments, isCurrent }) => {
+/**
+ * @param isCurrent whether a commit, reviewed on a base, has the same changes as the head
+ * @param baseChangedAt when the pull request last got another base, if it ever did
+ */
+export const decide = ({ author, reviews, comments, isCurrent, baseChangedAt = "" }) => {
   // The last word of each person. A plain comment doesn't take back an approval.
   const people = new Map();
   for (const review of reviews) {
@@ -46,7 +51,9 @@ export const decide = ({ author, reviews, comments, isCurrent }) => {
   }
   const said = [...people.values()];
   if (said.some((review) => review.state === "CHANGES_REQUESTED")) return refused("A reviewer asked for changes");
-  if (said.some((review) => review.state === "APPROVED" && isCurrent(review.commit_id))) return passed("Approved");
+  const approves = (review) =>
+    review.state === "APPROVED" && review.submitted_at > baseChangedAt && isCurrent(review.commit_id);
+  if (said.some(approves)) return passed("Approved");
 
   const last = comments
     .filter((comment) => TRUSTED.includes(comment.author_association))
@@ -55,40 +62,43 @@ export const decide = ({ author, reviews, comments, isCurrent }) => {
     .at(-1);
   if (!last) return waiting(said.length > 0 ? "Changed since the last review" : "Waiting for a review");
   if (last.verdict === "needs a fix") return refused("The last review found something to fix");
-  if (!last.verdict || !last.commit) return waiting("The last review has no verdict or no reviewed commit");
-  if (!isCurrent(last.commit)) return waiting("Changed since the last review");
+  if (!last.verdict || !last.commit) return waiting("The last review lacks a verdict, a commit or a base");
+  if (!isCurrent(last.commit, last.base)) return waiting("Changed since the last review");
   return passed(last.verdict === "needs the owner" ? "Reviewed; the owner decides" : "Reviewed");
 };
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
-/** The files after merging a commit into the base; null on a conflict or an unknown commit. */
-export const mergedFiles = (base, commit) => {
+/** Whether merging the head into the base brings only what was reviewed. False on a conflict or an unknown commit. */
+export const sameChanges = (base, reviewed, head, reviewedBase = base) => {
   try {
-    return git("merge-tree", "--write-tree", base, commit);
+    const start = git("merge-base", reviewedBase, reviewed);
+    if (reviewed === head && start === git("merge-base", base, head)) return true;
+    const files = git("merge-tree", "--write-tree", `--merge-base=${start}`, base, reviewed);
+    return files === git("merge-tree", "--write-tree", base, head);
   } catch {
-    return null;
+    return false;
   }
 };
 
-export const sameChanges = (base, reviewed, head) => {
-  if (reviewed === head) return true;
-  const files = mergedFiles(base, reviewed);
-  return files !== null && files === mergedFiles(base, head);
-};
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [pull, reviews, comments] = process.argv.slice(2).map((file) => JSON.parse(readFileSync(file, "utf8")));
+  const [pull, reviews, comments] = process.argv.slice(2, 5).map((file) => JSON.parse(readFileSync(file, "utf8")));
   const base = `origin/${pull.base.ref}`;
-  const isCurrent = (commit) => {
-    // A commit that was replaced by a force-push isn't in the clone yet.
+  const isCurrent = (commit, reviewedBase) => {
+    // A commit that was replaced by a force-push, or whose branch is gone, isn't in the clone yet.
     try {
-      git("fetch", "--quiet", "origin", commit);
+      git("fetch", "--quiet", "origin", commit, ...(reviewedBase ? [reviewedBase] : []));
     } catch {
       return false;
     }
-    return sameChanges(base, commit, pull.head.sha);
+    return sameChanges(base, commit, pull.head.sha, reviewedBase);
   };
-  const status = decide({ author: pull.user.login, reviews: reviews.flat(), comments: comments.flat(), isCurrent });
+  const status = decide({
+    author: pull.user.login,
+    reviews: reviews.flat(),
+    comments: comments.flat(),
+    isCurrent,
+    baseChangedAt: process.argv[5],
+  });
   process.stdout.write(JSON.stringify({ context: "Review", ...status }));
 }

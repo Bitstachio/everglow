@@ -22,13 +22,13 @@ Post one comment, at most 150 words, that starts with one of these lines:
 - `**Automated review: needs a fix**`
 - `**Automated review: needs the owner**`
 
-Under it, list what you checked, what you tried to break, and what you found with `file:line`. End with this line, using the full hash:
+Under it, list what you checked, what you tried to break, and what you found with `file:line`. End with the line that this prints. It names the version you reviewed and its base, so run it when you start:
 
-```
-Reviewed commit: <hash>
+```sh
+gh pr view <number> --json headRefOid,baseRefOid -q '"Reviewed commit: \(.headRefOid) on \(.baseRefOid)"'
 ```
 
-The `Review` status on the PR reads the first line and this one ([review-check.mjs](../.github/scripts/review-check.mjs)). It passes when the current version was reviewed here, or approved on GitHub by someone other than the author.
+The `Review` status on the PR reads the first line and this one ([review-check.mjs](../.github/scripts/review-check.mjs)). It passes when the current version was reviewed here, or approved on GitHub by someone other than the author. An approval ends when the PR gets another base.
 
 Use `needs the owner` when the change touches any of these, even if you found nothing:
 
