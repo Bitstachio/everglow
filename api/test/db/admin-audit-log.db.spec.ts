@@ -18,7 +18,7 @@ import {
   ReportReason,
   ReportTargetType,
 } from "generated/prisma/client";
-import { findReportIdsAbout, findReportsAbout } from "src/moderation/own-case";
+import { findReportIdsAbout, findReportsAbout, isOwnEvent } from "src/moderation/own-case";
 import { AdminAuditLogService } from "src/moderation/platform/admin-audit-log.service";
 import { ListAdminAuditQueryDto } from "src/moderation/platform/dto/list-admin-audit-query.dto";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
@@ -228,6 +228,139 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
       const own = await record({ actorId: readerId, action: "REPORT_VIEWED", reportId, ownCase: true });
 
       expect(await idsOf({ actorId: readerId })).toEqual([own]);
+    });
+  });
+
+  describe("an event or an account that is the reader's own case", () => {
+    const aboutEvent = (data: Partial<Prisma.ReportUncheckedCreateInput> = {}) =>
+      newReport({ targetType: "EVENT", ...data });
+    const organize = () => addMember(prisma, eventId, readerId, AccessLevel.ORGANIZER);
+    const onEvent = () => record({ action: "EVENT_SUSPENDED" });
+    const closed = { closedByRole: "PLATFORM", resolvedAt: new Date() } as const;
+    const dismissed = { ...closed, status: "DISMISSED", closedReason: "DISMISSED" } as const;
+    const upheld = { ...closed, status: "ACTIONED", closedReason: "MEMBER_REMOVED" } as const;
+    let memberId: string;
+    const onAccount = (targetUserId = memberId) => record({ action: "ACCOUNT_SUSPENDED", eventId: null, targetUserId });
+
+    beforeEach(async () => {
+      memberId = await createUser(prisma, SUB_PREFIX);
+    });
+
+    /** What others did to it is left out, and nothing shows that there was something. */
+    const expectLeftOut = async (hidden: string) => {
+      const { action } = await prisma.adminAuditEntry.findUniqueOrThrow({ where: { id: hidden } });
+      const shown = await record({ eventId: randomUUID(), createdAt: new Date(Date.now() + 1000) });
+
+      expect(await list({ limit: 1 })).toMatchObject({ items: [{ id: shown }], nextCursor: null });
+      expect(await list({ action: [action], limit: 1 })).toEqual({ items: [], nextCursor: null });
+      // Anyone else reads it.
+      expect(await idsOf({}, await newModerator())).toEqual([shown, hidden]);
+    };
+
+    const ownEvents: [string, () => Promise<unknown>][] = [
+      ["they organize", organize],
+      ["they have an open report about", () => aboutEvent({ reporterId: readerId })],
+      ["with an open report about them in it", () => newReport({ reportedUserId: readerId })],
+      ["with an upheld report about them in it", () => newReport({ reportedUserId: readerId, ...upheld })],
+      [
+        "they organized while it was reported",
+        async () => {
+          await organize();
+          await aboutEvent();
+          await prisma.eventAccess.deleteMany({ where: { userId: readerId } });
+        },
+      ],
+    ];
+    it.each(ownEvents)("leaves out what others did to an event %s", async (_which, arrange) => {
+      await arrange();
+
+      expect(await isOwnEvent(prisma, readerId, eventId)).toBe(true);
+      await expectLeftOut(await onEvent());
+    });
+
+    it("leaves out a verdict on someone else's report about such an event", async () => {
+      await newReport({ reportedUserId: readerId, ...upheld });
+
+      await expectLeftOut(await record({ action: "REPORT_DISMISSED", reportId: await aboutEvent() }));
+    });
+
+    it("leaves out what others did to an account they have an open report about", async () => {
+      await newReport({ reporterId: readerId, reportedUserId: memberId });
+
+      await expectLeftOut(await onAccount());
+    });
+
+    const othersCases: [string, () => Promise<string>][] = [
+      ["an event they are no part of", onEvent],
+      [
+        "an event they are only a member of",
+        async () => {
+          await addMember(prisma, eventId, readerId, AccessLevel.PARTICIPANT);
+          return onEvent();
+        },
+      ],
+      [
+        "an event where the report about them was dismissed",
+        async () => {
+          await newReport({ reportedUserId: readerId, ...dismissed });
+          return onEvent();
+        },
+      ],
+      [
+        "an event once their report about it is closed",
+        async () => {
+          await aboutEvent({ reporterId: readerId, ...dismissed });
+          return onEvent();
+        },
+      ],
+      [
+        "a report about somebody in an event they organize",
+        async () => {
+          await organize();
+          return record({ action: "REPORT_VIEWED", reportId: await newReport({ reportedUserId: memberId }) });
+        },
+      ],
+      ["an account they didn't report", () => onAccount()],
+      [
+        "an account once their report about it is closed",
+        async () => {
+          await newReport({ reporterId: readerId, reportedUserId: memberId, ...upheld });
+          return onAccount();
+        },
+      ],
+    ];
+    it.each(othersCases)("shows what others did to %s", async (_which, arrange) => {
+      expect(await idsOf()).toEqual([]);
+      const shown = await arrange();
+
+      expect(await idsOf()).toEqual([shown]);
+    });
+
+    it("still shows them what they did themselves", async () => {
+      const onOwnEvent = await record({ actorId: readerId, createdAt: new Date("2026-12-09T00:00:00Z") });
+      const onOwnAccount = await record({ actorId: readerId, eventId: null, targetUserId: memberId });
+      await organize();
+      await newReport({ reporterId: readerId, reportedUserId: memberId });
+
+      expect(await idsOf({ actorId: readerId })).toEqual([onOwnAccount, onOwnEvent]);
+    });
+
+    it("fills every page around what it leaves out, up to the last", async () => {
+      const others: string[] = [];
+      for (let day = 1; day <= 4; day++) {
+        await record({ createdAt: new Date(Date.UTC(2026, 11, day, 1)) });
+        others.unshift(await record({ eventId: randomUUID(), createdAt: new Date(Date.UTC(2026, 11, day)) }));
+      }
+      await organize();
+
+      const first = await list({ limit: 2 });
+      const second = await list({ limit: 2, cursor: first.nextCursor! });
+
+      expect([first, second].map(({ items }) => items.map(({ id }) => id))).toEqual([
+        others.slice(0, 2),
+        others.slice(2),
+      ]);
+      expect(second.nextCursor).toBeNull();
     });
   });
 
