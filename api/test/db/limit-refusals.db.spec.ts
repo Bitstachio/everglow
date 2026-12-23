@@ -21,7 +21,6 @@ import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { EventPlanService } from "src/plans/event-plan.service";
 import {
   addMember,
-  changedAfter,
   cleanUp,
   createEvent,
   createPhoto,
@@ -140,7 +139,7 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
     await Promise.all(clients.map((client) => client.$disconnect()));
   });
 
-  it("keeps the count of a refusal whose Serializable transaction rolled back, on the connection it gave back", async () => {
+  it("keeps the count of a refusal whose transaction rolled back, on the connection it gave back", async () => {
     const event = await galleryWithRoom(0n);
     // The count has to do with the one connection the refused transaction used.
     const single = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl as string, max: 1 }) });
@@ -154,23 +153,6 @@ describeDbSuite("limit refusals")("counting refused limits against Postgres", ()
     expect(await a.photo.count({ where: { eventId: event.id, status: PhotoStatus.PENDING } })).toBe(0);
     expect(logger.error).not.toHaveBeenCalled();
     await single.$disconnect();
-  });
-
-  it("counts once when the refused attempt came after one that lost a conflict", async () => {
-    const event = await galleryWithRoom(BigInt(FILE_BYTES));
-    const logger = quietLogger();
-    // Another upload takes the last room between this one's first look and its insert.
-    const raced = changedAfter(a, "Photo", "aggregate", () => storageOn(b).reserveUploadBytes(event, [slot(event.id)]));
-
-    await expect(outcomeOf(storageOn(raced, logger).reserveUploadBytes(event, [slot(event.id)]))).resolves.toBe(
-      "EVENT_STORAGE_LIMIT_REACHED",
-    );
-
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ event: "photo.storage.reservation_conflict", attempt: 1 }),
-      expect.any(String),
-    );
-    expect(await refusalsOf(event.id)).toEqual([storageRow(1)]);
   });
 
   it("loses none of many refusals at once on three instances, and keeps events apart", async () => {

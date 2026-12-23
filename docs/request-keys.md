@@ -17,7 +17,7 @@ A phone can send a create, have it succeed, and never get the answer. If it send
 2. In the create's transaction, call `claimRequestKey` before any limit check (the thing the first request made may have filled it), and `recordRequestKeyResource` after the insert.
 3. Decide and test what a repeat gets when the details differ and when the thing is gone, then write it down in that create's doc.
 
-A create that takes several keys at once, like an upload batch, uses `earlierRequestKeys` and `addRequestKeys` in a Serializable transaction instead: a second request with one of the same keys at once fails with a serialization failure and is retried, so it then finds the first one's keys. `forgetRequestKeys` frees keys whose row is gone.
+A create that takes several keys at once, like an upload batch, uses `earlierRequestKeys` and `addRequestKeys` instead, in a transaction that first takes a lock ([advisory-lock.ts](../api/src/prisma/advisory-lock.ts)). The same request sent twice at once takes the same lock, so the second one waits and then finds the first one's keys. `forgetRequestKeys` frees keys whose row is gone.
 
 Only creates need this. Most other writes are safe to repeat as they are: setting a value twice gives the same result, and deleting twice finds nothing the second time.
 
