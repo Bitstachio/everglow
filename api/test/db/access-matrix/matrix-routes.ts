@@ -451,7 +451,7 @@ export const ROUTES: MatrixRoute[] = [
   }),
   platformReport(
     "PATCH /admin/reports/:reportId",
-    () => ({ action: "DISMISS", shown: { loss: NO_LOSS, newestTargetReportAt: null } }),
+    () => ({ action: "DISMISS", shown: { loss: NO_LOSS, newestTargetReportAt: inDays(0) } }),
     {
       dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
     },
