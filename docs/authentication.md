@@ -92,7 +92,7 @@ Those two open different routes:
 
 The management client the API itself uses (`AUTH0_MANAGEMENT_CLIENT_ID`) calls Auth0, not us, so it is unaffected.
 
-**Owner step: separate the environments.** The `azp` check does not separate environments. Staging's Copilot manifest (`api/copilot/api/manifest.yml`) uses `everglow-staging.us.auth0.com`, audience `https://api-staging.everglow.social`, and that tenant's mobile client. Local development stays on the development tenant. A staging deploy and the build that talks to it must name the same tenant, or login succeeds in Auth0 and the API answers 401. Production still needs its own values when that environment exists. In each API's Machine to Machine Applications tab, authorize none.
+**Owner step: separate the environments.** The `azp` check does not separate environments. Staging's Copilot manifest (`api/copilot/api/manifest.yml`) uses `everglow-staging.us.auth0.com`, audience `https://api-staging.everglow.social`, and that tenant's mobile client. Local development stays on the development tenant. A staging deploy and the build that talks to it must name the same tenant, or login succeeds in Auth0 and the API answers 401. Production still needs its own values when that environment exists: tenant `everglow-production.us.auth0.com`, audience `https://api.everglow.social`, and that tenant's mobile client. In each API's Machine to Machine Applications tab, authorize none.
 
 **Owner step: the dashboard's Auth0 application.** The steps, and what each staff member needs, are in [moderation-runbook.md](../api/docs/moderation-runbook.md#setting-up-the-dashboards-sign-in).
 

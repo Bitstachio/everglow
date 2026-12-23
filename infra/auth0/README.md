@@ -13,7 +13,7 @@ cannot create a tenant, change its name, or change its region.
 | --- | --- | --- |
 | Dev | `dev-hr3web1pe4wofusq.us.auth0.com` | `https://api.everglow.com` |
 | Staging | `everglow-staging.us.auth0.com` | `https://api-staging.everglow.social` |
-| Production | `everglow-production.us.auth0.com` | `https://api.everglow.com` |
+| Production | `everglow-production.us.auth0.com` | `https://api.everglow.social` |
 
 Apply staging first. The development tenant already has users and leftover
 applications; import it and read the plan before applying. Do not point

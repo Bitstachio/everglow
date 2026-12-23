@@ -1,7 +1,7 @@
 environment    = "production"
 auth0_domain   = "everglow-production.us.auth0.com"
 friendly_name  = "Everglow Production"
-api_identifier = "https://api.everglow.com"
+api_identifier = "https://api.everglow.social"
 
 # Copy to environments/production.tfvars (gitignored) and fill social-login secrets
 # when this tenant should manage Google and Apple.
