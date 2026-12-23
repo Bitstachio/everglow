@@ -68,10 +68,10 @@ describe("PlatformReportMapper", () => {
     const evidenceS3Key = `evidence/${reportId}/${objectS3Key}`;
     const sha256 = "a".repeat(64);
 
-    const live = PlatformReportMapper.toResponseDto(report(), 0);
+    const live = PlatformReportMapper.toResponseDto(report(), null);
     const copied = PlatformReportMapper.toResponseDto(
       report({ evidence: evidence({ evidenceS3Key, sha256, quarantinedAt: now }) }),
-      0,
+      null,
     );
 
     expect(live.evidence).toEqual({

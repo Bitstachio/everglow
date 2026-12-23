@@ -449,7 +449,7 @@ export const ROUTES: MatrixRoute[] = [
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {
     dashboardModerator: "403 EVIDENCE_REPORT_CLOSED",
   }),
-  platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS", photosDeletedIfDismissed: 0 }), {
+  platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS", shown: { loss: NO_LOSS } }), {
     dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
   }),
   platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
@@ -473,7 +473,9 @@ export const ROUTES: MatrixRoute[] = [
     shown: { underReviewAt, loss: NO_LOSS },
   })),
   platform("POST /admin/events/:eventId/suspend"),
-  platform("POST /admin/events/:eventId/restore", ({ shown }) => ({ shown: { ...shown, loss: NO_LOSS } })),
+  platform("POST /admin/events/:eventId/restore", ({ shown, reportedAt }) => ({
+    shown: { ...shown, loss: NO_LOSS, newestEventReportAt: reportedAt },
+  })),
   platform("PATCH /admin/events/:eventId", () => ({ title: "Edited" })),
   platform("DELETE /admin/events/:eventId/cover"),
   platform("DELETE /admin/events/:eventId"),

@@ -606,10 +606,10 @@ describe("Platform moderation (integration)", () => {
   });
 
   // What it counts is in test/db/photos-lost-to-dismissal.db.spec.ts.
-  describe("photosDeletedIfDismissed", () => {
+  describe("lossIfDismissed", () => {
     const reportPath = adminPath(`reports/${TEST_REPORT_ID}`);
-    const photosDeletedIfDismissed = (response: request.Response) =>
-      (response.body as { data: { photosDeletedIfDismissed: number | null } }).data.photosDeletedIfDismissed;
+    const lossIfDismissed = (response: request.Response) =>
+      (response.body as { data: { lossIfDismissed: object | null } }).data.lossIfDismissed;
 
     beforeEach(() => {
       asModerator(prisma);
@@ -624,7 +624,9 @@ describe("Platform moderation (integration)", () => {
 
     it("is in the answer for an open report, and still there after it is put on hold", async () => {
       const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
-      expect(photosDeletedIfDismissed(opened)).toBe(1);
+      expect(lossIfDismissed(opened)).toEqual({ photos: 1, event: false });
+      // For a dashboard from before lossIfDismissed.
+      expect(opened.body).toMatchObject({ data: { photosDeletedIfDismissed: 1 } });
 
       prisma.report.update.mockResolvedValue(buildReportWithEvidence() as never);
       const held = await request(httpServer)
@@ -632,7 +634,7 @@ describe("Platform moderation (integration)", () => {
         .set(authHeader())
         .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL" })
         .expect(200);
-      expect(photosDeletedIfDismissed(held)).toBe(1);
+      expect(lossIfDismissed(held)).toEqual({ photos: 1, event: false });
     });
 
     it("is null for a report about the caller that nobody else can decide, counting nothing", async () => {
@@ -641,7 +643,7 @@ describe("Platform moderation (integration)", () => {
 
       const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
 
-      expect(photosDeletedIfDismissed(opened)).toBeNull();
+      expect(opened.body).toMatchObject({ data: { lossIfDismissed: null, photosDeletedIfDismissed: null } });
       expect(prisma.photo.count).not.toHaveBeenCalled();
     });
   });
@@ -1083,6 +1085,7 @@ describe("Platform moderation (integration)", () => {
     ["restore", { shown: { ...SHOWN_EVENT, suspendedAt: undefined } }],
     ["restore", { shown: { ...SHOWN_EVENT, underReviewAt: undefined } }],
     ["restore", { shown: { ...SHOWN_EVENT, loss: undefined } }],
+    ["restore", { shown: { ...SHOWN_EVENT, newestEventReportAt: undefined } }],
     ["restore", { shown: { ...SHOWN_EVENT, loss: { photos: 1 } } }],
     ["restore", { shown: { ...SHOWN_EVENT, loss: { photos: -1, event: false } } }],
     ["lift-review", { shown: undefined }],
@@ -1101,9 +1104,12 @@ describe("Platform moderation (integration)", () => {
   });
 
   it.each([
-    ["DISMISS without the photos it deletes", { action: "DISMISS" }],
-    ["DISMISS with a negative number", { action: "DISMISS", photosDeletedIfDismissed: -1 }],
-    ["another action with something else than a number", { action: "REMOVE_PHOTO", photosDeletedIfDismissed: "2" }],
+    ["DISMISS without what the page showed", { action: "DISMISS" }],
+    ["DISMISS without its loss", { action: "DISMISS", shown: {} }],
+    ["DISMISS with a number alone", { action: "DISMISS", shown: { loss: 0 } }],
+    ["DISMISS with a negative number", { action: "DISMISS", shown: { loss: { photos: -1, event: false } } }],
+    ["DISMISS without a word on the event", { action: "DISMISS", shown: { loss: { photos: 1 } } }],
+    ["another action with a loss that can't be read", { action: "REMOVE_PHOTO", shown: { loss: "2" } }],
   ])("returns 400 for %s", async (_name, body) => {
     asModerator(prisma);
 

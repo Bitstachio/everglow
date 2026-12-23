@@ -8,7 +8,7 @@ import { EventLossDto } from "./dto/event-loss.dto";
 /** A decision on an event that isn't made yet. */
 export type EventDecision = "RESTORE" | "END_REVIEW";
 
-const NOTHING: EventLossDto = { photos: 0, event: false };
+export const NOTHING: EventLossDto = { photos: 0, event: false };
 
 type Gallery = Pick<
   Event,

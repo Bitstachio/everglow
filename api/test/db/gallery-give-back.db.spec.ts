@@ -248,12 +248,12 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       quietLogger() as never,
     );
     await closeDueGalleries();
-    expect(await reports.photosDeletedIfDismissed(report, moderatorId)).toBe(0);
+    expect(await reports.lossIfDismissed(report, moderatorId)).toEqual({ photos: 0, event: false });
 
     await restore(eventId);
     await closeDueGalleries();
 
-    expect(await reports.photosDeletedIfDismissed(report, moderatorId)).toBe(deleted);
+    expect(await reports.lossIfDismissed(report, moderatorId)).toEqual({ photos: deleted, event: false });
     // And that is what goes.
     const before = await photosLeft(eventId);
     await a.report.delete({ where: { id: report.id } });
