@@ -76,6 +76,7 @@ describe("cursors", () => {
   it.each([
     ["nothing of ours", "nope"],
     ["the oldest-first order's", encodeKeysetCursor({ createdAt: now, id: idOf(1) })],
+    ["the year 0", raw(`RECENTLY_CLOSED|0|0000-01-01T00:00:00.000Z|${idOf(1)}`)],
     ["one by time left", raw(`TIME_LEFT|0|${now.toISOString()}|${idOf(1)}`)],
     ["one with a rank there isn't", raw(`RECENTLY_CLOSED|2|${now.toISOString()}|${idOf(1)}`)],
     ["one with a date written otherwise", raw(`RECENTLY_CLOSED|0|2026-12-18|${idOf(1)}`)],

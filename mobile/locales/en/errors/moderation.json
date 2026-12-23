@@ -5,6 +5,7 @@
   "CANNOT_REPORT_SELF": "You can't report yourself or your own photos.",
   "CANNOT_RESOLVE_OWN_REPORT": "You filed this report or it's about you, so someone else has to handle it.",
   "CANNOT_SUSPEND_MODERATOR": "Moderators and admins can't be suspended. Remove their role first.",
+  "CHANGED_SINCE_SHOWN": "This has changed since you opened it.",
   "EVIDENCE_NOT_AVAILABLE": "There's nothing kept for this report to show.",
   "EVIDENCE_REPORT_CLOSED": "This report is closed, so what it was about can't be opened any more.",
   "OWN_REPORT_WAITS": "A report about you is still open, so another moderator has to do this.",

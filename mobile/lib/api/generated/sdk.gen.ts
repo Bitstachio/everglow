@@ -1292,7 +1292,7 @@ export const platformModerationControllerEvidence = <ThrowOnError extends boolea
 /**
  * Release a report's hold (platform moderators)
  *
- * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * An actioned intimate image's copy is deleted with it. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerReleaseHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerReleaseHoldData, ThrowOnError>,
@@ -1340,7 +1340,7 @@ export const platformModerationControllerSetHold = <ThrowOnError extends boolean
 /**
  * Record that a report went to NCMEC or the police (platform moderators)
  *
- * Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * Stores the reference and holds the report and its evidence for a year from the submission. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
  */
 export const platformModerationControllerRecordAuthorityReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRecordAuthorityReportData, ThrowOnError>,

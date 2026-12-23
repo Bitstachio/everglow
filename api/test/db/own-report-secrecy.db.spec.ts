@@ -133,9 +133,13 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
       (id) => `/admin/reports/${id}/hold`,
       ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason })),
     ),
-  "DELETE /admin/reports/:reportId/hold": ({ reports }) => each(reports, (id) => `/admin/reports/${id}/hold`),
+  "DELETE /admin/reports/:reportId/hold": ({ reports }) =>
+    each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN&holdUntil=${inDays(30)}&holdReason=LEGAL`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/authority-report`, { reference: "CT-1" }),
+    each(reports, (id) => `/admin/reports/${id}/authority-report`, {
+      reference: "CT-1",
+      shown: { authorityReference: null, authorityReportedAt: null },
+    }),
   "POST /admin/events/:eventId/lift-review": ({ events }) => each(events, (id) => `/admin/events/${id}/lift-review`),
   "POST /admin/events/:eventId/suspend": ({ events }) => each(events, (id) => `/admin/events/${id}/suspend`),
   "POST /admin/events/:eventId/restore": ({ events }) => each(events, (id) => `/admin/events/${id}/restore`),
@@ -339,6 +343,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     // Another suite's leftover would count as a moderator who can act.
     expect(await client.user.count({ where: { platformRole: { not: null } } })).toBe(0);
     app = await bootMatrixApp();
+    // The stale check below takes every report there is. It does what it would to another suite's now, so that those
+    // are the same in every world.
+    await app.get(ReportsService).reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     await app.listen(0, "127.0.0.1");
     (app.getHttpServer() as Server).keepAliveTimeout = 0;
   });
@@ -419,6 +426,36 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
 
     beforeAll(async () => {
       told = await everythingToldIn(place, usual);
+    });
+
+    // Two answers are also alike when neither request got as far as the rule, so what was sent has to be right.
+    it("answers what they send about the report by the rule, never by what was sent", () => {
+      const answers = Object.values(told).flatMap((asked) =>
+        Object.entries(asked).map(([request, answer]) => {
+          const [method, path] = JSON.parse(request) as [string, string];
+          const { status, code } = JSON.parse(answer) as { status: number; code?: string };
+          return { request: `${method} ${path.split("?")[0]}`, status, code };
+        }),
+      );
+      // A verdict can be one that this report doesn't take, or come with what that verdict doesn't.
+      const refusedAsSent = answers.filter(
+        ({ request, status }) => status === 400 && !request.startsWith("PATCH /admin/reports/"),
+      );
+      expect(refusedAsSent).toEqual([]);
+
+      const own = "/admin/reports/own";
+      const kept = [
+        `GET ${own}`,
+        `GET ${own}/evidence`,
+        `PUT ${own}/hold`,
+        `DELETE ${own}/hold`,
+        `PUT ${own}/authority-report`,
+      ];
+      for (const request of kept) {
+        const given = answers.filter((answer) => answer.request === request);
+        expect(given.length).toBeGreaterThan(0);
+        for (const answer of given) expect(answer).toEqual({ request, status: 403, code: "CANNOT_HANDLE_OWN_REPORT" });
+      }
     });
 
     it.each<[string, Partial<Filed>]>([
