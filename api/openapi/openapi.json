@@ -3146,7 +3146,7 @@
     },
     "/api/v2/admin/reports": {
       "get": {
-        "description": "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
+        "description": "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, whatever the queue, without who filed them or what they say.",
         "operationId": "PlatformModerationController_listReports",
         "parameters": [
           {
@@ -3183,7 +3183,7 @@
             "name": "queue",
             "required": false,
             "in": "query",
-            "description": "Whose queue (OR). The platform can read the organizers' queue too.",
+            "description": "Whose queue (OR). The platform can read the organizers' queue too. aboutCaller has the caller's own from both whatever this says: which queue one is in would tell them what it is about.",
             "schema": {
               "type": "array",
               "items": {
@@ -6147,7 +6147,7 @@
           },
           "reportsReceivedCount": {
             "type": "number",
-            "description": "Reports about the account or its photos, in either queue, OPEN and closed."
+            "description": "Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, every report GET /admin/reports lists under aboutCaller."
           }
         },
         "required": [
@@ -6348,7 +6348,7 @@
             "description": "When it accepted the terms of use; null when it signed up before that was recorded."
           },
           "reportsReceived": {
-            "description": "Reports about the account or its photos, in either queue.",
+            "description": "Reports about the account or its photos, in either queue. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportCountsDto"
@@ -6516,7 +6516,7 @@
           },
           "openReportCount": {
             "type": "number",
-            "description": "OPEN reports about the event, its photos or its members, in either queue."
+            "description": "OPEN reports about the event, its photos or its members, in either queue, without those about the caller."
           }
         },
         "required": [
@@ -6746,7 +6746,12 @@
             "description": "When an organizer closed the event early; null otherwise."
           },
           "openReports": {
-            "$ref": "#/components/schemas/EventOpenReportsDto"
+            "description": "Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventOpenReportsDto"
+              }
+            ]
           },
           "organizers": {
             "description": "The 50 longest-standing organizers, longest first. They are among the members too.",
@@ -7301,7 +7306,7 @@
           "photosDeletedIfDismissed": {
             "type": "integer",
             "nullable": true,
-            "description": "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller."
+            "description": "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, on a report about the caller, and on one about an event in which a report about the caller is OPEN."
           }
         },
         "required": [

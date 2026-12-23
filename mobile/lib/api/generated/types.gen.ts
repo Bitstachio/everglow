@@ -765,7 +765,7 @@ export type AccountListItemDto = {
    */
   eventCount: number;
   /**
-   * Reports about the account or its photos, in either queue, OPEN and closed.
+   * Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceivedCount: number;
 };
@@ -847,7 +847,7 @@ export type AccountDetailResponseDto = {
    */
   termsAcceptedAt: string | null;
   /**
-   * Reports about the account or its photos, in either queue.
+   * Reports about the account or its photos, in either queue. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceived: ReportCountsDto;
   /**
@@ -916,7 +916,7 @@ export type EventListItemDto = {
    */
   organizer: EventPersonDto | null;
   /**
-   * OPEN reports about the event, its photos or its members, in either queue.
+   * OPEN reports about the event, its photos or its members, in either queue, without those about the caller.
    */
   openReportCount: number;
 };
@@ -1016,6 +1016,9 @@ export type EventDetailResponseDto = {
    * When an organizer closed the event early; null otherwise.
    */
   deactivatedAt: string | null;
+  /**
+   * Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.
+   */
   openReports: EventOpenReportsDto;
   /**
    * The 50 longest-standing organizers, longest first. They are among the members too.
@@ -1258,7 +1261,7 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, on a report about the caller, and on one about an event in which a report about the caller is OPEN.
    */
   photosDeletedIfDismissed: number | null;
 };
@@ -4262,7 +4265,7 @@ export type PlatformModerationControllerListReportsData = {
      */
     sort?: PlatformReportSort;
     /**
-     * Whose queue (OR). The platform can read the organizers' queue too.
+     * Whose queue (OR). The platform can read the organizers' queue too. aboutCaller has the caller's own from both whatever this says: which queue one is in would tell them what it is about.
      */
     queue?: Array<ReportQueue>;
     /**
