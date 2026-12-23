@@ -76,7 +76,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | -------------------------------------- | ------ | ------------- | ----------------------------------------------------------------------- |
 | `EVENT_STORAGE_LIMIT_REACHED`          | 403    | photos        | the batch would take the gallery past its storage limit                 |
 | `EVENT_GALLERY_CLOSED`                 | 403    | photos        | the event's gallery has closed                                          |
-| `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | concurrent batches kept colliding; retry                                |
+| `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | too many batches at once, so this one's turn didn't come in time; retry |
 | `UPLOAD_REQUEST_KEY_USED`              | 409    | photos        | a `requestKey` names another file or a photo already in an event        |
 | `IMAGE_UNSUPPORTED_CONTENT_TYPE`       | 400    | avatar, cover | type not in the image allowlist                                         |
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |
