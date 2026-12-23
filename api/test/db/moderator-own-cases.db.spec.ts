@@ -534,6 +534,31 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     expect(await isNobodyFree(prisma, reportId)).toBe(false);
   });
 
+  it.each<[string, boolean, string, () => Promise<unknown>]>([
+    [
+      "free when they only filed another report about it",
+      false,
+      "succeeded",
+      () => newReport({ ...aboutEvent(), reporterId: moderatorId, reason: ReportReason.SPAM }),
+    ],
+    [
+      "not free while a report in it is about them",
+      true,
+      "CANNOT_RESOLVE_OWN_REPORT",
+      () => newReport({ reportedUserId: moderatorId }),
+    ],
+  ])(
+    "says of the only moderator, for a report about an event, that they are %s",
+    async (_, nobody, outcome, arrange) => {
+      await leaveNobodyElse();
+      await arrange();
+      const reportId = await newReport({ ...aboutEvent(), reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE });
+
+      expect(await isNobodyFree(prisma, reportId)).toBe(nobody);
+      expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe(outcome);
+    },
+  );
+
   it("leaves a report one moderator filed about another to a third one", async () => {
     const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });
 

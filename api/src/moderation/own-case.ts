@@ -238,8 +238,10 @@ export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: strin
     const { eventId, targetType, photoId, reportedUserId } = await db.report.findUniqueOrThrow({
       where: { id: reportId },
     });
-    // A verdict closes the reports on the same target together.
-    const settled = { eventId, targetType, photoId, reportedUserId };
+    // A verdict closes the reports on the same photo or member together, but
+    // one about the event alone: the others may be about something else in it.
+    const settled =
+      targetType === ReportTargetType.EVENT ? { id: reportId } : { eventId, targetType, photoId, reportedUserId };
     for (const { id } of await db.user.findMany({ where: WORKING_MODERATOR, select: { id: true } })) {
       const isTheirs =
         targetType === ReportTargetType.EVENT && eventId
