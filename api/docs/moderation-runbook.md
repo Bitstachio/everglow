@@ -78,7 +78,7 @@ To go back, unset it and deploy.
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
 | `POST /admin/events/:eventId/lift-review`       | End an event's review                                                                                     |
 | `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
-| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. If its gallery has closed meanwhile it stays closed, and its photos are removed within the hour |
+| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
 | `PATCH /admin/events/:eventId`                  | `{ title?, description? }`: fix the event's text                                                          |
 | `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |

@@ -175,6 +175,8 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
   next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+- **A later closing date.** Restoring a suspended event gives its gallery back the days it lost, and the reminders go
+  out again for the new date: the keys of the ones already sent get the old date added, which frees them.
 - **Missed passes.** The opening push is sent up to 48 hours after the gallery opens, so a first day without jobs
   still leaves the next morning. A reminder is never sent on a day its copy would be wrong.
 - **Expiry.** The data carries `until`, the moment the copy stops being true: the end of the day for a reminder, the

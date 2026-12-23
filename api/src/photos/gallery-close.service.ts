@@ -38,7 +38,15 @@ interface RemovedPhotos {
 
 type DueGallery = Pick<Event, "id" | "planId" | "galleryClosesAt">;
 
-const REMOVABLE_PHOTOS = removablePhotos();
+/**
+ * What the job deletes: what a closed gallery no longer holds, for as long as it
+ * is closed. Restoring a suspended event can open its gallery again while a run
+ * is still working on it, and then nothing goes. Only the job asks for that: the
+ * shared rule also counts for a gallery it hasn't got to yet.
+ */
+const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
+  AND: [removablePhotos(), { event: { galleryClosedAt: { not: null } } }],
+};
 
 /**
  * Closes galleries whose window has ended (docs/event-quotas.md): marks the

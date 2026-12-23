@@ -148,6 +148,17 @@ export class EventDetailResponseDto extends EventSummaryDto {
   @ApiProperty({
     type: Date,
     nullable: true,
+    description:
+      "For a suspended event: when its gallery closes if it is restored now. Later than galleryClosesAt when the " +
+      "suspension cost the gallery days, which a restore gives back; one that closed meanwhile then opens again. The " +
+      "same as galleryClosesAt when it cost none: the gallery hasn't opened yet, had closed before the suspension, or " +
+      "was closed early by an organizer. Null when the event isn't suspended, or its gallery never closes.",
+  })
+  galleryClosesAtOnceRestored: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
     description: "When an organizer closed the event early; null otherwise.",
   })
   deactivatedAt: Date | null;

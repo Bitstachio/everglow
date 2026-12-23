@@ -5,6 +5,7 @@ import { eventsInGalleryState } from "src/plans/event-plan.service";
 import { calendarDateOf } from "src/plans/gallery-schedule";
 import { GALLERY_STATES } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
+import { lockDailyTotals } from "./daily-totals-lock";
 import { lastFullDays } from "./reporting-day";
 
 /**
@@ -49,7 +50,8 @@ const dateOf = (day: string): Date => new Date(`${day}T00:00:00.000Z`);
  * the job ran, soon after midnight. It only counts, and deletes nothing.
  *
  * A day that has a row is never counted again, so running twice changes
- * nothing. Nights that were missed get a row with what happened on them; how
+ * nothing. Only a gallery that opens again is taken off the day it had closed
+ * on (gallery-give-back.ts). Nights that were missed get a row with what happened on them; how
  * things stood then can't be known any more, and stays null.
  */
 @Injectable()
@@ -64,6 +66,7 @@ export class DailyTotalsService {
     const standing = days.includes(lastNight) ? await this.howThingsStand(now) : null;
     const daysWritten = await this.prisma.$transaction(
       async (tx) => {
+        await lockDailyTotals(tx);
         const written = await this.countWhatHappened(tx, days);
         // Only a row without them: another run may have written the day first.
         if (standing) {

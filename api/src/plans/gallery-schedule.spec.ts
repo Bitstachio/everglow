@@ -1,4 +1,10 @@
-import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "./gallery-schedule";
+import {
+  calendarDateOf,
+  galleryClosesAtOnceRestored,
+  gallerySchedule,
+  isIanaTimeZone,
+  parseCalendarDate,
+} from "./gallery-schedule";
 
 describe("gallery-schedule", () => {
   describe("parseCalendarDate", () => {
@@ -87,6 +93,70 @@ describe("gallery-schedule", () => {
       expect(() => gallerySchedule("2026-11-14", "Mars/Olympus_Mons", 7, now)).toThrow(
         "Invalid event date or timezone: 2026-11-14 / Mars/Olympus_Mons",
       );
+    });
+  });
+
+  describe("galleryClosesAtOnceRestored", () => {
+    /** Toronto, in summer time: open on 1 July, and until the end of 7 July. */
+    const at = (local: string) => new Date(`${local}-04:00`);
+    const closes = at("2026-07-07T23:59:59.999");
+    const event = {
+      timezone: "America/Toronto",
+      galleryOpensAt: at("2026-07-01T00:00:00"),
+      galleryClosesAt: closes as Date | null,
+      suspendedAt: at("2026-07-03T10:00:00") as Date | null,
+      deactivatedAt: null as Date | null,
+    };
+
+    it.each<[string, string, string]>([
+      ["two days and an hour", "2026-07-05T11:00:00", "2026-07-10"],
+      ["exactly two days", "2026-07-05T10:00:00", "2026-07-09"],
+      ["five minutes", "2026-07-03T10:05:00", "2026-07-08"],
+      ["until long after it would have closed", "2026-08-02T09:00:00", "2026-08-06"],
+    ])("adds the days lost to a suspension of %s, rounded up", (_, now, day) => {
+      expect(galleryClosesAtOnceRestored(event, at(now))).toEqual(at(`${day}T23:59:59.999`));
+    });
+
+    it("counts from the opening for a gallery that opened while its event was suspended", () => {
+      const early = { ...event, suspendedAt: at("2026-06-01T10:00:00") };
+
+      expect(galleryClosesAtOnceRestored(early, at("2026-07-02T12:00:00"))).toEqual(at("2026-07-09T23:59:59.999"));
+      // All seven days, the first one being the day it is restored.
+      expect(galleryClosesAtOnceRestored(early, at("2026-07-20T00:00:00"))).toEqual(at("2026-07-26T23:59:59.999"));
+    });
+
+    it("always leaves an open gallery, however short the time that was left", () => {
+      const lastMinute = { ...event, suspendedAt: at("2026-07-07T23:59:00") };
+
+      expect(galleryClosesAtOnceRestored(lastMinute, at("2026-07-20T23:58:00"))).toEqual(at("2026-07-20T23:59:59.999"));
+      expect(galleryClosesAtOnceRestored(lastMinute, at("2026-07-20T23:59:30"))).toEqual(at("2026-07-21T23:59:59.999"));
+    });
+
+    it("still closes at the end of a day when the clocks change in between", () => {
+      const autumn = {
+        ...event,
+        galleryOpensAt: new Date("2026-10-29T04:00:00.000Z"),
+        galleryClosesAt: new Date("2026-11-01T03:59:59.999Z"),
+        suspendedAt: new Date("2026-10-30T16:00:00.000Z"),
+      };
+
+      // Noon to noon, three days on the calendar and an hour more on a stopwatch.
+      expect(galleryClosesAtOnceRestored(autumn, new Date("2026-11-02T17:00:00.000Z"))).toEqual(
+        new Date("2026-11-04T04:59:59.999Z"),
+      );
+    });
+
+    it.each<[string, Partial<typeof event>]>([
+      ["isn't suspended", { suspendedAt: null }],
+      ["hasn't opened yet", { galleryOpensAt: at("2026-07-06T00:00:00") }],
+      ["had closed before the suspension", { suspendedAt: at("2026-07-08T00:00:00") }],
+      ["was closed early before the suspension", { deactivatedAt: at("2026-07-02T10:00:00") }],
+      ["was closed early during it", { deactivatedAt: at("2026-07-04T10:00:00") }],
+      ["never closes", { galleryClosesAt: null }],
+    ])("keeps the date of a gallery that %s", (_, state) => {
+      const unchanged = { ...event, ...state };
+
+      expect(galleryClosesAtOnceRestored(unchanged, at("2026-07-05T11:00:00"))).toEqual(unchanged.galleryClosesAt);
     });
   });
 });
