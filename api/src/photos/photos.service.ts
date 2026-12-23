@@ -516,8 +516,9 @@ export class PhotosService {
       where: { id: photoId },
       include: { event: { include: eventForPhotoVisibilityInclude(callerId) } },
     });
-    // Unverified photos are invisible, same as in the event photo list.
-    if (!photo || photo.status !== PhotoStatus.READY) {
+    // Unverified photos are invisible, same as in the event photo list. The
+    // event is read after the photo, and is null when it was deleted in between.
+    if (!photo?.event || photo.status !== PhotoStatus.READY) {
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
     }
 
@@ -552,7 +553,8 @@ export class PhotosService {
       where: { id: photoId },
       include: { event: { include: eventForPhotoVisibilityInclude(callerId) } },
     });
-    if (!photo) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+    // The event is null when it was deleted between the two reads.
+    if (!photo?.event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
 
     const ability = await this.abilityFactory.createForCaller(callerId);
     const target = subject(PHOTO_SUBJECT, photo);

@@ -132,7 +132,8 @@ test("10.8 lists one ticket per frame with its reasons, never who reported it", 
 });
 
 test("10.9 one decision closes the photo's reports, then goes back to the list", async () => {
-  mockListReports.mockImplementation(() => listed([report(), report({ reason: "SPAM" })]));
+  const newest = "2026-10-30T11:00:00.000Z";
+  mockListReports.mockImplementation(() => listed([report({ createdAt: newest }), report({ reason: "SPAM" })]));
   await renderWithClient(<ReportCheckScreen />);
 
   expect(await screen.findByRole("header", { name: "Photo 2 · 2 reports" })).toBeOnTheScreen();
@@ -143,8 +144,70 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
 
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
   expect(mockResolve).toHaveBeenCalledWith(
-    expect.objectContaining({ path: { reportId: expect.any(String) }, body: { action: "DISMISS" } }),
+    expect.objectContaining({
+      path: { reportId: expect.any(String) },
+      body: { action: "DISMISS", shown: { newestTargetReportAt: newest } },
+    }),
   );
+});
+
+describe("keeping a photo that someone else reported meanwhile", () => {
+  const first = report({ reason: "SPAM", createdAt: "2026-10-30T10:00:00.000Z" });
+  const second = report({ reason: "SPAM", note: "He sent it to everyone", createdAt: "2026-10-30T11:00:00.000Z" });
+  const keep = () => screen.findByRole("button", { name: "Keep it, it’s fine" });
+  const datesSent = () => mockResolve.mock.calls.map(([options]) => options.body.shown?.newestTargetReportAt);
+
+  // As the API does: a dismissal that says what was shown is refused when it would close a newer report.
+  beforeEach(() => {
+    mockListReports.mockImplementation(() => listed([first]));
+    mockResolve.mockImplementation(async ({ body }) => {
+      mockListReports.mockImplementation(() => listed([second, first]));
+      if (body.shown && body.shown.newestTargetReportAt < second.createdAt) {
+        throw createApiError("Changed", { status: 409, code: "CHANGED_SINCE_SHOWN" });
+      }
+      return { data: { data: report({ status: "DISMISSED" }), meta: {} } };
+    });
+  });
+
+  test("stays, says so and shows the new report, which the next tap then closes too", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const user = userEvent.setup();
+
+    await user.press(await keep());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Someone else reported this too. Check again before you decide.",
+    );
+    expect(await screen.findByRole("header", { name: "Photo 2 · 2 reports" })).toBeOnTheScreen();
+    expect(screen.getByText("He sent it to everyone")).toBeOnTheScreen();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+
+    await user.press(await keep());
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
+    expect(datesSent()).toEqual([first.createdAt, second.createdAt]);
+  });
+
+  test("takes two quick taps as one, after the refusal too", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+
+    await pressTwice(await keep());
+    expect(await screen.findByRole("header", { name: "Photo 2 · 2 reports" })).toBeOnTheScreen();
+    expect(datesSent()).toEqual([first.createdAt]);
+
+    await pressTwice(await keep());
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalledTimes(1));
+    expect(datesSent()).toEqual([first.createdAt, second.createdAt]);
+  });
+
+  test("isn't asked about when the photo is removed", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+
+    await removeTheFrame();
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(mockResolve.mock.calls[0][0].body).toEqual({ action: "REMOVE_PHOTO" });
+  });
 });
 
 test("tells when a photo was added on the event's clock, and doesn't cut the label", async () => {
