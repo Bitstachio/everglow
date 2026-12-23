@@ -1,4 +1,4 @@
-import { Prisma, ReportHoldReason } from "generated/prisma/client";
+import { Prisma, ReportClosedReason, ReportHoldReason } from "generated/prisma/client";
 
 /**
  * Each action with what its entry has to say. Ids, dates, counts, flags and
@@ -22,6 +22,17 @@ type AdminAction =
         deletedPhotos: number;
         /** Dismissing the event's last open report ended its review. */
         reviewLifted: boolean;
+      };
+    }
+  | {
+      action: "REPORT_UPHELD";
+      reportId: string;
+      eventId: string | null;
+      details: {
+        /** What had been done about the member or the event. */
+        closedReason: ReportClosedReason;
+        /** Whether a report to the authorities was on record by then. */
+        authorityReported: boolean;
       };
     }
   | {
