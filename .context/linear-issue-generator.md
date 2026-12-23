@@ -28,6 +28,8 @@ The issue is the record of why the work happened. The PR is how a reviewable sli
 
 Before filing, search Linear for an existing issue on the same topic. Update or link it instead of creating a duplicate.
 
+If Linear is not connected, say so and draft the issue to the template so a person can paste it. If Linear refuses a new issue, link the PR to the closest open issue and tell the requester.
+
 # Labels (required)
 
 Every issue gets **exactly one Type** and **exactly one Area**.

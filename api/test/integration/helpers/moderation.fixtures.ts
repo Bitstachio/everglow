@@ -132,6 +132,13 @@ type AdminRoute = readonly [method: "get" | "post" | "put" | "patch" | "delete",
  * compares this table with the controller's route metadata, so a new route
  * cannot skip the guard and param tests that run over it.
  */
+/** A held report as the page showed it, for its release. */
+export const SHOWN_HOLD = { status: "OPEN", holdUntil: "2027-01-01T00:00:00.000Z", holdReason: "LEGAL" };
+export const SHOWN_HOLD_QUERY = new URLSearchParams(SHOWN_HOLD).toString();
+
+/** What the page shows of a report that never went to the authorities. */
+export const NEVER_REPORTED = { authorityReference: null, authorityReportedAt: null };
+
 export const ADMIN_ROUTES: readonly AdminRoute[] = [
   ["get", "reports"],
   ["get", "reports/:reportId"],
@@ -142,8 +149,8 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     "reports/:reportId/hold",
     { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
   ],
-  ["delete", "reports/:reportId/hold"],
-  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123" }],
+  ["delete", `reports/:reportId/hold?${SHOWN_HOLD_QUERY}`],
+  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
   ["post", "events/:eventId/lift-review"],
   ["post", "events/:eventId/suspend"],
   ["post", "events/:eventId/restore"],
