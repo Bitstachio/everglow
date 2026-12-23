@@ -72,7 +72,7 @@ To go back, unset it and deploy.
 | `GET /admin/reports`                            | The platform's OPEN reports, oldest first. `?queue=`, `?status=` and `?reason=` (repeat each for several), `?eventId=`, `?reporterId=`, `?subjectUserId=` and `?search=` (event title or report id) to look elsewhere. `?sort=TIME_LEFT` puts the most urgent first, by `dueAt`; `?sort=RECENTLY_CLOSED` the last closed. Reports about you come apart, under `aboutCaller` |
 | `GET /admin/reports/:reportId`                  | One report, with who filed it, why it is here, its evidence summary, `removalDueAt` and `authorityReportedAt`. Logged with your id (`report.viewed`) |
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |
-| `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target     |
+| `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target. `UPHOLD` closes one child-safety report about a member or an event as right, once they have been dealt with |
 | `PUT /admin/reports/:reportId/hold`             | `{ until, reason }`: keep the report and its evidence past the retention window. `until` in the future, at most 3 years away |
 | `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). An actioned intimate image's copy is deleted at once |
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
@@ -120,7 +120,8 @@ A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held f
    3. Record the reference: `PUT /admin/reports/:reportId/authority-report` with `{ reference, submittedAt }`. That stores `authorityReportedAt` and holds the report and its evidence until the later of its current hold and a year from the submission.
    4. Remove the content: `PATCH` with `REMOVE_MEMBER` and `photos: DELETE`. The evidence copy is kept under the hold. Every identical copy of the photo in any event is removed with it, each under its own `CHILD_SAFETY` report that is already actioned, held for a year, and pages. Each page is a copy uploaded by someone else, or by the same person elsewhere. Find it with `GET /admin/reports?status=ACTIONED`, and handle its uploader with steps 2.1 to 2.3 and 2.5 on that report.
    5. Suspend the account: `POST /admin/users/:userId/suspend`. It closes their member reports; their photo reports stay open, so remove those photos with step 4 first.
-   6. Tell nobody involved why. Nothing the person sees may prejudice an investigation.
+   6. **If the report is still open and is about a person or an event, close it as right:** `PATCH` with `UPHOLD`. It answers 422 until the account or event is suspended or gone, or the person is removed from the event, and says which to do. Never dismiss a report that was right. Before you close it, check that step 2.3 is done: nothing in `UPHOLD` asks for the reference, and `authorityReportedAt` stays null without one.
+   7. Tell nobody involved why. Nothing the person sees may prejudice an investigation.
 3. **If it isn't:** `DISMISS` it. If it is still objectionable, use the ordinary verdicts instead.
 
 ## Intimate image shared without consent (`intimate_image`): pages, 48 hours
