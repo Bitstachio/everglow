@@ -18,7 +18,7 @@ import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
-const SUB_PREFIX = "dbtest|uploadrequests|";
+const SUB_PREFIX = "dbtest|photokeys|";
 const FILE_BYTES = 1024;
 
 const s3 = { getPresignedUploadUrl: jest.fn(({ key }: { key: string }) => Promise.resolve(`https://put/${key}`)) };
@@ -41,7 +41,7 @@ const codeOf = (request: Promise<unknown>) =>
     (error: unknown) => (error instanceof ApiException ? (error.getResponse() as { code: string }).code : error),
   );
 
-describeDbSuite("photo upload requests")("photo upload requests against Postgres", () => {
+describeDbSuite("photo request keys")("photo request keys against Postgres", () => {
   const clients = [newClient(), newClient()];
   const [a, b] = clients;
   const eventIds: string[] = [];
