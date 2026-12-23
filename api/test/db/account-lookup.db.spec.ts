@@ -6,9 +6,11 @@
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  */
 import { randomUUID } from "node:crypto";
-import { AccessLevel, Prisma, ReportStatus, ReportTargetType } from "generated/prisma/client";
+import { AccessLevel, Prisma, ReportQueue, ReportStatus, ReportTargetType } from "generated/prisma/client";
+import { findReportIdsAbout } from "src/moderation/own-case";
 import { AccountLookupService } from "src/moderation/platform/account-lookup.service";
 import { AccountStatus } from "src/moderation/platform/dto/search-accounts-query.dto";
+import { matchingReports } from "src/moderation/platform/platform-report-filters";
 import { addMember, cleanUp, createEvent, describeDbSuite, newClient, quietLogger } from "./helpers";
 
 const SUB_PREFIX = "dbtest|accountlookup|";
@@ -236,6 +238,74 @@ describeDbSuite("account lookup")("Account lookup (Postgres)", () => {
       const { reportsReceived } = await service.open(reviewerId, userId);
 
       expect(reportsReceived).toEqual({ total: 4, open: 1, upheld: 1, dismissed: 1 });
+    });
+
+    describe("a report about a cover the account set", () => {
+      beforeEach(() => prisma.report.deleteMany({ where: { eventId: { in: eventIds } } }));
+
+      const reportCoverIn = async (eventId: string, data: Partial<Prisma.ReportUncheckedCreateInput> = {}) => {
+        const id = randomUUID();
+        await prisma.report.create({
+          data: report({
+            id,
+            eventId,
+            reporterId: otherId,
+            targetType: ReportTargetType.EVENT,
+            reportedUserId: null,
+            ...data,
+          }),
+        });
+        await prisma.reportEvidence.create({ data: { reportId: id, subjectUserId: userId } });
+      };
+      /** The number on their page, in the list of accounts, and of the reports the page links to. */
+      const receivedAsToldTo = async (callerId: string) => {
+        const { reportsReceived } = await service.open(callerId, userId);
+        const { items } = await service.search(callerId, { q: userId });
+        const listed = await prisma.report.count({
+          where: matchingReports(
+            { subjectUserId: userId, queue: Object.values(ReportQueue), status: Object.values(ReportStatus) },
+            await findReportIdsAbout(prisma, callerId),
+          ),
+        });
+        return [reportsReceived.total, items[0].reportsReceivedCount, listed];
+      };
+
+      it("counts as the list of reports counts it, once each", async () => {
+        await reportCoverIn(openEventId);
+        await reportCoverIn(closedEventId, closed(ReportStatus.ACTIONED));
+        // One that names them as well has them as the subject of its evidence too.
+        await reportCoverIn(openEventId, { targetType: ReportTargetType.PHOTO, reportedUserId: userId });
+
+        expect(await receivedAsToldTo(reviewerId)).toEqual([3, 3, 3]);
+        expect((await service.open(reviewerId, userId)).reportsReceived).toMatchObject({ open: 2, upheld: 1 });
+      });
+
+      it("isn't told to a moderator who organizes the event, since it is about them too", async () => {
+        const hostedId = await eventAt({ title: "Hosted by the moderator" });
+        await addMember(prisma, hostedId, reviewerId, AccessLevel.ORGANIZER);
+        await reportCoverIn(hostedId);
+
+        expect(await receivedAsToldTo(reviewerId)).toEqual([0, 0, 0]);
+        expect(await receivedAsToldTo(moderatorId)).toEqual([1, 1, 1]);
+      });
+    });
+
+    it("counts the reports about a moderator who looks themselves up, one about their event too", async () => {
+      const received = async () => {
+        const { items } = await service.search(reviewerId, { q: reviewerId });
+        return [items[0].reportsReceivedCount, (await service.open(reviewerId, reviewerId)).reportsReceived.total];
+      };
+      const [before] = await received();
+      const hostedId = await eventAt({ title: "Hosted by the moderator" });
+      await addMember(prisma, hostedId, reviewerId, AccessLevel.ORGANIZER);
+      await prisma.report.createMany({
+        data: [
+          report({ reporterId: otherId, reportedUserId: reviewerId }),
+          report({ reporterId: otherId, eventId: hostedId, targetType: ReportTargetType.EVENT, reportedUserId: null }),
+        ],
+      });
+
+      expect(await received()).toEqual([before + 2, before + 2]);
     });
 
     it("leaves the reports about the moderator who asks out of those the account filed", async () => {

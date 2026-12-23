@@ -73,7 +73,7 @@ export class PhotoArrivalDto {
 }
 
 export class GalleriesBySizeDto {
-  @ApiProperty({ type: "integer", description: "Fewest members." })
+  @ApiProperty({ type: "integer", description: "Fewest members. 0 in the first, for a gallery everybody left." })
   from: number;
 
   @ApiProperty({ type: "integer", nullable: true, description: "Most members, included. Null for no upper end." })
@@ -126,7 +126,9 @@ export class EventMetricsResponseDto {
 
   @ApiProperty({
     type: [PhotoArrivalDto],
-    description: "One per gallery length, shortest first. Without galleries closed early or whose event is deleted.",
+    description:
+      "One per gallery length, shortest first. Without galleries that were closed early, that got days back after a " +
+      "suspension, or whose event is deleted.",
   })
   photoArrival: PhotoArrivalDto[];
 
