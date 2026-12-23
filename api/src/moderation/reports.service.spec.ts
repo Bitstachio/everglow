@@ -377,6 +377,12 @@ describe("ReportsService", () => {
       );
     });
 
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.photo.findUnique.mockResolvedValue({ ...photoFor(AccessLevel.PARTICIPANT), event: null } as never);
+
+      await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it("throws NotFoundException for a photo that is not READY, as the read paths do", async () => {
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.ORGANIZER, { status: "PENDING" }) as never);
 
