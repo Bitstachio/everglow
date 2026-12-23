@@ -18,6 +18,8 @@ Whoever wrote the change usually wrote its tests, so a green run only shows that
 - **Invalid:** the test passes for another reason. It checks a value it stubbed itself, mocks the code it is about, or gets the expected value from the same formula as the code.
 - **Weak:** it checks too little, such as only the status where `expectApiError` can check the code, or only `toBeDefined`. An existing test that got weaker counts too.
 
+Leave an `it.failing` test alone unless the PR says it fixes that bug: it marks a known one.
+
 To show one, break the behavior and run the tests: they still pass. [Testing](../api/docs/testing.md#choosing-a-layer) says which layer an API test belongs in. The repository is public and Linear is not, so don't quote an issue in the comment.
 
 # What counts as a finding
