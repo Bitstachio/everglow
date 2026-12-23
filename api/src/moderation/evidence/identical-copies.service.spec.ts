@@ -296,7 +296,7 @@ describe("IdenticalCopiesService", () => {
       });
       // The copies' own OPEN reports close as the platform's verdict, then the rows go at once.
       expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith({
-        where: { photoId: { in: [copy(1).id, copy(2).id] }, status: "OPEN" },
+        where: { photoId: { in: [copy(1).id, copy(2).id] }, status: "OPEN", reason: { not: "CHILD_SAFETY" } },
         data: {
           status: "ACTIONED",
           closedReason: "PHOTO_REMOVED",

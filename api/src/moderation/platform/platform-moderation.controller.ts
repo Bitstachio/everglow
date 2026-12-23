@@ -155,7 +155,8 @@ export class PlatformModerationController {
     summary: "Resolve any report (platform moderators)",
     description:
       "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, " +
-      "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. " +
+      "except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, and " +
+      "a removal leaves open the child-safety ones, unless it decides one about the same photo or member. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
       "UPHOLD closes one child-safety report about a member or an event as right (400 on any other), once the " +
@@ -247,7 +248,8 @@ export class PlatformModerationController {
     description:
       "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). " +
       "Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. " +
-      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. " +
+      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED, except the child-safety and intimate-image " +
+      "ones, which need a verdict of their own. Idempotent. " +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event suspended (empty data envelope at runtime)" })
@@ -260,7 +262,8 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Restore an event (platform moderators)",
     description:
-      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back " +
+      "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself, except the child-safety " +
+      "and intimate-image ones, which need a verdict of their own. The gallery gets back " +
       "the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its " +
       "photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are " +
       "removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) " +
@@ -300,7 +303,8 @@ export class PlatformModerationController {
   @ApiOperation({
     summary: "Delete an event (platform moderators)",
     description:
-      "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. " +
+      "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. Child-safety ones outlive " +
+      "it OPEN, for a verdict of their own. " +
       "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those " +
       "reports, and another moderator can decide it.",
   })
@@ -315,7 +319,7 @@ export class PlatformModerationController {
     summary: "Suspend an account (platform moderators)",
     description:
       "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports " +
-      "as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
+      "as ACCOUNT_SUSPENDED, except the child-safety ones, which need a verdict of their own, and suspends the events it organizes alone. Idempotent. A platform moderator, the " +
       "caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the " +
       "moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.",
   })

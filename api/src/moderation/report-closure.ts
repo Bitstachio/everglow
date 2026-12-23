@@ -115,7 +115,8 @@ const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_
  *
  * - The platform deleting it, or an organizer who may close every OPEN report
  *   on it (none is with the platform, filed by them, or about them), has
- *   judged it: they close as ACTIONED, PHOTO_REMOVED.
+ *   judged it: they close as ACTIONED, PHOTO_REMOVED. Child-safety reports
+ *   stay OPEN, each for its own verdict (NOT_CHILD_SAFETY).
  * - Any other delete is not a verdict. Reports that aren't severe and are
  *   still with the organizers close as TARGET_GONE, PHOTO_DELETED. The rest
  *   stay OPEN and move to the platform (TARGET_DELETED), to be judged on their
@@ -142,7 +143,7 @@ export const closeReportsOnDeletedPhotos = async (
   const toPlatform: string[] = [];
   for (const reports of byPhoto.values()) {
     if (judges(closer, reports)) {
-      removed.push(...reports.map((report) => report.id));
+      removed.push(...reports.filter((report) => report.reason !== ReportReason.CHILD_SAFETY).map(({ id }) => id));
       continue;
     }
     for (const report of reports) {

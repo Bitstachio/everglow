@@ -4,7 +4,6 @@ import {
   Prisma,
   ReportActorRole,
   ReportClosedReason,
-  ReportReason,
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
@@ -22,6 +21,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
+import { NOT_CHILD_SAFETY, PLATFORM_ONLY_REPORT_REASONS } from "../moderation.constants";
 import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
@@ -50,7 +50,8 @@ export class PlatformEnforcementService {
   /**
    * Hides the event from its members and makes it read-only. Its OPEN reports
    * about the event itself close as EVENT_SUSPENDED: this is the verdict on
-   * them, except on the intimate-image ones (settledWithTheEvent). Idempotent.
+   * them, except on the intimate-image and child-safety ones
+   * (settledWithTheEvent). Idempotent.
    */
   async suspendEvent(eventId: string, moderatorId: string): Promise<void> {
     const event = await this.findEvent(eventId);
@@ -84,7 +85,8 @@ export class PlatformEnforcementService {
   /**
    * Lifts a suspension and a review together, and dismisses the OPEN reports
    * about the event itself: the event is fine as it is, or fine once fixed.
-   * Its intimate-image ones stay OPEN (settledWithTheEvent). Its gallery gets
+   * Its intimate-image and child-safety ones stay OPEN (settledWithTheEvent).
+   * Its gallery gets
    * back the days the suspension took (giveBackSuspendedDays), whatever number
    * of events its creator has open by now: a limit is no reason to keep one
    * suspended.
@@ -194,7 +196,8 @@ export class PlatformEnforcementService {
   /**
    * Deletes the event as the platform's verdict, whatever its state. Its OPEN
    * reports close first, as EVENT_DELETED, so they outlive it as a record
-   * with the event's title. Then it goes as an organizer's delete does: rows
+   * with the event's title. Child-safety ones outlive it OPEN, to be decided on
+   * their evidence (NOT_CHILD_SAFETY). Then it goes as an organizer's delete does: rows
    * in the transaction, objects after, with evidence copies made first.
    */
   async deleteEvent(eventId: string, moderatorId: string): Promise<void> {
@@ -205,7 +208,7 @@ export class PlatformEnforcementService {
       // It settles the reports on the event's photos and members as well.
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId, { eventId });
       const reports = await tx.report.updateManyAndReturn({
-        where: { eventId, status: ReportStatus.OPEN },
+        where: { eventId, status: ReportStatus.OPEN, ...NOT_CHILD_SAFETY },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.EVENT_DELETED, moderatorId),
         select: { id: true },
       });
@@ -258,7 +261,8 @@ export class PlatformEnforcementService {
 
   /**
    * Suspends an account everywhere. Its OPEN member reports close as
-   * ACCOUNT_SUSPENDED: this is the verdict on them. Reports on its photos stay
+   * ACCOUNT_SUSPENDED: this is the verdict on them, except on the child-safety
+   * ones (NOT_CHILD_SAFETY). Reports on its photos stay
    * open, since closing them would show the photos again; the platform
    * removes those with its verdicts. Events it leaves without a working
    * organizer (WORKING_ORGANIZER) are suspended with it: nobody in them could
@@ -299,7 +303,7 @@ export class PlatformEnforcementService {
         throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
       });
       const reports = await tx.report.updateMany({
-        where: { ...aboutMember, status: ReportStatus.OPEN },
+        where: { ...aboutMember, status: ReportStatus.OPEN, ...NOT_CHILD_SAFETY },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
       // Read again under the locks: who organizes what may have changed since
@@ -453,15 +457,16 @@ export class PlatformEnforcementService {
    * The OPEN reports about the event itself that suspending or restoring it
    * settles. Not the intimate-image ones: each asks for one image, the cover,
    * to be removed within 48 hours, and upholding it removes every identical
-   * photo in other events for good. Only a verdict on the report decides that
-   * (ReportsService.resolveAsPlatform), not a suspension for something else.
+   * photo in other events for good. Nor the child-safety ones, which may have
+   * to be reported to the authorities (NOT_CHILD_SAFETY). Only a verdict on the
+   * report decides those, not a suspension for something else.
    */
   private settledWithTheEvent(eventId: string): Prisma.ReportWhereInput {
     return {
       eventId,
       targetType: ReportTargetType.EVENT,
       status: ReportStatus.OPEN,
-      reason: { not: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE },
+      reason: { notIn: [...PLATFORM_ONLY_REPORT_REASONS] },
     };
   }
 

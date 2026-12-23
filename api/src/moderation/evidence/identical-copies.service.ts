@@ -17,7 +17,7 @@ import { deleteObjectsWithDerivatives } from "src/photos/photo-object-deletion";
 import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
-import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
+import { CHILD_SAFETY_HOLD_DAYS, NOT_CHILD_SAFETY } from "../moderation.constants";
 import { lockEvents } from "../report-closure";
 import { escalationAlertFields, escalationLogName } from "../report-escalation";
 import { EvidenceService } from "./evidence.service";
@@ -285,8 +285,9 @@ export class IdenticalCopiesService {
 
   /**
    * One linked, already-actioned report per copy, with its snapshot; the
-   * copies' OPEN reports close as the platform's verdict; then the rows go,
-   * which hides every copy at once. It takes turns with the verdicts in the
+   * copies' OPEN reports close as the platform's verdict, except the
+   * child-safety ones when the image was removed for another reason
+   * (NOT_CHILD_SAFETY); then the rows go, which hides every copy at once. It takes turns with the verdicts in the
    * copies' events, then locks the photo rows, in id order: two removals of the
    * same image (a verdict, confirm, the backfill, the evidence job) would
    * otherwise deadlock, or write a report for a photo the other just deleted.
@@ -349,7 +350,11 @@ export class IdenticalCopiesService {
 
     const copyIds = copies.map((copy) => copy.id);
     const settled = await tx.report.updateManyAndReturn({
-      where: { photoId: { in: copyIds }, status: ReportStatus.OPEN },
+      where: {
+        photoId: { in: copyIds },
+        status: ReportStatus.OPEN,
+        ...(removedImage.reason === ReportReason.CHILD_SAFETY ? {} : NOT_CHILD_SAFETY),
+      },
       data: { status: ReportStatus.ACTIONED, closedReason: ReportClosedReason.PHOTO_REMOVED, ...closedBy },
       select: { id: true },
     });

@@ -2231,7 +2231,14 @@ describe("ReportsService", () => {
         data: closure,
       });
       expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(2, {
-        where: { AND: [{ id: { not: reportId } }, { status: "OPEN" }, { photoId }] },
+        where: {
+          AND: [
+            { id: { not: reportId } },
+            { status: "OPEN" },
+            { photoId },
+            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+          ],
+        },
         data: closure,
         select: { id: true },
       });
@@ -2256,6 +2263,7 @@ describe("ReportsService", () => {
               { id: { not: reportId } },
               { status: "OPEN" },
               { evidence: { is: { objectS3Key: `photos/${uploaderId}/${eventId}/${photoId}` } } },
+              { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
             ],
           },
         }),
@@ -2394,6 +2402,7 @@ describe("ReportsService", () => {
                 reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
                 evidence: { is: { objectS3Key: coverKey } },
               },
+              { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
             ],
           },
           data: actioned,
@@ -2611,6 +2620,7 @@ describe("ReportsService", () => {
                 { id: { not: reportId } },
                 { status: "OPEN" },
                 { eventId, reportedUserId: uploaderId, OR: [{ targetType: "MEMBER" }] },
+                { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
               ],
             },
           }),
@@ -2701,6 +2711,7 @@ describe("ReportsService", () => {
                   reportedUserId: uploaderId,
                   OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
                 }),
+                { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
               ],
             },
           }),

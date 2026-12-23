@@ -159,6 +159,7 @@ describe("Verdict side effects (integration)", () => {
             { id: { not: TEST_REPORT_ID } },
             { status: "OPEN" },
             { eventId: TEST_EVENT_ID, reportedUserId: TEST_TARGET_USER_ID, OR: [{ targetType: "MEMBER" }] },
+            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
           ],
         },
         data: expect.objectContaining({ closedReason: "MEMBER_REMOVED", closedByRole: "PLATFORM" }) as unknown,
