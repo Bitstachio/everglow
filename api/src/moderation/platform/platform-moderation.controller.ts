@@ -168,7 +168,7 @@ export class PlatformModerationController {
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
       "409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more " +
-      "than lossIfDismissed said. REMOVE_MEMBER on the event's only organizer " +
+      "than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer " +
       "is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator " +
       "filed, or one about them or an event they organize, and another moderator can decide it.",
   })
@@ -178,7 +178,7 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: ResolvePlatformReportDto,
   ): Promise<PlatformReportResponseDto> {
-    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos, dto.shown?.loss);
+    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos, dto.shown);
     return this.toResponse(await this.platformModerationService.getReport(reportId), user.id);
   }
 
@@ -366,6 +366,10 @@ export class PlatformModerationController {
 
   /** A single report, with what dismissing it would do to the event's photos as they are now. */
   private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
-    return PlatformReportMapper.toResponseDto(report, await this.reportsService.lossIfDismissed(report, moderatorId));
+    const [lossIfDismissed, newestTargetReportAt] = await Promise.all([
+      this.reportsService.lossIfDismissed(report, moderatorId),
+      this.reportsService.newestTargetReportAt(report, moderatorId),
+    ]);
+    return PlatformReportMapper.toResponseDto(report, { lossIfDismissed, newestTargetReportAt });
   }
 }
