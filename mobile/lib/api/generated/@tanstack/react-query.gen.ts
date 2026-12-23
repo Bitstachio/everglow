@@ -2496,7 +2496,7 @@ export const platformModerationControllerLiftReviewMutation = (
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. When those are all that keeps an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the page said so. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerSuspendEventMutation = (
   options?: Partial<Options<PlatformModerationControllerSuspendEventData>>,
@@ -2612,7 +2612,7 @@ export const platformModerationControllerSuspendUserMutation = (
 /**
  * Lift an account's suspension (platform moderators)
  *
- * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice.
  */
 export const platformModerationControllerUnsuspendUserMutation = (
   options?: Partial<Options<PlatformModerationControllerUnsuspendUserData>>,
