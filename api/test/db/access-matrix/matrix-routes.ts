@@ -507,6 +507,9 @@ export const ROUTES: MatrixRoute[] = [
   account(
     "POST /admin/users/:userId/unsuspend",
     { ...MODERATORS_ONLY, dashboardModerator: "204" },
-    { path: (world) => `/admin/users/${world.ids.suspended}/unsuspend` },
+    {
+      path: (world) => `/admin/users/${world.ids.suspended}/unsuspend`,
+      body: ({ accountsSuspendedAt }) => ({ shown: { suspendedAt: accountsSuspendedAt } }),
+    },
   ),
 ];

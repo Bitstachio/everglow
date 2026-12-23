@@ -17,6 +17,7 @@ import {
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
+  ApiBody,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -47,6 +48,8 @@ import {
   LiftReviewDto,
   RemoveCoverQueryDto,
   RestoreEventDto,
+  SuspendEventDto,
+  UnsuspendUserDto,
 } from "./dto/platform-event-actions.dto";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
@@ -285,12 +288,19 @@ export class PlatformModerationController {
     description:
       "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). " +
       "Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. " +
-      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. " +
+      "Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. When those are all that keeps " +
+      "an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the " +
+      "page said so. " +
       OWN_EVENT,
   })
+  @ApiBody({ type: SuspendEventDto, required: false })
   @ApiNoContentResponse({ description: "Event suspended (empty data envelope at runtime)" })
-  async suspendEvent(@CurrentUser() user: AuthenticatedUser, @Param("eventId", ParseUUIDPipe) eventId: string) {
-    await this.platformEnforcementService.suspendEvent(eventId, user.id);
+  async suspendEvent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Body() { shown }: SuspendEventDto,
+  ) {
+    await this.platformEnforcementService.suspendEvent(eventId, user.id, shown?.loss);
   }
 
   @Post("events/:eventId/restore")
@@ -381,11 +391,16 @@ export class PlatformModerationController {
     summary: "Lift an account's suspension (platform moderators)",
     description:
       "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the " +
-      "account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
+      "account the person signed in to since. 404 when nothing under that id can be lifted. " +
+      AS_SHOWN,
   })
   @ApiNoContentResponse({ description: "Suspension lifted (empty data envelope at runtime)" })
-  async unsuspendUser(@CurrentUser() user: AuthenticatedUser, @Param("userId", ParseUUIDPipe) userId: string) {
-    await this.platformEnforcementService.unsuspendUser(userId, user.id);
+  async unsuspendUser(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Body() { shown }: UnsuspendUserDto,
+  ) {
+    await this.platformEnforcementService.unsuspendUser(userId, user.id, shown);
   }
 
   /** A single report, with what it says of the event as it is now. */

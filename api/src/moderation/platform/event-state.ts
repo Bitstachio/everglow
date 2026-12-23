@@ -43,6 +43,16 @@ export const whoChangedSuspension = async (
   return last?.action === (suspendedAt ? "EVENT_SUSPENDED" : "EVENT_RESTORED") ? last : null;
 };
 
+/** Who suspended the account or lifted its suspension last. One that a new account took over at sign-in has no entry. */
+export const whoChangedAccountSuspension = async (
+  tx: Prisma.TransactionClient,
+  targetUserId: string,
+  suspendedAt: Date | null,
+): Promise<AdminAuditEntry | null> => {
+  const last = await findLastAction(tx, { targetUserId }, ["ACCOUNT_SUSPENDED", "ACCOUNT_UNSUSPENDED"]);
+  return last?.action === (suspendedAt ? "ACCOUNT_SUSPENDED" : "ACCOUNT_UNSUSPENDED") ? last : null;
+};
+
 /** Who ended the review the page showed. Nobody starts one: reports do. */
 export const whoEndedReview = async (
   tx: Prisma.TransactionClient,

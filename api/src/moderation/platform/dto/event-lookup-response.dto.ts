@@ -187,6 +187,15 @@ export class EventDetailResponseDto extends EventSummaryDto {
   lossIfReviewEnds: EventLossDto;
 
   @ApiProperty({
+    type: EventLossDto,
+    description:
+      "What suspending it now would delete for good soon after. A suspension keeps the photos of an event with " +
+      "members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it " +
+      "back with the suspension.",
+  })
+  lossIfSuspended: EventLossDto;
+
+  @ApiProperty({
     type: Date,
     nullable: true,
     description:

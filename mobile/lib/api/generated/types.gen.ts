@@ -1040,6 +1040,10 @@ export type EventDetailResponseDto = {
    */
   lossIfReviewEnds: EventLossDto;
   /**
+   * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension.
+   */
+  lossIfSuspended: EventLossDto;
+  /**
    * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore.
    */
   newestEventReportAt: string | null;
@@ -1407,6 +1411,20 @@ export type LiftReviewDto = {
   shown: ShownReviewDto;
 };
 
+export type ShownBeforeSuspensionDto = {
+  /**
+   * `lossIfSuspended` as the page showed it.
+   */
+  loss: EventLossDto;
+};
+
+export type SuspendEventDto = {
+  /**
+   * Leave it out from a page that doesn't show the event, such as a report's. That page warned of nothing, so the suspension is then refused when it would delete anything.
+   */
+  shown?: ShownBeforeSuspensionDto;
+};
+
 export type ShownEventStateDto = {
   /**
    * `underReviewAt` as the page showed it.
@@ -1440,6 +1458,17 @@ export type ShownEventTitleDto = {
 export type EditEventAsPlatformDto = {
   title: string;
   shown: ShownEventTitleDto;
+};
+
+export type ShownAccountStateDto = {
+  /**
+   * `suspendedAt` as the page showed it. Null for the id of a deleted account, which has no page: that lifts whatever suspension it left. A date is compared for a deleted account too.
+   */
+  suspendedAt: string | null;
+};
+
+export type UnsuspendUserDto = {
+  shown: ShownAccountStateDto;
 };
 
 export type AdminAuditAction =
@@ -4793,7 +4822,7 @@ export type PlatformModerationControllerLiftReviewResponse =
   PlatformModerationControllerLiftReviewResponses[keyof PlatformModerationControllerLiftReviewResponses];
 
 export type PlatformModerationControllerSuspendEventData = {
-  body?: never;
+  body?: SuspendEventDto;
   path: {
     eventId: string;
   };
@@ -4946,7 +4975,7 @@ export type PlatformModerationControllerSuspendUserResponse =
   PlatformModerationControllerSuspendUserResponses[keyof PlatformModerationControllerSuspendUserResponses];
 
 export type PlatformModerationControllerUnsuspendUserData = {
-  body?: never;
+  body: UnsuspendUserDto;
   path: {
     userId: string;
   };

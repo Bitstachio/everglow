@@ -3752,7 +3752,7 @@
     },
     "/api/v2/admin/events/{eventId}/suspend": {
       "post": {
-        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. When those are all that keeps an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the page said so. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_suspendEvent",
         "parameters": [
           {
@@ -3764,6 +3764,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendEventDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Event suspended (empty data envelope at runtime)"
@@ -3927,7 +3937,7 @@
     },
     "/api/v2/admin/users/{userId}/unsuspend": {
       "post": {
-        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
+        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. ",
         "operationId": "PlatformModerationController_unsuspendUser",
         "parameters": [
           {
@@ -3939,6 +3949,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsuspendUserDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Suspension lifted (empty data envelope at runtime)"
@@ -6851,6 +6871,14 @@
               }
             ]
           },
+          "lossIfSuspended": {
+            "description": "What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
           "newestEventReportAt": {
             "format": "date-time",
             "type": "string",
@@ -6898,6 +6926,7 @@
           "coverVersion",
           "lossIfRestored",
           "lossIfReviewEnds",
+          "lossIfSuspended",
           "newestEventReportAt",
           "openReports",
           "organizers",
@@ -7693,6 +7722,35 @@
           "shown"
         ]
       },
+      "ShownBeforeSuspensionDto": {
+        "type": "object",
+        "properties": {
+          "loss": {
+            "description": "`lossIfSuspended` as the page showed it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "loss"
+        ]
+      },
+      "SuspendEventDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "description": "Leave it out from a page that doesn't show the event, such as a report's. That page warned of nothing, so the suspension is then refused when it would delete anything.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownBeforeSuspensionDto"
+              }
+            ]
+          }
+        }
+      },
       "ShownEventStateDto": {
         "type": "object",
         "properties": {
@@ -7766,6 +7824,31 @@
         },
         "required": [
           "title",
+          "shown"
+        ]
+      },
+      "ShownAccountStateDto": {
+        "type": "object",
+        "properties": {
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`suspendedAt` as the page showed it. Null for the id of a deleted account, which has no page: that lifts whatever suspension it left. A date is compared for a deleted account too."
+          }
+        },
+        "required": [
+          "suspendedAt"
+        ]
+      },
+      "UnsuspendUserDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownAccountStateDto"
+          }
+        },
+        "required": [
           "shown"
         ]
       },

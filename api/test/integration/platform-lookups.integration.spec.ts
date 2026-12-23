@@ -236,6 +236,7 @@ describe("Platform lookups (integration)", () => {
         coverVersion: null,
         lossIfRestored: { photos: 3, event: false },
         lossIfReviewEnds: { photos: 3, event: false },
+        lossIfSuspended: { photos: 0, event: false },
         newestEventReportAt: TEST_NOW.toISOString(),
         date: event.date.toISOString().slice(0, 10),
         timezone: event.timezone,

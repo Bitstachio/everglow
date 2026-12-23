@@ -1,6 +1,15 @@
-import { ApiProperty, PickType } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional, PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsDate, IsDefined, IsNotEmpty, IsObject, IsString, MinDate, ValidateNested } from "class-validator";
+import {
+  IsDate,
+  IsDefined,
+  IsNotEmpty,
+  IsObject,
+  IsString,
+  MinDate,
+  ValidateIf,
+  ValidateNested,
+} from "class-validator";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { CreateEventDto } from "src/events/dto/create-event.dto";
@@ -88,4 +97,52 @@ export class RestoreEventDto {
   @ValidateNested()
   @Type(() => ShownEventStateDto)
   shown: ShownEventStateDto;
+}
+
+/** What the page said before a suspension. */
+export class ShownBeforeSuspensionDto {
+  @ApiProperty({ type: EventLossDto, description: "`lossIfSuspended` as the page showed it." })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => EventLossDto)
+  loss: EventLossDto;
+}
+
+export class SuspendEventDto {
+  @ApiPropertyOptional({
+    type: ShownBeforeSuspensionDto,
+    description:
+      "Leave it out from a page that doesn't show the event, such as a report's. That page warned of nothing, so " +
+      "the suspension is then refused when it would delete anything.",
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownBeforeSuspensionDto)
+  shown?: ShownBeforeSuspensionDto;
+}
+
+/** The account as the page showed it when the moderator chose to lift its suspension. */
+export class ShownAccountStateDto {
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "`suspendedAt` as the page showed it. Null for the id of a deleted account, which has no page: that lifts " +
+      "whatever suspension it left. A date is compared for a deleted account too.",
+  })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  suspendedAt: Date | null;
+}
+
+export class UnsuspendUserDto {
+  @ApiProperty({ type: ShownAccountStateDto })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownAccountStateDto)
+  shown: ShownAccountStateDto;
 }

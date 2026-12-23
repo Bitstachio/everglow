@@ -1,6 +1,6 @@
 /**
- * What a moderator is warned with before restoring an event or ending its
- * review, against a real Postgres: each case makes the decision and runs the
+ * What a moderator is warned with before suspending or restoring an event, or
+ * ending its review, against a real Postgres: each case makes the decision and runs the
  * jobs that delete photos, and holds the warning to what they really deleted.
  * Opt-in locally:
  *
@@ -123,6 +123,7 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
   const decide = async (eventId: string, decision: EventDecision) => {
     const shown = await eventAsShown(prisma, eventId, decision);
     if (decision === "RESTORE") await enforcement.restoreEvent(eventId, moderatorId, shown);
+    else if (decision === "SUSPEND") await enforcement.suspendEvent(eventId, moderatorId, shown.loss);
     else await moderation.liftReview(eventId, moderatorId, shown);
   };
 
@@ -220,6 +221,42 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
       await newReport(eventId, { reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE });
 
       expect(await checkedWarning(eventId, "RESTORE")).toEqual({ photos: 0, event: false });
+    });
+  });
+
+  describe("suspending an event", () => {
+    it("loses the event when the report it settles was all that kept it", async () => {
+      const eventId = await newEvent({}, { members: false });
+      await newReport(eventId);
+
+      expect(await checkedWarning(eventId, "SUSPEND")).toEqual({ photos: 2, event: true });
+    });
+
+    it("loses the event after its gallery closed too, but counts no photo that was going anyway", async () => {
+      const eventId = await newEvent(closed(), { members: false });
+      await newReport(eventId);
+
+      expect(await checkedWarning(eventId, "SUSPEND")).toEqual({ photos: 0, event: true });
+    });
+
+    it.each([
+      ["someone is in it", {}, { members: true }, {}],
+      ["its review goes on", underReview(), { members: false }, {}],
+      ["the report is about an intimate image", {}, { members: false }, { reason: "NON_CONSENSUAL_INTIMATE_IMAGE" }],
+      ["it is suspended already", suspendedWhileOpen(), { members: false }, {}],
+    ] as const)("loses nothing when %s", async (_, state, content, report) => {
+      const eventId = await newEvent(state, content);
+      await newReport(eventId, report);
+
+      expect(await checkedWarning(eventId, "SUSPEND")).toEqual({ photos: 0, event: false });
+    });
+
+    it("loses nothing while a photo report is open", async () => {
+      const eventId = await newEvent({}, { members: false });
+      await newReport(eventId);
+      await reportPhoto(eventId);
+
+      expect(await checkedWarning(eventId, "SUSPEND")).toEqual({ photos: 0, event: false });
     });
   });
 
