@@ -175,7 +175,9 @@ describe("keeping a photo that someone else reported meanwhile", () => {
 
     await user.press(await keep());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("This has changed since you opened it.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Someone else reported this too. Check again before you decide.",
+    );
     expect(await screen.findByRole("header", { name: "Photo 2 · 2 reports" })).toBeOnTheScreen();
     expect(screen.getByText("He sent it to everyone")).toBeOnTheScreen();
     expect(mockRouter.back).not.toHaveBeenCalled();
