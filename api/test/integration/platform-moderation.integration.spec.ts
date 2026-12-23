@@ -551,6 +551,47 @@ describe("Platform moderation (integration)", () => {
     });
   });
 
+  // What it counts is in test/db/photos-lost-to-dismissal.db.spec.ts.
+  describe("photosDeletedIfDismissed", () => {
+    const reportPath = adminPath(`reports/${TEST_REPORT_ID}`);
+    const photosDeletedIfDismissed = (response: request.Response) =>
+      (response.body as { data: { photosDeletedIfDismissed: number | null } }).data.photosDeletedIfDismissed;
+
+    beforeEach(() => {
+      asModerator(prisma);
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.event.findUnique.mockResolvedValue({
+        ...buildEvent({ galleryClosesAt: new Date("2026-01-01T00:00:00.000Z") }),
+        _count: { eventAccesses: 3 },
+      } as never);
+      prisma.photo.count.mockResolvedValue(1);
+    });
+
+    it("is in the answer for an open report, and still there after it is put on hold", async () => {
+      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
+      expect(photosDeletedIfDismissed(opened)).toBe(1);
+
+      prisma.report.update.mockResolvedValue(buildReportWithEvidence() as never);
+      const held = await request(httpServer)
+        .put(`${reportPath}/hold`)
+        .set(authHeader())
+        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL" })
+        .expect(200);
+      expect(photosDeletedIfDismissed(held)).toBe(1);
+    });
+
+    it("is null for a report about the caller that nobody else can decide, counting nothing", async () => {
+      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reportedUserId: TEST_USER_ID }) as never);
+      prisma.user.findMany.mockResolvedValue([]);
+
+      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
+
+      expect(photosDeletedIfDismissed(opened)).toBeNull();
+      expect(prisma.photo.count).not.toHaveBeenCalled();
+    });
+  });
+
   it("dismisses a report as the platform", async () => {
     asModerator(prisma);
     prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence() as never);

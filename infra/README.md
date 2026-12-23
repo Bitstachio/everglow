@@ -8,6 +8,9 @@ API to staging. What each file holds is in its header comment; why is in
 [api/docs/alerting.md](../api/docs/alerting.md). [github-actions.tf](github-actions.tf)
 is the Actions identity.
 
+Auth0 tenant settings are a separate Terraform root in
+[`auth0/`](auth0/README.md). They share this state bucket and nothing else.
+
 Each environment's photo storage is one instance of
 [modules/photo-storage](modules/photo-storage): the bucket and its policy, the
 photos KMS key, the image processor and its queue, and the alert on reads by

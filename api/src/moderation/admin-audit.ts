@@ -45,7 +45,13 @@ type AdminAction =
     }
   | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean; descriptionChanged: boolean } }
   | { action: "EVENT_COVER_REMOVED" | "EVENT_REVIEW_LIFTED"; eventId: string }
-  | { action: "EVENT_SUSPENDED" | "EVENT_RESTORED"; eventId: string; details: { closedReports: number } }
+  | { action: "EVENT_SUSPENDED"; eventId: string; details: { closedReports: number } }
+  | {
+      action: "EVENT_RESTORED";
+      eventId: string;
+      /** The closing date, when the gallery got back days it had lost; null when the date didn't change. */
+      details: { closedReports: number; galleryClosesAt: Date | null };
+    }
   | { action: "EVENT_DELETED"; eventId: string; details: { closedReports: number; deletedPhotos: number } }
   | {
       action: "ACCOUNT_SUSPENDED";
