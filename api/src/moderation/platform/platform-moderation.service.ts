@@ -28,6 +28,7 @@ import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { lockEventReports } from "../report-closure";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
+import { eventHasAnotherCover } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
 import { lockEvent, ShownReview, whoEndedReview } from "./event-state";
 import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
@@ -501,6 +502,11 @@ export class PlatformModerationService {
     const report = await tx.report.findUnique({ where: { id: reportId }, include: { evidence: true } });
     if (!report) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     return report;
+  }
+
+  /** Whether removing the reported cover leaves another one that nobody looked at (eventHasAnotherCover). */
+  eventHasAnotherCover(report: ReportWithEvidence, moderatorId: string): Promise<boolean | null> {
+    return eventHasAnotherCover(this.prisma, report, moderatorId);
   }
 
   /**

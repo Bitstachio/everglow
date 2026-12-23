@@ -153,6 +153,17 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
   // For a dashboard that is still open or running from before lossIfDismissed. Remove it once none reads it.
   @ApiProperty({ type: "integer", nullable: true, deprecated: true, description: "Use lossIfDismissed.photos." })
   photosDeletedIfDismissed: number | null;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      "Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the " +
+      "first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. " +
+      "Null when the report isn't about the event itself, when the event is gone or what was reported is no longer " +
+      "known, and on a report about the caller.",
+  })
+  eventHasAnotherCover: boolean | null;
 }
 
 export class PlatformReportListResponseDto {

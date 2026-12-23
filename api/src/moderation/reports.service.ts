@@ -45,6 +45,7 @@ import { recordAdminAction } from "./admin-audit";
 import { CreateReportDto } from "./dto/create-report.dto";
 import { EvidenceService, EvidenceSnapshot } from "./evidence/evidence.service";
 import { ListReportsQueryDto } from "./dto/list-reports-query.dto";
+import { ShownReportsDto } from "./dto/resolve-report.dto";
 import {
   REPORT_RESOLUTION_ACTIONS,
   RESOLUTION_CLOSED_REASON,
@@ -361,6 +362,7 @@ export class ReportsService {
     callerId: string,
     action: ReportResolutionAction,
     memberPhotos?: MemberPhotos,
+    shown?: ShownReportsDto,
   ): Promise<Report> {
     if (memberPhotos && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       throw new BadRequestException(
@@ -436,12 +438,14 @@ export class ReportsService {
     ];
 
     if (dismissing && SEVERE_REPORT_REASONS.includes(loaded.reason)) {
-      return this.dismissSevere(loaded, callerId, sameTarget, closable);
+      return this.dismissSevere(loaded, callerId, sameTarget, closable, shown);
     }
 
     const { resolved, closedReports, removedMember, movedReports, queued } = await this.prisma.$transaction(
       async (tx) => {
         await lockEventReports(tx, event.id);
+        // Before any report's row, as filing takes it: a repeat could wait for the row while this waits for the lock.
+        if (dismissing && shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
         // Guarded on OPEN and the queue so that, of two organizers acting at
         // once, one wins and the other is told, instead of both removing things.
         const [acted] = await tx.report.updateManyAndReturn({
@@ -451,6 +455,9 @@ export class ReportsService {
         if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
 
         const kept = sameTarget ? await keepModeratorReports(tx, { AND: [...closable, sameTarget] }) : null;
+        const closing = kept && (dismissing ? this.dismissedByOrganizer(kept.settled) : kept.settled);
+        if (dismissing && closing && shown) await this.assertNoneUnread(tx, closing, shown);
+
         // A dismissal never closes a severe report: those go to the platform.
         const severeToPlatform =
           dismissing && kept
@@ -465,14 +472,7 @@ export class ReportsService {
           ReportEscalation.SEVERE_DISMISSED,
         );
 
-        const others = kept
-          ? await tx.report.updateMany({
-              where: dismissing
-                ? { AND: [kept.settled, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] }
-                : kept.settled,
-              data: resolution,
-            })
-          : { count: 0 };
+        const others = closing ? await tx.report.updateMany({ where: closing, data: resolution }) : { count: 0 };
 
         // Rows first, inside the transaction; the photo's object goes after the
         // commit (below), as in an event delete.
@@ -550,6 +550,37 @@ export class ReportsService {
     return resolved;
   }
 
+  /** What an organizer's dismissal closes of the reports it settles: the severe ones go to the platform (§3). */
+  private dismissedByOrganizer(settled: Prisma.ReportWhereInput): Prisma.ReportWhereInput {
+    return { AND: [settled, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] };
+  }
+
+  /**
+   * Refuses an organizer's dismissal that would close a report filed after
+   * their screen loaded: nobody has read it, and its reporter couldn't send it
+   * again for days (§2). Severe ones and those about a moderator don't count,
+   * since they go to the platform and are read there.
+   *
+   * Run it under the target's lock, or one could still be saved between this
+   * check and the write that closes them all, and once the report itself is
+   * known to be theirs to decide. Only reports they can list are compared, so
+   * the refusal says nothing of the others.
+   *
+   * @param closing What that write closes.
+   */
+  private async assertNoneUnread(
+    tx: Prisma.TransactionClient,
+    closing: Prisma.ReportWhereInput,
+    shown: ShownReportsDto,
+  ): Promise<void> {
+    const newest = await tx.report.findFirst({
+      where: closing,
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    assertNoNewerReport(shown.newestTargetReportAt, newest?.createdAt ?? null);
+  }
+
   /**
    * An organizer dismissing a severe report hands it to the platform instead
    * of closing it (docs/moderation.md §3): the photo stays hidden until the
@@ -561,11 +592,15 @@ export class ReportsService {
     callerId: string,
     sameTarget: Prisma.ReportWhereInput | null,
     closable: Prisma.ReportWhereInput[],
+    shown?: ShownReportsDto,
   ): Promise<Report> {
     const reportId = loaded.id;
     const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, loaded.eventId);
+      // Before any report's row, as in resolveReport.
+      if (shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
       const kept = sameTarget ? await keepModeratorReports(tx, { AND: [...closable, sameTarget] }) : null;
+      const closing = kept && this.dismissedByOrganizer(kept.settled);
       const severeOthers = kept
         ? await tx.report.findMany({
             where: { AND: [kept.settled, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -582,10 +617,11 @@ export class ReportsService {
       if (!escalated.some((report) => report.id === reportId)) {
         throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
       }
+      if (closing && shown) await this.assertNoneUnread(tx, closing, shown);
 
-      const others = kept
+      const others = closing
         ? await tx.report.updateMany({
-            where: { AND: [kept.settled, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] },
+            where: closing,
             data: {
               status: ReportStatus.DISMISSED,
               closedReason: RESOLUTION_CLOSED_REASON.DISMISS,

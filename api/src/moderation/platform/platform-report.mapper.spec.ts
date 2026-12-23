@@ -3,7 +3,7 @@ import { ReportMapper } from "../mappers/report.mapper";
 import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
 
 describe("PlatformReportMapper", () => {
-  const nowOfEvent = { lossIfDismissed: null, newestTargetReportAt: null };
+  const nowOfEvent = { lossIfDismissed: null, newestTargetReportAt: null, eventHasAnotherCover: false };
   const now = new Date("2026-06-10T12:00:00.000Z");
   const reportId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
   const uploaderId = "22222222-2222-2222-2222-222222222222";

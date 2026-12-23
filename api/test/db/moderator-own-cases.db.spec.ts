@@ -26,6 +26,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
@@ -175,8 +176,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       "restoring the event",
       async (callerId) => enforcement.restoreEvent(eventId, callerId, await eventAsShown(prisma, eventId, "RESTORE")),
     ],
-    ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, { title: "Renamed" })],
-    ["removing the event's cover", (callerId) => enforcement.removeCover(eventId, callerId)],
+    ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, "Renamed", { title: "Db test" })],
+    [
+      "removing the event's cover",
+      (callerId) => enforcement.removeCover(eventId, callerId, coverVersionOf("covers/db-test")!),
+    ],
     ["deleting the event", (callerId) => enforcement.deleteEvent(eventId, callerId)],
     [
       "lifting the event's review",
@@ -598,10 +602,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     });
 
     const pageOf = async (callerId: string) => {
-      const { lossIfRestored, lossIfReviewEnds, newestEventReportAt } = await lookup.open(callerId, eventId);
+      const opened = await lookup.open(callerId, eventId);
+      const { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt } = opened;
       const report = await moderation.getReport(reportId);
       return {
-        event: { lossIfRestored, lossIfReviewEnds, newestEventReportAt },
+        event: { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt },
         report: {
           loss: await reports.lossIfDismissed(report, callerId),
           newestTargetReportAt: await reports.newestTargetReportAt(report, callerId),
@@ -627,6 +632,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
             loss: event.lossIfReviewEnds!,
           }),
       ],
+      ["suspend", (callerId, { event }) => enforcement.suspendEvent(eventId, callerId, event.lossIfSuspended!)],
       [
         "dismiss the report about",
         (callerId, { report }) => reports.resolveAsPlatform(reportId, callerId, "DISMISS", undefined, report),
@@ -683,7 +689,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       await arrange();
       const page = await pageOf(moderatorId);
 
-      expect(page.event).toEqual({ ...restored(isAboutModerator), lossIfReviewEnds: everyPhoto });
+      expect(page.event).toEqual({
+        ...restored(isAboutModerator),
+        lossIfReviewEnds: everyPhoto,
+        lossIfSuspended: { photos: 0, event: false },
+      });
       const { createdAt } = await prisma.report.findUniqueOrThrow({ where: { id: reportId } });
       expect(page.report).toEqual({ loss: everyPhoto, newestTargetReportAt: createdAt });
       expect(await outcomeOf(act(moderatorId, page))).toBe("succeeded");
@@ -699,7 +709,12 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         await arrange();
         const page = await pageOf(moderatorId);
 
-        expect(page.event).toEqual({ lossIfRestored: null, lossIfReviewEnds: null, newestEventReportAt: null });
+        expect(page.event).toEqual({
+          lossIfRestored: null,
+          lossIfReviewEnds: null,
+          lossIfSuspended: null,
+          newestEventReportAt: null,
+        });
         expect(page.report.loss).toBeNull();
         // The rule comes before any comparison with it, which would tell them as much.
         for (const [does, act] of sentBack) {
@@ -709,6 +724,22 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         expect((await pageOf(anotherModeratorId)).event).toMatchObject(restored(isAboutModerator));
       },
     );
+
+    it("lets the last moderator suspend an event nobody is in, knowing that it goes", async () => {
+      reportId = await newReport(aboutEvent());
+      await newReport({ reportedUserId: moderatorId, ...decided });
+      await prisma.eventAccess.deleteMany({ where: { eventId } });
+      // A review would keep it.
+      await prisma.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+      expect((await pageOf(moderatorId)).event.lossIfSuspended).toBeNull();
+      await leaveNobodyElse();
+
+      const { lossIfSuspended } = (await pageOf(moderatorId)).event;
+      // Its photo goes without a suspension too: the gallery has closed.
+      expect(lossIfSuspended).toEqual({ photos: 0, event: true });
+      expect(await outcomeOf(enforcement.suspendEvent(eventId, moderatorId, lossIfSuspended!))).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(true);
+    });
 
     it("is shown on a report about them once nobody else can decide it", async () => {
       photoId = await createPhoto(prisma, eventId, moderatorId);
@@ -895,6 +926,23 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
       // Someone who is given the role can act at once.
       expect(await outcomeOf(moderation.openReport(reportId, await newModerator()))).toBe("succeeded");
+    });
+
+    it("changes nothing in what another report says of the event's cover", async () => {
+      const aboutCover = await newReport(aboutEvent());
+      await prisma.reportEvidence.create({
+        data: { reportId: aboutCover, objectS3Key: "covers/reported", subjectUserId: memberId },
+      });
+      const hasAnotherCover = async () =>
+        moderation.eventHasAnotherCover(await moderation.getReport(aboutCover), moderatorId);
+      expect(await hasAnotherCover()).toBe(true);
+
+      await addMember(prisma, eventId, moderatorId, AccessLevel.PARTICIPANT);
+      await newReport({ reportedUserId: moderatorId });
+      const ofTheirPhoto = await newReport({ ...aboutPhoto(), reportedUserId: null });
+      await prisma.reportEvidence.create({ data: { reportId: ofTheirPhoto, subjectUserId: moderatorId } });
+
+      expect(await hasAnotherCover()).toBe(true);
     });
 
     it("isn't one they filed, or one about somebody else in an event they organize", async () => {

@@ -479,18 +479,22 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     });
   });
 
-  it("stays open when it is filed while the event is being suspended", async () => {
-    await organizes();
+  // A decision on the event itself locks its row, so a report on that event waits for it. This one doesn't.
+  it("stays open when it is filed while they are being removed for another report", async () => {
+    const other = await newReport();
     let late = "";
     // Between the read of what to keep and the write that closes the rest.
     const client = changedAfter(
       prisma,
       "Report",
       "findMany",
-      async () => void (late = await onEvent()),
-      ({ where }) => JSON.stringify(where).includes("formerOrganizers"),
+      async () => void (late = await newReport()),
+      ({ where }) => JSON.stringify(where).includes('"formerOrganizers":{"some"'),
     );
-    await servicesOn(client).enforcement.suspendEvent(eventId, deciderId);
+
+    await servicesOn(client).reports.resolveAsPlatform(other, deciderId, "REMOVE_MEMBER");
+
+    expect(await find(other)).toMatchObject({ status: ReportStatus.ACTIONED });
     expect(await find(late)).toMatchObject({ status: ReportStatus.OPEN });
   });
 

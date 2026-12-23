@@ -53,7 +53,7 @@ export class PlatformReportMapper {
 
   static toResponseDto(
     report: ReportWithEvidence,
-    now: Pick<PlatformReportResponseDto, "lossIfDismissed" | "newestTargetReportAt">,
+    now: Pick<PlatformReportResponseDto, "lossIfDismissed" | "newestTargetReportAt" | "eventHasAnotherCover">,
   ): PlatformReportResponseDto {
     return {
       ...PlatformReportMapper.toListItemDto(report),
