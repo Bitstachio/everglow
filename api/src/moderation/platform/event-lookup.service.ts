@@ -16,6 +16,7 @@ import { EventLimits, EventPlanService, EventUsage, eventsInGalleryState } from 
 import { calendarDateOf, galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
+import { findReportIdsAbout } from "../own-case";
 import {
   EventDetailResponseDto,
   EventListResponseDto,
@@ -122,7 +123,7 @@ export class EventLookupService {
       this.eventPlanService.limitsForEvents(page.items),
       this.eventPlanService.usageFor(eventIds),
       this.findHosts(eventIds),
-      this.countOpenReports(eventIds),
+      this.countOpenReports(eventIds, moderatorId),
     ]);
     this.logger.info(
       {
@@ -154,7 +155,7 @@ export class EventLookupService {
     const [limits, usage, openReports, organizers, members] = await Promise.all([
       this.eventPlanService.limitsOf(event),
       this.eventPlanService.usageFor([eventId]),
-      this.openReportsByQueue(eventId),
+      this.openReportsByQueue(eventId, moderatorId),
       this.prisma.eventAccess.findMany({
         where: { eventId, accessLevel: AccessLevel.ORGANIZER },
         select: memberSelect,
@@ -212,10 +213,16 @@ export class EventLookupService {
     return { items: page.items.map(toMember), nextCursor: page.nextCursor };
   }
 
-  private async openReportsByQueue(eventId: string): Promise<EventOpenReportsDto> {
+  /**
+   * Without the ones about the moderator who asks, here and in
+   * countOpenReports: which queue theirs is in tells them what it is about
+   * (docs/moderation.md §8). GET /admin/reports lists them.
+   */
+  private async openReportsByQueue(eventId: string, moderatorId: string): Promise<EventOpenReportsDto> {
+    const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
     const rows = await this.prisma.report.groupBy({
       by: ["queue"],
-      where: { eventId, status: ReportStatus.OPEN },
+      where: { eventId, status: ReportStatus.OPEN, id: { notIn: aboutThem } },
       _count: { _all: true },
     });
     const inQueue = (queue: ReportQueue) => rows.find((row) => row.queue === queue)?._count._all ?? 0;
@@ -233,10 +240,11 @@ export class EventLookupService {
     return new Map(organizers.map(({ eventId, user }) => [eventId, toPerson(user)]));
   }
 
-  private async countOpenReports(eventIds: string[]): Promise<Map<string | null, number>> {
+  private async countOpenReports(eventIds: string[], moderatorId: string): Promise<Map<string | null, number>> {
+    const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
     const rows = await this.prisma.report.groupBy({
       by: ["eventId"],
-      where: { eventId: { in: eventIds }, status: ReportStatus.OPEN },
+      where: { eventId: { in: eventIds }, status: ReportStatus.OPEN, id: { notIn: aboutThem } },
       _count: { _all: true },
     });
     return new Map(rows.map((row) => [row.eventId, row._count._all]));

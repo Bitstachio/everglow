@@ -25,7 +25,8 @@ export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "repo
   evidence: Pick<ReportEvidence, "subjectUserId"> | null;
 };
 
-const reportSubjectSelect = {
+/** What a ReportSubject is read with. */
+export const reportSubjectSelect = {
   id: true,
   targetType: true,
   eventId: true,
@@ -142,13 +143,21 @@ export const assertNotOwnCase = async (
 /**
  * assertNotOwnCase for a decision on the event itself: the case is its OPEN
  * reports about the event, unless the decision settles others as well.
+ *
+ * Any report about the moderator in the event makes it theirs too, OPEN or
+ * closed, whatever it is about. Were it only one about the event, a refusal
+ * would tell someone who no longer organizes it what kind theirs is.
  */
-export const assertNotOwnEvent = (
+export const assertNotOwnEvent = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   eventId: string,
   reports: Prisma.ReportWhereInput = { eventId, targetType: ReportTargetType.EVENT },
-): Promise<boolean> => assertNotOwnCase(tx, moderatorId, { reports, eventId });
+): Promise<boolean> => {
+  const waits = await ownReportsWaiting(tx, moderatorId, { eventId });
+  if (waits.includes(true)) throw new ApiException("CANNOT_DECIDE_OWN_CASE");
+  return (await assertNotOwnCase(tx, moderatorId, { reports, eventId })) || waits.length > 0;
+};
 
 /**
  * Which of the reports are about the moderator, OPEN or closed: about them,
@@ -201,6 +210,21 @@ export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderator
   ];
 };
 
+/** For each report about the moderator that matches, whether it waits for another one. */
+const ownReportsWaiting = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  matching: Prisma.ReportWhereInput,
+): Promise<boolean[]> => {
+  const reportIds = await findReportIdsAbout(tx, moderatorId);
+  if (reportIds.length === 0) return [];
+  const reports = await tx.report.findMany({
+    where: { AND: [{ id: { in: reportIds } }, matching] },
+    select: reportSubjectSelect,
+  });
+  return [...(await findReportsAbout(tx, moderatorId, reports)).values()];
+};
+
 /**
  * Refuses what could tell a moderator who reported them, while a report about
  * them waits for another moderator (docs/moderation.md §8). Suspending the
@@ -219,13 +243,7 @@ export const assertNoOwnReportWaits = async (
   moderatorId: string,
   within: { eventId?: string | null } = {},
 ): Promise<boolean> => {
-  const reportIds = await findReportIdsAbout(tx, moderatorId);
-  if (reportIds.length === 0) return false;
-  const open = await tx.report.findMany({
-    where: { id: { in: reportIds }, status: ReportStatus.OPEN, ...within },
-    select: reportSubjectSelect,
-  });
-  const waits = [...(await findReportsAbout(tx, moderatorId, open)).values()];
+  const waits = await ownReportsWaiting(tx, moderatorId, { status: ReportStatus.OPEN, ...within });
   if (waits.includes(true)) throw new ApiException("OWN_REPORT_WAITS");
   return waits.length > 0;
 };
@@ -233,7 +251,8 @@ export const assertNoOwnReportWaits = async (
 /**
  * Keeps a report about the moderator shut to them while it waits for another
  * one: who filed it, the note, its evidence and its hold (docs/moderation.md
- * §8). The exception is assertNotOwnCase's, logged as `ownCase` too.
+ * §8). Ask it as soon as the report is read: any other refusal before it says
+ * what kind of report it is. The exception is assertNotOwnCase's, logged as `ownCase` too.
  *
  * @returns Whether the report is about the moderator.
  */
@@ -241,8 +260,9 @@ export const assertNotAboutModerator = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   report: ReportSubject,
+  refusal = (): ApiException => new ApiException("CANNOT_HANDLE_OWN_REPORT", { reportId: report.id }),
 ): Promise<boolean> => {
   const waits = (await findReportsAbout(tx, moderatorId, [report])).get(report.id);
-  if (waits) throw new ApiException("CANNOT_HANDLE_OWN_REPORT", { reportId: report.id });
+  if (waits) throw refusal();
   return waits !== undefined;
 };

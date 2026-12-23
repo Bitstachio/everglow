@@ -61,7 +61,14 @@ import {
   underReviewThreshold,
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
-import { assertNoOwnReportWaits, assertNotOwnCase, findReportsAbout, PlatformCase } from "./own-case";
+import {
+  assertNoOwnReportWaits,
+  assertNotAboutModerator,
+  assertNotOwnCase,
+  findReportsAbout,
+  PlatformCase,
+  reportSubjectSelect,
+} from "./own-case";
 import type { ReportWithEvidence } from "./platform/platform-report.mapper";
 import { PhotoVisibilityService } from "./photo-visibility.service";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
@@ -691,9 +698,15 @@ export class ReportsService {
 
     const loaded = await this.prisma.report.findUnique({
       where: { id: reportId },
-      include: { evidence: { select: { objectS3Key: true, sha256: true } } },
+      include: { evidence: { select: { objectS3Key: true, sha256: true, subjectUserId: true } } },
     });
     if (!loaded) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
+    await assertNotAboutModerator(
+      this.prisma,
+      moderatorId,
+      loaded,
+      () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
+    );
     if (loaded.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
     const removesCover =
       action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
@@ -900,7 +913,8 @@ export class ReportsService {
    *
    * Null for a closed report, and for one about the moderator who asks: the
    * number depends on the event's other reports, which may be about them too
-   * and not theirs to know of.
+   * and not theirs to know of. For the same reason null for one about the event
+   * itself while such a report is OPEN there.
    */
   async photosDeletedIfDismissed(report: ReportWithEvidence, moderatorId: string): Promise<number | null> {
     const { eventId } = report;
@@ -929,8 +943,15 @@ export class ReportsService {
       : [];
     const open = await this.prisma.report.findMany({
       where: { eventId, status: ReportStatus.OPEN },
-      select: { id: true, targetType: true },
+      select: reportSubjectSelect,
     });
+    // Whether theirs holds up the review as well would say what kind it is.
+    if (
+      report.targetType === ReportTargetType.EVENT &&
+      (await findReportsAbout(this.prisma, moderatorId, open)).size > 0
+    ) {
+      return null;
+    }
     const reportIds = [report.id, ...others.map(({ id }) => id)];
     const left = open.filter(({ id }) => !reportIds.includes(id));
     // As liftReviewWhenEventReportsSettled decides it, once the dismissal is saved.

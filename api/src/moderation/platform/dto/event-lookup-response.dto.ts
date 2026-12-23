@@ -76,7 +76,10 @@ export class EventListItemDto extends EventSummaryDto {
   })
   organizer: EventPersonDto | null;
 
-  @ApiProperty({ description: "OPEN reports about the event, its photos or its members, in either queue." })
+  @ApiProperty({
+    description:
+      "OPEN reports about the event, its photos or its members, in either queue, without those about the caller.",
+  })
   openReportCount: number;
 }
 
@@ -163,7 +166,11 @@ export class EventDetailResponseDto extends EventSummaryDto {
   })
   deactivatedAt: Date | null;
 
-  @ApiProperty({ type: EventOpenReportsDto })
+  @ApiProperty({
+    type: EventOpenReportsDto,
+    description:
+      "Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.",
+  })
   openReports: EventOpenReportsDto;
 
   @ApiProperty({

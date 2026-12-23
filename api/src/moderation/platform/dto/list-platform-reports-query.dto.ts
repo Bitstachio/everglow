@@ -26,7 +26,9 @@ export class ListPlatformReportsQueryDto extends CursorPageQueryDto {
     enumName: "ReportQueue",
     isArray: true,
     default: [ReportQueue.PLATFORM],
-    description: "Whose queue (OR). The platform can read the organizers' queue too.",
+    description:
+      "Whose queue (OR). The platform can read the organizers' queue too. aboutCaller has the caller's own from both " +
+      "whatever this says: which queue one is in would tell them what it is about.",
   })
   @IsOptional()
   @Transform(toQueryList)
