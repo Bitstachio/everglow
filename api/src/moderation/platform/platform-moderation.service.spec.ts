@@ -179,7 +179,15 @@ describe("PlatformModerationService", () => {
       [
         "holding it",
         "report.hold.set",
-        () => service.setHold(reportId, moderatorId, new Date(now.getTime() + DAY_MS), "LEGAL", report(), now),
+        () =>
+          service.setHold(
+            reportId,
+            moderatorId,
+            new Date(now.getTime() + DAY_MS),
+            "LEGAL",
+            report({ holdUntil, holdReason: "LEGAL" }),
+            now,
+          ),
       ],
       [
         "releasing its hold",
