@@ -290,10 +290,10 @@ export class IdenticalCopiesService {
    * copies' OPEN reports close as the platform's verdict, except those about a
    * moderator (keepModeratorReports); then the rows go,
    * which hides every copy at once. It takes turns with the verdicts in the
-   * copies' events, then locks the photo rows, in id order: two removals of the
-   * same image (a verdict, confirm, the backfill, the evidence job) would
-   * otherwise deadlock, or write a report for a photo the other just deleted.
-   * The second one finds them gone and does nothing.
+   * copies' events, then locks those events and the photo rows, each in id
+   * order: two removals of the same image (a verdict, confirm, the backfill,
+   * the evidence job) would otherwise deadlock, or write a report for a photo
+   * the other just deleted. The second one finds them gone and does nothing.
    */
   private async removeRows(
     tx: Prisma.TransactionClient,
@@ -302,7 +302,10 @@ export class IdenticalCopiesService {
     sha256: string,
     now: Date,
   ): Promise<{ copies: Copy[]; linked: LinkedReport[]; settled: string[]; moved: EscalatedReport[] }> {
-    await lockEvents(tx, { reports: found.map((copy) => copy.eventId) });
+    const eventIds = found.map((copy) => copy.eventId);
+    await lockEvents(tx, { reports: eventIds });
+    // Before their photos, as a delete of an event takes them. The linked reports need the events anyway.
+    await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ANY (${eventIds}::uuid[]) ORDER BY "id" FOR KEY SHARE`;
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "Photo"
       WHERE "id" IN (${Prisma.join(found.map((copy) => Prisma.sql`${copy.id}::uuid`))})

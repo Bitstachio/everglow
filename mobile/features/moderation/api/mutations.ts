@@ -99,10 +99,10 @@ export const useResolveReportMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation<ReportResponseDto, Error, ResolveRequest>({
-    mutationFn: async ({ reportId, action, photos }) => {
+    mutationFn: async ({ reportId, action, photos, shown }) => {
       const { data } = await reportsControllerResolveReport({
         path: { reportId },
-        body: { action, ...(photos ? { photos } : {}) },
+        body: { action, ...(photos ? { photos } : {}), ...(shown ? { shown } : {}) },
         throwOnError: true,
       });
       return unwrapEnvelope(data);

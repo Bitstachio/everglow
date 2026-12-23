@@ -23,8 +23,6 @@ export const isAlready = <T extends Values<T>>(current: T, wanted: NoInfer<T>): 
 /** A staff action, and what its decision was based on. */
 export interface ShownDecision<T> {
   moderatorId: string;
-  /** What the own-case rule returned. It runs first: it decides whether the caller may be told anything. */
-  ownCase: boolean;
   /** The values the decision depends on, as the moderator's page showed them. */
   shown: Values<T>;
   /** The same values now. */
@@ -66,7 +64,7 @@ const isKeptFrom = async (
  */
 export const assertAsShown = async <T extends Values<T>>(
   tx: Prisma.TransactionClient,
-  { moderatorId, ownCase, shown, current, asked, whoChanged }: ShownDecision<T>,
+  { moderatorId, shown, current, asked, whoChanged }: ShownDecision<T>,
 ): Promise<boolean> => {
   const changed = differing(current, shown);
   if (changed.length === 0) return false;
@@ -75,8 +73,7 @@ export const assertAsShown = async <T extends Values<T>>(
   const byCaller = last?.actorId === moderatorId;
   if (asked.isSo && byCaller && last.action === asked.action) return true;
 
-  // On their own case they learn that it changed, and nothing about who acted on it.
-  if (!last || ownCase || (await isKeptFrom(tx, moderatorId, last))) throw new ChangedSinceShownException(null);
+  if (!last || (await isKeptFrom(tx, moderatorId, last))) throw new ChangedSinceShownException(null);
   const accountOf = await findAuditAccounts(tx, [last.actorId]);
   throw new ChangedSinceShownException({ at: last.createdAt, by: accountOf(last.actorId), byCaller });
 };

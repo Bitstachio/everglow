@@ -123,6 +123,8 @@ describe("report deadlines", () => {
           removalDueAt: dueAt,
           severity: "page",
           hoursLeft: 12,
+          // The database couldn't say: the page goes out all the same.
+          nobodyFree: null,
         },
         expect.any(String),
       );

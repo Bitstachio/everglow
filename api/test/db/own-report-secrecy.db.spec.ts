@@ -556,16 +556,13 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       }
     });
 
-    it("warns them of it when nobody else can decide", async () => {
+    it("says just as little when there is no other moderator", async () => {
       const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
       const eventIn = (answers: Answers) => Object.values(answers)[0];
 
-      expect(eventIn(await toldAbout(usual))).toContain(
-        '"lossIfRestored":null,"lossIfReviewEnds":null,"lossIfSuspended":null,"newestEventReportAt":null',
-      );
-      expect(eventIn(await toldAbout(usual, true))).toMatch(
-        /"lossIfRestored":\{"photos":\d,.*"newestEventReportAt":"20/,
-      );
+      const nothing = '"lossIfRestored":null,"lossIfReviewEnds":null,"lossIfSuspended":null,"newestEventReportAt":null';
+      expect(eventIn(await toldAbout(usual))).toContain(nothing);
+      expect(eventIn(await toldAbout(usual, true))).toContain(nothing);
     });
   });
 

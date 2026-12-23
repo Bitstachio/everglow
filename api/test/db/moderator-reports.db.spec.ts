@@ -602,25 +602,17 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   });
 
   describe("a moderator who filed one of them", () => {
-    const recordedOwnCase = async (reportId: string) =>
-      (await prisma.adminAuditEntry.findFirstOrThrow({ where: { reportId, actorId: deciderId } })).ownCase;
-
-    it.each([
-      ["nobody else could decide it", false],
-      ["another moderator could", true],
-    ])("may decide someone else's, which leaves theirs open, when %s", async (_, another) => {
-      if (another) await setRole(await createUser(prisma, SUB_PREFIX), PlatformRole.MODERATOR);
+    it("may decide someone else's, which leaves theirs open", async () => {
       const theirs = await newReport({ reporterId: deciderId });
       const others = await newReport();
 
       await byPlatform(others, "DISMISS");
 
-      expect(await recordedOwnCase(others)).toBe(false);
+      expect(await find(others)).toMatchObject({ status: ReportStatus.DISMISSED });
       expect(await find(theirs)).toMatchObject({ status: ReportStatus.OPEN });
     });
 
     it("still leaves theirs, and one that would close it, to another moderator", async () => {
-      await setRole(await createUser(prisma, SUB_PREFIX), PlatformRole.MODERATOR);
       const theirs = await newReport({ reporterId: deciderId });
       expect(await outcomeOf(byPlatform(theirs, "DISMISS"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
 

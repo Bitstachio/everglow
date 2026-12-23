@@ -180,8 +180,8 @@ export class EventDetailResponseDto extends EventSummaryDto {
     nullable: true,
     description:
       "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and " +
-      "the photos an open report keeps. Send it back with the restore. Null while another moderator has to decide on " +
-      "the event because it is the caller's own case.",
+      "the photos an open report keeps. Send it back with the restore. Null while the event is the caller's own case, " +
+      "which they can't decide.",
   })
   lossIfRestored: EventLossDto | null;
 

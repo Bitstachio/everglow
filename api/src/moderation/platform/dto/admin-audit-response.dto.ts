@@ -140,7 +140,10 @@ export class AdminAuditEntryResponseDto {
   @ApiProperty({ type: AdminAuditAccountDto, nullable: true, description: "The account it was done to." })
   account: AdminAuditAccountDto | null;
 
-  @ApiProperty({ description: "Whether it was the moderator's own case, with nobody else to take it." })
+  @ApiProperty({
+    description:
+      "Whether it was the moderator's own case. Only in older entries: nobody decides their own case any more.",
+  })
   ownCase: boolean;
 
   @ApiProperty({ type: AdminAuditDetailsDto, nullable: true })

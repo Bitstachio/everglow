@@ -18,7 +18,6 @@ import {
   ReportReason,
   ReportTargetType,
 } from "generated/prisma/client";
-import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
@@ -129,8 +128,6 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     },
   });
   const unknownChange = { lastChange: null };
-  const leaveOnlyMe = () =>
-    prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
 
   beforeAll(async () => {
     await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
@@ -255,19 +252,6 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect(await Promise.all([1, 2, 3].map(() => answerTo(release(page))))).toEqual(["done", "done", "done"]);
 
       expect(await entriesOf(page.id)).toHaveLength(1);
-    });
-
-    it("never names who acted on a report about the moderator, when they may handle it themselves", async () => {
-      const page = await newReport({ reportedUserId: me });
-      await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
-
-      // While another moderator can act, they don't even learn that something changed.
-      await expect(release(page)).rejects.toMatchObject({
-        code: "CANNOT_HANDLE_OWN_REPORT",
-      } satisfies Partial<ApiException>);
-
-      await prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
-      expect(await answerTo(release(page))).toEqual(unknownChange);
     });
 
     it("gives no name for a moderator whose account is being deleted", async () => {
@@ -541,8 +525,6 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       });
       const old = await page();
       await reports.resolveAsPlatform(report.id, someoneElse, "DISMISS");
-      // Until then the event is another moderator's to decide.
-      await leaveOnlyMe();
 
       expect(await answerTo(act(old))).toEqual(unknownChange);
     });
@@ -887,22 +869,6 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       const report = await newReport(aboutTheEvent);
 
       expect(await answerTo(dismiss(report, photos(5)))).toBe("done");
-    });
-
-    it("holds the last moderator to what their page showed on a report about them too", async () => {
-      await leaveOnlyMe();
-      await setEvent({ galleryClosesAt: anHourAgo() });
-      const photoId = await createPhoto(prisma, eventId, me);
-      const onMyPhoto = { targetType: ReportTargetType.PHOTO, photoId, reportedUserId: me };
-      const report = await newReport({ ...onMyPhoto, createdAt: anHourAgo() });
-      const shown = await newestShown(report.id);
-      expect(shown).toEqual(report.createdAt);
-      expect(await answerTo(dismiss(report, photos(0), shown))).toEqual(unknownChange);
-      const since = await newReport(onMyPhoto);
-
-      // The other one waits for a verdict of its own, as every report about a moderator does, so it stops nobody.
-      expect(await answerTo(dismiss(report, photos(1), shown))).toBe("done");
-      expect([await statusOf(report.id), await statusOf(since.id)]).toEqual(["DISMISSED", "OPEN"]);
     });
 
     describe.each([ReportTargetType.PHOTO, ReportTargetType.MEMBER])("on a %s that others report too", (targetType) => {

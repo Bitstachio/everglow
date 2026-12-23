@@ -219,6 +219,7 @@ describe("UsersController (integration)", () => {
     // Account deletion scrubs the subject username off evidence about it.
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
     prisma.photo.deleteMany.mockResolvedValue({ count: 0 });
     prisma.photo.updateMany.mockResolvedValue({ count: 0 });
     // No recent username changes: the username can be changed now.

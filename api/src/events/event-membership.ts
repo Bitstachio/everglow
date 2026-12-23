@@ -110,6 +110,9 @@ export const removeMemberInTransaction = async (
   input: RemoveMemberInput,
 ): Promise<RemovedMember> => {
   const { eventId, userId, removedById, removedByRole, photos, excludePhotoIds = [] } = input;
+  // Before the membership, as a delete of the event or of the account takes them. The ban needs both anyway.
+  await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
+  await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR KEY SHARE`;
   const left = await tx.eventAccess.deleteMany({ where: { eventId, userId } });
   const ban = await tx.eventBan.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { id: true } });
   await tx.eventBan.upsert({
