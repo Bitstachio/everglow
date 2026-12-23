@@ -892,7 +892,7 @@ describe("ReportsService", () => {
 
       await service.reportEvent(eventId, callerId, dto);
 
-      expect(prisma.$executeRaw.mock.calls[0]).toContain(`event-organizers:${eventId}`);
+      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-organizers:${eventId}`]);
       expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
