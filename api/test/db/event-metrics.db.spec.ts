@@ -206,7 +206,6 @@ describeDbSuite("event metrics")("the numbers about events against Postgres", ()
     const photoDays = (days: [string, number][]) => ({
       photoDays: { create: days.map(([day, photos]) => ({ day: date(day), photos })) },
     });
-    const three = { event: { galleryWindowDays: 3 } };
     await newClosed({
       summary: photoDays([
         ["2018-07-01", 5],
@@ -221,19 +220,46 @@ describeDbSuite("event metrics")("the numbers about events against Postgres", ()
     });
     // A photo from after midnight in Toronto, on a western gallery's last evening, stays on its last day.
     await newClosed({
-      ...three,
-      summary: photoDays([
-        ["2018-07-02", 4],
-        ["2018-07-04", 6],
-      ]),
+      event: { timezone: "America/Vancouver", galleryWindowDays: 3 },
+      summary: {
+        openedAt: at("2018-07-01T07:00:00.000Z"),
+        closedAt: at("2018-07-04T06:59:59.999Z"),
+        ...photoDays([
+          ["2018-07-02", 4],
+          ["2018-07-04", 6],
+        ]),
+      },
     });
     await newClosed({ summary: { deactivated: true, ...photoDays([["2018-07-01", 100]]) } });
     await newClosed({ deleted: true, summary: photoDays([["2018-07-01", 100]]) });
 
-    expect((await eventsOf(CLOSED_ON)).photoArrival).toEqual([
+    expect((await eventsOf("2018-07-01", CLOSED_ON)).photoArrival).toEqual([
       { galleryDays: 3, galleries: 1, photos: 10, byDay: [0, 4, 6] },
       { galleryDays: 7, galleries: 2, photos: 11, byDay: [8, 2, 0, 0, 0, 0, 1] },
     ]);
+  });
+
+  it("leaves out a gallery that got days back after a suspension, whose photos would all land on its last day", async () => {
+    // Open for 3 days, suspended on the first and restored on 11 July: it closed at the end of the 13th.
+    await newClosed({
+      event: { galleryWindowDays: 3 },
+      summary: {
+        closedAt: at("2018-07-14T03:59:59.999Z"),
+        photoDays: {
+          create: [
+            { day: date("2018-07-01"), photos: 1 },
+            { day: date("2018-07-11"), photos: 1 },
+            { day: date("2018-07-12"), photos: 2 },
+            { day: date("2018-07-13"), photos: 1 },
+          ],
+        },
+      },
+    });
+
+    const { photoArrival, totals } = await eventsOf("2018-07-13");
+
+    expect(photoArrival).toEqual([]);
+    expect(totals.closed.value).toBe(1);
   });
 
   it("counts an eastern gallery's first evening as its first day", async () => {
@@ -242,6 +268,7 @@ describeDbSuite("event metrics")("the numbers about events against Postgres", ()
       event: { timezone: "America/Halifax", galleryWindowDays: 3 },
       summary: {
         openedAt: at("2018-07-01T03:00:00Z"),
+        closedAt: at("2018-07-04T02:59:59.999Z"),
         photoDays: {
           create: [
             { day: date("2018-06-30"), photos: 1 },
@@ -251,7 +278,7 @@ describeDbSuite("event metrics")("the numbers about events against Postgres", ()
       },
     });
 
-    expect((await eventsOf(CLOSED_ON)).photoArrival[0].byDay).toEqual([3, 0, 0]);
+    expect((await eventsOf("2018-07-03")).photoArrival[0].byDay).toEqual([3, 0, 0]);
   });
 
   it("counts the galleries open now by their members, and full ones by their own plan's limit", async () => {

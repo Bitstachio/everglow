@@ -53,6 +53,7 @@ interface ClosedGallery {
   id: string;
   live: boolean;
   openedAt: Date;
+  closedAt: Date;
   firstGuestAt: Date | null;
   timezone: string;
   /** Null for a gallery that was closed early: its last days never came. */
@@ -133,7 +134,7 @@ export class EventMetricsService {
   /** The members are still there after a gallery closes. Whoever left before that is not. */
   private closedGalleries(from: string, to: string): Promise<ClosedGallery[]> {
     return this.prisma.$queryRaw<ClosedGallery[]>`
-      SELECT s."id", s."contributors" >= ${LIVE_CONTRIBUTORS} AS "live", s."openedAt", guest."firstGuestAt",
+      SELECT s."id", s."contributors" >= ${LIVE_CONTRIBUTORS} AS "live", s."openedAt", s."closedAt", guest."firstGuestAt",
         e."timezone", CASE WHEN NOT s."deactivated" THEN e."galleryWindowDays" END AS "galleryDays"
       FROM "GallerySummary" s
       JOIN "Event" e ON e."id" = s."eventId"
@@ -149,10 +150,16 @@ export class EventMetricsService {
    * On which of its days each photo came. A gallery's days are those of its
    * event's time zone, and photos are kept by reporting day, so a photo from
    * late in a western evening counts toward the next day, or toward the last.
+   *
+   * One that was open for other days than it was given is left out: closed
+   * early, or given days back after a suspension (giveBackSuspendedDays). Its
+   * extra days would all count as its last.
    */
   private async photoArrival(galleries: ClosedGallery[]): Promise<PhotoArrivalDto[]> {
     const whole = galleries.flatMap((gallery) =>
-      gallery.galleryDays === null ? [] : [{ ...gallery, galleryDays: gallery.galleryDays }],
+      gallery.galleryDays !== null && closedOn(gallery) === addDays(openedOn(gallery), gallery.galleryDays - 1)
+        ? [{ ...gallery, galleryDays: gallery.galleryDays }]
+        : [],
     );
     if (whole.length === 0) return [];
 
@@ -211,6 +218,9 @@ const localDay = (at: Date, timezone: string): string =>
   DateTime.fromJSDate(at, { zone: timezone }).toFormat("yyyy-MM-dd");
 
 const openedOn = ({ openedAt, timezone }: ClosedGallery): string => localDay(openedAt, timezone);
+
+/** Its last day: a gallery closes at the end of one (gallerySchedule). */
+const closedOn = ({ closedAt, timezone }: ClosedGallery): string => localDay(closedAt, timezone);
 
 const firstGuestOf = (galleries: ClosedGallery[]): FirstGuestDto => {
   const firstGuest = {
