@@ -338,7 +338,10 @@ describe("PhotoStorageService", () => {
         const asked = buildRow(100, key);
         const earlier = earlierPhoto(asked, 60);
         earlierKey(asked, earlier);
-        tx.photo.updateMany.mockResolvedValue({ count: 1 });
+        tx.photo.updateMany.mockImplementation((({ data }: { data: { createdAt: Date } }) => {
+          tx.photo.findMany.mockResolvedValue([{ ...earlier, ...data }]);
+          return Promise.resolve({ count: 1 });
+        }) as never);
 
         const [reservation] = await service.reserveUploadBytes(event, [asked]);
 
@@ -348,7 +351,7 @@ describe("PhotoStorageService", () => {
           urlSecondsLeft: UPLOAD_URL_TTL_SECONDS,
         });
         const [[renewal]] = tx.photo.updateMany.mock.calls;
-        expect(renewal.where).toEqual({ id: { in: [earlier.id] } });
+        expect(renewal.where).toEqual({ id: { in: [earlier.id] }, status: PhotoStatus.PENDING });
         expect(renewal.data.createdAt).toBeInstanceOf(Date);
         expect(tx.photo.deleteMany).not.toHaveBeenCalled();
         expect(tx.photo.createMany).not.toHaveBeenCalled();

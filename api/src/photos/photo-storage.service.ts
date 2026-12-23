@@ -57,8 +57,7 @@ export class PhotoStorageService {
     return this.lines.inTurn(event.id, async () => {
       try {
         return await reserveOnce().catch((error: unknown) => {
-          // Deleting the event takes its locks in another order, and Postgres ended this side of the deadlock. The
-          // second try finds the event gone, or goes through.
+          // Postgres ended it to resolve a deadlock. The order of the locks avoids those we know (currentPhotos).
           if (isWriteConflict(error)) return reserveOnce();
           throw error;
         });

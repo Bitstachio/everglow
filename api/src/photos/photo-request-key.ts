@@ -7,6 +7,8 @@ import {
   hashRequestDetails,
   REQUEST_KEY_SCOPES,
 } from "src/common/request-keys/request-keys";
+import { lockForTransaction } from "src/prisma/advisory-lock";
+import { photoCopiesLockKey } from "./photo-copies";
 import { UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 
 /** A PENDING photo row to reserve, with the key its uploader's app gave the file, if it sent one. */
@@ -29,8 +31,8 @@ const SCOPE = REQUEST_KEY_SCOPES.UPLOAD_SLOT;
 const hashFile = ({ eventId, contentType, sizeBytes }: UploadReservationRow): string =>
   hashRequestDetails([eventId, contentType, sizeBytes]);
 
-const urlSecondsLeft = ({ createdAt }: Photo): number =>
-  Math.floor((createdAt.getTime() - Date.now()) / 1000) + UPLOAD_URL_TTL_SECONDS;
+const urlSecondsLeft = ({ createdAt }: Photo, now: Date): number =>
+  Math.floor((createdAt.getTime() - now.getTime()) / 1000) + UPLOAD_URL_TTL_SECONDS;
 
 /**
  * The photos earlier requests reserved for these files, by request key. The
@@ -55,18 +57,10 @@ export const reservedEarlier = async (
   const userId = rows[0].addedById;
   const keys = await earlierRequestKeys(tx, userId, SCOPE, [...asked.keys()]);
   const photoIds = [...keys.values()].flatMap(({ resourceId }) => (resourceId ? [resourceId] : []));
-  // From here on nobody confirms or deletes them: one deleted a moment ago is gone, not taken.
-  if (photoIds.length > 0) {
-    await tx.$executeRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY (${photoIds}::uuid[]) FOR UPDATE`;
-  }
-  const photos = new Map(
-    photoIds.length > 0
-      ? (await tx.photo.findMany({ where: { id: { in: photoIds } } })).map((photo) => [photo.id, photo] as const)
-      : [],
-  );
+  const now = new Date();
+  const photos = await currentPhotos(tx, rows[0], photoIds, now);
 
   const gone: string[] = [];
-  const expired: [string, Photo][] = [];
   const reserved = new Map<string, UploadReservation>();
   for (const [key, { detailsHash, resourceId }] of keys) {
     const photo = resourceId ? photos.get(resourceId) : undefined;
@@ -78,21 +72,43 @@ export const reservedEarlier = async (
       throw new ApiException("UPLOAD_REQUEST_KEY_USED");
     }
 
-    const secondsLeft = urlSecondsLeft(photo);
-    if (secondsLeft > 0) reserved.set(key, { ...photo, urlSecondsLeft: secondsLeft });
-    else expired.push([key, photo]);
+    reserved.set(key, { ...photo, urlSecondsLeft: urlSecondsLeft(photo, now) });
   }
   await forgetRequestKeys(tx, userId, SCOPE, gone);
-
-  if (expired.length > 0) {
-    // The hourly cleanup reads createdAt as when the URL was signed, so it leaves the photo alone for the new URL's life.
-    await tx.photo.updateMany({
-      where: { id: { in: expired.map(([, { id }]) => id) } },
-      data: { createdAt: new Date() },
-    });
-    for (const [key, photo] of expired) reserved.set(key, { ...photo, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS });
-  }
   return reserved;
+};
+
+/**
+ * The photos with these ids as they are now, by id. Those whose upload URL has
+ * run out get a full new one.
+ *
+ * Others may be deleting or confirming the same photos. Every lock is taken in
+ * the order they take theirs, so that nobody blocks each other: the event (a
+ * delete), the person's confirms in it, then the photos by id (the jobs that
+ * remove many).
+ */
+const currentPhotos = async (
+  tx: Prisma.TransactionClient,
+  { eventId, addedById }: UploadReservationRow,
+  ids: string[],
+  now: Date,
+): Promise<Map<string, Photo>> => {
+  if (ids.length === 0) return new Map();
+  const read = async () => new Map((await tx.photo.findMany({ where: { id: { in: ids } } })).map((p) => [p.id, p]));
+
+  await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
+  const photos = await read();
+  const expired = [...photos.values()]
+    .filter((photo) => photo.status === PhotoStatus.PENDING && urlSecondsLeft(photo, now) <= 0)
+    .map(({ id }) => id);
+  if (expired.length === 0) return photos;
+
+  await lockForTransaction(tx, photoCopiesLockKey(eventId, addedById));
+  await tx.$executeRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY (${expired}::uuid[]) ORDER BY "id" FOR UPDATE`;
+  // The hourly cleanup reads createdAt as when the URL was signed, so it leaves the photo alone for the new URL's life.
+  await tx.photo.updateMany({ where: { id: { in: expired }, status: PhotoStatus.PENDING }, data: { createdAt: now } });
+  // Read again: one can have been confirmed or deleted while this waited.
+  return read();
 };
 
 /** Keeps the keys of newly reserved rows, in the same transaction as their insert. */
