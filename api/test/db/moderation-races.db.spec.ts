@@ -26,6 +26,7 @@ import { BlocksService } from "src/moderation/blocks.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { ShownBeforeDismissalDto } from "src/moderation/platform/dto/platform-report-actions.dto";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import {
   authorityPreservedUntil,
@@ -337,6 +338,65 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(outcomes.sort()).toEqual(["REPORT_ALREADY_RESOLVED", "succeeded"]);
     });
   });
+
+  describe.each(["photo", "member"] as const)(
+    "dismissing the reports on a %s while someone files another",
+    (target) => {
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 300));
+      let first: string;
+      let shown: ShownBeforeDismissalDto;
+      let file: (prisma: unknown) => Promise<unknown>;
+
+      beforeEach(async () => {
+        const photoId = target === "photo" ? await createPhoto(a, eventId, memberId) : null;
+        const filedAt = new Date(Date.now() - 3_600_000);
+        first = await newReport({ targetType: photoId ? "PHOTO" : "MEMBER", photoId, createdAt: filedAt });
+        shown = { loss: { photos: 0, event: false }, newestTargetReportAt: filedAt };
+        const another = await newMember(AccessLevel.PARTICIPANT);
+        const dto = { reason: ReportReason.OTHER };
+        file = async (prisma) => {
+          const report = photoId
+            ? await reportsOn(prisma).reportPhoto(photoId, another, dto)
+            : await reportsOn(prisma).reportMember(eventId, memberId, another, dto);
+          reportIds.push(report.id);
+          return report;
+        };
+      });
+      const dismissOn = (prisma: unknown) =>
+        outcomeOf(reportsOn(prisma).resolveAsPlatform(first, organizerId, "DISMISS", undefined, shown));
+      const statuses = async () =>
+        (await a.report.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, select: { status: true } })).map(
+          ({ status }) => status,
+        );
+
+      it("waits for one that isn't saved yet, and is refused then", async () => {
+        let dismissed: Promise<unknown> | undefined;
+        await file(
+          changedAfter(a, "Report", "createManyAndReturn", () => {
+            dismissed = dismissOn(b);
+            return pause();
+          }),
+        );
+
+        expect(await dismissed).toBe("CHANGED_SINCE_SHOWN");
+        expect(await statuses()).toEqual(["OPEN", "OPEN"]);
+      });
+
+      it("leaves one open that comes once it has checked", async () => {
+        let filed: Promise<unknown> | undefined;
+        const dismissed = await dismissOn(
+          changedAfter(a, "Report", "updateManyAndReturn", () => {
+            filed = file(b);
+            return pause();
+          }),
+        );
+
+        expect(dismissed).toBe("succeeded");
+        await filed;
+        expect(await statuses()).toEqual(["DISMISSED", "OPEN"]);
+      });
+    },
+  );
 
   describe("a verdict at the same time as another change to the same reports", () => {
     const pause = () => new Promise((resolve) => setTimeout(resolve, 200));

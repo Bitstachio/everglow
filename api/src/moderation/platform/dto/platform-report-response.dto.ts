@@ -131,6 +131,15 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
   })
   lossIfDismissed: EventLossDto | null;
 
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or " +
+      "member. Send it back with a DISMISS. Null once closed, and on a report about the caller.",
+  })
+  newestTargetReportAt: Date | null;
+
   // For a dashboard that is still open or running from before lossIfDismissed. Remove it once none reads it.
   @ApiProperty({ type: "integer", nullable: true, deprecated: true, description: "Use lossIfDismissed.photos." })
   photosDeletedIfDismissed: number | null;

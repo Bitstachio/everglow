@@ -449,9 +449,13 @@ export const ROUTES: MatrixRoute[] = [
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {
     dashboardModerator: "403 EVIDENCE_REPORT_CLOSED",
   }),
-  platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS", shown: { loss: NO_LOSS } }), {
-    dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
-  }),
+  platformReport(
+    "PATCH /admin/reports/:reportId",
+    () => ({ action: "DISMISS", shown: { loss: NO_LOSS, newestTargetReportAt: null } }),
+    {
+      dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
+    },
+  ),
   platformReport(
     "PUT /admin/reports/:reportId/hold",
     () => ({

@@ -64,8 +64,9 @@ import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { assertNotOwnCase, findReportsAbout, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
 import { EventLossDto } from "./platform/dto/event-loss.dto";
+import { ShownBeforeDismissalDto } from "./platform/dto/platform-report-actions.dto";
 import { NOTHING } from "./platform/event-loss";
-import { assertNoMoreLost } from "./platform/shown-state";
+import { assertNoMoreLost, assertNoNewerReport } from "./platform/shown-state";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
@@ -91,7 +92,13 @@ interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reported
   eventTitle: string;
 }
 
-const reportTargetLockKey = ({ targetType, eventId, photoId, reportedUserId }: ReportTarget): string =>
+/** The reports on one target take turns: filing one, and dismissing them all. */
+const reportTargetLockKey = ({
+  targetType,
+  eventId,
+  photoId,
+  reportedUserId,
+}: Pick<Report, "targetType" | "eventId" | "photoId" | "reportedUserId">): string =>
   `report-target:${targetType}:${eventId}:${photoId ?? reportedUserId ?? ""}`;
 
 /** Facts about the target that decide whether a new report is escalated. */
@@ -684,7 +691,7 @@ export class ReportsService {
     moderatorId: string,
     action: ReportResolutionAction,
     memberPhotos?: MemberPhotos,
-    shownLoss?: EventLossDto | null,
+    shown?: ShownBeforeDismissalDto,
   ): Promise<Report> {
     if (memberPhotos && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       throw new BadRequestException(
@@ -768,9 +775,13 @@ export class ReportsService {
         decided,
         () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
       );
-      // More goes than the page warned of when the gallery has closed or the last member has left since.
-      if (!removes && shownLoss !== undefined) {
-        assertNoMoreLost(shownLoss ?? NOTHING, (await this.lossIfDismissed(loaded, moderatorId, tx)) ?? NOTHING);
+      if (!removes && shown) {
+        // A report on a photo or a member is filed under this lock alone. Without it, one could still be
+        // saved between this check and the write that closes them all.
+        await lockForTransaction(tx, reportTargetLockKey(loaded));
+        assertNoNewerReport(shown.newestTargetReportAt, await this.newestTargetReportAt(loaded, moderatorId, tx));
+        // More goes than the page warned of when the gallery has closed or the last member has left since.
+        assertNoMoreLost(shown.loss ?? NOTHING, (await this.lossIfDismissed(loaded, moderatorId, tx)) ?? NOTHING);
       }
 
       const [acted] = await tx.report.updateManyAndReturn({
@@ -955,6 +966,33 @@ export class ReportsService {
       },
     });
     return { photos, event: eventGoes };
+  }
+
+  /**
+   * When the newest report that a platform dismissal of this one would close
+   * was filed, itself included. A page sends it back, so that none is
+   * dismissed that nobody has read.
+   *
+   * Null for a closed report, and for one about the moderator who asks: it
+   * would tell them that somebody reported them again. Nothing is compared for
+   * them then, so one who decides because nobody else can isn't held up.
+   */
+  async newestTargetReportAt(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key" | "subjectUserId"> | null },
+    moderatorId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Date | null> {
+    if (report.status !== ReportStatus.OPEN) return null;
+    if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
+
+    const others = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    if (!others) return report.createdAt;
+    const newest = await db.report.findFirst({
+      where: { OR: [{ id: report.id }, others] },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    return newest?.createdAt ?? null;
   }
 
   /**
