@@ -190,6 +190,15 @@ describeDbSuite("organizer dismissal")("an organizer's dismissal against Postgre
         expect(await reportNow(hidden)).toEqual(WITH_THE_PLATFORM);
       });
 
+      it("isn't held up by an ordinary one that is with the platform already, which stays there", async () => {
+        const escalated = await newReport({ queue: "PLATFORM", createdAt: new Date() });
+
+        expect(await dismiss()).toBe("succeeded");
+
+        expect(await reportNow(onScreen)).toEqual(DISMISSED);
+        expect(await reportNow(escalated)).toEqual(WITH_THE_PLATFORM);
+      });
+
       it("isn't held up by one of their own, which stays open", async () => {
         const { id: own } = await file(organizerId);
 
