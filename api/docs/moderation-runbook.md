@@ -76,16 +76,16 @@ To go back, unset it and deploy.
 | `PUT /admin/reports/:reportId/hold`             | `{ until, reason }`: keep the report and its evidence past the retention window. `until` in the future, at most 3 years away |
 | `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). An actioned intimate image's copy is deleted at once. Takes what the report shows now: `?status=&holdUntil=&holdReason=`, and `&authorityReportedAt=` unless it is null |
 | `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt?, shown: { authorityReference, authorityReportedAt } }`: record a CyberTipline or police report; holds it at least a year from submission. `shown` is what the report shows now, both null when there is none |
-| `POST /admin/events/:eventId/lift-review`       | End an event's review                                                                                     |
+| `POST /admin/events/:eventId/lift-review`       | `{ shown: { underReviewAt, loss } }`: end an event's review. `loss` is the event's `lossIfReviewEnds`: the photos, and maybe the event, that are deleted soon after |
 | `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
-| `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
+| `POST /admin/events/:eventId/restore`           | `{ shown: { suspendedAt, underReviewAt, loss } }`, with the event's `lossIfRestored` as `loss`: lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
 | `PATCH /admin/events/:eventId`                  | `{ title?, description? }`: fix the event's text                                                          |
 | `DELETE /admin/events/:eventId/cover`           | Remove the cover (copied to evidence first)                                                               |
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
 | `POST /admin/users/:userId/unsuspend`           | Lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
 
-**409 `CHANGED_SINCE_SHOWN`** means that the report changed after you opened it, and that nothing was done. `lastChange` says which moderator changed it, when that is known. Open the report again and decide from what it shows now.
+**409 `CHANGED_SINCE_SHOWN`** means that the report or event changed after you opened it, or that the decision would now delete more than it said, and that nothing was done. `lastChange` says which moderator changed it, when that is known. Open it again and decide from what it shows now.
 
 **Look only as far as you need.** Open the evidence only to decide, and never save, copy or forward it. Every look is logged and alerted under your id, and so is every read of the bucket by anyone but the API ([photo-privacy.md](../../docs/photo-privacy.md)).
 
@@ -97,7 +97,7 @@ To go back, unset it and deploy.
 2. Look at the evidence if the reason needs it.
 3. Decide with `PATCH /admin/reports/:reportId`:
    - **Violates the terms:** `REMOVE_PHOTO` for a photo, `REMOVE_MEMBER` for a person (`photos: DELETE` to remove all their photos in the event). On a photo that is already gone, `REMOVE_PHOTO` upholds the report.
-   - **Doesn't:** `DISMISS`. A photo hidden by its reports comes back. After the gallery has closed it is deleted instead, as are all the event's photos once its last event report is dismissed: `photosDeletedIfDismissed` on the report says how many.
+   - **Doesn't:** `DISMISS`. A photo hidden by its reports comes back. After the gallery has closed it is deleted instead, as are all the event's photos once its last event report is dismissed: `photosDeletedIfDismissed` on the report says how many, and a `DISMISS` sends that number (or null) back.
 4. For a report about the event itself, decide on the event:
    - **Fine:** `POST /admin/events/:eventId/restore` dismisses its event reports and lifts the review. Dismissing the last OPEN event report with `PATCH` lifts the review as well.
    - **Fixable:** fix the title or description, or remove the cover, then restore.
