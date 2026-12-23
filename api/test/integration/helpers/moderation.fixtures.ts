@@ -142,8 +142,11 @@ export const SHOWN_EVENT = {
 };
 export const SHOWN_REVIEW = { underReviewAt: SHOWN_EVENT.underReviewAt, loss: SHOWN_EVENT.loss };
 
-/** A dismissal of a report whose page warned of no loss. */
-export const DISMISS_AS_PLATFORM = { action: "DISMISS", shown: { loss: SHOWN_EVENT.loss } };
+/** A dismissal of a report whose page warned of no loss, and showed this as its target's newest report. */
+export const DISMISS_AS_PLATFORM = {
+  action: "DISMISS",
+  shown: { loss: SHOWN_EVENT.loss, newestTargetReportAt: "2026-12-01T00:00:00.000Z" },
+};
 
 /**
  * Every route of PlatformModerationController, with the path as the controller

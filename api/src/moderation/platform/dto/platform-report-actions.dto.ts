@@ -32,6 +32,16 @@ export class ShownBeforeDismissalDto {
   @ValidateNested()
   @Type(() => EventLossDto)
   loss: EventLossDto | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: "`newestTargetReportAt` as the page showed it, null included.",
+  })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  newestTargetReportAt: Date | null;
 }
 
 /**
@@ -44,7 +54,8 @@ export class ResolvePlatformReportDto extends ResolveReportDto {
   @ApiPropertyOptional({
     type: ShownBeforeDismissalDto,
     description:
-      "Required with DISMISS, which is refused when it would now delete more. Leave it out with the other actions.",
+      "Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it " +
+      "out with the other actions.",
   })
   @ValidateIf(
     ({ action }: ResolvePlatformReportDto, value) =>

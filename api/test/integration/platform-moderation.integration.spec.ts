@@ -637,13 +637,24 @@ describe("Platform moderation (integration)", () => {
       expect(lossIfDismissed(held)).toEqual({ photos: 1, event: false });
     });
 
+    it("comes with when the newest report on the same photo was filed", async () => {
+      const createdAt = new Date("2026-12-01T00:00:00.000Z");
+      prisma.report.findFirst.mockResolvedValue({ createdAt } as never);
+
+      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
+
+      expect(opened.body).toMatchObject({ data: { newestTargetReportAt: createdAt.toISOString() } });
+    });
+
     it("is null for a report about the caller that nobody else can decide, counting nothing", async () => {
       prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reportedUserId: TEST_USER_ID }) as never);
       prisma.user.findMany.mockResolvedValue([]);
 
       const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
 
-      expect(opened.body).toMatchObject({ data: { lossIfDismissed: null, photosDeletedIfDismissed: null } });
+      expect(opened.body).toMatchObject({
+        data: { lossIfDismissed: null, photosDeletedIfDismissed: null, newestTargetReportAt: null },
+      });
       expect(prisma.photo.count).not.toHaveBeenCalled();
     });
   });
@@ -1103,12 +1114,20 @@ describe("Platform moderation (integration)", () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  // Each case is a valid dismissal but for what it changes, so the 400 can only come from that.
+  const dismissal = (shown: object) => ({
+    ...DISMISS_AS_PLATFORM,
+    shown: { ...DISMISS_AS_PLATFORM.shown, ...shown },
+  });
+
   it.each([
     ["DISMISS without what the page showed", { action: "DISMISS" }],
-    ["DISMISS without its loss", { action: "DISMISS", shown: {} }],
-    ["DISMISS with a number alone", { action: "DISMISS", shown: { loss: 0 } }],
-    ["DISMISS with a negative number", { action: "DISMISS", shown: { loss: { photos: -1, event: false } } }],
-    ["DISMISS without a word on the event", { action: "DISMISS", shown: { loss: { photos: 1 } } }],
+    ["DISMISS without its loss", dismissal({ loss: undefined })],
+    ["DISMISS with a number alone", dismissal({ loss: 0 })],
+    ["DISMISS with a negative number", dismissal({ loss: { photos: -1, event: false } })],
+    ["DISMISS without a word on the event", dismissal({ loss: { photos: 1 } })],
+    ["DISMISS without the newest report", dismissal({ newestTargetReportAt: undefined })],
+    ["DISMISS with a newest report that is no date", dismissal({ newestTargetReportAt: "today" })],
     ["another action with a loss that can't be read", { action: "REMOVE_PHOTO", shown: { loss: "2" } }],
   ])("returns 400 for %s", async (_name, body) => {
     asModerator(prisma);
