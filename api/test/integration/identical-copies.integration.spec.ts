@@ -303,7 +303,7 @@ describe("Identical copies of a removed image (integration)", () => {
     await request(httpServer)
       .patch(`/${API_GLOBAL_PREFIX}/admin/reports/${TEST_REPORT_ID}`)
       .set(authHeader())
-      .send({ action: "DISMISS", photosDeletedIfDismissed: 0 })
+      .send({ action: "DISMISS", shown: { loss: { photos: 0, event: false } } })
       .expect(200);
 
     expect(prisma.photo.findMany).not.toHaveBeenCalled();

@@ -141,11 +141,12 @@ export const SHOWN_EVENT = {
   suspendedAt: null,
   underReviewAt: "2026-10-30T12:00:00.000Z",
   loss: { photos: 0, event: false },
+  newestEventReportAt: null,
 };
 export const SHOWN_REVIEW = { underReviewAt: SHOWN_EVENT.underReviewAt, loss: SHOWN_EVENT.loss };
 
-/** A dismissal of a report whose page warned of no lost photo. */
-export const DISMISS_AS_PLATFORM = { action: "DISMISS", photosDeletedIfDismissed: 0 };
+/** A dismissal of a report whose page warned of no loss. */
+export const DISMISS_AS_PLATFORM = { action: "DISMISS", shown: { loss: SHOWN_EVENT.loss } };
 
 /**
  * Every route of PlatformModerationController, with the path as the controller

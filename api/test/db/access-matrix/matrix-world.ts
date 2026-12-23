@@ -104,6 +104,8 @@ export type World = {
   eventId: string;
   /** The event's state as a moderator's page shows it. */
   shown: { suspendedAt: Date | null; underReviewAt: Date | null };
+  /** When the report about the event was filed. */
+  reportedAt: Date;
   participantToken: string;
   viewerToken: string;
   photoId: string;
@@ -278,6 +280,7 @@ export const createWorld = async (
           queue: "PLATFORM",
           escalationReasons: ["TARGET_IS_EVENT"],
           escalatedAt: now,
+          createdAt: now,
         },
       ],
     });
@@ -298,7 +301,18 @@ export const createWorld = async (
     await client.event.delete({ where: { id: eventId } });
   }
 
-  return { ids, eventId, shown, participantToken, viewerToken, photoId, pendingPhotoId, reports, deviceId };
+  return {
+    ids,
+    eventId,
+    shown,
+    reportedAt: now,
+    participantToken,
+    viewerToken,
+    photoId,
+    pendingPhotoId,
+    reports,
+    deviceId,
+  };
 };
 
 /** Everything the suite made, events its callers created through the API included. */

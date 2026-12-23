@@ -7,6 +7,7 @@ import {
   PlatformReportListResponseDto,
   PlatformReportResponseDto,
 } from "./dto/platform-report-response.dto";
+import { EventLossDto } from "./dto/event-loss.dto";
 import { ReportAboutCallerDto } from "./dto/report-about-caller.dto";
 
 export type ReportWithEvidence = Report & { evidence: ReportEvidence | null };
@@ -51,11 +52,12 @@ export class PlatformReportMapper {
     };
   }
 
-  static toResponseDto(report: ReportWithEvidence, photosDeletedIfDismissed: number | null): PlatformReportResponseDto {
+  static toResponseDto(report: ReportWithEvidence, lossIfDismissed: EventLossDto | null): PlatformReportResponseDto {
     return {
       ...PlatformReportMapper.toListItemDto(report),
       authorityReference: report.authorityReference,
-      photosDeletedIfDismissed,
+      lossIfDismissed,
+      photosDeletedIfDismissed: lossIfDismissed && lossIfDismissed.photos,
     };
   }
 
