@@ -63,9 +63,17 @@ globalThis.__startClock = (start) => {
     frames = new Map();
     for (const run of current.values()) safely(() => run(now));
   };
-  const moveCss = (step) => {
+  // An animation runs on the browser's clock until it is paused here, so it starts over from 0.
+  const holdCss = () => {
     for (const animation of document.getAnimations()) {
-      if (animation.playState === "running") animation.pause();
+      if (animation.playState !== "running") continue;
+      animation.pause();
+      animation.currentTime = 0;
+    }
+  };
+  const moveCss = (step) => {
+    holdCss();
+    for (const animation of document.getAnimations()) {
       if (animation.playState !== "paused") continue;
       const end = animation.effect.getComputedTiming().endTime;
       const time = (animation.currentTime ?? 0) + step;
@@ -90,7 +98,7 @@ globalThis.__startClock = (start) => {
   return {
     stop: async () => {
       stopped = true;
-      moveCss(0);
+      holdCss();
       await turn();
     },
     move: async (ms) => {
@@ -107,6 +115,7 @@ globalThis.__startClock = (start) => {
     },
     settle: async () => {
       for (let i = 0; i < 12; i++) await turn();
+      if (stopped) holdCss();
     },
   };
 };
