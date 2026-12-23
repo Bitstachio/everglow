@@ -52,7 +52,8 @@ type AdminAction =
       action: "REPORT_AUTHORITY_REPORTED";
       reportId: string;
       eventId: string | null;
-      details: { authorityReportedAt: Date; holdUntil: Date | null };
+      /** Whether another number was replaced: it is gone for good, and neither may be kept here. */
+      details: { authorityReportedAt: Date; holdUntil: Date | null; referenceReplaced: boolean };
     }
   | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean; descriptionChanged: boolean } }
   | { action: "EVENT_COVER_REMOVED" | "EVENT_REVIEW_LIFTED"; eventId: string }

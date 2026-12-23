@@ -4,6 +4,7 @@ import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { EVENT_STATUSES, type EventStatus } from "src/events/events.constants";
 import { EventLimitsResponseDto, EventUsageResponseDto } from "src/plans/dto/event-limits-response.dto";
 import { GALLERY_STATES, type GalleryState } from "src/plans/plans.constants";
+import { EventLossDto } from "./event-loss.dto";
 
 /** Whom the platform sees behind a user id. */
 export class EventPersonDto {
@@ -162,6 +163,29 @@ export class EventDetailResponseDto extends EventSummaryDto {
     description: "When an organizer closed the event early; null otherwise.",
   })
   deactivatedAt: Date | null;
+
+  @ApiProperty({
+    type: EventLossDto,
+    description:
+      "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and " +
+      "the photos an open report keeps. Send it back with the restore.",
+  })
+  lossIfRestored: EventLossDto;
+
+  @ApiProperty({
+    type: EventLossDto,
+    description: "What ending its review now would delete for good soon after. Send it back when you end the review.",
+  })
+  lossIfReviewEnds: EventLossDto;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the " +
+      "ones about the event itself that don't need a verdict of their own. Send it back with the restore.",
+  })
+  newestEventReportAt: Date | null;
 
   @ApiProperty({ type: EventOpenReportsDto })
   openReports: EventOpenReportsDto;

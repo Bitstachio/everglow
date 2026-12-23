@@ -38,6 +38,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   quietLogger,
 } from "./helpers";
@@ -326,13 +327,22 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
     await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date(), underReviewAt: new Date() } });
     const childSafety = await onEvent(CHILD_SAFETY);
     const ordinary = await onEvent(SPAM);
-    await enforcement.restoreEvent(eventId, moderatorId);
+    await enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(prisma, eventId, "RESTORE"));
     expect(await find(ordinary)).toMatchObject({ status: ReportStatus.DISMISSED });
     await expectOpen(childSafety);
     expect(await isUnderReview()).toBe(true);
     await decide(childSafety, "DISMISS");
     expect(await find(childSafety)).toMatchObject({ status: ReportStatus.DISMISSED });
     expect(await isUnderReview()).toBe(false);
+  });
+
+  it("doesn't stop a restore when it was filed after the page was opened: the restore leaves it open", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
+    const shown = await eventAsShown(prisma, eventId, "RESTORE");
+    const childSafety = await onEvent(CHILD_SAFETY);
+
+    await enforcement.restoreEvent(eventId, moderatorId, shown);
+    await expectOpen(childSafety);
   });
 
   it("deleting the event leaves every one of them open, and each can still be upheld", async () => {

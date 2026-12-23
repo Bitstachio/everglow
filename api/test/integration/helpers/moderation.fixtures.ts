@@ -126,6 +126,28 @@ export const buildBlock = (overrides: Partial<BlockWithBlockedUser> = {}): Block
 
 type AdminRoute = readonly [method: "get" | "post" | "put" | "patch" | "delete", path: string, body?: object];
 
+/** A held report as the page showed it, for its release. */
+export const SHOWN_HOLD = { status: "OPEN", holdUntil: "2027-01-01T00:00:00.000Z", holdReason: "LEGAL" };
+export const SHOWN_HOLD_QUERY = new URLSearchParams(SHOWN_HOLD).toString();
+
+/** What the page shows of a report that never went to the authorities. */
+export const NEVER_REPORTED = { authorityReference: null, authorityReportedAt: null };
+
+/** An event under review as the page showed it, with nothing to lose. */
+export const SHOWN_EVENT = {
+  suspendedAt: null,
+  underReviewAt: "2026-10-30T12:00:00.000Z",
+  loss: { photos: 0, event: false },
+  newestEventReportAt: null,
+};
+export const SHOWN_REVIEW = { underReviewAt: SHOWN_EVENT.underReviewAt, loss: SHOWN_EVENT.loss };
+
+/** A dismissal of a report whose page warned of no loss, and showed this as its target's newest report. */
+export const DISMISS_AS_PLATFORM = {
+  action: "DISMISS",
+  shown: { loss: SHOWN_EVENT.loss, newestTargetReportAt: "2026-12-01T00:00:00.000Z" },
+};
+
 /**
  * Every route of PlatformModerationController, with the path as the controller
  * declares it (after `/admin`) and a body that passes validation. A test
@@ -136,17 +158,17 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   ["get", "reports"],
   ["get", "reports/:reportId"],
   ["get", "reports/:reportId/evidence"],
-  ["patch", "reports/:reportId", { action: "DISMISS" }],
+  ["patch", "reports/:reportId", DISMISS_AS_PLATFORM],
   [
     "put",
     "reports/:reportId/hold",
     { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
   ],
-  ["delete", "reports/:reportId/hold"],
-  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123" }],
-  ["post", "events/:eventId/lift-review"],
+  ["delete", `reports/:reportId/hold?${SHOWN_HOLD_QUERY}`],
+  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
+  ["post", "events/:eventId/lift-review", { shown: SHOWN_REVIEW }],
   ["post", "events/:eventId/suspend"],
-  ["post", "events/:eventId/restore"],
+  ["post", "events/:eventId/restore", { shown: SHOWN_EVENT }],
   ["patch", "events/:eventId", { title: "Renamed" }],
   ["delete", "events/:eventId/cover"],
   ["delete", "events/:eventId"],

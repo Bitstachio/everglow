@@ -39,6 +39,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -188,7 +189,7 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       await uphold(reportId);
       const decided = await find(reportId);
 
-      await enforcement.restoreEvent(eventId, moderatorId);
+      await enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(prisma, eventId, "RESTORE"));
 
       expect(await find(reportId)).toEqual({ ...decided, updatedAt: expect.any(Date) as Date });
     });

@@ -1,7 +1,8 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { ArrayMaxSize, ArrayUnique, IsArray, IsISO8601, IsOptional, IsRFC3339, IsUUID } from "class-validator";
+import { ArrayMaxSize, ArrayUnique, IsArray, IsOptional, IsUUID } from "class-validator";
 import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
+import { IsDateTime } from "src/common/validation/is-date-time.decorator";
 import { toQueryList } from "src/common/validation/to-query-list";
 
 /** How many uploaders one list request may ask for. */
@@ -34,10 +35,7 @@ export class ListPhotosQueryDto extends CursorPageQueryDto {
       "capture time). Clients usually send the start of the first selected calendar day.",
   })
   @IsOptional()
-  // A full date-time (no week, ordinal or date-only forms) on a real calendar
-  // day: new Date() parses anything that passes, and 2026-02-30 does not.
-  @IsRFC3339()
-  @IsISO8601({ strict: true })
+  @IsDateTime()
   createdAfter?: string;
 
   @ApiPropertyOptional({
@@ -48,7 +46,6 @@ export class ListPhotosQueryDto extends CursorPageQueryDto {
       "selected calendar day.",
   })
   @IsOptional()
-  @IsRFC3339()
-  @IsISO8601({ strict: true })
+  @IsDateTime()
   createdBefore?: string;
 }

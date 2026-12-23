@@ -38,7 +38,7 @@ const decodeCursor = (sort: OwnCursorSort, cursor: string): Position => {
     name === String(sort) &&
     /^[01]$/.test(rank ?? "") &&
     /^\d{4}-/.test(timestamp) &&
-    !Number.isNaN(at.getTime()) &&
+    at.getTime() >= 0 &&
     at.toISOString() === timestamp &&
     isUUID(id, "loose");
   if (!valid) throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_FORMAT("cursor", cursor));

@@ -11,7 +11,7 @@ import {
 } from "generated/prisma/client";
 import { lockOrganizers } from "src/events/last-organizer";
 import { lockForTransaction } from "src/prisma/advisory-lock";
-import { SEVERE_REPORT_REASONS } from "./moderation.constants";
+import { PLATFORM_ONLY_REPORT_REASONS, SEVERE_REPORT_REASONS } from "./moderation.constants";
 import { keepModeratorReports } from "./moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
 
@@ -48,6 +48,21 @@ export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: st
   // A report whose event is gone has no id to lock on; those few share one lock.
   await lockForTransaction(tx, `event-reports:${eventId ?? "gone"}`);
 };
+
+/**
+ * The OPEN reports about the event itself that suspending or restoring it
+ * settles. Not the intimate-image ones: each asks for one image, the cover, to
+ * be removed within 48 hours, and upholding it removes every identical photo
+ * in other events for good. Nor the child-safety ones, which may have to be
+ * reported to the authorities (NOT_CHILD_SAFETY). Only a verdict on the report
+ * decides those, not a suspension for something else.
+ */
+export const settledWithTheEvent = (eventId: string): Prisma.ReportWhereInput => ({
+  eventId,
+  targetType: ReportTargetType.EVENT,
+  status: ReportStatus.OPEN,
+  reason: { notIn: [...PLATFORM_ONLY_REPORT_REASONS] },
+});
 
 /**
  * The events whose OPEN reports match, for a change that settles reports in
