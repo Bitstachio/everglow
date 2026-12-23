@@ -340,14 +340,15 @@ export class UsersService {
           skipDuplicates: true,
         });
       }
+      await tx.user.delete({ where: { id } });
       // Reports about the account outlive it, but its username does not,
       // except while a child-safety or law-enforcement hold may need it; the
-      // evidence job scrubs those when the hold ends.
+      // evidence job scrubs those when the hold ends. After the delete, which
+      // locks the reports: the evidence job locks a report before its evidence.
       const scrubbed = await tx.reportEvidence.updateMany({
         where: { subjectUserId: id, subjectUsername: { not: null }, report: subjectUsernameScrubbable(new Date()) },
         data: { subjectUsername: null },
       });
-      await tx.user.delete({ where: { id } });
       return {
         suspended: sanctions.suspendedAt !== null,
         bans: sanctions.bans.length,

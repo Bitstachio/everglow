@@ -46,6 +46,7 @@ import {
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|accountraces|";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 describeDbSuite("account races")("account races against Postgres", () => {
   const a = newClient();
@@ -259,6 +260,39 @@ describeDbSuite("account races")("account races against Postgres", () => {
 
       expect(await outcomeOf(decided)).toBe("succeeded");
       expect(await deleted).toBe("deleted");
+    });
+
+    it("doesn't block the purge of an old report about it", async () => {
+      await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: "MEMBER",
+          reportedUserId: memberId,
+          reason: ReportReason.OTHER,
+          status: "ACTIONED",
+          closedReason: "MEMBER_REMOVED",
+          closedByRole: "PLATFORM",
+          resolvedAt: new Date(Date.now() - 400 * DAY_MS),
+          evidence: { create: { subjectUserId: memberId, subjectUsername: "dbtest" } },
+        },
+      });
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The purge has locked the report, and not deleted it yet.
+      const purging = changedAfter(
+        a,
+        undefined as never,
+        "$queryRaw",
+        () => {
+          finish();
+          return untilOneWaits(a);
+        },
+        (args) => /Report[^]*FOR UPDATE/.test(JSON.stringify(args)),
+      );
+
+      expect(await outcomeOf(evidenceOn(purging).runEvidenceJob())).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+      expect(await a.report.count({ where: { eventId } })).toBe(0);
     });
   });
 

@@ -930,9 +930,9 @@ describe("UsersService", () => {
         },
         data: { subjectUsername: null },
       });
-      // In the transaction that deletes the row, so the two can't come apart.
-      expect(prisma.reportEvidence.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.user.delete.mock.invocationCallOrder[0],
+      // The delete locks the reports, and the evidence comes after them (account-races.db.spec.ts).
+      expect(prisma.user.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.reportEvidence.updateMany.mock.invocationCallOrder[0],
       );
     });
 
