@@ -331,7 +331,8 @@ export class PlatformEnforcementService {
         organizers: memberships.map((access) => access.eventId),
         reports: await findReportedEventIds(tx, aboutMember),
       });
-      const ownCase = (await assertNotOwnCase(tx, moderatorId, { reports: { reportedUserId: userId } })) || ownReport;
+      const ownCase =
+        (await assertNotOwnCase(tx, moderatorId, { reports: { reportedUserId: userId }, keptBy: {} })) || ownReport;
       await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } }).catch((error: unknown) => {
         // Their account was deleted since the read above.
         if (!isRecordNotFound(error)) throw error;

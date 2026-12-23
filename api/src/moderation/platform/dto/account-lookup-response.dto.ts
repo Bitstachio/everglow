@@ -39,7 +39,11 @@ export class AccountSummaryDto {
 
 /** An account in the platform's list. */
 export class AccountListItemDto extends AccountSummaryDto {
-  @ApiProperty({ description: "Reports about the account or its photos, in either queue, OPEN and closed." })
+  @ApiProperty({
+    description:
+      "Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, " +
+      "every report GET /admin/reports lists under aboutCaller.",
+  })
   reportsReceivedCount: number;
 }
 
@@ -119,7 +123,12 @@ export class AccountDetailResponseDto extends AccountSummaryDto {
   })
   termsAcceptedAt: Date | null;
 
-  @ApiProperty({ type: ReportCountsDto, description: "Reports about the account or its photos, in either queue." })
+  @ApiProperty({
+    type: ReportCountsDto,
+    description:
+      "Reports about the account or its photos, in either queue. On the caller's own account, every report " +
+      "GET /admin/reports lists under aboutCaller.",
+  })
   reportsReceived: ReportCountsDto;
 
   @ApiProperty({

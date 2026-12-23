@@ -37,6 +37,8 @@ A moderator or admin can't be suspended, by themselves or by anyone else (403 `C
 
 **While a report about you is open, you can't suspend any account**, nor remove a member from the event it is about: 403 `OWN_REPORT_WAITS`, whoever it is. This doesn't mean that they reported you. The answer is the same for everyone, so that it tells you nothing. Ask another moderator to do it, and to decide the report about you: then you can again. Photos can still be removed and other events suspended ([moderation.md §8](../../docs/moderation.md)).
 
+**When two moderators are both reported in one event and there is no third,** neither can remove the other while both reports are open. Don't dismiss a report that is right to get past this: the owner gives a third person the role (the SQL above), who decides both.
+
 **A report about you stays shut to you** while another moderator can act, even one who filed it: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
 
 **When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Keep more than one moderator in `alert_emails`, so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:

@@ -20,6 +20,9 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
+import { isEventLeftToAnother } from "src/moderation/own-case";
+import { EventLookupService } from "src/moderation/platform/event-lookup.service";
+import { EventPlanService } from "src/plans/event-plan.service";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
@@ -424,6 +427,315 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         await prisma.user.count({ where: { suspendedAt: { not: null }, providerSub: { startsWith: SUB_PREFIX } } }),
       ).toBe(0);
     });
+  });
+
+  describe("a decision every moderator is part of", () => {
+    const decided = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
+    const aboutBoth = async (state: Partial<Prisma.ReportUncheckedCreateInput>) => {
+      await newReport({ reportedUserId: moderatorId, ...state });
+      await newReport({ reportedUserId: anotherModeratorId, ...state });
+    };
+    const verdictOnTheEvent: Decision = async (callerId) => {
+      const open = await prisma.report.findFirst({ where: { eventId, targetType: "EVENT", status: "OPEN" } });
+      return reports.resolveAsPlatform(open?.id ?? (await newReport(aboutEvent())), callerId, "DISMISS");
+    };
+    const refusalOf = (decision: string) =>
+      decision === "a verdict on the event" ? "CANNOT_RESOLVE_OWN_REPORT" : "CANNOT_DECIDE_OWN_CASE";
+    const decisions: [string, Decision][] = [...eventDecisions, ["a verdict on the event", verdictOnTheEvent]];
+
+    describe.each(decisions)("%s", (name, decide) => {
+      it.each(["the first", "the second"])("is for %s of two who were both reported there", async (who) => {
+        await aboutBoth(decided);
+
+        expect(await outcomeOf(decide(who === "the first" ? moderatorId : anotherModeratorId))).toBe("succeeded");
+        expect(loggedOwnCase()).toBe(true);
+      });
+
+      it("is for a third one, who wasn't", async () => {
+        await aboutBoth(decided);
+        const thirdModeratorId = await newModerator();
+
+        expect(await outcomeOf(decide(moderatorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(decide(anotherModeratorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(decide(thirdModeratorId))).toBe("succeeded");
+        expect(loggedOwnCase()).toBe(false);
+      });
+
+      it("is for the one who was reported there, not for the one who organizes it", async () => {
+        await newReport({ reportedUserId: moderatorId, ...decided });
+        await organize(anotherModeratorId);
+
+        expect(await outcomeOf(decide(anotherModeratorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
+        expect(loggedOwnCase()).toBe(true);
+      });
+
+      it("waits for the open reports about both, which they decide for each other", async () => {
+        await aboutBoth({});
+        const [aboutThem, aboutTheOther] = reportIds.slice(-2);
+
+        expect(await outcomeOf(decide(moderatorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(decide(anotherModeratorId))).toBe(refusalOf(name));
+        expect(await outcomeOf(verdict(aboutTheOther, "DISMISS")(moderatorId))).toBe("succeeded");
+        expect(await outcomeOf(verdict(aboutThem, "DISMISS")(anotherModeratorId))).toBe("succeeded");
+        expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
+      });
+    });
+
+    it.each(eventDecisions)(
+      "%s is for the one who organizes it while a report about the other one waits for them",
+      async (_name, decide) => {
+        await newReport({ reportedUserId: moderatorId });
+        await organize(anotherModeratorId);
+
+        expect(await outcomeOf(decide(moderatorId))).toBe("CANNOT_DECIDE_OWN_CASE");
+        expect(await outcomeOf(decide(anotherModeratorId))).toBe("succeeded");
+        expect(loggedOwnCase()).toBe(true);
+      },
+    );
+
+    // Every way each of two can be part of it. Only while both have an open report does it wait, and only for these.
+    it("is always somebody's to take", async () => {
+      const parts: Record<string, (id: string) => Promise<unknown>> = {
+        none: () => Promise.resolve(),
+        organizes: (id) => organize(id),
+        "filed a report on the event": (id) => newReport({ ...aboutEvent(), reporterId: id }),
+        "was reported": (id) => newReport({ reportedUserId: id, ...decided }),
+        "is reported": (id) => newReport({ reportedUserId: id }),
+        "organized it when it was reported": async (id) => {
+          await organize(id);
+          await newReport({ ...aboutEvent(), ...decided, reporterId: null });
+          await prisma.eventAccess.deleteMany({ where: { eventId, userId: id } });
+        },
+        "organized it, and that report is open": async (id) => {
+          await organize(id);
+          await newReport({ ...aboutEvent(), reporterId: null });
+          await prisma.eventAccess.deleteMany({ where: { eventId, userId: id } });
+        },
+      };
+      const isLeft = () =>
+        Promise.all([moderatorId, anotherModeratorId].map((id) => isEventLeftToAnother(prisma, id, eventId)));
+      const waited: string[] = [];
+      const nobody: string[] = [];
+      for (const [one, makeOne] of Object.entries(parts)) {
+        for (const [other, makeOther] of Object.entries(parts)) {
+          await makeOne(moderatorId);
+          await makeOther(anotherModeratorId);
+          if ((await isLeft()).every(Boolean)) {
+            waited.push(`${one} / ${other}`);
+            // Round by round, since a verdict on the event waits for the one on a member.
+            for (const reportId of [...reportIds, ...reportIds]) {
+              for (const id of [moderatorId, anotherModeratorId]) await outcomeOf(verdict(reportId, "DISMISS")(id));
+            }
+            if ((await isLeft()).every(Boolean)) nobody.push(`${one} / ${other}`);
+          }
+          await prisma.report.deleteMany({ where: { id: { in: reportIds.splice(0) } } });
+          await prisma.eventAccess.deleteMany({
+            where: { eventId, userId: { in: [moderatorId, anotherModeratorId] } },
+          });
+        }
+      }
+
+      const former = "organized it, and that report is open";
+      expect(waited).toEqual(["is reported / is reported", `is reported / ${former}`, `${former} / is reported`]);
+      expect(nobody).toEqual([]);
+    });
+
+    it("leaves an account to the one who reported it while a report about the other one waits", async () => {
+      await newReport({ reporterId: moderatorId });
+      await newReport({ reportedUserId: anotherModeratorId });
+
+      expect(await outcomeOf(enforcement.suspendUser(memberId, anotherModeratorId))).toBe("OWN_REPORT_WAITS");
+      expect(await outcomeOf(enforcement.suspendUser(memberId, moderatorId))).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(true);
+    });
+
+    it("leaves a removal to the one who reported the member while a report about the other one waits", async () => {
+      const removal = verdict(await newReport({ reporterId: moderatorId }), "REMOVE_MEMBER");
+      await newReport({ reportedUserId: anotherModeratorId });
+
+      expect(await outcomeOf(removal(anotherModeratorId))).toBe("OWN_REPORT_WAITS");
+      expect(await outcomeOf(removal(moderatorId))).toBe("succeeded");
+      expect(loggedOwnCase()).toBe(true);
+    });
+
+    // The runbook says what to do then (api/docs/moderation-runbook.md).
+    it("leaves the removal of two moderators who are both reported in the event to a third one", async () => {
+      const reported = [moderatorId, anotherModeratorId];
+      const about: string[] = [];
+      for (const reportedUserId of reported) {
+        await addMember(prisma, eventId, reportedUserId, AccessLevel.PARTICIPANT);
+        about.push(await newReport({ reportedUserId }));
+      }
+
+      expect(await outcomeOf(verdict(about[1], "REMOVE_MEMBER")(moderatorId))).toBe("OWN_REPORT_WAITS");
+      expect(await outcomeOf(verdict(about[0], "REMOVE_MEMBER")(anotherModeratorId))).toBe("OWN_REPORT_WAITS");
+
+      await prisma.user.update({ where: { id: reporterId }, data: { platformRole: "MODERATOR" } });
+      await prisma.report.updateMany({ where: { id: { in: about } }, data: { reporterId: null } });
+      for (const id of about) expect(await outcomeOf(verdict(id, "REMOVE_MEMBER")(reporterId))).toBe("succeeded");
+      expect(await prisma.eventAccess.count({ where: { eventId, userId: { in: reported } } })).toBe(0);
+    });
+  });
+
+  // What only a decision needs is kept from whoever has to leave it to another moderator, and from nobody else: they
+  // send it back, so without it they could never decide.
+  describe("what a decision on an event under review would delete, with its gallery closed", () => {
+    const lookup = new EventLookupService(prisma as never, new EventPlanService(prisma as never), logger as never);
+    const decided = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
+    const everyPhoto = { photos: 1, event: false };
+    // The report about an event that a moderator organizes is about them, so a restore leaves it OPEN, and with it the
+    // review that keeps the photos (docs/moderation.md §3).
+    const restored = (isAboutModerator: boolean) => ({
+      lossIfRestored: isAboutModerator ? { photos: 0, event: false } : everyPhoto,
+      newestEventReportAt: isAboutModerator ? null : (expect.any(Date) as Date),
+    });
+    let reportId: string;
+    beforeEach(async () => {
+      const [galleryOpensAt, galleryClosesAt] = [48, 1].map((hours) => new Date(Date.now() - hours * 60 * 60 * 1000));
+      const closed = { galleryOpensAt, galleryClosesAt, galleryClosedAt: galleryClosesAt };
+      await prisma.event.update({ where: { id: eventId }, data: closed });
+    });
+
+    const pageOf = async (callerId: string) => {
+      const { lossIfRestored, lossIfReviewEnds, newestEventReportAt } = await lookup.open(callerId, eventId);
+      const report = await moderation.getReport(reportId);
+      return {
+        event: { lossIfRestored, lossIfReviewEnds, newestEventReportAt },
+        report: {
+          loss: await reports.lossIfDismissed(report, callerId),
+          newestTargetReportAt: await reports.newestTargetReportAt(report, callerId),
+        },
+      };
+    };
+    type Page = Awaited<ReturnType<typeof pageOf>>;
+    const sentBack: [string, (callerId: string, page: Page) => Promise<unknown>][] = [
+      [
+        "restore",
+        async (callerId, { event }) =>
+          enforcement.restoreEvent(eventId, callerId, {
+            ...(await eventAsShown(prisma, eventId, "RESTORE")),
+            loss: event.lossIfRestored!,
+            newestEventReportAt: event.newestEventReportAt,
+          }),
+      ],
+      [
+        "end the review of",
+        async (callerId, { event }) =>
+          moderation.liftReview(eventId, callerId, {
+            ...(await eventAsShown(prisma, eventId, "END_REVIEW")),
+            loss: event.lossIfReviewEnds!,
+          }),
+      ],
+      [
+        "dismiss the report about",
+        (callerId, { report }) => reports.resolveAsPlatform(reportId, callerId, "DISMISS", undefined, report),
+      ],
+    ];
+    type Case = [which: string, arrange: () => Promise<unknown>, isAboutModerator: boolean];
+    const theirOwn: Case[] = [
+      ["they organize", () => organize(moderatorId), true],
+      ["with an open report about them", () => newReport({ reportedUserId: moderatorId }), false],
+      [
+        "they reported",
+        () => prisma.report.update({ where: { id: reportId }, data: { reporterId: moderatorId } }),
+        false,
+      ],
+      ["with an old report about them", () => newReport({ reportedUserId: moderatorId, ...decided }), false],
+    ];
+    const nobodyBetter: Case[] = [
+      ...theirOwn.map(
+        ([what, arrange, isAboutModerator]): Case => [
+          `an event ${what}, as the only moderator`,
+          async () => {
+            await leaveNobodyElse();
+            await arrange();
+          },
+          isAboutModerator,
+        ],
+      ),
+      [
+        "an event in which both moderators were reported",
+        async () => {
+          await newReport({ reportedUserId: moderatorId, ...decided });
+          await newReport({ reportedUserId: anotherModeratorId, ...decided });
+        },
+        false,
+      ],
+      [
+        "an event in which they were reported, and which the other moderator organizes",
+        async () => {
+          await newReport({ reportedUserId: moderatorId, ...decided });
+          await organize(anotherModeratorId);
+        },
+        true,
+      ],
+    ];
+
+    it.each(
+      sentBack.flatMap(([does, act]) =>
+        nobodyBetter.map(
+          ([which, arrange, isAboutModerator]) => [does, which, arrange, act, isAboutModerator] as const,
+        ),
+      ),
+    )("lets them %s %s with just what their page showed", async (does, _which, arrange, act, isAboutModerator) => {
+      reportId = await newReport(aboutEvent());
+      await arrange();
+      const page = await pageOf(moderatorId);
+
+      expect(page.event).toEqual({ ...restored(isAboutModerator), lossIfReviewEnds: everyPhoto });
+      const { createdAt } = await prisma.report.findUniqueOrThrow({ where: { id: reportId } });
+      expect(page.report).toEqual({ loss: everyPhoto, newestTargetReportAt: createdAt });
+      expect(await outcomeOf(act(moderatorId, page))).toBe("succeeded");
+      // Nothing was suspended, and the report and the review stay: that restore changed nothing, so it isn't logged.
+      const changesNothing = does === "restore" && isAboutModerator;
+      expect(loggedOwnCase()).toBe(changesNothing ? undefined : true);
+    });
+
+    it.each(theirOwn)(
+      "isn't shown for an event %s while another moderator can decide",
+      async (_which, arrange, isAboutModerator) => {
+        reportId = await newReport(aboutEvent());
+        await arrange();
+        const page = await pageOf(moderatorId);
+
+        expect(page.event).toEqual({ lossIfRestored: null, lossIfReviewEnds: null, newestEventReportAt: null });
+        expect(page.report.loss).toBeNull();
+        // The rule comes before any comparison with it, which would tell them as much.
+        for (const [does, act] of sentBack) {
+          const refusal = does.startsWith("dismiss") ? "CANNOT_RESOLVE_OWN_REPORT" : "CANNOT_DECIDE_OWN_CASE";
+          expect(await outcomeOf(act(moderatorId, page))).toBe(refusal);
+        }
+        expect((await pageOf(anotherModeratorId)).event).toMatchObject(restored(isAboutModerator));
+      },
+    );
+
+    it("is shown on a report about them once nobody else can decide it", async () => {
+      photoId = await createPhoto(prisma, eventId, moderatorId);
+      await prisma.event.update({ where: { id: eventId }, data: { underReviewAt: null } });
+      reportId = await newReport({ ...aboutPhoto(), reportedUserId: moderatorId });
+
+      expect((await pageOf(moderatorId)).report).toEqual({ loss: null, newestTargetReportAt: null });
+      await leaveNobodyElse();
+      const { report } = await pageOf(moderatorId);
+      expect(report).toEqual({ loss: everyPhoto, newestTargetReportAt: expect.any(Date) as Date });
+      expect(await outcomeOf(reports.resolveAsPlatform(reportId, moderatorId, "DISMISS", undefined, report))).toBe(
+        "succeeded",
+      );
+    });
+  });
+
+  it("leaves the reports about them out of an event's open reports, in the list and on its page", async () => {
+    await newReport();
+    await newReport({ reportedUserId: moderatorId });
+    const lookup = new EventLookupService(prisma as never, new EventPlanService(prisma as never), logger as never);
+    const countsFor = async (callerId: string) => {
+      const { items } = await lookup.search(callerId, { q: eventId });
+      return [items[0].openReportCount, (await lookup.open(callerId, eventId)).openReports.organizers];
+    };
+
+    expect(await countsFor(moderatorId)).toEqual([1, 1]);
+    expect(await countsFor(anotherModeratorId)).toEqual([2, 2]);
   });
 
   describe("a moderator who filed a report about another one", () => {

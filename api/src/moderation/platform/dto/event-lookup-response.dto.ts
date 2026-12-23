@@ -77,7 +77,10 @@ export class EventListItemDto extends EventSummaryDto {
   })
   organizer: EventPersonDto | null;
 
-  @ApiProperty({ description: "OPEN reports about the event, its photos or its members, in either queue." })
+  @ApiProperty({
+    description:
+      "OPEN reports about the event, its photos or its members, in either queue, without those about the caller.",
+  })
   openReportCount: number;
 }
 
@@ -166,28 +169,38 @@ export class EventDetailResponseDto extends EventSummaryDto {
 
   @ApiProperty({
     type: EventLossDto,
+    nullable: true,
     description:
       "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and " +
-      "the photos an open report keeps. Send it back with the restore.",
+      "the photos an open report keeps. Send it back with the restore. Null while another moderator has to decide on " +
+      "the event because it is the caller's own case.",
   })
-  lossIfRestored: EventLossDto;
+  lossIfRestored: EventLossDto | null;
 
   @ApiProperty({
     type: EventLossDto,
-    description: "What ending its review now would delete for good soon after. Send it back when you end the review.",
+    nullable: true,
+    description:
+      "What ending its review now would delete for good soon after. Send it back when you end the review. Null when " +
+      "lossIfRestored is.",
   })
-  lossIfReviewEnds: EventLossDto;
+  lossIfReviewEnds: EventLossDto | null;
 
   @ApiProperty({
     type: Date,
     nullable: true,
     description:
       "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the " +
-      "ones about the event itself that don't need a verdict of their own. Send it back with the restore.",
+      "ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as " +
+      "well when lossIfRestored is.",
   })
   newestEventReportAt: Date | null;
 
-  @ApiProperty({ type: EventOpenReportsDto })
+  @ApiProperty({
+    type: EventOpenReportsDto,
+    description:
+      "Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.",
+  })
   openReports: EventOpenReportsDto;
 
   @ApiProperty({

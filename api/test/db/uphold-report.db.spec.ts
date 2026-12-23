@@ -331,6 +331,27 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
     });
 
+    it("is one about an event in which another report about them is open", async () => {
+      const second = await newModerator();
+      const reportId = await newReport(aboutEvent);
+      await newReport({ reportedUserId: moderatorId });
+      await suspendEvent();
+      expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      await uphold(reportId, second);
+      expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedById: second });
+    });
+
+    it("can be decided on an event in which every moderator was reported", async () => {
+      const second = await newModerator();
+      const closed = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
+      await newReport({ reportedUserId: moderatorId, ...closed });
+      await newReport({ reportedUserId: second, ...closed });
+      const reportId = await newReport(aboutEvent);
+      await suspendEvent();
+      await uphold(reportId);
+      expect(await entries()).toMatchObject([{ action: "REPORT_UPHELD", ownCase: true }]);
+    });
+
     it("is theirs when nobody else is left, and is recorded as their own", async () => {
       const reportId = await newReport({ reporterId: moderatorId });
       await suspendMember();

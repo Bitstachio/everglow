@@ -9,7 +9,7 @@ import { eventStatusOf } from "src/events/events.constants";
 import { galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { normalizeUsername } from "src/users/username";
-import { findReportsAbout } from "../own-case";
+import { findReportIdsAbout, findReportsAbout } from "../own-case";
 import {
   AccountDetailResponseDto,
   AccountEventBanDto,
@@ -100,7 +100,10 @@ export class AccountLookupService {
 
     const page = toKeysetPage(accounts, limit);
     const userIds = page.items.map((account) => account.id);
-    const [events, reports] = await Promise.all([this.countEvents(userIds), this.countReportsReceived(userIds)]);
+    const [events, reports] = await Promise.all([
+      this.countEvents(userIds),
+      this.countReportsReceived(userIds, moderatorId),
+    ]);
     this.logger.info(
       {
         event: "user.listed",
@@ -133,7 +136,7 @@ export class AccountLookupService {
       await Promise.all([
         this.pageOfEvents(userId, {}),
         this.countEvents([userId]),
-        this.reportsAbout(userId),
+        this.reportsAbout(userId, moderatorId),
         this.reportsFiledBy(userId, moderatorId),
         // Nobody is told who blocked them (docs/moderation.md §6), a moderator included.
         this.prisma.userBlock.count({ where: { blockerId: userId, blockedId: { not: moderatorId } } }),
@@ -225,10 +228,10 @@ export class AccountLookupService {
     return bans.map(({ createdAt, event }) => ({ eventId: event.id, title: event.title, bannedAt: createdAt }));
   }
 
-  private async reportsAbout(userId: string): Promise<ReportCountsDto> {
+  private async reportsAbout(userId: string, moderatorId: string): Promise<ReportCountsDto> {
     const rows = await this.prisma.report.groupBy({
       by: ["status"],
-      where: { reportedUserId: userId },
+      where: userId === moderatorId ? await this.aboutThemselves(moderatorId) : { reportedUserId: userId },
       _count: { _all: true },
     });
     return countReports(rows.map(({ status, _count }) => ({ status, count: _count._all })));
@@ -266,12 +269,25 @@ export class AccountLookupService {
     return new Map(rows.map((row) => [row.userId, row._count._all]));
   }
 
-  private async countReportsReceived(userIds: string[]): Promise<Map<string | null, number>> {
+  private async countReportsReceived(userIds: string[], moderatorId: string): Promise<Map<string | null, number>> {
     const rows = await this.prisma.report.groupBy({
       by: ["reportedUserId"],
       where: { reportedUserId: { in: userIds } },
       _count: { _all: true },
     });
-    return new Map(rows.map((row) => [row.reportedUserId, row._count._all]));
+    const received = new Map(rows.map((row) => [row.reportedUserId, row._count._all]));
+    if (userIds.includes(moderatorId)) {
+      received.set(moderatorId, await this.prisma.report.count({ where: await this.aboutThemselves(moderatorId) }));
+    }
+    return received;
+  }
+
+  /**
+   * A moderator's own reports, as GET /admin/reports lists them to them: those
+   * about an event they organize as well. Without these, comparing the two
+   * numbers would tell them what a report is about.
+   */
+  private async aboutThemselves(moderatorId: string): Promise<Prisma.ReportWhereInput> {
+    return { id: { in: await findReportIdsAbout(this.prisma, moderatorId) } };
   }
 }

@@ -19,7 +19,8 @@ export const MODERATION_API_ERRORS = {
   },
   CANNOT_DECIDE_OWN_CASE: {
     status: HttpStatus.FORBIDDEN,
-    message: "The caller organizes the event or has an open report in this case, so another moderator has to decide it",
+    message:
+      "The caller organizes the event, or filed a report in this case or is reported in it, so another moderator has to decide it",
   },
   OWN_REPORT_WAITS: {
     status: HttpStatus.FORBIDDEN,

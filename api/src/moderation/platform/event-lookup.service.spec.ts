@@ -29,6 +29,10 @@ describe("EventLookupService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma = mockDeep<PrismaClient>();
+    // Nothing is about the moderator.
+    prisma.report.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     prisma.event.findMany.mockResolvedValue([event] as never);
     prisma.plan.findUnique.mockResolvedValue(plan as never);
     prisma.eventAccess.findMany.mockResolvedValue([]);

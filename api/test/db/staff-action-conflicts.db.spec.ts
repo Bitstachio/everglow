@@ -126,6 +126,8 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     },
   });
   const unknownChange = { lastChange: null };
+  const leaveOnlyMe = () =>
+    prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
 
   beforeAll(async () => {
     await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
@@ -536,6 +538,8 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       });
       const old = await page();
       await reports.resolveAsPlatform(report.id, someoneElse, "DISMISS");
+      // Until then the event is another moderator's to decide.
+      await leaveOnlyMe();
 
       expect(await answerTo(act(old))).toEqual(unknownChange);
     });
@@ -681,17 +685,19 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect(await answerTo(dismiss(report, photos(5)))).toBe("done");
     });
 
-    it("goes on for a report about the moderator, who is never told the number", async () => {
-      await prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
+    it("holds the last moderator to what their page showed on a report about them too", async () => {
+      await leaveOnlyMe();
       await setEvent({ galleryClosesAt: anHourAgo() });
       const photoId = await createPhoto(prisma, eventId, me);
       const onMyPhoto = { targetType: ReportTargetType.PHOTO, photoId, reportedUserId: me };
       const report = await newReport({ ...onMyPhoto, createdAt: anHourAgo() });
-      expect(await newestShown(report.id)).toBeNull();
+      const shown = await newestShown(report.id);
+      expect(shown).toEqual(report.createdAt);
+      expect(await answerTo(dismiss(report, photos(0), shown))).toEqual(unknownChange);
       const since = await newReport(onMyPhoto);
 
-      expect(await answerTo(dismiss(report, null, null))).toBe("done");
-      // The other one waits for a verdict of its own, as every report about a moderator does.
+      // The other one waits for a verdict of its own, as every report about a moderator does, so it stops nobody.
+      expect(await answerTo(dismiss(report, photos(1), shown))).toBe("done");
       expect([await statusOf(report.id), await statusOf(since.id)]).toEqual(["DISMISSED", "OPEN"]);
     });
 

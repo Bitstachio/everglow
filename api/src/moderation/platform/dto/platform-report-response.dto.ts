@@ -136,7 +136,7 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
       "holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within " +
       "a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed " +
       "meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the " +
-      "caller.",
+      "caller or the event that another moderator has to decide.",
   })
   lossIfDismissed: EventLossDto | null;
 
@@ -145,7 +145,8 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
     nullable: true,
     description:
       "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or " +
-      "member. Send it back with a DISMISS. Null once closed, and on a report about the caller.",
+      "member. Send it back with a DISMISS. Null once closed, and on a report about the caller that another moderator " +
+      "has to decide.",
   })
   newestTargetReportAt: Date | null;
 
