@@ -12,7 +12,8 @@ import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { WORKING_ORGANIZER } from "src/events/last-organizer";
+import { findEventsWithoutWorkingOrganizer } from "src/events/last-organizer";
+import { giveBackSuspendedDays } from "src/photos/gallery-give-back";
 import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isRecordNotFound } from "src/prisma/prisma.errors";
@@ -83,14 +84,18 @@ export class PlatformEnforcementService {
   /**
    * Lifts a suspension and a review together, and dismisses the OPEN reports
    * about the event itself: the event is fine as it is, or fine once fixed.
-   * Its intimate-image ones stay OPEN (settledWithTheEvent).
+   * Its intimate-image ones stay OPEN (settledWithTheEvent). Its gallery gets
+   * back the days the suspension took (giveBackSuspendedDays), whatever number
+   * of events its creator has open by now: a limit is no reason to keep one
+   * suspended.
    */
   async restoreEvent(eventId: string, moderatorId: string): Promise<void> {
     await this.findEvent(eventId);
 
-    const { closed, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { closed, ownCase, galleryClosesAt } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, eventId);
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      const galleryClosesAt = await giveBackSuspendedDays(tx, eventId);
       await tx.event
         .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
@@ -103,12 +108,12 @@ export class PlatformEnforcementService {
         actorId: moderatorId,
         eventId,
         ownCase,
-        details: { closedReports: count },
+        details: { closedReports: count, galleryClosesAt },
       });
-      return { closed: count, ownCase };
+      return { closed: count, ownCase, galleryClosesAt };
     });
     this.logger.info(
-      { event: "event.restored", eventId, moderatorId, closedReports: closed, ownCase, audit: true },
+      { event: "event.restored", eventId, moderatorId, closedReports: closed, galleryClosesAt, ownCase, audit: true },
       "Event restored by the platform",
     );
   }
@@ -297,11 +302,18 @@ export class PlatformEnforcementService {
         where: { ...aboutMember, status: ReportStatus.OPEN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
+      // Read again under the locks: who organizes what may have changed since
+      // the read that chose them.
+      const organized = await tx.eventAccess.findMany({
+        where: { userId, accessLevel: AccessLevel.ORGANIZER },
+        select: { eventId: true },
+      });
+      const unorganized = await findEventsWithoutWorkingOrganizer(
+        tx,
+        organized.map((access) => access.eventId),
+      );
       const suspended = await tx.event.updateMany({
-        where: {
-          suspendedAt: null,
-          eventAccesses: { some: { userId, accessLevel: AccessLevel.ORGANIZER }, none: WORKING_ORGANIZER },
-        },
+        where: { id: { in: unorganized }, suspendedAt: null },
         data: { suspendedAt: now },
       });
       await recordAdminAction(tx, {

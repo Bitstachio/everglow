@@ -501,7 +501,7 @@ export type EventResponseDto = {
    */
   galleryOpensAt: string;
   /**
-   * When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes.
+   * When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Null on a plan that never closes.
    */
   galleryClosesAt: string | null;
   /**
@@ -1009,6 +1009,10 @@ export type EventDetailResponseDto = {
    */
   galleryClosedAt: string | null;
   /**
+   * For a suspended event: when its gallery closes if it is restored now. Later than galleryClosesAt when the suspension cost the gallery days, which a restore gives back; one that closed meanwhile then opens again. The same as galleryClosesAt when it cost none: the gallery hasn't opened yet, had closed before the suspension, or was closed early by an organizer. Null when the event isn't suspended, or its gallery never closes.
+   */
+  galleryClosesAtOnceRestored: string | null;
+  /**
    * When an organizer closed the event early; null otherwise.
    */
   deactivatedAt: string | null;
@@ -1253,6 +1257,10 @@ export type PlatformReportResponseDto = {
    * CyberTipline or police reference. Only on the single report, never on the queue pages.
    */
   authorityReference: string | null;
+  /**
+   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   */
+  photosDeletedIfDismissed: number | null;
 };
 
 export type ResolvePlatformReportDto = {
@@ -1356,6 +1364,10 @@ export type AdminAuditDetailsDto = {
    * ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them.
    */
   suspendedEvents?: number;
+  /**
+   * EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't change.
+   */
+  galleryClosesAt?: string | null;
   /**
    * A verdict: whether it ended the event's review too.
    */
@@ -2029,6 +2041,86 @@ export type SafetyMetricsResponseDto = {
    * Every day of the range, oldest first.
    */
   days: Array<SafetyDayDto>;
+};
+
+/**
+ * LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.
+ */
+export type JobStatus = "LATE" | "FAILING" | "NOT_SEEN" | "RUNNING" | "HEALTHY" | "SWITCHED_OFF";
+
+export type JobHealthDto = {
+  /**
+   * Its lasting name, as in api/docs/alerting.md.
+   */
+  job: string;
+  /**
+   * LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.
+   */
+  status: JobStatus;
+  /**
+   * When it runs, as a cron expression, with or without seconds.
+   */
+  cron: string;
+  /**
+   * The time zone the expression is in.
+   */
+  timeZone: string;
+  /**
+   * The first time it was due after its latest run. Null when nothing is recorded, or it is off.
+   */
+  expectedAt: string | null;
+  lastStartedAt: string | null;
+  lastSucceededAt: string | null;
+  lastFailedAt: string | null;
+  /**
+   * The longest run of the latest day it ran, in milliseconds.
+   */
+  longestMs: number | null;
+  /**
+   * Runs that ended in the last 7 days, today included.
+   */
+  runsLast7Days: number;
+  /**
+   * Those of them that failed.
+   */
+  failuresLast7Days: number;
+};
+
+export type NotificationDeliveriesDto = {
+  /**
+   * Accepted by Apple or Google.
+   */
+  delivered: number;
+  failed: number;
+  /**
+   * Sent, and not known yet.
+   */
+  waiting: number;
+};
+
+export type StuckWorkDto = {
+  /**
+   * Account deletions that used up their tries.
+   */
+  accountDeletions: number;
+  /**
+   * Copies of reported images that failed and wait for the next try.
+   */
+  evidenceCopies: number;
+  /**
+   * Notifications of the last 7 days that were given up on.
+   */
+  notifications: number;
+};
+
+export type AppHealthResponseDto = {
+  checkedAt: string;
+  /**
+   * Every scheduled job, worst first, then by name.
+   */
+  jobs: Array<JobHealthDto>;
+  notifications: NotificationDeliveriesDto;
+  stuck: StuckWorkDto;
 };
 
 export type ApiErrorDto = {
@@ -4975,3 +5067,40 @@ export type MetricsControllerSafetyResponses = {
 };
 
 export type MetricsControllerSafetyResponse = MetricsControllerSafetyResponses[keyof MetricsControllerSafetyResponses];
+
+export type MetricsControllerAppHealthData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/admin/metrics/app-health";
+};
+
+export type MetricsControllerAppHealthErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type MetricsControllerAppHealthError = MetricsControllerAppHealthErrors[keyof MetricsControllerAppHealthErrors];
+
+export type MetricsControllerAppHealthResponses = {
+  /**
+   * How things are now
+   */
+  200: {
+    data: AppHealthResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type MetricsControllerAppHealthResponse =
+  MetricsControllerAppHealthResponses[keyof MetricsControllerAppHealthResponses];

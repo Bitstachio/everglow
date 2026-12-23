@@ -13,7 +13,7 @@ import { AccessLevel, PhotoStatus, PrismaClient } from "generated/prisma/client"
 import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { PhotoStorageService } from "src/photos/photo-storage.service";
-import { UploadReservationRow } from "src/photos/photo-upload-request";
+import { UploadReservationRow } from "src/photos/photo-request-key";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";

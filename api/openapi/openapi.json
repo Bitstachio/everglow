@@ -3704,7 +3704,7 @@
     },
     "/api/v2/admin/events/{eventId}/suspend": {
       "post": {
-        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_suspendEvent",
         "parameters": [
           {
@@ -3743,7 +3743,7 @@
     },
     "/api/v2/admin/events/{eventId}/restore": {
       "post": {
-        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt). 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_restoreEvent",
         "parameters": [
           {
@@ -4365,6 +4365,55 @@
           }
         ],
         "summary": "Get whether moderation keeps up (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/app-health": {
+      "get": {
+        "description": "How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each request uses the database, which sleeps when nobody does, so don't ask on a short timer.",
+        "operationId": "MetricsController_appHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "How things are now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppHealthResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get whether the background work is getting done (platform moderators)",
         "tags": [
           "admin"
         ]
@@ -5578,7 +5627,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes."
+            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Null on a plan that never closes."
           },
           "galleryWindowDays": {
             "type": "number",
@@ -6684,6 +6733,12 @@
             "nullable": true,
             "description": "When the hourly job closed the gallery and removed the photos no open report needs. galleryState is CLOSED from galleryClosesAt on, before the job gets there."
           },
+          "galleryClosesAtOnceRestored": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "For a suspended event: when its gallery closes if it is restored now. Later than galleryClosesAt when the suspension cost the gallery days, which a restore gives back; one that closed meanwhile then opens again. The same as galleryClosesAt when it cost none: the gallery hasn't opened yet, had closed before the suspension, or was closed early by an organizer. Null when the event isn't suspended, or its gallery never closes."
+          },
           "deactivatedAt": {
             "format": "date-time",
             "type": "string",
@@ -6726,6 +6781,7 @@
           "date",
           "galleryWindowDays",
           "galleryClosedAt",
+          "galleryClosesAtOnceRestored",
           "deactivatedAt",
           "openReports",
           "organizers",
@@ -7241,6 +7297,11 @@
             "type": "string",
             "nullable": true,
             "description": "CyberTipline or police reference. Only on the single report, never on the queue pages."
+          },
+          "photosDeletedIfDismissed": {
+            "type": "integer",
+            "nullable": true,
+            "description": "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller."
           }
         },
         "required": [
@@ -7268,7 +7329,8 @@
           "holdUntil",
           "holdReason",
           "evidence",
-          "authorityReference"
+          "authorityReference",
+          "photosDeletedIfDismissed"
         ]
       },
       "ResolvePlatformReportDto": {
@@ -7459,6 +7521,12 @@
           "suspendedEvents": {
             "type": "number",
             "description": "ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them."
+          },
+          "galleryClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't change."
           },
           "reviewLifted": {
             "type": "boolean",
@@ -8910,6 +8978,164 @@
           "byReason",
           "aboutCaller",
           "days"
+        ]
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "LATE",
+          "FAILING",
+          "NOT_SEEN",
+          "RUNNING",
+          "HEALTHY",
+          "SWITCHED_OFF"
+        ],
+        "description": "LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off."
+      },
+      "JobHealthDto": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "example": "event.gallery_close",
+            "description": "Its lasting name, as in api/docs/alerting.md."
+          },
+          "status": {
+            "description": "LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              }
+            ]
+          },
+          "cron": {
+            "type": "string",
+            "example": "0 04 * * *",
+            "description": "When it runs, as a cron expression, with or without seconds."
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "UTC",
+            "description": "The time zone the expression is in."
+          },
+          "expectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The first time it was due after its latest run. Null when nothing is recorded, or it is off."
+          },
+          "lastStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastSucceededAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastFailedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "longestMs": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The longest run of the latest day it ran, in milliseconds."
+          },
+          "runsLast7Days": {
+            "type": "integer",
+            "description": "Runs that ended in the last 7 days, today included."
+          },
+          "failuresLast7Days": {
+            "type": "integer",
+            "description": "Those of them that failed."
+          }
+        },
+        "required": [
+          "job",
+          "status",
+          "cron",
+          "timeZone",
+          "expectedAt",
+          "lastStartedAt",
+          "lastSucceededAt",
+          "lastFailedAt",
+          "longestMs",
+          "runsLast7Days",
+          "failuresLast7Days"
+        ]
+      },
+      "NotificationDeliveriesDto": {
+        "type": "object",
+        "properties": {
+          "delivered": {
+            "type": "integer",
+            "description": "Accepted by Apple or Google."
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Sent, and not known yet."
+          }
+        },
+        "required": [
+          "delivered",
+          "failed",
+          "waiting"
+        ]
+      },
+      "StuckWorkDto": {
+        "type": "object",
+        "properties": {
+          "accountDeletions": {
+            "type": "integer",
+            "description": "Account deletions that used up their tries."
+          },
+          "evidenceCopies": {
+            "type": "integer",
+            "description": "Copies of reported images that failed and wait for the next try."
+          },
+          "notifications": {
+            "type": "integer",
+            "description": "Notifications of the last 7 days that were given up on."
+          }
+        },
+        "required": [
+          "accountDeletions",
+          "evidenceCopies",
+          "notifications"
+        ]
+      },
+      "AppHealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "jobs": {
+            "description": "Every scheduled job, worst first, then by name.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobHealthDto"
+            }
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationDeliveriesDto"
+          },
+          "stuck": {
+            "$ref": "#/components/schemas/StuckWorkDto"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "jobs",
+          "notifications",
+          "stuck"
         ]
       },
       "ApiErrorDto": {

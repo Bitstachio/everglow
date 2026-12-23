@@ -155,6 +155,46 @@ describeDbSuite("account races")("account races against Postgres", () => {
   });
 
   describe("a suspended organizer", () => {
+    it("takes along only the events they organize that nobody else can run", async () => {
+      const [organizer, working, suspended, leaving] = [
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newUser(),
+      ];
+      const earlier = new Date("2026-01-01T00:00:00Z");
+      await a.user.update({ where: { id: suspended }, data: { suspendedAt: earlier } });
+      await startDeletion(leaving);
+      const joined = async (organizerId: string, accessLevel: AccessLevel) => {
+        const id = await newEvent([organizerId]);
+        await addMember(a, id, organizer, accessLevel);
+        return id;
+      };
+
+      const taken = {
+        alone: await newEvent([organizer]),
+        withSuspended: await newEvent([organizer, suspended]),
+        withLeaving: await newEvent([organizer, leaving]),
+      };
+      const kept = {
+        withWorking: await newEvent([organizer, working]),
+        withBoth: await newEvent([organizer, suspended, working]),
+        // Nobody can run these either, but this suspension didn't cause it.
+        asParticipant: await joined(suspended, AccessLevel.PARTICIPANT),
+        asViewer: await joined(leaving, AccessLevel.VIEWER),
+        notTheirs: await newEvent([suspended]),
+      };
+      const before = await newEvent([organizer]);
+      await a.event.update({ where: { id: before }, data: { suspendedAt: earlier } });
+
+      await suspend(a, organizer);
+
+      for (const [name, id] of Object.entries(taken)) expect([name, await isSuspended(id)]).toEqual([name, true]);
+      for (const [name, id] of Object.entries(kept)) expect([name, await isSuspended(id)]).toEqual([name, false]);
+      const untouched = await a.event.findUniqueOrThrow({ where: { id: before } });
+      expect(untouched.suspendedAt).toEqual(earlier);
+    });
+
     it("does not count as the one who stays, until the suspension is lifted", async () => {
       const [suspended, leaving] = [await newUser(), await newUser()];
       const eventId = await newEvent([suspended, leaving]);
@@ -206,6 +246,41 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await outcomeOf(leave.leaveEvent(eventId, leaving))).toBe("succeeded");
       expect(await started[0]).toBe("succeeded");
       expect(await isSuspended(eventId)).toBe(true);
+    });
+
+    describe("in an event that is suspended after its gallery closed", () => {
+      const keptEvent = async (memberIds: string[]) => {
+        const eventId = await newEvent([memberIds[0]]);
+        for (const id of memberIds.slice(1)) await addMember(a, eventId, id, AccessLevel.PARTICIPANT);
+        for (const id of memberIds) await createPhoto(a, eventId, id);
+        const closed = new Date(Date.now() - 60_000);
+        const data = { suspendedAt: closed, galleryClosesAt: closed, galleryClosedAt: closed };
+        await a.event.update({ where: { id: eventId }, data });
+        return eventId;
+      };
+      const deleting = async (id: string, policy: AccountDeletionPhotoPolicy) => {
+        await startDeletion(id);
+        return (await prepOn(a).prepareRelatedData(id, policy)).summary;
+      };
+
+      it("deletes the photos of an account that asks for it, and leaves the others'", async () => {
+        const [host, member] = [await newUser(), await newUser()];
+        const eventId = await keptEvent([host, member]);
+
+        await deleting(member, AccountDeletionPhotoPolicy.DELETE);
+
+        expect(await a.photo.findMany({ where: { eventId }, select: { addedById: true } })).toEqual([
+          { addedById: host },
+        ]);
+      });
+
+      it("deletes the event with the account of its only member", async () => {
+        const host = await newUser();
+        const eventId = await keptEvent([host]);
+
+        expect(await deleting(host, AccountDeletionPhotoPolicy.KEEP)).toMatchObject({ eventsDeleted: 1 });
+        expect(await a.event.count({ where: { id: eventId } })).toBe(0);
+      });
     });
 
     const deleteAccount = async (prisma: unknown, id: string) => {

@@ -16,7 +16,7 @@ import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { reportingDay } from "src/common/utils/reporting-day";
 import { EventsService } from "src/events/events.service";
 import { PhotoStorageService } from "src/photos/photo-storage.service";
-import { UploadReservationRow } from "src/photos/photo-upload-request";
+import { UploadReservationRow } from "src/photos/photo-request-key";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { EventPlanService } from "src/plans/event-plan.service";
 import {

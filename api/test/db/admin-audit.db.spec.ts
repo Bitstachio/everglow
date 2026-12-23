@@ -270,7 +270,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         await newReport(aboutEvent());
         return {
           act: ({ enforcement }) => enforcement.restoreEvent(eventId, moderatorId),
-          entry: { details: { closedReports: 1 } },
+          entry: { details: { closedReports: 1, galleryClosesAt: null } },
         };
       },
     ],

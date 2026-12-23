@@ -109,7 +109,7 @@ export class PlatformReportListItemDto extends ReportResponseDto {
   evidence: ReportEvidenceSummaryDto | null;
 }
 
-/** A single report as the platform sees it: the queue page's fields plus the authority reference. */
+/** A single report as the platform sees it: the queue page's fields plus the authority reference and what a dismissal deletes. */
 export class PlatformReportResponseDto extends PlatformReportListItemDto {
   @ApiProperty({
     type: String,
@@ -117,6 +117,17 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
     description: "CyberTipline or police reference. Only on the single report, never on the queue pages.",
   })
   authorityReference: string | null;
+
+  @ApiProperty({
+    type: "integer",
+    nullable: true,
+    description:
+      "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day " +
+      "in an event with no members left: the ones that only this report or the review it keeps up still holds after " +
+      "the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. " +
+      "The other verdicts delete what they name. Null once closed, and on a report about the caller.",
+  })
+  photosDeletedIfDismissed: number | null;
 }
 
 export class PlatformReportListResponseDto {
