@@ -186,6 +186,15 @@ export class EventDetailResponseDto extends EventSummaryDto {
   })
   lossIfReviewEnds: EventLossDto;
 
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the " +
+      "ones about the event itself that don't need a verdict of their own. Send it back with the restore.",
+  })
+  newestEventReportAt: Date | null;
+
   @ApiProperty({ type: EventOpenReportsDto })
   openReports: EventOpenReportsDto;
 

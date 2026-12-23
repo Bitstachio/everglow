@@ -53,12 +53,13 @@ export class PlatformReportMapper {
 
   static toResponseDto(
     report: ReportWithEvidence,
-    now: Pick<PlatformReportResponseDto, "photosDeletedIfDismissed" | "eventHasAnotherCover">,
+    now: Pick<PlatformReportResponseDto, "lossIfDismissed" | "eventHasAnotherCover">,
   ): PlatformReportResponseDto {
     return {
       ...PlatformReportMapper.toListItemDto(report),
       authorityReference: report.authorityReference,
       ...now,
+      photosDeletedIfDismissed: now.lossIfDismissed && now.lossIfDismissed.photos,
     };
   }
 

@@ -1,13 +1,14 @@
 import { AdminAuditEntry, Event, Prisma } from "generated/prisma/client";
 import { KEYSET_ORDER_BY } from "src/common/pagination/keyset-cursor";
+import { settledWithTheEvent } from "../report-closure";
 import { EventLossDto } from "./dto/event-loss.dto";
 import { findLastAction } from "./shown-state";
 
 /** A review as the page showed it, with what it said that ending it would delete. */
 export type ShownReview = Pick<Event, "underReviewAt"> & { loss: EventLossDto };
 
-/** The event's state as the page showed it, with what it said that a restore would delete. */
-export type ShownEventState = ShownReview & Pick<Event, "suspendedAt">;
+/** The event's state as the page showed it, with what it said that a restore would delete and dismiss. */
+export type ShownEventState = ShownReview & Pick<Event, "suspendedAt"> & { newestEventReportAt: Date | null };
 
 /** The parts of an event's text that the platform may fix. */
 export type EventText = { title?: string; description?: string | null };
@@ -16,6 +17,19 @@ export type EventText = { title?: string; description?: string | null };
 export const lockEvent = async (tx: Prisma.TransactionClient, eventId: string): Promise<Event | null> => {
   await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
   return tx.event.findUnique({ where: { id: eventId } });
+};
+
+/**
+ * When the newest report that a restore would dismiss was filed. Null without
+ * one. The date and not a count: one closed and one filed leaves that the same.
+ */
+export const newestEventReportAt = async (db: Prisma.TransactionClient, eventId: string): Promise<Date | null> => {
+  const newest = await db.report.findFirst({
+    where: settledWithTheEvent(eventId),
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  return newest?.createdAt ?? null;
 };
 
 /**

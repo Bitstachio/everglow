@@ -35,7 +35,7 @@ describe("PlatformEnforcementService", () => {
     ...overrides,
   });
   const loss = { photos: 0, event: false };
-  const shown = { suspendedAt: null, underReviewAt: null, loss };
+  const shown = { suspendedAt: null, underReviewAt: null, loss, newestEventReportAt: null };
 
   let prisma: DeepMockProxy<PrismaClient>;
   let s3Service: { deleteObject: jest.Mock };

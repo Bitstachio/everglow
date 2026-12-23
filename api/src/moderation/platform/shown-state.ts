@@ -82,6 +82,14 @@ export const assertAsShown = async <T extends Values<T>>(
 };
 
 /**
+ * Refuses to dismiss a report that was filed after the page was opened: nobody
+ * has read it. Fewer reports than the page showed stop nobody.
+ */
+export const assertNoNewerReport = (shown: Date | null, newest: Date | null): void => {
+  if (newest && (!shown || newest > shown)) throw new ChangedSinceShownException(null);
+};
+
+/**
  * Refuses a decision that would now delete more for good than its page said:
  * the gallery closed since, or the last member left. Losing less is no reason
  * to stop anyone. Nobody is named, since time did it.

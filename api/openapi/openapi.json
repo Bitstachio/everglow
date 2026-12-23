@@ -3358,7 +3358,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more photos than photosDeletedIfDismissed said. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -3561,9 +3561,9 @@
           },
           {
             "name": "holdUntil",
-            "required": true,
+            "required": false,
             "in": "query",
-            "description": "`holdUntil` as the page showed it.",
+            "description": "`holdUntil` as the page showed it. Leave it out when it was null.",
             "schema": {
               "format": "date-time",
               "type": "string"
@@ -3571,9 +3571,9 @@
           },
           {
             "name": "holdReason",
-            "required": true,
+            "required": false,
             "in": "query",
-            "description": "`holdReason` as it was shown.",
+            "description": "`holdReason` as the page showed it. Leave it out when it was null.",
             "schema": {
               "$ref": "#/components/schemas/ReportHoldReason"
             }
@@ -3791,7 +3791,7 @@
     },
     "/api/v2/admin/events/{eventId}/restore": {
       "post": {
-        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt), and lossIfRestored how many photos go. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt), and lossIfRestored how many photos go. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. And when a report it would dismiss was filed since (newestEventReportAt). 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
         "operationId": "PlatformModerationController_restoreEvent",
         "parameters": [
           {
@@ -6851,6 +6851,12 @@
               }
             ]
           },
+          "newestEventReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore."
+          },
           "openReports": {
             "$ref": "#/components/schemas/EventOpenReportsDto"
           },
@@ -6892,6 +6898,7 @@
           "coverVersion",
           "lossIfRestored",
           "lossIfReviewEnds",
+          "newestEventReportAt",
           "openReports",
           "organizers",
           "members"
@@ -7407,10 +7414,21 @@
             "nullable": true,
             "description": "CyberTipline or police reference. Only on the single report, never on the queue pages."
           },
+          "lossIfDismissed": {
+            "nullable": true,
+            "description": "What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
           "photosDeletedIfDismissed": {
             "type": "integer",
             "nullable": true,
-            "description": "How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller."
+            "deprecated": true,
+            "description": "Use lossIfDismissed.photos."
           },
           "eventHasAnotherCover": {
             "type": "boolean",
@@ -7444,8 +7462,27 @@
           "holdReason",
           "evidence",
           "authorityReference",
+          "lossIfDismissed",
           "photosDeletedIfDismissed",
           "eventHasAnotherCover"
+        ]
+      },
+      "ShownBeforeDismissalDto": {
+        "type": "object",
+        "properties": {
+          "loss": {
+            "nullable": true,
+            "description": "`lossIfDismissed` as the page showed it, null included.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "loss"
         ]
       },
       "ResolvePlatformReportDto": {
@@ -7468,11 +7505,13 @@
               }
             ]
           },
-          "photosDeletedIfDismissed": {
-            "type": "integer",
-            "minimum": 0,
-            "nullable": true,
-            "description": "`photosDeletedIfDismissed` as the page showed it, null included. Required with DISMISS, which is refused when it would now delete more; leave it out with the other actions."
+          "shown": {
+            "description": "Required with DISMISS, which is refused when it would now delete more. Leave it out with the other actions.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownBeforeDismissalDto"
+              }
+            ]
           }
         },
         "required": [
@@ -7652,12 +7691,19 @@
             "type": "string",
             "nullable": true,
             "description": "`suspendedAt` as the page showed it."
+          },
+          "newestEventReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen."
           }
         },
         "required": [
           "underReviewAt",
           "loss",
-          "suspendedAt"
+          "suspendedAt",
+          "newestEventReportAt"
         ]
       },
       "RestoreEventDto": {

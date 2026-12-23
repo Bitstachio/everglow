@@ -25,8 +25,15 @@ import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
 import { coverVersionOf } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
-import { EventText, lockEvent, ShownEventState, whoChangedSuspension, whoEndedReview } from "./event-state";
-import { assertAsShown, assertNoMoreLost, findLastAction, isAlready } from "./shown-state";
+import {
+  EventText,
+  lockEvent,
+  newestEventReportAt,
+  ShownEventState,
+  whoChangedSuspension,
+  whoEndedReview,
+} from "./event-state";
+import { assertAsShown, assertNoMoreLost, assertNoNewerReport, findLastAction, isAlready } from "./shown-state";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -113,6 +120,8 @@ export class PlatformEnforcementService {
       });
       if (isRepeat) return null;
       assertNoMoreLost(shown.loss, await eventLossAfter(tx, eventId, "RESTORE"));
+      // Nobody can file one until this is saved: a new report waits for the lock on its event.
+      assertNoNewerReport(shown.newestEventReportAt, await newestEventReportAt(tx, eventId));
 
       const galleryClosesAt = await giveBackSuspendedDays(tx, eventId);
       if (isHeld) await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } });

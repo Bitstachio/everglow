@@ -57,7 +57,7 @@ describe("PlatformReportMapper", () => {
     ...overrides,
   });
 
-  const nowOfEvent = { photosDeletedIfDismissed: 0, eventHasAnotherCover: false };
+  const nowOfEvent = { lossIfDismissed: null, eventHasAnotherCover: false };
 
   it("maps a report with no evidence row to evidence: null", () => {
     const dto = PlatformReportMapper.toListItemDto(report({ targetType: "MEMBER", photoId: null, evidence: null }));

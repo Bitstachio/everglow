@@ -28,6 +28,7 @@ import {
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
 import { coverVersionOf } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
+import { newestEventReportAt } from "./event-state";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
 
 const personSelect = {
@@ -153,20 +154,22 @@ export class EventLookupService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const [limits, usage, openReports, organizers, members, lossIfRestored, lossIfReviewEnds] = await Promise.all([
-      this.eventPlanService.limitsOf(event),
-      this.eventPlanService.usageFor([eventId]),
-      this.openReportsByQueue(eventId),
-      this.prisma.eventAccess.findMany({
-        where: { eventId, accessLevel: AccessLevel.ORGANIZER },
-        select: memberSelect,
-        orderBy: KEYSET_ORDER_BY_OLDEST,
-        take: LISTED_ORGANIZERS,
-      }),
-      this.pageOfMembers(eventId, {}),
-      eventLossAfter(this.prisma, eventId, "RESTORE"),
-      eventLossAfter(this.prisma, eventId, "END_REVIEW"),
-    ]);
+    const [limits, usage, openReports, organizers, members, lossIfRestored, lossIfReviewEnds, newestReportAt] =
+      await Promise.all([
+        this.eventPlanService.limitsOf(event),
+        this.eventPlanService.usageFor([eventId]),
+        this.openReportsByQueue(eventId),
+        this.prisma.eventAccess.findMany({
+          where: { eventId, accessLevel: AccessLevel.ORGANIZER },
+          select: memberSelect,
+          orderBy: KEYSET_ORDER_BY_OLDEST,
+          take: LISTED_ORGANIZERS,
+        }),
+        this.pageOfMembers(eventId, {}),
+        eventLossAfter(this.prisma, eventId, "RESTORE"),
+        eventLossAfter(this.prisma, eventId, "END_REVIEW"),
+        newestEventReportAt(this.prisma, eventId),
+      ]);
     this.logger.info({ event: "event.viewed", eventId, moderatorId, audit: true }, "A moderator opened an event");
     return {
       ...toSummary(event, limits, usage.get(eventId)!),
@@ -178,6 +181,7 @@ export class EventLookupService {
       coverVersion: coverVersionOf(event.coverS3Key),
       lossIfRestored,
       lossIfReviewEnds,
+      newestEventReportAt: newestReportAt,
       openReports,
       organizers: organizers.map(toMember),
       members,

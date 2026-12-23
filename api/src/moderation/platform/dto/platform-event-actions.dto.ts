@@ -74,6 +74,16 @@ export class ShownEventStateDto extends ShownReviewDto {
   @Type(() => Date)
   @IsDate()
   suspendedAt: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: "`newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen.",
+  })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  newestEventReportAt: Date | null;
 }
 
 export class LiftReviewDto {
