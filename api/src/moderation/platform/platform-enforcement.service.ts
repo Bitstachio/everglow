@@ -27,7 +27,7 @@ import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
 import { logEscalations } from "../report-escalation";
 import { liftReviewWhenEventReportsSettled } from "../review-lift";
-import { eventLossAfter } from "./event-loss";
+import { eventLossAfter, settledByRestore } from "./event-loss";
 import { lockEvent, newestEventReportAt, ShownEventState, whoChangedSuspension, whoEndedReview } from "./event-state";
 import { assertAsShown, assertNoMoreLost, assertNoNewerReport } from "./shown-state";
 
@@ -107,12 +107,17 @@ export class PlatformEnforcementService {
       if (!event) throw this.eventNotFound(eventId);
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
       const { suspendedAt, underReviewAt } = event;
+      // A review that a report left OPEN keeps up stays, and the same request again is still a repeat.
+      const isReviewKept =
+        underReviewAt !== null &&
+        underReviewAt.getTime() === shown.underReviewAt?.getTime() &&
+        (await settledByRestore(tx, eventId)).keepsReview;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
         ownCase,
         shown: { suspendedAt: shown.suspendedAt, underReviewAt: shown.underReviewAt },
         current: { suspendedAt, underReviewAt },
-        asked: { action: "EVENT_RESTORED", isSo: !suspendedAt && !underReviewAt },
+        asked: { action: "EVENT_RESTORED", isSo: !suspendedAt && (!underReviewAt || isReviewKept) },
         whoChanged: (changed) =>
           changed.includes("suspendedAt")
             ? whoChangedSuspension(tx, eventId, suspendedAt)

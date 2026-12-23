@@ -1,7 +1,7 @@
 import { AdminAuditEntry, Event, Prisma } from "generated/prisma/client";
 import { KEYSET_ORDER_BY } from "src/common/pagination/keyset-cursor";
-import { settledWithTheEvent } from "../report-closure";
 import { EventLossDto } from "./dto/event-loss.dto";
+import { dismissedByRestore } from "./event-loss";
 import { findLastAction } from "./shown-state";
 
 /** A review as the page showed it, with what it said that ending it would delete. */
@@ -22,7 +22,7 @@ export const lockEvent = async (tx: Prisma.TransactionClient, eventId: string): 
  */
 export const newestEventReportAt = async (db: Prisma.TransactionClient, eventId: string): Promise<Date | null> => {
   const newest = await db.report.findFirst({
-    where: settledWithTheEvent(eventId),
+    where: await dismissedByRestore(db, eventId),
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });

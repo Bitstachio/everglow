@@ -1,7 +1,8 @@
-import { Event, Prisma, ReportStatus } from "generated/prisma/client";
+import { Event, Prisma, ReportStatus, ReportTargetType } from "generated/prisma/client";
 import { removablePhotos } from "src/photos/removable-photos";
 import { galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
+import { withoutModeratorReports } from "../moderator-reports";
 import { settledWithTheEvent } from "../report-closure";
 import { EventLossDto } from "./dto/event-loss.dto";
 
@@ -21,6 +22,23 @@ const isClosedOnceRestored = (event: Gallery, now: Date): boolean => {
   const isLater = galleryClosesAt !== null && event.galleryClosesAt !== null && galleryClosesAt > event.galleryClosesAt;
   const restored = isLater ? { ...event, galleryClosesAt, galleryClosedAt: null } : event;
   return galleryStateOf(restored, now) === GALLERY_STATES.CLOSED;
+};
+
+/** The reports that a restore dismisses: those about a moderator stay OPEN (docs/moderation.md §3). */
+export const dismissedByRestore = (db: Prisma.TransactionClient, eventId: string): Promise<Prisma.ReportWhereInput> =>
+  withoutModeratorReports(db, settledWithTheEvent(eventId));
+
+/** Those reports, and whether another one about the event stays OPEN, which keeps its review (docs/moderation.md §4). */
+export const settledByRestore = async (
+  db: Prisma.TransactionClient,
+  eventId: string,
+): Promise<{ reportIds: string[]; keepsReview: boolean }> => {
+  const dismissed = await db.report.findMany({ where: await dismissedByRestore(db, eventId), select: { id: true } });
+  const reportIds = dismissed.map(({ id }) => id);
+  const left = await db.report.count({
+    where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN, id: { notIn: reportIds } },
+  });
+  return { reportIds, keepsReview: left > 0 };
 };
 
 /**
@@ -63,19 +81,17 @@ export const eventLossAfter = async (
   const openReports = await db.report.count({ where: { eventId, status: ReportStatus.OPEN } });
   // Nothing keeps it now either.
   if (isEmpty && !event.underReviewAt && openReports === 0) return NOTHING;
-  const settled = restores
-    ? await db.report.findMany({ where: settledWithTheEvent(eventId), select: { id: true } })
-    : [];
-  const eventGoes = isEmpty && openReports === settled.length;
+  const { reportIds, keepsReview } = restores
+    ? await settledByRestore(db, eventId)
+    : { reportIds: [], keepsReview: false };
+  const eventGoes = isEmpty && openReports === reportIds.length;
   if (!staysClosed && !eventGoes) return NOTHING;
 
   const photos = await db.photo.count({
     where: {
       eventId,
       AND: [
-        eventGoes
-          ? {}
-          : removablePhotos({ reportIds: settled.map(({ id }) => id), review: true, suspension: restores }),
+        eventGoes ? {} : removablePhotos({ reportIds, review: !keepsReview, suspension: restores }),
         isClosed ? { NOT: removablePhotos() } : {},
       ],
     },

@@ -1024,8 +1024,9 @@ export class ReportsService {
     if (report.status !== ReportStatus.OPEN) return null;
     if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
 
-    const others = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
-    if (!others) return report.createdAt;
+    const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
+    if (!settled) return report.createdAt;
+    const others = await withoutModeratorReports(db, settled);
     const newest = await db.report.findFirst({
       where: { OR: [{ id: report.id }, others] },
       orderBy: { createdAt: "desc" },
