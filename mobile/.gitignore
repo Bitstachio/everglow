@@ -43,6 +43,9 @@ coverage/
 .maestro/results/
 .maestro/attempt-staging/
 
+# preview of the app in a browser (scripts/preview)
+/.preview/
+
 # generated native folders
 /ios
 /android
