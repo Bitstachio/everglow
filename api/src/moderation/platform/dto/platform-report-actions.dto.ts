@@ -17,7 +17,7 @@ import {
 import { ReportHoldReason, ReportStatus } from "generated/prisma/client";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
-import { ResolveReportDto } from "../../dto/resolve-report.dto";
+import { ReportVerdictDto } from "../../dto/resolve-report.dto";
 import {
   PLATFORM_RESOLUTION_ACTIONS,
   REPORT_RESOLUTION_ACTIONS,
@@ -58,7 +58,7 @@ export class ShownBeforeDismissalDto {
  * intimate-image one's; suspending or deleting the event are their own
  * endpoints, and UPHOLD then closes a child-safety report about it.
  */
-export class ResolvePlatformReportDto extends OmitType(ResolveReportDto, ["action"]) {
+export class ResolvePlatformReportDto extends OmitType(ReportVerdictDto, ["action"]) {
   @ApiProperty({
     enum: ACTIONS,
     enumName: "PlatformReportResolutionAction",

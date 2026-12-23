@@ -353,6 +353,13 @@ export type ReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS
  */
 export type MemberPhotos = "KEEP" | "DELETE";
 
+export type ShownReportsDto = {
+  /**
+   * The newest `createdAt` of the reports the screen showed on this photo or member, whichever queue they are in.
+   */
+  newestTargetReportAt: string;
+};
+
 export type ResolveReportDto = {
   /**
    * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. Every action closes all OPEN reports on the same target.
@@ -362,6 +369,10 @@ export type ResolveReportDto = {
    * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
    */
   photos?: MemberPhotos;
+  /**
+   * With DISMISS: refuses it when it would close a report filed since, which the organizer hasn't seen (409 CHANGED_SINCE_SHOWN). Without it, such a report is closed too. The other actions don't read it.
+   */
+  shown?: ShownReportsDto;
 };
 
 export type BlockedUserResponseDto = {
