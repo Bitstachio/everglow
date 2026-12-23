@@ -31,6 +31,7 @@ import {
   TEST_REPORT_ID,
   adminRoutePath,
   asModerator,
+  withOpenReports,
   buildFailingEvidenceStream,
   buildReport,
   buildReportWithEvidence,
@@ -696,23 +697,6 @@ describe("Platform moderation (integration)", () => {
 
       expect(opened.body).toMatchObject({ data: { newestTargetReportAt: createdAt.toISOString() } });
     });
-
-    it("is there on a report about the caller that nobody else can decide, who has to be warned too", async () => {
-      const createdAt = new Date("2026-12-01T00:00:00.000Z");
-      prisma.report.findFirst.mockResolvedValue({ createdAt } as never);
-      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reportedUserId: TEST_USER_ID }) as never);
-      prisma.user.findMany.mockResolvedValue([]);
-
-      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
-
-      expect(opened.body).toMatchObject({
-        data: {
-          lossIfDismissed: { photos: 1, event: false },
-          photosDeletedIfDismissed: 1,
-          newestTargetReportAt: createdAt.toISOString(),
-        },
-      });
-    });
   });
 
   it("dismisses a report as the platform", async () => {
@@ -883,7 +867,7 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("keeps the review while another event report is OPEN", async () => {
-      prisma.report.count.mockResolvedValue(1);
+      withOpenReports(prisma, 1);
 
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
@@ -1238,7 +1222,7 @@ describe("Platform moderation (integration)", () => {
       prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 0 } } as never);
       prisma.report.findMany.mockImplementation(((args: { where: object }) =>
         Promise.resolve("reason" in args.where ? [{ id: TEST_REPORT_ID }] : [])) as never);
-      prisma.report.count.mockResolvedValue(1);
+      withOpenReports(prisma, 1);
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
       prisma.photo.count.mockResolvedValue(3);
     };

@@ -12,14 +12,18 @@
  */
 import { NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import { AccessLevel, AccountDeletionPhotoPolicy, PhotoStatus } from "generated/prisma/client";
+import { AccessLevel, AccountDeletionPhotoPolicy, PhotoStatus, ReportReason } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EventCoverService } from "src/events/event-cover.service";
 import { EventsService } from "src/events/events.service";
 import { lockOrganizers } from "src/events/last-organizer";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { lockEvents } from "src/moderation/report-closure";
+import { ReportsService } from "src/moderation/reports.service";
+import { NotificationsService } from "src/notifications/notifications.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
@@ -37,10 +41,13 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  untilOneWaits,
+  untilSomeWait,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|accountraces|";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 describeDbSuite("account races")("account races against Postgres", () => {
   const a = newClient();
@@ -76,8 +83,39 @@ describeDbSuite("account races")("account races against Postgres", () => {
       new AccountDeletionOutboxService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never),
       quietLogger() as never,
     );
+  const evidenceOn = (prisma: unknown) =>
+    new EvidenceService(
+      prisma as never,
+      { deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })) } as never,
+      { getOrThrow: (key: string) => (key === "moderation.evidenceJobBatchSize" ? 50 : 365) } as never,
+      quietLogger() as never,
+      { removeCopies: () => Promise.resolve([]), findReportsWithCopiesLeft: () => Promise.resolve([]) } as never,
+    );
+  const reportsOn = (prisma: unknown) =>
+    new ReportsService(
+      prisma as never,
+      new AbilityFactory(prisma as never),
+      new PhotoVisibilityService(prisma as never),
+      {} as never,
+      { purgeObjects: jest.fn() } as never,
+      evidenceOn(prisma) as never,
+      new NotificationsService(
+        prisma as never,
+        { filterRecipients: (_tx: unknown, _type: unknown, userIds: string[]) => Promise.resolve(userIds) } as never,
+        { kick: jest.fn() } as never,
+        {} as never,
+      ) as never,
+      {} as never,
+      quietLogger() as never,
+    );
   const enforcementOn = (prisma: unknown) =>
-    new PlatformEnforcementService(prisma as never, {} as never, {} as never, {} as never, quietLogger() as never);
+    new PlatformEnforcementService(
+      prisma as never,
+      {} as never,
+      evidenceOn(prisma) as never,
+      { purgeObjects: jest.fn() } as never,
+      quietLogger() as never,
+    );
   const suspend = (prisma: unknown, id: string) => enforcementOn(prisma).suspendUser(id, randomUUID());
   const isSuspended = async (eventId: string) =>
     (await a.event.findUniqueOrThrow({ where: { id: eventId } })).suspendedAt !== null;
@@ -109,6 +147,217 @@ describeDbSuite("account races")("account races against Postgres", () => {
   beforeAll(() => Promise.all([a.$connect(), b.$connect()]));
   afterEach(reset);
   afterAll(() => Promise.all([a.$disconnect(), b.$disconnect()]));
+
+  describe("an account whose row is being deleted", () => {
+    /** What someone can do with a report, on a client that lets the deletion go on in between. */
+    interface On {
+      asModerator: (reportId: string, action: "REMOVE_MEMBER" | "REMOVE_PHOTO") => Promise<unknown>;
+      asOrganizer: (reportId: string, action: "REMOVE_MEMBER" | "REMOVE_PHOTO") => Promise<unknown>;
+      deleteEvent: () => Promise<unknown>;
+    }
+    let hostId: string;
+    let memberId: string;
+    let eventId: string;
+    let providerSubHash: string;
+
+    beforeEach(async () => {
+      [hostId, memberId] = [await newUser(), await newUser()];
+      eventId = await newEvent([hostId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+    });
+
+    afterEach(() => a.deletedProviderSub.deleteMany({ where: { providerSubHash } }));
+
+    /** The deletion, ready to delete the account's row: that part runs when `finish` is called. */
+    const deletionUpToTheRow = async () => {
+      const claimed = await a.user.update({
+        where: { id: memberId },
+        data: { deletionStartedAt: new Date(), auth0DeletedAt: new Date() },
+      });
+      providerSubHash = hashProviderSub(claimed.providerSub);
+      let finish!: () => void;
+      const mayFinish = new Promise<void>((resolve) => (finish = resolve));
+      let deleted!: Promise<unknown>;
+      await new Promise<void>((prepared, failed) => {
+        const users = new UsersService(
+          b as never,
+          {} as never,
+          prepOn(b) as never,
+          {} as never,
+          {} as never,
+          {
+            drain: () => {
+              prepared();
+              return mayFinish;
+            },
+          } as never,
+          quietLogger() as never,
+        );
+        const running = users.completeAccountDeletion(claimed as never);
+        running.catch(failed);
+        deleted = running.catch((error: unknown) => error);
+      });
+      return { finish, deleted };
+    };
+
+    it("can be removed from an event at that moment, and its ban is carried", async () => {
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The membership is gone, the ban isn't written yet.
+      const removing = changedAfter(a, "EventAccess", "deleteMany", () => {
+        finish();
+        return untilOneWaits(a);
+      });
+
+      expect(await outcomeOf(eventsOn(removing).removeUserFromEvent(eventId, hostId, memberId))).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+      expect(await a.carriedBan.count({ where: { providerSubHash, eventId } })).toBe(1);
+    });
+
+    it.each([
+      ["set its cover", () => a.event.update({ where: { id: eventId }, data: { coverUpdatedById: memberId } })],
+      ["closed it", () => a.event.update({ where: { id: eventId }, data: { deactivatedById: memberId } })],
+      ["is banned from it", () => a.eventBan.create({ data: { eventId, userId: memberId } })],
+    ])("doesn't block an organizer from deleting an event: it %s", async (_, leaveAMark) => {
+      const yesterday = new Date(Date.now() - DAY_MS);
+      await a.event.update({ where: { id: eventId }, data: { galleryOpensAt: yesterday, galleryClosesAt: yesterday } });
+      await leaveAMark();
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The delete has locked the event, and not reached its members yet.
+      const deleting = changedAfter(
+        a,
+        undefined as never,
+        "$queryRaw",
+        () => {
+          finish();
+          return untilOneWaits(a);
+        },
+        (args) => /Event[^]*FOR UPDATE/.test(JSON.stringify(args)),
+      );
+
+      expect(await outcomeOf(eventsOn(deleting).delete(eventId, hostId))).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+    });
+
+    it("doesn't block an organizer from deleting an event it once banned someone from, and filed a report in", async () => {
+      const yesterday = new Date(Date.now() - DAY_MS);
+      await a.event.update({ where: { id: eventId }, data: { galleryOpensAt: yesterday, galleryClosesAt: yesterday } });
+      await a.eventAccess.deleteMany({ where: { eventId, userId: memberId } });
+      const bannedId = await newUser();
+      await a.eventBan.create({ data: { eventId, userId: bannedId, bannedById: memberId } });
+      await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: "MEMBER",
+          reportedUserId: bannedId,
+          reporterId: memberId,
+          reason: ReportReason.OTHER,
+          status: "ACTIONED",
+          resolvedAt: yesterday,
+        },
+      });
+      await a.eventInvite.create({
+        data: { eventId, token: `dbtest-${eventId}`, accessLevel: AccessLevel.PARTICIPANT },
+      });
+      const { finish, deleted } = await deletionUpToTheRow();
+      let deleting: Promise<unknown> = Promise.resolve();
+
+      // The delete has taken the bans, and waits for the invite before it gets to the reports.
+      await a.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "EventInvite" WHERE "eventId" = ${eventId}::uuid FOR UPDATE`;
+        deleting = outcomeOf(eventsOn(a).delete(eventId, hostId));
+        await untilOneWaits(a);
+        finish();
+        await untilSomeWait(a, 2);
+      });
+
+      expect(await deleting).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+    });
+
+    // Each closes the report and then writes it again, or bans its subject: both need the account's row.
+    it.each([
+      [
+        "a moderator removing its member",
+        "reportedUserId",
+        (on: On, id: string) => on.asModerator(id, "REMOVE_MEMBER"),
+      ],
+      [
+        "an organizer removing its member",
+        "reportedUserId",
+        (on: On, id: string) => on.asOrganizer(id, "REMOVE_MEMBER"),
+      ],
+      ["a moderator removing its photo", "reporterId", (on: On, id: string) => on.asModerator(id, "REMOVE_PHOTO")],
+      ["an organizer removing its photo", "reporterId", (on: On, id: string) => on.asOrganizer(id, "REMOVE_PHOTO")],
+      ["the platform deleting its event", "reporterId", (on: On) => on.deleteEvent()],
+    ] as const)("doesn't block a report that names it from being decided: %s", async (_, names, decide) => {
+      const uploaderId = names === "reportedUserId" ? memberId : await newUser();
+      const photoId = await createPhoto(a, eventId, uploaderId);
+      const { id: reportId } = await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: "PHOTO",
+          photoId,
+          reportedUserId: uploaderId,
+          [names]: memberId,
+          reason: ReportReason.OTHER,
+        },
+      });
+      const moderatorId = await newUser();
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The report is closed, and nothing else is done yet.
+      const deciding = changedAfter(a, "Report", "updateManyAndReturn", () => {
+        finish();
+        return untilOneWaits(a);
+      });
+
+      const decided = decide(
+        {
+          asModerator: (id, action) => reportsOn(deciding).resolveAsPlatform(id, moderatorId, action),
+          asOrganizer: (id, action) => reportsOn(deciding).resolveReport(id, hostId, action),
+          deleteEvent: () => enforcementOn(deciding).deleteEvent(eventId, moderatorId),
+        },
+        reportId,
+      );
+
+      expect(await outcomeOf(decided)).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+    });
+
+    it("doesn't block the purge of an old report about it", async () => {
+      await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: "MEMBER",
+          reportedUserId: memberId,
+          reason: ReportReason.OTHER,
+          status: "ACTIONED",
+          closedReason: "MEMBER_REMOVED",
+          closedByRole: "PLATFORM",
+          resolvedAt: new Date(Date.now() - 400 * DAY_MS),
+          evidence: { create: { subjectUserId: memberId, subjectUsername: "dbtest" } },
+        },
+      });
+      const { finish, deleted } = await deletionUpToTheRow();
+      // The purge has locked the report, and not deleted it yet.
+      const purging = changedAfter(
+        a,
+        undefined as never,
+        "$queryRaw",
+        () => {
+          finish();
+          return untilOneWaits(a);
+        },
+        (args) => /Report[^]*FOR UPDATE/.test(JSON.stringify(args)),
+      );
+
+      expect(await outcomeOf(evidenceOn(purging).runEvidenceJob())).toBe("succeeded");
+      expect(await deleted).toBe("deleted");
+      expect(await a.report.count({ where: { eventId } })).toBe(0);
+    });
+  });
 
   describe("an organizer deleting their account", () => {
     it("hands the event over when the other organizer leaves at the same moment", async () => {

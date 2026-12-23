@@ -342,22 +342,11 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedById: second });
     });
 
-    it("can be decided on an event in which every moderator was reported", async () => {
-      const second = await newModerator();
-      const closed = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
-      await newReport({ reportedUserId: moderatorId, ...closed });
-      await newReport({ reportedUserId: second, ...closed });
-      const reportId = await newReport(aboutEvent);
-      await suspendEvent();
-      await uphold(reportId);
-      expect(await entries()).toMatchObject([{ action: "REPORT_UPHELD", ownCase: true }]);
-    });
-
-    it("is theirs when nobody else is left, and is recorded as their own", async () => {
+    it("stays open when nobody else is left", async () => {
       const reportId = await newReport({ reporterId: moderatorId });
       await suspendMember();
-      await uphold(reportId);
-      expect(await entries()).toMatchObject([{ action: "REPORT_UPHELD", ownCase: true }]);
+      expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await entries()).toEqual([]);
     });
   });
 
@@ -416,14 +405,6 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
         expect(answers).toEqual(answers.map(() => [403, refusal.getResponse()]));
       }
       expect(await entries()).toEqual([]);
-    });
-
-    it("is answered by what it says when nobody else is left, since they may open it then", async () => {
-      const reportId = await aboutThem.MEMBER();
-      expect(await outcomeOf(uphold(reportId))).toBe("REPORTED_MEMBER_STILL_ACTIVE");
-      // One about a moderator can be upheld whatever it is for, so this answers the same.
-      await prisma.report.update({ where: { id: reportId }, data: { reason: ReportReason.HARASSMENT } });
-      expect(await outcomeOf(uphold(reportId))).toBe("REPORTED_MEMBER_STILL_ACTIVE");
     });
 
     it("doesn't show them that it was upheld", async () => {

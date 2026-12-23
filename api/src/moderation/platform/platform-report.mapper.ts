@@ -11,15 +11,9 @@ import { ReportAboutCallerDto } from "./dto/report-about-caller.dto";
 
 export type ReportWithEvidence = Report & { evidence: ReportEvidence | null };
 
-/** A report about the moderator who asks, and whether it waits for another one. */
-export interface ReportAboutCaller {
-  report: Report;
-  waitsForAnotherModerator: boolean;
-}
-
 /** A page of a queue: the reports about the caller are kept apart from those they may read. */
 export interface PlatformReportPage extends KeysetPage<ReportWithEvidence> {
-  aboutCaller: ReportAboutCaller[];
+  aboutCaller: Report[];
 }
 
 export class PlatformReportMapper {
@@ -64,13 +58,13 @@ export class PlatformReportMapper {
   }
 
   // Only what it takes to hand the report on: the rest could tell who filed it.
-  static toAboutCallerDto({ report, waitsForAnotherModerator }: ReportAboutCaller): ReportAboutCallerDto {
+  static toAboutCallerDto(report: Report): ReportAboutCallerDto {
     return {
       id: report.id,
       status: report.status,
       createdAt: report.createdAt,
       removalDueAt: report.removalDueAt,
-      waitsForAnotherModerator,
+      waitsForAnotherModerator: true,
     };
   }
 

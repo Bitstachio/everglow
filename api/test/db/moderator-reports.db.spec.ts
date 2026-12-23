@@ -26,6 +26,7 @@ import {
 } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { MEMBER_PHOTOS } from "src/events/event-membership";
+import { EventsService } from "src/events/events.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { isModeratorReport, withoutModeratorReports } from "src/moderation/moderator-reports";
@@ -499,6 +500,65 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     expect(await find(late)).toMatchObject({ status: ReportStatus.OPEN });
   });
 
+  // The organizer's removal logs how many it closed; a verdict doesn't.
+  it.each<[string, number[], (reporterId: string) => Promise<unknown>]>([
+    [
+      "by an organizer",
+      [1],
+      (reporterId) =>
+        new EventsService(
+          prisma as never,
+          new AbilityFactory(prisma as never),
+          { purgeObjects: jest.fn() } as never,
+          {} as never,
+          {} as never,
+          {} as never,
+          {} as never,
+          logger as never,
+        ).removeUserFromEvent(eventId, hostId, reporterId),
+    ],
+    [
+      "by a verdict on a report about them",
+      [],
+      async (reporterId) =>
+        services.reports.resolveAsPlatform(await newReport({ reportedUserId: reporterId }), deciderId, "REMOVE_MEMBER"),
+    ],
+  ])("stays open when whoever filed it is removed from the event %s", async (_, closed, remove) => {
+    const reporterId = await createUser(prisma, SUB_PREFIX);
+    await addMember(prisma, eventId, reporterId, AccessLevel.PARTICIPANT);
+    const theirs = { reporterId, queue: ReportQueue.ORGANIZERS };
+    const minor = await onPhoto(await newPhoto(), theirs);
+    const severe = await onPhoto(await newPhoto(), { ...theirs, reason: ReportReason.VIOLENCE });
+    const aboutAnother = await newReport({ ...theirs, reportedUserId: hostId });
+    logger.info.mockClear();
+
+    await remove(reporterId);
+
+    for (const id of [minor, severe]) {
+      expect(await find(id)).toMatchObject({
+        status: ReportStatus.OPEN,
+        queue: ReportQueue.PLATFORM,
+        escalationReasons: [TARGET_IS_MODERATOR],
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "report.moved_to_platform",
+          reportId: id,
+          escalationReasons: ["target_is_moderator"],
+        }),
+        expect.any(String),
+      );
+    }
+    expect(await find(aboutAnother)).toMatchObject({
+      status: ReportStatus.DISMISSED,
+      closedReason: ReportClosedReason.REPORTER_REMOVED,
+    });
+    const removals = logger.info.mock.calls
+      .map(([fields]) => fields as { event: string; filedReportsClosed?: number })
+      .filter(({ event }) => event === "event.member.removed");
+    expect(removals.map(({ filedReportsClosed }) => filedReportsClosed)).toEqual(closed);
+  });
+
   // The same report sent twice takes the event and then waits for the row of the first (docs/moderation.md §3).
   it("lets the event be deleted while someone sends the same one again", async () => {
     const photo = await newPhoto();
@@ -542,25 +602,17 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   });
 
   describe("a moderator who filed one of them", () => {
-    const recordedOwnCase = async (reportId: string) =>
-      (await prisma.adminAuditEntry.findFirstOrThrow({ where: { reportId, actorId: deciderId } })).ownCase;
-
-    it.each([
-      ["nobody else could decide it", false],
-      ["another moderator could", true],
-    ])("may decide someone else's, which leaves theirs open, when %s", async (_, another) => {
-      if (another) await setRole(await createUser(prisma, SUB_PREFIX), PlatformRole.MODERATOR);
+    it("may decide someone else's, which leaves theirs open", async () => {
       const theirs = await newReport({ reporterId: deciderId });
       const others = await newReport();
 
       await byPlatform(others, "DISMISS");
 
-      expect(await recordedOwnCase(others)).toBe(false);
+      expect(await find(others)).toMatchObject({ status: ReportStatus.DISMISSED });
       expect(await find(theirs)).toMatchObject({ status: ReportStatus.OPEN });
     });
 
     it("still leaves theirs, and one that would close it, to another moderator", async () => {
-      await setRole(await createUser(prisma, SUB_PREFIX), PlatformRole.MODERATOR);
       const theirs = await newReport({ reporterId: deciderId });
       expect(await outcomeOf(byPlatform(theirs, "DISMISS"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
 

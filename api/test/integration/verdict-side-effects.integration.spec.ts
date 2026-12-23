@@ -488,6 +488,7 @@ describe("Verdict side effects (integration)", () => {
 
     it("leaves an account the moderator has an open report about to another one", async () => {
       asModeratorWith({ platformRole: null });
+      prisma.report.count.mockResolvedValue(0);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([
         { eventId: TEST_EVENT_ID, reporterId: TEST_USER_ID, reportedUserId: TEST_TARGET_USER_ID },

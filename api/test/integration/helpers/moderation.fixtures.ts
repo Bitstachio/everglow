@@ -206,3 +206,9 @@ export const buildFailingEvidenceStream = (chunk: Buffer): Readable => {
     },
   });
 };
+
+/** OPEN reports, none of them filed by the moderator who asks. */
+export const withOpenReports = (prisma: DeepMockProxy<PrismaClient>, count: number) => {
+  prisma.report.count.mockImplementation(((args: { where: object }) =>
+    Promise.resolve("AND" in args.where ? 0 : count)) as never);
+};
