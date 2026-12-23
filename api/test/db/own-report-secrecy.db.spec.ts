@@ -11,6 +11,7 @@ import {
   ReportReason,
   ReportTargetType,
 } from "generated/prisma/client";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { ReportsService } from "src/moderation/reports.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import openApi from "../../openapi/openapi.json";
@@ -58,11 +59,19 @@ interface World {
   /** Everything else that could be asked about, by name. */
   reports: Record<string, string>;
   since: string;
+  /** Since when the suspended person is, as their page shows it. */
+  suspendedAt: string;
 }
 
 type Request = [path: string, body?: object];
 
 const titleOf = (place: Place) => `A party they ${place}`;
+const coverOf = (place: Place) => `event-covers/${place}`;
+/** Each event with what its page shows, so that a request gets as far as the rule. */
+const eachEvent = (events: World["events"], request: (id: string, place: Place) => Request): Request[] => [
+  ...PLACES.map((place) => request(events[place], place)),
+  request(NOBODY, "visited"),
+];
 const inDays = (days: number) => new Date(Date.now() + days * 24 * HOUR_MS).toISOString();
 const each = (ids: Record<string, string>, path: (id: string) => string, ...bodies: object[]): Request[] =>
   [...Object.values(ids), NOBODY].flatMap((id) =>
@@ -149,16 +158,23 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
     }),
   "POST /admin/events/:eventId/lift-review": ({ events }) =>
     each(events, (id) => `/admin/events/${id}/lift-review`, { shown: { underReviewAt: null, loss: NOTHING_LOST } }),
-  "POST /admin/events/:eventId/suspend": ({ events }) => each(events, (id) => `/admin/events/${id}/suspend`),
+  "POST /admin/events/:eventId/suspend": ({ events }) =>
+    each(events, (id) => `/admin/events/${id}/suspend`, { shown: { loss: NOTHING_LOST } }),
   "POST /admin/events/:eventId/restore": ({ events }) =>
     each(events, (id) => `/admin/events/${id}/restore`, {
       shown: { suspendedAt: null, underReviewAt: null, newestEventReportAt: null, loss: NOTHING_LOST },
     }),
-  "PATCH /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`, { title: "Edited" }),
-  "DELETE /admin/events/:eventId/cover": ({ events }) => each(events, (id) => `/admin/events/${id}/cover`),
+  "PATCH /admin/events/:eventId": ({ events }) =>
+    eachEvent(events, (id, place) => [`/admin/events/${id}`, { title: "Edited", shown: { title: titleOf(place) } }]),
+  "DELETE /admin/events/:eventId/cover": ({ events }) =>
+    eachEvent(events, (id, place) => [`/admin/events/${id}/cover?coverVersion=${coverVersionOf(coverOf(place))}`]),
   "DELETE /admin/events/:eventId": ({ events }) => each(events, (id) => `/admin/events/${id}`),
   "POST /admin/users/:userId/suspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/suspend`),
-  "POST /admin/users/:userId/unsuspend": ({ ids }) => each(ids, (id) => `/admin/users/${id}/unsuspend`),
+  "POST /admin/users/:userId/unsuspend": ({ ids, suspendedAt }) =>
+    [...Object.values(ids), NOBODY].map((id) => [
+      `/admin/users/${id}/unsuspend`,
+      { shown: { suspendedAt: id === ids.suspended ? suspendedAt : null } },
+    ]),
 };
 
 // A moderator who was reported must not find out who did it, nor for what
@@ -225,7 +241,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
         createdAt: before(100 - index),
         galleryOpensAt: before(50),
         galleryClosesAt: new Date(filedAt.getTime() + 500 * HOUR_MS),
-        coverS3Key: `event-covers/${name}`,
+        coverS3Key: coverOf(name),
       });
       eventIds.push(eventId);
       events[name] = eventId;
@@ -279,7 +295,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       PHOTO: `/photos/${photoId}/reports`,
       EVENT: `/events/${eventId}/reports`,
     }[filed.about];
-    const world = { ids, events, reports, since };
+    const world = { ids, events, reports, since, suspendedAt: before(1).toISOString() };
     const answer = await ask(world, filed.by, "POST", [path, { reason: filed.reason }], true);
     expect(answer.status).toBe(201);
     const { id } = answer.body.data as { id: string };
@@ -532,8 +548,8 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
       const eventIn = (answers: Answers) => Object.values(answers)[0];
 
-      expect(eventIn(await toldAbout(usual))).toContain(
-        '"lossIfRestored":null,"lossIfReviewEnds":null,"newestEventReportAt":null',
+      expect(eventIn(await toldAbout(usual))).toMatch(
+        /"lossIfRestored":null,"lossIfReviewEnds":null,.*"newestEventReportAt":null/,
       );
       expect(eventIn(await toldAbout(usual, true))).toMatch(
         /"lossIfRestored":\{"photos":\d,.*"newestEventReportAt":"20/,

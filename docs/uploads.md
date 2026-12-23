@@ -29,7 +29,7 @@ A phone that asks for upload URLs and never gets the answer can't tell whether i
 - **The key names another file, or a photo that is already `READY`:** 409 `UPLOAD_REQUEST_KEY_USED`, and nothing of the request is reserved. The same key twice in one request is a 400.
 - **Keys belong to the person who sent them**, and a file without a key is reserved every time, as before. Old app versions send none.
 
-The key is per file, not per request, because the app's queue doesn't send the same batch twice: photos picked or removed between two tries change it. The keys are in the shared `RequestKey` table, under the scope `UPLOAD_SLOT` ([request-keys.md](./request-keys.md)), saved in the reservation's Serializable transaction with the photos they reserve. A key whose photo is gone points at nothing and is replaced when it is used again. Keys go with the account.
+The key is per file, not per request, because the app's queue doesn't send the same batch twice: photos picked or removed between two tries change it. The keys are in the shared `RequestKey` table, under the scope `UPLOAD_SLOT` ([request-keys.md](./request-keys.md)), saved in the same transaction as the photos they reserve. A key whose photo is gone points at nothing and is replaced when it is used again. Keys go with the account.
 
 ### The photo's hash
 
@@ -76,7 +76,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | -------------------------------------- | ------ | ------------- | ----------------------------------------------------------------------- |
 | `EVENT_STORAGE_LIMIT_REACHED`          | 403    | photos        | the batch would take the gallery past its storage limit                 |
 | `EVENT_GALLERY_CLOSED`                 | 403    | photos        | the event's gallery has closed                                          |
-| `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | concurrent batches kept colliding; retry                                |
+| `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | too many batches at once, so this one's turn didn't come in time; retry |
 | `UPLOAD_REQUEST_KEY_USED`              | 409    | photos        | a `requestKey` names another file or a photo already in an event        |
 | `IMAGE_UNSUPPORTED_CONTENT_TYPE`       | 400    | avatar, cover | type not in the image allowlist                                         |
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |
