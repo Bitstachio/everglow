@@ -30,6 +30,10 @@ export const MODERATION_API_ERRORS = {
     message: ({ reportId }: { reportId: string }) =>
       `Report "${reportId}" is about the caller, so another moderator has to handle it`,
   },
+  CHANGED_SINCE_SHOWN: {
+    status: HttpStatus.CONFLICT,
+    message: "What this was based on has changed since the page showed it, so nothing was done",
+  },
   REPORT_ALREADY_RESOLVED: {
     status: HttpStatus.CONFLICT,
     message: ({ reportId }: { reportId: string }) => `Report "${reportId}" was resolved by someone else first`,

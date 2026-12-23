@@ -3539,7 +3539,7 @@
         ]
       },
       "delete": {
-        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "An actioned intimate image's copy is deleted with it. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_releaseHold",
         "parameters": [
           {
@@ -3547,6 +3547,44 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "description": "`status` as the page showed it. A closed intimate-image report loses its copy with the hold.",
+            "schema": {
+              "$ref": "#/components/schemas/ReportStatus"
+            }
+          },
+          {
+            "name": "holdUntil",
+            "required": true,
+            "in": "query",
+            "description": "`holdUntil` as the page showed it.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "holdReason",
+            "required": true,
+            "in": "query",
+            "description": "`holdReason` as it was shown.",
+            "schema": {
+              "$ref": "#/components/schemas/ReportHoldReason"
+            }
+          },
+          {
+            "name": "authorityReportedAt",
+            "required": false,
+            "in": "query",
+            "description": "`authorityReportedAt` as the page showed it. Leave it out when it was null.",
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           }
@@ -3597,7 +3635,7 @@
     },
     "/api/v2/admin/reports/{reportId}/authority-report": {
       "put": {
-        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
         "operationId": "PlatformModerationController_recordAuthorityReport",
         "parameters": [
           {
@@ -7379,6 +7417,26 @@
           "reason"
         ]
       },
+      "ShownAuthorityReportDto": {
+        "type": "object",
+        "properties": {
+          "authorityReference": {
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReference` as the page showed it."
+          },
+          "authorityReportedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReportedAt` as the page showed it."
+          }
+        },
+        "required": [
+          "authorityReference",
+          "authorityReportedAt"
+        ]
+      },
       "RecordAuthorityReportDto": {
         "type": "object",
         "properties": {
@@ -7391,10 +7449,19 @@
             "format": "date-time",
             "type": "string",
             "description": "When it was submitted. Defaults to now; the report is held for a year from then."
+          },
+          "shown": {
+            "description": "What the page showed. Send the report that is recorded now to replace it on purpose.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownAuthorityReportDto"
+              }
+            ]
           }
         },
         "required": [
-          "reference"
+          "reference",
+          "shown"
         ]
       },
       "EditEventAsPlatformDto": {
@@ -7549,6 +7616,10 @@
             "type": "string",
             "format": "date-time",
             "description": "REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police."
+          },
+          "referenceReplaced": {
+            "type": "boolean",
+            "description": "REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries from before this was recorded leave it out."
           },
           "titleChanged": {
             "type": "boolean",
@@ -9138,6 +9209,28 @@
           "stuck"
         ]
       },
+      "LastStaffChangeDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When they changed it."
+          },
+          "by": {
+            "$ref": "#/components/schemas/AdminAuditAccountDto"
+          },
+          "byCaller": {
+            "type": "boolean",
+            "description": "Whether it was the caller, in another tab for example."
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "byCaller"
+        ]
+      },
       "ApiErrorDto": {
         "type": "object",
         "properties": {
@@ -9163,6 +9256,7 @@
               "CANNOT_REPORT_SELF",
               "CANNOT_RESOLVE_OWN_REPORT",
               "CANNOT_SUSPEND_MODERATOR",
+              "CHANGED_SINCE_SHOWN",
               "CONFLICT",
               "COVER_CHANGED_CONCURRENTLY",
               "DETAILS_ALREADY_EXIST",
@@ -9221,6 +9315,16 @@
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMetaDto"
+          },
+          "lastChange": {
+            "nullable": true,
+            "description": "CHANGED_SINCE_SHOWN only: the moderator who changed it. Null when that can't be said for certain, because an organizer or Everglow itself may have done it, and when it is the caller's own case.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastStaffChangeDto"
+              }
+            ]
           }
         },
         "required": [

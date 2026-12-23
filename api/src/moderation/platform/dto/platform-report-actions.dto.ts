@@ -1,7 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinDate } from "class-validator";
-import { ReportHoldReason } from "generated/prisma/client";
+import {
+  IsDate,
+  IsDefined,
+  IsEnum,
+  IsNotEmpty,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinDate,
+  ValidateNested,
+} from "class-validator";
+import { ReportHoldReason, ReportStatus } from "generated/prisma/client";
+import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { ResolveReportDto } from "../../dto/resolve-report.dto";
 
@@ -28,6 +40,49 @@ export class SetReportHoldDto {
   reason: ReportHoldReason;
 }
 
+/**
+ * What the page showed when the moderator chose to release the hold. Query
+ * parameters, since a DELETE has no body everywhere on the way.
+ */
+export class ReleaseReportHoldQueryDto {
+  @ApiProperty({
+    enum: ReportStatus,
+    enumName: "ReportStatus",
+    description: "`status` as the page showed it. A closed intimate-image report loses its copy with the hold.",
+  })
+  @IsEnum(ReportStatus)
+  status: ReportStatus;
+
+  @ApiProperty({ description: "`holdUntil` as the page showed it." })
+  @Type(() => Date)
+  @IsDate()
+  holdUntil: Date;
+
+  @ApiProperty({ enum: ReportHoldReason, enumName: "ReportHoldReason", description: "`holdReason` as it was shown." })
+  @IsEnum(ReportHoldReason)
+  holdReason: ReportHoldReason;
+
+  @ApiPropertyOptional({ description: "`authorityReportedAt` as the page showed it. Leave it out when it was null." })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  authorityReportedAt?: Date;
+}
+
+/** The authority report the page showed: both null when there was none. */
+export class ShownAuthorityReportDto {
+  @ApiProperty({ type: String, nullable: true, description: "`authorityReference` as the page showed it." })
+  @IsNullable()
+  @IsString()
+  authorityReference: string | null;
+
+  @ApiProperty({ type: Date, nullable: true, description: "`authorityReportedAt` as the page showed it." })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  authorityReportedAt: Date | null;
+}
+
 /** Before Everglow existed, so a date this old is a mistake. */
 const EARLIEST_SUBMISSION = new Date("2020-01-01T00:00:00.000Z");
 
@@ -47,4 +102,14 @@ export class RecordAuthorityReportDto {
   @IsDate()
   @MinDate(EARLIEST_SUBMISSION)
   submittedAt?: Date;
+
+  @ApiProperty({
+    type: ShownAuthorityReportDto,
+    description: "What the page showed. Send the report that is recorded now to replace it on purpose.",
+  })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownAuthorityReportDto)
+  shown: ShownAuthorityReportDto;
 }

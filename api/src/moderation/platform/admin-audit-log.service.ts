@@ -5,8 +5,8 @@ import { KEYSET_ORDER_BY, keysetAfter, toKeysetPage } from "src/common/paginatio
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { findReportIdsAbout } from "../own-case";
+import { findAuditAccounts } from "./audit-accounts";
 import {
-  AdminAuditAccountDto,
   AdminAuditDetailsDto,
   AdminAuditEntryResponseDto,
   AdminAuditListResponseDto,
@@ -72,15 +72,8 @@ export class AdminAuditLogService {
 
   /** Looks up what the ids lead to today. Whatever is gone keeps its id and no name. */
   private async describe(entries: AdminAuditEntry[]): Promise<AdminAuditEntryResponseDto[]> {
-    const [users, reports, events] = await Promise.all([
-      this.prisma.user.findMany({
-        // An account on its way out is out of sight (docs/account-deletion.md §5).
-        where: {
-          id: { in: present(entries.flatMap((entry) => [entry.actorId, entry.targetUserId])) },
-          deletionStartedAt: null,
-        },
-        select: { id: true, details: { select: { name: true, username: true } } },
-      }),
+    const [account, reports, events] = await Promise.all([
+      findAuditAccounts(this.prisma, present(entries.flatMap((entry) => [entry.actorId, entry.targetUserId]))),
       this.prisma.report.findMany({
         where: { id: { in: present(entries.map((entry) => entry.reportId)) } },
         select: { id: true, reason: true, targetType: true, eventTitle: true },
@@ -90,11 +83,7 @@ export class AdminAuditLogService {
         select: { id: true, title: true },
       }),
     ]);
-    const [userOf, reportOf, eventOf] = [byId(users), byId(reports), byId(events)];
-    const account = (id: string): AdminAuditAccountDto => {
-      const details = userOf.get(id)?.details;
-      return { id, name: details?.name ?? null, username: details?.username ?? null };
-    };
+    const [reportOf, eventOf] = [byId(reports), byId(events)];
 
     return entries.map((entry) => {
       const report = entry.reportId ? reportOf.get(entry.reportId) : undefined;

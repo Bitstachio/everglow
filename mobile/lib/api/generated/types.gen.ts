@@ -1282,6 +1282,17 @@ export type SetReportHoldDto = {
   reason: ReportHoldReason;
 };
 
+export type ShownAuthorityReportDto = {
+  /**
+   * `authorityReference` as the page showed it.
+   */
+  authorityReference: string | null;
+  /**
+   * `authorityReportedAt` as the page showed it.
+   */
+  authorityReportedAt: string | null;
+};
+
 export type RecordAuthorityReportDto = {
   /**
    * The CyberTipline report number, or the police file number.
@@ -1291,6 +1302,10 @@ export type RecordAuthorityReportDto = {
    * When it was submitted. Defaults to now; the report is held for a year from then.
    */
   submittedAt?: string;
+  /**
+   * What the page showed. Send the report that is recorded now to replace it on purpose.
+   */
+  shown: ShownAuthorityReportDto;
 };
 
 export type EditEventAsPlatformDto = {
@@ -1381,6 +1396,10 @@ export type AdminAuditDetailsDto = {
    * REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police.
    */
   authorityReportedAt?: string;
+  /**
+   * REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries from before this was recorded leave it out.
+   */
+  referenceReplaced?: boolean;
   /**
    * EVENT_EDITED: whether the title was changed.
    */
@@ -2123,6 +2142,18 @@ export type AppHealthResponseDto = {
   stuck: StuckWorkDto;
 };
 
+export type LastStaffChangeDto = {
+  /**
+   * When they changed it.
+   */
+  at: string;
+  by: AdminAuditAccountDto;
+  /**
+   * Whether it was the caller, in another tab for example.
+   */
+  byCaller: boolean;
+};
+
 export type ApiErrorDto = {
   message: string;
   /**
@@ -2145,6 +2176,7 @@ export type ApiErrorDto = {
     | "CANNOT_REPORT_SELF"
     | "CANNOT_RESOLVE_OWN_REPORT"
     | "CANNOT_SUSPEND_MODERATOR"
+    | "CHANGED_SINCE_SHOWN"
     | "CONFLICT"
     | "COVER_CHANGED_CONCURRENTLY"
     | "DETAILS_ALREADY_EXIST"
@@ -2199,6 +2231,10 @@ export type ApiErrorDto = {
     | "USERNAME_TAKEN"
     | "VIEWER_CANNOT_UPLOAD";
   meta: ResponseMetaDto;
+  /**
+   * CHANGED_SINCE_SHOWN only: the moderator who changed it. Null when that can't be said for certain, because an organizer or Everglow itself may have done it, and when it is the caller's own case.
+   */
+  lastChange?: LastStaffChangeDto | null;
 };
 
 export type AppControllerGetHelloData = {
@@ -4446,7 +4482,24 @@ export type PlatformModerationControllerReleaseHoldData = {
   path: {
     reportId: string;
   };
-  query?: never;
+  query: {
+    /**
+     * `status` as the page showed it. A closed intimate-image report loses its copy with the hold.
+     */
+    status: ReportStatus;
+    /**
+     * `holdUntil` as the page showed it.
+     */
+    holdUntil: string;
+    /**
+     * `holdReason` as it was shown.
+     */
+    holdReason: ReportHoldReason;
+    /**
+     * `authorityReportedAt` as the page showed it. Leave it out when it was null.
+     */
+    authorityReportedAt?: string;
+  };
   url: "/api/v2/admin/reports/{reportId}/hold";
 };
 
