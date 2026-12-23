@@ -315,8 +315,8 @@ describe("PlatformEnforcementService", () => {
         response: { code: "CANNOT_DECIDE_OWN_CASE" },
       });
       expect(prisma.reportFormerOrganizer.findMany).toHaveBeenCalledWith({
-        where: { report: { id: { in: ["a-report"] } } },
-        select: { reportId: true, userId: true },
+        where: { userId: moderatorId, report: { targetType: ReportTargetType.EVENT } },
+        select: { reportId: true },
       });
     });
 

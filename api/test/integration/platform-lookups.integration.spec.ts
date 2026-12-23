@@ -206,7 +206,9 @@ describe("Platform lookups (integration)", () => {
       (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
       (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ queue: "PLATFORM", _count: { _all: 2 } }]);
       prisma.report.findFirst.mockResolvedValue({ createdAt: TEST_NOW } as never);
-      prisma.eventAccess.findMany.mockResolvedValue([member] as never);
+      // The one who asks organizes none.
+      prisma.eventAccess.findMany.mockImplementation(((args: { where: object }) =>
+        Promise.resolve("userId" in args.where ? [] : [member])) as never);
 
       const response = await get(`events/${event.id}`).expect(200);
 
