@@ -253,6 +253,27 @@ describeDbSuite("organizer dismissal")("an organizer's dismissal against Postgre
             expect(await reportNow(unread)).toEqual(OPEN);
           });
 
+          // Filing takes the target's lock and then its row. A repeat by the same reporter would wait for the row that
+          // is being closed, so a dismissal that held it while it waits for the lock would never end.
+          it("holds no report while it waits for one", async () => {
+            let dismissed: Promise<unknown> | undefined;
+            let free: unknown;
+            await file(
+              reporterId,
+              ReportReason.OTHER,
+              changedAfter(a, "Report", "createManyAndReturn", async () => {
+                dismissed = dismiss(decided, screenLoadedAt, b);
+                await pause();
+                free = await outcomeOf(
+                  b.$queryRaw`SELECT 1 FROM "Report" WHERE "id" = ${decided}::uuid FOR UPDATE NOWAIT`,
+                );
+              }),
+            );
+            await dismissed;
+
+            expect(free).toBe("succeeded");
+          });
+
           it("leaves one open that comes once it has checked", async () => {
             let filed: ReturnType<typeof file> | undefined;
             const dismissed = await dismiss(

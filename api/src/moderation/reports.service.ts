@@ -432,6 +432,8 @@ export class ReportsService {
     const { resolved, closedReports, removedMember, severeMoved, queued } = await this.prisma.$transaction(
       async (tx) => {
         await lockEventReports(tx, event.id);
+        // Before any report's row, as filing takes it: a repeat could wait for the row while this waits for the lock.
+        if (dismissing && shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
         // Guarded on OPEN and the queue so that, of two organizers acting at
         // once, one wins and the other is told, instead of both removing things.
         const [acted] = await tx.report.updateManyAndReturn({
@@ -439,7 +441,7 @@ export class ReportsService {
           data: resolution,
         });
         if (!acted) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
-        if (dismissing && shown) await this.assertNoneUnread(tx, loaded, sameTarget, closable, shown);
+        if (dismissing && shown) await this.assertNoneUnread(tx, sameTarget, closable, shown);
 
         // A dismissal never closes a severe report: those go to the platform.
         const severeToPlatform =
@@ -538,20 +540,18 @@ export class ReportsService {
    * again for days (§2). Severe ones don't count, since they go to the
    * platform and are read there.
    *
-   * Run it once the report itself is known to be theirs to decide. Only reports
-   * they can list are compared, so the refusal says nothing of the others.
+   * Run it under the target's lock, or one could still be saved between this
+   * check and the write that closes them all, and once the report itself is
+   * known to be theirs to decide. Only reports they can list are compared, so
+   * the refusal says nothing of the others.
    */
   private async assertNoneUnread(
     tx: Prisma.TransactionClient,
-    loaded: Report,
     sameTarget: Prisma.ReportWhereInput | null,
     closable: Prisma.ReportWhereInput[],
     shown: ShownReportsDto,
   ): Promise<void> {
-    if (!sameTarget || !loaded.eventId) return;
-    // A report is filed under this lock alone. Without it, one could still be saved between this check and the
-    // write that closes them all.
-    await lockForTransaction(tx, reportTargetLockKey(loaded));
+    if (!sameTarget) return;
     const newest = await tx.report.findFirst({
       where: { AND: [...closable, sameTarget, { reason: { notIn: [...SEVERE_REPORT_REASONS] } }] },
       orderBy: { createdAt: "desc" },
@@ -576,6 +576,8 @@ export class ReportsService {
     const reportId = loaded.id;
     const { moved, dismissed, report } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, loaded.eventId);
+      // Before any report's row, as in resolveReport.
+      if (shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
       const severeOthers = sameTarget
         ? await tx.report.findMany({
             where: { AND: [...closable, sameTarget, { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
@@ -592,7 +594,7 @@ export class ReportsService {
       if (!escalated.some((report) => report.id === reportId)) {
         throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
       }
-      if (shown) await this.assertNoneUnread(tx, loaded, sameTarget, closable, shown);
+      if (shown) await this.assertNoneUnread(tx, sameTarget, closable, shown);
 
       const others = sameTarget
         ? await tx.report.updateMany({
