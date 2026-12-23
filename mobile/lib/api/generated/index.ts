@@ -543,6 +543,7 @@ export type {
   SetReportHoldDto,
   ShownAuthorityReportDto,
   ShownEventStateDto,
+  ShownEventTextDto,
   ShownHoldDto,
   ShownReviewDto,
   StandingDto,

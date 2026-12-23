@@ -2104,7 +2104,7 @@ export const eventLookupControllerOpenOptions = (options: Options<EventLookupCon
 /**
  * Fix a reported event's title or description (platform moderators)
  *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerEditEventMutation = (
   options?: Partial<Options<PlatformModerationControllerEditEventData>>,
@@ -2554,7 +2554,7 @@ export const platformModerationControllerRestoreEventMutation = (
 /**
  * Remove a reported event's cover (platform moderators)
  *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
  */
 export const platformModerationControllerRemoveCoverMutation = (
   options?: Partial<Options<PlatformModerationControllerRemoveCoverData>>,

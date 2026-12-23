@@ -1028,6 +1028,10 @@ export type EventDetailResponseDto = {
    */
   deactivatedAt: string | null;
   /**
+   * Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover.
+   */
+  coverVersion: string | null;
+  /**
    * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
    */
   lossIfRestored: EventLossDto;
@@ -1280,6 +1284,10 @@ export type PlatformReportResponseDto = {
    * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
    */
   photosDeletedIfDismissed: number | null;
+  /**
+   * Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller.
+   */
+  eventHasAnotherCover: boolean | null;
 };
 
 export type ResolvePlatformReportDto = {
@@ -1388,12 +1396,27 @@ export type RestoreEventDto = {
   shown: ShownEventStateDto;
 };
 
+export type ShownEventTextDto = {
+  /**
+   * `title` as the page showed it.
+   */
+  title?: string;
+  /**
+   * `description` as the page showed it.
+   */
+  description?: string | null;
+};
+
 export type EditEventAsPlatformDto = {
   title?: string;
   /**
    * A new description, or null to remove it.
    */
   description?: string | null;
+  /**
+   * Each field that is changed, as the page showed it. 400 when one is missing.
+   */
+  shown: ShownEventTextDto;
 };
 
 export type AdminAuditAction =
@@ -1488,6 +1511,10 @@ export type AdminAuditDetailsDto = {
    * EVENT_EDITED: whether the description was changed.
    */
   descriptionChanged?: boolean;
+  /**
+   * EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.
+   */
+  coverVersion?: string;
 };
 
 export type AdminAuditEntryResponseDto = {
@@ -4809,7 +4836,12 @@ export type PlatformModerationControllerRemoveCoverData = {
   path: {
     eventId: string;
   };
-  query?: never;
+  query: {
+    /**
+     * `coverVersion` of the event as the page showed it.
+     */
+    coverVersion: string;
+  };
   url: "/api/v2/admin/events/{eventId}/cover";
 };
 
