@@ -153,6 +153,18 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
     expect(await held()).toEqual({ photos: 1, bytes: FILE_BYTES });
   });
 
+  it("gives one of two events the photo when both are asked with the same key at the same moment", async () => {
+    const [file] = files(1);
+    const events = [eventId, await newEvent(uploader)];
+
+    const outcomes = await Promise.all(
+      events.map((id, i) => codeOf(serviceOn(clients[i]).createUploadSlots(id, uploader, [file]))),
+    );
+
+    expect(outcomes.sort()).toEqual(["UPLOAD_REQUEST_KEY_USED", "succeeded"]);
+    expect(await a.photo.count({ where: { eventId: { in: events } } })).toBe(1);
+  });
+
   it("gives another person their own photo for the same key", async () => {
     const guest = await createUser(a, SUB_PREFIX);
     await addMember(a, eventId, guest, "PARTICIPANT");
