@@ -29,19 +29,18 @@ The role is checked on every request (`PlatformModeratorGuard`), so revoking it 
 
 A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
-**Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If no other moderator can, because they are part of the case too or there are none, it goes through and the log line carries `ownCase: true`. If a report about the other moderator is open, decide that one first: until then the case waits for them. Revoke the role of a moderator who has left, or your cases keep waiting for them ([moderation.md §8](../../docs/moderation.md)).
+**Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If every moderator is part of it, or you are the only one, it waits: the owner gives someone who is no part of it the role (the SQL above). An alert line about it says `nobodyFree: true`.
 
 **While a report about you is open, you can't suspend any account**, nor remove a member from the event it is about: 403 `OWN_REPORT_WAITS`, whoever it is. This doesn't mean that they reported you. The answer is the same for everyone, so that it tells you nothing. Ask another moderator to do it, and to decide the report about you: then you can again. Photos can still be removed and other events suspended ([moderation.md §8](../../docs/moderation.md)).
 
-**When two moderators are both reported in one event and there is no third,** neither can remove the other while both reports are open. Don't dismiss a report that is right to get past this: the owner gives a third person the role (the SQL above), who decides both.
+**When two moderators are both reported in one event and there is no third,** neither can remove the other while both reports are open. The owner gives a third person the role (the SQL above), who decides both.
 
-**A report about you stays shut to you** while another moderator can act, even one who filed it: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
+**A report about you stays shut to you**: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
 
 **When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Keep more than one moderator in `alert_emails`, so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
 
 1. Reach the other moderator by phone, with the report id.
 2. If you can't, the owner gives someone else the role (the SQL above). They can act at once.
-3. If there is nobody to give it to, the owner revokes the role of the moderator who can't be reached. With nobody else left, the report opens to you (`waitsForAnotherModerator: false`), and everything you do on it is logged with `ownCase: true`.
 
 ## Signing in to /admin
 

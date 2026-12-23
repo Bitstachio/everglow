@@ -2,6 +2,7 @@ import { Prisma, PrismaClient, Report, ReportQueue, ReportReason, ReportStatus }
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { STALE_REPORT_AFTER_HOURS, STALE_REPORT_SAMPLE_SIZE } from "./moderation.constants";
+import { isNobodyFree } from "./own-case";
 import { writeFreeReports } from "./report-closure";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -98,6 +99,7 @@ export const alertRemovalDeadlines = async (
       {
         event: ALERT_EVENTS.REPORT_REMOVAL_DUE_SOON,
         ...deadlineFields(report),
+        nobodyFree: await isNobodyFree(db, report.id),
         hoursLeft: Math.max(0, Math.floor((report.removalDueAt!.getTime() - now.getTime()) / HOUR_MS)),
       },
       "An intimate-image report is close to its 48-hour removal deadline",
@@ -121,6 +123,7 @@ export const alertRemovalDeadlines = async (
       {
         event: ALERT_EVENTS.REPORT_REMOVAL_OVERDUE,
         ...deadlineFields(report),
+        nobodyFree: await isNobodyFree(db, report.id),
         hoursOverdue: Math.floor((now.getTime() - report.removalDueAt!.getTime()) / HOUR_MS),
       },
       "An intimate-image report is past its 48-hour removal deadline",

@@ -121,13 +121,6 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
     a.report.updateMany({ where: { eventId }, data: { status, resolvedAt: new Date() } });
   const kept = () => a.reportFormerOrganizer.findMany({ where: { user: { providerSub: { startsWith: SUB_PREFIX } } } });
   const open = (reportId: string, callerId = moderatorId) => outcomeOf(moderation.openReport(reportId, callerId));
-  const loggedOwnCase = () => {
-    const calls = logger.info.mock.calls as [{ ownCase?: boolean }][];
-    return calls
-      .map(([line]) => line.ownCase)
-      .filter((ownCase) => ownCase !== undefined)
-      .at(-1);
-  };
 
   beforeAll(async () => {
     await cleanUp(a, [], SUB_PREFIX);
@@ -201,7 +194,6 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
 
     expect(await open(reportId, anotherModeratorId)).toBe("succeeded");
     expect(await outcomeOf(reportsOn(a).resolveAsPlatform(reportId, anotherModeratorId, "DISMISS"))).toBe("succeeded");
-    expect(loggedOwnCase()).toBe(false);
   });
 
   it.each(departures)(
@@ -278,17 +270,6 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
 
     expect(await open(reportId)).toBe("succeeded");
     expect(await kept()).toEqual([]);
-  });
-
-  it("may handle it when nobody else can, logged as their own case", async () => {
-    await a.user.update({ where: { id: anotherModeratorId }, data: { platformRole: null } });
-    const reportId = await newReport();
-    await leave();
-
-    expect(await open(reportId)).toBe("succeeded");
-    expect(loggedOwnCase()).toBe(true);
-    expect(await outcomeOf(reportsOn(a).resolveAsPlatform(reportId, moderatorId, "DISMISS"))).toBe("succeeded");
-    expect(loggedOwnCase()).toBe(true);
   });
 
   it("is in nobody's answer: only the moderator sees that the report is theirs", async () => {

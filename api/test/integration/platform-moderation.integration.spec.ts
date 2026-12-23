@@ -694,23 +694,6 @@ describe("Platform moderation (integration)", () => {
 
       expect(opened.body).toMatchObject({ data: { newestTargetReportAt: createdAt.toISOString() } });
     });
-
-    it("is there on a report about the caller that nobody else can decide, who has to be warned too", async () => {
-      const createdAt = new Date("2026-12-01T00:00:00.000Z");
-      prisma.report.findFirst.mockResolvedValue({ createdAt } as never);
-      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reportedUserId: TEST_USER_ID }) as never);
-      prisma.user.findMany.mockResolvedValue([]);
-
-      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
-
-      expect(opened.body).toMatchObject({
-        data: {
-          lossIfDismissed: { photos: 1, event: false },
-          photosDeletedIfDismissed: 1,
-          newestTargetReportAt: createdAt.toISOString(),
-        },
-      });
-    });
   });
 
   it("dismisses a report as the platform", async () => {

@@ -50,7 +50,7 @@ export class PlatformUpholdService {
     const refusal = () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
     // First of all: UPHOLD is for child safety only, so any other answer would
     // tell a reported moderator whether that is what theirs is about.
-    const isAboutThem = await assertNotAboutModerator(this.prisma, moderatorId, report, refusal);
+    await assertNotAboutModerator(this.prisma, moderatorId, report, refusal);
     if (memberPhotos) {
       throw new BadRequestException(
         RESPONSE_TEMPLATES.INVALID_VALUE("photos", memberPhotos, "sent only with REMOVE_MEMBER"),
@@ -67,16 +67,13 @@ export class PlatformUpholdService {
       );
     }
 
-    const { upheld, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const upheld = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, report.eventId);
       const reports = { id: reportId };
       const { targetType, eventId } = report;
-      // One about them that got this far is about every other moderator too, so it is nobody else's to decide.
-      const ownCase =
-        isAboutThem ||
-        (targetType === ReportTargetType.EVENT && eventId
-          ? await assertNotOwnEvent(tx, moderatorId, eventId, reports, refusal)
-          : await assertNotOwnCase(tx, moderatorId, reports, refusal));
+      await (targetType === ReportTargetType.EVENT && eventId
+        ? assertNotOwnEvent(tx, moderatorId, eventId, reports, refusal)
+        : assertNotOwnCase(tx, moderatorId, reports, refusal));
       const closedReason =
         report.targetType === ReportTargetType.EVENT
           ? await this.whatWasDoneToTheEvent(tx, report)
@@ -99,10 +96,9 @@ export class PlatformUpholdService {
         actorId: moderatorId,
         reportId,
         eventId: upheld.eventId,
-        ownCase,
         details: { closedReason, authorityReported: upheld.authorityReportedAt !== null },
       });
-      return { upheld, ownCase };
+      return upheld;
     });
 
     this.logger.info(
@@ -120,7 +116,6 @@ export class PlatformUpholdService {
         closedByRole: upheld.closedByRole,
         closedReports: 1,
         authorityReported: upheld.authorityReportedAt !== null,
-        ownCase,
         audit: true,
       },
       "Child-safety report upheld by the platform",

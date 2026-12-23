@@ -78,8 +78,6 @@ type AdminAction =
 export type AdminAuditRecord = AdminAction & {
   /** The moderator or admin who acted. */
   actorId: string;
-  /** What assertNotOwnCase or assertNotAboutModerator returned. */
-  ownCase?: boolean;
 };
 
 /**
