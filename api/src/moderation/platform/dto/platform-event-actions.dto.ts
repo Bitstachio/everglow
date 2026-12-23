@@ -1,6 +1,6 @@
 import { ApiProperty, PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsDate, IsDefined, IsNotEmpty, IsObject, IsString, ValidateNested } from "class-validator";
+import { IsDate, IsDefined, IsNotEmpty, IsObject, IsString, MinDate, ValidateNested } from "class-validator";
 import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { CreateEventDto } from "src/events/dto/create-event.dto";
@@ -37,6 +37,8 @@ export class ShownReviewDto {
   @IsNullable()
   @Type(() => Date)
   @IsDate()
+  // The audit log is searched from this date on, and Postgres can't read one before year 1.
+  @MinDate(new Date(0))
   underReviewAt: Date | null;
 
   @ApiProperty({
