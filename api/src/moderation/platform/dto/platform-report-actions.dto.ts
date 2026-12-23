@@ -113,7 +113,9 @@ export class SetReportHoldDto {
 
 /**
  * What the page showed when the moderator chose to release the hold. Query
- * parameters, since a DELETE has no body everywhere on the way.
+ * parameters, since a DELETE has no body everywhere on the way. What is left
+ * out was shown as empty. Without a hold there is nothing to release, but the
+ * discard of a removed intimate image's copy runs again (api/docs/alerting.md).
  */
 export class ReleaseReportHoldQueryDto {
   @ApiProperty({
@@ -124,14 +126,20 @@ export class ReleaseReportHoldQueryDto {
   @IsEnum(ReportStatus)
   status: ReportStatus;
 
-  @ApiProperty({ description: "`holdUntil` as the page showed it." })
+  @ApiPropertyOptional({ description: "`holdUntil` as the page showed it. Leave it out when it was null." })
+  @IsOptional()
   @Type(() => Date)
   @IsDate()
-  holdUntil: Date;
+  holdUntil?: Date;
 
-  @ApiProperty({ enum: ReportHoldReason, enumName: "ReportHoldReason", description: "`holdReason` as it was shown." })
+  @ApiPropertyOptional({
+    enum: ReportHoldReason,
+    enumName: "ReportHoldReason",
+    description: "`holdReason` as the page showed it. Leave it out when it was null.",
+  })
+  @IsOptional()
   @IsEnum(ReportHoldReason)
-  holdReason: ReportHoldReason;
+  holdReason?: ReportHoldReason;
 
   @ApiPropertyOptional({ description: "`authorityReportedAt` as the page showed it. Leave it out when it was null." })
   @IsOptional()

@@ -487,17 +487,55 @@ describe("Platform moderation (integration)", () => {
       expect(body.data).toMatchObject({ id: TEST_REPORT_ID, holdUntil: null, holdReason: null });
     });
 
-    it.each(["status", "holdUntil", "holdReason"])("returns 400 for a release that doesn't say %s", async (field) => {
+    it("returns 400 for a release that doesn't say the status", async () => {
       asModerator(prisma);
-      const query = Object.fromEntries(Object.entries(SHOWN_HOLD).filter(([name]) => name !== field));
 
       await request(httpServer)
         .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
-        .query(query)
+        .query({ holdUntil: SHOWN_HOLD.holdUntil, holdReason: SHOWN_HOLD.holdReason })
         .set(authHeader())
         .expect(400);
 
       expect(prisma.report.findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each(["holdUntil", "holdReason"])(
+      "answers 409, releasing nothing, when a held report was shown without %s",
+      async (field) => {
+        asModerator(prisma);
+        evidence.discardImages.mockClear();
+        prisma.report.findUnique.mockResolvedValue(
+          buildReportWithEvidence({ holdUntil: new Date(SHOWN_HOLD.holdUntil), holdReason: "LEGAL" }) as never,
+        );
+
+        const response = await request(httpServer)
+          .delete(adminPath(`reports/${TEST_REPORT_ID}/hold`))
+          .query({ ...SHOWN_HOLD, [field]: undefined })
+          .set(authHeader())
+          .expect(409);
+
+        expectApiError(response.body, "CHANGED_SINCE_SHOWN");
+        expect(prisma.report.update).not.toHaveBeenCalled();
+        expect(evidence.discardImages).not.toHaveBeenCalled();
+      },
+    );
+
+    // What api/docs/alerting.md asks for after report.evidence.copy_failed.
+    it("discards a removed intimate image's copy again on a report without a hold", async () => {
+      asModerator(prisma);
+      evidence.discardImages.mockClear();
+      prisma.report.findUnique.mockResolvedValue(
+        buildReportWithEvidence({ reason: "NON_CONSENSUAL_INTIMATE_IMAGE", status: "ACTIONED" }) as never,
+      );
+
+      await request(httpServer)
+        .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?status=ACTIONED`))
+        .set(authHeader())
+        .expect(200);
+
+      expect(evidence.discardImages).toHaveBeenCalledWith([TEST_REPORT_ID], expect.any(Date));
+      expect(prisma.report.update).not.toHaveBeenCalled();
+      expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
     });
 
     // Who gets which answer is in test/db/staff-action-conflicts.db.spec.ts.
