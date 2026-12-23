@@ -41,7 +41,7 @@ export const findLastAction = (
 ): Promise<AdminAuditEntry | null> =>
   tx.adminAuditEntry.findFirst({ where: { ...target, action: { in: actions } }, orderBy: KEYSET_ORDER_BY });
 
-/** What GET /admin/audit-log leaves out for them: what others did to a report about them. */
+/** What others did to a report about them, which GET /admin/audit-log leaves out too. */
 const isKeptFrom = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
