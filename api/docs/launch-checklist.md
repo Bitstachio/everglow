@@ -12,7 +12,7 @@ How a deploy works is in [deployment.md](./deployment.md). Facts marked **today*
 
 | On `main`, but not running anywhere                                                      | Goes live with          |
 | ---------------------------------------------------------------------------------------- | ----------------------- |
-| Every API change since December 19, with 22 database migrations                          | The next staging deploy |
+| Every API change since December 19, with 23 database migrations                          | The next staging deploy |
 | The image worker that can read iPhone (HEIC) photos (#713), and its larger memory (#734) | `terraform apply`       |
 | Alarms on the API's copies, the load balancer and the two gallery notice jobs (#692)     | `terraform apply`       |
 | The stricter email check in the waitlist worker (#651)                                   | A Cloudflare deploy     |
@@ -49,7 +49,7 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
   gh run watch
   ```
 
-- [ ] **Watch the "Apply database migrations" step.** It applies 22 migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
+- [ ] **Watch the "Apply database migrations" step.** It applies 23 migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
 
   | You see                                                 | Do this                                                                                                                                                           |
   | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,8 +215,14 @@ Only the code goes back. The database keeps its new tables.
 1. Check that the older code can run on the new tables. Look for `DROP` or `RENAME` in the migrations since then. If there is one that the older code needs, fix forward instead.
 2. Going back to before December 21? Set every `ADMIN` to `MODERATOR` first ([moderation-runbook.md](./moderation-runbook.md#before-anything-who-is-a-moderator)).
 3. Has a moderator used "Uphold"? Then don't go back to before December 23: the older code can't read that entry, and the audit log stops loading.
-4. Revert the pull request on `main`, but **keep its migration files**. The workflow deploys the revert.
-5. In a hurry, check out the last good commit and deploy it from `api/`. This runs no migrations:
+4. Does a report have the mark `TARGET_IS_MODERATOR`? Older code can't read it, nor a list with it. After going back to before December 23, run this once the older version is live:
+
+   ```sql
+   UPDATE "Report" SET "escalationReasons" = array_remove("escalationReasons", 'TARGET_IS_MODERATOR');
+   ```
+
+5. Revert the pull request on `main`, but **keep its migration files**. The workflow deploys the revert.
+6. In a hurry, check out the last good commit and deploy it from `api/`. This runs no migrations:
 
    ```sh
    copilot svc deploy --app everglow --name api --env staging --tag "$(git rev-parse HEAD)"
