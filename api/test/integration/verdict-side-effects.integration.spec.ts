@@ -364,6 +364,67 @@ describe("Verdict side effects (integration)", () => {
     });
   });
 
+  describe("platform UPHOLD", () => {
+    const report = buildMemberReport({ reporterId: TEST_OTHER_USER_ID, queue: "PLATFORM", reason: "CHILD_SAFETY" });
+    const upheld = { ...report, status: ReportStatus.ACTIONED, closedReason: "ACCOUNT_SUSPENDED" as const };
+    const uphold = (body = {}) =>
+      request(httpServer)
+        .patch(api(`admin/reports/${TEST_REPORT_ID}`))
+        .set(authHeader())
+        .send({ action: "UPHOLD", ...body });
+    /** The moderator who asks, and the reported member. */
+    const withMember = (suspendedAt: Date | null) =>
+      prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
+        Promise.resolve(
+          args.where.id === TEST_TARGET_USER_ID
+            ? { id: TEST_TARGET_USER_ID, suspendedAt }
+            : { ...buildUserWithDetails(), platformRole: "MODERATOR" },
+        )) as never);
+
+    beforeEach(() => {
+      prisma.report.findUnique.mockResolvedValueOnce(report).mockResolvedValue({ ...upheld, evidence: null } as never);
+      prisma.report.updateManyAndReturn.mockResolvedValue([upheld]);
+    });
+
+    it("closes the report, and shows that nothing was reported to the authorities", async () => {
+      withMember(new Date());
+
+      const response = await uphold().expect(200);
+
+      expect((response.body as { data: unknown }).data).toMatchObject({
+        status: "ACTIONED",
+        closedReason: "ACCOUNT_SUSPENDED",
+        authorityReportedAt: null,
+        authorityReference: null,
+      });
+      expect(prisma.report.updateManyAndReturn).toHaveBeenCalledTimes(1);
+      expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it("answers 422 saying what to do first while the member is still active", async () => {
+      withMember(null);
+      prisma.eventBan.findUnique.mockResolvedValue(null);
+
+      const response = await uphold().expect(422);
+
+      expectApiError(response.body, "REPORTED_MEMBER_STILL_ACTIVE", { reportId: TEST_REPORT_ID });
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it("answers 400 when sent with photos, or to an organizer's route", async () => {
+      withMember(new Date());
+
+      expectApiError((await uphold({ photos: "DELETE" }).expect(400)).body, BAD_REQUEST_CODE);
+      await request(httpServer)
+        .patch(api(`reports/${TEST_REPORT_ID}`))
+        .set(authHeader())
+        .send({ action: "UPHOLD" })
+        .expect(400);
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+  });
+
   describe("joining across an organizer's block", () => {
     it.each([
       ["suspended", { suspendedAt: new Date() }],
