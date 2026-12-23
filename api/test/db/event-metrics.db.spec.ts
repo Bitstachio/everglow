@@ -263,6 +263,7 @@ describeDbSuite("event metrics")("the numbers about events against Postgres", ()
       const userIds = await Promise.all(Array.from({ length: members }, () => createUser(db, SUB_PREFIX)));
       await db.eventAccess.createMany({ data: userIds.map((userId) => ({ eventId, userId })) });
     };
+    await open(0);
     await open(5);
     await open(6);
     await open(11);
@@ -274,13 +275,13 @@ describeDbSuite("event metrics")("the numbers about events against Postgres", ()
     const after = (await eventsOf(CLOSED_ON)).openGalleries;
 
     expect(after.bySize.map(({ from, to }) => [from, to])).toEqual([
-      [1, 5],
+      [0, 5],
       [6, 10],
       [11, 20],
       [21, null],
     ]);
     expect(after.bySize.map(({ galleries }, index) => galleries - before.bySize[index].galleries)).toEqual([
-      1, 1, 1, 1,
+      2, 1, 1, 1,
     ]);
     expect(after.full - before.full).toBe(1);
   });
