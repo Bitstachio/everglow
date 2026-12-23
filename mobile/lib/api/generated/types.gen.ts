@@ -765,7 +765,7 @@ export type AccountListItemDto = {
    */
   eventCount: number;
   /**
-   * Reports about the account or its photos, in either queue, OPEN and closed.
+   * Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceivedCount: number;
 };
@@ -847,7 +847,7 @@ export type AccountDetailResponseDto = {
    */
   termsAcceptedAt: string | null;
   /**
-   * Reports about the account or its photos, in either queue.
+   * Reports about the account or its photos, in either queue. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceived: ReportCountsDto;
   /**
@@ -916,7 +916,7 @@ export type EventListItemDto = {
    */
   organizer: EventPersonDto | null;
   /**
-   * OPEN reports about the event, its photos or its members, in either queue.
+   * OPEN reports about the event, its photos or its members, in either queue, without those about the caller.
    */
   openReportCount: number;
 };
@@ -1028,17 +1028,20 @@ export type EventDetailResponseDto = {
    */
   deactivatedAt: string | null;
   /**
-   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
+   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore. Null while another moderator has to decide on the event because it is the caller's own case.
    */
-  lossIfRestored: EventLossDto;
+  lossIfRestored: EventLossDto | null;
   /**
-   * What ending its review now would delete for good soon after. Send it back when you end the review.
+   * What ending its review now would delete for good soon after. Send it back when you end the review. Null when lossIfRestored is.
    */
-  lossIfReviewEnds: EventLossDto;
+  lossIfReviewEnds: EventLossDto | null;
   /**
-   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore.
+   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as well when lossIfRestored is.
    */
   newestEventReportAt: string | null;
+  /**
+   * Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.
+   */
   openReports: EventOpenReportsDto;
   /**
    * The 50 longest-standing organizers, longest first. They are among the members too.
@@ -1291,11 +1294,11 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or the event that another moderator has to decide.
    */
   lossIfDismissed: EventLossDto | null;
   /**
-   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller.
+   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller that another moderator has to decide.
    */
   newestTargetReportAt: string | null;
   /**
@@ -4433,7 +4436,7 @@ export type PlatformModerationControllerListReportsData = {
      */
     sort?: PlatformReportSort;
     /**
-     * Whose queue (OR). The platform can read the organizers' queue too.
+     * Whose queue (OR). The platform can read the organizers' queue too. aboutCaller has the caller's own from both whatever this says: which queue one is in would tell them what it is about.
      */
     queue?: Array<ReportQueue>;
     /**

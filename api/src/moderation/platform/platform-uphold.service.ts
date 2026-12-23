@@ -16,7 +16,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { recordAdminAction } from "../admin-audit";
 import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
 import { isModeratorReport } from "../moderator-reports";
-import { assertNotAboutModerator, assertNotOwnCase } from "../own-case";
+import { assertNotAboutModerator, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { lockEventReports } from "../report-closure";
 
 /**
@@ -52,7 +52,7 @@ export class PlatformUpholdService {
     const refusal = () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
     // First of all: any other answer would tell a reported moderator what kind
     // of report theirs is.
-    await assertNotAboutModerator(this.prisma, moderatorId, report, refusal);
+    const isAboutThem = await assertNotAboutModerator(this.prisma, moderatorId, report, refusal);
     if (memberPhotos) {
       throw new BadRequestException(
         RESPONSE_TEMPLATES.INVALID_VALUE("photos", memberPhotos, "sent only with REMOVE_MEMBER"),
@@ -72,15 +72,14 @@ export class PlatformUpholdService {
 
     const { upheld, ownCase } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, report.eventId);
-      const ownCase = await assertNotOwnCase(
-        tx,
-        moderatorId,
-        {
-          reports: { id: reportId },
-          eventId: report.targetType === ReportTargetType.EVENT ? report.eventId : null,
-        },
-        refusal,
-      );
+      const reports = { id: reportId };
+      const { targetType, eventId } = report;
+      // One about them that got this far is about every other moderator too, so it is nobody else's to decide.
+      const ownCase =
+        isAboutThem ||
+        (targetType === ReportTargetType.EVENT && eventId
+          ? await assertNotOwnEvent(tx, moderatorId, eventId, reports, refusal)
+          : await assertNotOwnCase(tx, moderatorId, { reports }, refusal));
       const closedReason =
         report.targetType === ReportTargetType.EVENT
           ? await this.whatWasDoneToTheEvent(tx, report)

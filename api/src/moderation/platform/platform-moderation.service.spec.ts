@@ -75,7 +75,7 @@ describe("PlatformModerationService", () => {
         include: { evidence: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
-      expect(JSON.stringify(pageQuery().where)).toContain('"queue":{"in":["PLATFORM"]},"status":{"in":["OPEN"]}');
+      expect(JSON.stringify(pageQuery().where)).toContain('{"queue":{"in":["PLATFORM"]}},{"status":{"in":["OPEN"]}');
     });
 
     it("continues after a cursor and returns nextCursor when more reports remain", async () => {
