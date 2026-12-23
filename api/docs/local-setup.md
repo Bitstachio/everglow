@@ -55,6 +55,7 @@ Each developer has their **own database**. The **Auth0 tenant and the S3 bucket 
 
 - Photos from every developer's database land in one bucket. Object keys contain the user and a random ID, so they never collide.
 - Your database only knows your rows. To another developer's database, your objects look like orphans. That is why `PHOTO_ORPHAN_RECONCILER_ENABLED` and `ACCOUNT_DELETION_RECONCILER_ENABLED` must stay off on a developer machine: they delete objects in the bucket and logins in the tenant that no local row explains. The script refuses to run with either set to `true`.
+- A new job that deletes files or logins because no row explains them follows the same rule: it runs only when its variable is exactly `"true"`, and a config test pins that default. Do not check `NODE_ENV` instead: Compose sets it to `production` on a developer machine too.
 - Deleting your account in the app deletes your Auth0 login in the shared tenant. That is the real login you sign in with; create a test account for trying it.
 
 ## Pointing the app at your API

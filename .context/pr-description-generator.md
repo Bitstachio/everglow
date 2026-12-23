@@ -151,7 +151,7 @@ When a long-lived PR is brought up to date and conflicts had to be resolved, add
 
 ## Test plan (required)
 
-A checkbox per command or check beyond what required CI already gates. **Tick a box only for something you actually ran and saw pass in this branch's final state**, with counts where they help (`npx jest --forceExit` (58 suites, 789 tests)). Do not add a CI checkbox. For UI changes include the manual steps you took on a device.
+A checkbox per command or check you ran yourself. **Tick a box only for something you actually ran and saw pass in this branch's final state**, with counts where they help (`pnpm test` (58 suites, 789 tests)). Do not add a CI checkbox. For UI changes include the manual steps you took on a device.
 
 Run API commands from `api/` and mobile commands from `mobile/` with pnpm 11.25.0.
 
@@ -184,7 +184,7 @@ Before posting, check:
 - Every ticked box was actually run on the final state.
 - A change someone can see has before and after screenshots that match the final state, or Notes says why not.
 - A contract change is called out in Notes together with the mobile client regeneration.
-- The Linear line links the right issues with markdown links, and the issue has the PR attached. Skip the line only when the requester said not to file an issue.
+- The Linear line links the right issues with markdown links, and the issue has the PR attached.
 - The posted PR body has no agent stamp (`Made with Cursor` or the other forbidden phrases), and `git log <base>..HEAD` has no agent `Co-authored-by`. Re-read both after create; edit or rewrite if the tool added one.
 
 # Example
@@ -216,9 +216,9 @@ Every event looks the same in the list and on its detail screen. Organizers need
 - The events list stays at two queries; presigning each URL is local work
 
 ## Test plan
-- [x] `npm run typecheck`, `npx eslint`, `npm run format:check`, `npm run build`
-- [x] `npx jest --forceExit` (51 suites, 689 tests)
-- [x] `npm run test:integration -- --forceExit` (5 suites, 188 tests)
+- [x] `pnpm run typecheck`, `pnpm run lint`, `pnpm run format:check`, `pnpm run build`
+- [x] `pnpm test` (51 suites, 689 tests)
+- [x] `pnpm run test:integration` (5 suites, 188 tests)
 - [x] `pnpm exec tsc --noEmit` and the events tests in `mobile/`
 
 Closes [EV-15](https://linear.app/mehrshadfb/issue/EV-15). Part of [EV-13](https://linear.app/mehrshadfb/issue/EV-13).
