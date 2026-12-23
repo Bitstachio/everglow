@@ -12,6 +12,11 @@
 
 locals {
   terraform_state_key = "dev/terraform.tfstate"
+  auth0_state_keys = [
+    "auth0/dev/terraform.tfstate",
+    "auth0/staging/terraform.tfstate",
+    "auth0/production/terraform.tfstate",
+  ]
 }
 
 resource "aws_s3_bucket" "terraform_state" {
@@ -30,8 +35,10 @@ resource "aws_s3_bucket_versioning" "terraform_state" {
   }
 }
 
-# The state holds resource ids, ARNs and the alert addresses, no secrets (the
-# API's access key is deliberately not managed here; see photos.tf).
+# The AWS state holds resource ids, ARNs and the alert addresses, no secrets
+# (the API's access key is deliberately not managed here; see photos.tf).
+# Auth0 tenant state lives in the same bucket under auth0/<environment>/ and
+# does hold client and connection secrets; it is encrypted the same way.
 resource "aws_s3_bucket_server_side_encryption_configuration" "terraform_state" {
   bucket = aws_s3_bucket.terraform_state.id
 
@@ -118,14 +125,20 @@ resource "aws_iam_policy" "terraform_state" {
         Resource = aws_s3_bucket.terraform_state.arn
       },
       {
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject"]
-        Resource = "${aws_s3_bucket.terraform_state.arn}/${local.terraform_state_key}"
+        Effect = "Allow"
+        Action = ["s3:GetObject", "s3:PutObject"]
+        Resource = concat(
+          ["${aws_s3_bucket.terraform_state.arn}/${local.terraform_state_key}"],
+          [for key in local.auth0_state_keys : "${aws_s3_bucket.terraform_state.arn}/${key}"],
+        )
       },
       {
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource = "${aws_s3_bucket.terraform_state.arn}/${local.terraform_state_key}.tflock"
+        Effect = "Allow"
+        Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = concat(
+          ["${aws_s3_bucket.terraform_state.arn}/${local.terraform_state_key}.tflock"],
+          [for key in local.auth0_state_keys : "${aws_s3_bucket.terraform_state.arn}/${key}.tflock"],
+        )
       },
     ]
   })
