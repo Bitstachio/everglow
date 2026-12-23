@@ -139,6 +139,24 @@ describe("Request input (integration)", () => {
       });
     });
 
+    it.each(["9999-12-31T23:59:59-12:00", "0001-01-01T00:00:00%2B12:00"])(
+      "refuses to list from or up to a time the database can't compare with (%s)",
+      async (time) => {
+        asModerator(prisma);
+
+        for (const path of [`${EVENT}/photos`, "/admin/audit-log"]) {
+          for (const bound of ["createdAfter", "createdBefore"]) {
+            const response = await request(httpServer)
+              .get(`/${API_GLOBAL_PREFIX}${path}?${bound}=${time}`)
+              .set(authHeader());
+
+            expect(response.status).toBe(400);
+            expectApiError(response.body, BAD_REQUEST_CODE);
+          }
+        }
+      },
+    );
+
     it.each([-8.64e15, Date.UTC(-1, 0, 1), -1, 8.64e15])(
       "refuses a page cursor at a time no row has (%d)",
       async (time) => {
