@@ -61,7 +61,7 @@ import {
   underReviewThreshold,
 } from "./moderation.constants";
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
-import { assertNotOwnCase, findReportsAbout, PlatformCase } from "./own-case";
+import { assertNoOwnReportWaits, assertNotOwnCase, findReportsAbout, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
 import { EventLossDto } from "./platform/dto/event-loss.dto";
 import { ShownBeforeDismissalDto } from "./platform/dto/platform-report-actions.dto";
@@ -763,18 +763,24 @@ export class ReportsService {
       eventId: loaded.targetType === ReportTargetType.EVENT ? loaded.eventId : null,
     };
 
+    // The member may have filed one about the moderator, so nobody can be removed while one waits.
+    const ownReport = removedMemberId
+      ? await assertNoOwnReportWaits(this.prisma, moderatorId, { eventId: loaded.eventId })
+      : false;
     let ownCase = false;
     let reviewLiftedFrom: Date | null = null;
     const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
       await lockEventReports(tx, loaded.eventId);
-      ownCase = await assertNotOwnCase(
+      const isParty = await assertNotOwnCase(
         tx,
         moderatorId,
         decided,
         () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
       );
+      ownCase = isParty || ownReport;
+
       if (!removes && shown) {
         // A report on a photo or a member is filed under this lock alone. Without it, one could still be
         // saved between this check and the write that closes them all.

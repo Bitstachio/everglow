@@ -20,7 +20,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
-import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
+import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
 import { eventLossAfter } from "./event-loss";
@@ -286,10 +286,12 @@ export class PlatformEnforcementService {
    * suspended: a suspended account can't reach /admin, so a sole moderator
    * would need a database fix. To suspend one, the role is revoked in the
    * database first (api/docs/moderation-runbook.md). It is the moderator's own
-   * case when they have an OPEN report about the account, or it has one about
-   * them.
+   * case when they have an OPEN report about the account. One about themselves
+   * keeps them from suspending anyone: only for whoever filed it would tell
+   * them who that is (assertNoOwnReportWaits).
    */
   async suspendUser(userId: string, moderatorId: string): Promise<void> {
+    const ownReport = await assertNoOwnReportWaits(this.prisma, moderatorId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { suspendedAt: true, platformRole: true },
@@ -310,9 +312,7 @@ export class PlatformEnforcementService {
         organizers: memberships.map((access) => access.eventId),
         reports: await findReportedEventIds(tx, aboutMember),
       });
-      const ownCase = await assertNotOwnCase(tx, moderatorId, {
-        reports: { OR: [{ reportedUserId: userId }, { reporterId: userId }] },
-      });
+      const ownCase = (await assertNotOwnCase(tx, moderatorId, { reports: { reportedUserId: userId } })) || ownReport;
       await tx.user.update({ where: { id: userId }, data: { suspendedAt: now } }).catch((error: unknown) => {
         // Their account was deleted since the read above.
         if (!isRecordNotFound(error)) throw error;

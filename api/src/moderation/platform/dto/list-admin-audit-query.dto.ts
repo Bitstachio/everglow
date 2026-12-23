@@ -1,8 +1,9 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { ArrayUnique, IsArray, IsEnum, IsISO8601, IsOptional, IsRFC3339, IsUUID } from "class-validator";
+import { ArrayUnique, IsArray, IsEnum, IsOptional, IsUUID } from "class-validator";
 import { AdminAuditAction } from "generated/prisma/client";
 import { CursorPageQueryDto } from "src/common/pagination/cursor-page-query.dto";
+import { IsDateTime } from "src/common/validation/is-date-time.decorator";
 import { toQueryList } from "src/common/validation/to-query-list";
 
 export class ListAdminAuditQueryDto extends CursorPageQueryDto {
@@ -30,9 +31,7 @@ export class ListAdminAuditQueryDto extends CursorPageQueryDto {
     description: "Inclusive lower bound on when it was done.",
   })
   @IsOptional()
-  // A full date-time on a real calendar day, as in ListPhotosQueryDto.
-  @IsRFC3339()
-  @IsISO8601({ strict: true })
+  @IsDateTime()
   createdAfter?: string;
 
   @ApiPropertyOptional({
@@ -41,7 +40,6 @@ export class ListAdminAuditQueryDto extends CursorPageQueryDto {
     description: "Inclusive upper bound on when it was done.",
   })
   @IsOptional()
-  @IsRFC3339()
-  @IsISO8601({ strict: true })
+  @IsDateTime()
   createdBefore?: string;
 }
