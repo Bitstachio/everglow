@@ -115,37 +115,64 @@ export const assertNotOwnCase = async (
   if (await isOwnCase(tx, moderatorId, reports)) throw refusal();
 };
 
+/** The reports about the event itself: what most decisions on it settle. */
+const ABOUT_THE_EVENT = { targetType: ReportTargetType.EVENT } satisfies Prisma.ReportWhereInput;
+
 /**
- * Whether a decision on the event is the moderator's own case: they organize
- * it, filed one of the OPEN reports it settles, or a report in it is about
- * them, OPEN or closed, unless it was DISMISSED. It doesn't matter what that
- * one is about: were it only one about the event, the answer would tell someone
- * who no longer organizes it what kind theirs is.
+ * The events that are the moderator's own case: they organize it, filed one of
+ * the OPEN reports a decision on it settles, or a report in it is about them,
+ * OPEN or closed, unless it was DISMISSED. It doesn't matter what that one is
+ * about: were it only one about the event, the answer would tell someone who no
+ * longer organizes it what kind theirs is.
+ *
+ * @param settled The reports the decision closes, unless that is every one about the event.
+ * @param within Only this event.
+ */
+export const findOwnEventIds = async (
+  tx: Prisma.TransactionClient,
+  moderatorId: string,
+  settled: Prisma.ReportWhereInput = ABOUT_THE_EVENT,
+  within: { eventId?: string } = {},
+): Promise<string[]> => {
+  const organized = await tx.eventAccess.findMany({
+    where: { ...within, userId: moderatorId, accessLevel: AccessLevel.ORGANIZER },
+    select: { eventId: true },
+  });
+  // After the organizers, for the reason findFormerOrganizers gives.
+  const aboutThem = await findReportIdsAbout(tx, moderatorId);
+  const reports = await tx.report.findMany({
+    where: {
+      ...within,
+      OR: [
+        { id: { in: aboutThem }, status: { not: ReportStatus.DISMISSED } },
+        { AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
+      ],
+    },
+    select: { eventId: true },
+  });
+  return [...new Set([...organized, ...reports].map(({ eventId }) => eventId).filter((eventId) => eventId !== null))];
+};
+
+/**
+ * Whether a decision on the event is the moderator's own case (findOwnEventIds).
  *
  * What only the decision needs is kept from them then, and never otherwise:
  * whoever may take it has to see what it does.
- *
- * @param settled The reports it closes, unless that is every one about the event.
  */
 export const isOwnEvent = async (
   tx: Prisma.TransactionClient,
   moderatorId: string,
   eventId: string,
-  settled: Prisma.ReportWhereInput = { eventId, targetType: ReportTargetType.EVENT },
-): Promise<boolean> => {
-  const organizers = await findOrganizers(tx, [eventId]);
-  if (organizers.some(({ userId }) => userId === moderatorId)) return true;
+  settled?: Prisma.ReportWhereInput,
+): Promise<boolean> => (await findOwnEventIds(tx, moderatorId, settled, { eventId })).length > 0;
 
-  const reports = await tx.report.findMany({
-    where: { eventId, status: { not: ReportStatus.DISMISSED } },
-    select: reportSubjectSelect,
+/** The accounts that are the moderator's own case: their own, and those they have an OPEN report about. */
+export const findOwnAccountIds = async (tx: Prisma.TransactionClient, moderatorId: string): Promise<string[]> => {
+  const filed = await tx.report.findMany({
+    where: { status: ReportStatus.OPEN, reporterId: moderatorId, reportedUserId: { not: null } },
+    select: { reportedUserId: true },
   });
-  if ((await findReportsAbout(tx, moderatorId, reports)).size > 0) return true;
-
-  const filed = await tx.report.count({
-    where: { AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
-  });
-  return filed > 0;
+  return [moderatorId, ...filed.map(({ reportedUserId }) => reportedUserId!)];
 };
 
 /** assertNotOwnCase for a decision on the event, a verdict on a report about it included (isOwnEvent). */

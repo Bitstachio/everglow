@@ -1,10 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import { AdminAuditEntry, Prisma } from "generated/prisma/client";
+import { AdminAuditEntry, Prisma, ReportStatus, ReportTargetType } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { KEYSET_ORDER_BY, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { PrismaService } from "src/prisma/prisma.service";
-import { findReportIdsAbout } from "../own-case";
+import { findOwnAccountIds, findOwnEventIds, findReportIdsAbout } from "../own-case";
 import { findAuditAccounts } from "./audit-accounts";
 import {
   AdminAuditDetailsDto,
@@ -28,16 +28,15 @@ export class AdminAuditLogService {
   }
 
   /**
-   * What moderators did, newest first. What others did to a report about the
-   * caller is left out: a hold, a reason or a report to the police on it would
-   * tell them what GET /admin/reports keeps from them. It is left out by the
-   * query, not from the page after it, so no filter, short page or cursor
-   * shows that there was something.
+   * What moderators did, newest first, but for what others did in the caller's
+   * own case (exceptOwnCases). It is left out by the query, not from the page
+   * after it, so no filter, short page or cursor shows that there was
+   * something.
    */
   async list(moderatorId: string, query: ListAdminAuditQueryDto): Promise<AdminAuditListResponseDto> {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const after = keysetAfter(query.cursor);
-    const aboutCaller = await findReportIdsAbout(this.prisma, moderatorId);
+    const notOwnCase = await this.exceptOwnCases(moderatorId);
     const entries = await this.prisma.adminAuditEntry.findMany({
       where: {
         AND: [
@@ -46,8 +45,7 @@ export class AdminAuditLogService {
             action: query.action && { in: query.action },
             createdAt: { gte: query.createdAfter, lte: query.createdBefore },
           },
-          // `notIn` alone would drop the entries with no report: NULL is not "not in" anything.
-          { OR: [{ reportId: null }, { reportId: { notIn: aboutCaller } }, { actorId: moderatorId }] },
+          { OR: [{ actorId: moderatorId }, notOwnCase] },
           ...after,
         ],
       },
@@ -68,6 +66,39 @@ export class AdminAuditLogService {
       "A moderator read the audit log",
     );
     return { items: await this.describe(page.items), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * Leaves out what was done to a report about the caller, whose hold, reason
+   * or report to the police GET /admin/reports keeps from them, and to an OPEN
+   * report they filed, an event or an account that is their own case: nobody
+   * follows a case they have to stay out of. What counts is whose case it is now, as for a decision on it.
+   */
+  private async exceptOwnCases(moderatorId: string): Promise<Prisma.AdminAuditEntryWhereInput> {
+    const [aboutCaller, eventIds, accountIds] = await Promise.all([
+      findReportIdsAbout(this.prisma, moderatorId),
+      findOwnEventIds(this.prisma, moderatorId),
+      findOwnAccountIds(this.prisma, moderatorId),
+    ]);
+    const ownReports = await this.prisma.report.findMany({
+      where: {
+        OR: [
+          { status: ReportStatus.OPEN, reporterId: moderatorId },
+          // A verdict on a report about the event is a decision on the event. One about somebody in it isn't.
+          { eventId: { in: eventIds }, targetType: ReportTargetType.EVENT },
+        ],
+      },
+      select: { id: true },
+    });
+    const reportIds = [...aboutCaller, ...ownReports.map(({ id }) => id)];
+    // `notIn` alone would drop the entries that have none: NULL is not "not in" anything.
+    return {
+      AND: [
+        { OR: [{ reportId: null }, { reportId: { notIn: reportIds } }] },
+        { OR: [{ reportId: { not: null } }, { eventId: null }, { eventId: { notIn: eventIds } }] },
+        { OR: [{ targetUserId: null }, { targetUserId: { notIn: accountIds } }] },
+      ],
+    };
   }
 
   /** Looks up what the ids lead to today. Whatever is gone keeps its id and no name. */

@@ -3986,7 +3986,7 @@
     },
     "/api/v2/admin/audit-log": {
       "get": {
-        "description": "Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller is left out.",
+        "description": "Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, to an open report they filed, or to an event or account that is their own case, is left out.",
         "operationId": "AdminAuditLogController_list",
         "parameters": [
           {
