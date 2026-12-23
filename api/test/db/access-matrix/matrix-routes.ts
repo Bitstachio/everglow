@@ -452,7 +452,16 @@ export const ROUTES: MatrixRoute[] = [
   platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS", photosDeletedIfDismissed: 0 }), {
     dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
   }),
-  platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
+  platformReport(
+    "PUT /admin/reports/:reportId/hold",
+    () => ({
+      until: inDays(30),
+      reason: "LEGAL",
+      shown: { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null },
+    }),
+    // Deleting the event closed the report, and the page still showed it open.
+    { dashboardModerator: "409 CHANGED_SINCE_SHOWN" },
+  ),
   event(
     "DELETE /admin/reports/:reportId/hold",
     { ...MODERATORS_ONLY, dashboardModerator: "200" },

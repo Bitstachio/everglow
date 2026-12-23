@@ -426,7 +426,11 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     const actions: [string, (reportId: string, callerId: string) => Promise<unknown>][] = [
       ["opened", (reportId, callerId) => moderation.openReport(reportId, callerId)],
       ["looked at", (reportId, callerId) => moderation.openEvidence(reportId, callerId)],
-      ["held", (reportId, callerId) => moderation.setHold(reportId, callerId, inADay(), "LEGAL")],
+      [
+        "held",
+        async (reportId, callerId) =>
+          moderation.setHold(reportId, callerId, inADay(), "LEGAL", await reportAsShown(prisma, reportId)),
+      ],
       [
         "released",
         async (reportId, callerId) => moderation.releaseHold(reportId, callerId, await reportAsShown(prisma, reportId)),

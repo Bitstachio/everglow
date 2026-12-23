@@ -22,6 +22,7 @@ import {
   ADMIN_ROUTES,
   DISMISS_AS_PLATFORM,
   NEVER_REPORTED,
+  NOT_HELD,
   SHOWN_EVENT,
   SHOWN_HOLD,
   SHOWN_HOLD_QUERY,
@@ -369,7 +370,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: "2020-01-01T00:00:00.000Z", reason: "LEGAL" })
+        .send({ until: "2020-01-01T00:00:00.000Z", reason: "LEGAL", shown: NOT_HELD })
         .expect(400);
       expect(prisma.report.update).not.toHaveBeenCalled();
     });
@@ -382,7 +383,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: tooFar, reason: "LEGAL" })
+        .send({ until: tooFar, reason: "LEGAL", shown: NOT_HELD })
         .expect(400);
     });
 
@@ -395,7 +396,7 @@ describe("Platform moderation (integration)", () => {
       await request(httpServer)
         .put(adminPath(`reports/${TEST_REPORT_ID}/hold`))
         .set(authHeader())
-        .send({ until: until.toISOString(), reason: "LAW_ENFORCEMENT" })
+        .send({ until: until.toISOString(), reason: "LAW_ENFORCEMENT", shown: NOT_HELD })
         .expect(200);
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { holdUntil: until, holdReason: "LAW_ENFORCEMENT" } }),
@@ -427,11 +428,20 @@ describe("Platform moderation (integration)", () => {
     });
 
     // A hold that is valid but for what the case changes, so the 400 can only come from that.
-    const validHold = () => ({ until: new Date(Date.now() + 90 * 86_400_000).toISOString(), reason: "LEGAL" });
+    const validHold = () => ({
+      until: new Date(Date.now() + 90 * 86_400_000).toISOString(),
+      reason: "LEGAL",
+      shown: NOT_HELD,
+    });
 
-    it.each([
+    it.each<[string, () => object]>([
       ["an unknown reason", () => ({ ...validHold(), reason: "BECAUSE" })],
-      ["no reason", () => ({ until: validHold().until })],
+      ["no reason", () => ({ ...validHold(), reason: undefined })],
+      ["nothing about what the page showed", () => ({ ...validHold(), shown: undefined })],
+      ...Object.keys(NOT_HELD).map((field): [string, () => object] => [
+        `no shown ${field}`,
+        () => ({ ...validHold(), shown: { ...NOT_HELD, [field]: undefined } }),
+      ]),
       ["an until that is not a date", () => ({ ...validHold(), until: "next week" })],
     ])("returns 400 for a hold with %s", async (_name, buildBody) => {
       asModerator(prisma);
@@ -630,7 +640,7 @@ describe("Platform moderation (integration)", () => {
       const held = await request(httpServer)
         .put(`${reportPath}/hold`)
         .set(authHeader())
-        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL" })
+        .send({ until: new Date(Date.now() + 86_400_000).toISOString(), reason: "LEGAL", shown: NOT_HELD })
         .expect(200);
       expect(photosDeletedIfDismissed(held)).toBe(1);
     });
@@ -890,7 +900,7 @@ describe("Platform moderation (integration)", () => {
         "put",
         "its hold",
         "/hold",
-        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+        { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL", shown: NOT_HELD },
       ],
       ["delete", "its hold", `/hold?${SHOWN_HOLD_QUERY}`, undefined],
       ["put", "its authority report", "/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
