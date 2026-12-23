@@ -703,6 +703,15 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect((await eventNow()).coverS3Key).toBe(newer);
     });
 
+    it("doesn't take their removal of an earlier cover for that of a later one", async () => {
+      await remove();
+      await setEvent({ coverS3Key: newer });
+      const second = coverVersionOf("event-covers/db-test/second")!;
+
+      expect(await answerTo(enforcement.removeCover(eventId, me, second))).toEqual(unknownChange);
+      expect((await eventNow()).coverS3Key).toBe(newer);
+    });
+
     it("lets one of three moderators do it at the same moment, and tells the others who", async () => {
       const answers = await Promise.all(moderators.map((id) => answerTo(remove(id))));
 
