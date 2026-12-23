@@ -632,14 +632,13 @@ describe("Platform moderation (integration)", () => {
       expect(photosDeletedIfDismissed(held)).toBe(1);
     });
 
-    it("is null for a report about the caller that nobody else can decide, counting nothing", async () => {
+    it("is there on a report about the caller that nobody else can decide, who has to be warned too", async () => {
       prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reportedUserId: TEST_USER_ID }) as never);
       prisma.user.findMany.mockResolvedValue([]);
 
       const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
 
-      expect(photosDeletedIfDismissed(opened)).toBeNull();
-      expect(prisma.photo.count).not.toHaveBeenCalled();
+      expect(photosDeletedIfDismissed(opened)).toBe(1);
     });
   });
 
