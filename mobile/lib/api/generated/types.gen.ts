@@ -1297,12 +1297,35 @@ export type ResolvePlatformReportDto = {
   photosDeletedIfDismissed?: number | null;
 };
 
+export type ShownHoldDto = {
+  /**
+   * `status` as the page showed it.
+   */
+  status: ReportStatus;
+  /**
+   * `holdUntil` as the page showed it.
+   */
+  holdUntil: string | null;
+  /**
+   * `holdReason` as the page showed it.
+   */
+  holdReason: ReportHoldReason | null;
+  /**
+   * `authorityReportedAt` as the page showed it.
+   */
+  authorityReportedAt: string | null;
+};
+
 export type SetReportHoldDto = {
   /**
    * The retention purge keeps the report and its evidence until then. In the future, at most 3 years away (400 otherwise). A report sent to the authorities stays held at least a year from the submission.
    */
   until: string;
   reason: ReportHoldReason;
+  /**
+   * What the page showed. A hold that is there now can be made shorter on purpose by sending it.
+   */
+  shown: ShownHoldDto;
 };
 
 export type ShownAuthorityReportDto = {
