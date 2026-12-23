@@ -74,8 +74,8 @@ To go back, unset it and deploy.
 | `GET /admin/reports/:reportId/evidence`         | The reported image itself, streamed by the API, never cached. Every look is logged with your id (`report.evidence.viewed`); a child-safety look pages. Closed reports open only while held. 10 a minute |
 | `PATCH /admin/reports/:reportId`                | `REMOVE_PHOTO`, `REMOVE_MEMBER` (with `photos`), or `DISMISS`. Closes every OPEN report on the target     |
 | `PUT /admin/reports/:reportId/hold`             | `{ until, reason }`: keep the report and its evidence past the retention window. `until` in the future, at most 3 years away |
-| `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). The copy of an intimate image that was removed is deleted at once, whatever this report is about |
-| `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt? }`: record a CyberTipline or police report; holds it at least a year from submission |
+| `DELETE /admin/reports/:reportId/hold`          | Release the hold (never below a year from an authority report). The copy of an intimate image that was removed is deleted at once, whatever this report is about. Takes what the report shows now: `?status=&holdUntil=&holdReason=`, and `&authorityReportedAt=` unless it is null |
+| `PUT /admin/reports/:reportId/authority-report` | `{ reference, submittedAt?, shown: { authorityReference, authorityReportedAt } }`: record a CyberTipline or police report; holds it at least a year from submission. `shown` is what the report shows now, both null when there is none |
 | `POST /admin/events/:eventId/lift-review`       | End an event's review                                                                                     |
 | `POST /admin/events/:eventId/suspend`           | Hide the event's photos, cover and description; make it read-only. Its photos are kept until you restore or delete it, also after its gallery closes |
 | `POST /admin/events/:eventId/restore`           | Lift a suspension and a review; dismiss the reports about the event. Its gallery gets back the days the suspension took, and opens again with its photos if it closed meanwhile. One that had closed before, or that an organizer closed early, stays closed and is emptied within the hour |
@@ -84,6 +84,8 @@ To go back, unset it and deploy.
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`                                             |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
 | `POST /admin/users/:userId/unsuspend`           | Lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
+
+**409 `CHANGED_SINCE_SHOWN`** means that the report changed after you opened it, and that nothing was done. `lastChange` says which moderator changed it, when that is known. Open the report again and decide from what it shows now.
 
 **Look only as far as you need.** Open the evidence only to decide, and never save, copy or forward it. Every look is logged and alerted under your id, and so is every read of the bucket by anyone but the API ([photo-privacy.md](../../docs/photo-privacy.md)).
 
@@ -117,7 +119,7 @@ A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held f
 2. **If it is:**
    1. Report it to the **NCMEC CyberTipline** "as soon as reasonably possible" (18 U.S.C. §2258A). Use the provider account set up for Everglow. Registration is a one-time task for the owner.
    2. For a Canadian user or event, report it to **Cybertip.ca**, and notify the police (S.C. 2011, c. 4).
-   3. Record the reference: `PUT /admin/reports/:reportId/authority-report` with `{ reference, submittedAt }`. That stores `authorityReportedAt` and holds the report and its evidence until the later of its current hold and a year from the submission.
+   3. Record the reference: `PUT /admin/reports/:reportId/authority-report` with `{ reference, submittedAt, shown }` (above). It replaces what was recorded before, so with more than one number write them all. That stores `authorityReportedAt` and holds the report and its evidence until the later of its current hold and a year from the submission.
    4. Remove the content: `PATCH` with `REMOVE_MEMBER` and `photos: DELETE`. The evidence copy is kept under the hold. Every identical copy of the photo in any event is removed with it, each under its own `CHILD_SAFETY` report that is already actioned, held for a year, and pages. Each page is a copy uploaded by someone else, or by the same person elsewhere. Find it with `GET /admin/reports?status=ACTIONED`, and handle its uploader with steps 2.1 to 2.3 and 2.5 on that report.
    5. Suspend the account: `POST /admin/users/:userId/suspend`. It closes their member reports; their photo reports stay open, so remove those photos with step 4 first.
    6. Tell nobody involved why. Nothing the person sees may prejudice an investigation.

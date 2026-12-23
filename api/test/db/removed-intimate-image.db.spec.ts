@@ -35,6 +35,7 @@ import {
   describeDbSuite,
   newClient,
   quietLogger,
+  reportAsShown,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -316,7 +317,7 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       await expectOnlyTheHashOf(other);
       expect(stored()).toEqual([copyOf(heldReport)]);
 
-      await platform.releaseHold(heldReport, moderatorId);
+      await platform.releaseHold(heldReport, moderatorId, await reportAsShown(prisma, heldReport));
 
       await expectOnlyTheHashOf(heldReport);
       expect(stored()).toEqual([]);

@@ -124,6 +124,7 @@ Show the change before and after, side by side, for every PR that changes what s
 ```
 
 - Take both with the same data, the same size and the same state, so the only difference is the change. Before is the base branch, after is this branch.
+- For the app, [the preview](../mobile/docs/preview.md) takes both, and records a video.
 - Say above the table how they were taken: the device and OS, or the web build and its size.
 - A new screen has no before. Show the after and say it is new.
 - If something can't be shown truthfully, such as a native control in a web build, say so. Never draw or imitate a screenshot.

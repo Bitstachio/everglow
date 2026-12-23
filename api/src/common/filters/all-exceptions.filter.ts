@@ -4,6 +4,7 @@ import { Request } from "express";
 import { ApiErrorDto } from "src/common/errors/api-error.dto";
 import { API_ERROR_REGISTRY, resolveApiErrorMessage, type ApiErrorCode } from "src/common/errors/api-error-codes";
 import type { ApiErrorDefinition } from "src/common/errors/api-error.types";
+import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import {
   BAD_REQUEST_CODE,
   HTTP_API_ERRORS,
@@ -166,6 +167,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         timestamp: new Date().toISOString(),
         path,
       },
+      ...(exception instanceof ChangedSinceShownException && { lastChange: exception.lastChange }),
     };
 
     httpAdapter.reply(ctx.getResponse(), responseBody, statusCode);
