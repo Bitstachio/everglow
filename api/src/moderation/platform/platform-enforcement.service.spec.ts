@@ -103,16 +103,18 @@ describe("PlatformEnforcementService", () => {
   });
 
   it("restores an event: lifts the suspension and the review, and dismisses its event reports", async () => {
+    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date() }]);
     await service.restoreEvent(eventId, moderatorId);
 
     expect(prisma.event.update).toHaveBeenCalledWith({
       where: { id: eventId },
-      data: { suspendedAt: null, underReviewAt: null },
+      data: { suspendedAt: null },
     });
     expect(prisma.report.updateMany).toHaveBeenCalledWith({
       where: settledWithTheEvent,
       data: closure("DISMISSED", "DISMISSED"),
     });
+    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { underReviewAt: null } });
   });
 
   it("edits only the fields it is given", async () => {

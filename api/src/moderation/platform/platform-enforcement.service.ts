@@ -28,6 +28,7 @@ import { assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports } from "../report-closure";
 import { logEscalations } from "../report-escalation";
+import { liftReviewWhenEventReportsSettled } from "../review-lift";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -87,10 +88,12 @@ export class PlatformEnforcementService {
   }
 
   /**
-   * Lifts a suspension and a review together, and dismisses the OPEN reports
-   * about the event itself: the event is fine as it is, or fine once fixed.
-   * Its intimate-image ones stay OPEN (settledWithTheEvent), and so do those
-   * about a moderator (keepModeratorReports). Its gallery gets
+   * Lifts a suspension, and dismisses the OPEN reports about the event itself:
+   * the event is fine as it is, or fine once fixed. Its intimate-image ones
+   * stay OPEN (settledWithTheEvent), and so do those about a moderator
+   * (keepModeratorReports). With none left the review ends too. Otherwise it
+   * stays until they are decided: without it nothing would keep the photos once
+   * the gallery closes. Its gallery gets
    * back the days the suspension took (giveBackSuspendedDays), whatever number
    * of events its creator has open by now: a limit is no reason to keep one
    * suspended.
@@ -103,13 +106,14 @@ export class PlatformEnforcementService {
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
       const galleryClosesAt = await giveBackSuspendedDays(tx, eventId);
       await tx.event
-        .update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } })
+        .update({ where: { id: eventId }, data: { suspendedAt: null } })
         .catch((error: unknown) => this.rethrowEventWrite(eventId, error));
       const { settled } = await keepModeratorReports(tx, this.settledWithTheEvent(eventId));
       const { count } = await tx.report.updateMany({
         where: settled,
         data: this.closure(ReportStatus.DISMISSED, ReportClosedReason.DISMISSED, moderatorId),
       });
+      await liftReviewWhenEventReportsSettled(tx, eventId);
       await recordAdminAction(tx, {
         action: "EVENT_RESTORED",
         actorId: moderatorId,
