@@ -313,6 +313,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     // Another suite's leftover would count as a moderator who can act.
     expect(await client.user.count({ where: { platformRole: { not: null } } })).toBe(0);
     app = await bootMatrixApp();
+    // The stale check below takes every report there is. It does what it would to another suite's now, so that those
+    // are the same in every world.
+    await app.get(ReportsService).reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     await app.listen(0, "127.0.0.1");
     (app.getHttpServer() as Server).keepAliveTimeout = 0;
   });
