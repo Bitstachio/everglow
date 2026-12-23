@@ -149,7 +149,7 @@ describe("PlatformEnforcementService", () => {
     const coverS3Key = `event-covers/${eventId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
     const coverVersion = coverVersionOf(coverS3Key)!;
 
-    it("copies the cover to evidence first, then clears the column, and deletes the object last", async () => {
+    it("clears the column first, then copies the cover to evidence, and deletes the object last", async () => {
       prisma.event.findUnique.mockResolvedValue(event({ coverS3Key }) as never);
 
       await service.removeCover(eventId, moderatorId, coverVersion);
@@ -160,13 +160,13 @@ describe("PlatformEnforcementService", () => {
         where: { id: eventId },
         data: { coverS3Key: null, coverUpdatedById: null },
       });
-      const [copied, cleared, recorded, deleted] = [
-        evidence.preserveBeforeDelete,
+      const [cleared, recorded, copied, deleted] = [
         prisma.event.update,
         prisma.adminAuditEntry.create,
+        evidence.preserveBeforeDelete,
         s3Service.deleteObject,
       ].map((step) => (step as unknown as jest.Mock).mock.invocationCallOrder[0]);
-      expect([copied, cleared, recorded, deleted]).toEqual([copied, cleared, recorded, deleted].sort((a, b) => a - b));
+      expect([cleared, recorded, copied, deleted]).toEqual([cleared, recorded, copied, deleted].sort((a, b) => a - b));
     });
 
     it("leaves the object to the orphan reconciler when S3 fails after the cover was removed", async () => {
