@@ -93,3 +93,49 @@ export class RestoreEventDto {
   @Type(() => ShownEventStateDto)
   shown: ShownEventStateDto;
 }
+
+/** What the page said before a suspension. */
+export class ShownBeforeSuspensionDto {
+  @ApiProperty({ type: EventLossDto, description: "`lossIfSuspended` as the page showed it." })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => EventLossDto)
+  loss: EventLossDto;
+}
+
+export class SuspendEventDto {
+  @ApiPropertyOptional({
+    type: ShownBeforeSuspensionDto,
+    description:
+      "Leave it out from a page that doesn't show the event, such as a report's. That page warned of nothing, so " +
+      "the suspension is then refused when it would delete anything.",
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownBeforeSuspensionDto)
+  shown?: ShownBeforeSuspensionDto;
+}
+
+/** The account as the page showed it when the moderator chose to lift its suspension. */
+export class ShownAccountStateDto {
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: "`suspendedAt` as the page showed it. Null for a deleted account, which has no page.",
+  })
+  @IsNullable()
+  @Type(() => Date)
+  @IsDate()
+  suspendedAt: Date | null;
+}
+
+export class UnsuspendUserDto {
+  @ApiProperty({ type: ShownAccountStateDto })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownAccountStateDto)
+  shown: ShownAccountStateDto;
+}
