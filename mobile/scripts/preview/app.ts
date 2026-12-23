@@ -57,12 +57,6 @@ export const withBrowser = async <T>(run: (browser: Browser) => Promise<T>) => {
   const executablePath = CHROME.find((file) => file && existsSync(file));
   if (!executablePath) throw new Error("Google Chrome was not found. Set CHROME_PATH.");
   const userDataDir = mkdtempSync(path.join(tmpdir(), "everglow-preview-"));
-  // Chrome underlines words it doesn't know, at a random moment. The app doesn't.
-  mkdirSync(path.join(userDataDir, "Default"));
-  writeFileSync(
-    path.join(userDataDir, "Default", "Preferences"),
-    JSON.stringify({ browser: { enable_spellchecking: false } }),
-  );
   const browser = await puppeteer.launch({
     executablePath,
     userDataDir,
@@ -98,6 +92,12 @@ export class App {
     await page.emulateTimezone("America/Toronto");
     // tsx wraps named functions in this helper, which a page doesn't have.
     await page.evaluateOnNewDocument("globalThis.__name = (target) => target;");
+    // Chrome underlines words it doesn't know, at a random moment. The app doesn't.
+    await page.evaluateOnNewDocument(() => {
+      const style = new CSSStyleSheet();
+      style.replaceSync("::spelling-error, ::grammar-error { text-decoration: none }");
+      document.adoptedStyleSheets = [style];
+    });
     await page.evaluateOnNewDocument(readFileSync(path.join(__dirname, "clock.js"), "utf8"));
     await page.evaluateOnNewDocument(
       `globalThis.__preview = { signedIn: ${start.signedIn !== false}, clock: __startClock(${NOW}) };`,
