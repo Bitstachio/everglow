@@ -110,7 +110,9 @@ export class EventResponseDto {
     type: Date,
     nullable: true,
     description:
-      "When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes.",
+      "When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window " +
+      "says when the event was suspended and restored: the days it lost are added, and a gallery that had closed " +
+      "meanwhile is open again. Null on a plan that never closes.",
   })
   galleryClosesAt: Date | null;
 

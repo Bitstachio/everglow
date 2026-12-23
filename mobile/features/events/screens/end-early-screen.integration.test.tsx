@@ -138,15 +138,15 @@ test("an upcoming roll has no photos to remove or save", async () => {
   expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
 });
 
-test("a suspended roll's photos are hidden, and still go", async () => {
+test("a suspended roll's photos stay hidden, and none is said to go", async () => {
   await renderScreen({ event: openEvent({ status: "SUSPENDED", photoCount: 0 }) });
 
   expect(
     await screen.findByText(
-      "Ending closes the gallery now. Nobody can add photos or join. Its hidden photos are removed. The event and its 24 people stay.",
+      "Ending closes the gallery now. Nobody can add photos or join. Its photos stay hidden. The event and its 24 people stay.",
     ),
   ).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "End and remove photos" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
 });
 
 test("sends anyone but an organizer back", async () => {

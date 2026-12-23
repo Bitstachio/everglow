@@ -1,0 +1,13 @@
+environment    = "staging"
+auth0_domain   = "everglow-staging.us.auth0.com"
+friendly_name  = "Everglow Staging"
+api_identifier = "https://api-staging.everglow.social"
+
+# Copy to environments/staging.tfvars (gitignored) and fill social-login secrets
+# when this tenant should manage Google and Apple.
+# google_client_id     = ""
+# google_client_secret = ""
+# apple_services_id    = ""
+# apple_team_id        = ""
+# apple_key_id         = ""
+# apple_private_key    = ""

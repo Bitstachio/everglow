@@ -45,7 +45,8 @@ export class DailyNumbers {
 
   constructor(
     private readonly range: MetricsRange,
-    private readonly collectedFrom: string | null,
+    /** The first day that was counted, or null while there is none. */
+    readonly collectedFrom: string | null,
     rows: DailyTotals[],
   ) {
     const byDay = new Map(rows.map((row) => [calendarDateOf(row.day), row]));

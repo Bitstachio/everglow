@@ -9,8 +9,8 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
-import { lockOrganizers } from "src/events/last-organizer";
-import { lockForTransaction } from "src/prisma/advisory-lock";
+import { organizersKey } from "src/events/last-organizer";
+import { lockAllForTransaction, lockForTransaction } from "src/prisma/advisory-lock";
 import { SEVERE_REPORT_REASONS } from "./moderation.constants";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
 
@@ -36,6 +36,9 @@ type OpenReport = {
   reportedUserId: string | null;
 };
 
+/** A report whose event is gone has no id to lock on; those few share one lock. */
+const eventReportsKey = (eventId: string | null): string => `event-reports:${eventId ?? "gone"}`;
+
 /**
  * Makes the requests that settle an event's reports take turns. Each writes
  * several report rows, so two at once could each hold a row the other needs,
@@ -44,9 +47,22 @@ type OpenReport = {
  * both run. The one order everywhere: organizers, reports, then rows.
  */
 export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: string | null): Promise<void> => {
-  // A report whose event is gone has no id to lock on; those few share one lock.
-  await lockForTransaction(tx, `event-reports:${eventId ?? "gone"}`);
+  await lockForTransaction(tx, eventReportsKey(eventId));
 };
+
+/**
+ * The OPEN reports about the event itself that suspending or restoring it
+ * settles. Not the intimate-image ones: each asks for one image, the cover, to
+ * be removed within 48 hours, and upholding it removes every identical photo
+ * in other events for good. Only a verdict on the report decides that
+ * (ReportsService.resolveAsPlatform), not a suspension for something else.
+ */
+export const settledWithTheEvent = (eventId: string): Prisma.ReportWhereInput => ({
+  eventId,
+  targetType: ReportTargetType.EVENT,
+  status: ReportStatus.OPEN,
+  reason: { not: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE },
+});
 
 /**
  * The events whose OPEN reports match, for a change that settles reports in
@@ -75,10 +91,13 @@ export const lockEvents = async (
 ): Promise<void> => {
   const organizers = new Set<string | null>(eventIds.organizers ?? []);
   const reports = new Set(eventIds.reports);
-  for (const eventId of [...new Set([...organizers, ...reports])].sort()) {
-    if (eventId && organizers.has(eventId)) await lockOrganizers(tx, eventId);
-    if (reports.has(eventId)) await lockEventReports(tx, eventId);
-  }
+  const keys = [...new Set([...organizers, ...reports])]
+    .sort()
+    .flatMap((eventId) => [
+      ...(eventId && organizers.has(eventId) ? [organizersKey(eventId)] : []),
+      ...(reports.has(eventId) ? [eventReportsKey(eventId)] : []),
+    ]);
+  await lockAllForTransaction(tx, keys);
 };
 
 /**

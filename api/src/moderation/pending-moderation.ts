@@ -35,6 +35,9 @@ export const assertNotHeldByPlatform = (event: EventState): void => {
   if (event.underReviewAt) throw new ApiException("EVENT_UNDER_REVIEW");
 };
 
+/** An event the platform does not hold: the database's side of assertNotHeldByPlatform. */
+export const NOT_HELD_BY_PLATFORM = { suspendedAt: null, underReviewAt: null } satisfies Prisma.EventWhereInput;
+
 /**
  * Whether the platform holds the event, read with its row locked until the
  * transaction ends: a suspension or a review either came first and is seen

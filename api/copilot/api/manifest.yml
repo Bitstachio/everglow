@@ -28,31 +28,37 @@ variables:
   TRUST_PROXY: "1"
   AWS_REGION: us-east-1
   # No AWS keys: ECS task role via addons/photos-bucket-access.yml.
-  # AWS_S3_BUCKET is set per environment below.
-
-  # Shared with local/dev for now. Separate audience/tenant before real users:
-  # docs/authentication.md §2.1.
-  AUTH0_DOMAIN: dev-hr3web1pe4wofusq.us.auth0.com
-  AUTH0_AUDIENCE: https://api.everglow.com
-  # Mobile native app client id (EXPO_PUBLIC_AUTH0_CLIENT_ID). azp must match.
-  AUTH0_NATIVE_CLIENT_ID: YlcaGdi1IdSzLAtaO1fzI6cprwS8wixc
+  # AWS_S3_BUCKET and the Auth0 tenant are set per environment below.
+  # Local development stays on api/.env.
 
 # Default Copilot retention is 30; keep longer for moderation/deletion questions.
 # Alerts: infra/moderation-alerts.tf
 logging:
   retention: 90
 
+# Every name here must exist in an environment before a deploy to it, or the new
+# copy can't start. How to create them: docs/deployment.md, "Secrets".
 secrets:
-  # copilot secret init DATABASE_URL
   DATABASE_URL: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/DATABASE_URL
+  # Deleting an account and changing a password. Without them both are refused.
+  AUTH0_MANAGEMENT_CLIENT_ID: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/AUTH0_MANAGEMENT_CLIENT_ID
+  AUTH0_MANAGEMENT_CLIENT_SECRET: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/AUTH0_MANAGEMENT_CLIENT_SECRET
+  # Deleting an account that signed in with Apple: Apple requires its token to be revoked.
+  APPLE_SIWA_TEAM_ID: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/APPLE_SIWA_TEAM_ID
+  APPLE_SIWA_KEY_ID: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/APPLE_SIWA_KEY_ID
+  APPLE_SIWA_CLIENT_ID: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/APPLE_SIWA_CLIENT_ID
+  APPLE_SIWA_PRIVATE_KEY: /copilot/${COPILOT_APPLICATION_NAME}/${COPILOT_ENVIRONMENT_NAME}/secrets/APPLE_SIWA_PRIVATE_KEY
 
 # Jobs that mutate S3/Auth0 stay off until infra watches their heartbeats (EV-232).
-# Account deletion reconciler stays off while staging shares the dev Auth0 tenant.
 # See docs/photos-architecture.md §11.
 environments:
   staging:
     variables:
       AWS_S3_BUCKET: everglow-photos-staging
+      AUTH0_DOMAIN: everglow-staging.us.auth0.com
+      AUTH0_AUDIENCE: https://api-staging.everglow.social
+      # Mobile native app client id (EXPO_PUBLIC_AUTH0_CLIENT_ID). azp must match.
+      AUTH0_NATIVE_CLIENT_ID: 1o2ZayFi4wAdnHnYIuDf5ctsFmXnE6XX
       ACCOUNT_DELETION_RECONCILER_ENABLED: "false"
       PHOTO_ORPHAN_RECONCILER_ENABLED: "false"
       GALLERY_CLOSE_ENABLED: "false"

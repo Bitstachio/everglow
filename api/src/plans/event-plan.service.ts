@@ -119,12 +119,17 @@ export class EventPlanService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** A plan version by id, cached: plan rows never change. */
-  async planFor(planId: string): Promise<Plan> {
+  /**
+   * A plan version by id, cached: plan rows never change. In a transaction,
+   * pass it as `client`. Without it the read needs a second connection, and
+   * when as many transactions as there are connections each wait for one, none
+   * can go on.
+   */
+  async planFor(planId: string, client: Prisma.TransactionClient = this.prisma): Promise<Plan> {
     const cached = this.plansById.get(planId);
     if (cached) return cached;
 
-    const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
+    const plan = await client.plan.findUnique({ where: { id: planId } });
     // The foreign key makes this unreachable; failing loudly beats guessing limits.
     if (!plan) throw new InternalServerErrorException(`Plan ${planId} not found`);
     this.plansById.set(plan.id, plan);
@@ -196,9 +201,9 @@ export class EventPlanService {
     return plan.galleryWindowDays;
   }
 
-  /** An event's limits: its plan version's terms, with its bonus storage added. */
-  async limitsOf(event: PlannedEvent): Promise<EventLimits> {
-    const plan = await this.planFor(event.planId);
+  /** An event's limits: its plan version's terms, with its bonus storage added. `client` as for planFor. */
+  async limitsOf(event: PlannedEvent, client?: Prisma.TransactionClient): Promise<EventLimits> {
+    const plan = await this.planFor(event.planId, client);
     return {
       plan: plan.code,
       memberLimit: plan.memberLimit,
@@ -300,7 +305,7 @@ export class EventPlanService {
    * left out of the count: one who is in already is not refused as one too many.
    */
   async assertCanJoin(tx: Prisma.TransactionClient, event: PlannedEvent, joinerId: string): Promise<void> {
-    const { memberLimit } = await this.limitsOf(event);
+    const { memberLimit } = await this.limitsOf(event, tx);
     if (memberLimit === null) return;
 
     await lockForTransaction(tx, `event-plan:members:${event.id}`);
@@ -336,11 +341,11 @@ export class EventPlanService {
 
   /**
    * Refuses a batch that would take the gallery past its storage limit. Run
-   * it inside the upload reservation's Serializable transaction, so two
-   * batches for the same gallery cannot both slip under the limit.
+   * it in the upload reservation's transaction, after its lock, so two batches
+   * for the same gallery cannot both slip under the limit.
    */
   async assertGalleryHasRoom(tx: Prisma.TransactionClient, event: PlannedEvent, requestedBytes: bigint): Promise<void> {
-    const { storageLimitBytes } = await this.limitsOf(event);
+    const { storageLimitBytes } = await this.limitsOf(event, tx);
     if (storageLimitBytes === null) return;
 
     const held = await tx.photo.aggregate({

@@ -377,6 +377,12 @@ describe("ReportsService", () => {
       );
     });
 
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.photo.findUnique.mockResolvedValue({ ...photoFor(AccessLevel.PARTICIPANT), event: null } as never);
+
+      await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it("throws NotFoundException for a photo that is not READY, as the read paths do", async () => {
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.ORGANIZER, { status: "PENDING" }) as never);
 
@@ -892,7 +898,7 @@ describe("ReportsService", () => {
 
       await service.reportEvent(eventId, callerId, dto);
 
-      expect(prisma.$executeRaw.mock.calls[0]).toContain(`event-organizers:${eventId}`);
+      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-organizers:${eventId}`]);
       expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
@@ -2158,6 +2164,8 @@ describe("ReportsService", () => {
       prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: ReportStatus.ACTIONED })]);
       prisma.report.findMany.mockResolvedValue([]);
+      prisma.reportEvidence.findMany.mockResolvedValue([]);
+      prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
     });

@@ -32,6 +32,7 @@ import {
   createEvent,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -211,7 +212,9 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
       await depart();
 
       expect(await open(reportId)).toBe("CANNOT_HANDLE_OWN_REPORT");
-      expect(await outcomeOf(enforcement.restoreEvent(eventId, moderatorId))).toBe("CANNOT_DECIDE_OWN_CASE");
+      expect(
+        await outcomeOf(enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(a, eventId, "RESTORE"))),
+      ).toBe("CANNOT_DECIDE_OWN_CASE");
     },
   );
 
@@ -284,7 +287,11 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
     expect(own.aboutCaller.map((report) => report.id)).toEqual([reportId]);
 
     const others = await answers(anotherModeratorId);
-    const opened = PlatformReportMapper.toResponseDto(await moderation.openReport(reportId, anotherModeratorId));
+    const opened = PlatformReportMapper.toResponseDto(await moderation.openReport(reportId, anotherModeratorId), {
+      lossIfDismissed: null,
+      newestTargetReportAt: null,
+      eventHasAnotherCover: false,
+    });
     expect(others.items.map((report) => report.id)).toEqual([reportId]);
     expect(JSON.stringify([others, opened])).not.toContain(moderatorId);
   });

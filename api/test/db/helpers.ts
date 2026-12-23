@@ -8,6 +8,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
 import { AccessLevel, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
+import { EventDecision, eventLossAfter } from "src/moderation/platform/event-loss";
+import { newestEventReportAt } from "src/moderation/platform/event-state";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 
 export const dbUrl = process.env.DB_TEST_DATABASE_URL;
@@ -52,12 +54,72 @@ export const changedAfter = (
   });
 };
 
+/**
+ * A client whose `change` runs once, right after its first statement that
+ * matches `sql`. Prisma reads a relation with a second statement, so this is
+ * what another request does between a row and its relation, which changedAfter
+ * can't reach: it waits for both.
+ */
+export const clientChangedMidRead = (sql: RegExp, change: () => Promise<unknown>): PrismaClient => {
+  const adapter = new PrismaPg({ connectionString: dbUrl as string });
+  const connect = adapter.connect.bind(adapter) as typeof adapter.connect;
+  let changed = false;
+  adapter.connect = async () => {
+    const connection = await connect();
+    const queryRaw = connection.queryRaw.bind(connection) as typeof connection.queryRaw;
+    connection.queryRaw = async (query) => {
+      const result = await queryRaw(query);
+      if (!changed && sql.test(query.sql)) {
+        changed = true;
+        await change();
+      }
+      return result;
+    };
+    return connection;
+  };
+  return new PrismaClient({ adapter });
+};
+
 /** What a request answered: "succeeded", its error code, or the error itself when it has none. */
 export const outcomeOf = (request: Promise<unknown>): Promise<unknown> =>
   request.then(
     () => "succeeded",
     (error: unknown): unknown => (error instanceof ApiException ? error.code : error),
   );
+
+/** The account as a moderator's page shows it at this moment. A deleted one has no page. */
+export const accountAsShown = async (prisma: PrismaClient, id: string) => ({
+  suspendedAt: (await prisma.user.findUnique({ where: { id }, select: { suspendedAt: true } }))?.suspendedAt ?? null,
+});
+
+/** The event as a moderator's page shows it at this moment, before they restore it or end its review. */
+export const eventAsShown = async (prisma: PrismaClient, id: string, decision: EventDecision) => {
+  const event = await prisma.event.findUnique({ where: { id }, select: { suspendedAt: true, underReviewAt: true } });
+  const loss = await eventLossAfter(prisma, id, decision);
+  return {
+    suspendedAt: event?.suspendedAt ?? null,
+    underReviewAt: event?.underReviewAt ?? null,
+    loss,
+    newestEventReportAt: await newestEventReportAt(prisma, id),
+  };
+};
+
+/** The report as a moderator's page shows it at this moment, for an action that isn't about an old page. */
+export const reportAsShown = (prisma: PrismaClient, id: string) => prisma.report.findUniqueOrThrow({ where: { id } });
+
+/** Until one request waits for a row another one has locked. */
+export const untilOneWaits = async (prisma: PrismaClient): Promise<void> => {
+  for (let tries = 0; tries < 100; tries++) {
+    const [{ waiting }] = await prisma.$queryRaw<{ waiting: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
+      ) AS waiting`;
+    if (waiting) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Nobody ever waited.");
+};
 
 export const quietLogger = () => ({
   setContext: jest.fn(),

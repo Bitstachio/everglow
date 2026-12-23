@@ -13,8 +13,9 @@ import {
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { EventStatus, eventStatusOf } from "src/events/events.constants";
 import { EventLimits, EventPlanService, EventUsage, eventsInGalleryState } from "src/plans/event-plan.service";
-import { calendarDateOf } from "src/plans/gallery-schedule";
+import { calendarDateOf, galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { galleryStateOf } from "src/plans/plans.constants";
+import { withPresentRelation } from "src/prisma/present-relation";
 import { PrismaService } from "src/prisma/prisma.service";
 import {
   EventDetailResponseDto,
@@ -26,6 +27,9 @@ import {
   EventSummaryDto,
 } from "./dto/event-lookup-response.dto";
 import { SearchEventsQueryDto } from "./dto/search-events-query.dto";
+import { coverVersionOf } from "./event-covers";
+import { eventLossAfter } from "./event-loss";
+import { newestEventReportAt } from "./event-state";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
 
 const personSelect = {
@@ -151,7 +155,17 @@ export class EventLookupService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const [limits, usage, openReports, organizers, members] = await Promise.all([
+    const [
+      limits,
+      usage,
+      openReports,
+      organizers,
+      members,
+      lossIfRestored,
+      lossIfReviewEnds,
+      lossIfSuspended,
+      newestReportAt,
+    ] = await Promise.all([
       this.eventPlanService.limitsOf(event),
       this.eventPlanService.usageFor([eventId]),
       this.openReportsByQueue(eventId),
@@ -162,6 +176,10 @@ export class EventLookupService {
         take: LISTED_ORGANIZERS,
       }),
       this.pageOfMembers(eventId, {}),
+      eventLossAfter(this.prisma, eventId, "RESTORE"),
+      eventLossAfter(this.prisma, eventId, "END_REVIEW"),
+      eventLossAfter(this.prisma, eventId, "SUSPEND"),
+      newestEventReportAt(this.prisma, eventId),
     ]);
     this.logger.info({ event: "event.viewed", eventId, moderatorId, audit: true }, "A moderator opened an event");
     return {
@@ -169,9 +187,15 @@ export class EventLookupService {
       date: calendarDateOf(event.date),
       galleryWindowDays: event.galleryWindowDays,
       galleryClosedAt: event.galleryClosedAt,
+      galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
+      coverVersion: coverVersionOf(event.coverS3Key),
+      lossIfRestored,
+      lossIfReviewEnds,
+      lossIfSuspended,
+      newestEventReportAt: newestReportAt,
       openReports,
-      organizers: organizers.map(toMember),
+      organizers: withPresentRelation(organizers, "user").map(toMember),
       members,
     };
   }
@@ -208,7 +232,7 @@ export class EventLookupService {
       take: limit + 1,
     });
     const page = toKeysetPage(members, limit);
-    return { items: page.items.map(toMember), nextCursor: page.nextCursor };
+    return { items: withPresentRelation(page.items, "user").map(toMember), nextCursor: page.nextCursor };
   }
 
   private async openReportsByQueue(eventId: string): Promise<EventOpenReportsDto> {
@@ -229,7 +253,7 @@ export class EventLookupService {
       orderBy: KEYSET_ORDER_BY_OLDEST,
       distinct: ["eventId"],
     });
-    return new Map(organizers.map(({ eventId, user }) => [eventId, toPerson(user)]));
+    return new Map(withPresentRelation(organizers, "user").map(({ eventId, user }) => [eventId, toPerson(user)]));
   }
 
   private async countOpenReports(eventIds: string[]): Promise<Map<string | null, number>> {

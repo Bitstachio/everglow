@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient, ReportHoldReason, ReportStatus } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
@@ -27,9 +27,11 @@ describe("PlatformModerationService", () => {
     id: reportId,
     eventId,
     reason: "SPAM",
-    status: "OPEN",
-    holdUntil: null,
-    authorityReportedAt: null,
+    status: "OPEN" as ReportStatus,
+    holdUntil: null as Date | null,
+    holdReason: null as ReportHoldReason | null,
+    authorityReference: null as string | null,
+    authorityReportedAt: null as Date | null,
     evidence: { objectS3Key: "photos/u/e/p", evidenceS3Key: null },
     ...overrides,
   });
@@ -38,6 +40,7 @@ describe("PlatformModerationService", () => {
     prisma = mockDeep<PrismaClient>();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
     s3Service = { getObjectStream: jest.fn() };
     evidenceService = buildEvidenceServiceMock();
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn() };
@@ -49,61 +52,55 @@ describe("PlatformModerationService", () => {
     );
   });
 
+  // What each filter finds is in test/db/platform-report-list.db.spec.ts.
   describe("listReports", () => {
+    /** Answers the page and the caller's own reports apart, as the database would. */
+    const databaseHolds = (reports: { id: string }[], own: { id: string }[] = []) => {
+      prisma.report.findMany.mockImplementation(((query: Prisma.ReportFindManyArgs) => {
+        if (!query.include) return Promise.resolve(own.map(({ id }) => ({ id })));
+        return Promise.resolve(JSON.stringify(query.where).includes("notIn") ? reports : own);
+      }) as never);
+    };
+    /** The query for the page itself. */
+    const pageQuery = () =>
+      prisma.report.findMany.mock.calls.map(([query]) => query!).find((query) => query.take === LIMIT + 1)!;
+    const LIMIT = 2;
+
     it("lists the platform's OPEN reports, oldest first, with their evidence", async () => {
-      prisma.report.findMany.mockResolvedValue([]);
+      databaseHolds([]);
 
-      await service.listReports(moderatorId, {});
+      await service.listReports(moderatorId, { limit: LIMIT });
 
-      expect(prisma.report.findMany).toHaveBeenCalledWith({
-        where: { AND: [{ queue: "PLATFORM", status: "OPEN" }] },
+      expect(pageQuery()).toMatchObject({
         include: { evidence: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        take: 51,
       });
+      expect(JSON.stringify(pageQuery().where)).toContain('"queue":{"in":["PLATFORM"]},"status":{"in":["OPEN"]}');
     });
 
-    it("filters by queue, status and event when asked", async () => {
-      prisma.report.findMany.mockResolvedValue([]);
-
-      await service.listReports(moderatorId, { queue: "ORGANIZERS", status: "DISMISSED", eventId, limit: 5 });
-
-      expect(prisma.report.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { AND: [{ queue: "ORGANIZERS", status: "DISMISSED", eventId }] },
-          take: 6,
-        }),
-      );
-    });
-
-    it("continues oldest first after a cursor and returns nextCursor when more reports remain", async () => {
+    it("continues after a cursor and returns nextCursor when more reports remain", async () => {
       const after = { createdAt: new Date("2026-10-01T00:00:00.000Z"), id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
       const rows = [1, 2, 3].map((day) => ({
+        ...report(),
         id: `0000000${day}-0000-4000-8000-000000000000`,
         createdAt: new Date(`2026-10-0${day + 1}T00:00:00.000Z`),
       }));
-      prisma.report.findMany.mockResolvedValue(rows as never);
+      databaseHolds(rows);
 
-      const page = await service.listReports(moderatorId, { cursor: encodeKeysetCursor(after), limit: 2 });
+      const page = await service.listReports(moderatorId, { cursor: encodeKeysetCursor(after), limit: LIMIT });
 
-      expect(prisma.report.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            AND: [
-              { queue: "PLATFORM", status: "OPEN" },
-              { OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] },
-            ],
-          },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          take: 3,
-        }),
-      );
+      expect(pageQuery().where).toEqual({
+        AND: [
+          expect.anything(),
+          { OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] },
+        ],
+      });
       // The third row only says there is more: the next page starts after the second.
       expect(page).toEqual({ items: rows.slice(0, 2), aboutCaller: [], nextCursor: encodeKeysetCursor(rows[1]) });
     });
 
     it("logs which reports it showed, by id only", async () => {
-      prisma.report.findMany.mockResolvedValue([report({ note: "Look at this" })] as never);
+      databaseHolds([report({ note: "Look at this" })]);
 
       await service.listReports(moderatorId, {});
 
@@ -121,7 +118,7 @@ describe("PlatformModerationService", () => {
         reportedUserId: null,
         evidence: { subjectUserId: null },
       });
-      prisma.report.findMany.mockResolvedValue([aboutThem, report(), aboutBoth] as never);
+      databaseHolds([report()], [aboutThem, aboutBoth]);
       prisma.eventAccess.findMany.mockResolvedValue([
         { eventId, userId: moderatorId },
         { eventId, userId: otherModeratorId },
@@ -141,11 +138,11 @@ describe("PlatformModerationService", () => {
       );
     });
 
-    it("logs nothing when it showed no report", async () => {
-      prisma.report.findMany.mockResolvedValue([report({ reportedUserId: moderatorId })] as never);
+    it("drops one that became theirs while the list was read, and logs nothing when it showed no report", async () => {
+      databaseHolds([report({ reportedUserId: moderatorId })]);
       prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: otherModeratorId }] as never);
 
-      await service.listReports(moderatorId, {});
+      await expect(service.listReports(moderatorId, {})).resolves.toMatchObject({ items: [], aboutCaller: [] });
 
       expect(logger.info).not.toHaveBeenCalled();
     });
@@ -175,24 +172,42 @@ describe("PlatformModerationService", () => {
 
   describe("a report about the moderator", () => {
     const now = new Date("2026-11-01T12:00:00.000Z");
+    const holdUntil = new Date("2027-11-01T12:00:00.000Z");
     const actions: [string, string, () => Promise<unknown>][] = [
       ["opening it", "report.viewed", () => service.openReport(reportId, moderatorId)],
       ["looking at its evidence", "report.evidence.viewed", () => service.openEvidence(reportId, moderatorId, now)],
       [
         "holding it",
         "report.hold.set",
-        () => service.setHold(reportId, moderatorId, new Date(now.getTime() + DAY_MS), "LEGAL", now),
+        () =>
+          service.setHold(
+            reportId,
+            moderatorId,
+            new Date(now.getTime() + DAY_MS),
+            "LEGAL",
+            report({ holdUntil, holdReason: "LEGAL" }),
+            now,
+          ),
       ],
-      ["releasing its hold", "report.hold.released", () => service.releaseHold(reportId, moderatorId, now)],
+      [
+        "releasing its hold",
+        "report.hold.released",
+        () => service.releaseHold(reportId, moderatorId, report({ holdUntil, holdReason: "LEGAL" }), now),
+      ],
       [
         "recording that it went to the authorities",
         "report.authority_report.recorded",
-        () => service.recordAuthorityReport(reportId, moderatorId, "NCMEC-123", now),
+        () => service.recordAuthorityReport(reportId, moderatorId, "NCMEC-123", report(), now),
       ],
     ];
 
     beforeEach(() => {
-      const aboutThem = report({ targetType: "MEMBER", reportedUserId: moderatorId });
+      const aboutThem = report({
+        targetType: "MEMBER",
+        reportedUserId: moderatorId,
+        holdUntil,
+        holdReason: "LEGAL",
+      });
       prisma.report.findUnique.mockResolvedValue(aboutThem as never);
       prisma.report.update.mockResolvedValue(aboutThem as never);
       s3Service.getObjectStream.mockResolvedValue({ body: Readable.from([]) });
@@ -415,22 +430,22 @@ describe("PlatformModerationService", () => {
 
   describe("holds", () => {
     const now = new Date("2026-11-01T12:00:00.000Z");
+    const held = report({ holdUntil: new Date("2027-01-01T00:00:00.000Z"), holdReason: "LEGAL" });
 
     beforeEach(() => {
-      prisma.report.findUnique.mockResolvedValue(report() as never);
+      prisma.report.findUnique.mockResolvedValue(held as never);
       prisma.report.update.mockResolvedValue(report() as never);
     });
 
     it("sets and releases a hold, logging both", async () => {
       const until = new Date("2028-01-01T00:00:00.000Z");
 
-      await service.setHold(reportId, moderatorId, until, "LEGAL", now);
-      await service.releaseHold(reportId, moderatorId, now);
+      await service.setHold(reportId, moderatorId, until, "LEGAL", held, now);
+      await service.releaseHold(reportId, moderatorId, held, now);
 
       expect(prisma.report.update).toHaveBeenNthCalledWith(1, {
         where: { id: reportId },
         data: { holdUntil: until, holdReason: "LEGAL" },
-        include: { evidence: true },
       });
       expect(prisma.report.update).toHaveBeenNthCalledWith(2, {
         where: { id: reportId },
@@ -447,7 +462,7 @@ describe("PlatformModerationService", () => {
       ["now", now],
       ["more than 3 years away", new Date("2029-11-02T12:00:00.000Z")],
     ])("refuses a hold %s with 400, changing nothing", async (_, until) => {
-      await expect(service.setHold(reportId, moderatorId, until, "LEGAL", now)).rejects.toBeInstanceOf(
+      await expect(service.setHold(reportId, moderatorId, until, "LEGAL", held, now)).rejects.toBeInstanceOf(
         BadRequestException,
       );
       expect(prisma.report.update).not.toHaveBeenCalled();
@@ -456,7 +471,7 @@ describe("PlatformModerationService", () => {
     it("accepts a hold exactly 3 years away", async () => {
       const until = new Date("2029-11-01T12:00:00.000Z");
 
-      await service.setHold(reportId, moderatorId, until, "LEGAL", now);
+      await service.setHold(reportId, moderatorId, until, "LEGAL", held, now);
 
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { holdUntil: until, holdReason: "LEGAL" } }),
@@ -465,9 +480,10 @@ describe("PlatformModerationService", () => {
 
     it("never holds a report sent to the authorities for less than a year from the submission", async () => {
       const authorityReportedAt = new Date("2026-10-01T00:00:00.000Z");
-      prisma.report.findUnique.mockResolvedValue(report({ authorityReportedAt }) as never);
+      const shown = report({ authorityReportedAt });
+      prisma.report.findUnique.mockResolvedValue(shown as never);
 
-      await service.setHold(reportId, moderatorId, new Date("2026-12-01T00:00:00.000Z"), "LAW_ENFORCEMENT", now);
+      await service.setHold(reportId, moderatorId, new Date("2026-12-01T00:00:00.000Z"), "LAW_ENFORCEMENT", shown, now);
 
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -479,15 +495,18 @@ describe("PlatformModerationService", () => {
     it("releases a report sent to the authorities down to its preservation date, and discards nothing", async () => {
       const authorityReportedAt = new Date("2026-10-01T00:00:00.000Z");
       const preservedUntil = new Date(authorityReportedAt.getTime() + 365 * DAY_MS);
-      prisma.report.findUnique.mockResolvedValue(
-        report({ authorityReportedAt, holdUntil: new Date("2028-01-01T00:00:00.000Z") }) as never,
-      );
+      const shown = report({
+        authorityReportedAt,
+        holdUntil: new Date("2028-01-01T00:00:00.000Z"),
+        holdReason: "LEGAL",
+      });
+      prisma.report.findUnique.mockResolvedValue(shown as never);
 
-      await service.releaseHold(reportId, moderatorId, now);
+      await service.releaseHold(reportId, moderatorId, shown, now);
 
       expect(prisma.report.update).toHaveBeenCalledWith({
         where: { id: reportId },
-        data: { holdUntil: preservedUntil },
+        data: { holdUntil: preservedUntil, holdReason: "LEGAL" },
       });
       expect(evidenceService.discardImages).not.toHaveBeenCalled();
     });
@@ -495,11 +514,10 @@ describe("PlatformModerationService", () => {
     it("clears the hold and discards when the authority preservation date has already passed", async () => {
       // Sent to the authorities more than a year ago: the preservation the law asks for is over.
       const authorityReportedAt = new Date("2025-10-01T00:00:00.000Z");
-      prisma.report.findUnique.mockResolvedValue(
-        report({ authorityReportedAt, holdUntil: new Date("2027-01-01T00:00:00.000Z") }) as never,
-      );
+      const shown = { ...held, authorityReportedAt };
+      prisma.report.findUnique.mockResolvedValue(shown as never);
 
-      await service.releaseHold(reportId, moderatorId, now);
+      await service.releaseHold(reportId, moderatorId, shown, now);
 
       expect(prisma.report.update).toHaveBeenCalledWith({
         where: { id: reportId },
@@ -513,7 +531,7 @@ describe("PlatformModerationService", () => {
     });
 
     it("discards an actioned intimate image's evidence copy as soon as its hold is released", async () => {
-      await service.releaseHold(reportId, moderatorId, now);
+      await service.releaseHold(reportId, moderatorId, held, now);
 
       // discardImages itself keeps everything but actioned intimate-image reports.
       expect(evidenceService.discardImages).toHaveBeenCalledWith([reportId], now);
@@ -527,7 +545,7 @@ describe("PlatformModerationService", () => {
       prisma.report.findUnique.mockResolvedValue(report({ reason: "CHILD_SAFETY" }) as never);
       prisma.report.update.mockResolvedValue(report() as never);
 
-      await service.recordAuthorityReport(reportId, moderatorId, "CT-123", submittedAt);
+      await service.recordAuthorityReport(reportId, moderatorId, "CT-123", report(), submittedAt);
 
       expect(prisma.report.update).toHaveBeenCalledWith({
         where: { id: reportId },
@@ -547,7 +565,7 @@ describe("PlatformModerationService", () => {
       prisma.report.findUnique.mockResolvedValue(report({ reason: "HARASSMENT", holdUntil: later }) as never);
       prisma.report.update.mockResolvedValue(report() as never);
 
-      await service.recordAuthorityReport(reportId, moderatorId, "PD-9", submittedAt);
+      await service.recordAuthorityReport(reportId, moderatorId, "PD-9", report(), submittedAt);
 
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -566,7 +584,7 @@ describe("PlatformModerationService", () => {
       prisma.report.findUnique.mockResolvedValue(report({ reason: "CHILD_SAFETY", holdUntil: shorter }) as never);
       prisma.report.update.mockResolvedValue(report() as never);
 
-      await service.recordAuthorityReport(reportId, moderatorId, "CT-7", submittedAt);
+      await service.recordAuthorityReport(reportId, moderatorId, "CT-7", report(), submittedAt);
 
       expect(prisma.report.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -590,7 +608,7 @@ describe("PlatformModerationService", () => {
       });
 
       it("defaults submittedAt to now when it is left out", async () => {
-        await service.recordAuthorityReport(reportId, moderatorId, "CT-1");
+        await service.recordAuthorityReport(reportId, moderatorId, "CT-1", report());
 
         expect(prisma.report.update).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -605,7 +623,7 @@ describe("PlatformModerationService", () => {
       it("accepts a submittedAt up to five minutes ahead of the server clock", async () => {
         const fastClock = new Date(serverNow.getTime() + FIVE_MINUTES_MS);
 
-        await service.recordAuthorityReport(reportId, moderatorId, "CT-2", fastClock);
+        await service.recordAuthorityReport(reportId, moderatorId, "CT-2", report(), fastClock);
 
         expect(prisma.report.update).toHaveBeenCalledWith(
           expect.objectContaining({ data: expect.objectContaining({ authorityReportedAt: fastClock }) as unknown }),
@@ -614,9 +632,9 @@ describe("PlatformModerationService", () => {
         prisma.report.update.mockClear();
         const tooFast = new Date(serverNow.getTime() + FIVE_MINUTES_MS + 1000);
 
-        await expect(service.recordAuthorityReport(reportId, moderatorId, "CT-3", tooFast)).rejects.toBeInstanceOf(
-          BadRequestException,
-        );
+        await expect(
+          service.recordAuthorityReport(reportId, moderatorId, "CT-3", report(), tooFast),
+        ).rejects.toBeInstanceOf(BadRequestException);
         expect(prisma.report.update).not.toHaveBeenCalled();
       });
     });
@@ -624,37 +642,48 @@ describe("PlatformModerationService", () => {
     it("refuses a submission date in the future with 400, changing nothing", async () => {
       const tomorrow = new Date(Date.now() + DAY_MS);
 
-      await expect(service.recordAuthorityReport(reportId, moderatorId, "CT-8", tomorrow)).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(
+        service.recordAuthorityReport(reportId, moderatorId, "CT-8", report(), tomorrow),
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.report.update).not.toHaveBeenCalled();
     });
   });
 
   describe("liftReview", () => {
+    const underReviewAt = new Date("2026-11-01T12:00:00.000Z");
+    const shown = { underReviewAt, loss: { photos: 0, event: false } };
+    // Its gallery is open and someone is in it, so ending the review deletes nothing.
+    const underReview = {
+      underReviewAt,
+      suspendedAt: null,
+      galleryOpensAt: new Date("2026-01-01T00:00:00.000Z"),
+      galleryClosesAt: null,
+      galleryClosedAt: null,
+      _count: { eventAccesses: 1 },
+    };
+
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
       prisma.eventAccess.findMany.mockResolvedValue([]);
     });
 
     it("leaves the review to another moderator when the caller organizes the event", async () => {
-      prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
+      prisma.event.findUnique.mockResolvedValue(underReview as never);
       prisma.eventAccess.findMany.mockResolvedValue([{ userId: moderatorId }] as never);
       prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: "another-moderator" }] as never);
 
-      await expect(service.liftReview(eventId, moderatorId)).rejects.toMatchObject({
+      await expect(service.liftReview(eventId, moderatorId, shown)).rejects.toMatchObject({
         response: { code: "CANNOT_DECIDE_OWN_CASE" },
       });
-      expect(prisma.event.updateMany).not.toHaveBeenCalled();
+      expect(prisma.event.update).not.toHaveBeenCalled();
     });
 
     it("lifts it for an organizer who is the only moderator, and logs that it is their own case", async () => {
-      prisma.event.findUnique.mockResolvedValue({ underReviewAt: new Date() } as never);
-      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      prisma.event.findUnique.mockResolvedValue(underReview as never);
       prisma.eventAccess.findMany.mockResolvedValue([{ userId: moderatorId }] as never);
       prisma.user.findMany.mockResolvedValue([{ id: moderatorId }] as never);
 
-      await service.liftReview(eventId, moderatorId);
+      await service.liftReview(eventId, moderatorId, shown);
 
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ event: "event.review.lifted", moderatorId, ownCase: true }),
@@ -663,14 +692,12 @@ describe("PlatformModerationService", () => {
     });
 
     it("clears the review and logs it", async () => {
-      const underReviewAt = new Date();
-      prisma.event.findUnique.mockResolvedValue({ underReviewAt } as never);
-      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+      prisma.event.findUnique.mockResolvedValue(underReview as never);
 
-      await service.liftReview(eventId, moderatorId);
+      await service.liftReview(eventId, moderatorId, shown);
 
-      expect(prisma.event.updateMany).toHaveBeenCalledWith({
-        where: { id: eventId, underReviewAt },
+      expect(prisma.event.update).toHaveBeenCalledWith({
+        where: { id: eventId },
         data: { underReviewAt: null },
       });
       expect(logger.info).toHaveBeenCalledWith(
@@ -679,18 +706,19 @@ describe("PlatformModerationService", () => {
       );
     });
 
-    it("is idempotent for an event not under review", async () => {
-      prisma.event.findUnique.mockResolvedValue({ underReviewAt: null } as never);
+    it("changes nothing for an event the page showed without a review", async () => {
+      prisma.event.findUnique.mockResolvedValue({ ...underReview, underReviewAt: null } as never);
 
-      await service.liftReview(eventId, moderatorId);
+      await service.liftReview(eventId, moderatorId, { ...shown, underReviewAt: null });
 
-      expect(prisma.event.updateMany).not.toHaveBeenCalled();
+      expect(prisma.event.update).not.toHaveBeenCalled();
+      expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("answers 404 for an event that doesn't exist", async () => {
       prisma.event.findUnique.mockResolvedValue(null);
 
-      await expect(service.liftReview(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.liftReview(eventId, moderatorId, shown)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });
