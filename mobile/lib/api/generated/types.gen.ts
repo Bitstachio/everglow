@@ -765,7 +765,7 @@ export type AccountListItemDto = {
    */
   eventCount: number;
   /**
-   * Reports about the account or its photos, in either queue, OPEN and closed. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
+   * Reports about the account, its photos or an event cover it set, in either queue, OPEN and closed, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceivedCount: number;
 };
@@ -847,7 +847,7 @@ export type AccountDetailResponseDto = {
    */
   termsAcceptedAt: string | null;
   /**
-   * Reports about the account or its photos, in either queue. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
+   * Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceived: ReportCountsDto;
   /**
@@ -1668,7 +1668,7 @@ export type PhotoArrivalDto = {
 
 export type GalleriesBySizeDto = {
   /**
-   * Fewest members.
+   * Fewest members. 0 in the first, for a gallery everybody left.
    */
   from: number;
   /**
@@ -1787,7 +1787,7 @@ export type GalleriesByShareDto = {
 
 export type StorageBySizeDto = {
   /**
-   * Fewest members.
+   * Fewest members. 0 in the first, for a gallery everybody left.
    */
   from: number;
   /**
