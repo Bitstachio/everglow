@@ -6,7 +6,8 @@
  *
  * It lives in 2018, where no other suite has accounts.
  */
-import { AccessLevel, Prisma } from "generated/prisma/client";
+import { randomUUID } from "crypto";
+import { Prisma } from "generated/prisma/client";
 import { GrowthMetricsService } from "src/metrics/growth-metrics.service";
 import { cleanUp, createEvent, createUser, describeDbSuite, newClient } from "./helpers";
 
@@ -39,8 +40,19 @@ describeDbSuite("growth metrics")("the growth numbers against Postgres", () => {
     return eventId;
   };
 
-  const join = (userId: string, eventId: string, createdAt: Date, accessLevel: AccessLevel = AccessLevel.PARTICIPANT) =>
-    db.eventAccess.create({ data: { userId, eventId, createdAt, accessLevel } });
+  const join = (userId: string, eventId: string, createdAt: Date) =>
+    db.eventAccess.create({ data: { userId, eventId, createdAt } });
+
+  /** Joins both, the later one under the id that sorts first, so that only the time says which came first. */
+  const joinInOrder = async (userId: string, first: string, second: string) => {
+    const idFrom = (digit: string) => `${digit}${randomUUID().slice(1)}`;
+    await db.eventAccess.createMany({
+      data: [
+        { id: idFrom("f"), userId, eventId: first, createdAt: hoursAfter(1) },
+        { id: idFrom("0"), userId, eventId: second, createdAt: hoursAfter(2) },
+      ],
+    });
+  };
 
   const growthOf = (from: string, to = from) => service.growth({ from, to });
 
@@ -57,17 +69,19 @@ describeDbSuite("growth metrics")("the growth numbers against Postgres", () => {
     const guest = await newUser();
     await join(guest, theirs, hoursAfter(1));
     const guestThenHost = await newUser();
-    await join(guestThenHost, theirs, hoursAfter(1));
-    await join(guestThenHost, await newEvent(guestThenHost), hoursAfter(2), AccessLevel.ORGANIZER);
-    const host = await newUser();
-    await join(host, theirs, hoursAfter(2));
-    await join(host, await newEvent(host), hoursAfter(1), AccessLevel.ORGANIZER);
+    await joinInOrder(guestThenHost, theirs, await newEvent(guestThenHost));
+    // Made the day before: on one day, the two would hide it if both were counted the wrong way round.
+    const host = await newUser({ createdAt: hoursAfter(-24) });
+    await joinInOrder(host, await newEvent(host), theirs);
     await newUser();
 
-    const { firstSteps, previousFirstSteps, days } = await growthOf(DAY);
+    const { firstSteps, previousFirstSteps, days } = await growthOf("2018-07-09", DAY);
 
     expect(firstSteps).toEqual({ accounts: 4, onboarded: 4, inAnEvent: 3, invited: 2, created: 1, neither: 1 });
-    expect(days).toEqual([{ day: DAY, invited: 2, created: 1, neither: 1 }]);
+    expect(days).toEqual([
+      { day: "2018-07-09", invited: 0, created: 1, neither: 0 },
+      { day: DAY, invited: 2, created: 0, neither: 1 },
+    ]);
     expect(previousFirstSteps.accounts).toBe(0);
   });
 
