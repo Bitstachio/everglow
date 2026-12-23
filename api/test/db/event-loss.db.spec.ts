@@ -32,6 +32,7 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   quietLogger,
 } from "./helpers";
@@ -120,8 +121,7 @@ describeDbSuite("event loss")("photos lost to a decision on an event, against Po
     await evidenceJob.run();
   };
   const decide = async (eventId: string, decision: EventDecision) => {
-    const { suspendedAt, underReviewAt } = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
-    const shown = { suspendedAt, underReviewAt, loss: await eventLossAfter(prisma, eventId, decision) };
+    const shown = await eventAsShown(prisma, eventId, decision);
     if (decision === "RESTORE") await enforcement.restoreEvent(eventId, moderatorId, shown);
     else if (decision === "SUSPEND") await enforcement.suspendEvent(eventId, moderatorId, shown.loss);
     else await moderation.liftReview(eventId, moderatorId, shown);

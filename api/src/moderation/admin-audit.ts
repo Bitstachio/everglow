@@ -44,7 +44,7 @@ type AdminAction =
       /** Whether another number was replaced: it is gone for good, and neither may be kept here. */
       details: { authorityReportedAt: Date; holdUntil: Date | null; referenceReplaced: boolean };
     }
-  | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean; descriptionChanged: boolean } }
+  | { action: "EVENT_EDITED"; eventId: string; details: { titleChanged: boolean } }
   /** Which cover it was, as opaque as staff see it (coverVersionOf). Entries from before this was recorded have none. */
   | { action: "EVENT_COVER_REMOVED"; eventId: string; details: { coverVersion: string } }
   | { action: "EVENT_REVIEW_LIFTED"; eventId: string }

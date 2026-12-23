@@ -173,10 +173,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       "restoring the event",
       async (callerId) => enforcement.restoreEvent(eventId, callerId, await eventAsShown(prisma, eventId, "RESTORE")),
     ],
-    [
-      "editing the event",
-      (callerId) => enforcement.editEvent(eventId, callerId, { title: "Renamed" }, { title: "Db test" }),
-    ],
+    ["editing the event", (callerId) => enforcement.editEvent(eventId, callerId, "Renamed", { title: "Db test" })],
     [
       "removing the event's cover",
       (callerId) => enforcement.removeCover(eventId, callerId, coverVersionOf("covers/db-test")!),

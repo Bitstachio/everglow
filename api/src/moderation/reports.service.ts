@@ -25,7 +25,6 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
-import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
@@ -64,6 +63,9 @@ import {
 import { eventForPhotoVisibilityInclude } from "./moderation.types";
 import { assertNotOwnCase, findReportsAbout, PlatformCase } from "./own-case";
 import { PhotoVisibilityService } from "./photo-visibility.service";
+import { EventLossDto } from "./platform/dto/event-loss.dto";
+import { NOTHING } from "./platform/event-loss";
+import { assertNoMoreLost } from "./platform/shown-state";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
@@ -682,7 +684,7 @@ export class ReportsService {
     moderatorId: string,
     action: ReportResolutionAction,
     memberPhotos?: MemberPhotos,
-    photosShownLost?: number | null,
+    shownLoss?: EventLossDto | null,
   ): Promise<Report> {
     if (memberPhotos && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) {
       throw new BadRequestException(
@@ -766,10 +768,9 @@ export class ReportsService {
         decided,
         () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId }),
       );
-      // More goes than the page warned of when the gallery has closed since.
-      if (!removes && photosShownLost !== undefined) {
-        const photosLost = await this.photosDeletedIfDismissed(loaded, moderatorId, tx);
-        if ((photosLost ?? 0) > (photosShownLost ?? 0)) throw new ChangedSinceShownException(null);
+      // More goes than the page warned of when the gallery has closed or the last member has left since.
+      if (!removes && shownLoss !== undefined) {
+        assertNoMoreLost(shownLoss ?? NOTHING, (await this.lossIfDismissed(loaded, moderatorId, tx)) ?? NOTHING);
       }
 
       const [acted] = await tx.report.updateManyAndReturn({
@@ -892,26 +893,26 @@ export class ReportsService {
   }
 
   /**
-   * How many photos would be deleted for good, soon after a platform moderator
-   * dismissed the report, because nothing holds them any more: the close job
+   * What would be deleted for good, soon after a platform moderator dismissed
+   * the report, because nothing holds it any more: the close job
    * empties a closed gallery of what no OPEN report or review needs, and the
    * daily evidence job deletes an event nobody is in (docs/moderation.md §7).
    * A dismissal says nothing of this itself; the other verdicts delete what
    * they name.
    *
    * Null for a closed report, and for one about the moderator who asks: the
-   * number depends on the event's other reports, which may be about them too
+   * loss depends on the event's other reports, which may be about them too
    * and not theirs to know of.
    */
-  async photosDeletedIfDismissed(
+  async lossIfDismissed(
     report: Report & { evidence: Pick<ReportEvidence, "objectS3Key" | "subjectUserId"> | null },
     moderatorId: string,
     db: Prisma.TransactionClient = this.prisma,
-  ): Promise<number | null> {
+  ): Promise<EventLossDto | null> {
     const { eventId } = report;
     if (report.status !== ReportStatus.OPEN) return null;
     if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
-    if (!eventId) return 0;
+    if (!eventId) return NOTHING;
 
     const event = await db.event.findUnique({
       where: { id: eventId },
@@ -923,10 +924,10 @@ export class ReportsService {
         _count: { select: { eventAccesses: true } },
       },
     });
-    if (!event) return 0;
+    if (!event) return NOTHING;
     const closed = galleryStateOf(event) === GALLERY_STATES.CLOSED;
     const memberless = event._count.eventAccesses === 0;
-    if (!closed && !memberless) return 0;
+    if (!closed && !memberless) return NOTHING;
 
     const settled = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
     const others: { id: string }[] = settled ? await db.report.findMany({ where: settled, select: { id: true } }) : [];
@@ -941,9 +942,9 @@ export class ReportsService {
       report.targetType === ReportTargetType.EVENT &&
       !left.some(({ targetType }) => targetType === ReportTargetType.EVENT);
     const eventGoes = memberless && left.length === 0 && (endsReview || !event.underReviewAt);
-    if (!closed && !eventGoes) return 0;
+    if (!closed && !eventGoes) return NOTHING;
 
-    return db.photo.count({
+    const photos = await db.photo.count({
       where: {
         eventId,
         AND: [
@@ -953,6 +954,7 @@ export class ReportsService {
         ],
       },
     });
+    return { photos, event: eventGoes };
   }
 
   /**

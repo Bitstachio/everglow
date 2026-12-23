@@ -88,7 +88,9 @@ export class AdminAuditDetailsDto {
   @ApiPropertyOptional({ description: "EVENT_EDITED: whether the title was changed." })
   titleChanged?: boolean;
 
-  @ApiPropertyOptional({ description: "EVENT_EDITED: whether the description was changed." })
+  @ApiPropertyOptional({
+    description: "EVENT_EDITED: whether the description was changed. Only in entries from when staff could.",
+  })
   descriptionChanged?: boolean;
 
   @ApiPropertyOptional({

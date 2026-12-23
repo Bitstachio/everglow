@@ -176,7 +176,7 @@ export class PlatformModerationController {
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
       "409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more " +
-      "photos than photosDeletedIfDismissed said. REMOVE_MEMBER on the event's only organizer " +
+      "than lossIfDismissed said. REMOVE_MEMBER on the event's only organizer " +
       "is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator " +
       "filed, or one about them or an event they organize, and another moderator can decide it.",
   })
@@ -186,13 +186,7 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Body() dto: ResolvePlatformReportDto,
   ): Promise<PlatformReportResponseDto> {
-    await this.reportsService.resolveAsPlatform(
-      reportId,
-      user.id,
-      dto.action,
-      dto.photos,
-      dto.photosDeletedIfDismissed,
-    );
+    await this.reportsService.resolveAsPlatform(reportId, user.id, dto.action, dto.photos, dto.shown?.loss);
     return this.toResponse(await this.platformModerationService.getReport(reportId), user.id);
   }
 
@@ -308,6 +302,7 @@ export class PlatformModerationController {
       "and after (galleryClosesAt), and lossIfRestored how many photos go. " +
       AS_SHOWN +
       NO_MORE_LOST +
+      "And when a report it would dismiss was filed since (newestEventReportAt). " +
       OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event restored (empty data envelope at runtime)" })
@@ -322,16 +317,16 @@ export class PlatformModerationController {
   @Patch("events/:eventId")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: "Fix a reported event's title or description (platform moderators)",
+    summary: "Fix a reported event's title (platform moderators)",
     description: AS_SHOWN + OWN_EVENT,
   })
   @ApiNoContentResponse({ description: "Event updated (empty data envelope at runtime)" })
   async editEvent(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
-    @Body() { shown, ...edit }: EditEventAsPlatformDto,
+    @Body() { title, shown }: EditEventAsPlatformDto,
   ) {
-    await this.platformEnforcementService.editEvent(eventId, user.id, edit, shown);
+    await this.platformEnforcementService.editEvent(eventId, user.id, title, shown);
   }
 
   @Delete("events/:eventId/cover")
@@ -395,10 +390,10 @@ export class PlatformModerationController {
 
   /** A single report, with what it says of the event as it is now. */
   private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
-    const [photosDeletedIfDismissed, eventHasAnotherCover] = await Promise.all([
-      this.reportsService.photosDeletedIfDismissed(report, moderatorId),
+    const [lossIfDismissed, eventHasAnotherCover] = await Promise.all([
+      this.reportsService.lossIfDismissed(report, moderatorId),
       this.platformModerationService.eventHasAnotherCover(report, moderatorId),
     ]);
-    return PlatformReportMapper.toResponseDto(report, { photosDeletedIfDismissed, eventHasAnotherCover });
+    return PlatformReportMapper.toResponseDto(report, { lossIfDismissed, eventHasAnotherCover });
   }
 }

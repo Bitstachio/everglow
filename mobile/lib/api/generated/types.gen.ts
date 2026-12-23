@@ -1043,6 +1043,10 @@ export type EventDetailResponseDto = {
    * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension.
    */
   lossIfSuspended: EventLossDto;
+  /**
+   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore.
+   */
+  newestEventReportAt: string | null;
   openReports: EventOpenReportsDto;
   /**
    * The 50 longest-standing organizers, longest first. They are among the members too.
@@ -1285,13 +1289,26 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * How many of the event's photos DISMISS would cause to be deleted for good, within the hour, or within a day in an event with no members left: the ones that only this report or the review it keeps up still holds after the gallery closed. Warn before a DISMISS when it isn't 0. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   */
+  lossIfDismissed: EventLossDto | null;
+  /**
+   * Use lossIfDismissed.photos.
+   *
+   * @deprecated
    */
   photosDeletedIfDismissed: number | null;
   /**
    * Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller.
    */
   eventHasAnotherCover: boolean | null;
+};
+
+export type ShownBeforeDismissalDto = {
+  /**
+   * `lossIfDismissed` as the page showed it, null included.
+   */
+  loss: EventLossDto | null;
 };
 
 export type ResolvePlatformReportDto = {
@@ -1304,9 +1321,9 @@ export type ResolvePlatformReportDto = {
    */
   photos?: MemberPhotos;
   /**
-   * `photosDeletedIfDismissed` as the page showed it, null included. Required with DISMISS, which is refused when it would now delete more; leave it out with the other actions.
+   * Required with DISMISS, which is refused when it would now delete more. Leave it out with the other actions.
    */
-  photosDeletedIfDismissed?: number | null;
+  shown?: ShownBeforeDismissalDto;
 };
 
 export type ShownHoldDto = {
@@ -1408,33 +1425,26 @@ export type ShownEventStateDto = {
    * `suspendedAt` as the page showed it.
    */
   suspendedAt: string | null;
+  /**
+   * `newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen.
+   */
+  newestEventReportAt: string | null;
 };
 
 export type RestoreEventDto = {
   shown: ShownEventStateDto;
 };
 
-export type ShownEventTextDto = {
+export type ShownEventTitleDto = {
   /**
    * `title` as the page showed it.
    */
-  title?: string;
-  /**
-   * `description` as the page showed it.
-   */
-  description?: string | null;
+  title: string;
 };
 
 export type EditEventAsPlatformDto = {
-  title?: string;
-  /**
-   * A new description, or null to remove it.
-   */
-  description?: string | null;
-  /**
-   * Each field that is changed, as the page showed it. 400 when one is missing.
-   */
-  shown: ShownEventTextDto;
+  title: string;
+  shown: ShownEventTitleDto;
 };
 
 export type ShownAccountStateDto = {
@@ -1537,7 +1547,7 @@ export type AdminAuditDetailsDto = {
    */
   titleChanged?: boolean;
   /**
-   * EVENT_EDITED: whether the description was changed.
+   * EVENT_EDITED: whether the description was changed. Only in entries from when staff could.
    */
   descriptionChanged?: boolean;
   /**
@@ -4623,13 +4633,13 @@ export type PlatformModerationControllerReleaseHoldData = {
      */
     status: ReportStatus;
     /**
-     * `holdUntil` as the page showed it.
+     * `holdUntil` as the page showed it. Leave it out when it was null.
      */
-    holdUntil: string;
+    holdUntil?: string;
     /**
-     * `holdReason` as it was shown.
+     * `holdReason` as the page showed it. Leave it out when it was null.
      */
-    holdReason: ReportHoldReason;
+    holdReason?: ReportHoldReason;
     /**
      * `authorityReportedAt` as the page showed it. Leave it out when it was null.
      */

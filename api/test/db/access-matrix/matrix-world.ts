@@ -109,6 +109,8 @@ export type World = {
   accountsSuspendedAt: Date;
   /** Tells its cover from another one. */
   coverVersion: string;
+  /** When the report about the event was filed. */
+  reportedAt: Date;
   participantToken: string;
   viewerToken: string;
   photoId: string;
@@ -284,6 +286,7 @@ export const createWorld = async (
           queue: "PLATFORM",
           escalationReasons: ["TARGET_IS_EVENT"],
           escalatedAt: now,
+          createdAt: now,
         },
       ],
     });
@@ -310,6 +313,7 @@ export const createWorld = async (
     shown,
     accountsSuspendedAt: now,
     coverVersion: coverVersionOf(coverS3Key)!,
+    reportedAt: now,
     participantToken,
     viewerToken,
     photoId,

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import {
   AccessLevel,
   ReportActorRole,
@@ -28,14 +28,14 @@ import { coverVersionOf } from "./event-covers";
 import { EventLossDto } from "./dto/event-loss.dto";
 import { eventLossAfter, NOTHING } from "./event-loss";
 import {
-  EventText,
   lockEvent,
+  newestEventReportAt,
   ShownEventState,
   whoChangedAccountSuspension,
   whoChangedSuspension,
   whoEndedReview,
 } from "./event-state";
-import { assertAsShown, assertNoMoreLost, findLastAction, isAlready } from "./shown-state";
+import { assertAsShown, assertNoMoreLost, assertNoNewerReport, findLastAction } from "./shown-state";
 
 /**
  * What the platform does to an event or an account (docs/moderation.md §8):
@@ -126,6 +126,8 @@ export class PlatformEnforcementService {
       });
       if (isRepeat) return null;
       assertNoMoreLost(shown.loss, await eventLossAfter(tx, eventId, "RESTORE"));
+      // Nobody can file one until this is saved: a new report waits for the lock on its event.
+      assertNoNewerReport(shown.newestEventReportAt, await newestEventReportAt(tx, eventId));
 
       const galleryClosesAt = await giveBackSuspendedDays(tx, eventId);
       if (isHeld) await tx.event.update({ where: { id: eventId }, data: { suspendedAt: null, underReviewAt: null } });
@@ -150,32 +152,18 @@ export class PlatformEnforcementService {
     );
   }
 
-  /** A smaller fix to a reported event: its title, or its description. */
-  async editEvent(eventId: string, moderatorId: string, edit: EventText, shown: EventText): Promise<void> {
-    /** Only the fields the edit changes. */
-    const given = ({ title, description }: EventText): EventText => ({
-      ...(edit.title !== undefined && { title }),
-      ...(edit.description !== undefined && { description }),
-    });
-    const [asked, asShown] = [given(edit), given(shown)];
-    const unshown = Object.entries(asShown).find(([, value]) => value === undefined);
-    if (unshown) {
-      throw new BadRequestException(
-        RESPONSE_TEMPLATES.INVALID_VALUE(`shown.${unshown[0]}`, "undefined", "as the page showed it"),
-      );
-    }
-
+  /** A smaller fix to a reported event: its title. */
+  async editEvent(eventId: string, moderatorId: string, title: string, shown: { title: string }): Promise<void> {
     const edited = await this.prisma.$transaction(async (tx) => {
       const event = await lockEvent(tx, eventId);
       if (!event) throw this.eventNotFound(eventId);
       const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
-      const current = given(event);
-      const isDone = isAlready(current, asked);
+      const isDone = event.title === title;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
         ownCase,
-        shown: asShown,
-        current,
+        shown: { title: shown.title },
+        current: { title: event.title },
         asked: { action: "EVENT_EDITED", isSo: isDone },
         // An organizer may have changed it as well, so nobody else is ever named.
         whoChanged: async () => {
@@ -185,14 +173,11 @@ export class PlatformEnforcementService {
       });
       if (isRepeat || isDone) return null;
 
-      await tx.event.update({ where: { id: eventId }, data: asked });
-      // Which of the two changed, never what they said or say now.
-      const details = {
-        titleChanged: asked.title !== undefined && asked.title !== event.title,
-        descriptionChanged: asked.description !== undefined && asked.description !== event.description,
-      };
+      await tx.event.update({ where: { id: eventId }, data: { title } });
+      // That it changed, never what it said or says now.
+      const details = { titleChanged: true };
       await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, ownCase, details });
-      return { title: details.titleChanged, description: details.descriptionChanged, ownCase };
+      return { ownCase };
     });
     if (!edited) return;
     this.logger.info(

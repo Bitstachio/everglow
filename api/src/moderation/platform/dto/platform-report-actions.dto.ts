@@ -4,13 +4,11 @@ import {
   IsDate,
   IsDefined,
   IsEnum,
-  IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
   MaxLength,
-  Min,
   MinDate,
   ValidateIf,
   ValidateNested,
@@ -20,6 +18,21 @@ import { IsNullable } from "src/common/validation/is-nullable.decorator";
 import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { ResolveReportDto } from "../../dto/resolve-report.dto";
 import { REPORT_RESOLUTION_ACTIONS } from "../../moderation.constants";
+import { EventLossDto } from "./event-loss.dto";
+
+/** What the page warned of before a dismissal. */
+export class ShownBeforeDismissalDto {
+  @ApiProperty({
+    type: EventLossDto,
+    nullable: true,
+    description: "`lossIfDismissed` as the page showed it, null included.",
+  })
+  @IsNullable()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => EventLossDto)
+  loss: EventLossDto | null;
+}
 
 /**
  * The organizer verdicts, given by the platform: on any report in either
@@ -29,19 +42,19 @@ import { REPORT_RESOLUTION_ACTIONS } from "../../moderation.constants";
  */
 export class ResolvePlatformReportDto extends ResolveReportDto {
   @ApiPropertyOptional({
-    type: "integer",
-    minimum: 0,
-    nullable: true,
+    type: ShownBeforeDismissalDto,
     description:
-      "`photosDeletedIfDismissed` as the page showed it, null included. Required with DISMISS, which is refused when " +
-      "it would now delete more; leave it out with the other actions.",
+      "Required with DISMISS, which is refused when it would now delete more. Leave it out with the other actions.",
   })
-  @ValidateIf(({ action }: ResolvePlatformReportDto, value) =>
-    action === REPORT_RESOLUTION_ACTIONS.DISMISS ? value !== null : value !== undefined,
+  @ValidateIf(
+    ({ action }: ResolvePlatformReportDto, value) =>
+      action === REPORT_RESOLUTION_ACTIONS.DISMISS || value !== undefined,
   )
-  @IsInt()
-  @Min(0)
-  photosDeletedIfDismissed?: number | null;
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ShownBeforeDismissalDto)
+  shown?: ShownBeforeDismissalDto;
 }
 
 /** The hold the page showed, with what else the decision depends on. */
@@ -100,7 +113,9 @@ export class SetReportHoldDto {
 
 /**
  * What the page showed when the moderator chose to release the hold. Query
- * parameters, since a DELETE has no body everywhere on the way.
+ * parameters, since a DELETE has no body everywhere on the way. What is left
+ * out was shown as empty. Without a hold there is nothing to release, but the
+ * discard of a removed intimate image's copy runs again (api/docs/alerting.md).
  */
 export class ReleaseReportHoldQueryDto {
   @ApiProperty({
@@ -111,14 +126,20 @@ export class ReleaseReportHoldQueryDto {
   @IsEnum(ReportStatus)
   status: ReportStatus;
 
-  @ApiProperty({ description: "`holdUntil` as the page showed it." })
+  @ApiPropertyOptional({ description: "`holdUntil` as the page showed it. Leave it out when it was null." })
+  @IsOptional()
   @Type(() => Date)
   @IsDate()
-  holdUntil: Date;
+  holdUntil?: Date;
 
-  @ApiProperty({ enum: ReportHoldReason, enumName: "ReportHoldReason", description: "`holdReason` as it was shown." })
+  @ApiPropertyOptional({
+    enum: ReportHoldReason,
+    enumName: "ReportHoldReason",
+    description: "`holdReason` as the page showed it. Leave it out when it was null.",
+  })
+  @IsOptional()
   @IsEnum(ReportHoldReason)
-  holdReason: ReportHoldReason;
+  holdReason?: ReportHoldReason;
 
   @ApiPropertyOptional({ description: "`authorityReportedAt` as the page showed it. Leave it out when it was null." })
   @IsOptional()

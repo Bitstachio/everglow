@@ -263,9 +263,8 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       "EVENT_EDITED",
       () =>
         Promise.resolve({
-          act: ({ enforcement }) =>
-            enforcement.editEvent(eventId, moderatorId, { title: "Renamed" }, { title: "Db test" }),
-          entry: { details: { titleChanged: true, descriptionChanged: false } },
+          act: ({ enforcement }) => enforcement.editEvent(eventId, moderatorId, "Renamed", { title: "Db test" }),
+          entry: { details: { titleChanged: true } },
         }),
     ],
     [

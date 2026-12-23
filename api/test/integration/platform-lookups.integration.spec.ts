@@ -205,6 +205,7 @@ describe("Platform lookups (integration)", () => {
       (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([{ eventId: event.id, _count: { _all: 1 } }]);
       (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
       (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ queue: "PLATFORM", _count: { _all: 2 } }]);
+      prisma.report.findFirst.mockResolvedValue({ createdAt: TEST_NOW } as never);
       prisma.eventAccess.findMany.mockResolvedValue([member] as never);
 
       const response = await get(`events/${event.id}`).expect(200);
@@ -236,6 +237,7 @@ describe("Platform lookups (integration)", () => {
         lossIfRestored: { photos: 3, event: false },
         lossIfReviewEnds: { photos: 3, event: false },
         lossIfSuspended: { photos: 0, event: false },
+        newestEventReportAt: TEST_NOW.toISOString(),
         date: event.date.toISOString().slice(0, 10),
         timezone: event.timezone,
         plan: "FREE",

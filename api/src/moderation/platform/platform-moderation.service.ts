@@ -72,8 +72,8 @@ const isHeld = (report: { holdUntil: Date | null }, now: Date): boolean =>
   report.holdUntil !== null && report.holdUntil > now;
 
 type HoldState = Pick<Report, "status" | "holdUntil" | "holdReason" | "authorityReportedAt">;
-/** As a page showed it. A date that is left out was shown as empty. */
-type ShownHold = Omit<HoldState, "authorityReportedAt"> & Partial<Pick<HoldState, "authorityReportedAt">>;
+/** As a page showed it. What is left out was shown as empty. */
+type ShownHold = Pick<HoldState, "status"> & Partial<HoldState>;
 type AuthorityState = Pick<Report, "authorityReference" | "authorityReportedAt">;
 
 const VERDICTS = [
