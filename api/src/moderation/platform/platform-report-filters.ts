@@ -5,9 +5,8 @@ import { escapeLike } from "./lookup-search";
 
 export const statusesOf = (query: ListPlatformReportsQueryDto): ReportStatus[] => query.status ?? [ReportStatus.OPEN];
 
-/** The filters whose answer a moderator may have about a report on themselves: where it waits, and its state. */
+/** The filters whose answer a moderator may have about a report on themselves: its event, and its state. */
 const placeFilters = (query: ListPlatformReportsQueryDto): Prisma.ReportWhereInput => ({
-  queue: { in: query.queue ?? [ReportQueue.PLATFORM] },
   status: { in: statusesOf(query) },
   eventId: query.eventId,
 });
@@ -39,13 +38,20 @@ export const matchingReports = (
   query: ListPlatformReportsQueryDto,
   aboutCaller: string[],
 ): Prisma.ReportWhereInput => ({
-  AND: [{ id: { notIn: aboutCaller } }, placeFilters(query), ...contentFilters(query)],
+  AND: [
+    { id: { notIn: aboutCaller } },
+    { queue: { in: query.queue ?? [ReportQueue.PLATFORM] } },
+    placeFilters(query),
+    ...contentFilters(query),
+  ],
 });
 
 /**
  * Those about whoever asks, for the list's `aboutCaller`. Null for a query
  * that asks what reports say: finding theirs under a reason or a reporter
- * would tell them the reason or the reporter.
+ * would tell them the reason or the reporter. The queue is not asked either,
+ * so theirs are all listed from the start: a report on a member that goes
+ * straight to the platform is about child safety or an intimate image.
  */
 export const matchingAboutCaller = (
   query: ListPlatformReportsQueryDto,

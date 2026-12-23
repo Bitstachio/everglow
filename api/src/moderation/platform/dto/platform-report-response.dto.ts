@@ -129,7 +129,7 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
       "holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within " +
       "a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed " +
       "meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the " +
-      "caller.",
+      "caller or about an event that is their own case.",
   })
   lossIfDismissed: EventLossDto | null;
 

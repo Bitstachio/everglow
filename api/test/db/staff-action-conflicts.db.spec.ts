@@ -18,7 +18,6 @@ import {
   ReportReason,
   ReportTargetType,
 } from "generated/prisma/client";
-import { ApiException } from "src/common/errors/api.exception";
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { EventLossDto } from "src/moderation/platform/dto/event-loss.dto";
@@ -253,19 +252,6 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect(await Promise.all([1, 2, 3].map(() => answerTo(release(page))))).toEqual(["done", "done", "done"]);
 
       expect(await entriesOf(page.id)).toHaveLength(1);
-    });
-
-    it("never names who acted on a report about the moderator, when they may handle it themselves", async () => {
-      const page = await newReport({ reportedUserId: me });
-      await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
-
-      // While another moderator can act, they don't even learn that something changed.
-      await expect(release(page)).rejects.toMatchObject({
-        code: "CANNOT_HANDLE_OWN_REPORT",
-      } satisfies Partial<ApiException>);
-
-      await prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
-      expect(await answerTo(release(page))).toEqual(unknownChange);
     });
 
     it("gives no name for a moderator whose account is being deleted", async () => {
@@ -883,19 +869,6 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       const report = await newReport(aboutTheEvent);
 
       expect(await answerTo(dismiss(report, photos(5)))).toBe("done");
-    });
-
-    it("goes on for a report about the moderator, who is never told the number", async () => {
-      await prisma.user.updateMany({ where: { id: { in: moderators.slice(1) } }, data: { platformRole: null } });
-      await setEvent({ galleryClosesAt: anHourAgo() });
-      const photoId = await createPhoto(prisma, eventId, me);
-      const onMyPhoto = { targetType: ReportTargetType.PHOTO, photoId, reportedUserId: me };
-      const report = await newReport({ ...onMyPhoto, createdAt: anHourAgo() });
-      expect(await newestShown(report.id)).toBeNull();
-      const since = await newReport(onMyPhoto);
-
-      expect(await answerTo(dismiss(report, null, null))).toBe("done");
-      expect(await statusOf(since.id)).toBe("DISMISSED");
     });
 
     describe.each([ReportTargetType.PHOTO, ReportTargetType.MEMBER])("on a %s that others report too", (targetType) => {

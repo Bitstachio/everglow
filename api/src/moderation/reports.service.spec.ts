@@ -636,6 +636,7 @@ describe("ReportsService", () => {
               queue: "ORGANIZERS",
               escalationReasons: ["severe_reason"],
               severity: "ticket",
+              nobodyFree: null,
             },
             expect.any(String),
           );
@@ -2164,6 +2165,7 @@ describe("ReportsService", () => {
       prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: ReportStatus.ACTIONED })]);
       prisma.report.findMany.mockResolvedValue([]);
+      prisma.report.count.mockResolvedValue(0);
       prisma.reportEvidence.findMany.mockResolvedValue([]);
       prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
       prisma.eventAccess.findMany.mockResolvedValue([]);
@@ -2171,17 +2173,14 @@ describe("ReportsService", () => {
     });
 
     describe("a moderator's own case", () => {
-      const anotherModeratorId = "88888888-8888-8888-8888-888888888888";
-
       beforeEach(() => {
         prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
-        prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: anotherModeratorId }] as never);
       });
 
       it.each([
         ["filed one of the reports the verdict closes", { reporterId: moderatorId, reportedUserId: uploaderId }],
         ["are reported in one of them", { reporterId: callerId, reportedUserId: moderatorId }],
-      ])("is another moderator's to settle when they %s", async (_case, report) => {
+      ])("isn't theirs to settle when they %s", async (_case, report) => {
         prisma.report.findMany.mockResolvedValue([report] as never);
 
         await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toMatchObject({
@@ -2189,22 +2188,6 @@ describe("ReportsService", () => {
         });
         expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
         expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
-      });
-
-      it("is theirs to settle when no other moderator can, and the log says so", async () => {
-        prisma.report.findMany.mockResolvedValue([{ reporterId: moderatorId, reportedUserId: uploaderId }] as never);
-        prisma.user.findMany.mockResolvedValue([{ id: moderatorId }] as never);
-
-        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
-
-        expect(prisma.user.findMany).toHaveBeenCalledWith({
-          where: { platformRole: { in: ["MODERATOR", "ADMIN"] }, suspendedAt: null, deletionStartedAt: null },
-          select: { id: true },
-        });
-        expect(logger.info).toHaveBeenCalledWith(
-          expect.objectContaining({ event: "report.resolved", moderatorId, ownCase: true }),
-          expect.any(String),
-        );
       });
 
       it("includes a report about an event they organize", async () => {

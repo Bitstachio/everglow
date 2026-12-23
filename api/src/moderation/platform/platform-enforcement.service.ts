@@ -42,7 +42,7 @@ import { assertAsShown, assertNoMoreLost, assertNoNewerReport, findLastAction } 
  * suspend and restore them, fix or delete an event. Each one closes the
  * reports it settles as the platform, is audit-logged with the moderator, and
  * is saved together with its entry in the audit log (recordAdminAction).
- * A moderator leaves their own case to another one (assertNotOwnCase), except
+ * A moderator never decides their own case (assertNotOwnCase), except
  * that lifting a suspension is open to all: it settles no report, and a
  * suspended moderator can't reach it for themselves.
  */
@@ -71,7 +71,7 @@ export class PlatformEnforcementService {
       await lockEventReports(tx, eventId);
       const event = await lockEvent(tx, eventId);
       if (!event) throw this.eventNotFound(eventId);
-      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      await assertNotOwnEvent(tx, moderatorId, eventId);
       if (event.suspendedAt) return null;
       assertNoMoreLost(shownLoss, await eventLossAfter(tx, eventId, "SUSPEND"));
 
@@ -84,10 +84,9 @@ export class PlatformEnforcementService {
         action: "EVENT_SUSPENDED",
         actorId: moderatorId,
         eventId,
-        ownCase,
         details: { closedReports },
       });
-      return { closedReports, ownCase };
+      return { closedReports };
     });
     if (!suspended) return;
     this.logger.info(
@@ -110,12 +109,11 @@ export class PlatformEnforcementService {
       await lockEventReports(tx, eventId);
       const event = await lockEvent(tx, eventId);
       if (!event) throw this.eventNotFound(eventId);
-      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      await assertNotOwnEvent(tx, moderatorId, eventId);
       const { suspendedAt, underReviewAt } = event;
       const isHeld = suspendedAt !== null || underReviewAt !== null;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown: { suspendedAt: shown.suspendedAt, underReviewAt: shown.underReviewAt },
         current: { suspendedAt, underReviewAt },
         asked: { action: "EVENT_RESTORED", isSo: !isHeld },
@@ -140,10 +138,9 @@ export class PlatformEnforcementService {
         action: "EVENT_RESTORED",
         actorId: moderatorId,
         eventId,
-        ownCase,
         details: { closedReports, galleryClosesAt },
       });
-      return { closedReports, ownCase, galleryClosesAt };
+      return { closedReports, galleryClosesAt };
     });
     if (!restored) return;
     this.logger.info(
@@ -157,11 +154,10 @@ export class PlatformEnforcementService {
     const edited = await this.prisma.$transaction(async (tx) => {
       const event = await lockEvent(tx, eventId);
       if (!event) throw this.eventNotFound(eventId);
-      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId);
+      await assertNotOwnEvent(tx, moderatorId, eventId);
       const isDone = event.title === title;
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown: { title: shown.title },
         current: { title: event.title },
         asked: { action: "EVENT_EDITED", isSo: isDone },
@@ -176,12 +172,12 @@ export class PlatformEnforcementService {
       await tx.event.update({ where: { id: eventId }, data: { title } });
       // That it changed, never what it said or says now.
       const details = { titleChanged: true };
-      await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, ownCase, details });
-      return { ownCase };
+      await recordAdminAction(tx, { action: "EVENT_EDITED", actorId: moderatorId, eventId, details });
+      return true;
     });
     if (!edited) return;
     this.logger.info(
-      { event: "event.edited_by_platform", eventId, moderatorId, ...edited, audit: true },
+      { event: "event.edited_by_platform", eventId, moderatorId, audit: true },
       "Event edited by the platform",
     );
   }
@@ -194,7 +190,7 @@ export class PlatformEnforcementService {
    */
   async removeCover(eventId: string, moderatorId: string, coverVersion: string): Promise<void> {
     const event = await this.findEvent(eventId);
-    const ownCase = await assertNotOwnEvent(this.prisma, moderatorId, eventId);
+    await assertNotOwnEvent(this.prisma, moderatorId, eventId);
 
     // Another cover than the page showed is refused below.
     const key = coverVersionOf(event.coverS3Key) === coverVersion ? event.coverS3Key : null;
@@ -203,7 +199,6 @@ export class PlatformEnforcementService {
       if (!current) throw this.eventNotFound(eventId);
       const isRepeat = await assertAsShown(tx, {
         moderatorId,
-        ownCase,
         shown: { coverVersion },
         current: { coverVersion: coverVersionOf(current.coverS3Key) },
         // A cover never comes back, so the one the page showed is gone.
@@ -224,17 +219,13 @@ export class PlatformEnforcementService {
         action: "EVENT_COVER_REMOVED",
         actorId: moderatorId,
         eventId,
-        ownCase,
         details: { coverVersion },
       });
       return true;
     });
     if (!removed) return;
     if (key) await this.deleteCoverObject(eventId, key);
-    this.logger.info(
-      { event: "event.cover.removed_by_platform", eventId, moderatorId, ownCase, audit: true },
-      "Cover removed",
-    );
+    this.logger.info({ event: "event.cover.removed_by_platform", eventId, moderatorId, audit: true }, "Cover removed");
   }
 
   /**
@@ -246,10 +237,10 @@ export class PlatformEnforcementService {
   async deleteEvent(eventId: string, moderatorId: string): Promise<void> {
     await this.findEvent(eventId);
 
-    const { photoKeys, coverKey, closedIds, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const { photoKeys, coverKey, closedIds } = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, eventId);
       // It settles the reports on the event's photos and members as well.
-      const ownCase = await assertNotOwnEvent(tx, moderatorId, eventId, { eventId });
+      await assertNotOwnEvent(tx, moderatorId, eventId, { eventId });
       // The delete's own lock, before the summary's link to the event takes a
       // weaker one: another delete is then waited for and answered with a 404.
       // And before the reports: a repeat of one takes them in this order.
@@ -269,14 +260,12 @@ export class PlatformEnforcementService {
         action: "EVENT_DELETED",
         actorId: moderatorId,
         eventId,
-        ownCase,
         details: { closedReports: reports.length, deletedPhotos: photos.length },
       });
       return {
         photoKeys: photos.map((photo) => photo.s3Key),
         coverKey: deleted.coverS3Key,
         closedIds: reports.map((report) => report.id),
-        ownCase,
       };
     });
     const closed = closedIds.length;
@@ -288,7 +277,6 @@ export class PlatformEnforcementService {
         moderatorId,
         photoCount: photoKeys.length,
         closedReports: closed,
-        ownCase,
         audit: true,
       },
       "Event deleted by the platform",
@@ -318,7 +306,7 @@ export class PlatformEnforcementService {
    * them who that is (assertNoOwnReportWaits).
    */
   async suspendUser(userId: string, moderatorId: string): Promise<void> {
-    const ownReport = await assertNoOwnReportWaits(this.prisma, moderatorId);
+    await assertNoOwnReportWaits(this.prisma, moderatorId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { suspendedAt: true, platformRole: true },
@@ -339,7 +327,7 @@ export class PlatformEnforcementService {
         organizers: memberships.map((access) => access.eventId),
         reports: await findReportedEventIds(tx, aboutMember),
       });
-      const ownCase = (await assertNotOwnCase(tx, moderatorId, { reports: { reportedUserId: userId } })) || ownReport;
+      await assertNotOwnCase(tx, moderatorId, { reportedUserId: userId });
       const { count } = await tx.user.updateMany({
         where: { id: userId, suspendedAt: null },
         data: { suspendedAt: now },
@@ -371,13 +359,12 @@ export class PlatformEnforcementService {
         action: "ACCOUNT_SUSPENDED",
         actorId: moderatorId,
         targetUserId: userId,
-        ownCase,
         details: { closedReports: reports.count, suspendedEvents: suspended.count },
       });
-      return { closed: reports.count, events: suspended.count, ownCase };
+      return { closed: reports.count, events: suspended.count };
     });
     if (!suspension) return;
-    const { closed, events, ownCase } = suspension;
+    const { closed, events } = suspension;
     this.logger.info(
       {
         event: "user.suspended",
@@ -385,7 +372,6 @@ export class PlatformEnforcementService {
         moderatorId,
         closedReports: closed,
         eventsSuspended: events,
-        ownCase,
         audit: true,
       },
       "Account suspended by the platform",
@@ -430,8 +416,6 @@ export class PlatformEnforcementService {
       if (shown) {
         await assertAsShown(tx, {
           moderatorId: by.moderatorId,
-          // Lifting a suspension is nobody's own case: a moderator can't be suspended.
-          ownCase: false,
           shown: { suspendedAt: shown.suspendedAt },
           current: { suspendedAt },
           asked: { action: "ACCOUNT_UNSUSPENDED", isSo: !suspendedAt },
@@ -478,7 +462,6 @@ export class PlatformEnforcementService {
       if (shown) {
         await assertAsShown(tx, {
           moderatorId,
-          ownCase: false,
           shown,
           current: { suspendedAt },
           asked: { action: "ACCOUNT_UNSUSPENDED", isSo: false },

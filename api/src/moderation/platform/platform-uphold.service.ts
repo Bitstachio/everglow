@@ -15,7 +15,7 @@ import type { MemberPhotos } from "src/events/event-membership";
 import { PrismaService } from "src/prisma/prisma.service";
 import { recordAdminAction } from "../admin-audit";
 import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
-import { assertNotAboutModerator, assertNotOwnCase } from "../own-case";
+import { assertNotAboutModerator, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { lockEventReports } from "../report-closure";
 
 /**
@@ -67,17 +67,13 @@ export class PlatformUpholdService {
       );
     }
 
-    const { upheld, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const upheld = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, report.eventId);
-      const ownCase = await assertNotOwnCase(
-        tx,
-        moderatorId,
-        {
-          reports: { id: reportId },
-          eventId: report.targetType === ReportTargetType.EVENT ? report.eventId : null,
-        },
-        refusal,
-      );
+      const reports = { id: reportId };
+      const { targetType, eventId } = report;
+      await (targetType === ReportTargetType.EVENT && eventId
+        ? assertNotOwnEvent(tx, moderatorId, eventId, reports, refusal)
+        : assertNotOwnCase(tx, moderatorId, reports, refusal));
       const closedReason =
         report.targetType === ReportTargetType.EVENT
           ? await this.whatWasDoneToTheEvent(tx, report)
@@ -100,10 +96,9 @@ export class PlatformUpholdService {
         actorId: moderatorId,
         reportId,
         eventId: upheld.eventId,
-        ownCase,
         details: { closedReason, authorityReported: upheld.authorityReportedAt !== null },
       });
-      return { upheld, ownCase };
+      return upheld;
     });
 
     this.logger.info(
@@ -121,7 +116,6 @@ export class PlatformUpholdService {
         closedByRole: upheld.closedByRole,
         closedReports: 1,
         authorityReported: upheld.authorityReportedAt !== null,
-        ownCase,
         audit: true,
       },
       "Child-safety report upheld by the platform",

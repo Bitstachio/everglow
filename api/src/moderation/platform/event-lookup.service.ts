@@ -17,6 +17,7 @@ import { calendarDateOf, galleryClosesAtOnceRestored } from "src/plans/gallery-s
 import { galleryStateOf } from "src/plans/plans.constants";
 import { withPresentRelation } from "src/prisma/present-relation";
 import { PrismaService } from "src/prisma/prisma.service";
+import { findReportIdsAbout, isOwnEvent } from "../own-case";
 import {
   EventDetailResponseDto,
   EventListResponseDto,
@@ -126,7 +127,7 @@ export class EventLookupService {
       this.eventPlanService.limitsForEvents(page.items),
       this.eventPlanService.usageFor(eventIds),
       this.findHosts(eventIds),
-      this.countOpenReports(eventIds),
+      this.countOpenReports(eventIds, moderatorId),
     ]);
     this.logger.info(
       {
@@ -155,20 +156,10 @@ export class EventLookupService {
     const event = await this.prisma.event.findUnique({ where: { id: eventId } });
     if (!event) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
 
-    const [
-      limits,
-      usage,
-      openReports,
-      organizers,
-      members,
-      lossIfRestored,
-      lossIfReviewEnds,
-      lossIfSuspended,
-      newestReportAt,
-    ] = await Promise.all([
+    const [limits, usage, openReports, organizers, members, onceDecided] = await Promise.all([
       this.eventPlanService.limitsOf(event),
       this.eventPlanService.usageFor([eventId]),
-      this.openReportsByQueue(eventId),
+      this.openReportsByQueue(eventId, moderatorId),
       this.prisma.eventAccess.findMany({
         where: { eventId, accessLevel: AccessLevel.ORGANIZER },
         select: memberSelect,
@@ -176,10 +167,7 @@ export class EventLookupService {
         take: LISTED_ORGANIZERS,
       }),
       this.pageOfMembers(eventId, {}),
-      eventLossAfter(this.prisma, eventId, "RESTORE"),
-      eventLossAfter(this.prisma, eventId, "END_REVIEW"),
-      eventLossAfter(this.prisma, eventId, "SUSPEND"),
-      newestEventReportAt(this.prisma, eventId),
+      this.onceDecided(eventId, moderatorId),
     ]);
     this.logger.info({ event: "event.viewed", eventId, moderatorId, audit: true }, "A moderator opened an event");
     return {
@@ -190,10 +178,7 @@ export class EventLookupService {
       galleryClosesAtOnceRestored: event.suspendedAt && galleryClosesAtOnceRestored(event),
       deactivatedAt: event.deactivatedAt,
       coverVersion: coverVersionOf(event.coverS3Key),
-      lossIfRestored,
-      lossIfReviewEnds,
-      lossIfSuspended,
-      newestEventReportAt: newestReportAt,
+      ...onceDecided,
       openReports,
       organizers: withPresentRelation(organizers, "user").map(toMember),
       members,
@@ -235,10 +220,40 @@ export class EventLookupService {
     return { items: withPresentRelation(page.items, "user").map(toMember), nextCursor: page.nextCursor };
   }
 
-  private async openReportsByQueue(eventId: string): Promise<EventOpenReportsDto> {
+  /**
+   * What a decision on the event would delete and dismiss, for the page to warn
+   * of and send back. Null for a moderator who has to leave it to another one:
+   * every open report keeps its own photo, or the event nobody is in, so it
+   * would say what one about them is about. Whoever may decide always sees it.
+   */
+  private async onceDecided(
+    eventId: string,
+    moderatorId: string,
+  ): Promise<
+    Pick<EventDetailResponseDto, "lossIfRestored" | "lossIfReviewEnds" | "lossIfSuspended" | "newestEventReportAt">
+  > {
+    if (await isOwnEvent(this.prisma, moderatorId, eventId)) {
+      return { lossIfRestored: null, lossIfReviewEnds: null, lossIfSuspended: null, newestEventReportAt: null };
+    }
+    const [lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestReportAt] = await Promise.all([
+      eventLossAfter(this.prisma, eventId, "RESTORE"),
+      eventLossAfter(this.prisma, eventId, "END_REVIEW"),
+      eventLossAfter(this.prisma, eventId, "SUSPEND"),
+      newestEventReportAt(this.prisma, eventId),
+    ]);
+    return { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt: newestReportAt };
+  }
+
+  /**
+   * Without the ones about the moderator who asks, here and in
+   * countOpenReports: which queue theirs is in tells them what it is about
+   * (docs/moderation.md §8). GET /admin/reports lists them.
+   */
+  private async openReportsByQueue(eventId: string, moderatorId: string): Promise<EventOpenReportsDto> {
+    const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
     const rows = await this.prisma.report.groupBy({
       by: ["queue"],
-      where: { eventId, status: ReportStatus.OPEN },
+      where: { eventId, status: ReportStatus.OPEN, id: { notIn: aboutThem } },
       _count: { _all: true },
     });
     const inQueue = (queue: ReportQueue) => rows.find((row) => row.queue === queue)?._count._all ?? 0;
@@ -256,10 +271,11 @@ export class EventLookupService {
     return new Map(withPresentRelation(organizers, "user").map(({ eventId, user }) => [eventId, toPerson(user)]));
   }
 
-  private async countOpenReports(eventIds: string[]): Promise<Map<string | null, number>> {
+  private async countOpenReports(eventIds: string[], moderatorId: string): Promise<Map<string | null, number>> {
+    const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
     const rows = await this.prisma.report.groupBy({
       by: ["eventId"],
-      where: { eventId: { in: eventIds }, status: ReportStatus.OPEN },
+      where: { eventId: { in: eventIds }, status: ReportStatus.OPEN, id: { notIn: aboutThem } },
       _count: { _all: true },
     });
     return new Map(rows.map((row) => [row.eventId, row._count._all]));

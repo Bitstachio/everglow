@@ -499,14 +499,6 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     expect(await entriesOf()).toEqual([]);
   });
 
-  it("marks a moderator's own case", async () => {
-    const reportId = await newReport({ reporterId: moderatorId });
-
-    await servicesOn(prisma).reports.resolveAsPlatform(reportId, moderatorId, "DISMISS");
-
-    expect(await entriesOf()).toMatchObject([{ reportId, ownCase: true }]);
-  });
-
   describe("an entry", () => {
     const written = async () => {
       const reportId = await newReport({ targetType: ReportTargetType.MEMBER, photoId: null });

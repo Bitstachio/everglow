@@ -193,7 +193,8 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
     it("counts the photo, with every report on it that is dismissed too, and not those that go anyway", async () => {
       const eventId = await newEvent(closed());
       const [photoId] = [await newPhoto(eventId), await newPhoto(eventId)];
-      await newReport(eventId, { ...onPhoto(photoId), reporterId: moderatorId, reason: ReportReason.SPAM });
+      const anotherGuestId = await createUser(prisma, SUB_PREFIX);
+      await newReport(eventId, { ...onPhoto(photoId), reporterId: anotherGuestId, reason: ReportReason.SPAM });
 
       expect(await checkedWarning(eventId, await newReport(eventId, onPhoto(photoId)))).toEqual({
         photos: 1,
