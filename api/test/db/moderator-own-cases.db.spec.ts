@@ -589,6 +589,23 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(moderation.openReport(reportId, await newModerator()))).toBe("succeeded");
     });
 
+    it("changes nothing in what another report says of the event's cover", async () => {
+      const aboutCover = await newReport(aboutEvent());
+      await prisma.reportEvidence.create({
+        data: { reportId: aboutCover, objectS3Key: "covers/reported", subjectUserId: memberId },
+      });
+      const hasAnotherCover = async () =>
+        moderation.eventHasAnotherCover(await moderation.getReport(aboutCover), moderatorId);
+      expect(await hasAnotherCover()).toBe(true);
+
+      await addMember(prisma, eventId, moderatorId, AccessLevel.PARTICIPANT);
+      await newReport({ reportedUserId: moderatorId });
+      const ofTheirPhoto = await newReport({ ...aboutPhoto(), reportedUserId: null });
+      await prisma.reportEvidence.create({ data: { reportId: ofTheirPhoto, subjectUserId: moderatorId } });
+
+      expect(await hasAnotherCover()).toBe(true);
+    });
+
     it("isn't one they filed, or one about somebody else in an event they organize", async () => {
       await organize(moderatorId);
       const filed = await newReport({ ...withSubject(memberId), reporterId: moderatorId });
