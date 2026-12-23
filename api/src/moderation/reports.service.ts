@@ -177,8 +177,9 @@ export class ReportsService {
       where: { id: photoId },
       include: { event: { include: eventForPhotoVisibilityInclude(callerId) } },
     });
-    // Unverified photos are invisible, same as in the photo read paths.
-    if (!photo || photo.status !== PhotoStatus.READY) {
+    // Unverified photos are invisible, same as in the photo read paths. The
+    // event is read after the photo, and is null when it was deleted in between.
+    if (!photo?.event || photo.status !== PhotoStatus.READY) {
       throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
     }
 
