@@ -29,6 +29,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  untilOneWaits,
 } from "./helpers";
 
 const SUB_PREFIX = "dbtest|photokeys|";
@@ -73,20 +74,6 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
   const held = async () => {
     const { _count, _sum } = await a.photo.aggregate({ where: { eventId }, _count: true, _sum: { sizeBytes: true } });
     return { photos: _count, bytes: _sum.sizeBytes ?? 0 };
-  };
-
-  /** Until one request waits for a row another one has locked. */
-  const untilOneWaits = async () => {
-    for (let tries = 0; tries < 100; tries++) {
-      const [{ waiting }] = await a.$queryRaw<{ waiting: boolean }[]>`
-        SELECT EXISTS (
-          SELECT 1 FROM pg_stat_activity
-          WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
-        ) AS waiting`;
-      if (waiting) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    throw new Error("Nobody ever waited.");
   };
 
   const newEvent = async (...members: string[]) => {
@@ -216,7 +203,7 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
         saved = a.$transaction(async (tx) => {
           await change(tx);
           begun();
-          await untilOneWaits();
+          await untilOneWaits(a);
           await rest?.(tx);
         });
         saved.catch(failed);
@@ -298,7 +285,7 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
         }),
       );
       // The delete waits first, so in a deadlock it is the one Postgres ends.
-      await untilOneWaits();
+      await untilOneWaits(a);
     });
     const request = serviceOn(interrupted as PrismaClient).createUploadSlots(eventId, uploader, [old, added]);
 
