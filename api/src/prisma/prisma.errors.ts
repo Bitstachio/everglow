@@ -26,6 +26,10 @@ const PRISMA_REQUIRED_RELATION_VIOLATION = "P2014";
 // ran longer than it may (timeout).
 const PRISMA_TRANSACTION_TIMEOUT = "P2028";
 
+// Prisma raises P2034 when Postgres ended a transaction to resolve a deadlock,
+// or because it conflicted with another write.
+const PRISMA_WRITE_CONFLICT = "P2034";
+
 // Wrapped errors nest a few levels deep. The bound also stops a cyclic cause
 // chain from spinning forever.
 const MAX_CAUSE_DEPTH = 5;
@@ -78,3 +82,10 @@ export const isRequiredRelationViolation = (error: unknown): boolean =>
  */
 export const isTransactionTimeout = (error: unknown): boolean =>
   someCause(error, ({ code }) => code === PRISMA_TRANSACTION_TIMEOUT);
+
+/**
+ * True when Postgres ended a transaction because of what another one was doing
+ * at the same time, such as a deadlock. Nothing was saved: run all of it again.
+ */
+export const isWriteConflict = (error: unknown): boolean =>
+  someCause(error, ({ code }) => code === PRISMA_WRITE_CONFLICT);

@@ -7,8 +7,9 @@
  *
  * Point it at a database with every migration applied (prisma migrate deploy).
  */
+import { NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import { PhotoStatus, PrismaClient } from "generated/prisma/client";
+import { PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { UploadFileDto } from "src/photos/dto/create-upload-urls.dto";
@@ -16,7 +17,17 @@ import { PhotoStorageService } from "src/photos/photo-storage.service";
 import { UPLOAD_URL_TTL_SECONDS } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";
-import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  addMember,
+  changedAfter,
+  cleanUp,
+  createEvent,
+  createUser,
+  describeDbSuite,
+  newClient,
+  outcomeOf,
+  quietLogger,
+} from "./helpers";
 
 const SUB_PREFIX = "dbtest|photokeys|";
 const FILE_BYTES = 1024;
@@ -60,6 +71,17 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
   const held = async () => {
     const { _count, _sum } = await a.photo.aggregate({ where: { eventId }, _count: true, _sum: { sizeBytes: true } });
     return { photos: _count, bytes: _sum.sizeBytes ?? 0 };
+  };
+
+  /** Until another connection waits for a row this transaction has locked. */
+  const batchWaits = async (tx: Prisma.TransactionClient) => {
+    for (let tries = 0; tries < 100; tries++) {
+      const [{ waiting }] = await tx.$queryRaw<{ waiting: boolean }[]>`
+        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))) AS waiting`;
+      if (waiting) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error("The batch never waited.");
   };
 
   const newEvent = async (...members: string[]) => {
@@ -163,6 +185,47 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
 
     expect(outcomes.sort()).toEqual(["UPLOAD_REQUEST_KEY_USED", "succeeded"]);
     expect(await a.photo.count({ where: { eventId: { in: events } } })).toBe(1);
+  });
+
+  it("refuses the key when the photo is confirmed while its URL is being renewed", async () => {
+    const [file] = files(1);
+    const [first] = await serviceOn(a).createUploadSlots(eventId, uploader, [file]);
+    const ranOut = new Date(Date.now() - UPLOAD_URL_TTL_SECONDS * 1000);
+    await a.photo.update({ where: { id: first.photoId }, data: { createdAt: ranOut } });
+    const confirm = () =>
+      a.photo.update({ where: { id: first.photoId }, data: { status: PhotoStatus.READY, createdAt: ranOut } });
+    const interrupted = changedAfter(b, "RequestKey", "findMany", confirm);
+
+    const request = serviceOn(interrupted as PrismaClient).createUploadSlots(eventId, uploader, [file]);
+
+    expect(await outcomeOf(request)).toBe("UPLOAD_REQUEST_KEY_USED");
+  });
+
+  it("answers 404 when the event is deleted while a batch renews one photo and adds another", async () => {
+    const [old, added] = files(2);
+    const [first] = await serviceOn(a).createUploadSlots(eventId, uploader, [old]);
+    const ranOut = new Date(Date.now() - UPLOAD_URL_TTL_SECONDS * 1000);
+    await a.photo.update({ where: { id: first.photoId }, data: { createdAt: ranOut } });
+
+    // The delete holds the event, which the added photo needs, and then waits for the renewed photo: a deadlock.
+    let deleted: Promise<unknown> = Promise.resolve();
+    const interrupted = changedAfter(a, "Photo", "updateMany", async () => {
+      await new Promise<void>((locked) => {
+        deleted = b.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
+          locked();
+          await batchWaits(tx);
+          await tx.event.delete({ where: { id: eventId } });
+          // The batch's second try comes before the delete is done, and has to wait for it.
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        });
+      });
+    });
+
+    const request = serviceOn(interrupted as PrismaClient).createUploadSlots(eventId, uploader, [old, added]);
+
+    expect(await outcomeOf(request)).toBeInstanceOf(NotFoundException);
+    await deleted;
   });
 
   it("gives another person their own photo for the same key", async () => {

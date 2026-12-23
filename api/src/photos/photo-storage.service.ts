@@ -7,7 +7,7 @@ import { Lines } from "src/common/utils/async.utils";
 import { EventPlanService, PlannedEvent } from "src/plans/event-plan.service";
 import { countRefusal } from "src/plans/limit-refusals";
 import { lockForTransaction } from "src/prisma/advisory-lock";
-import { isTransactionTimeout, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
+import { isTransactionTimeout, isUniqueConstraintViolation, isWriteConflict } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import {
   keepUploadKeys,
@@ -49,11 +49,19 @@ export class PhotoStorageService {
     this.eventPlanService.assertGalleryOpen(event);
 
     const latestStart = Date.now() + STORAGE_RESERVATION_MAX_WAIT_MS;
-    return this.lines.inTurn(event.id, async () => {
+    const reserveOnce = async () => {
       const maxWait = latestStart - Date.now();
       if (maxWait <= 0) throw this.waitedTooLong(event);
+      return this.prisma.$transaction((tx) => this.reserve(tx, event, rows), { maxWait });
+    };
+    return this.lines.inTurn(event.id, async () => {
       try {
-        return await this.prisma.$transaction((tx) => this.reserve(tx, event, rows), { maxWait });
+        return await reserveOnce().catch((error: unknown) => {
+          // Deleting the event takes its locks in another order, and Postgres ended this side of the deadlock. The
+          // second try finds the event gone, or goes through.
+          if (isWriteConflict(error)) return reserveOnce();
+          throw error;
+        });
       } catch (error) {
         if (isTransactionTimeout(error)) throw this.waitedTooLong(event);
         // Two requests used one key at the same moment for different events, which don't wait for each other.

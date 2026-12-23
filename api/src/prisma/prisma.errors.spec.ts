@@ -5,6 +5,7 @@ import {
   isRequiredRelationViolation,
   isTransactionTimeout,
   isUniqueConstraintViolation,
+  isWriteConflict,
 } from "./prisma.errors";
 
 describe("isTransactionTimeout", () => {
@@ -131,5 +132,23 @@ describe("isForeignKeyViolation", () => {
     ["null", null],
   ])("returns false for %s", (_label, error) => {
     expect(isForeignKeyViolation(error)).toBe(false);
+  });
+});
+
+describe("isWriteConflict", () => {
+  const knownRequestError = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError("Write conflict or deadlock", { code, clientVersion: "7.8.0" });
+
+  it("matches the code Prisma raises for a deadlock", () => {
+    expect(isWriteConflict(knownRequestError("P2034"))).toBe(true);
+  });
+
+  it.each([
+    ["a transaction that ran out of time", knownRequestError("P2028")],
+    ["a unique constraint violation", knownRequestError("P2002")],
+    ["a plain error", new Error("connection reset")],
+    ["null", null],
+  ])("returns false for %s", (_label, error) => {
+    expect(isWriteConflict(error)).toBe(false);
   });
 });

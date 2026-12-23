@@ -55,6 +55,10 @@ export const reservedEarlier = async (
   const userId = rows[0].addedById;
   const keys = await earlierRequestKeys(tx, userId, SCOPE, [...asked.keys()]);
   const photoIds = [...keys.values()].flatMap(({ resourceId }) => (resourceId ? [resourceId] : []));
+  // From here on nobody confirms or deletes them: one deleted a moment ago is gone, not taken.
+  if (photoIds.length > 0) {
+    await tx.$executeRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY (${photoIds}::uuid[]) FOR UPDATE`;
+  }
   const photos = new Map(
     photoIds.length > 0
       ? (await tx.photo.findMany({ where: { id: { in: photoIds } } })).map((photo) => [photo.id, photo] as const)
@@ -82,12 +86,10 @@ export const reservedEarlier = async (
 
   if (expired.length > 0) {
     // The hourly cleanup reads createdAt as when the URL was signed, so it leaves the photo alone for the new URL's life.
-    const { count } = await tx.photo.updateMany({
-      where: { id: { in: expired.map(([, { id }]) => id) }, status: PhotoStatus.PENDING },
+    await tx.photo.updateMany({
+      where: { id: { in: expired.map(([, { id }]) => id) } },
       data: { createdAt: new Date() },
     });
-    // A confirm made one READY since the read: it is in the event now.
-    if (count < expired.length) throw new ApiException("UPLOAD_REQUEST_KEY_USED");
     for (const [key, photo] of expired) reserved.set(key, { ...photo, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS });
   }
   return reserved;

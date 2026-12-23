@@ -219,6 +219,37 @@ describe("PhotoStorageService", () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
+    it("waits for a connection only as long as its turn left of the 8 seconds", async () => {
+      tx.photo.aggregate.mockResolvedValue(held(0));
+      const start = Date.now();
+      const now = jest.spyOn(Date, "now").mockReturnValue(start);
+      prisma.$transaction.mockImplementationOnce(async (fn) => {
+        now.mockReturnValue(start + 3_000);
+        return fn(tx);
+      });
+
+      await Promise.all([1, 2].map(() => service.reserveUploadBytes(event, [buildRow(1024)])));
+      now.mockRestore();
+
+      expect(prisma.$transaction.mock.calls.map(([, options]) => options)).toEqual([
+        { maxWait: STORAGE_RESERVATION_MAX_WAIT_MS },
+        { maxWait: STORAGE_RESERVATION_MAX_WAIT_MS - 3_000 },
+      ]);
+    });
+
+    it("tries once more after a deadlock, and no more than that", async () => {
+      tx.photo.aggregate.mockResolvedValue(held(0));
+      const deadlock = prismaError("P2034");
+      prisma.$transaction.mockRejectedValueOnce(deadlock);
+      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).resolves.toHaveLength(1);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+
+      prisma.$transaction.mockClear();
+      prisma.$transaction.mockRejectedValue(deadlock);
+      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toBe(deadlock);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+
     it("refuses a key that another event's request used at the same moment", async () => {
       prisma.$transaction.mockRejectedValue(prismaError("P2002"));
 
@@ -317,20 +348,10 @@ describe("PhotoStorageService", () => {
           urlSecondsLeft: UPLOAD_URL_TTL_SECONDS,
         });
         const [[renewal]] = tx.photo.updateMany.mock.calls;
-        expect(renewal.where).toEqual({ id: { in: [earlier.id] }, status: PhotoStatus.PENDING });
+        expect(renewal.where).toEqual({ id: { in: [earlier.id] } });
         expect(renewal.data.createdAt).toBeInstanceOf(Date);
         expect(tx.photo.deleteMany).not.toHaveBeenCalled();
         expect(tx.photo.createMany).not.toHaveBeenCalled();
-      });
-
-      it("refuses a run-out key whose photo was confirmed since it was read", async () => {
-        const asked = buildRow(100, key);
-        earlierKey(asked, earlierPhoto(asked, 60));
-        tx.photo.updateMany.mockResolvedValue({ count: 0 });
-
-        await expect(service.reserveUploadBytes(event, [asked])).rejects.toMatchObject({
-          response: { code: "UPLOAD_REQUEST_KEY_USED" },
-        });
       });
 
       it("frees a key whose photo is gone and reserves the file anew under it", async () => {
