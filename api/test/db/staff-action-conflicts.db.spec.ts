@@ -27,6 +27,7 @@ import { PlatformEnforcementService } from "src/moderation/platform/platform-enf
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { ReportsService } from "src/moderation/reports.service";
+import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { AbilityFactory } from "src/casl/ability.factory";
 import {
   accountAsShown,
@@ -684,6 +685,30 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
 
       expect(await answerTo(lift(old))).toEqual(changedBy(moderators[2]));
       expect(await suspendedAtNow()).not.toBeNull();
+    });
+
+    it("keeps it also when the account was deleted since, and lifts the one a page showed", async () => {
+      await enforcement.suspendUser(memberId, someoneElse);
+      const old = await accountAsShown(prisma, memberId);
+      await lift(old, someoneElse);
+      await enforcement.suspendUser(memberId, moderators[2]);
+      const page = await accountAsShown(prisma, memberId);
+      const { providerSub } = await prisma.user.findUniqueOrThrow({ where: { id: memberId } });
+      const providerSubHash = hashProviderSub(providerSub);
+      const tombstone = () => prisma.deletedProviderSub.findUniqueOrThrow({ where: { providerSubHash } });
+      await prisma.deletedProviderSub.create({ data: { providerSubHash, formerUserId: memberId, ...page } });
+      await prisma.user.delete({ where: { id: memberId } });
+
+      try {
+        expect(await answerTo(lift(old))).toEqual(changedBy(moderators[2]));
+        expect((await tombstone()).suspendedAt).toEqual(page.suspendedAt);
+        expect(await answerTo(lift(page))).toBe("done");
+        expect((await tombstone()).suspendedAt).toBeNull();
+        // The browser sent it again.
+        expect(await answerTo(lift(page))).toBe("done");
+      } finally {
+        await prisma.deletedProviderSub.delete({ where: { providerSubHash } });
+      }
     });
 
     it("names nobody for a suspension the account brought along from a deleted one", async () => {

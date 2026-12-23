@@ -413,7 +413,7 @@ export class PlatformEnforcementService {
     await this.liftSuspension(userId, { moderatorId }, shown);
   }
 
-  /** @param shown Left out for an account the person signed in to since: the page was about their deleted one. */
+  /** @param shown Left out when the page showed no suspension: it was about a deleted account. */
   private async liftSuspension(
     userId: string,
     by: { moderatorId: string; formerUserId?: string },
@@ -449,20 +449,43 @@ export class PlatformEnforcementService {
       return "LIFTED";
     });
     // The suspension is on the deleted account's tombstone.
-    if (outcome === "DELETED") return this.unsuspendDeletedAccount(userId, by.moderatorId);
+    if (outcome === "DELETED") return this.unsuspendDeletedAccount(userId, by.moderatorId, shown);
     if (outcome === "NOT_SUSPENDED") return;
     this.logger.info({ event: "user.unsuspended", userId, ...by, audit: true }, "Account suspension lifted");
   }
 
-  private async unsuspendDeletedAccount(formerUserId: string, moderatorId: string): Promise<void> {
-    // Written without reading first: a sign-in takes the suspension off the
-    // tombstone, and the reconciler purges old ones, at any moment.
+  /**
+   * The deletion keeps the suspension's time (completeAccountDeletion), and so
+   * does a sign-in that moves it on. So a page opened while the account was
+   * alive is still held to the suspension it showed, wherever that is now. One
+   * that showed none lifts whatever is there: a deleted account has no page.
+   */
+  private async unsuspendDeletedAccount(
+    formerUserId: string,
+    moderatorId: string,
+    page?: Pick<User, "suspendedAt">,
+  ): Promise<void> {
+    const shown = page?.suspendedAt ? { suspendedAt: page.suspendedAt } : undefined;
     const lifted = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.deletedProviderSub.updateMany({
+      // A sign-in takes the suspension off the tombstone, and the reconciler purges old ones, at any moment.
+      await tx.$queryRaw`SELECT 1 FROM "DeletedProviderSub" WHERE "formerUserId" = ${formerUserId}::uuid FOR UPDATE`;
+      const tombstone = await tx.deletedProviderSub.findFirst({
         where: { formerUserId, suspendedAt: { not: null } },
-        data: { suspendedAt: null },
+        select: { suspendedAt: true },
       });
-      if (count === 0) return false;
+      if (!tombstone) return false;
+      const { suspendedAt } = tombstone;
+      if (shown) {
+        await assertAsShown(tx, {
+          moderatorId,
+          ownCase: false,
+          shown,
+          current: { suspendedAt },
+          asked: { action: "ACCOUNT_UNSUSPENDED", isSo: false },
+          whoChanged: () => whoChangedAccountSuspension(tx, formerUserId, suspendedAt),
+        });
+      }
+      await tx.deletedProviderSub.updateMany({ where: { formerUserId }, data: { suspendedAt: null } });
       await recordAdminAction(tx, {
         action: "ACCOUNT_UNSUSPENDED",
         actorId: moderatorId,
@@ -470,7 +493,7 @@ export class PlatformEnforcementService {
       });
       return true;
     });
-    if (!lifted) return this.unsuspendSuccessor(formerUserId, moderatorId);
+    if (!lifted) return this.unsuspendSuccessor(formerUserId, moderatorId, shown);
     this.logger.info(
       { event: "user.unsuspended", userId: formerUserId, moderatorId, accountDeleted: true, audit: true },
       "Suspension of a deleted account lifted",
@@ -483,7 +506,11 @@ export class PlatformEnforcementService {
    * itself: a suspension given to the new account is a decision of its own,
    * lifted by that account's id.
    */
-  private async unsuspendSuccessor(formerUserId: string, moderatorId: string): Promise<void> {
+  private async unsuspendSuccessor(
+    formerUserId: string,
+    moderatorId: string,
+    shown?: Pick<User, "suspendedAt">,
+  ): Promise<void> {
     const notFound = new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", formerUserId));
     if ((await this.prisma.deletedProviderSub.count({ where: { formerUserId } })) === 0) throw notFound;
 
@@ -496,7 +523,7 @@ export class PlatformEnforcementService {
       WHERE d."formerUserId" = ${formerUserId}::uuid AND u."suspendedAt" IS NOT NULL`;
     if (!successor) return;
     if (!successor.carriedOver) throw notFound;
-    await this.liftSuspension(successor.id, { moderatorId, formerUserId });
+    await this.liftSuspension(successor.id, { moderatorId, formerUserId }, shown);
   }
 
   // Best effort, like ReportsService: the cover is gone from the event already.

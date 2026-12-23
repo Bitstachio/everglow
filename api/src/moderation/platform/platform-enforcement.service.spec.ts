@@ -495,13 +495,12 @@ describe("PlatformEnforcementService", () => {
 
     it("lifts the suspension a deleted account left on its tombstone, so the next sign-in starts unsuspended", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue({ suspendedAt } as never);
 
       await service.unsuspendUser(userId, moderatorId, { suspendedAt });
 
-      // One write, no read first: a sign-in or the purge may change the tombstone at any moment.
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
-        where: { formerUserId: userId, suspendedAt: { not: null } },
+        where: { formerUserId: userId },
         data: { suspendedAt: null },
       });
       expect(logger.info).toHaveBeenCalledWith(
@@ -512,7 +511,7 @@ describe("PlatformEnforcementService", () => {
 
     it("does nothing for a deleted account whose person isn't suspended any more", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(1);
       prisma.$queryRaw.mockResolvedValue([]);
 
@@ -524,7 +523,7 @@ describe("PlatformEnforcementService", () => {
     it("lifts a suspension that moved to the person's new account, naming both accounts in the audit log", async () => {
       const successorId = "99999999-9999-4999-8999-999999999999";
       prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ suspendedAt, providerSub } as never);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(1);
       prisma.$queryRaw.mockImplementation(((sql: TemplateStringsArray) =>
         Promise.resolve(
@@ -542,7 +541,7 @@ describe("PlatformEnforcementService", () => {
 
     it("answers 404 for an id that is neither an account nor a deleted one", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(0);
 
       await expect(service.unsuspendUser(userId, moderatorId, { suspendedAt })).rejects.toBeInstanceOf(
