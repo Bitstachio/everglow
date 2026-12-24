@@ -7,12 +7,16 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { CameraView } from "expo-camera";
+import { styled } from "nativewind";
 import { Lightning } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { PasteInviteDialog } from "../components/paste-invite-dialog";
 import { Viewfinder } from "../components/viewfinder";
 import { useJoinScanScreen } from "../hooks/use-join-scan-screen";
+
+// NativeWind doesn't size a third-party view by itself, and without a size there is no picture.
+const Camera = styled(CameraView, { className: "style" });
 
 /**
  * Scan: the camera, dimmed, behind a viewfinder, with one line underneath
@@ -43,7 +47,7 @@ const JoinScanScreen = () => {
   return (
     <View className="flex-1 bg-viewer">
       {camera === "on" ? (
-        <CameraView
+        <Camera
           testID="join-camera"
           className="absolute inset-0"
           facing="back"

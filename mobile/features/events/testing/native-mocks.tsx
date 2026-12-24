@@ -3,6 +3,8 @@ import type { CameraView } from "expo-camera";
 import "@/testing/photo-cropper-mock";
 
 export const mockRequestPermission = jest.fn();
+/** What the native camera view was given. */
+export const mockCameraView = jest.fn();
 export const mockCameraPermission = jest.fn((): { granted: boolean } | null => ({ granted: true }));
 
 jest.mock("react-native-safe-area-context", () => {
@@ -24,7 +26,10 @@ jest.mock("expo-camera", () => {
   const { View } = jest.requireActual("react-native");
   return {
     useCameraPermissions: () => [mockCameraPermission(), mockRequestPermission],
-    CameraView: (props: ComponentProps<typeof CameraView>) => <View {...props} testID="camera" />,
+    CameraView: (props: ComponentProps<typeof CameraView>) => {
+      mockCameraView(props);
+      return <View {...props} testID="camera" />;
+    },
   };
 });
 
