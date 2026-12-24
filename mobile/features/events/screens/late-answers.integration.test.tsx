@@ -1,6 +1,7 @@
 import { createApiError } from "@/lib/api/errors";
 import { goBack, openOver, pathInFront, renderRoutes, settle } from "@/testing/render-routes";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import type { Href } from "expo-router";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
@@ -46,7 +47,7 @@ const routes = {
 };
 
 /** Opens the screen over `from` and presses its button, with the answer still on its way. */
-const send = async (from: string, href: string, button: string, request: jest.Mock) => {
+const send = async (from: string, href: Href, button: string, request: jest.Mock) => {
   const answer = deferred<unknown>();
   request.mockReturnValueOnce(answer.promise);
   await renderRoutes(routes, from);
