@@ -221,8 +221,10 @@ resource "auth0_connection_clients" "database" {
 resource "auth0_connection_clients" "google" {
   count = local.manage_google ? 1 : 0
 
-  connection_id   = auth0_connection.google[0].id
-  enabled_clients = [auth0_client.mobile.id]
+  connection_id = auth0_connection.google[0].id
+  # This list is complete: an app that isn't in it loses Google. Staff sign in
+  # to the admin dashboard with nothing else.
+  enabled_clients = compact([auth0_client.mobile.id, trimspace(var.admin_dashboard_client_id)])
 }
 
 resource "auth0_connection_clients" "apple" {

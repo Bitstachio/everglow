@@ -31,7 +31,11 @@ finished and the outputs are in the environment.
 - `Everglow Management` (machine-to-machine) and its Management API scopes
 - `Everglow API`, with a user grant for the mobile app and no machine grant
 - Username-Password database connection, enabled only for the mobile app
-- Google and Apple connections, when their secrets are in the tfvars
+- Google and Apple connections, when their secrets are in the tfvars.
+  Google is on for the mobile app, and for the admin dashboard when
+  `admin_dashboard_client_id` is set. **Set it before the next apply** once
+  the dashboard has an application: an apply without it switches Google off
+  there, and staff can't sign in.
 
 Not managed here: the Terraform bootstrap application, leftover apps on
 dev, users, the admin dashboard application, custom login domains, and
