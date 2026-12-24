@@ -142,7 +142,20 @@ The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S
 
 1. Check it is plausibly the person shown asking. A request by the person shown is enough. You don't have to prove it.
 2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes our evidence copies of it, those of other reports on the same image included, and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. Only a report under a hold and a child-safety report keep theirs. On an event's cover it removes the cover. Either way every identical photo in any event goes too, for good, so judge the image first.
-3. Requests from someone who isn't a member arrive through the website form (planned). File them as reports on their behalf.
+
+### A request by email
+
+Someone who isn't in the event writes to safety@everglow.social. **The 48 hours run from their email**, and no alarm runs until there is a report, so look at that inbox every day and do this the same day. It takes two moderators, because nobody decides on a report they filed.
+
+1. Check that the email has what the [takedown page](https://everglow.social/takedown) asks for. If something is missing, ask for it.
+2. The first moderator opens the event's invite link in the app, joins, and looks for the photo. Look only as far as you need to.
+3. Report it there as **Intimate image shared without consent**. It is hidden from everyone at once, and the alarms start.
+4. The second moderator decides on it in the dashboard, as above. The deadline shown there counts from the report, so go by the time of the email.
+5. The first moderator leaves the event, and answers the person.
+
+**If the link doesn't work or you can't find the photo:** find the event by its name in the dashboard and suspend it. That hides all its photos from everyone, you included, while you ask the person for a working link or more details. Once you know which photo it is, restore the event and report the photo right away.
+
+An email about a child at risk goes the same way: report the photo as **A child is at risk**, then follow "Child safety" above. If you can't find it, suspend the event at once.
 
 ## Law enforcement and legal requests
 

@@ -44,7 +44,7 @@ const takedown: LegalDocument = {
         },
         {
           kind: "p",
-          text: "You will get an answer at the address you give us.",
+          text: "To find the image, a moderator may open the event and look through its photos. We answer at the address you give us.",
         },
       ],
     },
