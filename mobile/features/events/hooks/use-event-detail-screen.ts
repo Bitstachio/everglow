@@ -89,9 +89,9 @@ export const useEventDetailScreen = () => {
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
   const listedEvent = useListedEvent(eventId);
   // Home's copy stands in until the event answers, and while it can't be reached. Once the
-  // server says it's gone (404) or not yours (403), nothing does.
+  // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included.
   const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
-  const eventNow = eventQuery.data ?? (eventRevoked ? null : listedEvent);
+  const eventNow = eventRevoked ? null : (eventQuery.data ?? listedEvent);
   // Photos being deleted are off the page and out of every count from the tap on.
   const { photos: deleting, counted: stillCounted } = useDeletingPhotos(eventId ?? "");
   const event = useMemo(

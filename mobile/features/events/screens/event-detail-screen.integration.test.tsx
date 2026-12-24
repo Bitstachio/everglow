@@ -2625,6 +2625,19 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
   expect(mockFindOne).toHaveBeenCalledTimes(1);
 });
 
+test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
+  await renderScreen();
+  await screen.findByText("Weekend meetup");
+  const refused = createApiError("Event not found", { status });
+  mockFindOne.mockRejectedValue(refused);
+  mockListPhotos.mockRejectedValue(refused);
+  mockGetParticipants.mockRejectedValue(refused);
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+});
+
 test("a refresh that fails keeps the roll on screen and says so", async () => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
