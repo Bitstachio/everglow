@@ -39,7 +39,7 @@ Git, issues and pull requests follow the Everglow guides: [How to work on a task
 - **The issue tracker is the one thing kept in this package,** in its own Postgres. It never holds anything about the app's users. Read [docs/work-model.md](docs/work-model.md) before changing it, and [docs/mcp.md](docs/mcp.md) before changing what AI agents can do.
 - **The API decides who may do what.** Hiding a button is for clarity, never for safety.
 - **The API is called from the server.** Its access token never reaches the browser.
-- **The API client** goes in `lib/api/generated/`, is generated from the API's OpenAPI spec with only the routes the dashboard uses, and is never edited by hand. The pull request that updates it names the spec's commit.
+- **The API client** goes in `lib/api/generated/`, is generated from `api/openapi/openapi.json` with only the routes the dashboard uses, and is never edited by hand. A pull request that changes one of those routes also runs `pnpm api:generate` here.
 
 ## Secrets and privacy
 
