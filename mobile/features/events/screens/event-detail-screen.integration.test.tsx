@@ -3408,6 +3408,27 @@ describe("chapter 09 gallery", () => {
       await waitFor(expectMarkingOver);
     });
 
+    test("sharing: one deleted meanwhile comes off, and another try shares the rest", async () => {
+      await renderScreen({ photos: threeWithUrls, participants: [organizer] });
+      const user = await markAll();
+      // Its object is gone, and the API no longer finds it.
+      mockDownloadFile.mockImplementation(async (url: string, destination: { uri: string }) => {
+        if (url.endsWith("/b.jpg")) throw new Error("UnableToDownload: response has status 403");
+        return { uri: destination.uri, delete: mockDeleteDownload };
+      });
+      mockFindPhoto.mockRejectedValue(createApiError("Photo not found", { status: 404 }));
+      await user.press(screen.getByRole("button", { name: "Share" }));
+
+      expect(await screen.findByText("2 marked · organizer")).toBeOnTheScreen();
+      expect(screen.getByText("Couldn’t share. Try again.")).toBeOnTheScreen();
+      expect(mockSharePhotos).not.toHaveBeenCalled();
+
+      await user.press(screen.getByRole("button", { name: "Share" }));
+      await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(1));
+      expect(mockSharePhotos.mock.calls[0][0].urls).toHaveLength(2);
+      await waitFor(expectMarkingOver);
+    });
+
     test("a photo refused after the filter changed is not marked: it may not be on the page", async () => {
       const refusal = deferred<unknown>();
       mockRemovePhoto.mockReturnValue(refusal.promise);
