@@ -220,7 +220,7 @@ export class UsersService {
    * photo choice it started with.
    *
    * @param moderatorId Who deletes it for the person (PlatformAccountDeletionService). Their audit entry is saved
-   *   with the claim: from then on the deletion finishes, if need be by the hourly job.
+   *   with the claim that starts the deletion. Going on with one that stopped adds none.
    */
   async remove(id: string, photoPolicy: AccountDeletionPhotoPolicy, moderatorId?: string): Promise<void> {
     const user = await this.getById(id);
@@ -229,7 +229,9 @@ export class UsersService {
     const claimed = moderatorId
       ? await this.prisma.$transaction(async (tx) => {
           const claim = await claimDeletionForRequest(tx, id, photoPolicy);
-          if (claim) await recordAdminAction(tx, { action: "ACCOUNT_DELETED", actorId: moderatorId, targetUserId: id });
+          if (claim && !user.deletionStartedAt) {
+            await recordAdminAction(tx, { action: "ACCOUNT_DELETED", actorId: moderatorId, targetUserId: id });
+          }
           return claim;
         })
       : await claimDeletionForRequest(this.prisma, id, photoPolicy);
