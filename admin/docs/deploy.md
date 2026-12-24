@@ -21,7 +21,7 @@ How to put this dashboard on [Vercel](https://vercel.com/docs) with the issue tr
 
    _It worked if_ it prints `401`: the route is there and wants a sign-in. `404` means the address is wrong or the API is too old.
 
-2. **It is new enough.** The API must run the commit that last changed the dashboard's API client, or a later one. This prints it: `git log -1 --format=%H origin/main -- admin/lib/api/generated`. Find the commit of the API that was deployed last, in the newest green run of its deploy workflow under Actions. Then open `https://github.com/Bitstachio/everglow/compare/<printed commit>...<deployed commit>`.
+2. **It is new enough.** The API must run the commit that last changed its spec, or a later one. This prints it: `git log -1 --format=%H origin/main -- :/api/openapi/openapi.json`. Find the commit of the API that was deployed last, in the newest green run of its deploy workflow under Actions. Then open `https://github.com/Bitstachio/everglow/compare/<printed commit>...<deployed commit>`.
 
    _It worked if_ GitHub says that the second one is ahead or that they are identical, and nothing about "behind".
 
