@@ -1869,13 +1869,18 @@ describe("UsersController (integration)", () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
         prisma.user.delete.mockResolvedValue(buildUserWithDetails());
         let releaseAuth0!: () => void;
-        auth0Management.deleteUser.mockImplementation(() => new Promise<void>((resolve) => (releaseAuth0 = resolve)));
+        const auth0Reached = new Promise<void>((reached) => {
+          auth0Management.deleteUser.mockImplementation(() => {
+            reached();
+            return new Promise<void>((resolve) => (releaseAuth0 = resolve));
+          });
+        });
 
         const inFlight = request(httpServer)
           .delete(keepPath)
           .set(authHeader())
           .then((response) => response.status);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await auth0Reached;
 
         // The request's claim is live: the reconciler's SKIP LOCKED / lease check passes over the row.
         pendingStore = [{ ...pending(), held: true }];
