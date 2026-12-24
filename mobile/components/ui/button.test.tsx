@@ -23,6 +23,16 @@ test("keeps its size while loading: the label holds its space behind the spinner
   expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
 });
 
+test("keeps the label in a native view when the sign-in spinner disappears", async () => {
+  await render(<Button title="Sign in" variant="secondary" isLoading />);
+  const label = screen.getByText("Sign in", { includeHiddenElements: true });
+  const wrapper = label.parent;
+  await screen.rerender(<Button title="Sign in" variant="secondary" />);
+  expect(screen.getByText("Sign in").parent).toBe(wrapper);
+  expect(wrapper).toHaveProp("collapsable", false);
+  expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
+});
+
 test("a long name takes a second line and the button grows with it", async () => {
   await render(<Button title="Delete Alexandra and Christopher’s wedding weekend" variant="danger" />);
   expect(screen.getByText(/^Delete/)).toHaveProp("numberOfLines", 2);

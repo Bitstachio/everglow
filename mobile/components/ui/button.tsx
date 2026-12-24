@@ -128,6 +128,8 @@ export const Button = ({
       {...props}
     >
       <View
+        // Keep the label's native parent when the spinner disappears on Android.
+        collapsable={false}
         className={`shrink flex-row items-center gap-3 ${isLoading ? "opacity-0" : ""}`.trim()}
         accessibilityElementsHidden={isLoading}
         importantForAccessibility={isLoading ? "no-hide-descendants" : "auto"}
