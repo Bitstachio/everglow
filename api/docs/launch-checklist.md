@@ -46,8 +46,8 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
 
 - [ ] **Staging's Auth0 tenant is ready.** This deploy moves the API from the development tenant to `everglow-staging` ([#789](https://github.com/Bitstachio/everglow/pull/789)). From then on it refuses sign-ins from the old one, and people sign up again.
   - [`infra/auth0`](../../infra/auth0/README.md) is applied to it, with the callback addresses of the new app id, `social.everglow.app`. Without them, a new build can't sign in.
+  - If Terraform refuses you access to its state there, `everglow-terraform-state` in AWS isn't up to date yet. Someone with AWS admin access applies only that policy first, from `infra/`: `terraform apply -target=aws_iam_policy.terraform_state`. The rest waits for 2.3.
   - The accounts for Mac smoke exist there.
-  - Right after the deploy, change the `EXPO_PUBLIC_AUTH0_…` secrets in GitHub, and `E2E_EMAIL` and `E2E_PASSWORD` if they differ. Phone builds need the new values too.
 
 ### 2.2 Deploy the API
 
@@ -75,6 +75,8 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
   ```
 
   - If the "Deploy the API" step fails, open the service in the ECS console. The stopped tasks say why, most often a missing secret.
+
+- [ ] **Change the sign-in values right away**, because the API now takes sign-ins only from staging's own tenant: the `EXPO_PUBLIC_AUTH0_…` secrets in GitHub, and `E2E_EMAIL` and `E2E_PASSWORD` if they differ. Phone builds need the new values too.
 
 ### 2.3 Apply the infrastructure
 
@@ -119,11 +121,18 @@ Only after 2.3, because the old worker can't read these photos. More in the [wor
 
 ### 2.5 Check it on real phones
 
-- [ ] **Mac smoke passes.** It is our only automatic test of the real iPhone app: it signs in, opens the profile and uploads a photo, on staging. It has failed every night since it began on November 11. Do this after the deploy and the new sign-in values in 2.1.
+- [ ] **Mac smoke passes.** It is our only automatic test of the real iPhone app: it signs in, opens the profile and uploads a photo, on staging. It has failed every night since it began on November 11. Do this after 2.2.
   1. Give the test accounts their profiles back, from `api/`. `DATABASE_URL` has to be staging's, and the `E2E_PROVIDER_SUB_1` to `_3` values are the accounts' ids in staging's Auth0 tenant:
 
      ```sh
      pnpm run seed:staging-e2e
+     ```
+
+     If it stops with `UserDetails_username_key`, the accounts from the old tenant still have the names. Rename them in Neon's SQL Editor and run it again:
+
+     ```sql
+     UPDATE "UserDetails" SET username = 'old.' || username
+     WHERE username IN ('test.user_1', 'test.user_2', 'test.user_3');
      ```
 
   2. Run it, which takes about 40 minutes. How to read a failure is in [mac-smoke.md](../../mobile/docs/mac-smoke.md):
