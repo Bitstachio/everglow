@@ -10,11 +10,13 @@ type ChoiceCardsProps<Value extends string> = {
   choices: Choice<Value>[];
   /** Beside each other, for a few short words. */
   isInline?: boolean;
-} & (
-  | { value: Value; onChange: (value: Value) => void }
-  /** Without `value` the form it is in keeps the choice. */
-  | { defaultValue: Value }
-);
+} &
+  /** Null while nothing is chosen yet, for a choice that nobody should make by accident. */
+  (
+    | { value: Value | null; onChange: (value: Value) => void }
+    /** Without `value` the form it is in keeps the choice. */
+    | { defaultValue: Value }
+  );
 
 /** One of a few, each with a line on what it means. */
 export const ChoiceCards = <Value extends string>({

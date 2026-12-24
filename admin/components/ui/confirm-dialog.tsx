@@ -30,6 +30,8 @@ type ConfirmDialogProps = {
    * or people stop reading it.
    */
   finalWord: string | null;
+  /** False while a choice inside is still to be made: the button waits for it. */
+  isReady?: boolean;
   /** For an action that can be undone, when what it deletes can't. */
   isOnlyDeletionFinal?: boolean;
   /** Does it, with the values of the fields inside. Returns null when it worked, which closes the dialog. */
@@ -59,6 +61,7 @@ export const ConfirmDialog = ({
   action,
   variant = "primary",
   finalWord,
+  isReady = true,
   isOnlyDeletionFinal = false,
   onConfirm,
   onClose,
@@ -74,7 +77,7 @@ export const ConfirmDialog = ({
   const [typed, setTyped] = useState("");
   const [isBusy, setIsBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const isTyped = finalWord === null || isSameWord(typed, finalWord);
+  const canConfirm = isReady && (finalWord === null || isSameWord(typed, finalWord));
 
   useLayoutEffect(() => {
     openedAt.current = Date.now();
@@ -98,7 +101,7 @@ export const ConfirmDialog = ({
   };
 
   const confirm = async () => {
-    if (!form.current || isBusy || !isTyped || Date.now() - openedAt.current < DOUBLE_CLICK_MS) return;
+    if (!form.current || isBusy || !canConfirm || Date.now() - openedAt.current < DOUBLE_CLICK_MS) return;
     if (!form.current.reportValidity()) return;
     const fields = new FormData(form.current);
     const page = window.location.href;
@@ -158,7 +161,7 @@ export const ConfirmDialog = ({
             </Button>
           )}
           {(!refusal || refusal.next === "retry") && (
-            <Button size="large" variant={variant} onClick={confirm} disabled={isBusy || !isTyped}>
+            <Button size="large" variant={variant} onClick={confirm} disabled={isBusy || !canConfirm}>
               {isBusy ? "Working…" : action}
             </Button>
           )}
