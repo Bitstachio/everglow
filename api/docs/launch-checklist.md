@@ -2,19 +2,22 @@
 
 For whoever runs the deploys. It says what is waiting, in which order to do it, how to see that each step worked, and what to do when it didn't. Tick the boxes in a pull request as you go, and delete this page once production is live.
 
-How a deploy works is in [deployment.md](./deployment.md). Facts marked **today** were checked on 2026-12-21. **Check this** marks what can only be seen in the AWS, Neon or Auth0 consoles.
+How a deploy works is in [deployment.md](./deployment.md). Facts marked **today** were checked on 2026-12-23. **Check this** marks what can only be seen in the AWS, Neon or Auth0 consoles.
 
 ## 1. Where things stand today
 
-- **Staging runs code from December 19** (`589d9804`), the last deploy that worked. The 51 runs after it failed at "Apply database migrations" with `P1001`: the database couldn't be reached, because Neon's monthly compute hours ran out.
+- **Staging runs code from December 19** (`589d9804`), the last deploy that worked. The runs after it failed for two reasons:
+  - Until December 20 the database couldn't be reached (`P1001`), because Neon's monthly compute hours ran out. **It answers again.**
+  - On December 23 the migrations worked, but the new version couldn't start: it isn't allowed to read `APPLE_SIWA_CLIENT_ID`. That secret is missing, or wasn't made with `copilot secret init`. **This is what blocks staging now.**
 - **The staging workflow is switched off** in GitHub, so merging to `main` deploys nothing.
 - **There is no production yet.** Section 3 lists what it needs.
 
 | On `main`, but not running anywhere                                                      | Goes live with          |
 | ---------------------------------------------------------------------------------------- | ----------------------- |
-| Every API change since December 19, with 23 database migrations                          | The next staging deploy |
+| Every API change since December 19, and the last two of its database migrations          | The next staging deploy |
 | The image worker that can read iPhone (HEIC) photos (#713), and its larger memory (#734) | `terraform apply`       |
 | Alarms on the API's copies, the load balancer and the two gallery notice jobs (#692)     | `terraform apply`       |
+| Staging's own Auth0 tenant (#789), see 2.1                                               | The next staging deploy |
 | The stricter email check in the waitlist worker (#651)                                   | A Cloudflare deploy     |
 
 **Check this:** `terraform plan` shows whether older infrastructure changes are waiting too.
@@ -36,8 +39,15 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
 
   - It worked if you see `DATABASE_URL`, two `AUTH0_MANAGEMENT_…` and four `APPLE_SIWA_…` names.
   - If one is missing, the new copy can't start and ECS keeps the old one running. Create it and deploy again.
+  - Create them with `copilot secret init`. It adds the tags without which the API may not read them.
+  - The two `AUTH0_MANAGEMENT_…` values have to come from staging's own tenant.
 
 - [ ] **The Auth0 management app has its scopes**: `delete:users`, `read:users`, `read:user_idp_tokens` and `create:user_tickets`. The Auth0 and Apple settings are in [authentication.md §10.4](../../docs/authentication.md#104-tenant-and-portal-setup-outside-this-repository).
+
+- [ ] **Staging's Auth0 tenant is ready.** This deploy moves the API from the development tenant to `everglow-staging` ([#789](https://github.com/Bitstachio/everglow/pull/789)). From then on it refuses sign-ins from the old one, and people sign up again.
+  - [`infra/auth0`](../../infra/auth0/README.md) is applied to it, with the callback addresses of the new app id, `social.everglow.app`. Without them, a new build can't sign in.
+  - The accounts for Mac smoke exist there.
+  - Right after the deploy, change the `EXPO_PUBLIC_AUTH0_…` secrets in GitHub, and `E2E_EMAIL` and `E2E_PASSWORD` if they differ. Phone builds need the new values too.
 
 ### 2.2 Deploy the API
 
@@ -49,14 +59,14 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
   gh run watch
   ```
 
-- [ ] **Watch the "Apply database migrations" step.** It applies 23 migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
+- [ ] **Watch the "Apply database migrations" step.** It applies two migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
 
-  | You see                                                 | Do this                                                                                                                                                           |
-  | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `P1001` five times                                      | The database can't be reached. Nothing was deployed. Go back to 2.1.                                                                                              |
-  | An error in a migration whose name starts with `index_` | Two of them build an index without blocking the table, and can stop halfway. The comment at the top of that `migration.sql` says how to clean up. Then run again. |
-  | `P3009`                                                 | An earlier migration failed, and the message names it. Look that one up in this table.                                                                            |
-  | An error in any other migration                         | Stop and ask. Don't mark it as applied, and don't edit the tables by hand.                                                                                        |
+  | You see                                          | Do this                                                                                                                                                                    |
+  | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `P1001` five times                               | The database can't be reached. Nothing was deployed. Go back to 2.1.                                                                                                       |
+  | An error in a migration with `index` in its name | Some of them build or drop an index without blocking the table, and can stop halfway. The comment at the top of that `migration.sql` says how to clean up. Then run again. |
+  | `P3009`                                          | An earlier migration failed, and the message names it. Look that one up in this table.                                                                                     |
+  | An error in any other migration                  | Stop and ask. Don't mark it as applied, and don't edit the tables by hand.                                                                                                 |
 
 - [ ] **The API answers**, and the run is green:
 
@@ -109,8 +119,8 @@ Only after 2.3, because the old worker can't read these photos. More in the [wor
 
 ### 2.5 Check it on real phones
 
-- [ ] **Mac smoke passes.** It is our only automatic test of the real iPhone app: it signs in, opens the profile and uploads a photo, on staging. It has failed every night since it began on November 11. Now the sign-in works, but the test account has no profile in staging's database.
-  1. Give the test accounts their profiles back, from `api/`. `DATABASE_URL` has to be staging's, and the `E2E_PROVIDER_SUB_1` to `_3` values are the accounts' ids in Auth0:
+- [ ] **Mac smoke passes.** It is our only automatic test of the real iPhone app: it signs in, opens the profile and uploads a photo, on staging. It has failed every night since it began on November 11. Do this after the deploy and the new sign-in values in 2.1.
+  1. Give the test accounts their profiles back, from `api/`. `DATABASE_URL` has to be staging's, and the `E2E_PROVIDER_SUB_1` to `_3` values are the accounts' ids in staging's Auth0 tenant:
 
      ```sh
      pnpm run seed:staging-e2e
@@ -153,17 +163,17 @@ It doesn't depend on anything above. First-time setup is in the [landing README]
 
 ## 3. Production
 
-Nothing here exists yet, except an empty `api-production` environment in GitHub that already asks for a reviewer. The code side (manifest, Terraform, workflow) needs its own pull requests.
+Nothing here exists yet, except an empty `api-production` environment in GitHub that already asks for a reviewer. The code side is in review: the manifest (#791), Terraform (#792) and the workflow (#793).
 
 ### 3.1 Decide first
 
 - [ ] **Its own AWS account, or the one we have?** [photo-privacy.md](../../docs/photo-privacy.md#dev-versus-production) plans a separate account for production (EV-37). Today's Terraform describes one account with one state, and its API alarms watch one environment at a time. Everything below depends on the answer.
-- [ ] **Its own Auth0 tenant, or only its own API identifier?** [authentication.md §2.2](../../docs/authentication.md#22-whose-tokens-each-route-takes) explains both and calls the separate tenant the stronger option.
+- [x] **Its own Auth0 tenant.** Decided: it is `everglow-production` ([authentication.md §2.2](../../docs/authentication.md#22-whose-tokens-each-route-takes)).
 
 ### 3.2 Create, in this order
 
 - [ ] **A Neon project** of its own, on a plan whose compute hours can't run out, with a restore window you are happy with. Don't copy staging's data into it.
-- [ ] **The Auth0 tenant**: the mobile app's application, the API, the management app with the scopes in 2.1, and Google and Apple sign-in with our own keys. No machine-to-machine access to our API.
+- [ ] **The Auth0 tenant's settings**: apply [`infra/auth0`](../../infra/auth0/README.md) to `everglow-production`, with our own Google and Apple keys. The README has the steps.
 - [ ] **A domain name for the API and its certificate** in AWS Certificate Manager. Staging's DNS is at Namecheap.
 - [ ] **The Copilot environment**, with a manifest next to [staging's](../copilot/environments/staging/manifest.yml). Copilot's own docs have the commands: [env init](https://aws.github.io/copilot-cli/docs/commands/env-init/) and [env deploy](https://aws.github.io/copilot-cli/docs/commands/env-deploy/).
 - [ ] **A `production` block in the [service manifest](../copilot/api/manifest.yml)**, with the values in 3.3 and all five optional jobs still `"false"`.
@@ -183,15 +193,15 @@ Nothing here exists yet, except an empty `api-production` environment in GitHub 
 
 ### 3.3 What differs from staging
 
-| Setting                                                    | Staging                       | Production                                                                                                                |
-| ---------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `count`                                                    | 1                             | 2, so one can fail or restart unnoticed                                                                                   |
-| `cpu` / `memory`                                           | 256 / 512                     | 512 / 1024 to start with. A guess: nobody has load-tested it                                                              |
-| `http.alias`                                               | `api-staging.everglow.social` | Its own name                                                                                                              |
-| `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_NATIVE_CLIENT_ID` | Shared with local development | Its own. They sit at the top of the manifest today, so production would inherit staging's unless its block overrides them |
-| `AUTH0_ADMIN_CLIENT_ID`                                    | Not in the manifest yet       | The id of its own dashboard application                                                                                   |
-| `AWS_S3_BUCKET`                                            | `everglow-photos-staging`     | Its own                                                                                                                   |
-| Photos deleted by age                                      | After 30 days                 | Never                                                                                                                     |
+| Setting                                                    | Staging                       | Production                                                                 |
+| ---------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------- |
+| `count`                                                    | 1                             | 2, so one can fail or restart unnoticed                                    |
+| `cpu` / `memory`                                           | 256 / 512                     | 512 / 1024 to start with. A guess: nobody has load-tested it               |
+| `http.alias`                                               | `api-staging.everglow.social` | Its own name                                                               |
+| `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_NATIVE_CLIENT_ID` | The `everglow-staging` tenant | The `everglow-production` tenant. The API can't start without the last one |
+| `AUTH0_ADMIN_CLIENT_ID`                                    | Not in the manifest yet       | The id of its own dashboard application                                    |
+| `AWS_S3_BUCKET`                                            | `everglow-photos-staging`     | Its own                                                                    |
+| Photos deleted by age                                      | After 30 days                 | Never                                                                      |
 
 HEIC photos need no backfill in production: it starts empty, with the new worker.
 
@@ -199,15 +209,15 @@ HEIC photos need no backfill in production: it starts empty, with the new worker
 
 Each one deletes or changes data based on what the database says. So switch one on only where **that database, bucket and Auth0 tenant belong together** and nothing else uses them.
 
-| Variable                              | What it does                                                     | Staging                                           | Production |
-| ------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---------- |
-| `GALLERY_CLOSE_ENABLED`               | Deletes the photos of galleries that have closed                 | On, to try it                                     | On         |
-| `MODERATION_EVIDENCE_JOB_ENABLED`     | Retries evidence copies, and deletes closed reports after a year | On, to try it                                     | On         |
-| `PHOTO_HASH_BACKFILL_ENABLED`         | Fingerprints photos that didn't get one at upload                | On, to try it                                     | On         |
-| `PHOTO_ORPHAN_RECONCILER_ENABLED`     | Deletes files no database row points to, daily at 03:00          | On, together with the evidence job                | On, last   |
-| `ACCOUNT_DELETION_RECONCILER_ENABLED` | Finishes account deletions that stopped halfway                  | **Off** while it shares its Auth0 tenant with dev | On         |
+| Variable                              | What it does                                                     | Staging                                                                                         | Production |
+| ------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------- |
+| `GALLERY_CLOSE_ENABLED`               | Deletes the photos of galleries that have closed                 | On, to try it                                                                                   | On         |
+| `MODERATION_EVIDENCE_JOB_ENABLED`     | Retries evidence copies, and deletes closed reports after a year | On, to try it                                                                                   | On         |
+| `PHOTO_HASH_BACKFILL_ENABLED`         | Fingerprints photos that didn't get one at upload                | On, to try it                                                                                   | On         |
+| `PHOTO_ORPHAN_RECONCILER_ENABLED`     | Deletes files no database row points to, daily at 03:00          | On, together with the evidence job                                                              | On, last   |
+| `ACCOUNT_DELETION_RECONCILER_ENABLED` | Finishes account deletions that stopped halfway                  | On, to try it, but only after the deploy in 2.2: until then it shares its Auth0 tenant with dev | On         |
 
-- [ ] **Try the first four in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
+- [ ] **Try them in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
 - [ ] **Look for the job's `run_completed` line** in the logs. The names and times are in [alerting.md](./alerting.md#scheduler-heartbeats). If you see `run_failed`, switch it off again and read the error.
 - [ ] **Then switch on all five in production before the first real user**, the same way.
 
