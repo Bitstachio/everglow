@@ -59,6 +59,14 @@ describe("AuditTable", () => {
     ]);
   });
 
+  it("names a deleted account as such, with its ID, once its name is gone", async () => {
+    await show([sampleAuditEntry({ action: "ACCOUNT_DELETED", report: null, event: null, account: noName })]);
+    const row = within(screen.getByRole("row", { name: /Deleted an account/ }));
+    expect(row.getByText("Deleted account")).toBeTruthy();
+    expect(row.getByText("a000…0001")).toBeTruthy();
+    expect(row.queryByRole("link", { name: /account/i })).toBeNull();
+  });
+
   it("leads to an event, also from a report's entry, unless it is deleted", async () => {
     await show([
       sampleAuditEntry({ ...inEvent, action: "EVENT_SUSPENDED" }),
