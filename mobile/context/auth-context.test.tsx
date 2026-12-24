@@ -13,6 +13,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, IDENTITY_WAIT_MS, PROFILE_RELOAD_INTERVAL_MS, useAuth } from "./auth-context";
 
 const mockReplace = jest.fn();
+const mockCanDismiss = jest.fn(() => false);
+const mockDismissAll = jest.fn();
 const mockGetUserProfile = jest.fn();
 let mockUnauthorized: ((code?: string) => void) | null = null;
 let mockSuspended: (() => void) | null = null;
@@ -21,7 +23,11 @@ const mockStoredIdentity = jest.fn();
 const mockLogin = jest.fn();
 
 jest.mock("expo-router", () => ({
-  router: { replace: (href: unknown) => mockReplace(href) },
+  router: {
+    replace: (href: unknown) => mockReplace(href),
+    canDismiss: () => mockCanDismiss(),
+    dismissAll: () => mockDismissAll(),
+  },
   usePathname: () => "/events",
 }));
 jest.mock("@/lib/auth", () => ({ authService: { getUserProfile: () => mockGetUserProfile() } }));
@@ -103,6 +109,8 @@ beforeEach(() => {
   queryClient.setQueryDefaults(["events"], { meta: { persist: true } });
   mockHasValidSession.mockReset().mockResolvedValue(true);
   mockReplace.mockReset();
+  mockCanDismiss.mockReset().mockReturnValue(false);
+  mockDismissAll.mockReset();
   mockGetUserProfile.mockReset();
   mockUnauthorized = null;
   mockSuspended = null;
@@ -780,6 +788,18 @@ test("signing out forgets a waiting invite, so the next account doesn't open it"
 
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
   expect(takePendingInvite()).toBeNull();
+});
+
+test("signing in from an invite leaves no welcome under what opens next", async () => {
+  await renderSignedOut();
+  savePendingInvite("k8Qm2");
+  mockCanDismiss.mockReturnValue(true);
+  mockGetUserProfile.mockResolvedValue(profile);
+
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2"));
+  expect(mockDismissAll.mock.invocationCallOrder[0]).toBeLessThan(mockReplace.mock.invocationCallOrder.at(-1) ?? 0);
 });
 
 test("opening the app with a session knows who is signed in", async () => {
