@@ -81,7 +81,7 @@ describe("PlatformEnforcementService", () => {
     eventId,
     targetType: "EVENT",
     status: "OPEN",
-    reason: { not: "NON_CONSENSUAL_INTIMATE_IMAGE" },
+    reason: { notIn: ["CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] },
   };
 
   describe("suspendEvent", () => {
@@ -225,7 +225,7 @@ describe("PlatformEnforcementService", () => {
     await service.deleteEvent(eventId, moderatorId);
 
     expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith({
-      where: { eventId, status: "OPEN" },
+      where: { eventId, status: "OPEN", reason: { not: "CHILD_SAFETY" } },
       data: closure("ACTIONED", "EVENT_DELETED"),
       select: { id: true },
     });
@@ -367,7 +367,7 @@ describe("PlatformEnforcementService", () => {
       });
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
         // Member reports only: closing photo reports would show the photos again.
-        where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN" },
+        where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", reason: { not: "CHILD_SAFETY" } },
         data: closure("ACTIONED", "ACCOUNT_SUSPENDED"),
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
@@ -388,7 +388,9 @@ describe("PlatformEnforcementService", () => {
       // The only reports closed are the member reports about the account.
       expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.report.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN" } }),
+        expect.objectContaining({
+          where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", reason: { not: "CHILD_SAFETY" } },
+        }),
       );
       expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
     });

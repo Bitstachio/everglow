@@ -26,7 +26,8 @@ export class ReportVerdictDto {
     default: MEMBER_PHOTOS.KEEP,
     description:
       "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to " +
-      "this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.",
+      "this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports " +
+      "are closed, except the child-safety ones.",
   })
   @IsOptional()
   @IsIn(PHOTOS)

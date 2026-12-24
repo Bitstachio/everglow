@@ -17,7 +17,7 @@ import { deleteObjectsWithDerivatives } from "src/photos/photo-object-deletion";
 import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
-import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
+import { CHILD_SAFETY_HOLD_DAYS, NOT_CHILD_SAFETY } from "../moderation.constants";
 import { keepModeratorReports } from "../moderator-reports";
 import { lockEvents } from "../report-closure";
 import { EscalatedReport, escalationAlertFields, escalationLogName, logEscalations } from "../report-escalation";
@@ -287,13 +287,15 @@ export class IdenticalCopiesService {
 
   /**
    * One linked, already-actioned report per copy, with its snapshot; the
-   * copies' OPEN reports close as the platform's verdict, except those about a
-   * moderator (keepModeratorReports); then the rows go,
-   * which hides every copy at once. It takes turns with the verdicts in the
-   * copies' events, then locks those events and the photo rows, each in id
-   * order: two removals of the same image (a verdict, confirm, the backfill,
-   * the evidence job) would otherwise deadlock, or write a report for a photo
-   * the other just deleted. The second one finds them gone and does nothing.
+   * copies' OPEN reports close as the platform's verdict, except the
+   * child-safety ones when the image was removed for another reason
+   * (NOT_CHILD_SAFETY) and those about a moderator (keepModeratorReports); then
+   * the rows go, which hides every copy at once. It takes turns with the
+   * verdicts in the copies' events, then locks those events and the photo rows,
+   * each in id order: two removals of the same image (a verdict, confirm, the
+   * backfill, the evidence job) would otherwise deadlock, or write a report for
+   * a photo the other just deleted. The second one finds them gone and does
+   * nothing.
    */
   private async removeRows(
     tx: Prisma.TransactionClient,
@@ -354,7 +356,11 @@ export class IdenticalCopiesService {
     }
 
     const copyIds = copies.map((copy) => copy.id);
-    const others = await keepModeratorReports(tx, { photoId: { in: copyIds }, status: ReportStatus.OPEN });
+    const others = await keepModeratorReports(tx, {
+      photoId: { in: copyIds },
+      status: ReportStatus.OPEN,
+      ...(removedImage.reason === ReportReason.CHILD_SAFETY ? {} : NOT_CHILD_SAFETY),
+    });
     const settled = await tx.report.updateManyAndReturn({
       where: others.settled,
       data: { status: ReportStatus.ACTIONED, closedReason: ReportClosedReason.PHOTO_REMOVED, ...closedBy },
