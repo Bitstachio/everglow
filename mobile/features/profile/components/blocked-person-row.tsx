@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { Text, View } from "react-native";
 
 type BlockedPersonRowProps = {
@@ -27,8 +26,6 @@ export const BlockedPersonRow = ({
   unblockA11y,
   onUnblock,
 }: BlockedPersonRowProps) => {
-  // The row leaves the list at once and comes back as a new one if that fails, so it never has to finish.
-  const { start } = useOneAtATime();
   return (
     <View className="min-h-14 flex-row items-center gap-3 border-b border-line py-2.5">
       <EdgePrint className="w-6 text-outline">{String(number).padStart(2, "0")}</EdgePrint>
@@ -52,9 +49,7 @@ export const BlockedPersonRow = ({
         fullWidth={false}
         // Flush with the rule, as drawn: the ghost button's own padding would inset it.
         className="-mr-2"
-        onPress={() => {
-          if (start()) onUnblock();
-        }}
+        onPress={onUnblock}
       />
     </View>
   );
