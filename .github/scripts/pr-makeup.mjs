@@ -26,7 +26,7 @@ const KINDS = [
     name: "Tests",
     color: "#00a888",
     match:
-      /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|testing|fixtures|__mocks__|\.maestro)\/|(^|\/)(jest|vitest)\.[\w.]+$/,
+      /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|testing|fixtures|__mocks__|\.maestro)\/|(^|\/)testing\.ts$|(^|\/)(jest|vitest)\.[\w.]+$/,
   },
   { name: "API code", color: "#3d95f0", match: /^api\// },
   { name: "Mobile code", color: "#6a4ce2", match: /^mobile\// },
@@ -41,7 +41,7 @@ const UNTESTED_LINES = 20;
 
 const DATABASE = /^(api|admin)\/prisma\/(migrations\/.+\.sql|schema\.prisma)$/;
 const ACCESS =
-  /^api\/src\/(auth|casl|sdk\/auth0)\/|^api\/src\/config\/auth0|(?<!rate-limit)\.(guard|strategy)\.ts$|^mobile\/(context\/auth-|lib\/auth)|^admin\/(lib\/auth\/|proxy\.ts$)/;
+  /^api\/src\/(auth|casl|sdk\/auth0)\/|^api\/src\/config\/auth0|(?<!rate-limit)\.(guard|strategy)\.ts$|^mobile\/(context\/auth-|lib\/auth)|^admin\/(lib\/auth\/|proxy\.ts$|app\/mcp\/route\.ts$|features\/work\/(access|work-access|agent-key|agent-connections)\.ts$)/;
 const INFRASTRUCTURE = /^(infra|\.github|api\/copilot)\/|(^|\/)(Dockerfile|docker-compose\.yml|wrangler\.\w+)$/;
 
 export const kindOf = (path) => KINDS.find((kind) => kind.match.test(path)).name;

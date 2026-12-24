@@ -25,6 +25,7 @@ const PATHS = {
     "mobile/jest.config.js",
     "admin/features/reports/hold.test.tsx",
     "admin/testing/staff.ts",
+    "admin/features/mcp/testing.ts",
     "admin/vitest.config.mts",
     ".github/scripts/pr-makeup.test.mjs",
   ],
@@ -87,6 +88,8 @@ test("warns about sign-in and permissions, not about their tests or the rate lim
     "mobile/lib/auth.ts",
     "admin/lib/auth/guard.ts",
     "admin/proxy.ts",
+    "admin/app/mcp/route.ts",
+    "admin/features/work/agent-key.ts",
   ]) {
     assert.deepEqual(warnings(file(path, 3)), ["Changes sign-in or permissions"], path);
   }
