@@ -13,6 +13,7 @@ const PATHS = {
     "infra/.terraform.lock.hcl",
     "api/openapi/openapi.json",
     "mobile/lib/api/generated/core/auth.gen.ts",
+    "admin/lib/api/generated/types.gen.ts",
   ],
   Docs: ["AGENTS.md", "docs/moderation.md", "mobile/docs/testing.md", "api/openapi/README.md"],
   Tests: [
@@ -22,10 +23,14 @@ const PATHS = {
     "mobile/components/ui/button.test.tsx",
     "mobile/.maestro/flows/profile.yaml",
     "mobile/jest.config.js",
+    "admin/features/reports/hold.test.tsx",
+    "admin/testing/staff.ts",
+    "admin/vitest.config.mts",
     ".github/scripts/pr-makeup.test.mjs",
   ],
   "API code": ["api/src/events/events.service.ts", "api/prisma/schema.prisma", "api/package.json"],
   "Mobile code": ["mobile/app/index.tsx", "mobile/locales/en/you.json"],
+  "Admin code": ["admin/app/(staff)/layout.tsx", "admin/prisma/schema.prisma", "admin/proxy.ts"],
   Other: ["landing/src/app/page.tsx", "infra/main.tf", "functions/image-processor/src/keys.ts", ".gitignore"],
 };
 
@@ -41,10 +46,11 @@ test("says how many of the lines are app code", () => {
   const comment = describe([
     file("api/src/a.ts", 1000, 200),
     file("mobile/app/a.tsx", 3),
+    file("admin/app/page.tsx", 40),
     file("api/src/a.spec.ts", 500),
     file("infra/main.tf", 7),
   ]);
-  assert.match(comment, /### 1,203 of 1,710 changed lines are app code/);
+  assert.match(comment, /### 1,243 of 1,750 changed lines are app code/);
 });
 
 test("draws only the kinds there are, largest first, each in its own color", () => {
@@ -71,6 +77,7 @@ test("only images: no pie", () => {
 test("warns about the database", () => {
   assert.deepEqual(warnings(file("api/prisma/migrations/1_a/migration.sql", 3)), ["Changes the database"]);
   assert.deepEqual(warnings(file("api/prisma/schema.prisma", 3)), ["Changes the database"]);
+  assert.deepEqual(warnings(file("admin/prisma/migrations/1_a/migration.sql", 3)), ["Changes the database"]);
 });
 
 test("warns about sign-in and permissions, not about their tests or the rate limit", () => {
@@ -78,6 +85,8 @@ test("warns about sign-in and permissions, not about their tests or the rate lim
     "api/src/casl/authorize.ts",
     "api/src/moderation/platform/platform-moderator.guard.ts",
     "mobile/lib/auth.ts",
+    "admin/lib/auth/guard.ts",
+    "admin/proxy.ts",
   ]) {
     assert.deepEqual(warnings(file(path, 3)), ["Changes sign-in or permissions"], path);
   }
@@ -95,6 +104,7 @@ test("warns about infrastructure and workflows", () => {
 test("warns about app code that comes without tests", () => {
   const untested = ["App code without tests"];
   assert.deepEqual(warnings(file("api/src/a.ts", 20)), untested);
+  assert.deepEqual(warnings(file("admin/app/page.tsx", 20)), untested);
   assert.deepEqual(warnings(file("api/src/a.ts", 20), file("api/src/b.spec.ts", 0, 30)), untested);
   assert.deepEqual(warnings(file("api/src/a.ts", 20), file("api/src/a.spec.ts", 1)), []);
   assert.deepEqual(warnings(file("api/src/a.ts", 19)), []);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes the comment that shows, as a pie, what a pull request's changed lines
-// are: API code, mobile code, tests, generated files, docs and the rest, with a
+// are: API, mobile and admin code, tests, generated files, docs and the rest, with a
 // few warnings. It only informs; no check depends on it.
 //
 // Usage: node pr-makeup.mjs <files.json> > comment.md
@@ -19,27 +19,29 @@ const KINDS = [
     name: "Generated",
     color: "#8b949e",
     match:
-      /(^|\/)(pnpm-lock\.yaml|skills-lock\.json|\.terraform\.lock\.hcl|migration_lock\.toml)$|^api\/openapi\/openapi\.json$|^mobile\/lib\/api\/generated\//,
+      /(^|\/)(pnpm-lock\.yaml|skills-lock\.json|\.terraform\.lock\.hcl|migration_lock\.toml)$|^api\/openapi\/openapi\.json$|^(mobile|admin)\/lib\/api\/generated\//,
   },
   { name: "Docs", color: "#c98a04", match: /\.mdx?$|(^|\/)docs\/|^mobile\/\.agents\// },
   {
     name: "Tests",
     color: "#00a888",
-    match: /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|testing|fixtures|__mocks__|\.maestro)\/|(^|\/)jest\.[\w.]+$/,
+    match:
+      /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|testing|fixtures|__mocks__|\.maestro)\/|(^|\/)(jest|vitest)\.[\w.]+$/,
   },
   { name: "API code", color: "#3d95f0", match: /^api\// },
   { name: "Mobile code", color: "#6a4ce2", match: /^mobile\// },
+  { name: "Admin code", color: "#a83280", match: /^admin\// },
   { name: "Other", color: "#d2451e", match: /./ },
 ];
 
-const APP_CODE = ["API code", "Mobile code"];
+const APP_CODE = ["API code", "Mobile code", "Admin code"];
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 /** App code that adds fewer lines than this may go without a test. */
 const UNTESTED_LINES = 20;
 
-const DATABASE = /^api\/prisma\/(migrations\/.+\.sql|schema\.prisma)$/;
+const DATABASE = /^(api|admin)\/prisma\/(migrations\/.+\.sql|schema\.prisma)$/;
 const ACCESS =
-  /^api\/src\/(auth|casl|sdk\/auth0)\/|^api\/src\/config\/auth0|(?<!rate-limit)\.(guard|strategy)\.ts$|^mobile\/(context\/auth-|lib\/auth)/;
+  /^api\/src\/(auth|casl|sdk\/auth0)\/|^api\/src\/config\/auth0|(?<!rate-limit)\.(guard|strategy)\.ts$|^mobile\/(context\/auth-|lib\/auth)|^admin\/(lib\/auth\/|proxy\.ts$)/;
 const INFRASTRUCTURE = /^(infra|\.github|api\/copilot)\/|(^|\/)(Dockerfile|docker-compose\.yml|wrangler\.\w+)$/;
 
 export const kindOf = (path) => KINDS.find((kind) => kind.match.test(path)).name;
