@@ -107,7 +107,7 @@ const privacy: LegalDocument = {
             "**Hosts** also see the reports on photos and members of their roll, and who added a reported photo. They never see who filed a report. They don't see reports for child safety or intimate images, or the photos those reports are about.",
             "**Blocks.** If you block someone, you stop seeing each other's photos on every roll you share, except on rolls one of you hosts. They aren't told.",
             "**Everglow's moderators** look at reported content to decide a report, or while a report is under a legal hold. They also see who filed it. Every look is recorded.",
-            "**What else moderators can look up.** To handle reports and keep Everglow safe, they can find an account or a roll. For an account they see the name and username, when it was made and accepted the terms, whether it is suspended or being deleted, its rolls and its role on each, its bans, and how many reports and blocks it has made and received, with how the reports ended. For a roll they see its name, dates, members, plan and how much of it is used, and whether it is suspended or under review. They don't see your email address, a roll's description, or photos that nobody reported. Every search is recorded.",
+            "**What else moderators can look up.** To handle reports and keep Everglow safe, they can find an account or a roll. For an account they see details such as the name and username, when it was made and accepted the terms, whether it is suspended or being deleted, its rolls and its role on each, its bans, and how many reports and blocks it has made and received, with how the reports ended. For a roll they see details such as its name, dates, members, plan and how much of it is used, how many open reports it has, and whether it is suspended or under review. They don't see your email address, a roll's description, or photos that nobody reported. Every search is recorded.",
             "**Nobody else at Everglow** can browse photos. Our storage refuses to show photos to staff, and every attempt is recorded and raises an alert.",
           ],
         },
@@ -166,7 +166,7 @@ const privacy: LegalDocument = {
           rows: [
             [
               "Photos on a roll",
-              "Until the roll closes: 3, 7, 14 or 30 days after it opens, as the host chose, or earlier if a host closes it. A photo with an open report is kept, hidden, until the report is decided. So is every photo of a roll that we suspended or are reviewing, until that ends. A roll we restore gets back the days it was suspended.",
+              "Until the roll closes: 3, 7, 14 or 30 days after it opens, as the host chose, or earlier if a host closes it. A photo with an open report is kept, hidden, until the report is decided. We also keep the photos of a roll that we suspended or are reviewing, until that ends. A roll we restore gets back the open days it lost.",
               "Removed within an hour of the roll closing. The roll itself, its details and its members stay.",
             ],
             [
