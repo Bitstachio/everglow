@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { Caller, CALLERS, EventState, World } from "./matrix-world";
+import { HELD_UNTIL, Caller, CALLERS, EventState, World } from "./matrix-world";
 
 /** Callers who mostly get the same answer. Whoever the platform or the guard stops is in none of them. */
 const GROUPS = {
@@ -16,12 +16,21 @@ type Answer = `${number}` | `${number} ${string}`;
 /** A caller's own entry wins over their group's, and a group's over `everyone`. */
 type Answers = Partial<Record<Caller | Group, Answer>>;
 
-/** What the guard answers before any route runs, for the accounts it stops. */
+/** What the guard answers before any route runs, for the accounts and the sign-ins it stops. */
 const GUARD: Answers = {
   signedOut: "401 UNAUTHORIZED",
   suspended: "403 ACCOUNT_SUSPENDED",
   deleting: "401 ACCOUNT_DELETION_IN_PROGRESS",
+  // The phone app's routes take no dashboard token, whoever it belongs to.
+  dashboardModerator: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardAdmin: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardNoRole: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardNoAccount: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardSuspended: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardDeleting: "403 TOKEN_NOT_FOR_ROUTE",
 };
+/** A route with no sign-in: every caller is told the same, whatever they send. */
+const anyone = (answer: Answer): Answers => Object.fromEntries(CALLERS.map((caller) => [caller, answer])) as Answers;
 const EVENT_GONE: Answers = { everyone: "404 NOT_FOUND" };
 
 export type MatrixRoute = {
@@ -43,6 +52,8 @@ const answerIn = (answers: Answers, caller: Caller): Answer | undefined => {
   const group = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).find((name) =>
     (GROUPS[name] as Caller[]).includes(caller),
   );
+  // An admin may do what a moderator may, unless a row says otherwise.
+  if (caller === "dashboardAdmin") return answers.dashboardAdmin ?? answers.dashboardModerator;
   return answers[caller] ?? (group && (answers[group] ?? answers.everyone));
 };
 
@@ -86,7 +97,16 @@ const event = (key: string, answers: Answers, { when, ...options }: Options = {}
 
 const MEMBERS_ONLY: Answers = { outsiders: "403 FORBIDDEN" };
 const ORGANIZERS_ONLY: Answers = { outsiders: "403 FORBIDDEN", members: "403 ORGANIZER_ONLY" };
-const MODERATORS_ONLY: Answers = { everyone: "403 PLATFORM_MODERATOR_ONLY" };
+/** `/admin` takes only the dashboard's tokens: the phone app's are refused before the account is looked at. */
+const MODERATORS_ONLY: Answers = {
+  everyone: "403 TOKEN_NOT_FOR_ROUTE",
+  suspended: "403 TOKEN_NOT_FOR_ROUTE",
+  deleting: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardNoRole: "403 PLATFORM_MODERATOR_ONLY",
+  dashboardNoAccount: "403 PLATFORM_MODERATOR_ONLY",
+  dashboardSuspended: "403 ACCOUNT_SUSPENDED",
+  dashboardDeleting: "401 ACCOUNT_DELETION_IN_PROGRESS",
+};
 const SUSPENDED_FOR_ORGANIZERS: Options["when"] = { suspended: { organizers: "403 EVENT_SUSPENDED" } };
 /** Nobody sees the photos of a closed or suspended event. */
 const NO_PHOTOS_SHOWN: Options["when"] = {
@@ -98,14 +118,21 @@ const inDays = (days: number): string => new Date(Date.now() + days * 24 * 60 * 
 const image = { contentType: "image/jpeg", sizeBytes: 1024 };
 
 /** A platform route about an event: whoever isn't a moderator hears only that, whatever became of the event. */
-const platform = (key: string, body?: MatrixRoute["body"]): MatrixRoute =>
-  event(key, { ...MODERATORS_ONLY, moderator: "204" }, { body, when: { deleted: { moderator: "404 NOT_FOUND" } } });
+const platform = (key: string, body?: MatrixRoute["body"], answer: Answer = "204"): MatrixRoute =>
+  event(
+    key,
+    { ...MODERATORS_ONLY, dashboardModerator: answer },
+    { body, when: { deleted: { dashboardModerator: "404 NOT_FOUND" } } },
+  );
+
+/** No event here loses a photo to a decision: the open ones have members, and nothing keeps the closed ones' photos. */
+const NO_LOSS = { photos: 0, event: false };
 
 /** A platform route about the event's own report, which outlives the event. */
 const platformReport = (key: string, body?: MatrixRoute["body"], whenDeleted: Answers = {}): MatrixRoute =>
   event(
     key,
-    { ...MODERATORS_ONLY, moderator: "200" },
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
     {
       body,
       path: (world) => key.split(" ")[1].replace(":reportId", world.reports.event),
@@ -120,7 +147,7 @@ const platformReport = (key: string, body?: MatrixRoute["body"], whenDeleted: An
  * docs/account-deletion.md §4; a row changes only together with them.
  */
 export const ROUTES: MatrixRoute[] = [
-  account("GET /", { everyone: "200", signedOut: "200", suspended: "200", deleting: "200" }),
+  account("GET /", anyone("200")),
 
   // The caller's own account. A suspended one reads and deletes itself, and keeps its devices up to date.
   account(
@@ -226,32 +253,13 @@ export const ROUTES: MatrixRoute[] = [
   ),
   event("GET /events/invites/:token/preview", { everyone: "200", blocked: "404 NOT_FOUND" }),
   // The public invite page: no sign-in, so every caller gets the same answer.
-  event(
-    "GET /events/invites/:token/public",
-    { everyone: "200", signedOut: "200", suspended: "200", deleting: "200" },
-    {
-      when: {
-        suspended: {
-          everyone: "404 NOT_FOUND",
-          signedOut: "404 NOT_FOUND",
-          suspended: "404 NOT_FOUND",
-          deleting: "404 NOT_FOUND",
-        },
-        underReview: {
-          everyone: "404 NOT_FOUND",
-          signedOut: "404 NOT_FOUND",
-          suspended: "404 NOT_FOUND",
-          deleting: "404 NOT_FOUND",
-        },
-        deleted: {
-          everyone: "404 NOT_FOUND",
-          signedOut: "404 NOT_FOUND",
-          suspended: "404 NOT_FOUND",
-          deleting: "404 NOT_FOUND",
-        },
-      },
+  event("GET /events/invites/:token/public", anyone("200"), {
+    when: {
+      suspended: anyone("404 NOT_FOUND"),
+      underReview: anyone("404 NOT_FOUND"),
+      deleted: anyone("404 NOT_FOUND"),
     },
-  ),
+  }),
 
   event("GET /events/:eventId", { ...MEMBERS_ONLY, members: "200", organizers: "200" }),
   event(
@@ -414,29 +422,94 @@ export const ROUTES: MatrixRoute[] = [
     },
   ),
 
-  account("GET /admin/reports", { ...MODERATORS_ONLY, moderator: "200" }),
+  account("GET /admin/me", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/overview", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/growth", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/events", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/plans", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/safety", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/metrics/app-health", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/users", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account(
+    "GET /admin/users/:userId",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    { path: (world) => `/admin/users/${world.ids.target}` },
+  ),
+  account(
+    "GET /admin/users/:userId/events",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    { path: (world) => `/admin/users/${world.ids.target}/events` },
+  ),
+  account("GET /admin/events", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  platform("GET /admin/events/:eventId", undefined, "200"),
+  platform("GET /admin/events/:eventId/members", undefined, "200"),
+  account("GET /admin/audit-log", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
+  account("GET /admin/reports", { ...MODERATORS_ONLY, dashboardModerator: "200" }),
   platformReport("GET /admin/reports/:reportId"),
-  platformReport("GET /admin/reports/:reportId/evidence", undefined, { moderator: "403 EVIDENCE_REPORT_CLOSED" }),
-  platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS" }), {
-    moderator: "409 REPORT_ALREADY_RESOLVED",
+  platformReport("GET /admin/reports/:reportId/evidence", undefined, {
+    dashboardModerator: "403 EVIDENCE_REPORT_CLOSED",
   }),
-  platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
-  platformReport("DELETE /admin/reports/:reportId/hold"),
-  platformReport("PUT /admin/reports/:reportId/authority-report", () => ({ reference: "CT-1" })),
-  platform("POST /admin/events/:eventId/lift-review"),
+  platformReport(
+    "PATCH /admin/reports/:reportId",
+    () => ({ action: "DISMISS", shown: { loss: NO_LOSS, newestTargetReportAt: inDays(0) } }),
+    {
+      dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
+    },
+  ),
+  platformReport(
+    "PUT /admin/reports/:reportId/hold",
+    () => ({
+      until: inDays(30),
+      reason: "LEGAL",
+      shown: { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null },
+    }),
+    // Deleting the event closed the report, and the page still showed it open.
+    { dashboardModerator: "409 CHANGED_SINCE_SHOWN" },
+  ),
+  event(
+    "DELETE /admin/reports/:reportId/hold",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    {
+      path: ({ reports }) => {
+        const shown = { status: "OPEN", holdUntil: HELD_UNTIL.toISOString(), holdReason: "LEGAL" };
+        return `/admin/reports/${reports.member}/hold?${new URLSearchParams(shown).toString()}`;
+      },
+      // Deleting the event closed the report, and the page still showed it open.
+      when: { deleted: { dashboardModerator: "409 CHANGED_SINCE_SHOWN" } },
+    },
+  ),
+  platformReport("PUT /admin/reports/:reportId/authority-report", () => ({
+    reference: "CT-1",
+    shown: { authorityReference: null, authorityReportedAt: null },
+  })),
+  platform("POST /admin/events/:eventId/lift-review", ({ shown: { underReviewAt } }) => ({
+    shown: { underReviewAt, loss: NO_LOSS },
+  })),
   platform("POST /admin/events/:eventId/suspend"),
-  platform("POST /admin/events/:eventId/restore"),
-  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited" })),
-  platform("DELETE /admin/events/:eventId/cover"),
+  platform("POST /admin/events/:eventId/restore", ({ shown, reportedAt }) => ({
+    shown: { ...shown, loss: NO_LOSS, newestEventReportAt: reportedAt },
+  })),
+  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited", shown: { title: "Matrix party" } })),
+  event(
+    "DELETE /admin/events/:eventId/cover",
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    {
+      path: ({ eventId, coverVersion }) => `/admin/events/${eventId}/cover?coverVersion=${coverVersion}`,
+      when: { deleted: { dashboardModerator: "404 NOT_FOUND" } },
+    },
+  ),
   platform("DELETE /admin/events/:eventId"),
   account(
     "POST /admin/users/:userId/suspend",
-    { ...MODERATORS_ONLY, moderator: "204" },
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
     { path: (world) => `/admin/users/${world.ids.target}/suspend` },
   ),
   account(
     "POST /admin/users/:userId/unsuspend",
-    { ...MODERATORS_ONLY, moderator: "204" },
-    { path: (world) => `/admin/users/${world.ids.suspended}/unsuspend` },
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    {
+      path: (world) => `/admin/users/${world.ids.suspended}/unsuspend`,
+      body: ({ accountsSuspendedAt }) => ({ shown: { suspendedAt: accountsSuspendedAt } }),
+    },
   ),
 ];

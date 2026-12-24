@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { AccountDeletionReconcilerService } from "./account-deletion-reconciler.service";
 
 @Injectable()
@@ -32,7 +32,7 @@ export class AccountDeletionReconcilerScheduler implements OnApplicationBootstra
     );
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronExpression.EVERY_HOUR, { name: jobKey(ALERT_EVENTS.ACCOUNT_DELETION_RECONCILE_RUN_COMPLETED) })
   async handleReconcile(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Account deletion reconcile",

@@ -10,7 +10,7 @@ import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { createEventPayload, TEST_EVENT_ID } from "./helpers/events.fixtures";
 import { expectApiError } from "./helpers/expect-api-error";
-import { asModerator, TEST_REPORT_ID } from "./helpers/moderation.fixtures";
+import { asModerator, NEVER_REPORTED, TEST_REPORT_ID } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import { buildUserWithDetails, createUserDetailsPayload } from "./helpers/users.fixtures";
 
@@ -94,8 +94,22 @@ describe("Request input (integration)", () => {
     it("refuses a control character in an authority's reference and in a platform edit", async () => {
       asModerator(prisma);
 
-      await expectRefused("put", `/admin/reports/${TEST_REPORT_ID}/authority-report`, { reference: `a${NUL}` });
+      await expectRefused("put", `/admin/reports/${TEST_REPORT_ID}/authority-report`, {
+        reference: `a${NUL}`,
+        shown: NEVER_REPORTED,
+      });
       await expectRefused("patch", `/admin${EVENT}`, { title: `a${NUL}` });
+    });
+
+    it("refuses a control character in every staff search", async () => {
+      asModerator(prisma);
+
+      for (const path of ["reports?search", "users?q", "events?q"]) {
+        const response = await request(httpServer).get(`/${API_GLOBAL_PREFIX}/admin/${path}=a%00b`).set(authHeader());
+
+        expect(response.status).toBe(400);
+        expectApiError(response.body, BAD_REQUEST_CODE);
+      }
     });
 
     it("answers an invite with a control character as an unknown one, without a lookup", async () => {
@@ -121,7 +135,23 @@ describe("Request input (integration)", () => {
       await expectRefused("put", `/admin/reports/${TEST_REPORT_ID}/authority-report`, {
         reference: "R1",
         submittedAt: "0000-01-01T00:00:00Z",
+        shown: NEVER_REPORTED,
       });
+    });
+
+    it("refuses to list from or up to a time that its offset moves past the year 9999", async () => {
+      asModerator(prisma);
+
+      for (const path of [`${EVENT}/photos`, "/admin/audit-log"]) {
+        for (const bound of ["createdAfter", "createdBefore"]) {
+          const response = await request(httpServer)
+            .get(`/${API_GLOBAL_PREFIX}${path}?${bound}=9999-12-31T23:59:59-12:00`)
+            .set(authHeader());
+
+          expect(response.status).toBe(400);
+          expectApiError(response.body, BAD_REQUEST_CODE);
+        }
+      }
     });
 
     it.each([-8.64e15, Date.UTC(-1, 0, 1), -1, 8.64e15])(

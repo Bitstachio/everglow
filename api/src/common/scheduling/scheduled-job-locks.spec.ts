@@ -5,6 +5,7 @@ import { GalleryClosingReminderScheduler } from "src/photos/gallery-closing-remi
 import { PhotoHashBackfillScheduler } from "src/photos/photo-hash-backfill.scheduler";
 import { PhotoPendingCleanupScheduler } from "src/photos/photo-pending-cleanup.scheduler";
 import { S3OrphanReconcilerScheduler } from "src/storage/s3-orphan-reconciler.scheduler";
+import { DailyTotalsScheduler } from "src/totals/daily-totals.scheduler";
 
 /**
  * Every instance fires every cron. These jobs neither claim their rows nor
@@ -46,6 +47,10 @@ describe("scheduled jobs that run on one instance at a time", () => {
     {
       key: "storage:orphan-reconcile",
       tick: () => new S3OrphanReconcilerScheduler(service, lock as never, config, logger as never).handleReconcile(),
+    },
+    {
+      key: "totals:daily",
+      tick: () => new DailyTotalsScheduler(service, lock as never, logger as never).handleNight(),
     },
   ];
 

@@ -8,12 +8,12 @@ import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { hashRequestDetails } from "src/common/request-keys/request-keys";
 import { REMOVED_IMAGE_REPORTS } from "src/moderation/evidence/identical-copies.service";
 import { PhotoHashBackfillService } from "src/photos/photo-hash-backfill.service";
-import { STORAGE_RESERVATION_MAX_ATTEMPTS, buildPhotoS3Key } from "src/photos/photos.constants";
+import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { expectApiError } from "./helpers/expect-api-error";
+import { expectApiError, expectOnlyApiError } from "./helpers/expect-api-error";
 import { BAD_REQUEST_CODE, FORBIDDEN_CODE, INTERNAL_ERROR_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { TEST_OTHER_ACCESS_TOKEN, TEST_OTHER_USER_ID, TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
@@ -112,6 +112,8 @@ describe("PhotosController (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     // Every event is on the free plan's first version unless a test says otherwise.
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
     prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
@@ -184,10 +186,7 @@ describe("PhotosController (integration)", () => {
       expect(body.data).toHaveLength(1);
       expect(body.data[0].uploadUrl).toBe(TEST_SIGNED_PUT_URL);
       expect(body.data[0].photoId).toMatch(/^[0-9a-f-]{36}$/);
-      // Quota check + insert are reserved atomically under Serializable isolation.
-      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.photo.createMany).toHaveBeenCalledTimes(1);
       // The URL is bound to the declared shape, so S3 refuses any other body.
       expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledWith(
@@ -342,7 +341,9 @@ describe("PhotosController (integration)", () => {
 
       const response = await request(httpServer).post(uploadUrlsPath()).set(authHeader()).send(payload).expect(403);
 
-      expect(response.body).toMatchObject({ code: "EVENT_STORAGE_LIMIT_REACHED" });
+      expectOnlyApiError(response.body, "EVENT_STORAGE_LIMIT_REACHED");
+      expect(response.text).not.toContain(buildFreePlan().id);
+      expect(response.text).not.toContain(String(3 * 1024 ** 3));
       expect(prisma.photo.createMany).not.toHaveBeenCalled();
       expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
     });
@@ -371,11 +372,11 @@ describe("PhotosController (integration)", () => {
       expect(prisma.photo.createMany).not.toHaveBeenCalled();
     });
 
-    it("returns 409 when the quota reservation keeps losing serialization conflicts", async () => {
+    it("returns 409 when the reservation's turn takes too long to come", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]) as never);
       prisma.$transaction.mockRejectedValue(
-        new Prisma.PrismaClientKnownRequestError("Transaction failed due to a write conflict or a deadlock.", {
-          code: "P2034",
+        new Prisma.PrismaClientKnownRequestError("Unable to start a transaction in the given time.", {
+          code: "P2028",
           clientVersion: "7.8.0",
         }),
       );
@@ -387,7 +388,7 @@ describe("PhotosController (integration)", () => {
         code: "STORAGE_RESERVATION_CONFLICT",
         message: resolveApiErrorMessage("STORAGE_RESERVATION_CONFLICT"),
       });
-      expect(prisma.$transaction).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(s3Service.getPresignedUploadUrl).not.toHaveBeenCalled();
     });
 

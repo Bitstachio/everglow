@@ -6,17 +6,11 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { Photo, PhotoStatus, Plan, Prisma, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
-import * as asyncUtils from "src/common/utils/async.utils";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
-import {
-  buildPhotoS3Key,
-  STORAGE_RESERVATION_MAX_ATTEMPTS,
-  STORAGE_RESERVATION_RETRY_DELAY_MS,
-  UPLOAD_URL_TTL_SECONDS,
-} from "./photos.constants";
+import { buildPhotoS3Key, STORAGE_RESERVATION_MAX_WAIT_MS, UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
-import { photoRow, UploadReservationRow } from "./photo-upload-request";
+import { photoRow, UploadReservationRow } from "./photo-request-key";
 
 describe("PhotoStorageService", () => {
   let service: PhotoStorageService;
@@ -51,15 +45,11 @@ describe("PhotoStorageService", () => {
     };
   };
 
-  const serializationFailure = () =>
-    new Prisma.PrismaClientKnownRequestError("Transaction failed due to a write conflict or a deadlock.", {
-      code: "P2034",
-      clientVersion: "7.8.0",
-    });
+  const prismaError = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError("Refused by Prisma", { code, clientVersion: "7.8.0" });
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
-    prisma.plan.findUnique.mockResolvedValue(freePlan);
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -98,10 +88,11 @@ describe("PhotoStorageService", () => {
 
     beforeEach(() => {
       tx = mockDeep<Prisma.TransactionClient>();
+      tx.plan.findUnique.mockResolvedValue(freePlan);
       prisma.$transaction.mockImplementation(async (fn) => fn(tx));
     });
 
-    it("checks the gallery and inserts the rows inside one serializable transaction", async () => {
+    it("takes the gallery's lock, then checks the gallery and inserts the rows, in one transaction", async () => {
       tx.photo.aggregate.mockResolvedValue(held(100));
       tx.photo.createMany.mockResolvedValue({ count: 2 });
       const rows = [buildRow(1024), buildRow(2048)];
@@ -111,9 +102,8 @@ describe("PhotoStorageService", () => {
       );
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      });
+      expect(tx.$executeRaw.mock.calls).toEqual([[expect.anything(), `event-plan:storage:${eventId}`]]);
+      expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.photo.aggregate.mock.invocationCallOrder[0]);
       expect(tx.photo.aggregate).toHaveBeenCalledWith(galleryUsageQuery);
       expect(tx.photo.createMany).toHaveBeenCalledWith({ data: rows });
       expect(tx.photo.aggregate.mock.invocationCallOrder[0]).toBeLessThan(
@@ -140,8 +130,11 @@ describe("PhotoStorageService", () => {
       await expect(reservation).rejects.toBeInstanceOf(ApiException);
       await expect(reservation).rejects.toMatchObject({ response: { code: "EVENT_STORAGE_LIMIT_REACHED" } });
       expect(tx.photo.createMany).not.toHaveBeenCalled();
-      // A full gallery is a verdict, not a conflict: no retry.
       expect(logger.warn).not.toHaveBeenCalled();
+      // Counted once, outside the transaction that rolled back.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw.mock.calls[0]).toEqual(expect.arrayContaining(["EVENT_STORAGE", eventId]));
+      expect(tx.$executeRaw.mock.calls.flat()).not.toContain("EVENT_STORAGE");
     });
 
     it("counts storage given to this event on top of its plan", async () => {
@@ -153,7 +146,7 @@ describe("PhotoStorageService", () => {
     });
 
     it("never refuses a gallery whose plan has no storage limit", async () => {
-      prisma.plan.findUnique.mockResolvedValue({ ...freePlan, storageLimitBytes: null });
+      tx.plan.findUnique.mockResolvedValue({ ...freePlan, storageLimitBytes: null });
       tx.photo.createMany.mockResolvedValue({ count: 1 });
 
       await expect(service.reserveUploadBytes(event, [buildRow(1)])).resolves.toHaveLength(1);
@@ -185,65 +178,8 @@ describe("PhotoStorageService", () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it("retries the whole transaction after a serialization failure and succeeds", async () => {
-      tx.photo.aggregate.mockResolvedValue(held(0));
-      tx.photo.createMany.mockRejectedValueOnce(serializationFailure()).mockResolvedValue({ count: 1 });
-      const rows = [buildRow(1024)];
-
-      await expect(service.reserveUploadBytes(event, rows)).resolves.toHaveLength(1);
-
-      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-      // The retry re-reads the gallery's usage instead of reusing stale values.
-      expect(tx.photo.aggregate).toHaveBeenCalledTimes(2);
-      expect(tx.photo.createMany).toHaveBeenCalledTimes(2);
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: "photo.storage.reservation_conflict",
-          eventId,
-          attempt: 1,
-          maxAttempts: STORAGE_RESERVATION_MAX_ATTEMPTS,
-          willRetry: true,
-        }),
-        expect.any(String),
-      );
-    });
-
-    it.each([
-      [
-        "the driver adapter error Prisma rethrows unmapped when COMMIT fails",
-        Object.assign(new Error("TransactionWriteConflict"), {
-          name: "DriverAdapterError",
-          cause: {
-            kind: "TransactionWriteConflict",
-            originalCode: "40001",
-            originalMessage: "could not serialize access due to read/write dependencies among transactions",
-          },
-        }),
-      ],
-      [
-        "a raw Postgres error carrying SQLSTATE 40001",
-        Object.assign(new Error("could not serialize access"), { code: "40001" }),
-      ],
-      [
-        "a wrapped error whose cause chain ends in a serialization failure",
-        new Error("transaction failed", { cause: new Error("inner", { cause: { originalCode: "40001" } }) }),
-      ],
-    ])("also retries on %s", async (_shape, failure) => {
-      tx.photo.aggregate.mockResolvedValue(held(0));
-      tx.photo.createMany.mockRejectedValueOnce(failure).mockResolvedValue({ count: 1 });
-
-      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).resolves.toHaveLength(1);
-
-      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ event: "photo.storage.reservation_conflict", attempt: 1, willRetry: true }),
-        expect.any(String),
-      );
-    });
-
-    it("gives up with 409 once the retry budget is exhausted", async () => {
-      prisma.$transaction.mockRejectedValue(serializationFailure());
+    it("answers 409 when its turn takes too long to come", async () => {
+      prisma.$transaction.mockRejectedValue(prismaError("P2028"));
 
       const reservation = service.reserveUploadBytes(event, [buildRow(1024)]);
 
@@ -254,76 +190,81 @@ describe("PhotoStorageService", () => {
           message: resolveApiErrorMessage("STORAGE_RESERVATION_CONFLICT"),
         },
       });
-      expect(prisma.$transaction).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
-      expect(logger.warn).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
-      expect(logger.warn).toHaveBeenLastCalledWith(
-        expect.objectContaining({ attempt: STORAGE_RESERVATION_MAX_ATTEMPTS, willRetry: false }),
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        { event: "photo.storage.reservation_conflict", eventId },
         expect.any(String),
       );
     });
 
-    it("does not retry errors that are not serialization failures", async () => {
+    it("answers 409 without asking the database when the ones before it took too long", async () => {
+      tx.photo.aggregate.mockResolvedValue(held(0));
+      let release = () => {};
+      prisma.$transaction.mockImplementationOnce(async (fn) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return fn(tx);
+      });
+      const first = service.reserveUploadBytes(event, [buildRow(1024)]);
+      const second = service.reserveUploadBytes(event, [buildRow(1024)]);
+      const refused = expect(second).rejects.toMatchObject({ response: { code: "STORAGE_RESERVATION_CONFLICT" } });
+      await new Promise(setImmediate);
+
+      const now = jest.spyOn(Date, "now").mockReturnValue(Date.now() + STORAGE_RESERVATION_MAX_WAIT_MS);
+      release();
+      await expect(first).resolves.toHaveLength(1);
+      await refused;
+      now.mockRestore();
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for a connection only as long as its turn left of the 8 seconds", async () => {
+      tx.photo.aggregate.mockResolvedValue(held(0));
+      const start = Date.now();
+      const now = jest.spyOn(Date, "now").mockReturnValue(start);
+      prisma.$transaction.mockImplementationOnce(async (fn) => {
+        now.mockReturnValue(start + 3_000);
+        return fn(tx);
+      });
+
+      await Promise.all([1, 2].map(() => service.reserveUploadBytes(event, [buildRow(1024)])));
+      now.mockRestore();
+
+      expect(prisma.$transaction.mock.calls.map(([, options]) => options)).toEqual([
+        { maxWait: STORAGE_RESERVATION_MAX_WAIT_MS },
+        { maxWait: STORAGE_RESERVATION_MAX_WAIT_MS - 3_000 },
+      ]);
+    });
+
+    it("tries once more after a deadlock, and no more than that", async () => {
+      tx.photo.aggregate.mockResolvedValue(held(0));
+      const deadlock = prismaError("P2034");
+      prisma.$transaction.mockRejectedValueOnce(deadlock);
+      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).resolves.toHaveLength(1);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+
+      prisma.$transaction.mockClear();
+      prisma.$transaction.mockRejectedValue(deadlock);
+      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toBe(deadlock);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses a key that another event's request used at the same moment", async () => {
+      prisma.$transaction.mockRejectedValue(prismaError("P2002"));
+
+      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toMatchObject({
+        response: { code: "UPLOAD_REQUEST_KEY_USED" },
+      });
+    });
+
+    it("passes on any other error", async () => {
       prisma.$transaction.mockRejectedValue(new Error("connection reset"));
 
       await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toThrow("connection reset");
 
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it("refuses with 403 EVENT_STORAGE_LIMIT_REACHED, not 409, when a retry finds the gallery filled by the winner", async () => {
-      // The first attempt sees room but loses the commit; the winner's rows fill the gallery before the retry reads.
-      tx.photo.aggregate.mockResolvedValueOnce(held(0)).mockResolvedValueOnce(held(maxGalleryBytes! - 100n));
-      tx.photo.createMany.mockRejectedValueOnce(serializationFailure());
-
-      const reservation = service.reserveUploadBytes(event, [buildRow(1024)]);
-
-      await expect(reservation).rejects.toBeInstanceOf(ApiException);
-      await expect(reservation).rejects.toMatchObject({ response: { code: "EVENT_STORAGE_LIMIT_REACHED" } });
-      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-      expect(tx.photo.aggregate).toHaveBeenCalledTimes(2);
-      expect(tx.photo.createMany).toHaveBeenCalledTimes(1);
-      // Only the lost commit is logged as a conflict; the full gallery ends the retries.
-      expect(logger.warn).toHaveBeenCalledTimes(1);
-    });
-
-    it("waits a growing jittered backoff between attempts and none after the last", async () => {
-      const sleep = jest.spyOn(asyncUtils, "sleep").mockResolvedValue(undefined);
-      try {
-        prisma.$transaction.mockRejectedValue(serializationFailure());
-
-        await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toMatchObject({
-          response: { code: "STORAGE_RESERVATION_CONFLICT" },
-        });
-
-        expect(prisma.$transaction).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS);
-        expect(sleep).toHaveBeenCalledTimes(STORAGE_RESERVATION_MAX_ATTEMPTS - 1);
-        // Retry n waits n base delays plus up to one more of jitter, so each wait is longer than the last.
-        sleep.mock.calls.forEach(([delayMs], index) => {
-          const attempt = index + 1;
-          expect(delayMs).toBeGreaterThanOrEqual(STORAGE_RESERVATION_RETRY_DELAY_MS * attempt);
-          expect(delayMs).toBeLessThan(STORAGE_RESERVATION_RETRY_DELAY_MS * (attempt + 1));
-        });
-        // The last wait comes before the last attempt: the final conflict throws at once.
-        const lastSleep = sleep.mock.invocationCallOrder[STORAGE_RESERVATION_MAX_ATTEMPTS - 2];
-        expect(lastSleep).toBeLessThan(
-          prisma.$transaction.mock.invocationCallOrder[STORAGE_RESERVATION_MAX_ATTEMPTS - 1],
-        );
-      } finally {
-        sleep.mockRestore();
-      }
-    });
-
-    it("does not retry other known Prisma errors", async () => {
-      const uniqueViolation = new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
-        code: "P2002",
-        clientVersion: "7.8.0",
-      });
-      prisma.$transaction.mockRejectedValue(uniqueViolation);
-
-      await expect(service.reserveUploadBytes(event, [buildRow(1024)])).rejects.toBe(uniqueViolation);
-
-      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
     describe("with request keys", () => {
@@ -397,7 +338,10 @@ describe("PhotoStorageService", () => {
         const asked = buildRow(100, key);
         const earlier = earlierPhoto(asked, 60);
         earlierKey(asked, earlier);
-        tx.photo.updateMany.mockResolvedValue({ count: 1 });
+        tx.photo.updateMany.mockImplementation((({ data }: { data: { createdAt: Date } }) => {
+          tx.photo.findMany.mockResolvedValue([{ ...earlier, ...data }]);
+          return Promise.resolve({ count: 1 });
+        }) as never);
 
         const [reservation] = await service.reserveUploadBytes(event, [asked]);
 
@@ -411,16 +355,6 @@ describe("PhotoStorageService", () => {
         expect(renewal.data.createdAt).toBeInstanceOf(Date);
         expect(tx.photo.deleteMany).not.toHaveBeenCalled();
         expect(tx.photo.createMany).not.toHaveBeenCalled();
-      });
-
-      it("refuses a run-out key whose photo was confirmed since it was read", async () => {
-        const asked = buildRow(100, key);
-        earlierKey(asked, earlierPhoto(asked, 60));
-        tx.photo.updateMany.mockResolvedValue({ count: 0 });
-
-        await expect(service.reserveUploadBytes(event, [asked])).rejects.toMatchObject({
-          response: { code: "UPLOAD_REQUEST_KEY_USED" },
-        });
       });
 
       it("frees a key whose photo is gone and reserves the file anew under it", async () => {

@@ -34,13 +34,13 @@ Guarded routes use `JwtAuthGuard`. On each authenticated request:
    - RS256, with the key the token's `kid` names in Auth0's key set (§2.1)
    - expected `audience` and `issuer`
    - `exp` must be respected (`ignoreExpiration: false`)
-3. Run `JwtStrategy.validate` with the payload. It first checks the token is the app's (§2.2): `azp` is the mobile app's client id and the grant is not client-credentials. Nothing is provisioned for a token that fails this.
-4. Resolve an application user via `UsersService.resolveByProviderSub(payload.sub)`.
+3. Run `JwtStrategy.validate` with the payload. It first checks whose token it is (§2.2): the grant is not client-credentials, `azp` is the mobile app's client id or the admin dashboard's, and the route takes that one's tokens. Nothing is provisioned for a token that fails this.
+4. Resolve an application user via `UsersService.resolveByProviderSub(payload.sub)`. For a dashboard token it is `findByProviderSub`, which never creates one.
 5. Attach `{ id, sub }` to the request (`AuthenticatedUser`): our UUID plus the Auth0 subject.
 
 Controllers then use `@CurrentUser()` for the app user id. Authorization (CASL, etc.) builds on that id, not on raw Auth0 claims alone.
 
-If any step fails, the answer is 401 `UNAUTHORIZED` and the app signs the user out. The request's log line says why in `errorReason`. It is passport's reason, with the issuer and audience the token claims, the client check's reason from step 3, or the account's reason from step 4. Passport's reasons are: no token, expired (and when), malformed, an algorithm other than RS256 (`invalid algorithm`, logged before any key is looked up), bad signature, a key id the key set doesn't have (or none), wrong audience, or wrong issuer. The client check's are a machine-to-machine token, or a token issued to another client (named). The account's reason is a token issued before the deletion.
+If any step fails, the answer is 401 `UNAUTHORIZED` and the app signs the user out, except for a token of the wrong kind for the route, which is 403 `TOKEN_NOT_FOR_ROUTE` (§2.2). The request's log line says why in `errorReason`. It is passport's reason, with the issuer and audience the token claims, the client check's reason from step 3, or the account's reason from step 4. Passport's reasons are: no token, expired (and when), malformed, an algorithm other than RS256 (`invalid algorithm`, logged before any key is looked up), bad signature, a key id the key set doesn't have (or none), wrong audience, or wrong issuer. The client check's are a machine-to-machine token, or a token issued to another client (named). The account's reason is a token issued before the deletion.
 
 An account whose deletion has started also answers 401, with the code `ACCOUNT_DELETION_IN_PROGRESS` instead of `UNAUTHORIZED`, on every route but `DELETE /users/me`, which lets it resume the deletion ([account-deletion.md §4](./account-deletion.md#retrying-and-who-runs-a-deletion)). `resolveByProviderSub` returns the row as it is and `JwtAuthGuard` refuses it unless the route is marked `@AllowDeletionInProgress()`. The status stays 401 so any client signs out; the code lets the app say why and clear the phone for good.
 
@@ -51,8 +51,8 @@ The one exception is a token the API couldn't check at all, because Auth0's sign
 ```text
 Request + Bearer JWT
   → key lookup by kid / signature / aud / iss / exp checks
-  → azp is the app, not client-credentials
-  → resolveByProviderSub(sub)
+  → azp is the app (or the dashboard, under /admin), not client-credentials
+  → resolveByProviderSub(sub)   (dashboard: findByProviderSub, never creates)
   → request.user = { id, sub }
   → controller / policies
 ```
@@ -70,16 +70,31 @@ Request + Bearer JWT
 
 This replaced jwks-rsa's per-`kid` cache and its limit of 5 fetches a minute. An unknown `kid` always missed that cache and spent a fetch, so about six forged tokens a minute were enough to answer 503 to every real request once the real key's entry expired. jwks-rsa still does the fetching and key import (`JwksClient.getSigningKeys`); jose itself is ESM-only, which the API's Jest setup can't load.
 
-### 2.2 Which tokens are the app's
+### 2.2 Whose tokens each route takes
 
 Any application in the tenant that is allowed to call our API audience can get a token for it, including machine-to-machine applications with the client-credentials grant (their `sub` ends in `@clients`). Signature, issuer and audience don't tell those apart from a person's session, and JIT provisioning (§4) would give each one a `User` row. So `JwtStrategy.validate` refuses with 401, before resolving anyone:
 
 - a token whose `gty` is `client-credentials`;
-- a token whose `azp` (the client it was issued to) is not `AUTH0_NATIVE_CLIENT_ID`, the mobile app's client id (the app's `EXPO_PUBLIC_AUTH0_CLIENT_ID`). The API does not start without it.
+- a token whose `azp` (the client it was issued to) is neither `AUTH0_NATIVE_CLIENT_ID`, the mobile app's client id (the app's `EXPO_PUBLIC_AUTH0_CLIENT_ID`), nor `AUTH0_ADMIN_CLIENT_ID`, the admin dashboard's. The API does not start without the first, and the second is optional. They can't be the same.
+
+Those two open different routes:
+
+| Token                         | Routes under `/admin`                                                 | Every other route         |
+| ----------------------------- | --------------------------------------------------------------------- | ------------------------- |
+| The mobile app's              | 403 `TOKEN_NOT_FOR_ROUTE` (accepted while no dashboard is configured) | accepted                  |
+| The dashboard's               | accepted                                                              | 403 `TOKEN_NOT_FOR_ROUTE` |
+| Machine-to-machine, any other | 401 `UNAUTHORIZED`                                                    | 401 `UNAUTHORIZED`        |
+
+- **A route takes the app's tokens unless its controller says otherwise**, with `@DashboardOnly()`. Every controller under `/admin` carries it and no other does; `route-contract.integration.spec.ts` checks both, so a new admin controller can't forget it.
+- **The wrong kind is 403, not 401.** The token is good and we know who holds it, but signing in again would bring the same kind of token. A 401 would sign the phone app's user out, and send the dashboard round its sign-in for ever. The refusal comes before anyone is looked up, and the log line says which kind came to which route.
+- **A dashboard token never creates a `User` row.** Someone who signs in there without an Everglow account gets 403 `PLATFORM_MODERATOR_ONLY`, the same as an account with no role. The other account rules hold as for the app: 401 `ACCOUNT_DELETED` for a token from before a deletion (§6), 401 `ACCOUNT_DELETION_IN_PROGRESS`, 403 `ACCOUNT_SUSPENDED`. The role itself is read from our database on every request ([moderation.md §8](./moderation.md#8-platform-tools)), never from the token.
+- **While `AUTH0_ADMIN_CLIENT_ID` is not set**, `/admin` takes the app's tokens, and the API logs `auth.dashboard_client.not_configured` once at boot. This is for environments with no dashboard yet, where moderators work by hand with an app token. Setting it ends that at once.
 
 The management client the API itself uses (`AUTH0_MANAGEMENT_CLIENT_ID`) calls Auth0, not us, so it is unaffected.
 
-**Owner step: separate the environments.** The `azp` check does not separate environments. Staging's Copilot manifest (`api/copilot/api/manifest.yml`) uses the same tenant and API identifier as local development, so a token minted for a developer's build is valid on staging, and one native app id would pass both. Before real users, give each deployed environment its own API identifier (Auth0 → Applications → APIs → Create API, for example `https://api-staging.everglow.social`) or its own tenant. Set that environment's `AUTH0_AUDIENCE` (and `AUTH0_DOMAIN` and `AUTH0_NATIVE_CLIENT_ID` for a separate tenant) together with the matching `EXPO_PUBLIC_AUTH0_*` values of the build that talks to it. In each API's Machine to Machine Applications tab, authorize none. A separate tenant is the stronger option: users, connections and keys are then not shared either.
+**Owner step: separate the environments.** The `azp` check does not separate environments. Staging's Copilot manifest (`api/copilot/api/manifest.yml`) uses `everglow-staging.us.auth0.com`, audience `https://api-staging.everglow.social`, and that tenant's mobile client. Local development stays on the development tenant. A staging deploy and the build that talks to it must name the same tenant, or login succeeds in Auth0 and the API answers 401. Production still needs its own values when that environment exists: tenant `everglow-production.us.auth0.com`, audience `https://api.everglow.social`, and that tenant's mobile client. In each API's Machine to Machine Applications tab, authorize none.
+
+**Owner step: the dashboard's Auth0 application.** The steps, and what each staff member needs, are in [moderation-runbook.md](../api/docs/moderation-runbook.md#setting-up-the-dashboards-sign-in).
 
 Related and not built: the password-change ticket is minted on the bearer token alone. Requiring a recent `auth_time` is an open decision in [credential-changes.md](./credential-changes.md) §2.1.
 
@@ -95,7 +110,7 @@ The trade-off is familiar for dual-store systems: Auth0 and the application data
 
 ## 4. JIT provisioning
 
-On first successful authenticated request for an unknown `providerSub`, `resolveByProviderSub` creates the database `User` row. That is **just-in-time (JIT) provisioning**.
+On the phone app's first successful authenticated request for an unknown `providerSub`, `resolveByProviderSub` creates the database `User` row. That is **just-in-time (JIT) provisioning**. The admin dashboard's sign-in never does this (§2.2).
 
 ```text
 find User by providerSub

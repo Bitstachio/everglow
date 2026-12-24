@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { ReportsService } from "./reports.service";
 
 /**
@@ -18,7 +18,7 @@ export class StaleReportCheckScheduler {
     this.logger.setContext(this.constructor.name);
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronExpression.EVERY_HOUR, { name: jobKey(ALERT_EVENTS.STALE_REPORT_CHECK_RUN_COMPLETED) })
   async handleCheck(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Stale report check",

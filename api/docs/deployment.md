@@ -14,6 +14,35 @@ We keep a single shipping line: `main`. **GitHub Environments** are the gates on
 
 The running app does not read its config from GitHub. **AWS holds the API's environment variables and secrets** (things like the database URL). The GitHub Environment only holds what the deploy job needs to talk to AWS.
 
+## Secrets
+
+`copilot/api/manifest.yml` lists the secrets the API gets. Their values live in AWS Parameter Store, one set per environment, and never in the repository. **Create a secret in an environment before the first deploy that lists it.** Otherwise the new copy can't start, and ECS keeps the old one running.
+
+| Secret                                                         | What it is                                                                                    | Used for                                      |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `DATABASE_URL`                                                 | The environment's Postgres                                                                    | Everything                                    |
+| `AUTH0_MANAGEMENT_CLIENT_ID`, `AUTH0_MANAGEMENT_CLIENT_SECRET` | The Auth0 machine-to-machine app, with the scopes in `.env.example`                           | Deleting an account, changing a password      |
+| `APPLE_SIWA_TEAM_ID`, `APPLE_SIWA_KEY_ID`                      | The Apple team, and the id of its Sign in with Apple key                                      | Deleting an account that signed in with Apple |
+| `APPLE_SIWA_CLIENT_ID`                                         | The Services ID in the "Client ID" field of Auth0's Apple connection, not the app's bundle id | The same                                      |
+| `APPLE_SIWA_PRIVATE_KEY`                                       | The contents of that key's `.p8` file, on one line with `\n` for each line break              | The same                                      |
+
+From `api/`, with AWS credentials for the account. The first command asks for each value, so it doesn't end up in the shell's history:
+
+```sh
+for name in AUTH0_MANAGEMENT_CLIENT_ID AUTH0_MANAGEMENT_CLIENT_SECRET \
+  APPLE_SIWA_TEAM_ID APPLE_SIWA_KEY_ID APPLE_SIWA_CLIENT_ID; do
+  copilot secret init --app everglow --name "$name"
+done
+copilot secret init --app everglow --name APPLE_SIWA_PRIVATE_KEY \
+  --values staging="$(awk 'NF {printf "%s\\n", $0}' AuthKey_XXXXXXXXXX.p8)"
+```
+
+Add `--overwrite` to change one, then deploy again: a running copy keeps the values it started with.
+
+No Apple key yet? Enter `not-set` for the four Apple values. The API starts, and only the deletion of accounts that signed in with Apple is refused.
+
+To check an environment, delete a test account that signed up with an email and one that signed in with Apple. If a deletion is refused, the `user.account.deletion_unavailable` log line names what is missing.
+
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).

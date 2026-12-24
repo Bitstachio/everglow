@@ -3,6 +3,7 @@ import { ReportMapper } from "../mappers/report.mapper";
 import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
 
 describe("PlatformReportMapper", () => {
+  const nowOfEvent = { lossIfDismissed: null, newestTargetReportAt: null, eventHasAnotherCover: false };
   const now = new Date("2026-06-10T12:00:00.000Z");
   const reportId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
   const uploaderId = "22222222-2222-2222-2222-222222222222";
@@ -68,9 +69,10 @@ describe("PlatformReportMapper", () => {
     const evidenceS3Key = `evidence/${reportId}/${objectS3Key}`;
     const sha256 = "a".repeat(64);
 
-    const live = PlatformReportMapper.toResponseDto(report());
+    const live = PlatformReportMapper.toResponseDto(report(), nowOfEvent);
     const copied = PlatformReportMapper.toResponseDto(
       report({ evidence: evidence({ evidenceS3Key, sha256, quarantinedAt: now }) }),
+      nowOfEvent,
     );
 
     expect(live.evidence).toEqual({
@@ -97,16 +99,19 @@ describe("PlatformReportMapper", () => {
     const closed = report({ ...closure, status: "ACTIONED", resolvedAt: now });
 
     expect(PlatformReportMapper.toListItemDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
-    expect(PlatformReportMapper.toResponseDto(closed)).toMatchObject({ ...closure, eventTitle: "Ana & Ben" });
+    expect(PlatformReportMapper.toResponseDto(closed, nowOfEvent)).toMatchObject({
+      ...closure,
+      eventTitle: "Ana & Ben",
+    });
     for (const field of Object.keys(closure)) {
       expect(ReportMapper.toResponseDto(closed)).not.toHaveProperty(field);
     }
   });
 
-  it("gives a moderator only the id, status, age, deadline and turn of a report about them", () => {
+  it("gives a moderator only the id, status, age and deadline of a report about them", () => {
     const page = PlatformReportMapper.toListResponseDto({
       items: [],
-      aboutCaller: [{ report: report({ note: "Look at this" }), waitsForAnotherModerator: true }],
+      aboutCaller: [report({ note: "Look at this" })],
       nextCursor: null,
     });
 

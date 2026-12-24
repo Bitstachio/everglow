@@ -1,3 +1,11 @@
+import type { Request } from "express";
+
+/** What JwtAuthGuard tells JwtStrategy about the route, which passport doesn't pass on. */
+export type RequestToAuthenticate = Request & {
+  /** The route is marked @DashboardOnly(). */
+  dashboardOnly?: boolean;
+};
+
 export type AuthenticatedUser = {
   id: string;
   sub: string;

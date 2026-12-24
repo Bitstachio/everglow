@@ -11,7 +11,7 @@ import { EventsController } from "src/events/events.controller";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { expectApiError } from "./helpers/expect-api-error";
+import { expectApiError, expectOnlyApiError } from "./helpers/expect-api-error";
 import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE, UNAUTHORIZED_CODE } from "src/common/errors/http.errors";
 import {
   TEST_DELETING_ACCESS_TOKEN,
@@ -153,6 +153,8 @@ describe("EventsController (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     // Every event is on the free plan's first version unless a test says otherwise.
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
     prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
@@ -330,7 +332,7 @@ describe("EventsController (integration)", () => {
 
       const response = await request(httpServer).post(path).set(authHeader()).send(createEventPayload()).expect(403);
 
-      expect(response.body).toMatchObject({ code: "ACTIVE_EVENT_LIMIT_REACHED" });
+      expectOnlyApiError(response.body, "ACTIVE_EVENT_LIMIT_REACHED", { limit: 2 });
       expect(prisma.event.create).not.toHaveBeenCalled();
     });
 
@@ -775,7 +777,8 @@ describe("EventsController (integration)", () => {
         .send({ invitationUrl: "invite-token" })
         .expect(403);
 
-      expect(response.body).toMatchObject({ code: "EVENT_MEMBER_LIMIT_REACHED" });
+      expectOnlyApiError(response.body, "EVENT_MEMBER_LIMIT_REACHED", { limit: 30 });
+      expect(response.text).not.toContain(buildFreePlan().id);
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 

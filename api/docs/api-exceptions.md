@@ -35,6 +35,11 @@ message or a string that is not in the catalog. The string must be a key of
 
 Source: [`src/common/errors/api.exception.ts`](../src/common/errors/api.exception.ts).
 
+One code answers with more than the envelope: `CHANGED_SINCE_SHOWN` adds
+`lastChange`, who changed what a moderator's page still showed. Throw it as
+`ChangedSinceShownException`, never as a plain `ApiException`
+([docs/moderation.md §8](../../docs/moderation.md)).
+
 ---
 
 ## Error definition registry

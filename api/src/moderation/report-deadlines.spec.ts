@@ -5,10 +5,12 @@ import {
   REMOVAL_DEADLINE_HOURS,
   ageInDays,
   alertRemovalDeadlines,
+  dueAtOf,
   markReports,
   remindLongOpenReports,
   removalDueAtFor,
 } from "./report-deadlines";
+import { STALE_REPORT_AFTER_HOURS } from "./moderation.constants";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -73,6 +75,32 @@ describe("report deadlines", () => {
     });
   });
 
+  describe("dueAtOf", () => {
+    const report = {
+      status: "OPEN",
+      queue: "PLATFORM",
+      createdAt: filedAt,
+      escalatedAt: at(10),
+      removalDueAt: null,
+    } as const;
+
+    it("gives the platform its response window from when the report got there", () => {
+      expect(dueAtOf(report)).toEqual(at(10 + STALE_REPORT_AFTER_HOURS));
+    });
+
+    it("gives organizers theirs from the filing: after it the report moves to the platform", () => {
+      expect(dueAtOf({ ...report, queue: "ORGANIZERS", escalatedAt: null })).toEqual(at(STALE_REPORT_AFTER_HOURS));
+    });
+
+    it("keeps to the legal deadline of an intimate image", () => {
+      expect(dueAtOf({ ...report, removalDueAt: dueAt })).toEqual(dueAt);
+    });
+
+    it("is over once the report is closed", () => {
+      expect(dueAtOf({ ...report, status: "DISMISSED", removalDueAt: dueAt })).toBeNull();
+    });
+  });
+
   describe("alertRemovalDeadlines", () => {
     it("says nothing in the first 36 hours", async () => {
       await expect(run(reportAt(at(35)))).resolves.toEqual({ removalDueSoon: 0, removalOverdue: 0 });
@@ -95,6 +123,8 @@ describe("report deadlines", () => {
           removalDueAt: dueAt,
           severity: "page",
           hoursLeft: 12,
+          // The database couldn't say: the page goes out all the same.
+          nobodyFree: null,
         },
         expect.any(String),
       );

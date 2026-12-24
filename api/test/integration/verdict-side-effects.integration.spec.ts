@@ -81,6 +81,8 @@ describe("Verdict side effects (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
@@ -91,6 +93,8 @@ describe("Verdict side effects (integration)", () => {
     prisma.report.count.mockResolvedValue(1);
     prisma.report.findMany.mockResolvedValue([]);
     prisma.report.updateMany.mockResolvedValue({ count: 0 });
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.photo.count.mockResolvedValue(1);
     prisma.photo.findMany.mockResolvedValue([]);
@@ -159,6 +163,7 @@ describe("Verdict side effects (integration)", () => {
             { id: { not: TEST_REPORT_ID } },
             { status: "OPEN" },
             { eventId: TEST_EVENT_ID, reportedUserId: TEST_TARGET_USER_ID, OR: [{ targetType: "MEMBER" }] },
+            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
           ],
         },
         data: expect.objectContaining({ closedReason: "MEMBER_REMOVED", closedByRole: "PLATFORM" }) as unknown,
@@ -364,6 +369,67 @@ describe("Verdict side effects (integration)", () => {
     });
   });
 
+  describe("platform UPHOLD", () => {
+    const report = buildMemberReport({ reporterId: TEST_OTHER_USER_ID, queue: "PLATFORM", reason: "CHILD_SAFETY" });
+    const upheld = { ...report, status: ReportStatus.ACTIONED, closedReason: "ACCOUNT_SUSPENDED" as const };
+    const uphold = (body = {}) =>
+      request(httpServer)
+        .patch(api(`admin/reports/${TEST_REPORT_ID}`))
+        .set(authHeader())
+        .send({ action: "UPHOLD", ...body });
+    /** The moderator who asks, and the reported member. */
+    const withMember = (suspendedAt: Date | null) =>
+      prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
+        Promise.resolve(
+          args.where.id === TEST_TARGET_USER_ID
+            ? { id: TEST_TARGET_USER_ID, suspendedAt }
+            : { ...buildUserWithDetails(), platformRole: "MODERATOR" },
+        )) as never);
+
+    beforeEach(() => {
+      prisma.report.findUnique.mockResolvedValueOnce(report).mockResolvedValue({ ...upheld, evidence: null } as never);
+      prisma.report.updateManyAndReturn.mockResolvedValue([upheld]);
+    });
+
+    it("closes the report, and shows that nothing was reported to the authorities", async () => {
+      withMember(new Date());
+
+      const response = await uphold().expect(200);
+
+      expect((response.body as { data: unknown }).data).toMatchObject({
+        status: "ACTIONED",
+        closedReason: "ACCOUNT_SUSPENDED",
+        authorityReportedAt: null,
+        authorityReference: null,
+      });
+      expect(prisma.report.updateManyAndReturn).toHaveBeenCalledTimes(1);
+      expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it("answers 422 saying what to do first while the member is still active", async () => {
+      withMember(null);
+      prisma.eventBan.findUnique.mockResolvedValue(null);
+
+      const response = await uphold().expect(422);
+
+      expectApiError(response.body, "REPORTED_MEMBER_STILL_ACTIVE", { reportId: TEST_REPORT_ID });
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it("answers 400 when sent with photos, or to an organizer's route", async () => {
+      withMember(new Date());
+
+      expectApiError((await uphold({ photos: "DELETE" }).expect(400)).body, BAD_REQUEST_CODE);
+      await request(httpServer)
+        .patch(api(`reports/${TEST_REPORT_ID}`))
+        .set(authHeader())
+        .send({ action: "UPHOLD" })
+        .expect(400);
+      expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+    });
+  });
+
   describe("joining across an organizer's block", () => {
     it.each([
       ["suspended", { suspendedAt: new Date() }],
@@ -405,7 +471,7 @@ describe("Verdict side effects (integration)", () => {
         .expect(403);
 
       expectApiError(response.body, "CANNOT_SUSPEND_MODERATOR");
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("refuses suspending another moderator", async () => {
@@ -417,11 +483,12 @@ describe("Verdict side effects (integration)", () => {
         .expect(403);
 
       expectApiError(response.body, "CANNOT_SUSPEND_MODERATOR");
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("leaves an account the moderator has an open report about to another one", async () => {
       asModeratorWith({ platformRole: null });
+      prisma.report.count.mockResolvedValue(0);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([
         { eventId: TEST_EVENT_ID, reporterId: TEST_USER_ID, reportedUserId: TEST_TARGET_USER_ID },
@@ -434,14 +501,14 @@ describe("Verdict side effects (integration)", () => {
         .expect(403);
 
       expectApiError(response.body, "CANNOT_DECIDE_OWN_CASE");
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("still suspends an ordinary account", async () => {
       asModeratorWith({ platformRole: null });
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([]);
-      prisma.user.update.mockResolvedValue({} as never);
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
       prisma.event.updateMany.mockResolvedValue({ count: 0 });
 
       await request(httpServer)
@@ -449,7 +516,9 @@ describe("Verdict side effects (integration)", () => {
         .set(authHeader())
         .expect(204);
 
-      expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: TEST_TARGET_USER_ID } }));
+      expect(prisma.user.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: TEST_TARGET_USER_ID, suspendedAt: null } }),
+      );
     });
   });
 });

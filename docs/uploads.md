@@ -29,7 +29,7 @@ A phone that asks for upload URLs and never gets the answer can't tell whether i
 - **The key names another file, or a photo that is already `READY`:** 409 `UPLOAD_REQUEST_KEY_USED`, and nothing of the request is reserved. The same key twice in one request is a 400.
 - **Keys belong to the person who sent them**, and a file without a key is reserved every time, as before. Old app versions send none.
 
-The key is per file, not per request, because the app's queue doesn't send the same batch twice: photos picked or removed between two tries change it. The keys are in the shared `RequestKey` table, under the scope `UPLOAD_SLOT` ([request-keys.md](./request-keys.md)), saved in the reservation's Serializable transaction with the photos they reserve. A key whose photo is gone points at nothing and is replaced when it is used again. Keys go with the account.
+The key is per file, not per request, because the app's queue doesn't send the same batch twice: photos picked or removed between two tries change it. The keys are in the shared `RequestKey` table, under the scope `UPLOAD_SLOT` ([request-keys.md](./request-keys.md)), saved in the same transaction as the photos they reserve. A key whose photo is gone points at nothing and is replaced when it is used again. Keys go with the account.
 
 ### The photo's hash
 
@@ -47,7 +47,7 @@ One person can't add the same file to the same event twice ([EV-240](https://lin
 - A deleted photo has no row, so the same file can be added again after it is deleted.
 - iOS can export one picture as different bytes on different picks (HEIC to JPEG, edits), so this catches most double-adds, not all. The bytes are already uploaded by the time confirm knows.
 
-Two confirms of the same bytes at once can't both win. The READY flip runs in a transaction that first takes an advisory lock on the uploader and the event (`photo-copies:<eventId>:<uploaderId>`), whether or not anything was hashed, then reads the request's rows again, looks for copies, and writes (`settleCopiesOnTheRoll`, `api/src/photos/photo-copies.ts`). A second confirm waits for the first to commit and goes by what it left: a photo of the request that a concurrent confirm has already made `READY` is kept, whatever hash that confirm gave it, and is never deleted as a copy. A slot cancelled or swept while its photo was being verified answers `NOT_FOUND` and doesn't count as the first of its bytes, so the next identical pick is the one kept. A unique index on `(eventId, addedById, sha256)` was rejected: existing duplicates would block it, and the hash backfill would fail on true copies it hashes late. `api/test/db/photo-copies.db.spec.ts` checks the race against Postgres.
+Two confirms of the same bytes at once can't both win. The READY flip runs in a transaction that first takes an advisory lock on the uploader and the event (`photo-copies:<eventId>:<uploaderId>`), whether or not anything was hashed, then locks the request's rows and reads them again, looks for copies, and writes (`settleCopiesInTheEvent`, `api/src/photos/photo-copies.ts`). A second confirm waits for the first to commit and goes by what it left: a photo of the request that a concurrent confirm has already made `READY` is kept, whatever hash that confirm gave it, and is never deleted as a copy. A slot cancelled or swept while its photo was being verified answers `NOT_FOUND` and doesn't count as the first of its bytes, so the next identical pick is the one kept. A unique index on `(eventId, addedById, sha256)` was rejected: existing duplicates would block it, and the hash backfill would fail on true copies it hashes late. `api/test/db/photo-copies.db.spec.ts` checks the race against Postgres.
 
 ## What differs per kind
 
@@ -76,7 +76,7 @@ Failures that a client should branch on carry a stable `code` in the error envel
 | -------------------------------------- | ------ | ------------- | ----------------------------------------------------------------------- |
 | `EVENT_STORAGE_LIMIT_REACHED`          | 403    | photos        | the batch would take the gallery past its storage limit                 |
 | `EVENT_GALLERY_CLOSED`                 | 403    | photos        | the event's gallery has closed                                          |
-| `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | concurrent batches kept colliding; retry                                |
+| `STORAGE_RESERVATION_CONFLICT`         | 409    | photos        | too many batches at once, so this one's turn didn't come in time; retry |
 | `UPLOAD_REQUEST_KEY_USED`              | 409    | photos        | a `requestKey` names another file or a photo already in an event        |
 | `IMAGE_UNSUPPORTED_CONTENT_TYPE`       | 400    | avatar, cover | type not in the image allowlist                                         |
 | `IMAGE_INVALID_SIZE`                   | 400    | avatar, cover | size not a whole number between 1 and the image maximum                 |

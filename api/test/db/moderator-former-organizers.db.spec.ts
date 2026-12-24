@@ -32,6 +32,7 @@ import {
   createEvent,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
@@ -73,6 +74,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
       { getDownloadUrl: () => Promise.resolve(null) } as never,
       {} as never,
       { countVisibleByUploader: () => Promise.resolve(new Map()) } as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
   const reportsOn = (prisma: unknown) =>
@@ -115,22 +117,15 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
     });
     return id;
   };
-  const close = () =>
-    a.report.updateMany({ where: { eventId }, data: { status: ReportStatus.DISMISSED, resolvedAt: new Date() } });
+  const close = (status: ReportStatus = ReportStatus.DISMISSED) =>
+    a.report.updateMany({ where: { eventId }, data: { status, resolvedAt: new Date() } });
   const kept = () => a.reportFormerOrganizer.findMany({ where: { user: { providerSub: { startsWith: SUB_PREFIX } } } });
   const open = (reportId: string, callerId = moderatorId) => outcomeOf(moderation.openReport(reportId, callerId));
-  const loggedOwnCase = () => {
-    const calls = logger.info.mock.calls as [{ ownCase?: boolean }][];
-    return calls
-      .map(([line]) => line.ownCase)
-      .filter((ownCase) => ownCase !== undefined)
-      .at(-1);
-  };
 
   beforeAll(async () => {
     await cleanUp(a, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await a.user.count({ where: { platformRole: PlatformRole.MODERATOR } })).toBe(0);
+    expect(await a.user.count({ where: { platformRole: { not: null } } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -199,18 +194,34 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
 
     expect(await open(reportId, anotherModeratorId)).toBe("succeeded");
     expect(await outcomeOf(reportsOn(a).resolveAsPlatform(reportId, anotherModeratorId, "DISMISS"))).toBe("succeeded");
-    expect(loggedOwnCase()).toBe(false);
   });
 
   it.each(departures)(
-    "who %s after the report was closed can't open it, or restore the event",
+    "who %s after the report was upheld can't open it, or restore the event",
     async (_how, depart) => {
+      const reportId = await newReport();
+      await close(ReportStatus.ACTIONED);
+      await depart();
+
+      expect(await open(reportId)).toBe("CANNOT_HANDLE_OWN_REPORT");
+      expect(
+        await outcomeOf(enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(a, eventId, "RESTORE"))),
+      ).toBe("CANNOT_DECIDE_OWN_CASE");
+    },
+  );
+
+  // The platform removes a member by upholding a report about them, and that one still counts.
+  it.each(departures)(
+    "who %s after the report was dismissed can't open it, but restore the event",
+    async (how, depart) => {
       const reportId = await newReport();
       await close();
       await depart();
 
       expect(await open(reportId)).toBe("CANNOT_HANDLE_OWN_REPORT");
-      expect(await outcomeOf(enforcement.restoreEvent(eventId, moderatorId))).toBe("CANNOT_DECIDE_OWN_CASE");
+      expect(
+        await outcomeOf(enforcement.restoreEvent(eventId, moderatorId, await eventAsShown(a, eventId, "RESTORE"))),
+      ).toBe(how === "is removed by the platform" ? "CANNOT_DECIDE_OWN_CASE" : "succeeded");
     },
   );
 
@@ -261,17 +272,6 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
     expect(await kept()).toEqual([]);
   });
 
-  it("may handle it when nobody else can, logged as their own case", async () => {
-    await a.user.update({ where: { id: anotherModeratorId }, data: { platformRole: null } });
-    const reportId = await newReport();
-    await leave();
-
-    expect(await open(reportId)).toBe("succeeded");
-    expect(loggedOwnCase()).toBe(true);
-    expect(await outcomeOf(reportsOn(a).resolveAsPlatform(reportId, moderatorId, "DISMISS"))).toBe("succeeded");
-    expect(loggedOwnCase()).toBe(true);
-  });
-
   it("is in nobody's answer: only the moderator sees that the report is theirs", async () => {
     const reportId = await newReport();
     await leave();
@@ -283,7 +283,11 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
     expect(own.aboutCaller.map((report) => report.id)).toEqual([reportId]);
 
     const others = await answers(anotherModeratorId);
-    const opened = PlatformReportMapper.toResponseDto(await moderation.openReport(reportId, anotherModeratorId));
+    const opened = PlatformReportMapper.toResponseDto(await moderation.openReport(reportId, anotherModeratorId), {
+      lossIfDismissed: null,
+      newestTargetReportAt: null,
+      eventHasAnotherCover: false,
+    });
     expect(others.items.map((report) => report.id)).toEqual([reportId]);
     expect(JSON.stringify([others, opened])).not.toContain(moderatorId);
   });

@@ -29,7 +29,8 @@ export const useEndEarlyScreen = () => {
   const event = eventQuery.data ?? null;
   const isLoading = eventQuery.isLoading;
   const isOrganizer = event ? memberRole(event) === "organizer" : false;
-  // A suspended event's photos are hidden from everyone, and only an open event has any.
+  // A suspended event's photos are hidden from everyone and kept while it is suspended, so ending it
+  // removes none yet. Only an open event has any.
   const hidden = event?.status === "SUSPENDED";
   const hasPhotos = event !== null && !hidden && event.galleryState === "OPEN";
   const photoCount = hasPhotos ? (event?.photoCount ?? 0) : 0;
@@ -50,8 +51,7 @@ export const useEndEarlyScreen = () => {
     photoCount > 0 ? t("cut.bodyPhotos", { count: photoCount }) : hidden ? t("cut.bodyPhotosHidden") : null;
   const body = [t("cut.bodyLead"), photosLine, t("cut.bodyStays", { count: members })].filter(Boolean).join(" ");
   const footnote = photoCount > 0 ? t("cut.undoneSave") : t("cut.undone");
-  const confirmLabel =
-    photoCount > 0 ? t("cut.confirm", { count: photoCount }) : hidden ? t("cut.confirmHidden") : t("cut.confirmNone");
+  const confirmLabel = photoCount > 0 ? t("cut.confirm", { count: photoCount }) : t("cut.confirmNone");
 
   const onConfirm = () => {
     if (!eventId || !start()) return;

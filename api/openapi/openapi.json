@@ -1184,7 +1184,7 @@
     },
     "/api/v2/reports/{reportId}": {
       "patch": {
-        "description": "Not available to the organizer the report is about. Resolving never deletes anything by itself.",
+        "description": "Not available to the organizer the report is about. Resolving never deletes anything by itself. 409 REPORT_ALREADY_RESOLVED once it is closed, and 409 CHANGED_SINCE_SHOWN when DISMISS would close a report filed after `shown`: nothing is done, and the reports have to be read again.",
         "operationId": "ReportsController_resolveReport",
         "parameters": [
           {
@@ -2536,9 +2536,617 @@
         ]
       }
     },
+    "/api/v2/admin/me": {
+      "get": {
+        "description": "Their account and role. Signing in to the dashboard never creates an Everglow account.",
+        "operationId": "PlatformAccountController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The caller's account and role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformAccountResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller has no platform role, or no Everglow account. ACCOUNT_SUSPENDED: the account is suspended. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get the signed-in platform moderator or admin",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/users": {
+      "get": {
+        "description": "Newest first. Every request is logged with the moderator's id (user.listed), without the search text.",
+        "operationId": "AccountLookupController_search",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Part of a username, with or without the @, or a whole account id. Omit to list every account.",
+            "schema": {
+              "maxLength": 50,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "SUSPENDED: suspended by the platform. DELETING: its deletion has started and hasn't finished. ACTIVE: neither. An account that is both is in both lists. Omit for every account.",
+            "schema": {
+              "$ref": "#/components/schemas/AccountStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accounts, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Find accounts by username or id (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/users/{userId}": {
+      "get": {
+        "description": "Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).",
+        "operationId": "AccountLookupController_open",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountDetailResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No account with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get an account in context (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/users/{userId}/events": {
+      "get": {
+        "description": "Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).",
+        "operationId": "AccountLookupController_listEvents",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events, last joined first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountEventListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No account with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List the events an account is in (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/events": {
+      "get": {
+        "description": "Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.",
+        "operationId": "EventLookupController_search",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Part of a title, in any case, or a whole event id. Omit to list every event.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only events with this moderation status. Combines with galleryState. Omit for every status.",
+            "schema": {
+              "$ref": "#/components/schemas/EventStatus"
+            }
+          },
+          {
+            "name": "galleryState",
+            "required": false,
+            "in": "query",
+            "description": "Only events whose gallery is in this state. Omit for every state.",
+            "schema": {
+              "$ref": "#/components/schemas/GalleryState"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EventListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Find events by title or id (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/events/{eventId}": {
+      "get": {
+        "description": "Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, description or invite links. Every request is logged with the moderator's id (event.viewed).",
+        "operationId": "EventLookupController_open",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EventDetailResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No event with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get an event in context (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "description": "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.",
+        "operationId": "PlatformModerationController_editEvent",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditEventAsPlatformDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Event updated (empty data envelope at runtime)"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Fix a reported event's title (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "description": "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. Child-safety ones outlive it OPEN, for a verdict of their own. Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, filed one of those reports, or is reported in the event, unless that report was dismissed.",
+        "operationId": "PlatformModerationController_deleteEvent",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Event deleted (empty data envelope at runtime)"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Delete an event (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/events/{eventId}/members": {
+      "get": {
+        "description": "In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).",
+        "operationId": "EventLookupController_listMembers",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Members, first joined first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EventMemberListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No event with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List an event's members (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v2/admin/reports": {
       "get": {
-        "description": "The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.",
+        "description": "The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, whatever the queue, without who filed them or what they say.",
         "operationId": "PlatformModerationController_listReports",
         "parameters": [
           {
@@ -2563,20 +3171,48 @@
             }
           },
           {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "OLDEST: first filed first. TIME_LEFT: child safety and intimate images first, then whatever is due soonest (dueAt); for OPEN reports alone. RECENTLY_CLOSED: last closed first; for closed reports alone. 400 with any other status, and for a cursor from another order.",
+            "schema": {
+              "$ref": "#/components/schemas/PlatformReportSort"
+            }
+          },
+          {
             "name": "queue",
             "required": false,
             "in": "query",
-            "description": "Whose queue. The platform can read the organizers' queue too.",
+            "description": "Whose queue (OR). The platform can read the organizers' queue too. aboutCaller has the caller's own from both whatever this says: which queue one is in would tell them what it is about.",
             "schema": {
-              "$ref": "#/components/schemas/ReportQueue"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportQueue"
+              }
             }
           },
           {
             "name": "status",
             "required": false,
             "in": "query",
+            "description": "Only reports with one of these statuses (OR).",
             "schema": {
-              "$ref": "#/components/schemas/ReportStatus"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportStatus"
+              }
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "description": "Only reports filed for one of these reasons (OR).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportReason"
+              }
             }
           },
           {
@@ -2588,11 +3224,41 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "reporterId",
+            "required": false,
+            "in": "query",
+            "description": "Only reports this account filed.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectUserId",
+            "required": false,
+            "in": "query",
+            "description": "Only reports about this account: it was reported, or its photo, or a cover it set. Reports about an event it organizes are not found by this; ask for them by eventId.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Only reports whose event title, as reported, contains this, whatever the case, or with exactly this id.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Reports, oldest first",
+            "description": "Reports, in the order asked for",
             "content": {
               "application/json": {
                 "schema": {
@@ -2617,7 +3283,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2636,7 +3302,7 @@
     },
     "/api/v2/admin/reports/{reportId}": {
       "get": {
-        "description": "Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.",
         "operationId": "PlatformModerationController_getReport",
         "parameters": [
           {
@@ -2675,7 +3341,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2692,7 +3358,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, that a removal leaves open the child-safety ones, unless it decides one about the same photo or member, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other, and on an intimate image), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator is OPEN.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -2741,7 +3407,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2760,7 +3426,7 @@
     },
     "/api/v2/admin/reports/{reportId}/evidence": {
       "get": {
-        "description": "Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.",
         "operationId": "PlatformModerationController_evidence",
         "parameters": [
           {
@@ -2788,7 +3454,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2807,7 +3473,7 @@
     },
     "/api/v2/admin/reports/{reportId}/hold": {
       "put": {
-        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.",
         "operationId": "PlatformModerationController_setHold",
         "parameters": [
           {
@@ -2856,7 +3522,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2873,7 +3539,7 @@
         ]
       },
       "delete": {
-        "description": "403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "An actioned intimate image's copy is deleted with it. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.",
         "operationId": "PlatformModerationController_releaseHold",
         "parameters": [
           {
@@ -2881,6 +3547,44 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": true,
+            "in": "query",
+            "description": "`status` as the page showed it. A closed intimate-image report loses its copy with the hold.",
+            "schema": {
+              "$ref": "#/components/schemas/ReportStatus"
+            }
+          },
+          {
+            "name": "holdUntil",
+            "required": false,
+            "in": "query",
+            "description": "`holdUntil` as the page showed it. Leave it out when it was null.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "holdReason",
+            "required": false,
+            "in": "query",
+            "description": "`holdReason` as the page showed it. Leave it out when it was null.",
+            "schema": {
+              "$ref": "#/components/schemas/ReportHoldReason"
+            }
+          },
+          {
+            "name": "authorityReportedAt",
+            "required": false,
+            "in": "query",
+            "description": "`authorityReportedAt` as the page showed it. Leave it out when it was null.",
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           }
@@ -2912,7 +3616,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2931,7 +3635,7 @@
     },
     "/api/v2/admin/reports/{reportId}/authority-report": {
       "put": {
-        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.",
+        "description": "Stores the reference and holds the report and its evidence for a year from the submission. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.",
         "operationId": "PlatformModerationController_recordAuthorityReport",
         "parameters": [
           {
@@ -2980,7 +3684,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -2999,7 +3703,7 @@
     },
     "/api/v2/admin/events/{eventId}/lift-review": {
       "post": {
-        "description": "Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Joins and uploads work again. Its reports stay as they are; resolve them separately. The photos only the review keeps are deleted within the hour once its gallery has closed, and an event nobody is in goes as a whole (lossIfReviewEnds). 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.",
         "operationId": "PlatformModerationController_liftReview",
         "parameters": [
           {
@@ -3011,6 +3715,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiftReviewDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Review lifted (empty data envelope at runtime)"
@@ -3019,7 +3733,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3038,7 +3752,7 @@
     },
     "/api/v2/admin/events/{eventId}/suspend": {
       "post": {
-        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED, except the child-safety and intimate-image ones, which need a verdict of their own. Idempotent. Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. When the reports it closes are all that keeps an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the page said so. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.",
         "operationId": "PlatformModerationController_suspendEvent",
         "parameters": [
           {
@@ -3050,6 +3764,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendEventDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Event suspended (empty data envelope at runtime)"
@@ -3058,7 +3782,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3077,7 +3801,7 @@
     },
     "/api/v2/admin/events/{eventId}/restore": {
       "post": {
-        "description": "Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "Lifts a suspension, and dismisses its OPEN reports about the event itself, except the child-safety and intimate-image ones, which need a verdict of their own. The review ends too, unless one of its reports stays open: the event then comes back with status UNDER_REVIEW. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt), and lossIfRestored how many photos go. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. And when a report it would dismiss was filed since (newestEventReportAt). Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.",
         "operationId": "PlatformModerationController_restoreEvent",
         "parameters": [
           {
@@ -3089,6 +3813,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreEventDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Event restored (empty data envelope at runtime)"
@@ -3097,7 +3831,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3114,101 +3848,24 @@
         ]
       }
     },
-    "/api/v2/admin/events/{eventId}": {
-      "patch": {
-        "description": "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
-        "operationId": "PlatformModerationController_editEvent",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EditEventAsPlatformDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Event updated (empty data envelope at runtime)"
-          },
-          "401": {
-            "description": "Missing or invalid access token"
-          },
-          "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Fix a reported event's title or description (platform moderators)",
-        "tags": [
-          "admin"
-        ]
-      },
-      "delete": {
-        "description": "Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.",
-        "operationId": "PlatformModerationController_deleteEvent",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Event deleted (empty data envelope at runtime)"
-          },
-          "401": {
-            "description": "Missing or invalid access token"
-          },
-          "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Delete an event (platform moderators)",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/api/v2/admin/events/{eventId}/cover": {
       "delete": {
-        "description": "403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.",
+        "description": "409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.",
         "operationId": "PlatformModerationController_removeCover",
         "parameters": [
           {
             "name": "eventId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "coverVersion",
+            "required": true,
+            "in": "query",
+            "description": "`coverVersion` of the event as the page showed it.",
             "schema": {
               "type": "string"
             }
@@ -3222,7 +3879,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3241,7 +3898,7 @@
     },
     "/api/v2/admin/users/{userId}/suspend": {
       "post": {
-        "description": "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.",
+        "description": "Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, except the child-safety ones, which need a verdict of their own, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account. While a report about the moderator is OPEN, every account answers 403 OWN_REPORT_WAITS, before anything else is checked: a refusal for one account would say who filed it.",
         "operationId": "PlatformModerationController_suspendUser",
         "parameters": [
           {
@@ -3261,7 +3918,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3280,7 +3937,7 @@
     },
     "/api/v2/admin/users/{userId}/unsuspend": {
       "post": {
-        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.",
+        "description": "Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. ",
         "operationId": "PlatformModerationController_unsuspendUser",
         "parameters": [
           {
@@ -3292,6 +3949,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnsuspendUserDto"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Suspension lifted (empty data envelope at runtime)"
@@ -3300,7 +3967,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator"
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3312,6 +3979,528 @@
           }
         ],
         "summary": "Lift an account's suspension (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/audit-log": {
+      "get": {
+        "description": "Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, to an open report they filed, or to an event or account that is their own case, is left out.",
+        "operationId": "AdminAuditLogController_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor: the nextCursor value from the previous page. Omit for the first page.",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "description": "Only what this moderator or admin did.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "description": "Only these actions (OR). Omit for all of them.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditAction"
+              }
+            }
+          },
+          {
+            "name": "createdAfter",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive lower bound on when it was done.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBefore",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive upper bound on when it was done.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminAuditListResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List what moderators did (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/overview": {
+      "get": {
+        "description": "New accounts, events, joins and photos per day, and how things stood last night. A number is null when the day wasn't counted, never zero.",
+        "operationId": "MetricsController_overview",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OverviewMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get the headline numbers (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/growth": {
+      "get": {
+        "description": "The accounts made in the range, by how their first event came about and how far they have come.",
+        "operationId": "MetricsController_growth",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/GrowthMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get where new accounts come from (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/events": {
+      "get": {
+        "description": "Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.",
+        "operationId": "MetricsController_events",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EventMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get how events turn out (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/plans": {
+      "get": {
+        "description": "How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.",
+        "operationId": "MetricsController_plans",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlanMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get where the plan gets in the way (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/safety": {
+      "get": {
+        "description": "Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.",
+        "operationId": "MetricsController_safety",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day, in Toronto. Defaults to 30 days up to `to`; at most 90 days.",
+            "schema": {
+              "format": "date",
+              "example": "2026-11-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last day, included. Yesterday in Toronto at the latest, which is the default: today isn't over.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-20",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SafetyMetricsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get whether moderation keeps up (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v2/admin/metrics/app-health": {
+      "get": {
+        "description": "How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each request uses the database, which sleeps when nobody does, so don't ask on a short timer.",
+        "operationId": "MetricsController_appHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "How things are now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppHealthResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get whether the background work is getting done (platform moderators)",
         "tags": [
           "admin"
         ]
@@ -4216,7 +5405,20 @@
           "KEEP",
           "DELETE"
         ],
-        "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed."
+        "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones."
+      },
+      "ShownReportsDto": {
+        "type": "object",
+        "properties": {
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The newest `createdAt` of the reports the screen showed on this photo or member, whichever queue they are in."
+          }
+        },
+        "required": [
+          "newestTargetReportAt"
+        ]
       },
       "ResolveReportDto": {
         "type": "object",
@@ -4231,10 +5433,18 @@
           },
           "photos": {
             "default": "KEEP",
-            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.",
+            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MemberPhotos"
+              }
+            ]
+          },
+          "shown": {
+            "description": "With DISMISS: refuses it when it would close a report filed since, which the organizer hasn't seen (409 CHANGED_SINCE_SHOWN). Without it, such a report is closed too. The other actions don't read it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownReportsDto"
               }
             ]
           }
@@ -4525,7 +5735,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Null on a plan that never closes."
+            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Null on a plan that never closes."
           },
           "galleryWindowDays": {
             "type": "number",
@@ -4963,6 +6173,798 @@
           "galleryState"
         ]
       },
+      "PlatformRole": {
+        "type": "string",
+        "enum": [
+          "MODERATOR",
+          "ADMIN"
+        ],
+        "description": "An ADMIN can do everything a MODERATOR can."
+      },
+      "PlatformAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Their Everglow account, the id the audit log names."
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null until the account is onboarded in the app."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null until the account is onboarded in the app."
+          },
+          "role": {
+            "description": "An ADMIN can do everything a MODERATOR can.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformRole"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username",
+          "role"
+        ]
+      },
+      "AccountListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null until the account is onboarded."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Null until the account is onboarded."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended it; null when it isn't."
+          },
+          "deletionStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its deletion started; null when it isn't being deleted. The account is gone once it finishes."
+          },
+          "eventCount": {
+            "type": "number",
+            "description": "Events the account is in, in any role, closed ones included."
+          },
+          "reportsReceivedCount": {
+            "type": "number",
+            "description": "Reports about the account, its photos or an event cover it set, in either queue, OPEN and closed, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username",
+          "createdAt",
+          "suspendedAt",
+          "deletionStartedAt",
+          "eventCount",
+          "reportsReceivedCount"
+        ]
+      },
+      "AccountListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountListItemDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page; null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "AccountStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "SUSPENDED",
+          "DELETING"
+        ]
+      },
+      "ReportCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "All of them, the ones closed without a verdict included."
+          },
+          "open": {
+            "type": "number"
+          },
+          "upheld": {
+            "type": "number",
+            "description": "Closed as ACTIONED."
+          },
+          "dismissed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "open",
+          "upheld",
+          "dismissed"
+        ]
+      },
+      "AccountEventBanDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "bannedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "bannedAt"
+        ]
+      },
+      "AccountEventDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
+          "galleryState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          },
+          "accessLevel": {
+            "description": "The account's role in the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventId",
+          "title",
+          "status",
+          "galleryState",
+          "accessLevel",
+          "joinedAt"
+        ]
+      },
+      "AccountEventListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEventDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page (GET /admin/users/:userId/events); null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "AccountDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null until the account is onboarded."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Null until the account is onboarded."
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended it; null when it isn't."
+          },
+          "deletionStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its deletion started; null when it isn't being deleted. The account is gone once it finishes."
+          },
+          "eventCount": {
+            "type": "number",
+            "description": "Events the account is in, in any role, closed ones included."
+          },
+          "termsAcceptedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When it accepted the terms of use; null when it signed up before that was recorded."
+          },
+          "reportsReceived": {
+            "description": "Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportCountsDto"
+              }
+            ]
+          },
+          "reportsFiled": {
+            "description": "Reports the account filed, without those about the caller: who filed a report about a moderator is not theirs to know.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportCountsDto"
+              }
+            ]
+          },
+          "blocksMade": {
+            "type": "number",
+            "description": "People the account blocked, without the caller: nobody is told who blocked them."
+          },
+          "blocksReceived": {
+            "type": "number",
+            "nullable": true,
+            "description": "People who blocked the account. Null on the caller's own account."
+          },
+          "eventBanCount": {
+            "type": "number",
+            "description": "Events the account is banned from."
+          },
+          "eventBans": {
+            "description": "The latest 50 of those bans, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEventBanDto"
+            }
+          },
+          "events": {
+            "description": "The first page of its events, last joined first.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountEventListResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username",
+          "createdAt",
+          "suspendedAt",
+          "deletionStartedAt",
+          "eventCount",
+          "termsAcceptedAt",
+          "reportsReceived",
+          "reportsFiled",
+          "blocksMade",
+          "blocksReceived",
+          "eventBanCount",
+          "eventBans",
+          "events"
+        ]
+      },
+      "EventPersonDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "username"
+        ]
+      },
+      "EventListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "The moderation status. SUSPENDED also when the event is under review as well.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When it went under review; null when it isn't."
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended it; null when it isn't."
+          },
+          "galleryState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          },
+          "galleryOpensAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "galleryClosesAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Null on a plan that never closes."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "America/Toronto",
+            "description": "IANA time zone the event's days are in."
+          },
+          "plan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPlan"
+              }
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/EventLimitsResponseDto"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/EventUsageResponseDto"
+          },
+          "organizer": {
+            "nullable": true,
+            "description": "Its longest-standing organizer; null when nobody organizes it.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPersonDto"
+              }
+            ]
+          },
+          "openReportCount": {
+            "type": "number",
+            "description": "OPEN reports about the event, its photos or its members, in either queue, without those about the caller."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "status",
+          "underReviewAt",
+          "suspendedAt",
+          "galleryState",
+          "galleryOpensAt",
+          "galleryClosesAt",
+          "timezone",
+          "plan",
+          "limits",
+          "usage",
+          "organizer",
+          "openReportCount"
+        ]
+      },
+      "EventListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventListItemDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page; null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EventLossDto": {
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of its photos."
+          },
+          "event": {
+            "type": "boolean",
+            "description": "Whether the event itself goes too, because nobody is in it any more."
+          }
+        },
+        "required": [
+          "photos",
+          "event"
+        ]
+      },
+      "EventOpenReportsDto": {
+        "type": "object",
+        "properties": {
+          "organizers": {
+            "type": "number",
+            "description": "In the queue of the event's organizers."
+          },
+          "platform": {
+            "type": "number",
+            "description": "In the platform's queue."
+          }
+        },
+        "required": [
+          "organizers",
+          "platform"
+        ]
+      },
+      "EventMemberDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30
+          },
+          "accessLevel": {
+            "description": "Their role in the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccessLevel"
+              }
+            ]
+          },
+          "joinedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended the account."
+          },
+          "deletionStartedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the account's deletion started."
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "username",
+          "accessLevel",
+          "joinedAt",
+          "suspendedAt",
+          "deletionStartedAt"
+        ]
+      },
+      "EventMemberListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventMemberDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Opaque cursor for the next page (GET /admin/events/:eventId/members); null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "EventDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "The moderation status. SUSPENDED also when the event is under review as well.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventStatus"
+              }
+            ]
+          },
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When it went under review; null when it isn't."
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the platform suspended it; null when it isn't."
+          },
+          "galleryState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GalleryState"
+              }
+            ]
+          },
+          "galleryOpensAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "galleryClosesAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Null on a plan that never closes."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "America/Toronto",
+            "description": "IANA time zone the event's days are in."
+          },
+          "plan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventPlan"
+              }
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/EventLimitsResponseDto"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/EventUsageResponseDto"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-10",
+            "description": "Calendar day of the event (YYYY-MM-DD)."
+          },
+          "galleryWindowDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "How many days the gallery stays open, as the host picked. Null on a plan that never closes."
+          },
+          "galleryClosedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the hourly job closed the gallery and removed the photos no open report needs. galleryState is CLOSED from galleryClosesAt on, before the job gets there."
+          },
+          "galleryClosesAtOnceRestored": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "For a suspended event: when its gallery closes if it is restored now. Later than galleryClosesAt when the suspension cost the gallery days, which a restore gives back; one that closed meanwhile then opens again. The same as galleryClosesAt when it cost none: the gallery hasn't opened yet, had closed before the suspension, or was closed early by an organizer. Null when the event isn't suspended, or its gallery never closes."
+          },
+          "deactivatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When an organizer closed the event early; null otherwise."
+          },
+          "coverVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover."
+          },
+          "lossIfRestored": {
+            "nullable": true,
+            "description": "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore. Null while the event is the caller's own case, which they can't decide.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "lossIfReviewEnds": {
+            "nullable": true,
+            "description": "What ending its review now would delete for good soon after. Send it back when you end the review. Null when lossIfRestored is.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "lossIfSuspended": {
+            "nullable": true,
+            "description": "What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension. Null when lossIfRestored is.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "newestEventReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as well when lossIfRestored is."
+          },
+          "openReports": {
+            "description": "Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventOpenReportsDto"
+              }
+            ]
+          },
+          "organizers": {
+            "description": "The 50 longest-standing organizers, longest first. They are among the members too.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventMemberDto"
+            }
+          },
+          "members": {
+            "description": "The first page of its members in every role, first joined first. usage.members has their number.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventMemberListResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "status",
+          "underReviewAt",
+          "suspendedAt",
+          "galleryState",
+          "galleryOpensAt",
+          "galleryClosesAt",
+          "timezone",
+          "plan",
+          "limits",
+          "usage",
+          "date",
+          "galleryWindowDays",
+          "galleryClosedAt",
+          "galleryClosesAtOnceRestored",
+          "deactivatedAt",
+          "coverVersion",
+          "lossIfRestored",
+          "lossIfReviewEnds",
+          "lossIfSuspended",
+          "newestEventReportAt",
+          "openReports",
+          "organizers",
+          "members"
+        ]
+      },
       "ReportClosedReason": {
         "type": "string",
         "enum": [
@@ -5002,8 +7004,10 @@
           "SEVERE_DISMISSED",
           "TARGET_DELETED",
           "CHILD_SAFETY",
-          "INTIMATE_IMAGE"
-        ]
+          "INTIMATE_IMAGE",
+          "TARGET_IS_MODERATOR"
+        ],
+        "description": "Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own."
       },
       "ReportHoldReason": {
         "type": "string",
@@ -5160,6 +7164,7 @@
           },
           "escalationReasons": {
             "type": "array",
+            "description": "Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.",
             "items": {
               "$ref": "#/components/schemas/ReportEscalation"
             }
@@ -5176,11 +7181,17 @@
             "nullable": true,
             "description": "The legal removal deadline: 48 hours from filing for an intimate image, null otherwise."
           },
+          "dueAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed."
+          },
           "authorityReportedAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When it was reported to NCMEC or the police. It is held at least a year from then."
+            "description": "When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be."
           },
           "holdUntil": {
             "format": "date-time",
@@ -5226,6 +7237,7 @@
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
+          "dueAt",
           "authorityReportedAt",
           "holdUntil",
           "holdReason",
@@ -5258,7 +7270,7 @@
           },
           "waitsForAnotherModerator": {
             "type": "boolean",
-            "description": "True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it."
+            "description": "Always true: a moderator never handles a report about themselves. Its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT."
           }
         },
         "required": [
@@ -5279,7 +7291,7 @@
             }
           },
           "aboutCaller": {
-            "description": "The page's reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are left out of items, and count towards the limit.",
+            "description": "The reports about the caller, their photo, a cover they set or an event they organize, oldest first. They are never in items. Filled on the first page only, at most 100, and empty when reason, reporterId, subjectUserId or search is used: finding one that way would tell the caller what it says.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReportAboutCallerDto"
@@ -5295,6 +7307,14 @@
           "items",
           "aboutCaller",
           "nextCursor"
+        ]
+      },
+      "PlatformReportSort": {
+        "type": "string",
+        "enum": [
+          "OLDEST",
+          "TIME_LEFT",
+          "RECENTLY_CLOSED"
         ]
       },
       "PlatformReportResponseDto": {
@@ -5402,6 +7422,7 @@
           },
           "escalationReasons": {
             "type": "array",
+            "description": "Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.",
             "items": {
               "$ref": "#/components/schemas/ReportEscalation"
             }
@@ -5418,11 +7439,17 @@
             "nullable": true,
             "description": "The legal removal deadline: 48 hours from filing for an intimate image, null otherwise."
           },
+          "dueAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the time to act runs out: removalDueAt when there is one, otherwise 24 hours after it reached the platform's queue. In the organizers' queue, 24 hours after filing, when it moves to the platform's. Null once closed."
+          },
           "authorityReportedAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When it was reported to NCMEC or the police. It is held at least a year from then."
+            "description": "When it was reported to NCMEC or the police. It is held at least a year from then. Null when that isn't on record, which no verdict requires: after upholding a child-safety report, ask whether it has to be."
           },
           "holdUntil": {
             "format": "date-time",
@@ -5451,6 +7478,33 @@
             "type": "string",
             "nullable": true,
             "description": "CyberTipline or police reference. Only on the single report, never on the queue pages."
+          },
+          "lossIfDismissed": {
+            "nullable": true,
+            "description": "What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or about an event that is their own case.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller."
+          },
+          "photosDeletedIfDismissed": {
+            "type": "integer",
+            "nullable": true,
+            "deprecated": true,
+            "description": "Use lossIfDismissed.photos."
+          },
+          "eventHasAnotherCover": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller."
           }
         },
         "required": [
@@ -5473,36 +7527,124 @@
           "escalationReasons",
           "escalatedAt",
           "removalDueAt",
+          "dueAt",
           "authorityReportedAt",
           "holdUntil",
           "holdReason",
           "evidence",
-          "authorityReference"
+          "authorityReference",
+          "lossIfDismissed",
+          "newestTargetReportAt",
+          "photosDeletedIfDismissed",
+          "eventHasAnotherCover"
+        ]
+      },
+      "PlatformReportResolutionAction": {
+        "type": "string",
+        "enum": [
+          "REMOVE_PHOTO",
+          "REMOVE_MEMBER",
+          "DISMISS",
+          "UPHOLD"
+        ],
+        "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing."
+      },
+      "ShownBeforeDismissalDto": {
+        "type": "object",
+        "properties": {
+          "loss": {
+            "nullable": true,
+            "description": "`lossIfDismissed` as the page showed it, null included.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "newestTargetReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`newestTargetReportAt` as the page showed it, null included."
+          }
+        },
+        "required": [
+          "loss",
+          "newestTargetReportAt"
         ]
       },
       "ResolvePlatformReportDto": {
         "type": "object",
         "properties": {
-          "action": {
-            "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. Every action closes all OPEN reports on the same target.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ReportResolutionAction"
-              }
-            ]
-          },
           "photos": {
             "default": "KEEP",
-            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.",
+            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MemberPhotos"
+              }
+            ]
+          },
+          "action": {
+            "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformReportResolutionAction"
+              }
+            ]
+          },
+          "shown": {
+            "description": "Required with DISMISS, which is refused when it would now delete more, or close a report filed since. Leave it out with the other actions.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownBeforeDismissalDto"
               }
             ]
           }
         },
         "required": [
           "action"
+        ]
+      },
+      "ShownHoldDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "`status` as the page showed it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              }
+            ]
+          },
+          "holdUntil": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`holdUntil` as the page showed it."
+          },
+          "holdReason": {
+            "nullable": true,
+            "description": "`holdReason` as the page showed it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportHoldReason"
+              }
+            ]
+          },
+          "authorityReportedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReportedAt` as the page showed it."
+          }
+        },
+        "required": [
+          "status",
+          "holdUntil",
+          "holdReason",
+          "authorityReportedAt"
         ]
       },
       "SetReportHoldDto": {
@@ -5519,11 +7661,40 @@
                 "$ref": "#/components/schemas/ReportHoldReason"
               }
             ]
+          },
+          "shown": {
+            "description": "What the page showed. A hold that is there now can be made shorter on purpose by sending it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownHoldDto"
+              }
+            ]
           }
         },
         "required": [
           "until",
-          "reason"
+          "reason",
+          "shown"
+        ]
+      },
+      "ShownAuthorityReportDto": {
+        "type": "object",
+        "properties": {
+          "authorityReference": {
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReference` as the page showed it."
+          },
+          "authorityReportedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`authorityReportedAt` as the page showed it."
+          }
+        },
+        "required": [
+          "authorityReference",
+          "authorityReportedAt"
         ]
       },
       "RecordAuthorityReportDto": {
@@ -5538,10 +7709,142 @@
             "format": "date-time",
             "type": "string",
             "description": "When it was submitted. Defaults to now; the report is held for a year from then."
+          },
+          "shown": {
+            "description": "What the page showed. Send the report that is recorded now to replace it on purpose.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownAuthorityReportDto"
+              }
+            ]
           }
         },
         "required": [
-          "reference"
+          "reference",
+          "shown"
+        ]
+      },
+      "ShownReviewDto": {
+        "type": "object",
+        "properties": {
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`underReviewAt` as the page showed it."
+          },
+          "loss": {
+            "description": "What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "underReviewAt",
+          "loss"
+        ]
+      },
+      "LiftReviewDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownReviewDto"
+          }
+        },
+        "required": [
+          "shown"
+        ]
+      },
+      "ShownBeforeSuspensionDto": {
+        "type": "object",
+        "properties": {
+          "loss": {
+            "description": "`lossIfSuspended` as the page showed it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "loss"
+        ]
+      },
+      "SuspendEventDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "description": "Leave it out from a page that doesn't show the event, such as a report's. That page warned of nothing, so the suspension is then refused when it would delete anything.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownBeforeSuspensionDto"
+              }
+            ]
+          }
+        }
+      },
+      "ShownEventStateDto": {
+        "type": "object",
+        "properties": {
+          "underReviewAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`underReviewAt` as the page showed it."
+          },
+          "loss": {
+            "description": "What the page said would be lost: `lossIfReviewEnds` to end the review, `lossIfRestored` to restore the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLossDto"
+              }
+            ]
+          },
+          "suspendedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`suspendedAt` as the page showed it."
+          },
+          "newestEventReportAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`newestEventReportAt` as the page showed it. A report filed later isn't dismissed unseen."
+          }
+        },
+        "required": [
+          "underReviewAt",
+          "loss",
+          "suspendedAt",
+          "newestEventReportAt"
+        ]
+      },
+      "RestoreEventDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownEventStateDto"
+          }
+        },
+        "required": [
+          "shown"
+        ]
+      },
+      "ShownEventTitleDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "`title` as the page showed it."
+          }
+        },
+        "required": [
+          "title"
         ]
       },
       "EditEventAsPlatformDto": {
@@ -5551,13 +7854,1808 @@
             "type": "string",
             "maxLength": 100
           },
-          "description": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownEventTitleDto"
+          }
+        },
+        "required": [
+          "title",
+          "shown"
+        ]
+      },
+      "ShownAccountStateDto": {
+        "type": "object",
+        "properties": {
+          "suspendedAt": {
+            "format": "date-time",
             "type": "string",
             "nullable": true,
-            "maxLength": 255,
-            "description": "A new description, or null to remove it."
+            "description": "`suspendedAt` as the page showed it. Null for the id of a deleted account, which has no page: that lifts whatever suspension it left. A date is compared for a deleted account too."
+          }
+        },
+        "required": [
+          "suspendedAt"
+        ]
+      },
+      "UnsuspendUserDto": {
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/ShownAccountStateDto"
+          }
+        },
+        "required": [
+          "shown"
+        ]
+      },
+      "AdminAuditAction": {
+        "type": "string",
+        "enum": [
+          "REPORT_VIEWED",
+          "REPORT_EVIDENCE_VIEWED",
+          "REPORT_DISMISSED",
+          "REPORT_PHOTO_REMOVED",
+          "REPORT_MEMBER_REMOVED",
+          "REPORT_UPHELD",
+          "REPORT_HOLD_SET",
+          "REPORT_HOLD_RELEASED",
+          "REPORT_AUTHORITY_REPORTED",
+          "EVENT_EDITED",
+          "EVENT_COVER_REMOVED",
+          "EVENT_SUSPENDED",
+          "EVENT_RESTORED",
+          "EVENT_REVIEW_LIFTED",
+          "EVENT_DELETED",
+          "ACCOUNT_SUSPENDED",
+          "ACCOUNT_UNSUSPENDED"
+        ]
+      },
+      "AdminAuditAccountDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null once the account is deleted or being deleted, or when it was never onboarded."
+          },
+          "username": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when the name is."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ]
+      },
+      "AdminAuditReportDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "nullable": true,
+            "description": "Null once the report has been purged.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportReason"
+              }
+            ]
+          },
+          "targetType": {
+            "nullable": true,
+            "description": "Null once the report has been purged.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportTargetType"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "targetType"
+        ]
+      },
+      "AdminAuditEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its title now or, once it is deleted, its title when the entry's report was filed. Null when neither is left."
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "AdminAuditDetailsDto": {
+        "type": "object",
+        "properties": {
+          "closedReports": {
+            "type": "number",
+            "description": "How many reports the action closed."
+          },
+          "deletedPhotos": {
+            "type": "number",
+            "description": "How many photos it deleted."
+          },
+          "suspendedEvents": {
+            "type": "number",
+            "description": "ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them."
+          },
+          "galleryClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't change."
+          },
+          "closedReason": {
+            "description": "REPORT_UPHELD: what had been done about the member or the event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportClosedReason"
+              }
+            ]
+          },
+          "authorityReported": {
+            "type": "boolean",
+            "description": "REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld."
+          },
+          "reviewLifted": {
+            "type": "boolean",
+            "description": "A verdict: whether it ended the event's review too."
+          },
+          "holdUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "What the hold became. Null when the action left none."
+          },
+          "holdReason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportHoldReason"
+              }
+            ]
+          },
+          "authorityReportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "REPORT_AUTHORITY_REPORTED: when it was sent to NCMEC or the police."
+          },
+          "referenceReplaced": {
+            "type": "boolean",
+            "description": "REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries from before this was recorded leave it out."
+          },
+          "titleChanged": {
+            "type": "boolean",
+            "description": "EVENT_EDITED: whether the title was changed."
+          },
+          "descriptionChanged": {
+            "type": "boolean",
+            "description": "EVENT_EDITED: whether the description was changed. Only in entries from when staff could."
+          },
+          "coverVersion": {
+            "type": "string",
+            "description": "EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image."
           }
         }
+      },
+      "AdminAuditEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When it was done."
+          },
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditAction"
+              }
+            ]
+          },
+          "actor": {
+            "description": "Who did it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditAccountDto"
+              }
+            ]
+          },
+          "report": {
+            "nullable": true,
+            "description": "The report it was done to.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditReportDto"
+              }
+            ]
+          },
+          "event": {
+            "nullable": true,
+            "description": "The event, or the report's event.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditEventDto"
+              }
+            ]
+          },
+          "account": {
+            "nullable": true,
+            "description": "The account it was done to.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditAccountDto"
+              }
+            ]
+          },
+          "ownCase": {
+            "type": "boolean",
+            "description": "Whether it was the moderator's own case. Only in older entries: nobody decides their own case any more."
+          },
+          "details": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditDetailsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "action",
+          "actor",
+          "report",
+          "event",
+          "account",
+          "ownCase",
+          "details"
+        ]
+      },
+      "AdminAuditListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditEntryResponseDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass it as `cursor` for the next page. Null on the last."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "MetricsRangeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-21"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20",
+            "description": "Included."
+          },
+          "days": {
+            "type": "integer",
+            "example": 30
+          },
+          "previousFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First of as many days right before the range."
+          },
+          "previousTo": {
+            "type": "string",
+            "format": "date",
+            "description": "Last of them, included."
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "America/Toronto",
+            "description": "The time zone a day is a calendar day in."
+          },
+          "collectedFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The first day that was ever counted. Null when none was yet."
+          },
+          "daysCounted": {
+            "type": "integer",
+            "description": "How many of the days have a count. When lower than `days`, a total covers only those."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "days",
+          "previousFrom",
+          "previousTo",
+          "timeZone",
+          "collectedFrom",
+          "daysCounted"
+        ]
+      },
+      "StandingDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The day at whose end this was measured."
+          },
+          "accounts": {
+            "type": "integer",
+            "description": "Accounts, without those being deleted. Suspended ones are included."
+          },
+          "suspendedAccounts": {
+            "type": "integer"
+          },
+          "upcomingEvents": {
+            "type": "integer"
+          },
+          "openEvents": {
+            "type": "integer"
+          },
+          "closedEvents": {
+            "type": "integer"
+          },
+          "suspendedEvents": {
+            "type": "integer",
+            "description": "Each is also one of the upcoming, open or closed events."
+          },
+          "photos": {
+            "type": "integer"
+          },
+          "photoBytes": {
+            "type": "string",
+            "example": "286000000000",
+            "description": "Bytes of the photos' originals, as a decimal string."
+          },
+          "openReports": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "accounts",
+          "suspendedAccounts",
+          "upcomingEvents",
+          "openEvents",
+          "closedEvents",
+          "suspendedEvents",
+          "photos",
+          "photoBytes",
+          "openReports"
+        ]
+      },
+      "PeriodTotalDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null when no day of the range was counted."
+          },
+          "previous": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The same over the days right before. Null unless every day of both periods was counted."
+          }
+        },
+        "required": [
+          "value",
+          "previous"
+        ]
+      },
+      "OverviewTotalsDto": {
+        "type": "object",
+        "properties": {
+          "newAccounts": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "newEvents": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "joins": {
+            "description": "People who joined someone else's event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "photosAdded": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          }
+        },
+        "required": [
+          "newAccounts",
+          "newEvents",
+          "joins",
+          "photosAdded"
+        ]
+      },
+      "MetricsDayStatus": {
+        "type": "string",
+        "enum": [
+          "COUNTED",
+          "COUNTED_LATE",
+          "PARTIAL",
+          "MISSING",
+          "BEFORE_COLLECTION"
+        ],
+        "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two."
+      },
+      "OverviewDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "newAccounts": {
+            "type": "integer",
+            "nullable": true
+          },
+          "newEvents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "joins": {
+            "type": "integer",
+            "nullable": true
+          },
+          "photosAdded": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "newAccounts",
+          "newEvents",
+          "joins",
+          "photosAdded"
+        ]
+      },
+      "OverviewMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "standing": {
+            "nullable": true,
+            "description": "How things stood at the end of the latest measured day of the range. Null when none was measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StandingDto"
+              }
+            ]
+          },
+          "standingBefore": {
+            "nullable": true,
+            "description": "The same at the end of the day before the range. Null when that day wasn't measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StandingDto"
+              }
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OverviewTotalsDto"
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "standing",
+          "standingBefore",
+          "totals",
+          "days"
+        ]
+      },
+      "GrowthTotalsDto": {
+        "type": "object",
+        "properties": {
+          "newAccounts": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "newEvents": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "joins": {
+            "description": "People who joined someone else's event.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "newAccounts",
+          "newEvents",
+          "joins"
+        ]
+      },
+      "FirstStepsDto": {
+        "type": "object",
+        "properties": {
+          "invited": {
+            "type": "integer",
+            "description": "The first event they are in is someone else's."
+          },
+          "created": {
+            "type": "integer",
+            "description": "The first event they are in is their own."
+          },
+          "neither": {
+            "type": "integer",
+            "description": "In no event, or no longer."
+          },
+          "accounts": {
+            "type": "integer",
+            "description": "All of them: `invited`, `created` and `neither` together."
+          },
+          "onboarded": {
+            "type": "integer",
+            "description": "Those who picked a name and a username."
+          },
+          "inAnEvent": {
+            "type": "integer",
+            "description": "Those who did, and are in an event."
+          }
+        },
+        "required": [
+          "invited",
+          "created",
+          "neither",
+          "accounts",
+          "onboarded",
+          "inAnEvent"
+        ]
+      },
+      "GrowthDayDto": {
+        "type": "object",
+        "properties": {
+          "invited": {
+            "type": "integer",
+            "description": "The first event they are in is someone else's."
+          },
+          "created": {
+            "type": "integer",
+            "description": "The first event they are in is their own."
+          },
+          "neither": {
+            "type": "integer",
+            "description": "In no event, or no longer."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          }
+        },
+        "required": [
+          "invited",
+          "created",
+          "neither",
+          "day"
+        ]
+      },
+      "GrowthMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/GrowthTotalsDto"
+          },
+          "firstSteps": {
+            "description": "Counted from the accounts themselves, so it also covers days before `collectedFrom`. A little lower than `totals.newAccounts`: accounts deleted since aren't in it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FirstStepsDto"
+              }
+            ]
+          },
+          "previousFirstSteps": {
+            "description": "The same for the accounts made in the days right before.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FirstStepsDto"
+              }
+            ]
+          },
+          "days": {
+            "description": "Every day of the range, oldest first. Zero means none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrowthDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "totals",
+          "firstSteps",
+          "previousFirstSteps",
+          "days"
+        ]
+      },
+      "EventTotalsDto": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "description": "Galleries that closed. One that never opened isn't counted.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "live": {
+            "description": "Those with photos from at least `liveContributors` people.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "guests": {
+            "description": "Their members when they closed, without the organizers.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "photos": {
+            "description": "Their photos when they closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "closed",
+          "live",
+          "guests",
+          "photos"
+        ]
+      },
+      "EventStepsDto": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "integer"
+          },
+          "hadGuest": {
+            "type": "integer",
+            "description": "More than one member."
+          },
+          "fiveOrMoreMembers": {
+            "type": "integer"
+          },
+          "fiveOrMoreMembersAndLive": {
+            "type": "integer",
+            "description": "Can be lower than `totals.live`: a gallery with fewer than five members can be live too."
+          }
+        },
+        "required": [
+          "closed",
+          "hadGuest",
+          "fiveOrMoreMembers",
+          "fiveOrMoreMembersAndLive"
+        ]
+      },
+      "LiveShareDto": {
+        "type": "object",
+        "properties": {
+          "galleries": {
+            "type": "integer"
+          },
+          "live": {
+            "type": "integer",
+            "description": "How many of them were live."
+          }
+        },
+        "required": [
+          "galleries",
+          "live"
+        ]
+      },
+      "FirstGuestDto": {
+        "type": "object",
+        "properties": {
+          "dayBeforeOrEarlier": {
+            "$ref": "#/components/schemas/LiveShareDto"
+          },
+          "onTheDay": {
+            "$ref": "#/components/schemas/LiveShareDto"
+          },
+          "afterOrNever": {
+            "$ref": "#/components/schemas/LiveShareDto"
+          }
+        },
+        "required": [
+          "dayBeforeOrEarlier",
+          "onTheDay",
+          "afterOrNever"
+        ]
+      },
+      "PhotoArrivalDto": {
+        "type": "object",
+        "properties": {
+          "galleryDays": {
+            "type": "integer",
+            "example": 14
+          },
+          "galleries": {
+            "type": "integer"
+          },
+          "photos": {
+            "type": "integer"
+          },
+          "byDay": {
+            "description": "Photos per day, the day the gallery opened first.",
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "galleryDays",
+          "galleries",
+          "photos",
+          "byDay"
+        ]
+      },
+      "GalleriesBySizeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "description": "Fewest members. 0 in the first, for a gallery everybody left."
+          },
+          "to": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Most members, included. Null for no upper end."
+          },
+          "galleries": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "galleries"
+        ]
+      },
+      "OpenGalleriesDto": {
+        "type": "object",
+        "properties": {
+          "memberLimit": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Members an event may have on the plan new events get. Null for no limit."
+          },
+          "bySize": {
+            "description": "Those with room for more members.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleriesBySizeDto"
+            }
+          },
+          "full": {
+            "type": "integer",
+            "description": "Those at the member limit of their own plan. In no size above."
+          }
+        },
+        "required": [
+          "memberLimit",
+          "bySize",
+          "full"
+        ]
+      },
+      "EventDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "closed": {
+            "type": "integer",
+            "nullable": true
+          },
+          "live": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "closed",
+          "live"
+        ]
+      },
+      "EventMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "liveContributors": {
+            "type": "integer",
+            "description": "From how many people a gallery needs photos to count as live."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/EventTotalsDto"
+          },
+          "steps": {
+            "$ref": "#/components/schemas/EventStepsDto"
+          },
+          "firstGuest": {
+            "$ref": "#/components/schemas/FirstGuestDto"
+          },
+          "photoArrival": {
+            "description": "One per gallery length, shortest first. Without galleries that were closed early, that got days back after a suspension, or whose event is deleted.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoArrivalDto"
+            }
+          },
+          "openGalleries": {
+            "$ref": "#/components/schemas/OpenGalleriesDto"
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "liveContributors",
+          "totals",
+          "steps",
+          "firstGuest",
+          "photoArrival",
+          "openGalleries",
+          "days"
+        ]
+      },
+      "PlanTermsDto": {
+        "type": "object",
+        "properties": {
+          "maxActiveEvents": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Active events per account. Null for no limit."
+          },
+          "memberLimit": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Members per event. Null for no limit."
+          },
+          "storageLimitBytes": {
+            "type": "string",
+            "nullable": true,
+            "example": "3221225472",
+            "description": "Storage per gallery, in bytes as a decimal string. Null for no limit."
+          },
+          "galleryDayOptions": {
+            "description": "The gallery lengths a host can pick, shortest first.",
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "maxActiveEvents",
+          "memberLimit",
+          "storageLimitBytes",
+          "galleryDayOptions"
+        ]
+      },
+      "RefusalTotalsDto": {
+        "type": "object",
+        "properties": {
+          "activeEvents": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "eventMembers": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "eventStorage": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          }
+        },
+        "required": [
+          "activeEvents",
+          "eventMembers",
+          "eventStorage"
+        ]
+      },
+      "RefusedEventsDto": {
+        "type": "object",
+        "properties": {
+          "eventMembers": {
+            "type": "integer"
+          },
+          "eventStorage": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "eventMembers",
+          "eventStorage"
+        ]
+      },
+      "StoredDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "photoBytes": {
+            "type": "string",
+            "example": "286000000000",
+            "description": "Bytes of the photos' originals."
+          },
+          "openEvents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "photoBytes",
+          "openEvents"
+        ]
+      },
+      "PeriodBytesDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when no day of the range was counted."
+          },
+          "previous": {
+            "type": "string",
+            "nullable": true,
+            "description": "The same over the days right before. Null unless every day of both periods was counted."
+          }
+        },
+        "required": [
+          "value",
+          "previous"
+        ]
+      },
+      "GalleriesByShareDto": {
+        "type": "object",
+        "properties": {
+          "fromPercent": {
+            "type": "integer",
+            "description": "Percent of the gallery's own limit, included."
+          },
+          "toPercent": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Not included. Null for no upper end."
+          },
+          "galleries": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromPercent",
+          "toPercent",
+          "galleries"
+        ]
+      },
+      "StorageBySizeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer",
+            "description": "Fewest members. 0 in the first, for a gallery everybody left."
+          },
+          "to": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Most members, included. Null for no upper end."
+          },
+          "galleries": {
+            "type": "integer"
+          },
+          "averageBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bytes per gallery. Null when there are none."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "galleries",
+          "averageBytes"
+        ]
+      },
+      "ClosedGalleriesDto": {
+        "type": "object",
+        "properties": {
+          "galleries": {
+            "type": "integer"
+          },
+          "averageBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null when no gallery closed."
+          },
+          "medianBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Half of them held no more. Null when none closed."
+          },
+          "byShareOfLimit": {
+            "description": "How much of its limit each used, extra storage included.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleriesByShareDto"
+            }
+          },
+          "withoutLimit": {
+            "type": "integer",
+            "description": "Those with no storage limit. In none of the shares."
+          },
+          "bySize": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageBySizeDto"
+            }
+          }
+        },
+        "required": [
+          "galleries",
+          "averageBytes",
+          "medianBytes",
+          "byShareOfLimit",
+          "withoutLimit",
+          "bySize"
+        ]
+      },
+      "GalleryLengthDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Null for a gallery that never closes."
+          },
+          "events": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "events"
+        ]
+      },
+      "PlanDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "activeEvents": {
+            "type": "integer",
+            "nullable": true
+          },
+          "eventMembers": {
+            "type": "integer",
+            "nullable": true
+          },
+          "eventStorage": {
+            "type": "integer",
+            "nullable": true
+          },
+          "freedBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the galleries that closed that day held, in bytes."
+          },
+          "photoBytes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Stored at the end of the day, in bytes. Null when it wasn't measured, whatever the status."
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "activeEvents",
+          "eventMembers",
+          "eventStorage",
+          "freedBytes",
+          "photoBytes"
+        ]
+      },
+      "PlanMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanTermsDto"
+          },
+          "refusals": {
+            "description": "Requests the API refused, per limit. The app stops people before it sends one where it can, and they aren't in it: the real numbers are higher, and which limit matters most can't be told by comparing the three.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RefusalTotalsDto"
+              }
+            ]
+          },
+          "refusedEvents": {
+            "$ref": "#/components/schemas/RefusedEventsDto"
+          },
+          "storage": {
+            "nullable": true,
+            "description": "At the end of the latest measured day of the range. Null when none was measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StoredDto"
+              }
+            ]
+          },
+          "storageBefore": {
+            "nullable": true,
+            "description": "At the end of the day before the range. Null when that day wasn't measured.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StoredDto"
+              }
+            ]
+          },
+          "freedBytes": {
+            "description": "What the galleries that closed held.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodBytesDto"
+              }
+            ]
+          },
+          "closedGalleries": {
+            "$ref": "#/components/schemas/ClosedGalleriesDto"
+          },
+          "galleryLengths": {
+            "description": "Events made in the range that still exist, by the length picked. Counted from the events, so it also covers days before `collectedFrom`. Every option of the plan is there.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GalleryLengthDto"
+            }
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "plan",
+          "refusals",
+          "refusedEvents",
+          "storage",
+          "storageBefore",
+          "freedBytes",
+          "closedGalleries",
+          "galleryLengths",
+          "days"
+        ]
+      },
+      "SafetyTotalsDto": {
+        "type": "object",
+        "properties": {
+          "filed": {
+            "$ref": "#/components/schemas/PeriodTotalDto"
+          },
+          "closed": {
+            "description": "Reports that closed, for any reason.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          },
+          "photosAdded": {
+            "description": "To see reports against how much was shared.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeriodTotalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "filed",
+          "closed",
+          "photosAdded"
+        ]
+      },
+      "OpenReportsDto": {
+        "type": "object",
+        "properties": {
+          "organizers": {
+            "type": "integer",
+            "description": "With the organizers of their event."
+          },
+          "platform": {
+            "type": "integer",
+            "description": "With the platform's moderators."
+          },
+          "oldestPlatformSince": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the one that has been with the moderators the longest reached them. Null when they have none."
+          }
+        },
+        "required": [
+          "organizers",
+          "platform",
+          "oldestPlatformSince"
+        ]
+      },
+      "ReportsByHoursDto": {
+        "type": "object",
+        "properties": {
+          "fromHours": {
+            "type": "integer",
+            "description": "Took longer than this."
+          },
+          "toHours": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Took no longer than this. Null for no upper end."
+          },
+          "reports": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromHours",
+          "toHours",
+          "reports"
+        ]
+      },
+      "DecidedReportsDto": {
+        "type": "object",
+        "properties": {
+          "decided": {
+            "type": "integer"
+          },
+          "withinGoal": {
+            "type": "integer",
+            "description": "Those decided within `goalHours`."
+          },
+          "medianMinutes": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Half took no longer. Null when none was decided."
+          }
+        },
+        "required": [
+          "decided",
+          "withinGoal",
+          "medianMinutes"
+        ]
+      },
+      "PlatformReportsDto": {
+        "type": "object",
+        "properties": {
+          "decided": {
+            "type": "integer"
+          },
+          "withinGoal": {
+            "type": "integer",
+            "description": "Those decided within `goalHours`."
+          },
+          "medianMinutes": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Half took no longer. Null when none was decided."
+          },
+          "goalHours": {
+            "type": "integer",
+            "description": "After how many hours a report with the moderators is overdue."
+          },
+          "byHours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportsByHoursDto"
+            }
+          },
+          "previous": {
+            "nullable": true,
+            "description": "The same over the days right before. Null when reports from then may have been deleted.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedReportsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "decided",
+          "withinGoal",
+          "medianMinutes",
+          "goalHours",
+          "byHours",
+          "previous"
+        ]
+      },
+      "IntimateImageReportsDto": {
+        "type": "object",
+        "properties": {
+          "limitHours": {
+            "type": "integer",
+            "description": "The legal limit, from when the report was filed."
+          },
+          "closed": {
+            "type": "integer",
+            "description": "Those that closed in the range. One that closed because its target was gone counts too: that takes a year, so nobody acted in time."
+          },
+          "inTime": {
+            "type": "integer",
+            "description": "Those of them that closed within the limit. The others were late."
+          },
+          "open": {
+            "type": "integer",
+            "description": "Open right now, whatever the range. `overdue` ones included."
+          },
+          "overdue": {
+            "type": "integer",
+            "description": "Open right now and past the limit, whatever the range: a deadline is being missed."
+          }
+        },
+        "required": [
+          "limitHours",
+          "closed",
+          "inTime",
+          "open",
+          "overdue"
+        ]
+      },
+      "ReportsByReasonDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Judged, and something was removed or suspended."
+          },
+          "dismissed": {
+            "type": "integer",
+            "description": "Judged, and left as it was."
+          },
+          "targetGone": {
+            "type": "integer",
+            "description": "Closed because what it was about was deleted. Not a verdict."
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportReason"
+              }
+            ]
+          },
+          "filed": {
+            "type": "integer",
+            "description": "The four below together."
+          }
+        },
+        "required": [
+          "open",
+          "removed",
+          "dismissed",
+          "targetGone",
+          "reason",
+          "filed"
+        ]
+      },
+      "ReportOutcomesDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer",
+            "description": "Judged, and something was removed or suspended."
+          },
+          "dismissed": {
+            "type": "integer",
+            "description": "Judged, and left as it was."
+          },
+          "targetGone": {
+            "type": "integer",
+            "description": "Closed because what it was about was deleted. Not a verdict."
+          }
+        },
+        "required": [
+          "open",
+          "removed",
+          "dismissed",
+          "targetGone"
+        ]
+      },
+      "SafetyDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-20"
+          },
+          "status": {
+            "description": "COUNTED the night after. COUNTED_LATE: a later run filled it in, without how things stood. PARTIAL: recording began during it, so its numbers may be low. MISSING: not counted, or not yet. BEFORE_COLLECTION: before counting began. The day's numbers are null for the last two.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricsDayStatus"
+              }
+            ]
+          },
+          "filed": {
+            "type": "integer",
+            "nullable": true
+          },
+          "photosAdded": {
+            "type": "integer",
+            "nullable": true
+          },
+          "outcomes": {
+            "description": "Read from the reports themselves, so never unknown.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportOutcomesDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "filed",
+          "photosAdded",
+          "outcomes"
+        ]
+      },
+      "SafetyMetricsResponseDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/components/schemas/MetricsRangeDto"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SafetyTotalsDto"
+          },
+          "open": {
+            "$ref": "#/components/schemas/OpenReportsDto"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformReportsDto"
+          },
+          "intimateImages": {
+            "$ref": "#/components/schemas/IntimateImageReportsDto"
+          },
+          "byReason": {
+            "description": "Reports filed in the range, without the ones in `aboutCaller`. Every reason is there.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportsByReasonDto"
+            }
+          },
+          "aboutCaller": {
+            "type": "integer",
+            "description": "Reports filed in the range that are about the caller, as in GET /admin/reports. `byReason` leaves them out, since it would give their reason away. Everything else counts them."
+          },
+          "days": {
+            "description": "Every day of the range, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SafetyDayDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "totals",
+          "open",
+          "platform",
+          "intimateImages",
+          "byReason",
+          "aboutCaller",
+          "days"
+        ]
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "LATE",
+          "FAILING",
+          "NOT_SEEN",
+          "RUNNING",
+          "HEALTHY",
+          "SWITCHED_OFF"
+        ],
+        "description": "LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off."
+      },
+      "JobHealthDto": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "example": "event.gallery_close",
+            "description": "Its lasting name, as in api/docs/alerting.md."
+          },
+          "status": {
+            "description": "LATE: a run was due more than half an hour ago, and none has ended since. FAILING: the latest run failed. NOT_SEEN: nothing recorded yet. SWITCHED_OFF: its setting is off.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobStatus"
+              }
+            ]
+          },
+          "cron": {
+            "type": "string",
+            "example": "0 04 * * *",
+            "description": "When it runs, as a cron expression, with or without seconds."
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "UTC",
+            "description": "The time zone the expression is in."
+          },
+          "expectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The first time it was due after its latest run. Null when nothing is recorded, or it is off."
+          },
+          "lastStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastSucceededAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastFailedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "longestMs": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The longest run of the latest day it ran, in milliseconds."
+          },
+          "runsLast7Days": {
+            "type": "integer",
+            "description": "Runs that ended in the last 7 days, today included."
+          },
+          "failuresLast7Days": {
+            "type": "integer",
+            "description": "Those of them that failed."
+          }
+        },
+        "required": [
+          "job",
+          "status",
+          "cron",
+          "timeZone",
+          "expectedAt",
+          "lastStartedAt",
+          "lastSucceededAt",
+          "lastFailedAt",
+          "longestMs",
+          "runsLast7Days",
+          "failuresLast7Days"
+        ]
+      },
+      "NotificationDeliveriesDto": {
+        "type": "object",
+        "properties": {
+          "delivered": {
+            "type": "integer",
+            "description": "Accepted by Apple or Google."
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Sent, and not known yet."
+          }
+        },
+        "required": [
+          "delivered",
+          "failed",
+          "waiting"
+        ]
+      },
+      "StuckWorkDto": {
+        "type": "object",
+        "properties": {
+          "accountDeletions": {
+            "type": "integer",
+            "description": "Account deletions that used up their tries."
+          },
+          "evidenceCopies": {
+            "type": "integer",
+            "description": "Copies of reported images that failed and wait for the next try."
+          },
+          "notifications": {
+            "type": "integer",
+            "description": "Notifications of the last 7 days that were given up on."
+          }
+        },
+        "required": [
+          "accountDeletions",
+          "evidenceCopies",
+          "notifications"
+        ]
+      },
+      "AppHealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "jobs": {
+            "description": "Every scheduled job, worst first, then by name.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobHealthDto"
+            }
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationDeliveriesDto"
+          },
+          "stuck": {
+            "$ref": "#/components/schemas/StuckWorkDto"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "jobs",
+          "notifications",
+          "stuck"
+        ]
+      },
+      "LastStaffChangeDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When they changed it."
+          },
+          "by": {
+            "$ref": "#/components/schemas/AdminAuditAccountDto"
+          },
+          "byCaller": {
+            "type": "boolean",
+            "description": "Whether it was the caller, in another tab for example."
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "byCaller"
+        ]
       },
       "ApiErrorDto": {
         "type": "object",
@@ -5584,6 +9682,7 @@
               "CANNOT_REPORT_SELF",
               "CANNOT_RESOLVE_OWN_REPORT",
               "CANNOT_SUSPEND_MODERATOR",
+              "CHANGED_SINCE_SHOWN",
               "CONFLICT",
               "COVER_CHANGED_CONCURRENTLY",
               "DETAILS_ALREADY_EXIST",
@@ -5612,12 +9711,15 @@
               "ONBOARDING_INCOMPLETE",
               "ORGANIZER_BLOCKED_BY_CALLER",
               "ORGANIZER_ONLY",
+              "OWN_REPORT_WAITS",
               "PASSWORD_CHANGE_NOT_AVAILABLE",
               "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE",
               "PLATFORM_MODERATOR_ONLY",
               "RATE_LIMIT_EXCEEDED",
               "REMOVED_FROM_EVENT",
+              "REPORTED_EVENT_STILL_ACTIVE",
               "REPORTED_MEMBER_GONE",
+              "REPORTED_MEMBER_STILL_ACTIVE",
               "REPORTED_PHOTO_GONE",
               "REPORT_ALREADY_RESOLVED",
               "REPORT_CHANGED_CONCURRENTLY",
@@ -5627,6 +9729,7 @@
               "STORAGE_RESERVATION_CONFLICT",
               "TARGET_NOT_A_MEMBER",
               "TERMS_NOT_ACCEPTED",
+              "TOKEN_NOT_FOR_ROUTE",
               "TOO_MANY_REQUESTS",
               "UNAUTHORIZED",
               "UNPROCESSABLE_ENTITY",
@@ -5640,6 +9743,16 @@
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMetaDto"
+          },
+          "lastChange": {
+            "nullable": true,
+            "description": "CHANGED_SINCE_SHOWN only: the moderator who changed it. Null when that can't be said for certain, because an organizer or Everglow itself may have done it, and when it is the caller's own case.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastStaffChangeDto"
+              }
+            ]
           }
         },
         "required": [

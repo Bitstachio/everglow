@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
 import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "src/plans/gallery-schedule";
+import { countRefusal } from "src/plans/limit-refusals";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -17,6 +18,7 @@ import { hasControlCharacters } from "src/common/validation/is-readable-text.dec
 import { ImageUploadService } from "src/images/image-upload.service";
 import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isForeignKeyViolation, isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -24,7 +26,7 @@ import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
-import { eventCreatedBy, hashEventDetails } from "./event-create-request";
+import { eventCreatedBy, hashEventDetails } from "./event-request-key";
 import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
   EVENT_INVITE_ACCESS_LEVELS,
@@ -32,6 +34,7 @@ import {
   inviteNotFound,
   isInviteAccessLevel,
 } from "./events.invitation";
+import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
 import { assertNotHeldByPlatform, lockEventState, lockPendingModeration } from "src/moderation/pending-moderation";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
@@ -64,6 +67,7 @@ export class EventsService {
     private readonly imageUploads: ImageUploadService,
     private readonly eventPlanService: EventPlanService,
     private readonly photoVisibilityService: PhotoVisibilityService,
+    private readonly galleryOpenNotify: GalleryOpenNotifyService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -93,7 +97,7 @@ export class EventsService {
 
     // The active-event check and the insert share a transaction, so two
     // creates by the same person can't both pass it (docs/event-quotas.md).
-    const { event, repeated } = await this.prisma.$transaction(async (tx) => {
+    const creating = this.prisma.$transaction(async (tx) => {
       const request = dto.requestKey
         ? { userId: creatorId, scope: REQUEST_KEY_SCOPES.EVENT_CREATE, key: dto.requestKey }
         : null;
@@ -131,6 +135,10 @@ export class EventsService {
       });
       if (request) await recordRequestKeyResource(tx, request, created.id);
       return { event: created, repeated: false };
+    });
+    const { event, repeated } = await creating.catch((error: unknown) => {
+      countRefusal(this.prisma, this.logger, error);
+      throw error;
     });
 
     if (repeated) {
@@ -233,6 +241,7 @@ export class EventsService {
       .catch(async (error: unknown) => {
         // Deleted by an organizer since the read above: the link now leads nowhere.
         if (isForeignKeyViolation(error) && !(await this.eventExists(event.id))) throw inviteNotFound(invitationUrl);
+        countRefusal(this.prisma, this.logger, error, event.id);
         throw error;
       });
 
@@ -448,6 +457,7 @@ export class EventsService {
       });
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
+    if (reschedules && updated.galleryOpensAt <= now) this.galleryOpenNotify.kick(eventId);
 
     return updated;
   }
@@ -457,7 +467,7 @@ export class EventsService {
    * when it changes none of them: sending the current values is not a change.
    * They can change only while the event is upcoming. Once its gallery opens
    * they are locked: a later date would lengthen a gallery people already use,
-   * and a closed one never reopens (docs/event-quotas.md). The title,
+   * and nobody in it can reopen a closed one (docs/event-quotas.md). The title,
    * description and cover can always change.
    */
   private async rescheduleFor(event: Event, dto: UpdateEventDto, now: Date): Promise<Prisma.EventUpdateInput> {
@@ -932,6 +942,8 @@ export class EventsService {
       if (locked.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
       if (pending) throw new ApiException(pending);
 
+      // Deactivated and deleted within the hour, it was never seen by the close job.
+      await saveGallerySummary(tx, eventId);
       const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
       const deleted = await tx.event.delete({ where: { id: eventId } });
       return { photoKeys: photos.map((photo) => photo.s3Key), coverKey: deleted.coverS3Key };
