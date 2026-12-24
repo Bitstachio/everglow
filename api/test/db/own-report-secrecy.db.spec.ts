@@ -185,17 +185,19 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   let app: INestApplication<App>;
   let client: PrismaClient;
   const eventIds: string[] = [];
-  /** One connection for the thousands of requests: each its own would run the machine out of ports. */
-  const connection = new Agent({ keepAlive: true, maxSockets: 1 });
+  /** A few connections for the thousands of requests: each its own would run the machine out of ports. */
+  const connection = new Agent({ keepAlive: true, maxSockets: 8 });
+  /** Signing one takes longer than many a request. */
+  const tokens = new Map<string, string>();
   /** Every row is as old in one world as in the other. */
   const filedAt = new Date(Date.now() - HOUR_MS);
   const before = (hours: number) => new Date(filedAt.getTime() - hours * HOUR_MS);
 
   const ask = async (world: World, caller: Person, method: string, [path, body]: Request, phone = false) => {
-    const token = tokenFor(
-      `${SUB_PREFIX}${world.ids[caller]}`,
-      phone ? process.env.AUTH0_NATIVE_CLIENT_ID : process.env.AUTH0_ADMIN_CLIENT_ID,
-    );
+    const clientId = phone ? process.env.AUTH0_NATIVE_CLIENT_ID : process.env.AUTH0_ADMIN_CLIENT_ID;
+    const key = `${clientId} ${world.ids[caller]}`;
+    const token = tokens.get(key) ?? tokenFor(`${SUB_PREFIX}${world.ids[caller]}`, clientId);
+    tokens.set(key, token);
     const response = await request(app.getHttpServer())
       [method.toLowerCase() as "get"](`/${API_GLOBAL_PREFIX}${path}`)
       .agent(connection)
@@ -205,9 +207,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   };
 
   /** The reports first: one of a deleted event would stay, and be listed in the next world. */
-  const cleanWorld = async () => {
-    await client.report.deleteMany({ where: { eventTitle: { in: PLACES.map(titleOf) } } });
-    await cleanUp(client, eventIds.splice(0), SUB_PREFIX);
+  const cleanWorld = async (db: Prisma.TransactionClient = client) => {
+    await db.report.deleteMany({ where: { eventTitle: { in: PLACES.map(titleOf) } } });
+    await cleanUp(db, eventIds.splice(0), SUB_PREFIX);
   };
 
   const createPeople = async (): Promise<World["ids"]> => {
@@ -326,6 +328,41 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     return world;
   };
 
+  /**
+   * Keeps every row of the world, and gives what puts it back as it was, ids
+   * included. That takes a fraction of building one, and there is one to renew
+   * for each request that changed something. Only the audit log keeps what was
+   * done: it can't be deleted from, and it isn't read after a renewal.
+   */
+  const keep = async (world: World): Promise<() => Promise<World>> => {
+    const [people, events] = [{ in: Object.values(world.ids) }, { in: Object.values(world.events) }];
+    const [ofEvents, ofReports] = [{ where: { eventId: events } }, { where: { report: { eventId: events } } }];
+    const users = await client.user.findMany({ where: { id: people } });
+    const details = await client.userDetails.findMany({ where: { userId: people } });
+    const parties = await client.event.findMany({ where: { id: events } });
+    const accesses = await client.eventAccess.findMany(ofEvents);
+    const photos = await client.photo.findMany(ofEvents);
+    const reports = await client.report.findMany(ofEvents);
+    const evidence = await client.reportEvidence.findMany(ofReports);
+    const formerOrganizers = await client.reportFormerOrganizer.findMany(ofReports);
+
+    return async () => {
+      await client.$transaction(async (db) => {
+        await cleanWorld(db);
+        await db.user.createMany({ data: users });
+        await db.userDetails.createMany({ data: details });
+        await db.event.createMany({ data: parties });
+        await db.eventAccess.createMany({ data: accesses });
+        await db.photo.createMany({ data: photos });
+        await db.report.createMany({ data: reports });
+        await db.reportEvidence.createMany({ data: evidence });
+        await db.reportFormerOrganizer.createMany({ data: formerOrganizers });
+      });
+      eventIds.push(...Object.values(world.events));
+      return world;
+    };
+  };
+
   /** The answer with each id as the name it has in every world, and what happened just now without its time. */
   const readable = (world: World, value: unknown): string => {
     const names = new Map(
@@ -341,18 +378,24 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   type Answers = Record<string, string>;
   const answersTo = async (world: World, isAsked: (route: string) => boolean, renew?: () => Promise<World>) => {
     const answers: Answers = {};
+    const answer = async (method: string, [path, body]: Request) => {
+      const { status, body: answered } = await ask(world, "moderator", method, [path, body]);
+      const { data, code, message } = answered;
+      const asked = readable(world, [method, path, body ?? null]).replace(/20\d\d-[^"]*?Z/, "<now>");
+      answers[asked] = readable(world, { status, data: data ?? null, code, message });
+      return status;
+    };
     for (const [route, requests] of Object.entries(REQUESTS)) {
       const [method] = route.split(" ");
       if (!isAsked(route)) continue;
-      const count = requests(world).length;
-      for (let index = 0; index < count; index += 1) {
-        const [path, body] = requests(world)[index];
-        const { status, body: answer } = await ask(world, "moderator", method, [path, body]);
-        const { data, code, message } = answer;
-        const asked = readable(world, [method, path, body ?? null]).replace(/20\d\d-[^"]*?Z/, "<now>");
-        answers[asked] = readable(world, { status, data: data ?? null, code, message });
+      // Opening a report is written down, and may hold it. Every other read leaves all as it was, whatever the order.
+      if (isRead(route) && !route.includes(":reportId")) {
+        await Promise.all(requests(world).map((one) => answer(method, one)));
+        continue;
+      }
+      for (const one of requests(world)) {
         // What went through may have changed what the next one is told.
-        if (renew && status < 400) world = await renew();
+        if ((await answer(method, one)) < 400) await renew?.();
       }
     }
     return answers;
@@ -361,9 +404,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
 
   /** Everything the moderator is ever told, from the moment they are reported until it is decided, and after. */
   const everythingToldIn = async (place: Place, filed: Filed): Promise<Record<string, Answers>> => {
-    const renew = () => createWorld(place, filed);
     const reports = app.get(ReportsService);
-    const world = await renew();
+    const world = await createWorld(place, filed);
+    const renew = await keep(world);
     const told: Record<string, Answers> = { "just reported": await answersTo(world, isRead) };
     await reports.reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     told["a day later"] = await answersTo(world, isRead);
@@ -376,13 +419,11 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (route) => !isRead(route), renew);
-    const renewDecided = async () => {
-      const decided = await renew();
-      await reports.resolveAsPlatform(decided.reports.own, decided.ids.anotherModerator, "DISMISS");
-      return decided;
-    };
+    await renew();
+    await reports.resolveAsPlatform(world.reports.own, world.ids.anotherModerator, "DISMISS");
+    const renewDecided = await keep(world);
     const isAboutEvents = (route: string) => !isRead(route) && route.includes("/admin/events");
-    told["tried once decided"] = await answersTo(await renewDecided(), isAboutEvents, renewDecided);
+    told["tried once decided"] = await answersTo(world, isAboutEvents, renewDecided);
     return told;
   };
 
