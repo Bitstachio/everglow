@@ -58,7 +58,7 @@ const JoinScanScreen = () => {
       ) : null}
       <View pointerEvents="none" className="absolute inset-0 bg-viewer opacity-50" />
 
-      <SafeAreaView className="flex-1">
+      <SafeAreaView edges={["top", "left", "right"]} className="flex-1">
         <TopBar
           title={t("scan.edge")}
           left={<CloseButton accessibilityLabel={t("common:actions.close")} onPress={onClose} />}
@@ -90,16 +90,19 @@ const JoinScanScreen = () => {
           ) : null}
         </View>
 
-        <View className="bg-viewer px-5 pb-1 pt-5.5">
-          <Display variant="slip">{t("scan.title")}</Display>
-          <Button
-            title={t("scan.pasteInstead")}
-            variant="secondary"
-            forward
-            className="mt-5"
-            onPress={() => void onPasteInstead()}
-          />
-        </View>
+        {/* Down to the edge of the phone, or the camera shows under it. */}
+        <SafeAreaView edges={["bottom"]} className="bg-viewer">
+          <View className="px-5 pb-1 pt-5.5">
+            <Display variant="slip">{t("scan.title")}</Display>
+            <Button
+              title={t("scan.pasteInstead")}
+              variant="secondary"
+              forward
+              className="mt-5"
+              onPress={() => void onPasteInstead()}
+            />
+          </View>
+        </SafeAreaView>
       </SafeAreaView>
 
       <BottomSheet
