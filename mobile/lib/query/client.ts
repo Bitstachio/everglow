@@ -26,6 +26,9 @@ export const makeQueryClient = () =>
       },
       mutations: {
         retry: false,
+        // Offline a write fails at once. Paused, it would spin until the network
+        // returned and then run, even if the person had given up and left.
+        networkMode: "always",
       },
     },
   });
