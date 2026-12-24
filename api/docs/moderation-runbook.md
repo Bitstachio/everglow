@@ -147,13 +147,18 @@ The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S
 
 Someone who isn't in the event writes to safety@everglow.social. **The 48 hours run from their email**, and no alarm runs until there is a report, so look at that inbox every day and do this the same day. It takes two moderators, because nobody decides on a report they filed.
 
-1. Check that the email has what the [takedown page](https://everglow.social/takedown) asks for. If something is missing, ask for it.
-2. The first moderator opens the event's invite link in the app, joins, and looks for the photo. Look only as far as you need to.
-3. Report it there as **Intimate image shared without consent**. It is hidden from everyone at once, and the alarms start.
-4. The second moderator decides on it in the dashboard, as above. The deadline shown there counts from the report, so go by the time of the email.
-5. The first moderator leaves the event, and answers the person.
+1. Check that the email has what the [takedown page](https://everglow.social/en/takedown) asks for. If something is missing, ask for it.
+2. Look the event up in the dashboard. **If it has an open report on that photo already**, the photo is hidden and nobody finds it in the app: decide that report, as above, and go to step 6. One moderator can do that alone.
+3. The first moderator opens the event's invite link in the app, joins, and looks for the photo. Look only as far as you need to. The people in the event see your name in the guest list until you leave.
+4. Report it there as **Intimate image shared without consent**. It is hidden from everyone at once, and the alarms start.
+5. The second moderator decides on it in the dashboard, as above. The deadline shown there counts from the report, so go by the time of the email.
+6. The first moderator leaves the event, and answers the person.
 
-**If the link doesn't work or you can't find the photo:** find the event by its name in the dashboard and suspend it. That hides all its photos from everyone, you included, while you ask the person for a working link or more details. Once you know which photo it is, restore the event and report the photo right away.
+**If something doesn't work:**
+
+- **You can't join, or can't see the photo**, because you were removed or somebody blocked you: another moderator tries.
+- **The link doesn't work, or you can't tell which photo it is:** suspend the event in the dashboard. That hides all its photos from everyone, you included, while you ask the person for a working link or more details. Then restore the event, join it if you hadn't, and report the photo right away.
+- **The event is full**, so nobody can join: suspend it, which hides everything, and ask the owner. Don't delete it: copies of the photo in other events would stay up.
 
 An email about a child at risk goes the same way: report the photo as **A child is at risk**, then follow "Child safety" above. If you can't find it, suspend the event at once.
 
