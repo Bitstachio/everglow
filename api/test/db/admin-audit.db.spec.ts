@@ -14,6 +14,7 @@
 import { Readable } from "node:stream";
 import {
   AccessLevel,
+  AccountDeletionPhotoPolicy,
   AdminAuditAction,
   PlatformRole,
   Prisma,
@@ -22,6 +23,7 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
+import { ApiException } from "src/common/errors/api.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
@@ -29,9 +31,11 @@ import { PlatformEnforcementService } from "src/moderation/platform/platform-enf
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
 import { ReportsService } from "src/moderation/reports.service";
+import { AccountDeletionReconcilerService } from "src/users/account-deletion-reconciler.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import {
   accountAsShown,
+  accountDeletionOn,
   addMember,
   cleanUp,
   createEvent,
@@ -40,6 +44,7 @@ import {
   describeDbSuite,
   eventAsShown,
   newClient,
+  outcomeOf,
   quietLogger,
   reportAsShown,
 } from "./helpers";
@@ -107,6 +112,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         purge as never,
         logger as never,
       ),
+      deletion: accountDeletionOn(client, logger).platform,
     };
   };
   type Services = ReturnType<typeof servicesOn>;
@@ -356,6 +362,14 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         };
       },
     ],
+    [
+      "ACCOUNT_DELETED",
+      () =>
+        Promise.resolve({
+          act: ({ deletion }) => deletion.deleteUser(memberId, moderatorId, AccountDeletionPhotoPolicy.KEEP),
+          entry: { eventId: null, targetUserId: memberId },
+        }),
+    ],
   ];
 
   describe.each(changes)("%s", (action, prepare) => {
@@ -419,6 +433,93 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       await expect(moderation.openEvidence(reportId, moderatorId)).rejects.toThrow(NOT_SAVED);
 
       expect(evidenceBody.destroyed).toBe(true);
+    });
+  });
+
+  describe("deleting an account for the person it belongs to", () => {
+    const { KEEP, DELETE } = AccountDeletionPhotoPolicy;
+    const exists = async () => (await prisma.user.count({ where: { id: memberId } })) === 1;
+
+    it("has one entry when it stops halfway and the hourly job finishes it", async () => {
+      const { auth0, preflight, outbox, users, platform } = accountDeletionOn(prisma, logger);
+      auth0.deleteUser.mockRejectedValueOnce(new Error("Auth0 is down"));
+
+      await expect(platform.deleteUser(memberId, moderatorId, DELETE)).rejects.toThrow("Auth0 is down");
+      expect(await exists()).toBe(true);
+      expect(await entriesOf()).toMatchObject([{ action: "ACCOUNT_DELETED", targetUserId: memberId, details: null }]);
+
+      // As old as the job waits for.
+      const deletionStartedAt = new Date(Date.now() - 60 * 60_000);
+      await prisma.user.update({ where: { id: memberId }, data: { deletionStartedAt } });
+      const limits: Record<string, number> = { "users.accountDeletionReconcilerStuckAfterHours": 24 };
+      const job = new AccountDeletionReconcilerService(
+        prisma as never,
+        users,
+        preflight as never,
+        outbox as never,
+        { getOrThrow: (key: string) => limits[key] ?? 5 } as never,
+        logger as never,
+      );
+      await job.reconcilePendingDeletions();
+
+      expect(await exists()).toBe(false);
+      expect(await entriesOf()).toHaveLength(1);
+    });
+
+    it("has no entry when it could not finish, or somebody else's request is deleting the account", async () => {
+      const { preflight, platform } = accountDeletionOn(prisma, logger);
+      preflight.assertCanFinish.mockRejectedValueOnce(new ApiException("ACCOUNT_DELETION_UNAVAILABLE"));
+      expect(await outcomeOf(platform.deleteUser(memberId, moderatorId, KEEP))).toBe("ACCOUNT_DELETION_UNAVAILABLE");
+
+      const deletionClaimedUntil = new Date(Date.now() + 60_000);
+      await prisma.user.update({
+        where: { id: memberId },
+        data: { deletionStartedAt: new Date(), deletionClaimedUntil },
+      });
+      expect(await outcomeOf(platform.deleteUser(memberId, moderatorId, KEEP))).toBe("succeeded");
+
+      expect(await exists()).toBe(true);
+      expect(await entriesOf()).toEqual([]);
+    });
+
+    it("leaves the reports and holds on the person as their own deletion does", async () => {
+      const { users, platform } = accountDeletionOn(prisma, logger);
+      const upheld = {
+        status: "ACTIONED",
+        closedReason: "PHOTO_REMOVED",
+        closedByRole: "PLATFORM",
+        resolvedAt: new Date(),
+      } as const;
+      const reportsAfter = async (remove: (id: string) => Promise<void>) => {
+        const person = await createUser(prisma, SUB_PREFIX);
+        await addMember(prisma, eventId, person, AccessLevel.PARTICIPANT);
+        const theirPhoto = await createPhoto(prisma, eventId, person);
+        const evidence = { create: { objectS3Key: "photos/theirs", subjectUserId: person, subjectUsername: "them" } };
+        const onPhoto = { photoId: theirPhoto, reportedUserId: person, evidence };
+        const ids = [
+          await newReport({ ...onPhoto, reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM", escalatedAt: until }),
+          await newReport({ targetType: ReportTargetType.MEMBER, photoId: null, reportedUserId: person }),
+          await newReport({ ...onPhoto, ...upheld, holdUntil: until, holdReason: "LAW_ENFORCEMENT" }),
+        ];
+        await remove(person);
+        expect(await prisma.user.count({ where: { id: person } })).toBe(0);
+        const left = await prisma.report.findMany({ where: { id: { in: ids } }, include: { evidence: true } });
+        return ids.map((id) => {
+          const { evidence: kept, ...report } = left.find((one) => one.id === id)!;
+          const { status, queue, closedReason, escalationReasons, reportedUserId, holdUntil, holdReason } = report;
+          return {
+            ...{ status, queue, closedReason, escalationReasons, reportedUserId, holdUntil, holdReason },
+            photoIsGone: report.photoId === null,
+            evidence: kept && { isTheirs: kept.subjectUserId === person, username: kept.subjectUsername },
+          };
+        });
+      };
+
+      for (const photos of [KEEP, DELETE]) {
+        const byStaff = await reportsAfter((id) => platform.deleteUser(id, moderatorId, photos));
+        expect(byStaff).toEqual(await reportsAfter((id) => users.remove(id, photos)));
+        expect(byStaff[2]).toMatchObject({ holdUntil: until, holdReason: "LAW_ENFORCEMENT" });
+      }
     });
   });
 
