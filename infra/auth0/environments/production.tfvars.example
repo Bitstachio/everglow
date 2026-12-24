@@ -5,6 +5,10 @@ api_identifier = "https://api.everglow.social"
 
 # Copy to environments/production.tfvars (gitignored) and fill social-login secrets
 # when this tenant should manage Google and Apple.
+# The admin dashboard's client id, once it has an application here. Without it,
+# an apply switches Google off for the dashboard, and staff can't sign in.
+# admin_dashboard_client_id = ""
+#
 # google_client_id     = ""
 # google_client_secret = ""
 # apple_services_id    = ""

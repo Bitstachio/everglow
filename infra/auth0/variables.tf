@@ -41,6 +41,12 @@ variable "android_package" {
   default     = "social.everglow.app"
 }
 
+variable "admin_dashboard_client_id" {
+  description = "Client id of the admin dashboard's application, which is made by hand. Leave empty where there is no dashboard."
+  type        = string
+  default     = ""
+}
+
 variable "google_client_id" {
   description = "Google OAuth client id for this tenant. Leave empty to skip managing the Google connection."
   type        = string
