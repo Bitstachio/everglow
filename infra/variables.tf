@@ -76,6 +76,12 @@ variable "production_api_service" {
   }
 }
 
+variable "production_photos_enabled" {
+  description = "Create production photo storage. Turn this on once the production Copilot task role exists, and leave it on. Turning it off would plan to destroy the bucket and the key that opens the photos."
+  type        = bool
+  default     = false
+}
+
 variable "production_api_jobs_enabled" {
   description = "Which of the production API's optional scheduled jobs run. Keep in step with the production *_ENABLED variables in api/copilot/api/manifest.yml."
   type = object({

@@ -65,7 +65,7 @@ In staging (`everglow-photos-staging`, the same module and controls as dev):
 
 In production (`everglow-photos-production`, the same module and controls as staging):
 
-- **The API has no access key.** It runs as the production Copilot service's ECS task role, and the bucket is created only after that role exists.
+- **The API has no access key.** It runs as the production Copilot service's ECS task role. The bucket is created when `production_photos_enabled` is on, after that role exists, and is not destroyed if a later lookup of the role fails.
 - **Objects are kept until the API deletes them.** Production is not test data.
 
 Production, before launch (EV-37):

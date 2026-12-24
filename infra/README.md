@@ -20,7 +20,8 @@ which every developer's database shares and the dev IAM user reads, and
 reads and which expires every object after 30 days, and
 `everglow-photos-production`, which only the production task role reads and
 which keeps objects until the API deletes them. The production bucket is
-created only after that task role exists. What they share (the trail, the
+created when `production_photos_enabled` is on, after that task role exists,
+and stays even if a later lookup of the role fails. What they share (the trail, the
 alert topic, the alert on changes to the controls) is in
 [photo-privacy.tf](photo-privacy.tf), which lists every instance in
 `local.photo_storage`. [moved.tf](moved.tf) records where resources used to
@@ -102,10 +103,12 @@ terraform apply
 - Staging's bucket trusts the Copilot service's task role, which Terraform
   looks up by name. Deploy the `api` service to staging before the first
   apply, and apply again if the service is ever deleted and recreated.
-- Production's bucket, deploy role, and alarms are created only after the
-  matching Copilot environment or service exists. Deploy production first,
-  then apply again. A plan before that still succeeds; it just skips those
-  production resources.
+- Production's bucket is created when `production_photos_enabled` is on.
+  Deploy the production `api` service first, set that flag, and leave it on.
+  If the task role is then missing, the plan stops with an error. The deploy
+  role and alarms wait until the matching Copilot environment or service
+  exists. A plan before that still succeeds; it just skips those production
+  resources.
 
 ## If a lock is stuck
 

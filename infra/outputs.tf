@@ -19,7 +19,7 @@ output "staging_photos_bucket_arn" {
 }
 
 output "production_photos_bucket_name" {
-  description = "The production photos bucket, once the production task role exists (AWS_S3_BUCKET for production in api/copilot/api/manifest.yml)."
+  description = "The production photos bucket, once production_photos_enabled is on (AWS_S3_BUCKET for production in api/copilot/api/manifest.yml)."
   value       = try(module.photos_production[0].bucket_name, null)
 }
 
