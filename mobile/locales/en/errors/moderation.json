@@ -5,14 +5,18 @@
   "CANNOT_REPORT_SELF": "You can't report yourself or your own photos.",
   "CANNOT_RESOLVE_OWN_REPORT": "You filed this report or it's about you, so someone else has to handle it.",
   "CANNOT_SUSPEND_MODERATOR": "Moderators and admins can't be suspended. Remove their role first.",
+  "CHANGED_SINCE_SHOWN": "Someone else reported this too. Check again before you decide.",
   "EVIDENCE_NOT_AVAILABLE": "There's nothing kept for this report to show.",
   "EVIDENCE_REPORT_CLOSED": "This report is closed, so what it was about can't be opened any more.",
+  "OWN_REPORT_WAITS": "A report about you is still open, so another moderator has to do this.",
   "PLATFORM_MODERATOR_ONLY": "Only Everglow's moderators can do that.",
   "REPORT_ALREADY_RESOLVED": "This report was already handled.",
   "REPORT_CHANGED_CONCURRENTLY": "Something changed while your report was being sent. Please try again.",
   "REPORT_DAILY_LIMIT_REACHED": "You've sent all the reports you can in this event today. Try again tomorrow. You can still report a child at risk or an intimate image.",
   "REPORT_ESCALATED": "Everglow's safety team is reviewing this report, so organizers can't change it.",
   "REPORT_RECENTLY_DISMISSED": "Your last report on this was already looked at. You can report it again later.",
+  "REPORTED_EVENT_STILL_ACTIVE": "This event is still running. Suspend or delete it first.",
   "REPORTED_MEMBER_GONE": "This person's account no longer exists. Dismiss the report instead.",
+  "REPORTED_MEMBER_STILL_ACTIVE": "This person is still active. Suspend their account or remove them from the event first.",
   "REPORTED_PHOTO_GONE": "This photo was already removed. Dismiss the report instead."
 }

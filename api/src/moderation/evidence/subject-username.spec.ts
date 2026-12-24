@@ -35,6 +35,7 @@ describe("EvidenceService.scrubDeletedSubjectUsernames", () => {
       } as unknown as IdenticalCopiesService,
     );
     prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.$queryRaw.mockResolvedValue([]);
     prisma.report.findMany.mockResolvedValue([]);
   });
 

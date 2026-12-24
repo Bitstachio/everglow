@@ -1,12 +1,41 @@
 import { PrismaClient, ReportActorRole } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
-import { closeMemberReportsOnDeletedAccount, closeReportsOnDeletedPhotos } from "./report-closure";
+import { closeMemberReportsOnDeletedAccount, closeReportsOnDeletedPhotos, lockEvents } from "./report-closure";
 
 /** The ids and reason escalateToPlatform passed to its raw UPDATE. */
 const escalatedCall = (prisma: DeepMockProxy<PrismaClient>) => {
   const [, reason, ids] = prisma.$queryRaw.mock.calls[0] as unknown as [unknown, string, string[]];
   return { reason, ids };
 };
+
+describe("lockEvents", () => {
+  // That Postgres takes them in this order is in test/db/account-races.db.spec.ts.
+  it("asks for every lock in one statement, always in one order, however many events there are", async () => {
+    const prisma = mockDeep<PrismaClient>();
+    const eventIds = Array.from({ length: 3000 }, (_, i) => `event-${String(i).padStart(4, "0")}`);
+
+    await lockEvents(prisma, { organizers: [...eventIds].reverse(), reports: [null, eventIds[1]] });
+
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    const [, keys] = prisma.$executeRaw.mock.calls[0] as unknown as [unknown, string[]];
+    expect(keys.slice(0, 4)).toEqual([
+      "event-organizers:event-0000",
+      "event-organizers:event-0001",
+      "event-reports:event-0001",
+      "event-organizers:event-0002",
+    ]);
+    expect(keys).toHaveLength(3002);
+    expect(keys.at(-1)).toBe("event-reports:gone");
+  });
+
+  it("asks for nothing without an event", async () => {
+    const prisma = mockDeep<PrismaClient>();
+
+    await lockEvents(prisma, { reports: [] });
+
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
+});
 
 describe("closeReportsOnDeletedPhotos", () => {
   const photoA = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -27,6 +56,8 @@ describe("closeReportsOnDeletedPhotos", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.report.updateMany.mockResolvedValue({ count: 1 });
     prisma.$queryRaw.mockResolvedValue([]);
   });

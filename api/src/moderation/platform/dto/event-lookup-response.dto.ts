@@ -4,6 +4,7 @@ import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { EVENT_STATUSES, type EventStatus } from "src/events/events.constants";
 import { EventLimitsResponseDto, EventUsageResponseDto } from "src/plans/dto/event-limits-response.dto";
 import { GALLERY_STATES, type GalleryState } from "src/plans/plans.constants";
+import { EventLossDto } from "./event-loss.dto";
 
 /** Whom the platform sees behind a user id. */
 export class EventPersonDto {
@@ -76,7 +77,10 @@ export class EventListItemDto extends EventSummaryDto {
   })
   organizer: EventPersonDto | null;
 
-  @ApiProperty({ description: "OPEN reports about the event, its photos or its members, in either queue." })
+  @ApiProperty({
+    description:
+      "OPEN reports about the event, its photos or its members, in either queue, without those about the caller.",
+  })
   openReportCount: number;
 }
 
@@ -148,11 +152,73 @@ export class EventDetailResponseDto extends EventSummaryDto {
   @ApiProperty({
     type: Date,
     nullable: true,
+    description:
+      "For a suspended event: when its gallery closes if it is restored now. Later than galleryClosesAt when the " +
+      "suspension cost the gallery days, which a restore gives back; one that closed meanwhile then opens again. The " +
+      "same as galleryClosesAt when it cost none: the gallery hasn't opened yet, had closed before the suspension, or " +
+      "was closed early by an organizer. Null when the event isn't suspended, or its gallery never closes.",
+  })
+  galleryClosesAtOnceRestored: Date | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
     description: "When an organizer closed the event early; null otherwise.",
   })
   deactivatedAt: Date | null;
 
-  @ApiProperty({ type: EventOpenReportsDto })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Changes when the cover does, and null without one. It says nothing of the image. Send it back to remove the cover.",
+  })
+  coverVersion: string | null;
+
+  @ApiProperty({
+    type: EventLossDto,
+    nullable: true,
+    description:
+      "What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and " +
+      "the photos an open report keeps. Send it back with the restore. Null while the event is the caller's own case, " +
+      "which they can't decide.",
+  })
+  lossIfRestored: EventLossDto | null;
+
+  @ApiProperty({
+    type: EventLossDto,
+    nullable: true,
+    description:
+      "What ending its review now would delete for good soon after. Send it back when you end the review. Null when " +
+      "lossIfRestored is.",
+  })
+  lossIfReviewEnds: EventLossDto | null;
+
+  @ApiProperty({
+    type: EventLossDto,
+    nullable: true,
+    description:
+      "What suspending it now would delete for good soon after. A suspension keeps the photos of an event with " +
+      "members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it " +
+      "back with the suspension. Null when lossIfRestored is.",
+  })
+  lossIfSuspended: EventLossDto | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description:
+      "When the newest of the open reports that a restore would dismiss was filed, null without one. They are the " +
+      "ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as " +
+      "well when lossIfRestored is.",
+  })
+  newestEventReportAt: Date | null;
+
+  @ApiProperty({
+    type: EventOpenReportsDto,
+    description:
+      "Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.",
+  })
   openReports: EventOpenReportsDto;
 
   @ApiProperty({

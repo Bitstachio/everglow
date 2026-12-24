@@ -6,7 +6,7 @@ const privacy: LegalDocument = {
   title: "Privacy policy",
   description:
     "What Everglow collects, why, where it is kept, for how long, who can see it, and how to ask us about it.",
-  updated: "2026-12-21",
+  updated: "2026-12-23",
   intro: [
     "Everglow is an app for shared photo albums. Each event gets a roll: one album that the host and the people they invite add photos to, which closes after a set time.",
     "This policy says what we collect, why, where it is kept, for how long, who can see it, and what you can ask of us. It covers the Everglow app and this website.",
@@ -69,6 +69,7 @@ const privacy: LegalDocument = {
             "To apply the plan's limits, such as how many rolls you can have open and how much room a roll has.",
             "To keep people safe: to handle reports, hide reported photos, review rolls, remove content and accounts that break our [terms](/terms), and report child sexual abuse material to the authorities (see [Child safety](/child-safety)).",
             "To keep Everglow secure: to spot and investigate misuse, and to know who read a photo outside the app.",
+            "To understand how Everglow is used, with counts from our own records, such as how many rolls were opened in a day. They don't name anyone.",
             "To email you once when Everglow launches, if you joined the waitlist.",
           ],
         },
@@ -105,7 +106,8 @@ const privacy: LegalDocument = {
             "**Anyone with an invite link** can see the roll's name, description, date and host's name on our website, without signing in. They can't see its photos, its cover or who is on it. Hosts can reset a link, which stops the old one.",
             "**Hosts** also see the reports on photos and members of their roll, and who added a reported photo. They never see who filed a report. They don't see reports for child safety or intimate images, or the photos those reports are about.",
             "**Blocks.** If you block someone, you stop seeing each other's photos on every roll you share, except on rolls one of you hosts. They aren't told.",
-            "**Everglow's moderators** look at reported content only to decide a report, through a link that lasts five minutes. Every look is recorded.",
+            "**Everglow's moderators** look at reported content to decide a report, or while a report is under a legal hold. They also see who filed it. Every look is recorded.",
+            "**What else moderators can look up.** To handle reports and keep Everglow safe, they can find an account or a roll. For an account they see details such as the name and username, when it was made and accepted the terms, whether it is suspended or being deleted, its rolls and its role on each, its bans, and how many reports and blocks it has made and received, with how the reports ended. For a roll they see details such as its name, dates, members, plan and how much of it is used, how many open reports it has, and whether it is suspended or under review. They don't see your email address, a roll's description, or photos that nobody reported. Every search is recorded.",
             "**Nobody else at Everglow** can browse photos. Our storage refuses to show photos to staff, and every attempt is recorded and raises an alert.",
           ],
         },
@@ -164,7 +166,7 @@ const privacy: LegalDocument = {
           rows: [
             [
               "Photos on a roll",
-              "Until the roll closes: 3, 7, 14 or 30 days after it opens, as the host chose, or earlier if a host closes it. A photo with an open report is kept, hidden, until the report is decided.",
+              "Until the roll closes: 3, 7, 14 or 30 days after it opens, as the host chose, or earlier if a host closes it. A photo with an open report is kept, hidden, until the report is decided. We also keep the photos of a roll that we suspended or are reviewing, until that ends. A roll we restore gets back the open days it lost.",
               "Removed within an hour of the roll closing. The roll itself, its details and its members stay.",
             ],
             [
@@ -184,7 +186,7 @@ const privacy: LegalDocument = {
             ],
             [
               "A roll",
-              "Until a host deletes it after it closes, or its only member deletes their account.",
+              "Until a host deletes it after it closes, or its only member deletes their account. If it has an open report or is under review, it stays until that is decided.",
               "Deleted with its photos and cover.",
             ],
             [
@@ -194,7 +196,7 @@ const privacy: LegalDocument = {
             ],
             [
               "A removed intimate image",
-              "The copy is deleted when the image is removed. Only a fingerprint (a hash of the file) and the report's details are kept, for up to a year after the report is closed.",
+              "Our copies are deleted when the image is removed, except one that belongs to a child-safety report or is under a legal hold. A fingerprint (a hash of the file) and the report's details are kept for up to a year after the report is closed.",
               "Removed by a daily job.",
             ],
             [
@@ -212,13 +214,18 @@ const privacy: LegalDocument = {
               "30 days after the account is deleted. If the account was suspended or banned from a roll: at least a year after deletion, and as long as any report about the account is kept.",
               "Deleted. While it exists, signing in again with the same identity brings a suspension or ban back.",
             ],
+            [
+              "A record of what our moderators did, such as suspending an account (with ids, never names)",
+              "No end date yet.",
+              "Not deleted, so that a decision can always be checked. Once the account is deleted, its id no longer leads to a person, except while another record in this table still does.",
+            ],
             ["Server logs", "Up to 90 days.", "Deleted automatically."],
             ["Photo processing logs and failed upload notices", "14 days.", "Deleted automatically."],
             ["Record of each photo upload and download (with IP address)", "1 year.", "Deleted automatically."],
             ["Waitlist email", "Until we send the launch email, or you ask us to remove it.", "Deleted."],
           ],
           pending:
-            "Retention periods are pending the legal review in EV-62. The sign-in record and the 90-day log periods depend on EV-200 and EV-199; the waitlist period is not yet set.",
+            "Retention periods, and an end date for the record of what moderators did, are pending the legal review in EV-62. The sign-in record and the 90-day log periods depend on EV-200 and EV-199; the waitlist period is not yet set.",
         },
         {
           kind: "p",
@@ -245,11 +252,11 @@ const privacy: LegalDocument = {
         },
         {
           kind: "p",
-          text: "Your name, username and profile photo are deleted, and you are removed from every roll. A roll you host alone is handed to the person who has been on it longest. A roll with nobody else on it is deleted.",
+          text: "Your name, username and profile photo are deleted, and you are removed from every roll. A roll you host alone is handed to the person who has been on it longest. A roll with nobody else on it is deleted, unless it has an open report or is under review: then it stays until that is decided.",
         },
         {
           kind: "p",
-          text: "Some records are kept after deletion, for safety and legal reasons: reports, including reports about you or filed by you, and copies of the photos they are about, are kept for up to a year after the report is closed. If the law requires us to preserve them, we keep them until that hold ends. Then they are removed. We also keep the sign-in record described in the table above.",
+          text: "Some records are kept after deletion, for safety and legal reasons: reports, including reports about you or filed by you, and copies of the photos they are about, are kept for up to a year after the report is closed. If the law requires us to preserve them, we keep them until that hold ends. Then they are removed. We also keep the sign-in record and the record of what our moderators did, both described in the table above.",
         },
       ],
     },

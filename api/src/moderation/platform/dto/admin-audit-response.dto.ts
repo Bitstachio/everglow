@@ -1,21 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { AdminAuditAction, ReportHoldReason, ReportReason, ReportTargetType } from "generated/prisma/client";
-
-/** An account an entry names. The entry holds the id alone; the names are looked up as they are now. */
-export class AdminAuditAccountDto {
-  @ApiProperty({ format: "uuid" })
-  id: string;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: "Null once the account is deleted or being deleted, or when it was never onboarded.",
-  })
-  name: string | null;
-
-  @ApiProperty({ type: String, nullable: true, description: "Null when the name is." })
-  username: string | null;
-}
+import {
+  AdminAuditAction,
+  ReportClosedReason,
+  ReportHoldReason,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
+import { AdminAuditAccountDto } from "./admin-audit-account.dto";
 
 export class AdminAuditReportDto {
   @ApiProperty({ format: "uuid" })
@@ -62,6 +53,28 @@ export class AdminAuditDetailsDto {
   @ApiPropertyOptional({ description: "ACCOUNT_SUSPENDED: events suspended with it, left with nobody to run them." })
   suspendedEvents?: number;
 
+  @ApiPropertyOptional({
+    type: String,
+    format: "date-time",
+    nullable: true,
+    description:
+      "EVENT_RESTORED: the gallery's new closing date, when it got back the days it lost. Null when the date didn't " +
+      "change.",
+  })
+  galleryClosesAt?: string | null;
+
+  @ApiPropertyOptional({
+    enum: ReportClosedReason,
+    enumName: "ReportClosedReason",
+    description: "REPORT_UPHELD: what had been done about the member or the event.",
+  })
+  closedReason?: ReportClosedReason;
+
+  @ApiPropertyOptional({
+    description: "REPORT_UPHELD: whether a report to NCMEC or the police was on record when it was upheld.",
+  })
+  authorityReported?: boolean;
+
   @ApiPropertyOptional({ description: "A verdict: whether it ended the event's review too." })
   reviewLifted?: boolean;
 
@@ -83,11 +96,25 @@ export class AdminAuditDetailsDto {
   })
   authorityReportedAt?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "REPORT_AUTHORITY_REPORTED: whether it replaced another report number. Neither number is kept here, and entries " +
+      "from before this was recorded leave it out.",
+  })
+  referenceReplaced?: boolean;
+
   @ApiPropertyOptional({ description: "EVENT_EDITED: whether the title was changed." })
   titleChanged?: boolean;
 
-  @ApiPropertyOptional({ description: "EVENT_EDITED: whether the description was changed." })
+  @ApiPropertyOptional({
+    description: "EVENT_EDITED: whether the description was changed. Only in entries from when staff could.",
+  })
   descriptionChanged?: boolean;
+
+  @ApiPropertyOptional({
+    description: "EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.",
+  })
+  coverVersion?: string;
 }
 
 /** One thing a moderator or admin did. */
@@ -113,7 +140,10 @@ export class AdminAuditEntryResponseDto {
   @ApiProperty({ type: AdminAuditAccountDto, nullable: true, description: "The account it was done to." })
   account: AdminAuditAccountDto | null;
 
-  @ApiProperty({ description: "Whether it was the moderator's own case, with nobody else to take it." })
+  @ApiProperty({
+    description:
+      "Whether it was the moderator's own case. Only in older entries: nobody decides their own case any more.",
+  })
   ownCase: boolean;
 
   @ApiProperty({ type: AdminAuditDetailsDto, nullable: true })

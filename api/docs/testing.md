@@ -37,7 +37,8 @@ and account deletion meet each other
 ([event-quotas.md](../../docs/event-quotas.md#counting-refusals)), or how scheduled jobs are kept to one instance ([alerting.md](./alerting.md#scheduler-heartbeats)).
 
 1. Create an **empty** database, never a dev or shared one: the suite sends (to a fake Expo) every due
-   notification in it, and refuses to start if it holds any account it did not create.
+   notification in it, and refuses to start if it holds any account it did not create. Another project's Postgres
+   may already be on that port, so check first: `psql <that url> -c '\dt'` must find no tables.
 2. `DATABASE_URL=<that url> pnpm exec prisma migrate deploy`
 3. `DB_TEST_DATABASE_URL=<that url> pnpm run test:db`
 
@@ -143,6 +144,7 @@ Rate limiting is switched off for the whole suite in `jest-integration.setup.ts`
 | ----------------------------------------- | ------------------------------------------------------- |
 | Service logic, mappers, abilities, utils  | Unit (`*.spec.ts`)                                      |
 | Route contract, authz, validation, wiring | Integration (`*.integration.spec.ts`)                   |
+| A race, claim or lock only Postgres shows | Database (`test/db`)                                    |
 | Rare, high-value path across real deps    | Future E2E (do not duplicate unit/integration coverage) |
 
 Do not re-assert the same service branches in integration that unit tests already cover in depth. Integration should prove the HTTP boundary and cross-cutting stack.

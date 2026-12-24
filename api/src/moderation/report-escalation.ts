@@ -15,6 +15,8 @@ export interface EscalatedReport {
   photoId: string | null;
   reportedUserId: string | null;
   reason: ReportReason;
+  /** Set when it moved for another reason than the rest of the reports it is logged with. */
+  movedAs?: ReportEscalation;
 }
 
 /**
@@ -31,6 +33,7 @@ export const PLATFORM_ESCALATIONS: readonly ReportEscalation[] = [
   ReportEscalation.TARGET_DELETED,
   ReportEscalation.CHILD_SAFETY,
   ReportEscalation.INTIMATE_IMAGE,
+  ReportEscalation.TARGET_IS_MODERATOR,
 ];
 
 /** The name a reason is logged under: the `escalationReasons` values alert rules match (docs/alerting.md). */
@@ -97,8 +100,8 @@ export const logEscalations = (
   reason: ReportEscalation,
   context: Record<string, unknown> = {},
 ): void => {
-  const escalationReasons = [escalationLogName(reason)];
-  for (const report of reports) {
+  for (const { movedAs = reason, ...report } of reports) {
+    const escalationReasons = [escalationLogName(movedAs)];
     logger.info(
       {
         event: "report.moved_to_platform",

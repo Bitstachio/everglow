@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { AccessLevel, Prisma, PrismaClient } from "generated/prisma/client";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { cleanUp } from "../helpers";
 
@@ -102,6 +103,14 @@ const MEMBERS: Partial<Record<Person, AccessLevel>> = {
 export type World = {
   ids: Record<Person, string>;
   eventId: string;
+  /** The event's state as a moderator's page shows it. */
+  shown: { suspendedAt: Date | null; underReviewAt: Date | null };
+  /** Since when the suspended accounts are. */
+  accountsSuspendedAt: Date;
+  /** Tells its cover from another one. */
+  coverVersion: string;
+  /** When the report about the event was filed. */
+  reportedAt: Date;
   participantToken: string;
   viewerToken: string;
   photoId: string;
@@ -141,6 +150,9 @@ const scheduleOf = (state: EventState): Partial<Prisma.EventUncheckedCreateInput
 
 /** Most of the id: a run makes thousands of people, and 8 characters of it were now and then the same for two. */
 const usernameOf = (id: string): string => `mx${id.replaceAll("-", "").slice(0, 24)}`;
+
+/** How long the member report is held. */
+export const HELD_UNTIL = new Date("2030-01-01T00:00:00.000Z");
 
 /** One event with every kind of member in it, its reports, bans and blocks, and the people outside it. */
 export const createWorld = async (
@@ -182,6 +194,13 @@ export const createWorld = async (
   const reports = { photo: randomUUID(), member: randomUUID(), event: randomUUID() };
   const deviceId = randomUUID();
 
+  const coverS3Key = `event-covers/${eventId}/${randomUUID()}`;
+  const schedule = scheduleOf(state);
+  const shown = {
+    suspendedAt: (schedule.suspendedAt as Date | undefined) ?? null,
+    underReviewAt: (schedule.underReviewAt as Date | undefined) ?? null,
+  };
+
   await client.event.create({
     data: {
       id: eventId,
@@ -192,9 +211,9 @@ export const createWorld = async (
       planId,
       creatorId: ids[organizer],
       invitationUrl: participantToken,
-      coverS3Key: `event-covers/${eventId}/${randomUUID()}`,
+      coverS3Key,
       coverUpdatedById: ids[organizer],
-      ...(scheduleOf(state) as { galleryOpensAt: Date }),
+      ...(schedule as { galleryOpensAt: Date }),
       ...(state === "deactivated" && { deactivatedById: ids[organizer] }),
       invites: {
         create: [
@@ -250,7 +269,15 @@ export const createWorld = async (
     await client.report.createMany({
       data: [
         { ...common, id: reports.photo, targetType: "PHOTO", photoId, reportedUserId: ids.uploader, reason: "SPAM" },
-        { ...common, id: reports.member, targetType: "MEMBER", reportedUserId: ids.reported, reason: "HARASSMENT" },
+        {
+          ...common,
+          id: reports.member,
+          targetType: "MEMBER",
+          reportedUserId: ids.reported,
+          reason: "HARASSMENT",
+          holdUntil: HELD_UNTIL,
+          holdReason: "LEGAL",
+        },
         {
           ...common,
           id: reports.event,
@@ -259,6 +286,7 @@ export const createWorld = async (
           queue: "PLATFORM",
           escalationReasons: ["TARGET_IS_EVENT"],
           escalatedAt: now,
+          createdAt: now,
         },
       ],
     });
@@ -279,7 +307,20 @@ export const createWorld = async (
     await client.event.delete({ where: { id: eventId } });
   }
 
-  return { ids, eventId, participantToken, viewerToken, photoId, pendingPhotoId, reports, deviceId };
+  return {
+    ids,
+    eventId,
+    shown,
+    accountsSuspendedAt: now,
+    coverVersion: coverVersionOf(coverS3Key)!,
+    reportedAt: now,
+    participantToken,
+    viewerToken,
+    photoId,
+    pendingPhotoId,
+    reports,
+    deviceId,
+  };
 };
 
 /** Everything the suite made, events its callers created through the API included. */

@@ -43,6 +43,7 @@ After squash merge, feature-branch commits are discarded. The PR title plus this
    - Bullet points should represent logical units of the feature (e.g. "Add X," "Refactor Y to support X," "Update tests for X"), not a 1:1 mapping to individual commits.
    - Do not include Test plan, Screenshots, Linear magic words, stacking notes, or other review-only PR content.
    - No coding-agent stamp and no agent `Co-authored-by` in this body. Forbidden phrases are in [pr-description-generator.md](./pr-description-generator.md).
+   - A custom squash message drops the credit GitHub adds by itself. When people other than the PR author have commits on the branch, end the body with a blank line and one `Co-authored-by: Name <email>` line for each, using the email on their commits. A revert body has no such line.
 4. **Style Alignment:**
    - Match the main branch merge-commit bodies for tone, vocabulary, and structure (paragraph then bullets, emphasis on why vs what, project jargon).
 5. **Revert bodies (required when the PR title starts with `revert:`):**
@@ -72,7 +73,7 @@ This reverts commit c4e54f0bb9d6d384e785e765fcc4edf81eaaef92.
 Before emitting the answer, silently audit your draft:
 
 - Confirm there is **no** Conventional Commits subject line in the output.
-- Walk every body line and confirm each is ≤ 72 characters (except a final `This reverts commit <hash>.` line). If any other line is longer, break it at a word boundary and re-check.
+- Walk every body line and confirm each is ≤ 72 characters (except `Co-authored-by` lines and a final `This reverts commit <hash>.` line). If any other line is longer, break it at a word boundary and re-check.
 - Confirm the body describes the final net state of the branch, not chronological back-and-forth.
 - Confirm there is no agent stamp and no agent `Co-authored-by` trailer in the body.
 - If the PR title is a revert: confirm the body starts with `Revert #N` (reverted PR) and ends with `This reverts commit <full-hash>.`

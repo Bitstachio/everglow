@@ -467,7 +467,7 @@ export class EventsService {
    * when it changes none of them: sending the current values is not a change.
    * They can change only while the event is upcoming. Once its gallery opens
    * they are locked: a later date would lengthen a gallery people already use,
-   * and a closed one never reopens (docs/event-quotas.md). The title,
+   * and nobody in it can reopen a closed one (docs/event-quotas.md). The title,
    * description and cover can always change.
    */
   private async rescheduleFor(event: Event, dto: UpdateEventDto, now: Date): Promise<Prisma.EventUpdateInput> {

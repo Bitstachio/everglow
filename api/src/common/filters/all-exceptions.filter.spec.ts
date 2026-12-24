@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { RESPONSE_TEMPLATES } from "../constants/templates.constants";
 import { ApiException } from "../errors/api.exception";
+import { ChangedSinceShownException } from "../errors/changed-since-shown.exception";
 import { inviteTokenHash } from "../logging/redact-url";
 import { RateLimitExceededException } from "../rate-limit/rate-limit.exception";
 import { HttpAdapterHost } from "@nestjs/core";
@@ -168,6 +169,18 @@ describe("AllExceptionsFilter", () => {
       errorCode: "RATE_LIMIT_EXCEEDED",
       errorReason: resolveApiErrorMessage("RATE_LIMIT_EXCEEDED"),
     });
+  });
+
+  it.each([
+    ["who changed it", { at: new Date(), by: { id: "u1", name: "Maya", username: "maya" }, byCaller: false }],
+    ["that nobody can say", null],
+  ])("adds %s to CHANGED_SINCE_SHOWN, and keeps the name out of the logs", (_what, lastChange) => {
+    filter.catch(new ChangedSinceShownException(lastChange), host);
+
+    const { body, statusCode } = replyArgs();
+    expect(statusCode).toBe(409);
+    expect(body).toMatchObject({ code: "CHANGED_SINCE_SHOWN", lastChange });
+    expect(JSON.stringify(errorLogFieldsOf(response))).not.toContain("Maya");
   });
 
   it("logs a single error and returns a sanitized 500 with INTERNAL_ERROR for an unhandled Error", () => {

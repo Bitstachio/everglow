@@ -26,6 +26,8 @@ import { BlocksService } from "src/moderation/blocks.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { ShownBeforeDismissalDto } from "src/moderation/platform/dto/platform-report-actions.dto";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import {
   authorityPreservedUntil,
@@ -38,6 +40,7 @@ import { EventPlanService } from "src/plans/event-plan.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
 import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
 import {
+  accountAsShown,
   addMember,
   changedAfter,
   cleanUp,
@@ -45,14 +48,18 @@ import {
   createPhoto,
   createUser,
   describeDbSuite,
+  eventAsShown,
   newClient,
   outcomeOf,
   quietLogger,
+  reportAsShown,
+  untilOneWaits,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|modraces|";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const NEVER_REPORTED = { authorityReference: null, authorityReportedAt: null };
 
 describeDbSuite("moderation races")("moderation races against Postgres", () => {
   const a = newClient();
@@ -61,6 +68,8 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
   const reportIds: string[] = [];
   let eventId: string;
   let organizerId: string;
+  /** No part in the event, so its cases are theirs to decide. */
+  let moderatorId: string;
   let reporterId: string;
   let memberId: string;
 
@@ -179,6 +188,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     eventId = await createEvent(a);
     eventIds.push(eventId);
     organizerId = await newMember(AccessLevel.ORGANIZER);
+    moderatorId = await createUser(a, SUB_PREFIX);
     reporterId = await newMember(AccessLevel.PARTICIPANT);
     memberId = await newMember(AccessLevel.PARTICIPANT);
   });
@@ -311,15 +321,15 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       [
         "by two moderators",
         (first, second) => [
-          reportsOn(slow(a)).resolveAsPlatform(first, organizerId, "REMOVE_PHOTO"),
-          reportsOn(slow(b)).resolveAsPlatform(second, organizerId, "REMOVE_PHOTO"),
+          reportsOn(slow(a)).resolveAsPlatform(first, moderatorId, "REMOVE_PHOTO"),
+          reportsOn(slow(b)).resolveAsPlatform(second, moderatorId, "REMOVE_PHOTO"),
         ],
       ],
       [
         "by an organizer and a moderator",
         (first, second) => [
           reportsOn(slow(a)).resolveReport(first, organizerId, "REMOVE_PHOTO"),
-          reportsOn(slow(b)).resolveAsPlatform(second, organizerId, "REMOVE_PHOTO"),
+          reportsOn(slow(b)).resolveAsPlatform(second, moderatorId, "REMOVE_PHOTO"),
         ],
       ],
     ])("%s: one wins, the other hears REPORT_ALREADY_RESOLVED", async (_, verdicts) => {
@@ -334,13 +344,131 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     });
   });
 
+  it("lets an event be deleted while someone reports one of its photos", async () => {
+    const photoId = await createPhoto(a, eventId, memberId);
+    const reporter = await newMember(AccessLevel.PARTICIPANT);
+    let filed: Promise<unknown> = Promise.resolve();
+
+    const deleted = a.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR UPDATE`;
+      filed = outcomeOf(reportsOn(b).reportPhoto(photoId, reporter, { reason: ReportReason.OTHER }));
+      await untilOneWaits(a);
+      await tx.event.delete({ where: { id: eventId } });
+    });
+
+    expect(await outcomeOf(deleted)).toBe("succeeded");
+    expect(await filed).toBeInstanceOf(NotFoundException);
+  });
+
+  it("lets the platform delete an event while someone files the same report on one of its photos twice", async () => {
+    const photoId = await createPhoto(a, eventId, memberId);
+    let deleted: Promise<unknown> = Promise.resolve();
+    // The first is saved, and the delete closes it, once the second has been checked.
+    const second = changedAfter(b, "Report", "findFirst", async () => {
+      await newReport({ targetType: "PHOTO", photoId });
+      await new Promise<void>((closed) => {
+        const deleting = changedAfter(a, "Report", "updateManyAndReturn", async () => {
+          closed();
+          await untilOneWaits(b);
+        });
+        deleted = outcomeOf(enforcementOn(deleting).deleteEvent(eventId, moderatorId));
+      });
+    });
+
+    const filed = await outcomeOf(reportsOn(second).reportPhoto(photoId, reporterId, { reason: ReportReason.OTHER }));
+
+    expect(await deleted).toBe("succeeded");
+    expect(filed).toBeInstanceOf(NotFoundException);
+  });
+
+  it("keeps a copy of a removed cover for a report filed while the first one's is made", async () => {
+    const coverS3Key = `event-covers/${eventId}/db-test`;
+    await a.event.update({ where: { id: eventId }, data: { coverS3Key } });
+    const file = async (reporter: string) => {
+      const report = await reportsOn(b).reportEvent(eventId, reporter, { reason: ReportReason.OTHER });
+      reportIds.push(report.id);
+    };
+    await file(reporterId);
+    s3.copyObject.mockImplementationOnce(async () => {
+      await file(memberId);
+      return { sha256: null };
+    });
+
+    await enforcementOn(a).removeCover(eventId, moderatorId, coverVersionOf(coverS3Key)!);
+
+    expect(s3.deleteObject).toHaveBeenCalledWith(coverS3Key);
+    expect(await a.report.count({ where: { eventId } })).toBe(2);
+    // None points at the deleted cover without a copy of it.
+    expect(await a.reportEvidence.count({ where: { objectS3Key: coverS3Key, evidenceS3Key: null } })).toBe(0);
+    expect(await a.reportEvidence.count({ where: { objectS3Key: coverS3Key } })).toBe(1);
+  });
+
+  describe.each(["photo", "member"] as const)(
+    "dismissing the reports on a %s while someone files another",
+    (target) => {
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 300));
+      let first: string;
+      let shown: ShownBeforeDismissalDto;
+      let file: (prisma: unknown) => Promise<unknown>;
+
+      beforeEach(async () => {
+        const photoId = target === "photo" ? await createPhoto(a, eventId, memberId) : null;
+        const filedAt = new Date(Date.now() - 3_600_000);
+        first = await newReport({ targetType: photoId ? "PHOTO" : "MEMBER", photoId, createdAt: filedAt });
+        shown = { loss: { photos: 0, event: false }, newestTargetReportAt: filedAt };
+        const another = await newMember(AccessLevel.PARTICIPANT);
+        const dto = { reason: ReportReason.OTHER };
+        file = async (prisma) => {
+          const report = photoId
+            ? await reportsOn(prisma).reportPhoto(photoId, another, dto)
+            : await reportsOn(prisma).reportMember(eventId, memberId, another, dto);
+          reportIds.push(report.id);
+          return report;
+        };
+      });
+      const dismissOn = (prisma: unknown) =>
+        outcomeOf(reportsOn(prisma).resolveAsPlatform(first, moderatorId, "DISMISS", undefined, shown));
+      const statuses = async () =>
+        (await a.report.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, select: { status: true } })).map(
+          ({ status }) => status,
+        );
+
+      it("waits for one that isn't saved yet, and is refused then", async () => {
+        let dismissed: Promise<unknown> | undefined;
+        await file(
+          changedAfter(a, "Report", "createManyAndReturn", () => {
+            dismissed = dismissOn(b);
+            return pause();
+          }),
+        );
+
+        expect(await dismissed).toBe("CHANGED_SINCE_SHOWN");
+        expect(await statuses()).toEqual(["OPEN", "OPEN"]);
+      });
+
+      it("leaves one open that comes once it has checked", async () => {
+        let filed: Promise<unknown> | undefined;
+        const dismissed = await dismissOn(
+          changedAfter(a, "Report", "updateManyAndReturn", () => {
+            filed = file(b);
+            return pause();
+          }),
+        );
+
+        expect(dismissed).toBe("succeeded");
+        await filed;
+        expect(await statuses()).toEqual(["DISMISSED", "OPEN"]);
+      });
+    },
+  );
+
   describe("a verdict at the same time as another change to the same reports", () => {
     const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
     const verdictOn = (reportId: string, action: "REMOVE_PHOTO" | "DISMISS") =>
       outcomeOf(
         reportsOn(changedAfter(a, "Report", "updateManyAndReturn", pause)).resolveAsPlatform(
           reportId,
-          organizerId,
+          moderatorId,
           action,
         ),
       );
@@ -376,7 +504,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       ["its uploader being removed", () => eventsOn(b).removeUserFromEvent(eventId, organizerId, memberId, "DELETE")],
       ["its uploader leaving with their photos", () => eventsOn(b).leaveEvent(eventId, memberId, "DELETE")],
       ["its uploader's account being deleted with their photos", () => deleteAccount()],
-      ["the platform deleting the event", () => enforcementOn(b).deleteEvent(eventId, organizerId)],
+      ["the platform deleting the event", () => enforcementOn(b).deleteEvent(eventId, moderatorId)],
     ])("ends without an error next to %s", async (_, change) => {
       const photoId = await createPhoto(a, eventId, memberId);
       const onPhoto = { targetType: "PHOTO" as const, photoId };
@@ -397,7 +525,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
       const outcomes = await Promise.all([
         verdictOn(second, "DISMISS"),
-        meanwhile(() => enforcementOn(b).suspendUser(memberId, organizerId)),
+        meanwhile(() => enforcementOn(b).suspendUser(memberId, moderatorId)),
       ]);
 
       expect(outcomes).toEqual(["succeeded", "succeeded"]);
@@ -474,16 +602,23 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(outcomes).toEqual(["succeeded", "succeeded"]);
     });
 
-    it.each<[string, (service: PlatformEnforcementService) => Promise<unknown>]>([
-      ["suspending", (service) => service.suspendEvent(eventId, organizerId)],
-      ["restoring", (service) => service.restoreEvent(eventId, organizerId)],
+    type Shown = Awaited<ReturnType<typeof eventAsShown>>;
+    it.each<[string, (service: PlatformEnforcementService, shown: Shown) => Promise<unknown>]>([
+      ["suspending", (service) => service.suspendEvent(eventId, moderatorId)],
+      ["restoring", (service, shown) => service.restoreEvent(eventId, moderatorId, shown)],
     ])("ends without an error next to another moderator %s the event", async (_, change) => {
       await a.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } });
       const reportId = await newReport({ targetType: "EVENT", reportedUserId: null, queue: "PLATFORM" });
+      const shown = await eventAsShown(b, eventId, "RESTORE");
 
-      const outcomes = await Promise.all([verdictOn(reportId, "DISMISS"), meanwhile(() => change(enforcementOn(b)))]);
+      const [verdict, changed] = await Promise.all([
+        verdictOn(reportId, "DISMISS"),
+        meanwhile(() => change(enforcementOn(b), shown)),
+      ]);
 
-      expect(outcomes).toEqual(["succeeded", "succeeded"]);
+      expect(verdict).toBe("succeeded");
+      // The dismissal ended the review, so a restore after it finds another event than its page showed.
+      expect(["succeeded", "CHANGED_SINCE_SHOWN"]).toContain(changed);
     });
   });
 
@@ -526,11 +661,22 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
       expect(await outcomeOf(late.deletePhoto(photoId, memberId))).toBe("succeeded");
     });
+
+    it("leaves them free to after the suspended event's gallery closed as well, which keeps its photos", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      await a.event.update({
+        where: { id: eventId },
+        data: { suspendedAt: new Date(), galleryClosesAt: new Date(), galleryClosedAt: new Date() },
+      });
+
+      expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
+      expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+    });
   });
 
   it.each<[string, (service: ReportsService, reportId: string) => Promise<unknown>]>([
     ["organizer", (service, reportId) => service.resolveReport(reportId, organizerId, "REMOVE_MEMBER")],
-    ["moderator", (service, reportId) => service.resolveAsPlatform(reportId, organizerId, "REMOVE_MEMBER")],
+    ["moderator", (service, reportId) => service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")],
   ])("answers REPORTED_MEMBER_GONE to the %s removing a member whose account was just deleted", async (_, remove) => {
     const photoId = await createPhoto(a, eventId, memberId);
     const reportId = await newReport({ targetType: "PHOTO", photoId });
@@ -577,20 +723,23 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
   describe("lifting a review", () => {
     const review = (underReviewAt: Date | null) => b.event.update({ where: { id: eventId }, data: { underReviewAt } });
+    const shown = () => eventAsShown(b, eventId, "END_REVIEW");
 
     it("answers 404 when the event was just deleted", async () => {
       await review(new Date());
-      const late = platformOn(changedAfter(a, "Event", "findUnique", () => b.event.delete({ where: { id: eventId } })));
+      const page = await shown();
+      await b.event.delete({ where: { id: eventId } });
 
-      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBeInstanceOf(NotFoundException);
+      expect(await outcomeOf(platformOn(a).liftReview(eventId, moderatorId, page))).toBeInstanceOf(NotFoundException);
     });
 
     it("leaves a review that started after the moderator looked", async () => {
       await review(new Date(Date.now() - DAY_MS));
+      const page = await shown();
       const newer = new Date();
-      const late = platformOn(changedAfter(a, "Event", "findUnique", () => review(newer)));
+      await review(newer);
 
-      expect(await outcomeOf(late.liftReview(eventId, organizerId))).toBe("succeeded");
+      expect(await outcomeOf(platformOn(a).liftReview(eventId, moderatorId, page))).toBe("CHANGED_SINCE_SHOWN");
       expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt).toEqual(newer);
     });
   });
@@ -600,7 +749,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     // Deleted but not committed until later: the platform's delete finds the event and has to wait for it.
     await b.$transaction(async (tx) => {
       await tx.event.delete({ where: { id: eventId } });
-      platform = outcomeOf(enforcementOn(a).deleteEvent(eventId, organizerId));
+      platform = outcomeOf(enforcementOn(a).deleteEvent(eventId, moderatorId));
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
@@ -612,25 +761,23 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       enforcementOn(changedAfter(a, "User", "findUnique", () => b.user.delete({ where: { id: memberId } })));
 
     it("answers 404", async () => {
-      expect(await outcomeOf(deletedAfterRead().suspendUser(memberId, organizerId))).toBeInstanceOf(NotFoundException);
+      expect(await outcomeOf(deletedAfterRead().suspendUser(memberId, moderatorId))).toBeInstanceOf(NotFoundException);
     });
 
     it("lifts the suspension its tombstone carries", async () => {
       await a.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
       const providerSubHash = "f".repeat(64);
-      const late = enforcementOn(
-        changedAfter(a, "User", "findUnique", () =>
-          b.$transaction([
-            b.deletedProviderSub.create({
-              data: { providerSubHash, formerUserId: memberId, suspendedAt: new Date() },
-            }),
-            b.user.delete({ where: { id: memberId } }),
-          ]),
-        ),
-      );
+      const shown = await accountAsShown(a, memberId);
+      await b.$transaction([
+        b.deletedProviderSub.create({
+          // The deletion keeps the time of the suspension.
+          data: { providerSubHash, formerUserId: memberId, ...shown },
+        }),
+        b.user.delete({ where: { id: memberId } }),
+      ]);
 
       try {
-        expect(await outcomeOf(late.unsuspendUser(memberId, organizerId))).toBe("succeeded");
+        expect(await outcomeOf(enforcementOn(a).unsuspendUser(memberId, moderatorId, shown))).toBe("succeeded");
         const tombstone = await a.deletedProviderSub.findUniqueOrThrow({ where: { providerSubHash } });
         expect(tombstone.suspendedAt).toBeNull();
       } finally {
@@ -646,19 +793,24 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       started.push(running);
       return Promise.race([running, new Promise((resolve) => setTimeout(resolve, 200))]);
     };
+    const hold = async (service: PlatformModerationService, id: string, until: Date) =>
+      service.setHold(id, moderatorId, until, ReportHoldReason.LEGAL, await reportAsShown(b, id));
     const holdOf = async (id: string) => (await a.report.findUniqueOrThrow({ where: { id } })).holdUntil;
 
     it.each<[string, (service: PlatformModerationService, reportId: string) => Promise<unknown>]>([
-      [
-        "shorter hold set",
-        (service, id) => service.setHold(id, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL),
-      ],
-      ["hold released", (service, id) => service.releaseHold(id, organizerId)],
+      ["shorter hold set", async (service, id) => hold(service, id, new Date(Date.now() + DAY_MS))],
+      ["hold released", async (service, id) => service.releaseHold(id, moderatorId, await reportAsShown(b, id))],
     ])("keeps a year from a report to the authorities when a %s at the same time", async (_, act) => {
-      const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
+      const reportId = await newReport({
+        queue: "PLATFORM",
+        reason: ReportReason.CHILD_SAFETY,
+        holdUntil: new Date(Date.now() + 2 * DAY_MS),
+        holdReason: ReportHoldReason.CHILD_SAFETY,
+      });
       const submittedAt = new Date();
       const started: Promise<unknown>[] = [];
-      const record = () => platformOn(b).recordAuthorityReport(reportId, organizerId, "case", submittedAt);
+      const record = () =>
+        platformOn(b).recordAuthorityReport(reportId, moderatorId, "case", NEVER_REPORTED, submittedAt);
       const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(record, started)));
 
       expect(await outcomeOf(act(late, reportId))).toBe("succeeded");
@@ -668,16 +820,26 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       );
     });
 
-    it("keeps a longer hold set while a report to the authorities is recorded", async () => {
+    it("refuses a hold set while a report to the authorities is recorded: its page didn't show that", async () => {
       const reportId = await newReport({ queue: "PLATFORM", reason: ReportReason.CHILD_SAFETY });
       const until = new Date(Date.now() + 900 * DAY_MS);
       const started: Promise<unknown>[] = [];
-      const hold = () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL);
-      const late = platformOn(changedAfter(a, "Report", "findUnique", meanwhile(hold, started)));
+      const page = await reportAsShown(b, reportId);
+      const late = platformOn(
+        changedAfter(
+          a,
+          "Report",
+          "findUnique",
+          meanwhile(() => platformOn(b).setHold(reportId, moderatorId, until, ReportHoldReason.LEGAL, page), started),
+        ),
+      );
+      const submittedAt = new Date();
 
-      expect(await outcomeOf(late.recordAuthorityReport(reportId, organizerId, "case"))).toBe("succeeded");
-      expect(await started[0]).toBe("succeeded");
-      expect(await holdOf(reportId)).toEqual(until);
+      expect(
+        await outcomeOf(late.recordAuthorityReport(reportId, moderatorId, "case", NEVER_REPORTED, submittedAt)),
+      ).toBe("succeeded");
+      expect(await started[0]).toBe("CHANGED_SINCE_SHOWN");
+      expect(await holdOf(reportId)).toEqual(authorityPreservedUntil(submittedAt));
     });
 
     it("keeps a report that is held just before the purge takes it", async () => {
@@ -688,7 +850,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         a,
         "Report",
         "findMany",
-        () => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL),
+        () => hold(platformOn(b), reportId, until),
         // The purge's own list; the job reads others before it.
         ({ where }) => !!where && "resolvedAt" in where,
       );
@@ -704,8 +866,12 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       await a.reportEvidence.create({ data: { reportId, evidenceS3Key: `evidence/${reportId}/photo` } });
       const started: Promise<unknown>[] = [];
       const until = new Date(Date.now() + DAY_MS);
+      const page = await reportAsShown(b, reportId);
       s3.deleteObjects.mockImplementationOnce(async (keys) => {
-        await meanwhile(() => platformOn(b).setHold(reportId, organizerId, until, ReportHoldReason.LEGAL), started)();
+        await meanwhile(
+          () => platformOn(b).setHold(reportId, moderatorId, until, ReportHoldReason.LEGAL, page),
+          started,
+        )();
         return { deleted: keys, failed: [] };
       });
 
@@ -730,7 +896,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       });
       let held: Promise<{ evidence: { evidenceS3Key: string | null } | null }> | undefined;
       s3.deleteObject.mockImplementationOnce(async () => {
-        held = platformOn(b).setHold(reportId, organizerId, new Date(Date.now() + DAY_MS), ReportHoldReason.LEGAL);
+        held = hold(platformOn(b), reportId, new Date(Date.now() + DAY_MS));
         await Promise.race([held, new Promise((resolve) => setTimeout(resolve, 200))]);
       });
 

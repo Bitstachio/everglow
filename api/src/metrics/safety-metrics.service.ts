@@ -62,12 +62,13 @@ export class SafetyMetricsService {
       );
     }
 
+    const ownReportIds = await findReportIdsAbout(this.prisma, moderatorId);
     const [numbers, open, platform, intimateImages, filed] = await Promise.all([
       DailyNumbers.read(this.prisma, range),
-      this.open(),
-      this.platform(range, range.previousFrom >= keptFrom),
+      this.open(ownReportIds),
+      this.platform(range, range.previousFrom >= keptFrom, ownReportIds),
       this.intimateImages(range, now),
-      this.filed(range, moderatorId),
+      this.filed(range, ownReportIds),
     ]);
     const [aboutCaller, others] = [true, false].map((about) =>
       filed.filter((reports) => reports.aboutCaller === about),
@@ -107,10 +108,15 @@ export class SafetyMetricsService {
     return addDays(reportingDay(daysBefore(now, retentionDays)), 1);
   }
 
-  private async open(): Promise<OpenReportsDto> {
+  /**
+   * Here and in `platform`, the reports about the caller are left out: which
+   * queue theirs is in, and since when, tells them what it is about
+   * (docs/moderation.md §8), and they can take away all the others.
+   */
+  private async open(ownReportIds: string[]): Promise<OpenReportsDto> {
     const rows = await this.prisma.report.groupBy({
       by: ["queue"],
-      where: { status: ReportStatus.OPEN },
+      where: { status: ReportStatus.OPEN, id: { notIn: ownReportIds } },
       _count: { _all: true },
       _min: { escalatedAt: true },
     });
@@ -127,9 +133,14 @@ export class SafetyMetricsService {
    * it: it reaches the moderators and closes in the same instant, so one
    * decision would count as many, all made in no time.
    */
-  private async platform(range: MetricsRange, previousIsKept: boolean): Promise<PlatformReportsDto> {
+  private async platform(
+    range: MetricsRange,
+    previousIsKept: boolean,
+    ownReportIds: string[],
+  ): Promise<PlatformReportsDto> {
     const closed = await this.prisma.report.findMany({
       where: {
+        id: { notIn: ownReportIds },
         status: { in: VERDICTS },
         closedByRole: ReportActorRole.PLATFORM,
         escalatedAt: { not: null },
@@ -190,13 +201,12 @@ export class SafetyMetricsService {
    * the reports they may read away from the ones of a single day. When it was
    * filed and what became of it they can see in GET /admin/reports.
    */
-  private async filed(range: MetricsRange, moderatorId: string): Promise<FiledReports[]> {
-    const aboutCaller = await findReportIdsAbout(this.prisma, moderatorId);
+  private async filed(range: MetricsRange, ownReportIds: string[]): Promise<FiledReports[]> {
     const from = startOfReportingDay(range.from);
     const until = startOfReportingDay(addDays(range.to, 1));
     return this.prisma.$queryRaw<FiledReports[]>`
       SELECT ${reportingDayOf(`r."createdAt"`)}::text AS "day", r."reason"::text AS "reason",
-        r."status"::text AS "status", r."id" = ANY(${aboutCaller}::uuid[]) AS "aboutCaller", count(*)::int AS "reports"
+        r."status"::text AS "status", r."id" = ANY(${ownReportIds}::uuid[]) AS "aboutCaller", count(*)::int AS "reports"
       FROM "Report" r
       WHERE ${madeDuring(`r."createdAt"`, from, until)}
       GROUP BY 1, 2, 3, 4`;

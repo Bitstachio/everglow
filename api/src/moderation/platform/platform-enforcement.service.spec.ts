@@ -1,20 +1,40 @@
 import { NotFoundException } from "@nestjs/common";
-import { Prisma, PrismaClient } from "generated/prisma/client";
+import { Prisma, PrismaClient, ReportTargetType } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
+import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
-import { recordNotFound } from "src/prisma/testing/prisma-errors";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { EvidenceService } from "../evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "../evidence/testing/evidence-service.mock";
+import { coverVersionOf } from "./event-covers";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 
 describe("PlatformEnforcementService", () => {
   const eventId = "66666666-6666-6666-6666-666666666666";
   const userId = "44444444-4444-4444-4444-444444444444";
   const moderatorId = "99999999-9999-9999-9999-999999999999";
+
+  /** An event with its gallery open and someone in it, so no decision deletes anything. */
+  const event = (overrides: Record<string, unknown> = {}) => ({
+    id: eventId,
+    title: "Old",
+    description: null,
+    suspendedAt: null,
+    underReviewAt: null,
+    coverS3Key: null,
+    galleryOpensAt: new Date("2026-01-01T00:00:00.000Z"),
+    galleryClosesAt: null,
+    galleryClosedAt: null,
+    deactivatedAt: null,
+    timezone: "UTC",
+    _count: { eventAccesses: 1 },
+    ...overrides,
+  });
+  const loss = { photos: 0, event: false };
+  const shown = { suspendedAt: null, underReviewAt: null, loss, newestEventReportAt: null };
 
   let prisma: DeepMockProxy<PrismaClient>;
   let s3Service: { deleteObject: jest.Mock };
@@ -33,12 +53,15 @@ describe("PlatformEnforcementService", () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.report.updateMany.mockResolvedValue({ count: 2 });
     prisma.report.findMany.mockResolvedValue([]);
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
     prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
-    prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key: null } as never);
+    prisma.event.findUnique.mockResolvedValue(event() as never);
     prisma.event.update.mockResolvedValue({} as never);
     s3Service = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     evidence = buildEvidenceServiceMock();
@@ -58,7 +81,7 @@ describe("PlatformEnforcementService", () => {
     eventId,
     targetType: "EVENT",
     status: "OPEN",
-    reason: { not: "NON_CONSENSUAL_INTIMATE_IMAGE" },
+    reason: { notIn: ["CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] },
   };
 
   describe("suspendEvent", () => {
@@ -101,56 +124,60 @@ describe("PlatformEnforcementService", () => {
   });
 
   it("restores an event: lifts the suspension and the review, and dismisses its event reports", async () => {
-    await service.restoreEvent(eventId, moderatorId);
+    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date() }]);
+    const suspendedAt = new Date();
+    prisma.event.findUnique.mockResolvedValue(event({ suspendedAt }) as never);
+
+    await service.restoreEvent(eventId, moderatorId, { ...shown, suspendedAt });
 
     expect(prisma.event.update).toHaveBeenCalledWith({
       where: { id: eventId },
-      data: { suspendedAt: null, underReviewAt: null },
+      data: { suspendedAt: null },
     });
     expect(prisma.report.updateMany).toHaveBeenCalledWith({
       where: settledWithTheEvent,
       data: closure("DISMISSED", "DISMISSED"),
     });
+    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { underReviewAt: null } });
   });
 
-  it("edits only the fields it is given", async () => {
-    await service.editEvent(eventId, moderatorId, { description: null });
+  it("edits the title alone", async () => {
+    prisma.event.findUnique.mockResolvedValue(event({ title: "Rude", description: "Bring a dish" }) as never);
 
-    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { description: null } });
+    await service.editEvent(eventId, moderatorId, "Event", { title: "Rude" });
+
+    expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: { title: "Event" } });
   });
 
   describe("removeCover", () => {
     const coverS3Key = `event-covers/${eventId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
+    const coverVersion = coverVersionOf(coverS3Key)!;
 
-    beforeEach(() => {
-      prisma.event.updateMany.mockResolvedValue({ count: 1 });
-    });
+    it("clears the column first, then copies the cover to evidence, and deletes the object last", async () => {
+      prisma.event.findUnique.mockResolvedValue(event({ coverS3Key }) as never);
 
-    it("copies the cover to evidence first, then clears the column, and deletes the object last", async () => {
-      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
-
-      await service.removeCover(eventId, moderatorId);
+      await service.removeCover(eventId, moderatorId, coverVersion);
 
       expect(evidence.preserveBeforeDelete).toHaveBeenCalledWith([coverS3Key]);
       expect(s3Service.deleteObject).toHaveBeenCalledWith(coverS3Key);
-      expect(prisma.event.updateMany).toHaveBeenCalledWith({
-        where: { id: eventId, coverS3Key },
+      expect(prisma.event.update).toHaveBeenCalledWith({
+        where: { id: eventId },
         data: { coverS3Key: null, coverUpdatedById: null },
       });
-      const [copied, cleared, recorded, deleted] = [
-        evidence.preserveBeforeDelete,
-        prisma.event.updateMany,
+      const [cleared, recorded, copied, deleted] = [
+        prisma.event.update,
         prisma.adminAuditEntry.create,
+        evidence.preserveBeforeDelete,
         s3Service.deleteObject,
       ].map((step) => (step as unknown as jest.Mock).mock.invocationCallOrder[0]);
-      expect([copied, cleared, recorded, deleted]).toEqual([copied, cleared, recorded, deleted].sort((a, b) => a - b));
+      expect([cleared, recorded, copied, deleted]).toEqual([cleared, recorded, copied, deleted].sort((a, b) => a - b));
     });
 
     it("leaves the object to the orphan reconciler when S3 fails after the cover was removed", async () => {
-      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
+      prisma.event.findUnique.mockResolvedValue(event({ coverS3Key }) as never);
       s3Service.deleteObject.mockRejectedValueOnce(new Error("s3 down"));
 
-      await service.removeCover(eventId, moderatorId);
+      await service.removeCover(eventId, moderatorId, coverVersion);
 
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ event: "event.cover_object_retained", eventId }),
@@ -162,34 +189,31 @@ describe("PlatformEnforcementService", () => {
       );
     });
 
-    it("records and logs nothing when an organizer changed the cover meanwhile", async () => {
-      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
-      prisma.event.updateMany.mockResolvedValue({ count: 0 });
+    it.each([
+      ["has another cover", "event-covers/another"],
+      ["has no cover any more", null],
+    ])("changes nothing when the event %s", async (_what, current) => {
+      prisma.event.findUnique.mockResolvedValue(event({ coverS3Key: current }) as never);
 
-      await service.removeCover(eventId, moderatorId);
+      await expect(service.removeCover(eventId, moderatorId, coverVersion)).rejects.toBeInstanceOf(
+        ChangedSinceShownException,
+      );
 
+      expect(evidence.preserveBeforeDelete).not.toHaveBeenCalledWith([current]);
+      expect(prisma.event.update).not.toHaveBeenCalled();
       expect(prisma.adminAuditEntry.create).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("keeps the object when its evidence copy fails, and clears the column all the same", async () => {
-      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key } as never);
+      prisma.event.findUnique.mockResolvedValue(event({ coverS3Key }) as never);
       evidence.preserveBeforeDelete.mockResolvedValue({ deletable: [], retained: [coverS3Key] });
 
-      await service.removeCover(eventId, moderatorId);
+      await service.removeCover(eventId, moderatorId, coverVersion);
 
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
-      expect(prisma.event.updateMany).toHaveBeenCalled();
-    });
-
-    it("does nothing for an event with no cover", async () => {
-      await service.removeCover(eventId, moderatorId);
-
-      expect(evidence.preserveBeforeDelete).not.toHaveBeenCalled();
-      expect(s3Service.deleteObject).not.toHaveBeenCalled();
-      expect(prisma.event.updateMany).not.toHaveBeenCalled();
-      expect(logger.info).not.toHaveBeenCalled();
+      expect(prisma.event.update).toHaveBeenCalled();
     });
   });
 
@@ -201,7 +225,7 @@ describe("PlatformEnforcementService", () => {
     await service.deleteEvent(eventId, moderatorId);
 
     expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith({
-      where: { eventId, status: "OPEN" },
+      where: { eventId, status: "OPEN", reason: { not: "CHILD_SAFETY" } },
       data: closure("ACTIONED", "EVENT_DELETED"),
       select: { id: true },
     });
@@ -247,91 +271,58 @@ describe("PlatformEnforcementService", () => {
     await expect(service.deleteEvent(eventId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it.each([
-    ["suspend", () => service.suspendEvent(eventId, moderatorId)],
-    ["restore", () => service.restoreEvent(eventId, moderatorId)],
-    ["edit", () => service.editEvent(eventId, moderatorId, { title: "New title" })],
-  ])("answers 404, not 500, when the event is deleted between the lookup and the %s", async (_name, act) => {
-    prisma.event.update.mockRejectedValue(recordNotFound());
-
-    await expect(act()).rejects.toBeInstanceOf(NotFoundException);
-  });
-
   describe("a moderator's own case", () => {
-    const anotherModeratorId = "88888888-8888-8888-8888-888888888888";
     const ownReport = { reporterId: moderatorId, reportedUserId: null };
 
     beforeEach(() => {
-      prisma.event.findUnique.mockResolvedValue({ id: eventId, suspendedAt: null, coverS3Key: "covers/c" } as never);
+      prisma.event.findUnique.mockResolvedValue(event({ coverS3Key: "covers/c" }) as never);
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, platformRole: null } as never);
-      prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: anotherModeratorId }] as never);
       prisma.report.findMany.mockResolvedValue([ownReport] as never);
+      // None had to move to the platform.
+      prisma.$queryRaw.mockResolvedValue([]);
+      // Those they filed; none is about them.
+      prisma.report.count.mockImplementation(((query: Prisma.ReportCountArgs) =>
+        Promise.resolve(query.where?.AND ? 1 : 0)) as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
       prisma.photo.findMany.mockResolvedValue([]);
       prisma.event.delete.mockResolvedValue({ coverS3Key: null } as never);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
-      prisma.user.update.mockResolvedValue({} as never);
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
     });
 
-    const actions: [string, string, () => Promise<void>][] = [
-      ["suspending the event", "event.suspended", () => service.suspendEvent(eventId, moderatorId)],
-      ["restoring the event", "event.restored", () => service.restoreEvent(eventId, moderatorId)],
-      [
-        "editing the event",
-        "event.edited_by_platform",
-        () => service.editEvent(eventId, moderatorId, { title: "New" }),
-      ],
-      ["removing its cover", "event.cover.removed_by_platform", () => service.removeCover(eventId, moderatorId)],
-      ["deleting the event", "event.deleted_by_platform", () => service.deleteEvent(eventId, moderatorId)],
-      ["suspending the account", "user.suspended", () => service.suspendUser(userId, moderatorId)],
+    const actions: [string, () => Promise<void>][] = [
+      ["suspending the event", () => service.suspendEvent(eventId, moderatorId)],
+      ["restoring the event", () => service.restoreEvent(eventId, moderatorId, shown)],
+      ["editing the event", () => service.editEvent(eventId, moderatorId, "New", { title: "Old" })],
+      ["removing its cover", () => service.removeCover(eventId, moderatorId, coverVersionOf("covers/c")!)],
+      ["deleting the event", () => service.deleteEvent(eventId, moderatorId)],
+      ["suspending the account", () => service.suspendUser(userId, moderatorId)],
     ];
 
-    it.each(actions)("leaves %s to another moderator, changing nothing", async (_action, _event, act) => {
+    it.each(actions)("refuses %s, changing nothing", async (_action, act) => {
       await expect(act()).rejects.toMatchObject({ response: { code: "CANNOT_DECIDE_OWN_CASE" } });
 
       expect(prisma.event.update).not.toHaveBeenCalled();
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
       expect(prisma.event.delete).not.toHaveBeenCalled();
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
       expect(prisma.report.updateMany).not.toHaveBeenCalled();
       expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
       expect(evidence.preserveBeforeDelete).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
     });
 
-    it.each(actions)("allows %s when nobody else can, and logs whose case it was", async (_action, event, act) => {
-      prisma.user.findMany.mockResolvedValue([{ id: moderatorId }] as never);
-
-      await act();
-
-      expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ event, ownCase: true }), expect.any(String));
-    });
-
-    it.each(actions)(
-      "logs %s as nobody's own case for a moderator who isn't part of it",
-      async (_action, event, act) => {
-        prisma.report.findMany.mockResolvedValue([{ reporterId: anotherModeratorId, reportedUserId: userId }] as never);
-
-        await act();
-
-        expect(logger.info).toHaveBeenCalledWith(
-          expect.objectContaining({ event, ownCase: false }),
-          expect.any(String),
-        );
-        expect(prisma.user.findMany).not.toHaveBeenCalled();
-      },
-    );
-
     it("counts an event the moderator organized while there was a report about it", async () => {
-      prisma.report.findMany.mockResolvedValue([]);
+      const aboutEvent = { id: "a-report", targetType: ReportTargetType.EVENT, eventId, reporterId: null };
+      prisma.report.findMany.mockResolvedValue([aboutEvent] as never);
       prisma.reportFormerOrganizer.findMany.mockResolvedValue([{ reportId: "a-report", userId: moderatorId }]);
 
-      await expect(service.restoreEvent(eventId, moderatorId)).rejects.toMatchObject({
+      await expect(service.restoreEvent(eventId, moderatorId, shown)).rejects.toMatchObject({
         response: { code: "CANNOT_DECIDE_OWN_CASE" },
       });
       expect(prisma.reportFormerOrganizer.findMany).toHaveBeenCalledWith({
-        where: { report: { eventId } },
-        select: { reportId: true, userId: true },
+        where: { userId: moderatorId, report: { targetType: ReportTargetType.EVENT } },
+        select: { reportId: true },
       });
     });
 
@@ -339,7 +330,7 @@ describe("PlatformEnforcementService", () => {
       prisma.report.findMany.mockResolvedValue([]);
       prisma.eventAccess.findMany.mockResolvedValue([{ userId: moderatorId }] as never);
 
-      await expect(service.restoreEvent(eventId, moderatorId)).rejects.toMatchObject({
+      await expect(service.restoreEvent(eventId, moderatorId, shown)).rejects.toMatchObject({
         response: { code: "CANNOT_DECIDE_OWN_CASE" },
       });
     });
@@ -363,20 +354,20 @@ describe("PlatformEnforcementService", () => {
         )) as never);
       prisma.user.findMany.mockResolvedValue([{ id: otherId }] as never);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
-      prisma.user.update.mockResolvedValue({} as never);
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
       prisma.report.findMany.mockResolvedValue([]);
     });
 
     it("suspends the account, closes its reports and suspends the events it organizes alone", async () => {
       await service.suspendUser(userId, moderatorId);
 
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: userId },
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({
+        where: { id: userId, suspendedAt: null },
         data: { suspendedAt: expect.any(Date) as unknown },
       });
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
         // Member reports only: closing photo reports would show the photos again.
-        where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN" },
+        where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", reason: { not: "CHILD_SAFETY" } },
         data: closure("ACTIONED", "ACCOUNT_SUSPENDED"),
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
@@ -397,7 +388,9 @@ describe("PlatformEnforcementService", () => {
       // The only reports closed are the member reports about the account.
       expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.report.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN" } }),
+        expect.objectContaining({
+          where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", reason: { not: "CHILD_SAFETY" } },
+        }),
       );
       expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
     });
@@ -407,7 +400,7 @@ describe("PlatformEnforcementService", () => {
 
       await service.suspendUser(userId, moderatorId);
 
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
 
     it("answers 404 for an account that doesn't exist", async () => {
@@ -416,13 +409,27 @@ describe("PlatformEnforcementService", () => {
       await expect(service.suspendUser(userId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
     });
 
+    it("looks nothing up about the account while a report about the moderator waits", async () => {
+      prisma.report.findMany.mockResolvedValue([{ id: "about-them" }] as never);
+      prisma.report.count.mockResolvedValue(1);
+
+      await expect(service.suspendUser(userId, moderatorId)).rejects.toMatchObject({
+        response: { code: "OWN_REPORT_WAITS" },
+      });
+
+      // So nothing about it can show, in the answer or in how long it took.
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(JSON.stringify(prisma.report.findMany.mock.calls)).not.toContain(userId);
+    });
+
     it("refuses a moderator suspending themselves, changing nothing", async () => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, platformRole: "MODERATOR" } as never);
 
       await expect(service.suspendUser(moderatorId, moderatorId)).rejects.toMatchObject({
         response: { code: "CANNOT_SUSPEND_MODERATOR" },
       });
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
       expect(prisma.report.updateMany).not.toHaveBeenCalled();
     });
 
@@ -441,30 +448,28 @@ describe("PlatformEnforcementService", () => {
         where: { id: userId },
         select: { suspendedAt: true, platformRole: true },
       });
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });
   });
 
   describe("unsuspendUser", () => {
     const providerSub = "google-oauth2|1234";
 
-    beforeEach(() => {
-      prisma.user.updateMany.mockResolvedValue({ count: 1 });
-    });
+    const suspendedAt = new Date("2026-12-01T00:00:00.000Z");
 
     it("lifts an account's suspension, leaving its events to be restored one by one", async () => {
-      prisma.user.findUnique.mockResolvedValue({ suspendedAt: new Date(), providerSub } as never);
+      prisma.user.findUnique.mockResolvedValue({ suspendedAt, providerSub } as never);
 
-      await service.unsuspendUser(userId, moderatorId);
+      await service.unsuspendUser(userId, moderatorId, { suspendedAt });
 
-      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: userId }, data: { suspendedAt: null } });
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: userId }, data: { suspendedAt: null } });
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
     });
 
     it("clears a suspension its identity's tombstone still carries, with the account's", async () => {
-      prisma.user.findUnique.mockResolvedValue({ suspendedAt: new Date(), providerSub } as never);
+      prisma.user.findUnique.mockResolvedValue({ suspendedAt, providerSub } as never);
 
-      await service.unsuspendUser(userId, moderatorId);
+      await service.unsuspendUser(userId, moderatorId, { suspendedAt });
 
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
         where: { providerSubHash: hashProviderSub(providerSub), suspendedAt: { not: null } },
@@ -476,21 +481,20 @@ describe("PlatformEnforcementService", () => {
     it("is idempotent for an account that isn't suspended", async () => {
       prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, providerSub } as never);
 
-      await service.unsuspendUser(userId, moderatorId);
+      await service.unsuspendUser(userId, moderatorId, { suspendedAt: null });
 
-      expect(prisma.user.updateMany).not.toHaveBeenCalled();
+      expect(prisma.user.update).not.toHaveBeenCalled();
       expect(prisma.deletedProviderSub.updateMany).not.toHaveBeenCalled();
     });
 
     it("lifts the suspension a deleted account left on its tombstone, so the next sign-in starts unsuspended", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 1 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue({ suspendedAt } as never);
 
-      await service.unsuspendUser(userId, moderatorId);
+      await service.unsuspendUser(userId, moderatorId, { suspendedAt });
 
-      // One write, no read first: a sign-in or the purge may change the tombstone at any moment.
       expect(prisma.deletedProviderSub.updateMany).toHaveBeenCalledWith({
-        where: { formerUserId: userId, suspendedAt: { not: null } },
+        where: { formerUserId: userId },
         data: { suspendedAt: null },
       });
       expect(logger.info).toHaveBeenCalledWith(
@@ -501,27 +505,28 @@ describe("PlatformEnforcementService", () => {
 
     it("does nothing for a deleted account whose person isn't suspended any more", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(1);
       prisma.$queryRaw.mockResolvedValue([]);
 
-      await service.unsuspendUser(userId, moderatorId);
+      await service.unsuspendUser(userId, moderatorId, { suspendedAt });
 
       expect(logger.info).not.toHaveBeenCalled();
     });
 
     it("lifts a suspension that moved to the person's new account, naming both accounts in the audit log", async () => {
       const successorId = "99999999-9999-4999-8999-999999999999";
-      prisma.user.findUnique
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ suspendedAt: new Date(), providerSub } as never);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ suspendedAt, providerSub } as never);
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(1);
-      prisma.$queryRaw.mockResolvedValue([{ id: successorId, carriedOver: true }]);
+      prisma.$queryRaw.mockImplementation(((sql: TemplateStringsArray) =>
+        Promise.resolve(
+          sql.join("").includes("carriedOver") ? [{ id: successorId, carriedOver: true }] : [],
+        )) as never);
 
-      await service.unsuspendUser(userId, moderatorId);
+      await service.unsuspendUser(userId, moderatorId, { suspendedAt });
 
-      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: successorId }, data: { suspendedAt: null } });
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: successorId }, data: { suspendedAt: null } });
       expect(logger.info).toHaveBeenCalledWith(
         { event: "user.unsuspended", userId: successorId, moderatorId, formerUserId: userId, audit: true },
         expect.any(String),
@@ -530,10 +535,12 @@ describe("PlatformEnforcementService", () => {
 
     it("answers 404 for an id that is neither an account nor a deleted one", async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      prisma.deletedProviderSub.updateMany.mockResolvedValue({ count: 0 });
+      prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(0);
 
-      await expect(service.unsuspendUser(userId, moderatorId)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.unsuspendUser(userId, moderatorId, { suspendedAt })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });

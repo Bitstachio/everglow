@@ -26,6 +26,11 @@ variable "android_package" {
   type = string
 }
 
+variable "admin_dashboard_client_id" {
+  type    = string
+  default = ""
+}
+
 variable "google_client_id" {
   type    = string
   default = ""

@@ -206,6 +206,18 @@ describeDb("event quotas against Postgres", () => {
     expect(await a.eventAccess.count({ where: { eventId } })).toBe(memberLimit);
   });
 
+  it("lets more people join at once than the API has connections, before it has read any plan", async () => {
+    const eventId = await createEvent(await createUser());
+    const joiners = await Promise.all(Array.from({ length: 12 }, () => createUser()));
+    const justStarted = serviceOn(a);
+
+    const outcomes = await Promise.allSettled(
+      joiners.map((joiner) => justStarted.joinByInvitationUrl(joiner, `dbtest-quotas-${eventId}`)),
+    );
+
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(12);
+  });
+
   it.each<[string, (s: EventsService, eventId: string, self: string, other: string) => Promise<unknown>]>([
     ["both leave", (service, eventId, self) => service.leaveEvent(eventId, self)],
     [

@@ -13,7 +13,7 @@ export class SafetyTotalsDto {
   photosAdded: PeriodTotalDto;
 }
 
-/** Reports open right now, whatever the range. */
+/** Reports open right now, whatever the range, without those about the caller. */
 export class OpenReportsDto {
   @ApiProperty({ type: "integer", description: "With the organizers of their event." })
   organizers: number;
@@ -53,6 +53,7 @@ export class DecidedReportsDto {
   medianMinutes: number | null;
 }
 
+/** Without the reports about the caller (docs/moderation.md §8). */
 export class PlatformReportsDto extends DecidedReportsDto {
   @ApiProperty({ type: "integer", description: "After how many hours a report with the moderators is overdue." })
   goalHours: number;

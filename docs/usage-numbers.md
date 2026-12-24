@@ -25,6 +25,8 @@ One row per event, written when its gallery closes, or when the event is deleted
 
 **Every way a gallery ends is covered** by one function, `saveGallerySummary` (`api/src/photos/gallery-summary.ts`). The first call for an event writes the row; later ones change nothing.
 
+**A gallery that opens again is counted once, when it really closes.** Restoring a suspended event can give a closed gallery its days back ([event-quotas.md](./event-quotas.md)). In the same transaction its row and its `GalleryPhotoDay` rows go, and `galleriesClosed` of the day it had closed on goes down by one, if that night was counted already. The next close writes the row anew. `closedEvents` of the nights in between stays as it was measured.
+
 | How it ends                                                                | Where the row is written                                                                 |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | On schedule, or deactivated                                                | `GalleryCloseService`, the only code that sets `galleryClosedAt`                         |
@@ -60,15 +62,15 @@ One row per day for the whole app. `DailyTotalsService` writes it at 00:30 in To
 
 **How things stood when the job ran** can only be measured at that moment:
 
-| Column                                         | Counts                                                                                                                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accounts`, `suspendedAccounts`                | Accounts, without those being deleted. The suspended ones are in both.                                                                                              |
-| `upcomingEvents`, `openEvents`, `closedEvents` | Every event, by the `galleryState` its responses carry ([event-quotas.md](./event-quotas.md)).                                                                      |
-| `suspendedEvents`                              | Events the platform suspended. Each is also in one of the three above.                                                                                              |
-| `photos`, `photoBytes`                         | READY photos and the bytes of their originals. Smaller copies, evidence and unfinished uploads are not in it, and photos kept in a closed gallery for a report are. |
-| `openReports`                                  | Reports still OPEN.                                                                                                                                                 |
+| Column                                         | Counts                                                                                                                                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accounts`, `suspendedAccounts`                | Accounts, without those being deleted. The suspended ones are in both.                                                                                                                        |
+| `upcomingEvents`, `openEvents`, `closedEvents` | Every event, by the `galleryState` its responses carry ([event-quotas.md](./event-quotas.md)).                                                                                                |
+| `suspendedEvents`                              | Events the platform suspended. Each is also in one of the three above.                                                                                                                        |
+| `photos`, `photoBytes`                         | READY photos and the bytes of their originals. Smaller copies, evidence and unfinished uploads are not in it, and photos kept in a closed gallery for a report, a review or a suspension are. |
+| `openReports`                                  | Reports still OPEN.                                                                                                                                                                           |
 
-**Running it again changes nothing.** A day that has a row is never counted again, and two API instances take turns through the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)).
+**Running it again changes nothing.** A day that has a row is never counted again (only a [gallery that opens again](#when-a-gallery-closes-gallerysummary) is taken off it), and two API instances take turns through the job lock ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)).
 
 **When nights were missed,** the next run fills in what happened on each of them, as far back as 14 days (`DAILY_TOTALS_MAX_DAYS`). How things stood then is gone, so those columns stay null. **Null means "not measured", never zero, and nothing fills it in later.** A chart should show a gap. A day further back than that has no row at all, and neither has any day before the job first ran.
 
@@ -112,7 +114,7 @@ A total adds up the days that were counted, and `range.daysCounted` says how man
 
 **What is written the moment it happens has no row for a quiet day.** `GallerySummary` and `LimitRefusalDay` can't say by themselves whether nothing happened on a day without rows, or whether it was before they existed. They began in the same release as `DailyTotals`, so the first day of those says which: a later day without rows is a real zero.
 
-**Events are told by the galleries that closed**, not by those created in the range. Only a summary says how many people added photos without reading the photos, and an event that just opened has not had its chance yet. One that was called off before it opened isn't counted. When the first guest joined, and the length of a gallery, come from the event itself, so those leave out events deleted since. Photos are kept by Toronto day while a gallery's days are those of its event, so near midnight a photo can count toward the day next to its own.
+**Events are told by the galleries that closed**, not by those created in the range. Only a summary says how many people added photos without reading the photos, and an event that just opened has not had its chance yet. One that was called off before it opened isn't counted. When the first guest joined, and the length of a gallery, come from the event itself, so those leave out events deleted since. The days on which photos came also leave out a gallery that wasn't open for just the days it was given: one an organizer closed early, and one that got days back after a suspension. The hourly job closes up to 100 galleries in a run (`GALLERY_CLOSE_BATCH_SIZE`), so when more close on one night, yesterday's numbers about closed galleries are complete only after its next runs. Photos are kept by Toronto day while a gallery's days are those of its event, so near midnight a photo can count toward the day next to its own.
 
 **Refusals are only the requests the API refused** ([event-quotas.md](event-quotas.md), "Counting refusals"). The app stops people before it sends one where it can: the form for a new event gives way to the limit screen, an invite shows that the event is full, and the room left is checked before an upload. None of them is counted, so more people run into a limit than these numbers say. How many the app stops differs per limit, so the three can't be ranked against each other either.
 
@@ -122,6 +124,6 @@ A total adds up the days that were counted, and `range.daysCounted` says how man
 
 **A missed legal deadline shows from the moment it is missed.** Intimate-image reports that are open, and those of them past their 48 hours (`removalDueAt`), are counted as they are now, whatever the range. Once closed, a late one counts as late on the day it closed. So does one that closed as `TARGET_GONE`: that is no verdict, but it happens to such a report only a year after it was filed, when nobody ever decided it.
 
-**A moderator isn't told the reason of a report about themselves** ([moderation.md §8](./moderation.md)). The split by reason leaves those reports out and `aboutCaller` says how many they are, so two moderators can see different numbers there. Every other number counts them for everyone: `GET /admin/reports` already shows the moderator when such a report was filed, its status and its deadline.
+**A moderator isn't told the reason of a report about themselves** ([moderation.md §8](./moderation.md)). The split by reason leaves those reports out and `aboutCaller` says how many they are, so two moderators can see different numbers there. What is open now, and how long moderators took, leave them out as well, since which queue a report is in tells what it is about. Every other number counts them for everyone: `GET /admin/reports` already shows the moderator when such a report was filed, its status and its deadline.
 
 **They are cheap enough for every page load.** They read the stored tables, never the photos. The one exception is where new accounts come from, which nothing stores: it is counted from the accounts of the range that still exist, so it also covers days before the first row, and is a little lower than `newAccounts`, which was counted that night. Someone who left their only event, or whose event was deleted, counts as being in none.

@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { Caller, CALLERS, EventState, World } from "./matrix-world";
+import { HELD_UNTIL, Caller, CALLERS, EventState, World } from "./matrix-world";
 
 /** Callers who mostly get the same answer. Whoever the platform or the guard stops is in none of them. */
 const GROUPS = {
@@ -124,6 +124,9 @@ const platform = (key: string, body?: MatrixRoute["body"], answer: Answer = "204
     { ...MODERATORS_ONLY, dashboardModerator: answer },
     { body, when: { deleted: { dashboardModerator: "404 NOT_FOUND" } } },
   );
+
+/** No event here loses a photo to a decision: the open ones have members, and nothing keeps the closed ones' photos. */
+const NO_LOSS = { photos: 0, event: false };
 
 /** A platform route about the event's own report, which outlives the event. */
 const platformReport = (key: string, body?: MatrixRoute["body"], whenDeleted: Answers = {}): MatrixRoute =>
@@ -446,17 +449,55 @@ export const ROUTES: MatrixRoute[] = [
   platformReport("GET /admin/reports/:reportId/evidence", undefined, {
     dashboardModerator: "403 EVIDENCE_REPORT_CLOSED",
   }),
-  platformReport("PATCH /admin/reports/:reportId", () => ({ action: "DISMISS" }), {
-    dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
-  }),
-  platformReport("PUT /admin/reports/:reportId/hold", () => ({ until: inDays(30), reason: "LEGAL" })),
-  platformReport("DELETE /admin/reports/:reportId/hold"),
-  platformReport("PUT /admin/reports/:reportId/authority-report", () => ({ reference: "CT-1" })),
-  platform("POST /admin/events/:eventId/lift-review"),
+  platformReport(
+    "PATCH /admin/reports/:reportId",
+    () => ({ action: "DISMISS", shown: { loss: NO_LOSS, newestTargetReportAt: inDays(0) } }),
+    {
+      dashboardModerator: "409 REPORT_ALREADY_RESOLVED",
+    },
+  ),
+  platformReport(
+    "PUT /admin/reports/:reportId/hold",
+    () => ({
+      until: inDays(30),
+      reason: "LEGAL",
+      shown: { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null },
+    }),
+    // Deleting the event closed the report, and the page still showed it open.
+    { dashboardModerator: "409 CHANGED_SINCE_SHOWN" },
+  ),
+  event(
+    "DELETE /admin/reports/:reportId/hold",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    {
+      path: ({ reports }) => {
+        const shown = { status: "OPEN", holdUntil: HELD_UNTIL.toISOString(), holdReason: "LEGAL" };
+        return `/admin/reports/${reports.member}/hold?${new URLSearchParams(shown).toString()}`;
+      },
+      // Deleting the event closed the report, and the page still showed it open.
+      when: { deleted: { dashboardModerator: "409 CHANGED_SINCE_SHOWN" } },
+    },
+  ),
+  platformReport("PUT /admin/reports/:reportId/authority-report", () => ({
+    reference: "CT-1",
+    shown: { authorityReference: null, authorityReportedAt: null },
+  })),
+  platform("POST /admin/events/:eventId/lift-review", ({ shown: { underReviewAt } }) => ({
+    shown: { underReviewAt, loss: NO_LOSS },
+  })),
   platform("POST /admin/events/:eventId/suspend"),
-  platform("POST /admin/events/:eventId/restore"),
-  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited" })),
-  platform("DELETE /admin/events/:eventId/cover"),
+  platform("POST /admin/events/:eventId/restore", ({ shown, reportedAt }) => ({
+    shown: { ...shown, loss: NO_LOSS, newestEventReportAt: reportedAt },
+  })),
+  platform("PATCH /admin/events/:eventId", () => ({ title: "Edited", shown: { title: "Matrix party" } })),
+  event(
+    "DELETE /admin/events/:eventId/cover",
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    {
+      path: ({ eventId, coverVersion }) => `/admin/events/${eventId}/cover?coverVersion=${coverVersion}`,
+      when: { deleted: { dashboardModerator: "404 NOT_FOUND" } },
+    },
+  ),
   platform("DELETE /admin/events/:eventId"),
   account(
     "POST /admin/users/:userId/suspend",
@@ -466,6 +507,9 @@ export const ROUTES: MatrixRoute[] = [
   account(
     "POST /admin/users/:userId/unsuspend",
     { ...MODERATORS_ONLY, dashboardModerator: "204" },
-    { path: (world) => `/admin/users/${world.ids.suspended}/unsuspend` },
+    {
+      path: (world) => `/admin/users/${world.ids.suspended}/unsuspend`,
+      body: ({ accountsSuspendedAt }) => ({ shown: { suspendedAt: accountsSuspendedAt } }),
+    },
   ),
 ];
