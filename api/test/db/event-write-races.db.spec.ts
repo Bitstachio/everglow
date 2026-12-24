@@ -16,7 +16,17 @@ import { ApiException } from "src/common/errors/api.exception";
 import { EventsService } from "src/events/events.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { galleryStateOf } from "src/plans/plans.constants";
-import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  addMember,
+  changedAfter,
+  cleanUp,
+  createEvent,
+  createUser,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+  untilOneWaits,
+} from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|eventraces|";
@@ -205,6 +215,21 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
       expect(await failureOf(late.removeUserFromEvent(eventId, hostId, targetId))).toBeInstanceOf(NotFoundException);
     },
   );
+
+  it("lets an organizer delete the event while another removes a member", async () => {
+    const [first, second, targetId] = [await newUser(), await newUser(), await newUser()];
+    const eventId = await newEvent([first, second], { closed: true });
+    await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+    let deleted: Promise<unknown> = Promise.resolve();
+    // The membership is gone, the ban isn't written yet.
+    const removing = changedAfter(a, "EventAccess", "deleteMany", async () => {
+      deleted = failureOf(serviceOn(b).delete(eventId, second));
+      await untilOneWaits(a);
+    });
+
+    expect(await failureOf(serviceOn(a, removing).removeUserFromEvent(eventId, first, targetId))).toBe("succeeded");
+    expect(await deleted).toBe("succeeded");
+  });
 
   it("answers TARGET_NOT_A_MEMBER to removing a member whose account was deleted first", async () => {
     const [hostId, targetId] = [await newUser(), await newUser()];

@@ -125,6 +125,8 @@ describe("UsersService", () => {
     outbox = { drain: jest.fn().mockResolvedValue({ done: 0, failed: 0, givenUp: 0 }) };
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
+    prisma.report.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -929,9 +931,9 @@ describe("UsersService", () => {
         },
         data: { subjectUsername: null },
       });
-      // In the transaction that deletes the row, so the two can't come apart.
-      expect(prisma.reportEvidence.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.user.delete.mock.invocationCallOrder[0],
+      // The delete locks the reports, and the evidence comes after them (account-races.db.spec.ts).
+      expect(prisma.user.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.reportEvidence.updateMany.mock.invocationCallOrder[0],
       );
     });
 

@@ -27,6 +27,8 @@ describe("AccountLookupService", () => {
     prisma.eventAccess.findMany.mockResolvedValue([]);
     prisma.eventBan.findMany.mockResolvedValue([]);
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     service = new AccountLookupService(prisma as unknown as PrismaService, logger as never);
   });
 

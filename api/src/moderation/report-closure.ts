@@ -11,7 +11,8 @@ import {
 } from "generated/prisma/client";
 import { organizersKey } from "src/events/last-organizer";
 import { lockAllForTransaction, lockForTransaction } from "src/prisma/advisory-lock";
-import { SEVERE_REPORT_REASONS } from "./moderation.constants";
+import { PLATFORM_ONLY_REPORT_REASONS, SEVERE_REPORT_REASONS } from "./moderation.constants";
+import { keepModeratorReports } from "./moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
 
 /** Who closes reports as a side effect of a delete, and in which capacity. */
@@ -54,14 +55,15 @@ export const lockEventReports = async (tx: Prisma.TransactionClient, eventId: st
  * The OPEN reports about the event itself that suspending or restoring it
  * settles. Not the intimate-image ones: each asks for one image, the cover, to
  * be removed within 48 hours, and upholding it removes every identical photo
- * in other events for good. Only a verdict on the report decides that
- * (ReportsService.resolveAsPlatform), not a suspension for something else.
+ * in other events for good. Nor the child-safety ones, which may have to be
+ * reported to the authorities (NOT_CHILD_SAFETY). Only a verdict on the report
+ * decides those, not a suspension for something else.
  */
 export const settledWithTheEvent = (eventId: string): Prisma.ReportWhereInput => ({
   eventId,
   targetType: ReportTargetType.EVENT,
   status: ReportStatus.OPEN,
-  reason: { not: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE },
+  reason: { notIn: [...PLATFORM_ONLY_REPORT_REASONS] },
 });
 
 /**
@@ -134,11 +136,14 @@ const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_
  *
  * - The platform deleting it, or an organizer who may close every OPEN report
  *   on it (none is with the platform, filed by them, or about them), has
- *   judged it: they close as ACTIONED, PHOTO_REMOVED.
+ *   judged it: they close as ACTIONED, PHOTO_REMOVED. Child-safety reports
+ *   stay OPEN, each for its own verdict (NOT_CHILD_SAFETY).
  * - Any other delete is not a verdict. Reports that aren't severe and are
  *   still with the organizers close as TARGET_GONE, PHOTO_DELETED. The rest
  *   stay OPEN and move to the platform (TARGET_DELETED), to be judged on their
  *   evidence: deleting a photo doesn't make a serious report go away.
+ * - Whoever deletes it, reports about a moderator stay OPEN, and move to the
+ *   platform if they aren't there yet (keepModeratorReports).
  */
 export const closeReportsOnDeletedPhotos = async (
   tx: Prisma.TransactionClient,
@@ -147,11 +152,12 @@ export const closeReportsOnDeletedPhotos = async (
 ): Promise<DeletedTargetReports> => {
   if (photoIds.length === 0) return { closed: 0, escalated: [] };
 
+  const { settled, moved } = await keepModeratorReports(tx, { photoId: { in: photoIds }, status: ReportStatus.OPEN });
   const open: OpenReport[] = await tx.report.findMany({
-    where: { photoId: { in: photoIds }, status: ReportStatus.OPEN },
+    where: settled,
     select: { id: true, photoId: true, queue: true, reason: true, reporterId: true, reportedUserId: true },
   });
-  if (open.length === 0) return { closed: 0, escalated: [] };
+  if (open.length === 0) return { closed: 0, escalated: moved };
 
   const byPhoto = new Map<string, OpenReport[]>();
   for (const report of open) byPhoto.set(report.photoId!, [...(byPhoto.get(report.photoId!) ?? []), report]);
@@ -161,7 +167,7 @@ export const closeReportsOnDeletedPhotos = async (
   const toPlatform: string[] = [];
   for (const reports of byPhoto.values()) {
     if (judges(closer, reports)) {
-      removed.push(...reports.map((report) => report.id));
+      removed.push(...reports.filter((report) => report.reason !== ReportReason.CHILD_SAFETY).map(({ id }) => id));
       continue;
     }
     for (const report of reports) {
@@ -188,7 +194,7 @@ export const closeReportsOnDeletedPhotos = async (
   ]);
   const escalated = await escalateToPlatform(tx, toPlatform, ReportEscalation.TARGET_DELETED);
 
-  return { closed: actioned.count + targetGone.count, escalated };
+  return { closed: actioned.count + targetGone.count, escalated: [...moved, ...escalated] };
 };
 
 /** Whether this delete is a verdict on every OPEN report about the photo. */

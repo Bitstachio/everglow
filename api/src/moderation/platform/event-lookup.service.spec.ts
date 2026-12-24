@@ -29,9 +29,14 @@ describe("EventLookupService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma = mockDeep<PrismaClient>();
+    // Nothing is about the moderator.
+    prisma.report.findMany.mockResolvedValue([]);
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
+    prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
     prisma.event.findMany.mockResolvedValue([event] as never);
     prisma.plan.findUnique.mockResolvedValue(plan as never);
     prisma.eventAccess.findMany.mockResolvedValue([]);
+    prisma.user.findMany.mockResolvedValue([]);
     (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.report.groupBy as jest.Mock).mockResolvedValue([]);
@@ -58,6 +63,17 @@ describe("EventLookupService", () => {
         ],
       ]);
       expect(JSON.stringify(logger.info.mock.calls).toLowerCase()).not.toContain("lake");
+    });
+
+    it("logs a search that found nothing too", async () => {
+      prisma.event.findMany.mockResolvedValue([]);
+
+      await expect(service.search(moderatorId, { q: eventId })).resolves.toEqual({ items: [], nextCursor: null });
+
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.listed", eventIds: [], searchedBy: "id" }),
+        expect.any(String),
+      );
     });
 
     it("counts for the whole page at once, not for each event", async () => {

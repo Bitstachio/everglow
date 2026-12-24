@@ -147,7 +147,7 @@ describeDbSuite("platform report list")("the dashboard's report list on Postgres
       expect(first.items[0].evidence).toBeNull();
       expect(second.items.map(({ id }) => id)).toEqual([later]);
       expect(second.nextCursor).toBeNull();
-      expect(first.aboutCaller.map(({ report }) => report.id)).toEqual([own]);
+      expect(first.aboutCaller.map((report) => report.id)).toEqual([own]);
     });
 
     it("lists closed reports from the last one closed, each once", async () => {
@@ -179,7 +179,7 @@ describeDbSuite("platform report list")("the dashboard's report list on Postgres
       const second = await list({ limit: 2, cursor: first.nextCursor! });
 
       expect(first.items.map(({ id }) => id)).toEqual(others.slice(0, 2));
-      expect(first.aboutCaller.map(({ report }) => report.id)).toEqual([own]);
+      expect(first.aboutCaller.map((report) => report.id)).toEqual([own]);
       expect(second.items.map(({ id }) => id)).toEqual(others.slice(2));
       expect(second).toMatchObject({ aboutCaller: [], nextCursor: null });
     });
@@ -198,15 +198,20 @@ describeDbSuite("platform report list")("the dashboard's report list on Postgres
       ]) {
         expect(await list({ ...query, limit: 1 })).toEqual(nothing);
       }
-      expect((await list()).aboutCaller.map(({ report }) => report.id)).toEqual([own]);
+      expect((await list()).aboutCaller.map((report) => report.id)).toEqual([own]);
     });
 
-    it("is still kept apart by where it waits and its state", async () => {
-      await newReport({ reportedUserId: moderatorId, queue: ReportQueue.ORGANIZERS });
+    // Child safety goes straight to the platform, so the queue would say what it is about.
+    it("is listed whatever queue was asked for, and still by its state", async () => {
+      const waiting = await newReport({ reportedUserId: moderatorId, queue: ReportQueue.ORGANIZERS });
+      const escalated = await newReport({ reportedUserId: moderatorId, reason: ReportReason.CHILD_SAFETY });
 
-      expect((await list()).aboutCaller).toEqual([]);
-      expect((await list({ queue: ["ORGANIZERS"] })).aboutCaller).toHaveLength(1);
-      expect((await list({ queue: ["ORGANIZERS"], status: ["ACTIONED"] })).aboutCaller).toEqual([]);
+      for (const queue of [undefined, ["PLATFORM"], ["ORGANIZERS"]] as (ReportQueue[] | undefined)[]) {
+        const { items, aboutCaller } = await list({ queue });
+        expect(items).toEqual([]);
+        expect(aboutCaller.map((report) => report.id).sort()).toEqual([waiting, escalated].sort());
+      }
+      expect((await list({ status: ["ACTIONED"] })).aboutCaller).toEqual([]);
     });
   });
 });

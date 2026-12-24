@@ -108,10 +108,10 @@ describe("PlatformReportMapper", () => {
     }
   });
 
-  it("gives a moderator only the id, status, age, deadline and turn of a report about them", () => {
+  it("gives a moderator only the id, status, age and deadline of a report about them", () => {
     const page = PlatformReportMapper.toListResponseDto({
       items: [],
-      aboutCaller: [{ report: report({ note: "Look at this" }), waitsForAnotherModerator: true }],
+      aboutCaller: [report({ note: "Look at this" })],
       nextCursor: null,
     });
 

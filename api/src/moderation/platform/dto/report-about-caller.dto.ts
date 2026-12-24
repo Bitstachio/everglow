@@ -20,8 +20,8 @@ export class ReportAboutCallerDto {
 
   @ApiProperty({
     description:
-      "True while another moderator can act on it: until then its own page, evidence and hold answer 403 " +
-      "CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.",
+      "Always true: a moderator never handles a report about themselves. Its own page, evidence and hold answer 403 " +
+      "CANNOT_HANDLE_OWN_REPORT.",
   })
   waitsForAnotherModerator: boolean;
 }

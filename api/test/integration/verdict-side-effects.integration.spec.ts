@@ -81,6 +81,8 @@ describe("Verdict side effects (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
@@ -161,6 +163,7 @@ describe("Verdict side effects (integration)", () => {
             { id: { not: TEST_REPORT_ID } },
             { status: "OPEN" },
             { eventId: TEST_EVENT_ID, reportedUserId: TEST_TARGET_USER_ID, OR: [{ targetType: "MEMBER" }] },
+            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
           ],
         },
         data: expect.objectContaining({ closedReason: "MEMBER_REMOVED", closedByRole: "PLATFORM" }) as unknown,
@@ -485,6 +488,7 @@ describe("Verdict side effects (integration)", () => {
 
     it("leaves an account the moderator has an open report about to another one", async () => {
       asModeratorWith({ platformRole: null });
+      prisma.report.count.mockResolvedValue(0);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([
         { eventId: TEST_EVENT_ID, reporterId: TEST_USER_ID, reportedUserId: TEST_TARGET_USER_ID },

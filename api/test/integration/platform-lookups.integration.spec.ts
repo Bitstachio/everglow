@@ -9,7 +9,7 @@ import { TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
 import { TEST_EVENT_ID, buildEvent } from "./helpers/events.fixtures";
-import { TEST_BLOCK_ID, asModerator } from "./helpers/moderation.fixtures";
+import { TEST_BLOCK_ID, asModerator, withOpenReports } from "./helpers/moderation.fixtures";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -34,6 +34,7 @@ describe("Platform lookups (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     asModerator(prisma);
+    prisma.user.findMany.mockResolvedValue([]);
   });
 
   describe("GET /admin/users", () => {
@@ -198,7 +199,7 @@ describe("Platform lookups (integration)", () => {
       const member = { id: TEST_BLOCK_ID, createdAt: TEST_NOW, accessLevel: "ORGANIZER", user: buildUserWithDetails() };
       // Its gallery is closed, so the photos only the review keeps go with either decision.
       prisma.event.findUnique.mockResolvedValue({ ...event, _count: { eventAccesses: 1 } } as never);
-      prisma.report.count.mockResolvedValue(2);
+      withOpenReports(prisma, 2);
       prisma.report.findMany.mockResolvedValue([]);
       prisma.photo.count.mockResolvedValue(3);
       prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
@@ -206,7 +207,9 @@ describe("Platform lookups (integration)", () => {
       (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
       (prisma.report.groupBy as jest.Mock).mockResolvedValue([{ queue: "PLATFORM", _count: { _all: 2 } }]);
       prisma.report.findFirst.mockResolvedValue({ createdAt: TEST_NOW } as never);
-      prisma.eventAccess.findMany.mockResolvedValue([member] as never);
+      // The one who asks organizes none.
+      prisma.eventAccess.findMany.mockImplementation(((args: { where: object }) =>
+        Promise.resolve("userId" in args.where ? [] : [member])) as never);
 
       const response = await get(`events/${event.id}`).expect(200);
 

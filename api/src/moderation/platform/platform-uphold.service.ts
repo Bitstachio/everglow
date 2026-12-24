@@ -15,12 +15,14 @@ import type { MemberPhotos } from "src/events/event-membership";
 import { PrismaService } from "src/prisma/prisma.service";
 import { recordAdminAction } from "../admin-audit";
 import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
-import { assertNotAboutModerator, assertNotOwnCase } from "../own-case";
+import { isModeratorReport } from "../moderator-reports";
+import { assertNotAboutModerator, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { lockEventReports } from "../report-closure";
 
 /**
- * UPHOLD: a child-safety report about a member or an event was right, and what
- * it is about has already been dealt with (docs/moderation.md §3). No removal
+ * UPHOLD: a report about a member or an event was right, and what it is about
+ * has already been dealt with (docs/moderation.md §3). For the reports that
+ * closes nothing else: about child safety, or about a moderator. No removal
  * can say that: Remove Member refuses the event's only organizer and an account
  * that is gone, and a report about the event has no removal at all. Dismissing
  * a true report would leave a false record of a legal matter.
@@ -48,8 +50,8 @@ export class PlatformUpholdService {
     });
     if (!report) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Report", "ID", reportId));
     const refusal = () => new ApiException("CANNOT_RESOLVE_OWN_REPORT", { reportId });
-    // First of all: UPHOLD is for child safety only, so any other answer would
-    // tell a reported moderator whether that is what theirs is about.
+    // First of all: any other answer would tell a reported moderator what kind
+    // of report theirs is.
     await assertNotAboutModerator(this.prisma, moderatorId, report, refusal);
     if (memberPhotos) {
       throw new BadRequestException(
@@ -57,27 +59,24 @@ export class PlatformUpholdService {
       );
     }
     if (report.status !== ReportStatus.OPEN) throw new ApiException("REPORT_ALREADY_RESOLVED", { reportId });
-    if (report.reason !== ReportReason.CHILD_SAFETY || report.targetType === ReportTargetType.PHOTO) {
+    if (!(await this.isForUphold(report))) {
       throw new BadRequestException(
         RESPONSE_TEMPLATES.INVALID_VALUE(
           "action",
           PLATFORM_RESOLUTION_ACTIONS.UPHOLD,
-          "used on child-safety reports about a member or an event only",
+          "used on reports about a member or an event only, for child safety or about a moderator, and never on an " +
+            "intimate image",
         ),
       );
     }
 
-    const { upheld, ownCase } = await this.prisma.$transaction(async (tx) => {
+    const upheld = await this.prisma.$transaction(async (tx) => {
       await lockEventReports(tx, report.eventId);
-      const ownCase = await assertNotOwnCase(
-        tx,
-        moderatorId,
-        {
-          reports: { id: reportId },
-          eventId: report.targetType === ReportTargetType.EVENT ? report.eventId : null,
-        },
-        refusal,
-      );
+      const reports = { id: reportId };
+      const { targetType, eventId } = report;
+      await (targetType === ReportTargetType.EVENT && eventId
+        ? assertNotOwnEvent(tx, moderatorId, eventId, reports, refusal)
+        : assertNotOwnCase(tx, moderatorId, reports, refusal));
       const closedReason =
         report.targetType === ReportTargetType.EVENT
           ? await this.whatWasDoneToTheEvent(tx, report)
@@ -100,10 +99,9 @@ export class PlatformUpholdService {
         actorId: moderatorId,
         reportId,
         eventId: upheld.eventId,
-        ownCase,
         details: { closedReason, authorityReported: upheld.authorityReportedAt !== null },
       });
-      return { upheld, ownCase };
+      return upheld;
     });
 
     this.logger.info(
@@ -121,11 +119,21 @@ export class PlatformUpholdService {
         closedByRole: upheld.closedByRole,
         closedReports: 1,
         authorityReported: upheld.authorityReportedAt !== null,
-        ownCase,
         audit: true,
       },
-      "Child-safety report upheld by the platform",
+      "Report upheld by the platform",
     );
+  }
+
+  /**
+   * An image has a removal that upholds its report, also once it is gone. An
+   * intimate one needs it even when the event is suspended: it takes the cover
+   * down, and every identical photo with it.
+   */
+  private async isForUphold(report: Report): Promise<boolean> {
+    if (report.targetType === ReportTargetType.PHOTO) return false;
+    if (report.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) return false;
+    return report.reason === ReportReason.CHILD_SAFETY || (await isModeratorReport(this.prisma, report));
   }
 
   private async whatWasDoneToTheEvent(tx: Prisma.TransactionClient, report: Report): Promise<ReportClosedReason> {

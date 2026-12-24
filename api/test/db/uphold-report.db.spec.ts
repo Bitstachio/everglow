@@ -9,7 +9,7 @@
  * holding no moderators. It creates its own users and events and deletes them
  * afterwards. The logger is a stub.
  */
-import { BadRequestException, HttpException } from "@nestjs/common";
+import { HttpException } from "@nestjs/common";
 import {
   AccessLevel,
   AdminAuditAction,
@@ -332,11 +332,21 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
     });
 
-    it("is theirs when nobody else is left, and is recorded as their own", async () => {
+    it("is one about an event in which another report about them is open", async () => {
+      const second = await newModerator();
+      const reportId = await newReport(aboutEvent);
+      await newReport({ reportedUserId: moderatorId });
+      await suspendEvent();
+      expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      await uphold(reportId, second);
+      expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedById: second });
+    });
+
+    it("stays open when nobody else is left", async () => {
       const reportId = await newReport({ reporterId: moderatorId });
       await suspendMember();
-      await uphold(reportId);
-      expect(await entries()).toMatchObject([{ action: "REPORT_UPHELD", ownCase: true }]);
+      expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await entries()).toEqual([]);
     });
   });
 
@@ -395,13 +405,6 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
         expect(answers).toEqual(answers.map(() => [403, refusal.getResponse()]));
       }
       expect(await entries()).toEqual([]);
-    });
-
-    it("is answered by what it says when nobody else is left, since they may open it then", async () => {
-      const reportId = await aboutThem.MEMBER();
-      expect(await outcomeOf(uphold(reportId))).toBe("REPORTED_MEMBER_STILL_ACTIVE");
-      await prisma.report.update({ where: { id: reportId }, data: { reason: ReportReason.HARASSMENT } });
-      expect(await outcomeOf(uphold(reportId))).toBeInstanceOf(BadRequestException);
     });
 
     it("doesn't show them that it was upheld", async () => {

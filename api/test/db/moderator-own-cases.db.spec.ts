@@ -1,7 +1,7 @@
 /**
  * Who may decide a case a platform moderator is part of, against a real
  * Postgres: what makes it theirs is read from the reports, the event's
- * organizers and the other moderators (docs/moderation.md §8). Opt-in locally:
+ * organizers (docs/moderation.md §8). Opt-in locally:
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  *
@@ -20,6 +20,9 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
+import { isNobodyFree } from "src/moderation/own-case";
+import { EventLookupService } from "src/moderation/platform/event-lookup.service";
+import { EventPlanService } from "src/plans/event-plan.service";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
@@ -126,14 +129,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   const verdict = (reportId: string, action: ReportResolutionAction) => (callerId: string) =>
     reports.resolveAsPlatform(reportId, callerId, action);
 
-  /** What the audit log says about the last decision. */
-  const loggedOwnCase = () => {
-    const calls = logger.info.mock.calls.concat(logger.warn.mock.calls) as [{ ownCase?: boolean }][];
-    return calls
-      .map(([line]) => line.ownCase)
-      .filter((ownCase) => ownCase !== undefined)
-      .at(-1);
-  };
   const leaveNobodyElse = () => prisma.user.update({ where: { id: anotherModeratorId }, data: { platformRole: null } });
 
   beforeAll(async () => {
@@ -289,7 +284,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   });
 
   describe.each(everyCase)("%s", (_name, code, arrange) => {
-    it("waits for another moderator, who can decide it", async () => {
+    it("is refused for them, and open to a moderator who is no part of it", async () => {
       const decide = await arrange();
       const before = await state();
 
@@ -297,15 +292,16 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await state()).toEqual(before);
 
       expect(await outcomeOf(decide(anotherModeratorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(false);
     });
 
-    it("is theirs to decide when they are the only moderator, and is logged as their own", async () => {
+    it("is nobody's to decide while every moderator is part of it, until someone else has the role", async () => {
       await leaveNobodyElse();
       const decide = await arrange();
+      const before = await state();
 
-      expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(true);
+      expect(await outcomeOf(decide(moderatorId))).toBe(code);
+      expect(await state()).toEqual(before);
+      expect(await outcomeOf(decide(await newModerator()))).toBe("succeeded");
     });
   });
 
@@ -331,7 +327,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       await reports.resolveAsPlatform(reportId, anotherModeratorId, "DISMISS");
 
       expect(await suspend(reporterId)).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(false);
     });
 
     it("lets them remove a member from another event, and stop an event or a photo", async () => {
@@ -346,18 +341,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(enforcement.suspendEvent(elsewhere, moderatorId))).toBe("succeeded");
     });
 
-    it("marks every suspension as their own case when nobody else can act, not only the reporter's", async () => {
-      await newReport({ reportedUserId: moderatorId });
-      await leaveNobodyElse();
-
-      for (const userId of [reporterId, memberId]) {
-        expect(await suspend(userId)).toBe("succeeded");
-        expect(loggedOwnCase()).toBe(true);
-      }
-      const entries = await prisma.adminAuditEntry.findMany({ where: { actorId: moderatorId } });
-      expect(entries.map(({ ownCase }) => ownCase)).toEqual([true, true]);
-    });
-
     it("frees two reported moderators as soon as they decide each other's report", async () => {
       const aboutThem = await newReport({ reportedUserId: moderatorId });
       const aboutTheOther = await newReport({ reportedUserId: anotherModeratorId });
@@ -366,28 +349,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(verdict(aboutTheOther, "DISMISS")(moderatorId))).toBe("succeeded");
       expect(await outcomeOf(verdict(aboutThem, "DISMISS")(anotherModeratorId))).toBe("succeeded");
       expect(await suspend(reporterId)).toBe("succeeded");
-    });
-  });
-
-  describe("another moderator who can't take the case", () => {
-    const unavailable: [string, () => Promise<unknown>][] = [
-      [
-        "is suspended",
-        () => prisma.user.update({ where: { id: anotherModeratorId }, data: { suspendedAt: new Date() } }),
-      ],
-      [
-        "is deleting their account",
-        () => prisma.user.update({ where: { id: anotherModeratorId }, data: { deletionStartedAt: new Date() } }),
-      ],
-      ["reported the same member", () => newReport({ reporterId: anotherModeratorId })],
-    ];
-
-    it.each(unavailable)("who %s doesn't hold it up", async (_why, arrange) => {
-      await arrange();
-      const reportId = await newReport({ reporterId: moderatorId });
-
-      expect(await outcomeOf(reports.resolveAsPlatform(reportId, moderatorId, "DISMISS"))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(true);
     });
   });
 
@@ -416,7 +377,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(verdict(filed, "DISMISS")(anotherModeratorId))).toBe("succeeded");
       expect(await outcomeOf(moderation.openReport(aboutThem, anotherModeratorId))).toBe("succeeded");
       expect(await outcomeOf(enforcement.suspendEvent(eventId, anotherModeratorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(false);
     });
 
     it("can't suspend them, nor be suspended by them", async () => {
@@ -430,30 +390,220 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     });
   });
 
-  describe("a moderator who filed a report about another one", () => {
-    it("decides it when the two are alone, and the other one doesn't", async () => {
-      const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });
+  // The runbook says what to do then (api/docs/moderation-runbook.md).
+  it("leaves the removal of two moderators who are both reported in the event to a third one", async () => {
+    const reported = [moderatorId, anotherModeratorId];
+    const about: string[] = [];
+    for (const reportedUserId of reported) {
+      await addMember(prisma, eventId, reportedUserId, AccessLevel.PARTICIPANT);
+      about.push(await newReport({ reportedUserId }));
+    }
 
-      expect(await outcomeOf(moderation.openReport(reportId, moderatorId))).toBe("CANNOT_HANDLE_OWN_REPORT");
-      expect(await outcomeOf(reports.resolveAsPlatform(reportId, moderatorId, "DISMISS"))).toBe(
-        "CANNOT_RESOLVE_OWN_REPORT",
-      );
+    expect(await outcomeOf(verdict(about[1], "REMOVE_MEMBER")(moderatorId))).toBe("OWN_REPORT_WAITS");
+    expect(await outcomeOf(verdict(about[0], "REMOVE_MEMBER")(anotherModeratorId))).toBe("OWN_REPORT_WAITS");
 
-      expect(await outcomeOf(moderation.openReport(reportId, anotherModeratorId))).toBe("succeeded");
-      expect(await outcomeOf(reports.resolveAsPlatform(reportId, anotherModeratorId, "DISMISS"))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(true);
+    await prisma.user.update({ where: { id: reporterId }, data: { platformRole: "MODERATOR" } });
+    await prisma.report.updateMany({ where: { id: { in: about } }, data: { reporterId: null } });
+    for (const id of about) expect(await outcomeOf(verdict(id, "REMOVE_MEMBER")(reporterId))).toBe("succeeded");
+    expect(await prisma.eventAccess.count({ where: { eventId, userId: { in: reported } } })).toBe(0);
+  });
+
+  // What only a decision needs is kept from whoever may not take it, and from nobody else: they send it back, so
+  // without it they could never decide.
+  describe("what a decision on an event under review would delete, with its gallery closed", () => {
+    const lookup = new EventLookupService(prisma as never, new EventPlanService(prisma as never), logger as never);
+    const upheld = { status: ReportStatus.ACTIONED, resolvedAt: new Date() };
+    const everyPhoto = { photos: 1, event: false };
+    // The report about an event that a moderator organizes is about them, so a restore leaves it OPEN, and with it the
+    // review that keeps the photos (docs/moderation.md §3).
+    const restored = (isAboutModerator: boolean) => ({
+      lossIfRestored: isAboutModerator ? { photos: 0, event: false } : everyPhoto,
+      newestEventReportAt: isAboutModerator ? null : (expect.any(Date) as Date),
+    });
+    let reportId: string;
+    beforeEach(async () => {
+      const [galleryOpensAt, galleryClosesAt] = [48, 1].map((hours) => new Date(Date.now() - hours * 60 * 60 * 1000));
+      const closed = { galleryOpensAt, galleryClosesAt, galleryClosedAt: galleryClosesAt };
+      await prisma.event.update({ where: { id: eventId }, data: closed });
     });
 
-    it("leaves it to a third one, who is no part of it", async () => {
-      const thirdModeratorId = await newModerator();
-      const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });
+    const pageOf = async (callerId: string) => {
+      const opened = await lookup.open(callerId, eventId);
+      const { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt } = opened;
+      const report = await moderation.getReport(reportId);
+      return {
+        event: { lossIfRestored, lossIfReviewEnds, lossIfSuspended, newestEventReportAt },
+        report: {
+          loss: await reports.lossIfDismissed(report, callerId),
+          newestTargetReportAt: await reports.newestTargetReportAt(report, callerId),
+        },
+      };
+    };
+    type Page = Awaited<ReturnType<typeof pageOf>>;
+    const sentBack: [string, (callerId: string, page: Page) => Promise<unknown>][] = [
+      [
+        "restore",
+        async (callerId, { event }) =>
+          enforcement.restoreEvent(eventId, callerId, {
+            ...(await eventAsShown(prisma, eventId, "RESTORE")),
+            loss: event.lossIfRestored!,
+            newestEventReportAt: event.newestEventReportAt,
+          }),
+      ],
+      [
+        "end the review of",
+        async (callerId, { event }) =>
+          moderation.liftReview(eventId, callerId, {
+            ...(await eventAsShown(prisma, eventId, "END_REVIEW")),
+            loss: event.lossIfReviewEnds!,
+          }),
+      ],
+      ["suspend", (callerId, { event }) => enforcement.suspendEvent(eventId, callerId, event.lossIfSuspended!)],
+      [
+        "dismiss the report about",
+        (callerId, { report }) => reports.resolveAsPlatform(reportId, callerId, "DISMISS", undefined, report),
+      ],
+    ];
+    const theirOwn: [string, () => Promise<unknown>, isAboutModerator?: boolean][] = [
+      ["they organize", () => organize(moderatorId), true],
+      ["with an open report about them", () => newReport({ reportedUserId: moderatorId })],
+      ["they reported", () => prisma.report.update({ where: { id: reportId }, data: { reporterId: moderatorId } })],
+      ["with an upheld report about them", () => newReport({ reportedUserId: moderatorId, ...upheld })],
+    ];
+    it.each(sentBack)(
+      "lets a moderator who is no part of it %s the event with what their page showed",
+      async (_does, act) => {
+        reportId = await newReport(aboutEvent());
+        const page = await pageOf(moderatorId);
 
-      expect(await outcomeOf(reports.resolveAsPlatform(reportId, anotherModeratorId, "DISMISS"))).toBe(
-        "CANNOT_RESOLVE_OWN_REPORT",
-      );
-      expect(await outcomeOf(reports.resolveAsPlatform(reportId, thirdModeratorId, "DISMISS"))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(false);
+        expect(page.event).toMatchObject({ lossIfRestored: everyPhoto, lossIfReviewEnds: everyPhoto });
+        expect(page.report).toMatchObject({ loss: everyPhoto, newestTargetReportAt: page.event.newestEventReportAt });
+        expect(await outcomeOf(act(moderatorId, page))).toBe("succeeded");
+      },
+    );
+
+    it.each(theirOwn)("isn't shown for an event %s", async (_which, arrange, isAboutModerator = false) => {
+      reportId = await newReport(aboutEvent());
+      await arrange();
+      const page = await pageOf(moderatorId);
+
+      expect(page.event).toEqual({
+        lossIfRestored: null,
+        lossIfReviewEnds: null,
+        lossIfSuspended: null,
+        newestEventReportAt: null,
+      });
+      expect(page.report.loss).toBeNull();
+      // The rule comes before any comparison with it, which would tell them as much.
+      for (const [does, act] of sentBack) {
+        const refusal = does.startsWith("dismiss") ? "CANNOT_RESOLVE_OWN_REPORT" : "CANNOT_DECIDE_OWN_CASE";
+        expect(await outcomeOf(act(moderatorId, page))).toBe(refusal);
+      }
+      expect((await pageOf(anotherModeratorId)).event).toMatchObject(restored(isAboutModerator));
     });
+
+    it("isn't shown on a report about them", async () => {
+      photoId = await createPhoto(prisma, eventId, moderatorId);
+      reportId = await newReport({ ...aboutPhoto(), reportedUserId: moderatorId });
+
+      expect((await pageOf(moderatorId)).report).toEqual({ loss: null, newestTargetReportAt: null });
+    });
+  });
+
+  it("leaves the reports about them out of an event's open reports, in the list and on its page", async () => {
+    await newReport();
+    await newReport({ reportedUserId: moderatorId });
+    const lookup = new EventLookupService(prisma as never, new EventPlanService(prisma as never), logger as never);
+    const countsFor = async (callerId: string) => {
+      const { items } = await lookup.search(callerId, { q: eventId });
+      return [items[0].openReportCount, (await lookup.open(callerId, eventId)).openReports.organizers];
+    };
+
+    expect(await countsFor(moderatorId)).toEqual([1, 1]);
+    expect(await countsFor(anotherModeratorId)).toEqual([2, 2]);
+  });
+
+  it.each<[string, () => Promise<string>]>([
+    ["a report", () => newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId })],
+    [
+      "a report about an event",
+      async () => {
+        await organize(moderatorId);
+        return newReport({ ...aboutEvent(), reporterId: anotherModeratorId });
+      },
+    ],
+  ])("says that nobody is free to decide %s until someone else has the role", async (_what, arrange) => {
+    const reportId = await arrange();
+    expect(await isNobodyFree(prisma, reportId)).toBe(true);
+
+    await newModerator();
+    expect(await isNobodyFree(prisma, reportId)).toBe(false);
+  });
+
+  it.each<[string, boolean, string, () => Promise<unknown>]>([
+    [
+      "free when they only filed another report about it",
+      false,
+      "succeeded",
+      () => newReport({ ...aboutEvent(), reporterId: moderatorId, reason: ReportReason.SPAM }),
+    ],
+    [
+      "not free while a report in it is about them",
+      true,
+      "CANNOT_RESOLVE_OWN_REPORT",
+      () => newReport({ reportedUserId: moderatorId }),
+    ],
+  ])(
+    "says of the only moderator, for a report about an event, that they are %s",
+    async (_, nobody, outcome, arrange) => {
+      await leaveNobodyElse();
+      await arrange();
+      const reportId = await newReport({ ...aboutEvent(), reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE });
+
+      expect(await isNobodyFree(prisma, reportId)).toBe(nobody);
+      expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe(outcome);
+    },
+  );
+
+  it("says that a moderator is free who only filed another report on the same photo of a moderator", async () => {
+    photoId = await createPhoto(prisma, eventId, anotherModeratorId);
+    const onTheirPhoto = { ...aboutPhoto(), reportedUserId: anotherModeratorId };
+    await newReport({ ...onTheirPhoto, reporterId: moderatorId });
+    const reportId = await newReport(onTheirPhoto);
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(false);
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
+  });
+
+  it("says that a moderator is free who only filed a child-safety report on the same photo", async () => {
+    await leaveNobodyElse();
+    photoId = await createPhoto(prisma, eventId, memberId);
+    const onThePhoto = { ...aboutPhoto(), reportedUserId: memberId };
+    await newReport({ ...onThePhoto, reporterId: moderatorId, reason: ReportReason.CHILD_SAFETY });
+    const reportId = await newReport({ ...onThePhoto, reason: ReportReason.SPAM });
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(false);
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
+  });
+
+  it("says that nobody is free when both reports on the photo are for child safety", async () => {
+    await leaveNobodyElse();
+    photoId = await createPhoto(prisma, eventId, memberId);
+    const onThePhoto = { ...aboutPhoto(), reportedUserId: memberId, reason: ReportReason.CHILD_SAFETY };
+    await newReport({ ...onThePhoto, reporterId: moderatorId });
+    const reportId = await newReport(onThePhoto);
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(true);
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+  });
+
+  it("leaves a report one moderator filed about another to a third one", async () => {
+    const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });
+
+    for (const callerId of [moderatorId, anotherModeratorId]) {
+      expect(await outcomeOf(verdict(reportId, "DISMISS")(callerId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+    }
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(await newModerator()))).toBe("succeeded");
   });
 
   describe("a report about the moderator", () => {
@@ -514,24 +664,14 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       actions.map(([done, act]) => [about, done, arrange, act] as const),
     );
 
-    it.each(everyAction)("%s is %s by another moderator, not by them", async (_about, _done, arrange, act) => {
+    it.each(everyAction)("%s is %s by another moderator, never by them", async (_about, _done, arrange, act) => {
       const reportId = await arrange();
       const before = await state();
 
       expect(await outcomeOf(act(reportId, moderatorId))).toBe("CANNOT_HANDLE_OWN_REPORT");
       expect(await state()).toEqual(before);
-      expect(loggedOwnCase()).toBeUndefined();
 
       expect(await outcomeOf(act(reportId, anotherModeratorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(false);
-    });
-
-    it.each(everyAction)("%s is %s by them when nobody else can, and logged", async (_about, _done, arrange, act) => {
-      await leaveNobodyElse();
-      const reportId = await arrange();
-
-      expect(await outcomeOf(act(reportId, moderatorId))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(true);
     });
 
     it.each(aboutThem)("%s is listed apart for them, without its details", async (_about, arrange) => {
@@ -549,11 +689,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       const others = await list(anotherModeratorId);
       expect(others.aboutCaller).toEqual([]);
       expect(others.items).toEqual([expect.objectContaining({ id: reportId, reporterId, note: NOTE })]);
-
-      await leaveNobodyElse();
-      expect((await list(moderatorId)).aboutCaller).toEqual([
-        expect.objectContaining({ id: reportId, waitsForAnotherModerator: false }),
-      ]);
     });
 
     it("is announced before and after its 48-hour deadline, and still waits for another moderator", async () => {
@@ -613,7 +748,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
       for (const reportId of [filed, aboutMember]) {
         expect(await outcomeOf(moderation.openReport(reportId, moderatorId))).toBe("succeeded");
-        expect(loggedOwnCase()).toBe(false);
       }
     });
   });
@@ -635,6 +769,51 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(enforcement.suspendEvent(eventId, moderatorId))).toBe("succeeded");
     });
 
+    describe.each([
+      ["about them", () => newReport({ reportedUserId: moderatorId })],
+      [
+        "about their photo",
+        async () => {
+          photoId = await createPhoto(prisma, eventId, moderatorId);
+          return newReport({ ...aboutPhoto(), reportedUserId: moderatorId });
+        },
+      ],
+      [
+        "about a cover they set",
+        async () => {
+          const id = await newReport(aboutEvent());
+          await prisma.reportEvidence.create({ data: { reportId: id, subjectUserId: moderatorId } });
+          return id;
+        },
+      ],
+      [
+        "about the event, which they organized then",
+        async () => {
+          await organize(moderatorId);
+          const id = await newReport(aboutEvent());
+          await prisma.eventAccess.deleteMany({ where: { eventId, userId: moderatorId } });
+          return id;
+        },
+      ],
+    ] satisfies [string, () => Promise<string>][])("is an event with a report %s", (_about, arrange) => {
+      const isTheirs = async (decide: Decision) => (await outcomeOf(decide(moderatorId))) === "CANNOT_DECIDE_OWN_CASE";
+
+      it.each(eventDecisions)("that was dismissed: %s", async (_name, decide) => {
+        const reportId = await arrange();
+        expect(await isTheirs(decide)).toBe(true);
+        expect(await outcomeOf(verdict(reportId, "DISMISS")(anotherModeratorId))).toBe("succeeded");
+
+        expect(await outcomeOf(decide(moderatorId))).toBe("succeeded");
+      });
+
+      it.each([ReportStatus.ACTIONED, ReportStatus.TARGET_GONE])("unless it was closed as %s", async (status) => {
+        const reportId = await arrange();
+        await prisma.report.update({ where: { id: reportId }, data: { status, resolvedAt: new Date() } });
+
+        for (const [, decide] of eventDecisions) expect(await isTheirs(decide)).toBe(true);
+      });
+    });
+
     it("is a report about somebody else in an event they organize", async () => {
       await organize(moderatorId);
       const reportId = await newReport();
@@ -646,7 +825,6 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       const reportId = await newReport({ reporterId: null });
 
       expect(await outcomeOf(reports.resolveAsPlatform(reportId, moderatorId, "DISMISS"))).toBe("succeeded");
-      expect(loggedOwnCase()).toBe(false);
     });
   });
 });

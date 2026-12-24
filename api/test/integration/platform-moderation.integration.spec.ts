@@ -31,6 +31,7 @@ import {
   TEST_REPORT_ID,
   adminRoutePath,
   asModerator,
+  withOpenReports,
   buildFailingEvidenceStream,
   buildReport,
   buildReportWithEvidence,
@@ -64,6 +65,8 @@ describe("Platform moderation (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
   });
@@ -694,18 +697,6 @@ describe("Platform moderation (integration)", () => {
 
       expect(opened.body).toMatchObject({ data: { newestTargetReportAt: createdAt.toISOString() } });
     });
-
-    it("is null for a report about the caller that nobody else can decide, counting nothing", async () => {
-      prisma.report.findUnique.mockResolvedValue(buildReportWithEvidence({ reportedUserId: TEST_USER_ID }) as never);
-      prisma.user.findMany.mockResolvedValue([]);
-
-      const opened = await request(httpServer).get(reportPath).set(authHeader()).expect(200);
-
-      expect(opened.body).toMatchObject({
-        data: { lossIfDismissed: null, photosDeletedIfDismissed: null, newestTargetReportAt: null },
-      });
-      expect(prisma.photo.count).not.toHaveBeenCalled();
-    });
   });
 
   it("dismisses a report as the platform", async () => {
@@ -876,7 +867,7 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("keeps the review while another event report is OPEN", async () => {
-      prisma.report.count.mockResolvedValue(1);
+      withOpenReports(prisma, 1);
 
       await request(httpServer)
         .patch(adminPath(`reports/${TEST_REPORT_ID}`))
@@ -912,6 +903,8 @@ describe("Platform moderation (integration)", () => {
 
     beforeEach(() => {
       asModerator(prisma);
+      // A restore reads the event's review under a lock.
+      prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date(SHOWN_EVENT.underReviewAt) }]);
       s3Service.deleteObject.mockReset();
       s3Service.deleteObjects.mockReset();
       evidence.discardImages.mockClear();
@@ -1229,7 +1222,7 @@ describe("Platform moderation (integration)", () => {
       prisma.event.findUnique.mockResolvedValue({ ...buildEvent(), _count: { eventAccesses: 0 } } as never);
       prisma.report.findMany.mockImplementation(((args: { where: object }) =>
         Promise.resolve("reason" in args.where ? [{ id: TEST_REPORT_ID }] : [])) as never);
-      prisma.report.count.mockResolvedValue(1);
+      withOpenReports(prisma, 1);
       prisma.report.updateMany.mockResolvedValue({ count: 1 });
       prisma.photo.count.mockResolvedValue(3);
     };

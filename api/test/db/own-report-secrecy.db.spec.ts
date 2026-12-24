@@ -2,10 +2,19 @@ import "./access-matrix/matrix-env";
 import { INestApplication } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Agent, type Server } from "node:http";
-import { AccessLevel, PrismaClient, ReportQueue, ReportReason, ReportTargetType } from "generated/prisma/client";
+import {
+  AccessLevel,
+  Prisma,
+  PrismaClient,
+  ReportHoldReason,
+  ReportQueue,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { ReportsService } from "src/moderation/reports.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
+import openApi from "../../openapi/openapi.json";
 import request from "supertest";
 import { App } from "supertest/types";
 import { collectRoutes } from "../integration/helpers/route-inventory";
@@ -33,8 +42,8 @@ const PEOPLE = [
 ] as const;
 type Person = (typeof PEOPLE)[number];
 
-/** The event the report is about: what the moderator is in it. */
-const PLACES = ["visited", "organized"] as const;
+/** The event the report is about, by what the moderator is in it. They organized the last one when it was filed. */
+const PLACES = ["visited", "organized", "stopped organizing"] as const;
 type Place = (typeof PLACES)[number];
 
 /** The one thing the worlds differ in. */
@@ -73,6 +82,24 @@ const NOTHING_LOST = { photos: 0, event: false };
 const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
 /** A dismissal from a page that is up to date: no report is newer than now. */
 const dismissal = () => ({ action: "DISMISS", shown: { loss: NOTHING_LOST, newestTargetReportAt: inDays(0) } });
+
+/** Every action a verdict takes, with every value of `photos` and none, as the spec has them: a new one is asked too. */
+const VERDICTS = (() => {
+  const { schemas } = openApi.components;
+  type Property = { enum?: string[]; $ref?: string; allOf?: { $ref: string }[] };
+  const valuesOf = ({ enum: values, $ref, allOf }: Property): string[] => {
+    if (values) return values;
+    const name = ($ref ?? allOf![0].$ref).split("/").at(-1)!;
+    return (schemas as Record<string, { enum?: string[] }>)[name].enum!;
+  };
+  const { action, photos } = schemas.ResolvePlatformReportDto.properties as Record<string, Property>;
+  return valuesOf(action).flatMap((value) =>
+    [undefined, ...valuesOf(photos)].map((kept) => ({
+      ...(value === "DISMISS" ? dismissal() : { action: value }),
+      photos: kept,
+    })),
+  );
+})();
 
 /**
  * What the moderator can ask, of every id there is. A new /admin route fails
@@ -115,20 +142,13 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
   ],
   "GET /admin/reports/:reportId": ({ reports }) => each(reports, (id) => `/admin/reports/${id}`),
   "GET /admin/reports/:reportId/evidence": ({ reports }) => each(reports, (id) => `/admin/reports/${id}/evidence`),
-  "PATCH /admin/reports/:reportId": ({ reports }) =>
+  "PATCH /admin/reports/:reportId": ({ reports }) => each(reports, (id) => `/admin/reports/${id}`, ...VERDICTS),
+  "PUT /admin/reports/:reportId/hold": ({ reports }) =>
     each(
       reports,
-      (id) => `/admin/reports/${id}`,
-      dismissal(),
-      { action: "REMOVE_PHOTO" },
-      { action: "REMOVE_MEMBER" },
-      { action: "REMOVE_MEMBER", photos: "DELETE" },
-      { ...dismissal(), photos: "DELETE" },
-      { action: "UPHOLD" },
-      { action: "UPHOLD", photos: "DELETE" },
+      (id) => `/admin/reports/${id}/hold`,
+      ...Object.values(ReportHoldReason).map((reason) => ({ until: inDays(30), reason, shown: NOT_HELD })),
     ),
-  "PUT /admin/reports/:reportId/hold": ({ reports }) =>
-    each(reports, (id) => `/admin/reports/${id}/hold`, { until: inDays(30), reason: "LEGAL", shown: NOT_HELD }),
   "DELETE /admin/reports/:reportId/hold": ({ reports }) =>
     each(reports, (id) => `/admin/reports/${id}/hold?status=OPEN`),
   "PUT /admin/reports/:reportId/authority-report": ({ reports }) =>
@@ -165,17 +185,19 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   let app: INestApplication<App>;
   let client: PrismaClient;
   const eventIds: string[] = [];
-  /** One connection for the thousands of requests: each its own would run the machine out of ports. */
-  const connection = new Agent({ keepAlive: true, maxSockets: 1 });
+  /** A few connections for the thousands of requests: each its own would run the machine out of ports. */
+  const connection = new Agent({ keepAlive: true, maxSockets: 8 });
+  /** Signing one takes longer than many a request. */
+  const tokens = new Map<string, string>();
   /** Every row is as old in one world as in the other. */
   const filedAt = new Date(Date.now() - HOUR_MS);
   const before = (hours: number) => new Date(filedAt.getTime() - hours * HOUR_MS);
 
   const ask = async (world: World, caller: Person, method: string, [path, body]: Request, phone = false) => {
-    const token = tokenFor(
-      `${SUB_PREFIX}${world.ids[caller]}`,
-      phone ? process.env.AUTH0_NATIVE_CLIENT_ID : process.env.AUTH0_ADMIN_CLIENT_ID,
-    );
+    const clientId = phone ? process.env.AUTH0_NATIVE_CLIENT_ID : process.env.AUTH0_ADMIN_CLIENT_ID;
+    const key = `${clientId} ${world.ids[caller]}`;
+    const token = tokens.get(key) ?? tokenFor(`${SUB_PREFIX}${world.ids[caller]}`, clientId);
+    tokens.set(key, token);
     const response = await request(app.getHttpServer())
       [method.toLowerCase() as "get"](`/${API_GLOBAL_PREFIX}${path}`)
       .agent(connection)
@@ -184,10 +206,14 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     return { status: response.status, body: response.body as { data?: unknown; code?: string; message?: string } };
   };
 
-  /** The reports first: one of a deleted event would stay, and be listed in the next world. */
-  const cleanWorld = async () => {
-    await client.report.deleteMany({ where: { eventTitle: { in: PLACES.map(titleOf) } } });
-    await cleanUp(client, eventIds.splice(0), SUB_PREFIX);
+  /**
+   * The reports first: one of a deleted event would stay, and be listed in the
+   * next world. The events by their covers too, for those a stopped run left.
+   */
+  const cleanWorld = async (db: Prisma.TransactionClient = client) => {
+    await db.report.deleteMany({ where: { eventTitle: { in: PLACES.map(titleOf) } } });
+    await db.event.deleteMany({ where: { coverS3Key: { in: PLACES.map(coverOf) } } });
+    await cleanUp(db, eventIds.splice(0), SUB_PREFIX);
   };
 
   const createPeople = async (): Promise<World["ids"]> => {
@@ -227,7 +253,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       events[name] = eventId;
       const roles = {
         host: AccessLevel.ORGANIZER,
-        moderator: name === "organized" ? AccessLevel.ORGANIZER : AccessLevel.PARTICIPANT,
+        moderator: name !== "visited" ? AccessLevel.ORGANIZER : AccessLevel.PARTICIPANT,
         ana: AccessLevel.PARTICIPANT,
         ben: AccessLevel.PARTICIPANT,
       };
@@ -285,7 +311,60 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       data: { createdAt: filedAt, escalatedAt: escalatedAt && filedAt },
     });
     reports.own = id;
+    await client.eventAccess.updateMany({
+      where: { eventId: events["stopped organizing"], userId: ids.moderator },
+      data: { accessLevel: AccessLevel.PARTICIPANT },
+    });
+    // One on the event itself, from after they stopped organizing it: a verdict on it is a decision on the event.
+    const { id: later } = await client.report.create({
+      data: {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.stranger,
+        targetType: ReportTargetType.EVENT,
+        reason: ReportReason.OTHER,
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: filedAt,
+        createdAt: new Date(filedAt.getTime() + 1),
+      },
+    });
+    reports["about the event"] = later;
     return world;
+  };
+
+  /**
+   * Keeps every row of the world, and gives what puts it back as it was, ids
+   * included. That takes a fraction of building one, and there is one to renew
+   * for each request that changed something. Only the audit log keeps what was
+   * done: it can't be deleted from, and it isn't read after a renewal.
+   */
+  const keep = async (world: World): Promise<() => Promise<World>> => {
+    const [people, events] = [{ in: Object.values(world.ids) }, { in: Object.values(world.events) }];
+    const [ofEvents, ofReports] = [{ where: { eventId: events } }, { where: { report: { eventId: events } } }];
+    const users = await client.user.findMany({ where: { id: people } });
+    const details = await client.userDetails.findMany({ where: { userId: people } });
+    const parties = await client.event.findMany({ where: { id: events } });
+    const accesses = await client.eventAccess.findMany(ofEvents);
+    const photos = await client.photo.findMany(ofEvents);
+    const reports = await client.report.findMany(ofEvents);
+    const evidence = await client.reportEvidence.findMany(ofReports);
+    const formerOrganizers = await client.reportFormerOrganizer.findMany(ofReports);
+
+    return async () => {
+      await client.$transaction(async (db) => {
+        await cleanWorld(db);
+        await db.user.createMany({ data: users });
+        await db.userDetails.createMany({ data: details });
+        await db.event.createMany({ data: parties });
+        await db.eventAccess.createMany({ data: accesses });
+        await db.photo.createMany({ data: photos });
+        await db.report.createMany({ data: reports });
+        await db.reportEvidence.createMany({ data: evidence });
+        await db.reportFormerOrganizer.createMany({ data: formerOrganizers });
+      });
+      eventIds.push(...Object.values(world.events));
+      return world;
+    };
   };
 
   /** The answer with each id as the name it has in every world, and what happened just now without its time. */
@@ -301,41 +380,54 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   let startedAt: Date;
 
   type Answers = Record<string, string>;
-  const answersTo = async (world: World, methods: (method: string) => boolean, renew?: () => Promise<World>) => {
+  const answersTo = async (world: World, isAsked: (route: string) => boolean, renew?: () => Promise<World>) => {
     const answers: Answers = {};
+    const answer = async (method: string, [path, body]: Request) => {
+      const { status, body: answered } = await ask(world, "moderator", method, [path, body]);
+      const { data, code, message } = answered;
+      const asked = readable(world, [method, path, body ?? null]).replace(/20\d\d-[^"]*?Z/, "<now>");
+      answers[asked] = readable(world, { status, data: data ?? null, code, message });
+      return status;
+    };
     for (const [route, requests] of Object.entries(REQUESTS)) {
       const [method] = route.split(" ");
-      if (!methods(method)) continue;
-      const count = requests(world).length;
-      for (let index = 0; index < count; index += 1) {
-        const [path, body] = requests(world)[index];
-        const { status, body: answer } = await ask(world, "moderator", method, [path, body]);
-        const { data, code, message } = answer;
-        const asked = readable(world, [method, path, body ?? null]).replace(/20\d\d-[^"]*?Z/, "<now>");
-        answers[asked] = readable(world, { status, data: data ?? null, code, message });
+      if (!isAsked(route)) continue;
+      // Opening a report is written down, and may hold it. Every other read leaves all as it was, whatever the order.
+      if (isRead(route) && !route.includes(":reportId")) {
+        await Promise.all(requests(world).map((one) => answer(method, one)));
+        continue;
+      }
+      for (const one of requests(world)) {
         // What went through may have changed what the next one is told.
-        if (renew && status < 400) world = await renew();
+        if ((await answer(method, one)) < 400) await renew?.();
       }
     }
     return answers;
   };
-  const isRead = (method: string) => method === "GET";
+  const isRead = (route: string) => route.startsWith("GET");
 
   /** Everything the moderator is ever told, from the moment they are reported until it is decided, and after. */
   const everythingToldIn = async (place: Place, filed: Filed): Promise<Record<string, Answers>> => {
-    const renew = () => createWorld(place, filed);
     const reports = app.get(ReportsService);
-    const world = await renew();
+    const world = await createWorld(place, filed);
+    const renew = await keep(world);
     const told: Record<string, Answers> = { "just reported": await answersTo(world, isRead) };
     await reports.reportStaleReports(new Date(filedAt.getTime() + 25 * HOUR_MS));
     told["a day later"] = await answersTo(world, isRead);
     const own = `/admin/reports/${world.reports.own}`;
-    await ask(world, "anotherModerator", "GET", [own]);
-    const hold = { until: inDays(30), reason: "CHILD_SAFETY", shown: NOT_HELD };
+    // Opening one about child safety holds it, so what the page showed isn't the same for every report.
+    const opened = (await ask(world, "anotherModerator", "GET", [own])).body.data as Record<string, unknown>;
+    const shown = Object.fromEntries(Object.keys(NOT_HELD).map((field) => [field, opened[field]]));
+    const hold = { until: inDays(30), reason: "CHILD_SAFETY", shown };
     expect((await ask(world, "anotherModerator", "PUT", [`${own}/hold`, hold])).status).toBe(200);
     expect((await ask(world, "anotherModerator", "PATCH", [own, dismissal()])).status).toBe(200);
     told.decided = await answersTo(world, isRead);
-    told.tried = await answersTo(await renew(), (method) => !isRead(method), renew);
+    told.tried = await answersTo(await renew(), (route) => !isRead(route), renew);
+    await renew();
+    await reports.resolveAsPlatform(world.reports.own, world.ids.anotherModerator, "DISMISS");
+    const renewDecided = await keep(world);
+    const isAboutEvents = (route: string) => !isRead(route) && route.includes("/admin/events");
+    told["tried once decided"] = await answersTo(world, isAboutEvents, renewDecided);
     return told;
   };
 
@@ -375,6 +467,220 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       .filter((route) => route.split(" ")[1].startsWith("/admin"));
 
     expect(Object.keys(REQUESTS).sort()).toEqual(served.sort());
+  });
+
+  // Whatever is checked before the own-case rule shows here, on a report in any state, without a world for each.
+  it("answers every request on the report itself alike, whatever it says and whatever became of it", async () => {
+    const world = await createWorld("organized", { by: "ana", reason: "SPAM", about: ReportTargetType.MEMBER });
+    const { ids, reports } = world;
+    const photoId = await createPhoto(client, world.events.organized, ids.moderator);
+    const closed = { resolvedAt: before(-1), closedByRole: "PLATFORM" } as const;
+    const kinds: Record<string, Prisma.ReportUncheckedUpdateInput> = {
+      "about them": {},
+      "about a photo": { targetType: "PHOTO", photoId },
+      "about a photo that is gone": { targetType: "PHOTO" },
+      "about the event": { targetType: "EVENT", reportedUserId: null },
+    };
+    const states: Record<string, Prisma.ReportUncheckedUpdateInput> = {
+      open: {},
+      "with the platform": { queue: "PLATFORM", escalatedAt: filedAt },
+      "with a note": { note: "Look at this" },
+      "from ben": { reporterId: ids.ben },
+      "from a deleted account": { reporterId: null },
+      "past its deadline": { removalDueAt: before(1) },
+      held: { holdUntil: inDays(30), holdReason: "CHILD_SAFETY" },
+      "sent to the authorities": { authorityReference: "CT-1", authorityReportedAt: before(-1) },
+      upheld: { ...closed, status: "ACTIONED", closedReason: "MEMBER_REMOVED" },
+      dismissed: { ...closed, status: "DISMISSED", closedReason: "DISMISSED" },
+      "closed without a verdict": { ...closed, status: "TARGET_GONE", closedReason: "PHOTO_DELETED" },
+    };
+    const everyReason = Object.fromEntries(Object.values(ReportReason).map((reason) => [reason, { reason }]));
+    const asked = Object.entries(REQUESTS)
+      .filter(([route]) => route.includes("/admin/reports/:reportId"))
+      .flatMap(([route, requests]) =>
+        requests(world)
+          .filter(([path]) => path.includes(reports.own))
+          .map((one) => [route.split(" ")[0], one] as const),
+      );
+    const asFiled = await client.report.findUniqueOrThrow({ where: { id: reports.own } });
+
+    const answers = new Map<string, Record<string, string[]>>();
+    for (const [kind, asKind] of Object.entries(kinds)) {
+      for (const [state, inState] of Object.entries({ ...states, ...everyReason })) {
+        await client.report.update({ where: { id: reports.own }, data: { ...asFiled, ...asKind, ...inState } });
+        for (const [method, one] of asked) {
+          const { status, body } = await ask(world, "moderator", method, one);
+          const request = JSON.stringify([method, ...one]);
+          const answer = JSON.stringify([status, body.code, body.message]);
+          const same = answers.get(request) ?? {};
+          answers.set(request, { ...same, [answer]: [...(same[answer] ?? []), `${kind}, ${state}`] });
+        }
+      }
+    }
+
+    expect([...answers].filter(([, different]) => Object.keys(different).length > 1)).toEqual([]);
+    // 400 is for `photos` with a verdict that takes none, whatever the report.
+    const statuses = [...answers.values()].flatMap(Object.keys).map((answer) => (JSON.parse(answer) as [number])[0]);
+    expect(new Set(statuses)).toEqual(new Set([400, 403]));
+  });
+
+  // What a decision deletes depends on the reports that are open: each keeps its own photo, or the event nobody is in.
+  describe.each([
+    ["under review, with members", false, false],
+    ["under review, nobody is in any more", true, false],
+    // Suspending it closes that report, and no review keeps it: nothing but the moderator's own report could.
+    ["nobody is in any more, with one other open report, about the event", true, true],
+  ])("in an event whose gallery has closed, %s", (_what, isEmpty, isOnlyOther) => {
+    const toldAbout = async (filed: Filed, isAlone = false): Promise<Answers> => {
+      const world = await createWorld("stopped organizing", filed);
+      const { ids, reports } = world;
+      const eventId = world.events["stopped organizing"];
+      const photoOf = async (person: Person) => createPhoto(client, eventId, ids[person], { createdAt: before(10) });
+      await photoOf("host");
+      const other = { eventId, eventTitle: titleOf("stopped organizing"), reason: ReportReason.OTHER };
+      const reported = { targetType: ReportTargetType.PHOTO, photoId: await photoOf("ana"), reportedUserId: ids.ana };
+      const data = { ...other, ...reported, reporterId: ids.host, createdAt: before(5) };
+      reports["about a photo"] = (await client.report.create({ data })).id;
+      // Before theirs, so that theirs is the newest when it is about the event too, and at a time of its own: reports
+      // filed at the same time come in the order of their ids.
+      await client.report.update({ where: { id: reports["about the event"] }, data: { createdAt: before(3.5) } });
+      if (isAlone) await client.user.update({ where: { id: ids.anotherModerator }, data: { platformRole: null } });
+      if (isEmpty) await client.eventAccess.deleteMany({ where: { eventId } });
+      if (isOnlyOther) {
+        await client.report.updateMany({
+          where: { eventId, id: { notIn: [reports.own, reports["about the event"]] } },
+          data: { status: "DISMISSED", resolvedAt: before(-0.5) },
+        });
+      }
+      const closedAt = before(-0.5);
+      const underReviewAt = isOnlyOther ? null : filedAt;
+      const event = { galleryClosesAt: closedAt, galleryClosedAt: closedAt, underReviewAt };
+      await client.event.update({ where: { id: eventId }, data: event });
+
+      const review = { underReviewAt, loss: NOTHING_LOST };
+      const page: [string, Request][] = [
+        ["GET", [`/admin/events/${eventId}`]],
+        ["GET", [`/admin/reports?limit=100&queue=PLATFORM&queue=ORGANIZERS&eventId=${eventId}`]],
+        ...Object.values(reports).map((id): [string, Request] => ["GET", [`/admin/reports/${id}`]]),
+      ];
+      const dismiss = (name: string): [string, Request] => ["PATCH", [`/admin/reports/${reports[name]}`, dismissal()]];
+      const asked: [string, Request][] = [
+        ...page,
+        // The newest report there is without theirs: with theirs, it would be a newer one.
+        [
+          "POST",
+          [
+            `/admin/events/${eventId}/restore`,
+            { shown: { ...review, suspendedAt: null, newestEventReportAt: before(3.5) } },
+          ],
+        ],
+        ["POST", [`/admin/events/${eventId}/lift-review`, { shown: review }]],
+        ["POST", [`/admin/events/${eventId}/suspend`, { shown: { loss: NOTHING_LOST } }]],
+        // As a report's page sends it, which doesn't show the event.
+        ["POST", [`/admin/events/${eventId}/suspend`]],
+        dismiss("about the event"),
+        dismiss("about a photo"),
+        ...page,
+      ];
+      const answers: Answers = {};
+      for (const [index, [method, one]] of asked.entries()) {
+        const { status, body } = await ask(world, "moderator", method, one);
+        answers[`${index} ${method} ${readable(world, one[0])}`] = readable(world, [status, body]);
+      }
+      return answers;
+    };
+
+    it("tells nothing about the report by what would be deleted", async () => {
+      const usual = await toldAbout({ by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER });
+
+      for (const about of Object.values(ReportTargetType)) {
+        for (const reason of [ReportReason.SPAM, ReportReason.CHILD_SAFETY]) {
+          const other = await toldAbout({ by: "ben", reason, about });
+          expect(differences({ [about]: usual }, { [about]: other })).toEqual([]);
+        }
+      }
+    });
+
+    it("says just as little when there is no other moderator", async () => {
+      const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
+      const eventIn = (answers: Answers) => Object.values(answers)[0];
+
+      const nothing = '"lossIfRestored":null,"lossIfReviewEnds":null,"lossIfSuspended":null,"newestEventReportAt":null';
+      expect(eventIn(await toldAbout(usual))).toContain(nothing);
+      expect(eventIn(await toldAbout(usual, true))).toContain(nothing);
+    });
+  });
+
+  // A report about a moderator stays open whatever else is decided. Were it only the serious ones, the moderator could
+  // tell theirs from the rest by its staying open (docs/moderation.md §3).
+  describe.each(PLACES)("once another moderator decided something else in an event they %s", (place) => {
+    type Others = Record<"member" | "photo" | "event", string>;
+    const verdict = (reportId: string, body: object): [string, Request] => [
+      "PATCH",
+      [`/admin/reports/${reportId}`, body],
+    ];
+    const decisions: Record<string, (eventId: string, others: Others) => [string, Request][]> = {
+      "suspended the event": (eventId) => [["POST", [`/admin/events/${eventId}/suspend`]]],
+      "deleted the event": (eventId) => [["DELETE", [`/admin/events/${eventId}`]]],
+      "removed their photo for another report": (_, { photo }) => [verdict(photo, { action: "REMOVE_PHOTO" })],
+      "dismissed another report about the same": (_, others) =>
+        Object.values(others).map((id) => verdict(id, dismissal())),
+    };
+
+    const toldAfter = async (decision: string, filed: Filed): Promise<Answers> => {
+      const world = await createWorld(place, filed);
+      const { ids, reports } = world;
+      const eventId = world.events[place];
+      const { id: photoId, s3Key } = await client.photo.findFirstOrThrow({
+        where: { eventId, addedById: ids.moderator },
+      });
+      const other = {
+        eventId,
+        eventTitle: titleOf(place),
+        reporterId: ids.host,
+        reportedUserId: ids.moderator,
+        reason: ReportReason.OTHER,
+        queue: ReportQueue.PLATFORM,
+        escalatedAt: before(5),
+      };
+      const evidence = { create: { objectS3Key: s3Key, subjectUserId: ids.moderator } };
+      const [member, photo] = [
+        await client.report.create({ data: { ...other, targetType: "MEMBER", createdAt: before(6) } }),
+        await client.report.create({
+          data: { ...other, targetType: "PHOTO", photoId, evidence, createdAt: before(5) },
+        }),
+      ];
+      Object.assign(reports, { "another about them": member.id, "another about their photo": photo.id });
+
+      const others = { member: member.id, photo: photo.id, event: reports["about the event"] };
+      for (const [method, one] of decisions[decision](eventId, others)) {
+        expect((await ask(world, "anotherModerator", method, one)).status).toBeLessThan(300);
+      }
+      expect(await client.report.findUniqueOrThrow({ where: { id: reports.own } })).toMatchObject({ status: "OPEN" });
+      return answersTo(world, isRead);
+    };
+
+    it.each(Object.keys(decisions))("doesn't tell what theirs is for: they %s", async (decision) => {
+      const usual: Filed = { by: "ana", reason: ReportReason.SPAM, about: ReportTargetType.MEMBER };
+      const told = await toldAfter(decision, usual);
+
+      const { MEMBER, PHOTO, EVENT } = ReportTargetType;
+      const { SPAM, CHILD_SAFETY } = ReportReason;
+      const others: Partial<Filed>[] = [
+        { about: MEMBER, reason: CHILD_SAFETY },
+        { about: PHOTO, reason: SPAM },
+        { about: PHOTO, reason: CHILD_SAFETY },
+        // One about child safety puts the event under review, which they see anyway (docs/moderation.md §8).
+        ...(place !== "visited" ? [{ about: EVENT, reason: SPAM }] : []),
+      ];
+      for (const filed of others) {
+        const other = await toldAfter(decision, { ...usual, ...filed });
+        expect({ filed, differ: differences({ [decision]: told }, { [decision]: other }) }).toEqual({
+          filed,
+          differ: [],
+        });
+      }
+    });
   });
 
   describe.each(PLACES)("in an event they %s", (place) => {
@@ -428,8 +734,32 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       expect(upholding("about suspended")).toBe(200);
     });
 
-    it.each<[string, Partial<Filed>]>([["who filed it", { by: "ben" }]])("doesn't tell %s", async (_what, other) => {
+    it.each<[string, Partial<Filed>]>([
+      ["who filed it", { by: "ben" }],
+      ["that it is about child safety", { reason: ReportReason.CHILD_SAFETY }],
+      ["that it is about violence", { reason: ReportReason.VIOLENCE }],
+      ["that it is about a photo", { about: ReportTargetType.PHOTO }],
+      ["that it is about a photo and child safety", { about: ReportTargetType.PHOTO, reason: "CHILD_SAFETY" }],
+      ...(place !== "visited"
+        ? [["that it is about the event", { about: ReportTargetType.EVENT }] as [string, Partial<Filed>]]
+        : []),
+    ])("doesn't tell %s", async (_what, other) => {
       expect(differences(told, await everythingToldIn(place, { ...usual, ...other }))).toEqual([]);
+    });
+
+    // The one kind they can tell, on purpose: its legal deadline is shown to everyone (docs/moderation.md §8).
+    it("tells of an intimate image only by its deadline", async () => {
+      const image = { about: ReportTargetType.PHOTO, reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE };
+      const withoutDeadline = (answers: Record<string, Answers>) =>
+        JSON.parse(
+          JSON.stringify(answers)
+            .replace(/\\"removalDueAt\\":(null|\\"[^"]*\\")/g, "")
+            .replace(/\\"intimateImages\\":\{.*?\}\}/g, ""),
+        ) as Record<string, Answers>;
+      const other = await everythingToldIn(place, { ...usual, ...image });
+
+      expect(differences(told, other)).not.toEqual([]);
+      expect(differences(withoutDeadline(told), withoutDeadline(other))).toEqual([]);
     });
   });
 });

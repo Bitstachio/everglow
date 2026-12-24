@@ -1,4 +1,4 @@
-import { ReportClosedReason, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, ReportClosedReason, ReportReason, ReportStatus } from "generated/prisma/client";
 
 // Matches Report.note VarChar(500) in the Prisma schema.
 export const REPORT_NOTE_MAX_LENGTH = 500;
@@ -50,6 +50,16 @@ export const PLATFORM_ONLY_REPORT_REASONS: readonly ReportReason[] = [
   ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
 ];
 
+/**
+ * What a decision about something else may close. A child-safety report closes
+ * only by a verdict on it, or on another child-safety report about the same
+ * photo or member (docs/moderation.md §3): each one may have to be reported to
+ * the authorities by law, so none may close without someone deciding that.
+ */
+export const NOT_CHILD_SAFETY = {
+  reason: { not: ReportReason.CHILD_SAFETY },
+} satisfies Prisma.ReportWhereInput;
+
 // Reasons that hide a photo from every non-organizer after a single OPEN
 // report, and that are escalated to the platform owner whatever the
 // organizers do. The harm of leaving such a photo up in a private album
@@ -90,9 +100,9 @@ export const REPORT_RESOLUTION_ACTIONS = {
 export type ReportResolutionAction = (typeof REPORT_RESOLUTION_ACTIONS)[keyof typeof REPORT_RESOLUTION_ACTIONS];
 
 /**
- * What a platform moderator does with one: the same, and UPHOLD for a
- * child-safety report about a member or an event that has been dealt with
- * already (PlatformUpholdService).
+ * What a platform moderator does with one: the same, and UPHOLD for a report
+ * about a member or an event that has been dealt with already, when it is for
+ * child safety or about a moderator (PlatformUpholdService).
  */
 export const PLATFORM_RESOLUTION_ACTIONS = { ...REPORT_RESOLUTION_ACTIONS, UPHOLD: "UPHOLD" } as const;
 

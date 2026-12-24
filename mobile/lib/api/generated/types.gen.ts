@@ -349,7 +349,7 @@ export type ReportListResponseDto = {
 export type ReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS";
 
 /**
- * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
+ * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
  */
 export type MemberPhotos = "KEEP" | "DELETE";
 
@@ -366,7 +366,7 @@ export type ResolveReportDto = {
    */
   action: ReportResolutionAction;
   /**
-   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
+   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
    */
   photos?: MemberPhotos;
   /**
@@ -776,7 +776,7 @@ export type AccountListItemDto = {
    */
   eventCount: number;
   /**
-   * Reports about the account or its photos, in either queue, OPEN and closed.
+   * Reports about the account, its photos or an event cover it set, in either queue, OPEN and closed, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceivedCount: number;
 };
@@ -858,7 +858,7 @@ export type AccountDetailResponseDto = {
    */
   termsAcceptedAt: string | null;
   /**
-   * Reports about the account or its photos, in either queue.
+   * Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceived: ReportCountsDto;
   /**
@@ -927,7 +927,7 @@ export type EventListItemDto = {
    */
   organizer: EventPersonDto | null;
   /**
-   * OPEN reports about the event, its photos or its members, in either queue.
+   * OPEN reports about the event, its photos or its members, in either queue, without those about the caller.
    */
   openReportCount: number;
 };
@@ -1043,21 +1043,24 @@ export type EventDetailResponseDto = {
    */
   coverVersion: string | null;
   /**
-   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore.
+   * What restoring it now would delete for good soon after. Counts the days a restore gives its gallery back, and the photos an open report keeps. Send it back with the restore. Null while the event is the caller's own case, which they can't decide.
    */
-  lossIfRestored: EventLossDto;
+  lossIfRestored: EventLossDto | null;
   /**
-   * What ending its review now would delete for good soon after. Send it back when you end the review.
+   * What ending its review now would delete for good soon after. Send it back when you end the review. Null when lossIfRestored is.
    */
-  lossIfReviewEnds: EventLossDto;
+  lossIfReviewEnds: EventLossDto | null;
   /**
-   * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension.
+   * What suspending it now would delete for good soon after. A suspension keeps the photos of an event with members, but it closes the reports about the event, which may be all that keeps one nobody is in. Send it back with the suspension. Null when lossIfRestored is.
    */
-  lossIfSuspended: EventLossDto;
+  lossIfSuspended: EventLossDto | null;
   /**
-   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore.
+   * When the newest of the open reports that a restore would dismiss was filed, null without one. They are the ones about the event itself that don't need a verdict of their own. Send it back with the restore. Null as well when lossIfRestored is.
    */
   newestEventReportAt: string | null;
+  /**
+   * Without those about the caller, whose queue would tell them what they are about. GET /admin/reports lists them.
+   */
   openReports: EventOpenReportsDto;
   /**
    * The 50 longest-standing organizers, longest first. They are among the members too.
@@ -1088,6 +1091,9 @@ export type ReportClosedReason =
  */
 export type ReportActorRole = "ORGANIZER" | "PLATFORM" | "SUBJECT" | "SYSTEM";
 
+/**
+ * Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.
+ */
 export type ReportEscalation =
   | "SEVERE_REASON"
   | "TARGET_IS_ORGANIZER"
@@ -1100,7 +1106,8 @@ export type ReportEscalation =
   | "SEVERE_DISMISSED"
   | "TARGET_DELETED"
   | "CHILD_SAFETY"
-  | "INTIMATE_IMAGE";
+  | "INTIMATE_IMAGE"
+  | "TARGET_IS_MODERATOR";
 
 export type ReportHoldReason = "CHILD_SAFETY" | "INTIMATE_IMAGE" | "LAW_ENFORCEMENT" | "LEGAL";
 
@@ -1172,6 +1179,9 @@ export type PlatformReportListItemDto = {
    * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
+  /**
+   * Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.
+   */
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -1206,7 +1216,7 @@ export type ReportAboutCallerDto = {
    */
   removalDueAt: string | null;
   /**
-   * True while another moderator can act on it: until then its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT. False when nobody else can, and the caller may open it.
+   * Always true: a moderator never handles a report about themselves. Its own page, evidence and hold answer 403 CANNOT_HANDLE_OWN_REPORT.
    */
   waitsForAnotherModerator: boolean;
 };
@@ -1272,6 +1282,9 @@ export type PlatformReportResponseDto = {
    * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
+  /**
+   * Why the platform was told about it. TARGET_IS_MODERATOR: a decision that closed the others left this one open, because it is about a moderator and needs a verdict of its own.
+   */
   escalationReasons: Array<ReportEscalation>;
   /**
    * When it reached the platform's queue.
@@ -1300,7 +1313,7 @@ export type PlatformReportResponseDto = {
    */
   authorityReference: string | null;
   /**
-   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller.
+   * What DISMISS would cause to be deleted for good: photos that only this report or the review it keeps up still holds, within the hour once the gallery has closed, and an event nobody is in with all of its photos, within a day. Warn before a DISMISS when it isn't nothing, and send it back with it. As of now: a report filed meanwhile changes it. The other verdicts delete what they name. Null once closed, and on a report about the caller or about an event that is their own case.
    */
   lossIfDismissed: EventLossDto | null;
   /**
@@ -1320,7 +1333,7 @@ export type PlatformReportResponseDto = {
 };
 
 /**
- * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+ * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
  */
 export type PlatformReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS" | "UPHOLD";
 
@@ -1337,11 +1350,11 @@ export type ShownBeforeDismissalDto = {
 
 export type ResolvePlatformReportDto = {
   /**
-   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed.
+   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
    */
   photos?: MemberPhotos;
   /**
-   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a child-safety report about a member or an event was right, and the account or event has been dealt with already; closes this report alone and removes nothing.
+   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
    */
   action: PlatformReportResolutionAction;
   /**
@@ -1613,7 +1626,7 @@ export type AdminAuditEntryResponseDto = {
    */
   account: AdminAuditAccountDto | null;
   /**
-   * Whether it was the moderator's own case, with nobody else to take it.
+   * Whether it was the moderator's own case. Only in older entries: nobody decides their own case any more.
    */
   ownCase: boolean;
   details: AdminAuditDetailsDto | null;
@@ -1863,7 +1876,7 @@ export type PhotoArrivalDto = {
 
 export type GalleriesBySizeDto = {
   /**
-   * Fewest members.
+   * Fewest members. 0 in the first, for a gallery everybody left.
    */
   from: number;
   /**
@@ -1908,7 +1921,7 @@ export type EventMetricsResponseDto = {
   steps: EventStepsDto;
   firstGuest: FirstGuestDto;
   /**
-   * One per gallery length, shortest first. Without galleries closed early or whose event is deleted.
+   * One per gallery length, shortest first. Without galleries that were closed early, that got days back after a suspension, or whose event is deleted.
    */
   photoArrival: Array<PhotoArrivalDto>;
   openGalleries: OpenGalleriesDto;
@@ -1982,7 +1995,7 @@ export type GalleriesByShareDto = {
 
 export type StorageBySizeDto = {
   /**
-   * Fewest members.
+   * Fewest members. 0 in the first, for a gallery everybody left.
    */
   from: number;
   /**
@@ -4479,7 +4492,7 @@ export type PlatformModerationControllerListReportsData = {
      */
     sort?: PlatformReportSort;
     /**
-     * Whose queue (OR). The platform can read the organizers' queue too.
+     * Whose queue (OR). The platform can read the organizers' queue too. aboutCaller has the caller's own from both whatever this says: which queue one is in would tell them what it is about.
      */
     queue?: Array<ReportQueue>;
     /**
