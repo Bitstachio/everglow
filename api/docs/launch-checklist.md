@@ -279,5 +279,8 @@ Only the code goes back. The database keeps its new tables.
 | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | Guests per event. Free allows 30, organizers included ([event-quotas.md](../../docs/event-quotas.md#free-decided))                         | The founders                |
 | Registering the app's id, `social.everglow.app`, with Apple and Google. Sign-in, push and the stores depend on it, so it comes first       | The founders                |
-| The unfinished parts of the privacy policy and terms: company name and address, minimum age, how long data is kept (EV-62)                 | The founders and the lawyer |
+| The legal name and address on the privacy policy and the terms, and the notes there still marked as pending (EV-62)                        | The founders and the lawyer |
+| The age ratings in the App Store and Google Play. They have to match the minimum age in our terms                                          | The founders                |
+| A data agreement with every provider the privacy policy names, and the privacy impact assessment that Quebec's law asks for                | The founders and the lawyer |
+| Who answers when someone asks by email to delete their account, and how. The privacy policy offers it, and there is no tool for it         | The founders                |
 | Registering with NCMEC for child-safety reports ([moderation-runbook.md](./moderation-runbook.md#child-safety-child_safety-pages-act-now)) | The owner                   |
