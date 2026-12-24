@@ -198,9 +198,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write # coverage comment
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     defaults:
       run:
         working-directory: mobile
@@ -229,29 +228,72 @@ jobs:
         background: true
       - wait-all:
 
-      # Sequential: RNTL suites starve if they share a 2-core runner with tsc/lint
-      # Coverage settings live in jest.coverage.js; collecting them adds no
-      # measurable time to either suite.
+      # After the checks, not beside them: RNTL suites starve if they share the
+      # machine with tsc and lint. Coverage settings live in jest.coverage.js;
+      # collecting them adds no measurable time to either suite.
       - name: Unit tests
         run: pnpm test --maxWorkers=2 --coverage
-      - name: Integration tests
-        run: pnpm test:integration --coverage
+      - id: coverage
+        run: echo "total=$(jq -c '{total}' coverage/unit/coverage-summary.json)" >> "$GITHUB_OUTPUT"
 
-      # Last step: only reached when the whole job is green.
+  # Its own job: this suite takes as long as the checks and unit tests together.
+  mobile-integration:
+    name: Mobile integration tests
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test:integration --coverage
+      - id: coverage
+        run: echo "total=$(jq -c '{total}' coverage/integration/coverage-summary.json)" >> "$GITHUB_OUTPUT"
+
+  # One comment with both suites. CI doesn't wait for it, as it checks nothing.
+  mobile-coverage:
+    name: Mobile coverage comment
+    needs: [mobile, mobile-integration]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # A fork PR's read-only token can't comment; don't fail the run for it.
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Post coverage comment on PR
-        if: github.event_name == 'pull_request'
-        # A fork PR's read-only token can't comment; don't fail the job for it.
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: >-
-          bash ../.github/scripts/post-coverage-comment.sh
-          everglow-mobile-coverage
-          "Mobile test coverage"
-          "Same source files measured by each suite; screens are mostly exercised by the integration suite. Excludes the generated API client."
-          "Unit=coverage/unit/coverage-summary.json"
-          "Integration=coverage/integration/coverage-summary.json"
+          UNIT: ${{ needs.mobile.outputs.coverage }}
+          INTEGRATION: ${{ needs.mobile-integration.outputs.coverage }}
+        run: |
+          printf '%s' "$UNIT" > unit.json
+          printf '%s' "$INTEGRATION" > integration.json
+          bash .github/scripts/post-coverage-comment.sh \
+            everglow-mobile-coverage \
+            "Mobile test coverage" \
+            "Same source files measured by each suite; screens are mostly exercised by the integration suite. Excludes the generated API client." \
+            "Unit=unit.json" \
+            "Integration=integration.json"
 
   functions:
     name: Functions
@@ -304,7 +346,7 @@ jobs:
 
   ci-success:
     name: CI
-    needs: [changes, api, api-image, api-database, mobile, functions, landing]
+    needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -326,6 +368,7 @@ jobs:
           check_job "API Docker image" "${{ needs.api-image.result }}"
           check_job "API database tests" "${{ needs.api-database.result }}"
           check_job "Mobile" "${{ needs.mobile.result }}"
+          check_job "Mobile integration tests" "${{ needs.mobile-integration.result }}"
           check_job "Functions" "${{ needs.functions.result }}"
           check_job "Landing" "${{ needs.landing.result }}"
           if [ "$FAILED" = "1" ]; then
