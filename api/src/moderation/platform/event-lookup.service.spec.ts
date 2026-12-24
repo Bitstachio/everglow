@@ -65,6 +65,17 @@ describe("EventLookupService", () => {
       expect(JSON.stringify(logger.info.mock.calls).toLowerCase()).not.toContain("lake");
     });
 
+    it("logs a search that found nothing too", async () => {
+      prisma.event.findMany.mockResolvedValue([]);
+
+      await expect(service.search(moderatorId, { q: eventId })).resolves.toEqual({ items: [], nextCursor: null });
+
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.listed", eventIds: [], searchedBy: "id" }),
+        expect.any(String),
+      );
+    });
+
     it("counts for the whole page at once, not for each event", async () => {
       const events = [1, 2, 3].map((n) => ({ ...event, id: eventId.replace(/.$/, String(n)) }));
       prisma.event.findMany.mockResolvedValue(events as never);

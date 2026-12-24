@@ -51,7 +51,7 @@ pnpm test:coverage     # unit + coverage
 pnpm test:integration  # screen-integration only (15s, maxWorkers: 2)
 ```
 
-CI runs `pnpm test --maxWorkers=2 --coverage`, then `pnpm test:integration --coverage`, and posts one sticky "Mobile test coverage" comment on the PR with a column per suite. See `.github/workflows/ci.yml`. Maestro is not part of `ci.yml`; [Mac smoke](./mac-smoke.md) runs it nightly and on pull requests labelled `mac-smoke`.
+CI runs `pnpm test --maxWorkers=2 --coverage` and `pnpm test:integration --coverage` in two jobs side by side, and posts one sticky "Mobile test coverage" comment on the PR with a column per suite. See `.github/workflows/ci.yml`. Maestro is not part of `ci.yml`; [Mac smoke](./mac-smoke.md) runs it nightly and on pull requests labelled `mac-smoke`.
 
 Both suites measure the same files, set once in `jest.coverage.js`: the app's own source under `app`, `components`, `constants`, `context`, `features`, `hooks`, `i18n`, `lib`, `locales`, `providers` and `theme`, excluding tests, `testing/` fixtures and the generated API client. Reports land in `coverage/unit` and `coverage/integration`.
 
