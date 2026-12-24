@@ -42,6 +42,14 @@ gh pr view <number> --json headRefOid,baseRefOid -q '"Reviewed commit: \(.headRe
 
 The `Review` status on the PR reads the first line and this one ([review-check.mjs](../.github/scripts/review-check.mjs)). It passes when the current version was reviewed here, or approved on GitHub by someone other than the author. An approval ends when the PR gets another base.
 
+If the last review says `needs a fix` and the author disagrees, the author posts one comment that starts with `**Review rejected**`, gives the reason, and ends with the commit line this prints:
+
+```sh
+gh pr view <number> --json headRefOid -q '"Rejected commit: \(.headRefOid)"'
+```
+
+That clears `Review` for the current version. A later `needs a fix` review, or a new change, needs another look.
+
 Use `needs the owner` when the change touches any of these, even if you found nothing:
 
 - what people see in the app or on the website
