@@ -1,3 +1,4 @@
+import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
@@ -110,6 +111,7 @@ export const useEventsScreen = () => {
 
   const { refreshing: isRefreshing, onRefresh } = usePullRefresh(async () => {
     if (user?.id) await refetch({ cancelRefetch: false });
+    askAgainForBlankImages();
   });
 
   // Against the time it is read, not `now`, which only ticks while a roll is on its last day.
