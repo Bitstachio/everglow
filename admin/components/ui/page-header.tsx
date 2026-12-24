@@ -26,7 +26,7 @@ export const PageHeader = ({ title, description, back, actions }: PageHeaderProp
           {back.label}
         </Link>
       )}
-      <h1 className="text-2xl font-semibold tracking-[-0.04em]">{title}</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.04em] wrap-anywhere">{title}</h1>
       <p className="max-w-[68ch] text-pretty text-gray-900">{description}</p>
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
