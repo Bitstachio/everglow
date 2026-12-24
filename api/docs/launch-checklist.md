@@ -90,7 +90,7 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
   terraform plan
   ```
 
-- [ ] **Read the plan.** Expect changed image processors in dev and staging (new code, 1,769 MB) and new alarms. If it destroys or replaces something you didn't expect, or warns about `api_service_found` or `api_log_group_exists`, stop and find out why.
+- [ ] **Read the plan.** Expect changed image processors in dev and staging (new code, 1,769 MB) and new alarms. If it destroys or replaces something you didn't expect, or warns about `api_service_found` or `api_log_group_exists`, stop and find out why. Until production exists, the same two warnings with `production_` in front are normal, and so are new log searches and a dashboard for production.
 - [ ] **Say in the team channel that you are applying**, then run `terraform apply`. Changing the worker's code sends a security alert email. That one is expected.
 - [ ] **Alarm emails arrive.** Everyone in `alert_emails` clicks the AWS confirmation link once. Then force an alarm, and wait for the email:
 
@@ -189,8 +189,9 @@ Nothing here exists yet, except an empty `api-production` environment in GitHub 
 - [x] **A `production` line in the [bucket addon](../copilot/api/addons/photos-bucket-access.yml).**
 - [ ] **All seven secrets**, with production's own values.
 - [ ] **The deploy role**: `terraform apply` creates it once the Copilot environment exists. Then set `AWS_ROLE_ARN` and `AWS_REGION` on the `api-production` environment in GitHub ([infra/README.md](../../infra/README.md)).
-- [ ] **The production workflow** (#793). Merge it only when production exists. Until then every staging deploy asks for an approval that can only fail.
-- [ ] **The first deploy.** It creates the API's role and log group, which the next step looks up.
+- [ ] **The production workflow** (#793). Merge it once the steps above are done. Before that, every staging deploy asks for an approval that can only fail.
+- [ ] **The first deploy.** Run the staging workflow as in 2.2. When it succeeds, production waits for an approval in GitHub: approve it. Don't deploy by hand with `copilot svc deploy`, because that skips the migrations and leaves an empty database. The deploy creates the API's role and log group, which the next steps look up.
+- [ ] **Point the domain at it.** The first deploy creates production's load balancer. Add a CNAME for `api.everglow.social` to its address at Namecheap, then run the failed job again: its last check calls that name, so the first run ends red.
 - [ ] **The bucket and image worker**: set `production_photos_enabled` to `true`, `terraform apply`, and leave it on. Photos work only after this apply.
 - [ ] **The alarms** come with the same apply, once the service exists ([alerting.md](./alerting.md#applying)). Repeat the delivery test in 2.3 with production's alarm name.
 - [ ] **Three moderators**, all in `alert_emails`: [moderation-runbook.md](./moderation-runbook.md). A moderator doesn't decide a case they have a part in, so with fewer a case can wait until someone else gets the role.
@@ -228,7 +229,7 @@ Each one deletes or changes data based on what the database says. So switch one 
 
 - [ ] **Try them in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
 - [ ] **Look for the job's `run_completed` line** in the logs. The names and times are in [alerting.md](./alerting.md#scheduler-heartbeats). If you see `run_failed`, switch it off again and read the error.
-- [ ] **Then switch on all five in production before the first real user**, the same way.
+- [ ] **Then switch on all five in production before the first real user**, the same way, but with `production_api_jobs_enabled`. `api_jobs_enabled` is staging's.
 
 ## 4. Before and after every deploy
 
