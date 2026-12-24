@@ -161,7 +161,10 @@ Nothing here exists yet, except an empty `api-production` environment in GitHub 
 - [ ] **The first deploy.** It creates the API's role and log group, which the next step looks up.
 - [ ] **The bucket and image worker**: one more `photo-storage` module in [`photos.tf`](../../infra/photos.tf), **without** `expire_objects_after_days`, and added to `local.photo_storage` in [`photo-privacy.tf`](../../infra/photo-privacy.tf). Photos work only after this apply.
 - [ ] **The alarms**: `api_log_group_name`, `api_service` and `api_jobs_enabled` for production, as in [alerting.md](./alerting.md#applying). Repeat the delivery test in 2.3 with production's alarm name.
-- [ ] **Three moderators**, all in `alert_emails`, and the dashboard's sign-in: [moderation-runbook.md](./moderation-runbook.md). A moderator doesn't decide a case they have a part in, so with fewer a case can wait until someone else gets the role.
+- [ ] **Three moderators**, all in `alert_emails`: [moderation-runbook.md](./moderation-runbook.md). A moderator doesn't decide a case they have a part in, so with fewer a case can wait until someone else gets the role.
+- [ ] **The dashboard's sign-in**, for each Auth0 tenant that gets one, staging's too. The steps are in [moderation-runbook.md](./moderation-runbook.md#setting-up-the-dashboards-sign-in). Its client id goes in two places:
+  1. `admin_dashboard_client_id` in [`infra/auth0`](../../infra/auth0/README.md), **before** the next Auth0 apply. Without it, that apply switches Google off for the dashboard, and staff can't sign in.
+  2. `AUTH0_ADMIN_CLIENT_ID` in the manifest, next to `AUTH0_NATIVE_CLIENT_ID`. Then deploy the API.
 - [ ] **Push notifications**: the Apple and Android setup in [notifications.md §6](../../docs/notifications.md#6-setup-and-testing), then its test command.
 - [ ] **Every check in 2.5 again**, with a build that points to production.
 
@@ -173,6 +176,7 @@ Nothing here exists yet, except an empty `api-production` environment in GitHub 
 | `cpu` / `memory`                                           | 256 / 512                     | 512 / 1024 to start with. A guess: nobody has load-tested it                                                              |
 | `http.alias`                                               | `api-staging.everglow.social` | Its own name                                                                                                              |
 | `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_NATIVE_CLIENT_ID` | Shared with local development | Its own. They sit at the top of the manifest today, so production would inherit staging's unless its block overrides them |
+| `AUTH0_ADMIN_CLIENT_ID`                                    | Not in the manifest yet       | The id of its own dashboard application                                                                                   |
 | `AWS_S3_BUCKET`                                            | `everglow-photos-staging`     | Its own                                                                                                                   |
 | Photos deleted by age                                      | After 30 days                 | Never                                                                                                                     |
 
