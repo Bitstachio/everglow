@@ -8,7 +8,7 @@ const privacy: LegalDocument = {
   description: "What Everglow collects, why, who can see it, how long we keep it, and the choices you have.",
   updated: "2026-12-23",
   intro: [
-    "This policy covers the Everglow app and this website. Some of our other pages call an event a “roll”.",
+    "This policy covers the Everglow app and this website.",
     "In short: your photos are for the people in your event. We don't sell your information, show ads or track you. You can delete your account at any time, but we keep some records for safety.",
   ],
   sections: [
@@ -19,9 +19,8 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "“Everglow”, “we” and “us” mean the company that offers the app in Canada and the United States and runs this website.",
-          pending:
-            "Add the legal entity's name and postal address, and the title of the person in charge of the protection of personal information (Quebec Law 25).",
+          text: `“Everglow”, “we” and “us” mean the people who run the app, which is offered in Canada and the United States, and this website. Everglow's owner is in charge of protecting personal information: ${mailLink("privacy")}.`,
+          pending: "Add the legal name and postal address of whoever runs Everglow.",
         },
       ],
     },
@@ -105,15 +104,11 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "These companies process information for us: Amazon Web Services (servers and photos), our database host, Auth0 (sign-in), Apple and Google (sign-in and notifications), Expo (notifications), Vercel (our moderators' dashboard), Resend and Cloudflare (waitlist) and GitHub (this website). They may use it only for that, and must protect it as well as this policy says we do.",
-          pending:
-            "Name the database host, and confirm that an agreement with each provider supports the last sentence (App Store guideline 5.1.1 asks for it).",
+          text: "These companies process information for us: Amazon Web Services (servers and photos), Neon (database), Auth0 (sign-in), Apple and Google (sign-in and notifications), Expo (notifications), Vercel (our moderators' dashboard), Resend and Cloudflare (waitlist) and GitHub (this website). They may use it only for that, and must protect it as well as this policy says we do.",
         },
         {
           kind: "p",
-          text: "Your information is kept in the United States. If you live in Canada, that is outside your province and country, and US courts and authorities may be able to get it under their laws.",
-          pending:
-            "Confirm every provider's region, and that the privacy impact assessment Quebec Law 25 asks for before information leaves Quebec is done.",
+          text: "Your information is kept mainly in the United States. If you live in Canada, that is outside your province and country, and US courts and authorities may be able to get it under their laws.",
         },
       ],
     },
@@ -133,11 +128,10 @@ const privacy: LegalDocument = {
             "**Reports, and copies of what was reported:** up to a year after the report is closed. Reported photos and events, and events we are reviewing, are kept until that is decided, even if they were deleted or closed.",
             "**Removed intimate images:** we delete our copies, unless a child-safety report or a legal duty needs one, and keep a digital fingerprint for up to a year after the report is closed.",
             "**Blocks and bans:** until they are lifted, or the event or account is deleted. A ban can outlast an account (see [Deleting your account](#deleting-your-account)).",
-            "**What our moderators did:** no end date yet. This record doesn't hold your name.",
+            "**What our moderators did:** for as long as we need to show how decisions were made. This record doesn't hold your name.",
             "**Technical records:** up to 90 days for server logs, and a year for records of photo uploads and downloads.",
             "**Waitlist:** until we send the launch email or you ask us to remove you.",
           ],
-          pending: "All periods are waiting for the legal review (EV-62), and the waitlist's is not set yet.",
         },
         {
           kind: "p",
@@ -152,7 +146,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "You can delete your account in the app. This can't be undone. Your name, username and profile photo are deleted, and you leave every event. You choose whether your photos are deleted too, or stay until their events close, no longer linked to you. An event only you organize passes to another member, or is deleted if there is none.",
+          text: `You can delete your account in the app, under You. If you can't use the app, email ${mailLink("privacy")} from the address you sign in with, and we delete it for you. This can't be undone. Your name, username and profile photo are deleted, and you leave every event. You choose whether your photos are deleted too, or stay until their events close, no longer linked to you. An event only you organize passes to another member, or is deleted if there is none.`,
         },
         { kind: "p", text: "For safety and legal reasons, some records outlive your account:" },
         {
@@ -162,7 +156,6 @@ const privacy: LegalDocument = {
             "a coded record of the sign-in you used, for 30 days, or at least a year if you were suspended or banned from an event, so that this still applies if you come back;",
             "a record of what our moderators did, without your name.",
           ],
-          pending: "The record of what moderators did has no end date yet; it needs one from the legal review (EV-62).",
         },
       ],
     },
@@ -174,7 +167,6 @@ const privacy: LegalDocument = {
         {
           kind: "p",
           text: `You can change your profile in the app. You can also ask us for a copy of your information, to correct or delete it, or to stop using it where you gave consent. Email ${mailLink("privacy")} from the address you sign in with. We may need to confirm it is you. We answer within 30 days.`,
-          pending: "Confirm the identity check and the response time with the lawyer.",
         },
         {
           kind: "p",
@@ -183,20 +175,17 @@ const privacy: LegalDocument = {
         {
           kind: "p",
           text: "**In California,** someone you authorise can ask for you, and we won't treat you differently for using your rights.",
-          pending:
-            "Confirm whether the CCPA applies at launch (revenue and user thresholds). If it does, it asks for more.",
         },
       ],
     },
     {
       id: "children",
-      source: "docs/moderation.md §10 (the minimum age is not decided)",
-      heading: "Children",
-      pending: "Placeholder until the minimum age is decided with the lawyer.",
+      source: "docs/moderation.md §10 (the minimum age)",
+      heading: "Age",
       blocks: [
         {
           kind: "p",
-          text: `Placeholder: the minimum age is not decided yet. Everglow is not meant for children under 13, and we don't knowingly collect their information. In Quebec, a parent's consent is needed under 14. If you think a child under the minimum age has an account, email ${mailLink("privacy")} and we will delete it.`,
+          text: `Everglow is for people aged 16 and over, and we don't knowingly collect information from anyone younger. If you think someone under 16 has an account, email ${mailLink("privacy")} and we will delete it.`,
         },
       ],
     },
@@ -218,8 +207,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "When we change this policy, we post it here with a new date. We ask for your consent again where the law requires it.",
-          pending: "Decide how people are told about important changes, for example with a notice in the app.",
+          text: "When we change this policy, we post it here with a new date. We tell you about important changes before they take effect, and ask for your consent again where the law requires it.",
         },
       ],
     },
