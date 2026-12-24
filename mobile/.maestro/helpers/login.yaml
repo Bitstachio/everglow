@@ -12,8 +12,10 @@ appId: ${APP_ID}
     id: "login-submit"
 # iOS ASWebAuthenticationSession: “app Wants to Use auth0…”. On a busy runner it can
 # take longer than an optional tap waits, so wait for it or for what comes after it.
+# Dots in the last text: a timeout prints this line, and with spaces it would read as
+# the app's sign-in error, which gets no second try (maestro-failure-class.ts).
 - extendedWaitUntil:
-    visible: ".*Wants to Use.*|Email address|Accept|Couldn.t sign in"
+    visible: ".*Wants to Use.*|Email address|Accept|Couldn.t.sign.in"
     timeout: 60000
 - runFlow:
     when:
