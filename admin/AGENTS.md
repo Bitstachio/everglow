@@ -1,22 +1,10 @@
 # Conventions
 
-The rules for this repo, for people and for coding agents. This is the only place they are written: change a rule here, in a pull request.
+The staff dashboard's rules for people and for coding agents. Change a dashboard rule here, in a pull request.
 
-**This repo is public.** Everything pushed here, including branches, pull requests and screenshots, can be read by anyone.
+Git, issues and pull requests follow the Everglow guides: [How to work on a task](../.context/agent-workflow.md), [Branch names](../.context/git-branch-names.md), [Linear issues](../.context/linear-issue-generator.md), and [PR titles and bodies](../.context/pr-description-generator.md). A branch for this package uses the `admin` area. When a dashboard screen changes, add a screenshot with made-up data.
 
-## Git
-
-- **Branches:** `<type>/<short-slug>`, such as `feat/sign-in` or `fix/report-sort`. Types are the Conventional Commits ones: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, `build`, `ci`.
-- **Commits:** a subject line only. Start with a lowercase letter, no trailing period, no `feat:` prefix. One logical step each, so a reviewer can follow the branch commit by commit.
-- **No tool stamps** on commits, pull requests or issues: no `Co-authored-by` for a coding agent and no "Generated with". Remove one if a tool adds it.
-
-## Pull requests
-
-- **Title:** Conventional Commits, at most 50 characters, imperative, such as `feat(work): add the issue board`. It becomes the commit on `main`.
-- **Scopes:** `auth`, `admin`, `work`, `mcp`, `ui`, `api-client`. Leave the scope out for repo-wide changes.
-- **Body:** Summary, Why, Notes (only when there is something to say) and Test plan. Tick a box only for a check that ran and passed on the final version. Add a screenshot when a screen changes, with made-up data.
-- **Size:** one clear story each. Split larger work into a stack with `gh stack`, where every layer passes CI by itself.
-- **Merging:** squash only, and only when the repo's owner says so. `main` takes changes through pull requests with CI green.
+**This repository is public.** Everything pushed here, including branches, pull requests and screenshots, can be read by anyone.
 
 ## Code
 
@@ -47,8 +35,8 @@ The rules for this repo, for people and for coding agents. This is the only plac
 
 ## Data
 
-- **App data comes from the Everglow API**, under `/admin`. This repo never connects to the app's database.
-- **The issue tracker is the one thing kept here,** in its own Postgres. It never holds anything about the app's users. Read [docs/work-model.md](docs/work-model.md) before changing it, and [docs/mcp.md](docs/mcp.md) before changing what AI agents can do.
+- **App data comes from the Everglow API**, under `/admin`. The dashboard never connects to the app's database.
+- **The issue tracker is the one thing kept in this package,** in its own Postgres. It never holds anything about the app's users. Read [docs/work-model.md](docs/work-model.md) before changing it, and [docs/mcp.md](docs/mcp.md) before changing what AI agents can do.
 - **The API decides who may do what.** Hiding a button is for clarity, never for safety.
 - **The API is called from the server.** Its access token never reaches the browser.
 - **The API client** goes in `lib/api/generated/`, is generated from the API's OpenAPI spec with only the routes the dashboard uses, and is never edited by hand. The pull request that updates it names the spec's commit.

@@ -97,7 +97,7 @@ Claude Code, Cursor and other tools that speak MCP can read and change issues at
 
 ## Working on it
 
-Read [AGENTS.md](AGENTS.md) first: branches, commits, pull requests and code rules.
+Read [AGENTS.md](AGENTS.md) first for the dashboard's code, screen and data rules. Branches, commits and pull requests follow the guides in the repository root.
 
 ## License
 
