@@ -93,7 +93,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "We refuse a photo if it is the same file as one we removed for child safety or as an intimate image. We don't check automatically what other photos show, and we will update this policy before that changes.",
+          text: "When we remove a photo for child safety or as an intimate image, we also remove the same file from other events, and refuse it if someone adds it again. We don't check automatically what other photos show, and we will update this policy before that changes.",
         },
       ],
     },
@@ -105,7 +105,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "These companies process information for us: Amazon Web Services (servers and photos), our database host, Auth0 (sign-in), Apple and Google (sign-in and notifications), Expo (notifications), Resend and Cloudflare (waitlist) and GitHub (this website). They may use it only for that, and must protect it as well as this policy says we do.",
+          text: "These companies process information for us: Amazon Web Services (servers and photos), our database host, Auth0 (sign-in), Apple and Google (sign-in and notifications), Expo (notifications), Vercel (our moderators' dashboard), Resend and Cloudflare (waitlist) and GitHub (this website). They may use it only for that, and must protect it as well as this policy says we do.",
           pending:
             "Name the database host, and confirm that an agreement with each provider supports the last sentence (App Store guideline 5.1.1 asks for it).",
         },
@@ -130,8 +130,10 @@ const privacy: LegalDocument = {
             "**Events:** their details and members stay after closing, until an organizer deletes them.",
             "**Your account:** until you delete it.",
             "**Notification details:** until you sign out on that phone or stop using the app for some months.",
-            "**Reports, and copies of what was reported:** up to a year after the report is closed. Reported photos and events, and events we are reviewing or have suspended, are kept until that is decided, even if they were deleted or closed.",
+            "**Reports, and copies of what was reported:** up to a year after the report is closed. Reported photos and events, and events we are reviewing, are kept until that is decided, even if they were deleted or closed.",
             "**Removed intimate images:** we delete our copies, unless a child-safety report or a legal duty needs one, and keep a digital fingerprint for up to a year after the report is closed.",
+            "**Blocks and bans:** until they are lifted, or the event or account is deleted. A ban can outlast an account (see [Deleting your account](#deleting-your-account)).",
+            "**What our moderators did:** no end date yet. This record doesn't hold your name.",
             "**Technical records:** up to 90 days for server logs, and a year for records of photo uploads and downloads.",
             "**Waitlist:** until we send the launch email or you ask us to remove you.",
           ],
