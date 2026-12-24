@@ -36,7 +36,7 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
-If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set.
+If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set. Those are the accounts' ids in the Auth0 tenant that staging uses.
 
 ## Required secrets
 
