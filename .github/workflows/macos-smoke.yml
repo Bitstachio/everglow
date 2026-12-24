@@ -305,3 +305,30 @@ jobs:
         with:
           path: ~/Library/Caches/CocoaPods
           key: ${{ steps.pods-cache.outputs.cache-primary-key }}
+
+  # A nightly run belongs to no pull request, so nobody sees it fail. One open
+  # issue says so until a nightly passes again.
+  report:
+    name: Report the nightly result
+    needs: login-ios
+    if: always() && github.event_name == 'schedule' && github.repository == 'Bitstachio/everglow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.login-ios.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or close the issue
+        run: |
+          # By label, not by title: only people with access can set one.
+          issue="$(gh issue list --label mac-smoke --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ "$RESULT" = "success" ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "The nightly run passed again: $RUN_URL"
+          elif [ "$RESULT" = "failure" ] && [ -z "$issue" ]; then
+            gh issue create --label mac-smoke --title "Mac smoke fails at night" \
+              --body "The nightly test of the iPhone app failed: $RUN_URL. The guide is mobile/docs/mac-smoke.md. This issue closes by itself when a nightly run passes."
+          fi
