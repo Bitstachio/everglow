@@ -2,7 +2,7 @@ import { useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking } from "react-native";
+import { AppState, Linking } from "react-native";
 import { extractInvitationToken, looksLikeInvite } from "../lib/invite";
 
 /** The camera as the scanner sees it: still asking, on, or off until Settings turns it on. */
@@ -13,7 +13,7 @@ export type CameraState = "checking" | "on" | "off" | "blocked";
  * scanner with the invite itself, so going back from it lands on Home.
  */
 export const useJoinScanScreen = () => {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, readPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [pasteVisible, setPasteVisible] = useState(false);
   const [link, setLink] = useState("");
@@ -36,6 +36,16 @@ export const useJoinScanScreen = () => {
   useEffect(() => {
     if (undetermined) void requestPermission();
   }, [undetermined, requestPermission]);
+
+  // Allowed in Settings meanwhile: the camera comes on when they return.
+  const cameraOff = camera === "off" || camera === "blocked";
+  useEffect(() => {
+    if (!cameraOff) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void readPermission();
+    });
+    return () => subscription.remove();
+  }, [cameraOff, readPermission]);
 
   const goToInvite = (token: string) => {
     router.replace({ pathname: "/join/[token]", params: { token } });
