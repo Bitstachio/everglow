@@ -60,7 +60,7 @@ const takedown: LegalDocument = {
         },
         {
           kind: "p",
-          text: "When we remove the image, we also delete our own copies of it, unless a child-safety report or the law requires us to keep one. We keep a fingerprint (a hash of the file) and the details of the request for up to a year after the report is closed. We use the fingerprint to find and remove identical copies elsewhere on Everglow, and to stop the same file being added again.",
+          text: "When we remove the image, we also delete our own copies of it, unless a child-safety report or the law requires us to keep one. We keep a fingerprint (a hash of the file) and the details of the request for up to a year after the report is closed, or longer if the law requires it. We use the fingerprint to find and remove identical copies elsewhere on Everglow, and to stop the same file being added again.",
         },
         {
           kind: "p",

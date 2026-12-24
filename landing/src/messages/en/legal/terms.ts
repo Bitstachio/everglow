@@ -35,7 +35,7 @@ const terms: LegalDocument = {
     },
     {
       id: "your-account",
-      source: "mobile/features/profile/legal-content.ts (Your account)",
+      source: "docs/authentication.md §1; docs/account-deletion.md",
       heading: "Your account",
       blocks: [
         {
@@ -64,7 +64,7 @@ const terms: LegalDocument = {
     },
     {
       id: "your-content",
-      source: "mobile/features/profile/legal-content.ts (Your content); docs/moderation.md §7 (Evidence)",
+      source: "docs/photos-architecture.md §1, §2; docs/moderation.md §7 (Evidence)",
       heading: "Your photos",
       blocks: [
         {
@@ -141,7 +141,7 @@ const terms: LegalDocument = {
     },
     {
       id: "availability",
-      source: "mobile/features/profile/legal-content.ts (Service availability)",
+      source: "docs/photos-architecture.md §12",
       heading: "The service",
       blocks: [
         {
@@ -152,7 +152,7 @@ const terms: LegalDocument = {
     },
     {
       id: "changes",
-      source: "mobile/features/profile/legal-content.ts (Changes to these terms); docs/moderation.md §10",
+      source: "docs/moderation.md §10",
       heading: "Changes to these terms",
       blocks: [
         {
