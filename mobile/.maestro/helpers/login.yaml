@@ -43,6 +43,10 @@ appId: ${APP_ID}
       - tapOn: "Password"
       - inputText: ${E2E_PASSWORD}
       - tapOn: "Continue"
+      # iOS sometimes offers to save the password, and its sheet covers the app.
+      - tapOn:
+          text: "Not Now"
+          optional: true
 # Seeded staging users skip onboarding and land on Events.
 - extendedWaitUntil:
     visible:
