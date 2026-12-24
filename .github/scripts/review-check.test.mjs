@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { decide, readComment, sameChanges } from "./review-check.mjs";
+import { decide, readComment, readRejection, sameChanges } from "./review-check.mjs";
 
 const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
@@ -14,6 +14,11 @@ const BASE = "c".repeat(40);
 const comment = (title, commit = HEAD, author_association = "COLLABORATOR") => ({
   author_association,
   body: `**Automated review: ${title}**\n- Checked: the tests\n\nReviewed commit: ${commit} on ${BASE}`,
+});
+const rejection = (reason, commit = HEAD, login = "maya", author_association = "OWNER") => ({
+  author_association,
+  user: { login },
+  body: `**Review rejected**\n\n${reason}\n\nRejected commit: ${commit}`,
 });
 const review = (state, login = "sam", commit_id = HEAD, author_association = "COLLABORATOR") => ({
   state,
@@ -43,6 +48,39 @@ test("an automated review of an older version doesn't count", () => {
 test("the last automated review counts", () => {
   assert.equal(stateOf({ comments: [comment("good to merge"), comment("needs a fix")] }), "failure");
   assert.equal(stateOf({ comments: [comment("needs a fix", OLD), comment("good to merge")] }), "success");
+});
+
+test("the author can reject a needs-a-fix review of this version", () => {
+  assert.equal(
+    stateOf({ comments: [comment("needs a fix"), rejection("The dashboard client is a later launch step.")] }),
+    "success",
+  );
+  assert.equal(
+    decide({
+      author: "maya",
+      reviews: [],
+      comments: [comment("needs a fix"), rejection("Out of scope for this hosting change.")],
+      isCurrent: (commit) => commit === HEAD,
+    }).description,
+    "Author rejected the review",
+  );
+});
+
+test("a rejection needs the author, a reason, and the current commit", () => {
+  assert.equal(stateOf({ comments: [comment("needs a fix"), rejection("No.", HEAD, "sam")] }), "failure");
+  assert.equal(stateOf({ comments: [comment("needs a fix"), rejection("")] }), "failure");
+  assert.equal(stateOf({ comments: [comment("needs a fix"), rejection("Out of scope.", OLD)] }), "pending");
+  assert.equal(
+    stateOf({
+      comments: [comment("needs a fix"), rejection("Out of scope."), comment("needs a fix")],
+    }),
+    "failure",
+  );
+  assert.equal(readRejection("Looks fine"), null);
+  assert.deepEqual(readRejection(`**Review rejected**\n\nOut of scope.\n\nRejected commit: \`${HEAD}\``), {
+    commit: HEAD,
+    reason: "Out of scope.",
+  });
 });
 
 test("a stranger's comment or approval doesn't count", () => {

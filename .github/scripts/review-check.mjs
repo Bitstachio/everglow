@@ -6,6 +6,8 @@
 //   - an approval on GitHub by someone other than the author
 //   - a comment by someone with access to the repository that starts with
 //     "**Automated review" and has a line "Reviewed commit: <hash> on <hash of the base>"
+// After a review that asks for a fix, the author may reject it with a comment
+// that starts with "**Review rejected", gives a reason, and names the commit.
 // A review counts for later commits only if they change nothing: putting the
 // reviewed changes on the base has to give the same files as merging the head.
 // A new base can bring in changes nobody looked at. The comment says which base
@@ -38,6 +40,18 @@ export const readComment = (body) => {
   return { verdict, commit, base };
 };
 
+/** The commit and reason of an author's rejection; null for any other comment. */
+export const readRejection = (body) => {
+  const [title, ...rest] = (body ?? "").split("\n");
+  if (!/^\*\*Review rejected\*\*\s*$/.test(title)) return null;
+  const [, commit] = /^Rejected commit: `?([0-9a-f]{40})`?\s*$/m.exec(body) ?? [];
+  const reason = rest
+    .filter((line) => !/^Rejected commit:/.test(line))
+    .join("\n")
+    .trim();
+  return { commit, reason };
+};
+
 /**
  * @param isCurrent whether a commit, reviewed on a base, has the same changes as the head
  * @param baseChangedAt when the pull request last got another base, if it ever did
@@ -55,13 +69,21 @@ export const decide = ({ author, reviews, comments, isCurrent, baseChangedAt = "
     review.state === "APPROVED" && review.submitted_at > baseChangedAt && isCurrent(review.commit_id);
   if (said.some(approves)) return passed("Approved");
 
-  const last = comments
-    .filter((comment) => TRUSTED.includes(comment.author_association))
-    .map((comment) => readComment(comment.body ?? ""))
-    .filter(Boolean)
-    .at(-1);
+  const trusted = comments.filter((comment) => TRUSTED.includes(comment.author_association));
+  const lastReviewAt = trusted.findLastIndex((comment) => readComment(comment.body ?? ""));
+  const last = lastReviewAt === -1 ? null : readComment(trusted[lastReviewAt].body ?? "");
   if (!last) return waiting(said.length > 0 ? "Changed since the last review" : "Waiting for a review");
-  if (last.verdict === "needs a fix") return refused("The last review found something to fix");
+  if (last.verdict === "needs a fix") {
+    const rejection = trusted
+      .slice(lastReviewAt + 1)
+      .filter((comment) => comment.user?.login === author)
+      .map((comment) => readRejection(comment.body ?? ""))
+      .filter((item) => item?.reason && item.commit)
+      .at(-1);
+    if (rejection && isCurrent(rejection.commit)) return passed("Author rejected the review");
+    if (rejection) return waiting("Changed since the author rejected the review");
+    return refused("The last review found something to fix");
+  }
   if (!last.verdict || !last.commit) return waiting("The last review lacks a verdict, a commit or a base");
   if (!isCurrent(last.commit, last.base)) return waiting("Changed since the last review");
   return passed(last.verdict === "needs the owner" ? "Reviewed; the owner decides" : "Reviewed");
