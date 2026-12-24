@@ -35,17 +35,12 @@ jest.mock("@/context/auth-context", () => ({
 }));
 /** Whether You is in front, and how a test says another screen opened over it. */
 let mockSetFocused: (focused: boolean) => void = () => undefined;
-const mockUseFocused = () => {
-  const { useState } = jest.requireActual<typeof import("react")>("react");
-  const [focused, setFocused] = useState(true);
-  mockSetFocused = setFocused;
-  return focused;
-};
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   useFocusEffect: (callback: () => void | (() => void)) => {
-    const { useEffect } = jest.requireActual<typeof import("react")>("react");
-    const focused = mockUseFocused();
+    const { useEffect, useState } = jest.requireActual<typeof import("react")>("react");
+    const [focused, setFocused] = useState(true);
+    mockSetFocused = setFocused;
     useEffect(() => (focused ? callback() : undefined), [callback, focused]);
   },
 }));
@@ -247,7 +242,8 @@ test("a short username is a hint while typing and a mistake when the field is le
 });
 
 test("Android's back closes the username editor, but not from under a screen opened over it", async () => {
-  const handlers = new Set<() => boolean | null | undefined>();
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
   jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
     handlers.add(handler);
     return { remove: () => handlers.delete(handler) };
@@ -262,7 +258,7 @@ test("Android's back closes the username editor, but not from under a screen ope
   expect(handlers.size).toBe(0);
 
   await act(async () => mockSetFocused(true));
-  await act(async () => handlers.forEach((handler) => handler()));
+  await act(async () => handlers.forEach((handler) => handler({} as Parameters<Handler>[0])));
   expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
 });
 
