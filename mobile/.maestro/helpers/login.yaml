@@ -43,10 +43,16 @@ appId: ${APP_ID}
       - tapOn: "Password"
       - inputText: ${E2E_PASSWORD}
       - tapOn: "Continue"
-      # iOS sometimes offers to save the password, and its sheet covers the app.
-      - tapOn:
-          text: "Not Now"
-          optional: true
+# iOS sometimes offers to save the password, and its sheet covers the app. It can
+# take half a minute, so wait for whichever comes first.
+- extendedWaitUntil:
+    visible: "Not Now|Your profile"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"
 # Seeded staging users skip onboarding and land on Events.
 - extendedWaitUntil:
     visible:
