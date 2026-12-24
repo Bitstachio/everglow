@@ -2,20 +2,25 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AccountActions } from "@/features/accounts/account-actions";
-import { liftSuspension, suspendAccount } from "@/features/accounts/actions";
+import { deleteAccount, liftSuspension, suspendAccount } from "@/features/accounts/actions";
+import { UNCERTAIN } from "@/features/changes/refusals";
 import { stubDialog } from "@/testing/stub-dialog";
 import { SESSION_OVER } from "@/lib/auth/session-over";
 
-const toast = vi.hoisted(() => vi.fn());
+const [toast, replace] = vi.hoisted(() => [vi.fn(), vi.fn()]);
 vi.mock("@/components/ui/toast", () => ({ useToast: () => toast }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<object>()),
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), replace }),
 }));
-vi.mock("@/features/accounts/actions", () => ({ liftSuspension: vi.fn(), suspendAccount: vi.fn() }));
+vi.mock("@/features/accounts/actions", () => ({
+  deleteAccount: vi.fn(),
+  liftSuspension: vi.fn(),
+  suspendAccount: vi.fn(),
+}));
 
 const AT = "2026-12-20T15:00:00.123Z";
-const actions = (isSuspended: boolean) => (
+const actions = (isSuspended: boolean, isBeingDeleted = false) => (
   <AccountActions
     userId="a1"
     suspendedAt={isSuspended ? AT : null}
@@ -23,6 +28,7 @@ const actions = (isSuspended: boolean) => (
     name="@petra.lund"
     suspension={["They are out."]}
     lifting={["They are back."]}
+    deletion={isBeingDeleted ? null : { texts: ["They lose it."], finalWord: "petra.lund" }}
   />
 );
 const buttons = () => screen.getAllByRole("button").map(({ textContent }) => textContent);
@@ -42,7 +48,7 @@ describe("AccountActions", () => {
   ])("asks, does it, and says so while the page changes (suspended: %s)", async (before, label, change, text, done) => {
     vi.mocked(change).mockResolvedValue(null);
     const { rerender } = render(actions(before));
-    expect(buttons()).toEqual([label]);
+    expect(buttons()).toEqual([label, "Delete Account"]);
     fireEvent.click(screen.getByRole("button", { name: label }));
     const dialog = within(screen.getByRole("dialog", { name: label }));
     expect(dialog.getByText("Petra Lund (@petra.lund)")).toBeDefined();
@@ -59,7 +65,7 @@ describe("AccountActions", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(toast).toHaveBeenCalledExactlyOnceWith({ message: done });
     expect(document.activeElement).toBe(screen.getByRole("group", { name: "Account Status" }));
-    expect(buttons()).not.toEqual([label]);
+    expect(buttons()).not.toContain(label);
   });
 
   it("stays open and says why when it was refused", async () => {
@@ -98,5 +104,78 @@ describe("AccountActions", () => {
     expect(dialog.getByRole("alert").textContent).toContain("so nothing was done. Reload");
     expect(dialog.getByRole("button", { name: "Reload Page" })).toBeDefined();
     expect(dialog.queryByRole("button", { name: "Suspend Account" })).toBeNull();
+  });
+
+  describe("deleting", () => {
+    const button = () =>
+      within(screen.getByRole("dialog")).getByRole<HTMLButtonElement>("button", { name: "Delete Account" });
+    const ask = () => {
+      render(actions(false));
+      fireEvent.click(screen.getByRole("button", { name: "Delete Account" }));
+    };
+    const type = () => fireEvent.change(screen.getByRole("textbox"), { target: { value: "petra.lund" } });
+    const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name: new RegExp(name) }));
+
+    it("waits for a choice about their photos and for their username", () => {
+      ask();
+      expect(screen.getAllByRole<HTMLInputElement>("radio").map(({ checked }) => checked)).toEqual([false, false]);
+      type();
+      expect(button().disabled).toBe(true);
+      choose("Keep Their Photos");
+      expect(button().disabled).toBe(false);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "petra" } });
+      expect(button().disabled).toBe(true);
+      expect(deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["Keep Their Photos", "KEEP"],
+      ["Delete Their Photos", "DELETE"],
+    ])("does it, says so, and leaves the page: %s", async (choice, photos) => {
+      vi.mocked(deleteAccount).mockResolvedValue(null);
+      ask();
+      expect(screen.getByText("They lose it.")).toBeDefined();
+      expect(screen.getByText(/the email address they sign in with/)).toBeDefined();
+      choose(choice);
+      type();
+      await confirm("Delete Account");
+      expect(deleteAccount).toHaveBeenCalledExactlyOnceWith({ userId: "a1", photos });
+      expect(toast).toHaveBeenCalledExactlyOnceWith({ message: "Account deleted." });
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/accounts");
+    });
+
+    it("stays on the page and says why when it was refused", async () => {
+      vi.mocked(deleteAccount).mockResolvedValue({ message: "Nothing was changed.", next: "retry" });
+      ask();
+      choose("Keep Their Photos");
+      type();
+      await confirm("Delete Account");
+      expect(screen.getByRole("alert").textContent).toBe("Nothing was changed.");
+      expect(button().disabled).toBe(false);
+      expect(toast).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["Everglow failed", () => vi.mocked(deleteAccount).mockResolvedValueOnce(UNCERTAIN)],
+      ["the answer got lost", () => vi.mocked(deleteAccount).mockRejectedValueOnce(new TypeError("failed"))],
+    ])("can go on where it stopped, with what was chosen, when %s", async (_, fail) => {
+      fail();
+      vi.mocked(deleteAccount).mockResolvedValueOnce(null);
+      ask();
+      choose("Delete Their Photos");
+      type();
+      await confirm("Delete Account");
+      expect(screen.getByRole("alert").textContent).toContain("Try again");
+      expect(replace).not.toHaveBeenCalled();
+      await confirm("Delete Account");
+      expect(vi.mocked(deleteAccount).mock.calls).toEqual(Array(2).fill([{ userId: "a1", photos: "DELETE" }]));
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/accounts");
+    });
+
+    it("isn't offered for an account that is being deleted already", () => {
+      render(actions(false, true));
+      expect(buttons()).toEqual(["Suspend Account"]);
+    });
   });
 });

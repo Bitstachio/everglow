@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describePerson, suspensionOf } from "@/features/accounts/account-changes";
+import { deletionOf, describePerson, suspensionOf } from "@/features/accounts/account-changes";
 import { EMPTY_EVENT_GOES } from "@/features/events/empty-event";
 import { sampleOpenAccount } from "@/testing/sample-account";
 
@@ -35,5 +35,18 @@ describe("suspensionOf", () => {
 
   it("doesn't count when the page has only some of their events", () => {
     expect(says(events.items, "next")).toContain("Events that nobody else can run are suspended too");
+  });
+});
+
+describe("deletionOf", () => {
+  const saysOf = (items: typeof events.items, nextCursor: string | null = null) =>
+    deletionOf(sampleOpenAccount({ events: { items, nextCursor } })).join(" ");
+
+  it("says what becomes of their events, unless they organize none", () => {
+    const text = "longest-standing member";
+    expect(saysOf(events.items)).toContain(text);
+    expect(saysOf([{ ...own!, status: "SUSPENDED" }])).toContain(text);
+    expect(saysOf([], "next")).toContain(text);
+    expect(saysOf([{ ...own!, accessLevel: "VIEWER" }])).not.toMatch(/event/i);
   });
 });

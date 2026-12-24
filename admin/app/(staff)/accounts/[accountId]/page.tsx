@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DateTime } from "@/components/ui/time";
 import { AccountActions } from "@/features/accounts/account-actions";
 import { AccountBans } from "@/features/accounts/account-bans";
-import { describePerson, LIFTING, shortName, suspensionOf } from "@/features/accounts/account-changes";
+import { deletionOf, describePerson, LIFTING, shortName, suspensionOf } from "@/features/accounts/account-changes";
 import { AccountEvents } from "@/features/accounts/account-events";
 import { AccountFacts } from "@/features/accounts/account-facts";
 import { AccountFigures } from "@/features/accounts/account-figures";
@@ -14,6 +14,7 @@ import { isOwn, nameOf, usernameOf } from "@/features/accounts/describe-account"
 import { getAccount } from "@/lib/api/accounts";
 import { orNotFound } from "@/lib/api/or-not-found";
 import { requireStaff } from "@/lib/auth/staff";
+import { confirmWord } from "@/lib/confirm-word";
 import { readId } from "@/lib/read-id";
 
 /** For the changes, which run as this page's own actions: the API gets 30 seconds to make one. */
@@ -39,7 +40,7 @@ const AccountPage = async ({ params }: PageProps<"/accounts/[accountId]">) => {
           </>
         }
         actions={
-          // Everglow lets nobody suspend a moderator, themselves included. It doesn't say who else is one.
+          // Everglow lets nobody suspend or delete a moderator, themselves included. It doesn't say who else is one.
           isOwn(account) ? (
             <AccountStatus {...account} />
           ) : (
@@ -51,6 +52,11 @@ const AccountPage = async ({ params }: PageProps<"/accounts/[accountId]">) => {
               name={shortName(account)}
               suspension={suspensionOf(account)}
               lifting={LIFTING}
+              deletion={
+                account.deletionStartedAt
+                  ? null
+                  : { texts: deletionOf(account), finalWord: confirmWord(account.username, "Delete Account") }
+              }
             >
               <AccountStatus {...account} />
             </AccountActions>

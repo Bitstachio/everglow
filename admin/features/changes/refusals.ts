@@ -65,12 +65,20 @@ const refusals = {
   },
   // The same for every account, so that it doesn't tell who filed the report. Never add who or what was asked about.
   OWN_REPORT_WAITS: {
-    message: `A report about you is still open. Until another moderator has decided it, you can’t suspend any account, or remove anyone from the event it is about. Another moderator has to do this. ${IF_NONE_CAN}`,
+    message: `A report about you is still open. Until another moderator has decided it, you can’t suspend or delete any account, or remove anyone from the event it is about. Another moderator has to do this. ${IF_NONE_CAN}`,
     next: "stop",
   },
   CANNOT_SUSPEND_MODERATOR: {
     message: "This account belongs to a moderator, and those can’t be suspended.",
     next: "stop",
+  },
+  CANNOT_DELETE_MODERATOR: {
+    message: "This account belongs to a moderator, and those can’t be deleted here.",
+    next: "stop",
+  },
+  ACCOUNT_DELETION_UNAVAILABLE: {
+    message: "Everglow can’t delete accounts right now, so nothing was changed. Try again later.",
+    next: "retry",
   },
   PLATFORM_MODERATOR_ONLY: { message: "Your account no longer has access.", next: "stop" },
   ACCOUNT_SUSPENDED: { message: "Your account no longer has access.", next: "stop" },
