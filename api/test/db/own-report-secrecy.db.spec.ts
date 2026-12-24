@@ -206,9 +206,13 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     return { status: response.status, body: response.body as { data?: unknown; code?: string; message?: string } };
   };
 
-  /** The reports first: one of a deleted event would stay, and be listed in the next world. */
+  /**
+   * The reports first: one of a deleted event would stay, and be listed in the
+   * next world. The events by their covers too, for those a stopped run left.
+   */
   const cleanWorld = async (db: Prisma.TransactionClient = client) => {
     await db.report.deleteMany({ where: { eventTitle: { in: PLACES.map(titleOf) } } });
+    await db.event.deleteMany({ where: { coverS3Key: { in: PLACES.map(coverOf) } } });
     await cleanUp(db, eventIds.splice(0), SUB_PREFIX);
   };
 
