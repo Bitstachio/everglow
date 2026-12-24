@@ -3,8 +3,8 @@ import { Spinner } from "@/components/ui/spinner";
 import i18n from "@/i18n/instance";
 import { colorTokens, type ColorTokenName } from "@/theme/tokens";
 import { Warning } from "phosphor-react-native";
-import type { ComponentProps } from "react";
-import { Pressable, Text, View, type PressableProps } from "react-native";
+import { useState, type ComponentProps } from "react";
+import { Pressable, Text, View, type LayoutChangeEvent, type PressableProps } from "react-native";
 
 /**
  * - primary: the white leader, one per screen.
@@ -85,8 +85,9 @@ const ForwardMark = ({ labelClass }: { labelClass: string }) => (
 
 /**
  * Full-width action bar with a centered mono uppercase label. It never changes
- * size while it works: the spinner is drawn over the label's own space. A long
- * label (a name) or large system text takes a second line, and the bar grows.
+ * size while it works: loading replaces the label with the spinner and keeps
+ * the size the button had while idle. A long label (a name) or large system
+ * text takes a second line, and the bar grows.
  */
 export const Button = ({
   title,
@@ -99,6 +100,8 @@ export const Button = ({
   disabled = false,
   className = "",
   accessibilityLabel,
+  onLayout,
+  style,
   ...props
 }: ButtonProps) => {
   const isDisabled = disabled || isLoading;
@@ -107,6 +110,15 @@ export const Button = ({
   // The spinner is dark where the button is light: the white leader, or paper under an outline.
   const isLight = tone === "paper" ? variant !== "primary" : variant === "primary";
   const leadingIcon = variant === "danger" ? Warning : icon;
+  const [idleSize, setIdleSize] = useState<{ width: number; height: number }>();
+
+  const rememberIdleSize = (event: LayoutChangeEvent) => {
+    if (!isLoading) {
+      const { width, height } = event.nativeEvent.layout;
+      setIdleSize((current) => (current?.width === width && current?.height === height ? current : { width, height }));
+    }
+    onLayout?.(event);
+  };
 
   return (
     <Pressable
@@ -116,6 +128,7 @@ export const Button = ({
       disabled={isDisabled}
       // A text button is drawn lower than the 44pt a finger needs.
       hitSlop={variant === "ghost" ? GHOST_HIT_SLOP : undefined}
+      onLayout={rememberIdleSize}
       className={[
         "flex-row items-center justify-center py-2",
         fullWidth ? "w-full" : "self-start",
@@ -125,24 +138,23 @@ export const Button = ({
       ]
         .filter(Boolean)
         .join(" ")}
+      style={(state) => [
+        typeof style === "function" ? style(state) : style,
+        isLoading && idleSize ? { minWidth: idleSize.width, minHeight: idleSize.height } : null,
+      ]}
       {...props}
     >
-      <View
-        className={`shrink flex-row items-center gap-3 ${isLoading ? "opacity-0" : ""}`.trim()}
-        accessibilityElementsHidden={isLoading}
-        importantForAccessibility={isLoading ? "no-hide-descendants" : "auto"}
-      >
-        {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-        <Text numberOfLines={2} className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}>
-          {title}
-        </Text>
-        {forward ? <ForwardMark labelClass={labelClass} /> : null}
-      </View>
       {isLoading ? (
-        <View className="absolute inset-0 items-center justify-center">
-          <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
+        <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
+      ) : (
+        <View className="shrink flex-row items-center gap-3">
+          {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
+          <Text numberOfLines={2} className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}>
+            {title}
+          </Text>
+          {forward ? <ForwardMark labelClass={labelClass} /> : null}
         </View>
-      ) : null}
+      )}
     </Pressable>
   );
 };
