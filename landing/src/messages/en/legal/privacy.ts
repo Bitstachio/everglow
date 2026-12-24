@@ -78,7 +78,7 @@ const privacy: LegalDocument = {
           items: [
             "**People in the event** see its photos, its details and who is in it. They can save photos, and we can't take those copies back.",
             "**Anyone with an invite link** can see the event's name, description, date and organizer's name without signing in, but not its photos or who is in it.",
-            "**Organizers (hosts)** also see most reports about photos and people in their event, but never who sent them.",
+            "**Organizers** also see most reports about photos and people in their event, but never who sent them.",
             "**Our moderators** can look at reported content and see who reported it. They can also look up any account or event and see details such as names, members and past reports, but not your email address or photos that nobody reported. We record what they look at.",
             "**Authorities** get information only [when the law requires it](/law-enforcement). We report [child sexual abuse material](/child-safety) to them.",
           ],
