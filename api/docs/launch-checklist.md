@@ -109,7 +109,20 @@ Only after 2.3, because the old worker can't read these photos. More in the [wor
 
 ### 2.5 Check it on real phones
 
-Use a new build of today's `main` on an iPhone and an Android phone, with `EXPO_PUBLIC_API_URL` and the `EXPO_PUBLIC_AUTH0_*` values of staging ([`mobile/.env.example`](../../mobile/.env.example)).
+- [ ] **Mac smoke passes.** It is our only automatic test of the real iPhone app: it signs in, opens the profile and uploads a photo, on staging. It has failed every night since it began on November 11. Now the sign-in works, but the test account has no profile in staging's database.
+  1. Give the test accounts their profiles back, from `api/`. `DATABASE_URL` has to be staging's, and the `E2E_PROVIDER_SUB_1` to `_3` values are the accounts' ids in Auth0:
+
+     ```sh
+     pnpm run seed:staging-e2e
+     ```
+
+  2. Run it, which takes about 40 minutes. How to read a failure is in [mac-smoke.md](../../mobile/docs/mac-smoke.md):
+
+     ```sh
+     gh workflow run macos-smoke.yml --ref main
+     ```
+
+Then use a new build of today's `main` on an iPhone and an Android phone, with `EXPO_PUBLIC_API_URL` and the `EXPO_PUBLIC_AUTH0_*` values of staging ([`mobile/.env.example`](../../mobile/.env.example)).
 
 - [ ] Sign up, create an event, and join it from the second phone.
 - [ ] Add an iPhone photo that has a location. It shows up on the other phone, and the copy saved from there has no location.
@@ -203,6 +216,7 @@ Each one deletes or changes data based on what the database says. So switch one 
 **Before**
 
 - [ ] CI is green on `main`, and staging runs the same commit without new alarms.
+- [ ] The last nightly [Mac smoke](../../mobile/docs/mac-smoke.md) passed.
 - [ ] Every secret the manifest lists exists in that environment.
 - [ ] The API goes first. The staff dashboard follows right after it: its buttons send what the page showed, and the two have to agree on that. A new app version comes last, since it can use fields an older API refuses.
 - [ ] You have read the new migrations. They run **before** the new code, so for a few minutes the old code uses the new tables.
