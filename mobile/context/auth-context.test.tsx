@@ -623,6 +623,19 @@ test("a deliberate sign-out clears the account for good", async () => {
   }
 });
 
+test("signing in says so when Everglow answers with an error", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  const { result } = await renderAuth();
+  // What the service gives for a refused request, such as a 500.
+  mockGetUserProfile.mockResolvedValue(null);
+
+  let failure: unknown;
+  await act(() => result.current.login().catch((error: unknown) => (failure = error)));
+
+  expect(failure).toEqual(new Error("Authentication failed. Please try again."));
+  expect(result.current.isAuthenticated).toBe(false);
+});
+
 test("a suspended account is routed to its own screen once it loads", async () => {
   mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce({ ...profile, suspendedAt: "2026-10-01" });
   await renderProvider();

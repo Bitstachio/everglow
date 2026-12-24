@@ -392,6 +392,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
           throw err;
         }
+        // Signed in, but Everglow answered with an error: say so instead of showing the welcome again.
+        if (!profile) throw new Error(i18n.t("auth.failed", { ns: "common" }));
         routeForUser(profile);
       } catch (err: any) {
         if (isUserCancellation(err)) {
