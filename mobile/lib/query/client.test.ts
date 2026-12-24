@@ -7,11 +7,11 @@ test("offline, a write fails at once and is not sent when the network returns", 
   const client = makeQueryClient();
   client.mount();
   const send = jest.fn().mockRejectedValue(new Error("Network Error"));
-  const write = new MutationObserver(client, { mutationFn: send });
+  const write = new MutationObserver<void, Error, void>(client, { mutationFn: send });
   onlineManager.setOnline(false);
 
   write.mutate().catch(() => undefined);
-  await new Promise(process.nextTick);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(write.getCurrentResult().status).toBe("error");
 
   onlineManager.setOnline(true);
