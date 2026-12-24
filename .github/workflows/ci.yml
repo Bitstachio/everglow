@@ -132,12 +132,22 @@ jobs:
 
   # The locks, claims and raw SQL the other suites mock, on a real Postgres.
   # Its own job: it needs a database, and it would slow the API job down.
+  # The files share one database, so they run one after another. The two slowest
+  # take as long as all the others together, so each half has its own machine.
   api-database:
-    name: API database tests
+    name: API database tests (${{ matrix.half }})
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: slowest files
+            files: own-report-secrecy access-matrix
+          - half: other files
+            files: --testPathIgnorePatterns own-report-secrecy access-matrix
     services:
       postgres:
         image: postgres:16
@@ -169,7 +179,7 @@ jobs:
           cache-dependency-path: api/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
-      - run: pnpm run test:db
+      - run: pnpm run test:db ${{ matrix.files }}
 
   mobile:
     name: Mobile
