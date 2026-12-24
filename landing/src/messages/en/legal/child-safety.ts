@@ -1,4 +1,4 @@
-import { CONTACTS, mailLink } from "@/lib/contacts";
+import { mailLink } from "@/lib/contacts";
 import type { LegalDocument } from "@/lib/legal-documents";
 
 // Each section's `source` names where its facts come from. Change the copy when that source changes.
