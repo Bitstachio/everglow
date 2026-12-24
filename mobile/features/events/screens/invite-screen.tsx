@@ -79,7 +79,7 @@ const InviteScreen = () => {
           </Text>
         </ScrollView>
       ) : (
-        <ScrollView className="flex-1" contentContainerClassName="grow">
+        <ScrollView testID="invite-scroll" className="flex-1" contentContainerClassName="grow">
           <EventInvite
             {...invite}
             onSelect={onSelectKind}
