@@ -9,7 +9,7 @@ const privacy: LegalDocument = {
   updated: "2026-12-23",
   intro: [
     "This policy covers the Everglow app and this website. Some of our other pages call an event a “roll”.",
-    "In short: your photos are for the people in your event. We don't sell your information, show ads or track you. You can delete your account at any time, but a few safety records stay for a while.",
+    "In short: your photos are for the people in your event. We don't sell your information, show ads or track you. You can delete your account at any time, but we keep some records for safety.",
   ],
   sections: [
     {
@@ -126,12 +126,12 @@ const privacy: LegalDocument = {
         {
           kind: "list",
           items: [
-            "**Photos:** until you delete them or the event closes, 3 to 30 days after it opens, as its organizer chose.",
+            "**Photos:** until you delete them or the event closes, usually 3 to 30 days after it opens, as its organizer chose.",
             "**Events:** their details and members stay after closing, until an organizer deletes them.",
             "**Your account:** until you delete it.",
             "**Notification details:** until you sign out on that phone or stop using the app for some months.",
-            "**Reports, and copies of what was reported:** up to a year after the report is closed. Reported photos, and events we are reviewing or have suspended, are kept until that is decided, even if they were deleted or closed.",
-            "**Removed intimate images:** we delete our copies and keep only a digital fingerprint, for up to a year after the report is closed.",
+            "**Reports, and copies of what was reported:** up to a year after the report is closed. Reported photos and events, and events we are reviewing or have suspended, are kept until that is decided, even if they were deleted or closed.",
+            "**Removed intimate images:** we delete our copies, unless a child-safety report or a legal duty needs one, and keep a digital fingerprint for up to a year after the report is closed.",
             "**Technical records:** up to 90 days for server logs, and a year for records of photo uploads and downloads.",
             "**Waitlist:** until we send the launch email or you ask us to remove you.",
           ],
