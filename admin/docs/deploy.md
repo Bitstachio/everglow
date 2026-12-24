@@ -117,7 +117,7 @@ The dashboard also runs without this. It then has no Work section, and you can c
 
 1. **Choose the plan.** Hobby is free, and its terms allow only ["personal or non-commercial use"](https://vercel.com/legal/terms). A dashboard for a product that is meant to earn money doesn't fit that, so take [Pro](https://vercel.com/docs/plans/pro-plan). Technically both work: the longest request here may take 60 seconds, and [both allow more](https://vercel.com/docs/functions/configuring-functions/duration).
 
-2. **Import the repository.** [vercel.com/new](https://vercel.com/new) → this repository. When GitHub asks, give Vercel access to this one only. Leave the framework (Next.js), the root directory and the commands as they are. Don't press Deploy yet.
+2. **Import the repository.** [vercel.com/new](https://vercel.com/new) → this repository. When GitHub asks, give Vercel access to this one only. Set the framework to Next.js and **Root Directory** to `admin`. Leave the commands as they are. Don't press Deploy yet.
 
 3. **Add the settings**, on that same screen or later under Settings → Environment Variables. Choose **Production** for each, and for none of them Preview or Development. "Secret" ones [can't be read again](https://vercel.com/docs/environment-variables/sensitive-environment-variables) after you save them, so keep them in the password manager too.
 
@@ -168,6 +168,7 @@ In a clone of this repository, on the commit that was deployed:
 
 ```bash
 git switch main && git pull
+cd admin
 pnpm install
 
 # Paste the direct address, without -pooler, and press Enter. It isn't shown, and isn't kept in your shell's history.
