@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, renderHook, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, renderHook, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { Button, Text, View } from "react-native";
 import { profileKeys } from "@/features/profile/api/keys";
 import { eventsKeys } from "./keys";
 import { useEventsQuery } from "./queries";
 import { buildEvent, deferred } from "../testing/fixtures";
-import { useCreateEventMutation, useRefreshEventAfterUpload } from "./mutations";
+import { useCreateEventMutation, useLeaveEventMutation, useRefreshEventAfterUpload } from "./mutations";
 
 const mockCreate = jest.fn();
 const mockFindAll = jest.fn();
@@ -15,6 +15,7 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindAll: (...args: unknown[]) => mockFindAll(...args),
   eventsControllerCreate: (...args: unknown[]) => mockCreate(...args),
+  eventsControllerLeave: async () => ({}),
 }));
 
 const body = { title: "Meetup", date: "2030-06-15", timezone: "UTC" };
@@ -55,6 +56,20 @@ test.each([true, false])(
     client.clear();
   },
 );
+
+test("leaving forgets the invites opened while in the event, so one can be joined again", async () => {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
+  const invite = eventsKeys.invitePreview("k8Qm2");
+  client.setQueryData(invite, { state: "ALREADY_A_MEMBER", eventId: "event-1" });
+  const { result } = await renderHook(() => useLeaveEventMutation(), {
+    wrapper: ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+
+  await act(() => result.current.mutateAsync({ eventId: "event-1", photos: "KEEP" }));
+
+  expect(client.getQueryData(invite)).toBeUndefined();
+  client.clear();
+});
 
 const ActiveEventsProbe = () => {
   const query = useEventsQuery("user-1");
