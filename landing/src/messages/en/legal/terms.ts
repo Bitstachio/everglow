@@ -5,7 +5,7 @@ import type { LegalDocument } from "@/lib/legal-documents";
 const terms: LegalDocument = {
   title: "Terms of use",
   description: "The agreement between you and Everglow, including what is not allowed and what we do about it.",
-  updated: "2026-11-02",
+  updated: "2026-12-23",
   intro: [
     "These terms are the agreement between you and Everglow. By creating an account or using the app, you agree to them, and to our [privacy policy](/privacy).",
   ],
@@ -17,20 +17,19 @@ const terms: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "Everglow is offered in Canada and the United States. “Everglow”, “we” and “us” mean the company that runs the app.",
-          pending: "The legal entity's name and address, the governing law and how disputes are settled must be added.",
+          text: "Everglow is offered in Canada and the United States. “Everglow”, “we” and “us” mean the people who run the app.",
+          pending: "Add the legal name and postal address of whoever runs Everglow.",
         },
       ],
     },
     {
       id: "age",
-      source: "docs/moderation.md §10 (the minimum age is not decided)",
+      source: "docs/moderation.md §10 (the minimum age)",
       heading: "Who can use Everglow",
-      pending: "Placeholder until the minimum age is decided with the lawyer.",
       blocks: [
         {
           kind: "p",
-          text: "Placeholder: the minimum age is not decided yet. You must be at least 13 to use Everglow, and in Quebec at least 14 or have a parent's consent.",
+          text: "You must be at least 16 to use Everglow.",
         },
       ],
     },
@@ -46,19 +45,19 @@ const terms: LegalDocument = {
       ],
     },
     {
-      id: "rolls",
+      id: "events",
       source:
         "docs/event-quotas.md (Free); docs/moderation.md §6 (invite links, removing a member); docs/photos-architecture.md §9, §12",
-      heading: "Rolls, hosts and invitations",
+      heading: "Events, organizers and invitations",
       blocks: [
         {
           kind: "list",
           items: [
-            "A host starts a roll and shares its invite link or code. Anyone with the link can join until the roll closes, so share it only with people you trust.",
-            "Hosts can remove people from their roll, with or without the photos they added, and stop them from joining again. They can make another member a host.",
-            "When you join a roll you can see the photos on it, and the other people on it can see the photos you add. They can save copies to their phones, and we can't take those copies back.",
-            "A roll stays open for the length the host chose, or until a host closes it. Then no more photos can be added, and **its photos are removed**. Save the ones you want before it closes.",
-            "The plan's limits, such as how many rolls you can have open and how much room each has, are shown in the app and may change.",
+            "An organizer creates an event and shares its invite link or code. Anyone with the link can join until the event closes, so share it only with people you trust.",
+            "Organizers can remove people from their event, with or without the photos they added, and stop them from joining again. They can make another member an organizer.",
+            "When you join an event you can see the photos in it, and the other people in it can see the photos you add. They can save copies to their phones, and we can't take those copies back.",
+            "An event stays open for the length the organizer chose, or until an organizer closes it. Then no more photos can be added, and **its photos are removed**. Save the ones you want before it closes.",
+            "The plan's limits, such as how many events you can have open and how much room each has, are shown in the app and may change.",
           ],
         },
       ],
@@ -70,11 +69,11 @@ const terms: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "You keep ownership of the photos you add. You give Everglow permission to store them, make previews of them, show them to the people on the roll you added them to, and keep a copy of a reported photo for as long as our [privacy policy](/privacy#retention) says. This permission ends when the photo is removed, except for those copies.",
+          text: "You keep ownership of the photos you add. You give Everglow permission to store them, make previews of them, show them to the people in the event you added them to, and keep a copy of a reported photo for as long as our [privacy policy](/privacy#retention) says. This permission ends when the photo is removed, except for those copies.",
         },
         {
           kind: "p",
-          text: "Only add photos you have the right to share, and of people who would be fine with being shared on that roll.",
+          text: "Only add photos you have the right to share, and of people who would be fine with being shared in that event.",
         },
       ],
     },
@@ -101,7 +100,7 @@ const terms: LegalDocument = {
         },
         {
           kind: "p",
-          text: "Don't try to get into accounts or rolls you weren't invited to, collect other people's photos or details in bulk, or disrupt Everglow.",
+          text: "Don't try to get into accounts or events you weren't invited to, collect other people's photos or details in bulk, or disrupt Everglow.",
         },
       ],
     },
@@ -113,10 +112,10 @@ const terms: LegalDocument = {
         {
           kind: "list",
           items: [
-            "You can report a photo, a person or a whole roll from the app. Hosts handle most reports on their roll first. Hosts never see who filed a report.",
-            "Reports about a host, about a roll itself, and every report for child safety or an intimate image go only to Everglow. So does any report a host leaves for 24 hours.",
+            "You can report a photo, a person or a whole event from the app. Organizers handle most reports in their event first. Organizers never see who filed a report.",
+            "Reports about an organizer, about an event itself, and every report for child safety or an intimate image go only to Everglow. So does any report an organizer leaves for 24 hours.",
             "Our aim is to act within 24 hours of a report reaching us, and within 48 hours for an intimate image shared without consent.",
-            "You can block anyone you share a roll with. You stop seeing each other's photos, and they aren't told.",
+            "You can block anyone you share an event with. You stop seeing each other's photos, and they aren't told.",
           ],
         },
       ],
@@ -128,7 +127,7 @@ const terms: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "Depending on what happened, a host or Everglow may hide or remove the content, remove the person from the roll and stop them from joining it again, pause or suspend the roll, or suspend the account everywhere. We report what the law asks us to report.",
+          text: "Depending on what happened, an organizer or Everglow may hide or remove the content, remove the person from the event and stop them from joining it again, pause or suspend the event, or suspend the account everywhere. We report what the law asks us to report.",
         },
         {
           kind: "p",
@@ -136,8 +135,7 @@ const terms: LegalDocument = {
         },
         {
           kind: "p",
-          text: "Deleting your account and signing in again with the same Apple or Google account doesn't lift a suspension or a ban from a roll.",
-          pending: "Depends on the suspension and ban carry-over (EV-200, #276) being live at launch.",
+          text: "Deleting your account and signing in again with the same Apple or Google account doesn't lift a suspension or a ban from an event.",
         },
       ],
     },
@@ -148,9 +146,7 @@ const terms: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "We work to keep Everglow running reliably, but it is provided as is, without warranties. Features may change. Photos are removed when their roll closes, so don't use Everglow as your only copy of a photo.",
-          pending:
-            "Warranty disclaimer and limits of liability need the lawyer's wording, including Quebec consumer protection rules.",
+          text: "We work to keep Everglow running reliably, but we provide it as is. As far as the law allows, we give no warranties, and we are not liable for lost photos or for indirect losses. Nothing in these terms takes away rights the law gives you as a consumer, such as those in Quebec. Features may change. Photos are removed when their event closes, so don't use Everglow as your only copy of a photo.",
         },
       ],
     },
@@ -161,9 +157,18 @@ const terms: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "We may update these terms as Everglow changes. We change the date at the top when we do. Using the app after an update means you accept the new terms.",
-          pending:
-            "Decide whether material changes need a new acceptance in the app (docs/moderation.md §10, versioned acceptance).",
+          text: "We may update these terms as Everglow changes. We change the date at the top when we do, and tell you about important changes before they take effect. If you don't agree with them, you can delete your account. Using the app after that means you accept the new terms.",
+        },
+      ],
+    },
+    {
+      id: "law",
+      source: "Owner's decision, 2026-12-23",
+      heading: "Law and disputes",
+      blocks: [
+        {
+          kind: "p",
+          text: `If something goes wrong, write to ${mailLink("legal")} first, so that we can try to solve it. These terms follow the law of Ontario and the laws of Canada that apply there, and Ontario's courts decide disputes. If the law where you live gives you the right to use its courts or its rules, you keep that right.`,
         },
       ],
     },

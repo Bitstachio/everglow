@@ -873,7 +873,7 @@ The app's onboarding screen shows an explicit consent control that links to the 
 
 - **The terms say there is no tolerance for objectionable content or abusive users**, and list what is forbidden, child sexual exploitation included. Apple's rejection notices quote this wording.
 - **No invite link opens a gallery before onboarding**, so nobody sees a photo before accepting.
-- **The minimum age is not decided yet.** 13 is the likely floor (14 in Quebec, where Law 25 asks for a parent's consent below that). It drives the store age ratings and the US state app-store age laws.
+- **The minimum age is 16, everywhere** (owner's decision, 2026-12-23). The terms and the privacy policy say so. It is above the ages where COPPA (13) and Quebec's Law 25 (14) ask for a parent's consent. The app doesn't ask for an age: accepting the terms covers it. The store age ratings and the US state app-store age laws have to match it.
 - `termsAcceptedAt` stays nullable in the database. Accounts onboarded before the field was required have null, and nothing has been released yet, so no re-prompt is needed. Once the terms change after launch, a versioned acceptance (which version, when) is the way to ask again.
 
 ---
