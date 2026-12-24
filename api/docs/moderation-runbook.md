@@ -59,7 +59,7 @@ Once per Auth0 tenant, by the owner:
 
 1. **Create the application**: Applications → Create Application → **Regular Web Application**. Its callback and logout URLs are in the dashboard's own repository.
 2. **Authorize it for the API**: in our API's application access settings, allow the new application **user access**. Don't give it client (machine-to-machine) access: the API refuses those tokens anyway.
-3. **Leave only Google on**: the application's Connections tab. A new application starts with every connection of the tenant switched on, so switch off the password database, Apple and anything else.
+3. **Leave only Google on**: the application's Connections tab. A new application starts with every connection of the tenant switched on, so switch off the password database, Apple and anything else. **If Terraform manages Google in this tenant**, also set `admin_dashboard_client_id` in its tfvars to the application's client id ([infra/auth0/README.md](../../infra/auth0/README.md)): the next apply switches Google off for the dashboard without it.
 4. **Turn on 2-Step Verification for every staff Google account.** Auth0 can't check this and neither can the API, so look at each account yourself. It is the only second factor the dashboard has.
 5. **Prepare each moderator**: they sign in to the phone app with that Google account, and you give that account the role (above). A role on their password account doesn't count.
 6. **Set `AUTH0_ADMIN_CLIENT_ID`** to the application's client id on the API and deploy. The dashboard's sign-in works from then on, and phone app tokens stop working there, so finish step 5 for at least one moderator first. The API doesn't start if it equals `AUTH0_NATIVE_CLIENT_ID`.

@@ -224,7 +224,7 @@ resource "auth0_connection_clients" "google" {
   connection_id = auth0_connection.google[0].id
   # This list is complete: an app that isn't in it loses Google. Staff sign in
   # to the admin dashboard with nothing else.
-  enabled_clients = compact([auth0_client.mobile.id, var.admin_dashboard_client_id])
+  enabled_clients = compact([auth0_client.mobile.id, trimspace(var.admin_dashboard_client_id)])
 }
 
 resource "auth0_connection_clients" "apple" {
