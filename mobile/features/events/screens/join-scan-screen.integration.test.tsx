@@ -175,6 +175,24 @@ describe("06.2 Paste a link", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
   });
 
+  test("back while the sheet closes opens nothing, and the next invite still opens", async () => {
+    getClipboard.mockResolvedValue("https://everglow.social/join/k8Qm2");
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Paste a link instead");
+    await screen.findByText("Found on your clipboard");
+    const sheet = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true });
+    const nativeDismiss = sheet.props.onDismiss as (() => void) | undefined;
+    const pressBack = sheet.props.onRequestClose as () => void;
+
+    await press("Open the invite");
+    await act(async () => pressBack());
+    await act(async () => nativeDismiss?.());
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: "https://everglow.social/join/abc123" });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "abc123" } });
+  });
+
   test("leaves the field empty when the clipboard holds something else", async () => {
     getClipboard.mockResolvedValue("see you at 8");
     await renderWithI18n(<JoinScanScreen />);
