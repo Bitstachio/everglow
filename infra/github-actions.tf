@@ -1,9 +1,9 @@
-# GitHub Actions identity for deploying the API to staging.
+# GitHub Actions identity for deploying the API to staging and production.
 #
 # A job that sets `environment: api-staging` gets an OIDC token whose subject
 # is `repo:Bitstachio/everglow:environment:api-staging` (not the branch ref).
-# This provider is how IAM checks that token. One provider per account; a
-# later production role reuses it.
+# The production job uses `api-production`. This provider is how IAM checks
+# that token. One provider per account; both deploy roles reuse it.
 #
 # The job stays on this role. Copilot v1.34.1 calls sts:AssumeRole on
 # everglow-staging-EnvManagerRole from whatever credentials it already has
@@ -140,4 +140,125 @@ resource "aws_iam_role_policy" "github_actions_api_staging" {
 
 data "aws_kms_key" "ssm" {
   key_id = "alias/aws/ssm"
+}
+
+# Production's env manager exists only after `copilot env deploy --name production`.
+# Until then the production deploy role is skipped, so a plan still succeeds.
+data "aws_iam_roles" "production_env_manager" {
+  name_regex = "^everglow-production-EnvManagerRole$"
+}
+
+locals {
+  production_env_manager_roles = data.aws_iam_roles.production_env_manager.names
+  production_env_ready         = length(local.production_env_manager_roles) == 1
+}
+
+data "aws_iam_role" "production_env_manager" {
+  count = local.production_env_ready ? 1 : 0
+  name  = one(local.production_env_manager_roles)
+}
+
+resource "aws_iam_role" "github_actions_api_production" {
+  count = local.production_env_ready ? 1 : 0
+  name  = "github-actions-api-production"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Federated = aws_iam_openid_connect_provider.github_actions.arn
+        }
+        Action = "sts:AssumeRoleWithWebIdentity"
+        Condition = {
+          StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+            "token.actions.githubusercontent.com:sub" = "repo:Bitstachio/everglow:environment:api-production"
+          }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "github_actions_api_production" {
+  count = local.production_env_ready ? 1 : 0
+  name  = "assume-production-env-manager"
+  role  = aws_iam_role.github_actions_api_production[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "sts:AssumeRole"
+        Resource = data.aws_iam_role.production_env_manager[0].arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath",
+        ]
+        Resource = [
+          "arn:aws:ssm:${local.region}:${local.account_id}:parameter/copilot/applications/everglow",
+          "arn:aws:ssm:${local.region}:${local.account_id}:parameter/copilot/applications/everglow/*",
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+        ]
+        Resource = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/copilot/everglow/production/secrets/DATABASE_URL"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = data.aws_kms_key.ssm.arn
+        Condition = {
+          StringEquals = {
+            "kms:ViaService"                      = "ssm.${local.region}.amazonaws.com"
+            "kms:EncryptionContext:PARAMETER_ARN" = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/copilot/everglow/production/secrets/DATABASE_URL"
+          }
+        }
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "cloudformation:ListStackInstances",
+        ]
+        Resource = [
+          "arn:aws:cloudformation:${local.region}:${local.account_id}:stackset/everglow-infrastructure",
+          "arn:aws:cloudformation:${local.region}:${local.account_id}:stackset/everglow-infrastructure:*",
+        ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = "cloudformation:DescribeStacks"
+        Resource = "arn:aws:cloudformation:${local.region}:${local.account_id}:stack/StackSet-everglow-infrastructure-*/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:CompleteLayerUpload",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:InitiateLayerUpload",
+          "ecr:PutImage",
+          "ecr:UploadLayerPart",
+        ]
+        Resource = "arn:aws:ecr:${local.region}:${local.account_id}:repository/everglow/api"
+      },
+    ]
+  })
 }
