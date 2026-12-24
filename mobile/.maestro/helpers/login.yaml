@@ -10,10 +10,16 @@ appId: ${APP_ID}
     timeout: 30000
 - tapOn:
     id: "login-submit"
-# iOS ASWebAuthenticationSession: “app Wants to Use auth0…”.
-- tapOn:
-    text: "Continue"
-    optional: true
+# iOS ASWebAuthenticationSession: “app Wants to Use auth0…”. On a busy runner it can
+# take longer than an optional tap waits, so wait for it or for what comes after it.
+- extendedWaitUntil:
+    visible: ".*Wants to Use.*|Email address|Accept|Couldn.t sign in"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: ".*Wants to Use.*"
+    commands:
+      - tapOn: "Continue"
 # Fail fast when the app shows its sign-in error (for example a Keychain
 # OSStatus) instead of opening Auth0. "." matches either apostrophe.
 - assertNotVisible: "Couldn.t sign in"
@@ -23,7 +29,7 @@ appId: ${APP_ID}
 # clearState and clearKeychain do not remove, so Universal Login skips the form.
 - extendedWaitUntil:
     visible: "Email address|Accept"
-    timeout: 60000
+    timeout: 120000
 - runFlow:
     when:
       visible: "Accept"
