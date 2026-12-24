@@ -2,7 +2,7 @@
 
 For whoever runs the deploys. It says what is waiting, in which order to do it, how to see that each step worked, and what to do when it didn't. Tick the boxes in a pull request as you go, and delete this page once production is live.
 
-How a deploy works is in [deployment.md](./deployment.md). Facts marked **today** were checked on 2026-12-23. **Check this** marks what can only be seen in the AWS, Neon or Auth0 consoles.
+How a deploy works is in [deployment.md](./deployment.md). Facts marked **today** were checked on 2026-12-24. **Check this** marks what can only be seen in the AWS, Neon or Auth0 consoles.
 
 ## 1. Where things stand today
 
@@ -172,11 +172,11 @@ It doesn't depend on anything above. First-time setup is in the [landing README]
 
 ## 3. Production
 
-Nothing here exists yet, except an empty `api-production` environment in GitHub that already asks for a reviewer. The code side is in review: the manifest (#791), Terraform (#792) and the workflow (#793).
+Nothing here exists yet, except an empty `api-production` environment in GitHub that already asks for a reviewer. The code side is on `main` (the manifest in #791, Terraform in #792), except the workflow, which is in review (#793).
 
 ### 3.1 Decide first
 
-- [ ] **Its own AWS account, or the one we have?** [photo-privacy.md](../../docs/photo-privacy.md#dev-versus-production) plans a separate account for production (EV-37). Today's Terraform describes one account with one state, and its API alarms watch one environment at a time. Everything below depends on the answer.
+- [ ] **Its own AWS account, or the one we have?** #792 uses the one that dev and staging are in. [photo-privacy.md](../../docs/photo-privacy.md#dev-versus-production) plans a separate account for production (EV-37). Settle it before the first apply: moving later is hard.
 - [x] **Its own Auth0 tenant.** Decided: it is `everglow-production` ([authentication.md §2.2](../../docs/authentication.md#22-whose-tokens-each-route-takes)).
 
 ### 3.2 Create, in this order
@@ -184,15 +184,15 @@ Nothing here exists yet, except an empty `api-production` environment in GitHub 
 - [ ] **A Neon project** of its own, on a plan whose compute hours can't run out, with a restore window you are happy with. Don't copy staging's data into it.
 - [ ] **The Auth0 tenant's settings**: apply [`infra/auth0`](../../infra/auth0/README.md) to `everglow-production`, with our own Google and Apple keys. The README has the steps.
 - [ ] **A domain name for the API and its certificate** in AWS Certificate Manager. Staging's DNS is at Namecheap.
-- [ ] **The Copilot environment**, with a manifest next to [staging's](../copilot/environments/staging/manifest.yml). Copilot's own docs have the commands: [env init](https://aws.github.io/copilot-cli/docs/commands/env-init/) and [env deploy](https://aws.github.io/copilot-cli/docs/commands/env-deploy/).
-- [ ] **A `production` block in the [service manifest](../copilot/api/manifest.yml)**, with the values in 3.3 and all five optional jobs still `"false"`.
-- [ ] **A `production` line in the [bucket addon](../copilot/api/addons/photos-bucket-access.yml)**, with the production bucket's name. Without it the deploy fails.
+- [ ] **The Copilot environment**: put the certificate into its [manifest](../copilot/environments/production/manifest.yml), then [env init](https://aws.github.io/copilot-cli/docs/commands/env-init/) and [env deploy](https://aws.github.io/copilot-cli/docs/commands/env-deploy/).
+- [ ] **The last values in the `production` block** of the [service manifest](../copilot/api/manifest.yml): `AUTH0_NATIVE_CLIENT_ID`, and `count`, `cpu` and `memory` from 3.3. All five optional jobs are `"false"` there, and stay so for now.
+- [x] **A `production` line in the [bucket addon](../copilot/api/addons/photos-bucket-access.yml).**
 - [ ] **All seven secrets**, with production's own values.
-- [ ] **A deploy role** like the one in [`github-actions.tf`](../../infra/github-actions.tf), for the `api-production` environment. Then set `AWS_ROLE_ARN` and `AWS_REGION` on that environment.
-- [ ] **A production job in the workflow** that starts only after staging succeeded, on the same commit, and waits for approval. `deployment.md` already describes it, but it isn't built.
+- [ ] **The deploy role**: `terraform apply` creates it once the Copilot environment exists. Then set `AWS_ROLE_ARN` and `AWS_REGION` on the `api-production` environment in GitHub ([infra/README.md](../../infra/README.md)).
+- [ ] **The production workflow** (#793). Merge it only when production exists. Until then every staging deploy asks for an approval that can only fail.
 - [ ] **The first deploy.** It creates the API's role and log group, which the next step looks up.
-- [ ] **The bucket and image worker**: one more `photo-storage` module in [`photos.tf`](../../infra/photos.tf), **without** `expire_objects_after_days`, and added to `local.photo_storage` in [`photo-privacy.tf`](../../infra/photo-privacy.tf). Photos work only after this apply.
-- [ ] **The alarms**: `api_log_group_name`, `api_service` and `api_jobs_enabled` for production, as in [alerting.md](./alerting.md#applying). Repeat the delivery test in 2.3 with production's alarm name.
+- [ ] **The bucket and image worker**: set `production_photos_enabled` to `true`, `terraform apply`, and leave it on. Photos work only after this apply.
+- [ ] **The alarms** come with the same apply, once the service exists ([alerting.md](./alerting.md#applying)). Repeat the delivery test in 2.3 with production's alarm name.
 - [ ] **Three moderators**, all in `alert_emails`: [moderation-runbook.md](./moderation-runbook.md). A moderator doesn't decide a case they have a part in, so with fewer a case can wait until someone else gets the role.
 - [ ] **The dashboard's sign-in**, for each Auth0 tenant that gets one, staging's too. The steps are in [moderation-runbook.md](./moderation-runbook.md#setting-up-the-dashboards-sign-in). Its client id goes in two places:
   1. `admin_dashboard_client_id` in [`infra/auth0`](../../infra/auth0/README.md), **before** the next Auth0 apply. Without it, that apply switches Google off for the dashboard, and staff can't sign in.
