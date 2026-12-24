@@ -1,4 +1,4 @@
-import { mockCameraPermission, mockRequestPermission } from "../testing/native-mocks";
+import { mockCameraPermission, mockCameraView, mockRequestPermission } from "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
@@ -64,6 +64,12 @@ describe("06.1 Scan", () => {
     expect(screen.queryByText(/Any QR or link/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Paste a link instead" })).toBeOnTheScreen();
     expect(screen.getByTestId("camera")).toHaveProp("barcodeScannerSettings", { barcodeTypes: ["qr"] });
+  });
+
+  test("sizes the camera through its style, the only size a native view takes", async () => {
+    await renderWithI18n(<JoinScanScreen />);
+    expect(mockCameraView).toHaveBeenCalled();
+    expect(mockCameraView.mock.lastCall?.[0]).not.toHaveProperty("className");
   });
 
   test("opens the envelope behind a scanned link, once", async () => {
