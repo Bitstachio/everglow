@@ -91,7 +91,23 @@ export const useEventDetailScreen = () => {
   // Home's copy stands in until the event answers, and while it can't be reached. Once the
   // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included.
   const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
-  const eventNow = eventRevoked ? null : (eventQuery.data ?? listedEvent);
+  const loadedEvent = eventQuery.data ?? listedEvent;
+  // One sheet over the roll whose content changes, so one modal never opens
+  // from another: iOS drops a modal presented while another is closing.
+  const [sheet, setSheet] = useState<EventSheet | null>(null);
+  // What waits for the sheet to be fully gone: the library picker can't open over it.
+  const afterSheetCloses = useRef<(() => void) | null>(null);
+  const closeSheet = () => setSheet(null);
+  // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
+  const deleteEvent = useDeleteEvent(loadedEvent, {
+    onDeleted: () => {
+      afterSheetCloses.current = deleteEvent.leaveIfDeleted;
+      closeSheet();
+    },
+  });
+  const isEventDeleted = deleteEvent.isDeleted;
+  // While it's being deleted the answer is expected, and Home waits for its sheet to close: keep it until then.
+  const eventNow = eventRevoked && !deleteEvent.isDeletingOrDeleted ? null : loadedEvent;
   // Photos being deleted are off the page and out of every count from the tap on.
   const { photos: deleting, counted: stillCounted } = useDeletingPhotos(eventId ?? "");
   const event = useMemo(
@@ -128,25 +144,11 @@ export const useEventDetailScreen = () => {
 
   const { notice, showNotice } = useNotice();
 
-  // One sheet over the roll whose content changes, so one modal never opens
-  // from another: iOS drops a modal presented while another is closing.
-  const [sheet, setSheet] = useState<EventSheet | null>(null);
   const [leavePhotos, setLeavePhotos] = useState<MemberPhotos>("KEEP");
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const blockMutation = useBlockMutation();
-  // What waits for the sheet to be fully gone: the library picker can't open over it.
-  const afterSheetCloses = useRef<(() => void) | null>(null);
-  const closeSheet = () => setSheet(null);
-  // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
-  const deleteEvent = useDeleteEvent(event, {
-    onDeleted: () => {
-      afterSheetCloses.current = deleteEvent.leaveIfDeleted;
-      closeSheet();
-    },
-  });
-  const isEventDeleted = deleteEvent.isDeleted;
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);

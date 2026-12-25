@@ -1017,6 +1017,30 @@ describe("closed (07.9)", () => {
     expect(mockFindOne).toHaveBeenCalledTimes(fetches);
   });
 
+  test("coming back to the app while the event is being deleted still ends on Home", async () => {
+    const deleted = deferred<unknown>();
+    mockRemoveEvent.mockReturnValue(deleted.promise);
+    const client = await renderScreen({
+      event: { ...closedEvent(), title: "Lake weekend" },
+      participants: [organizer, participant],
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Delete the event" }));
+    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
+    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+
+    // The event is asked for again on the way back, and is already gone.
+    mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404 }));
+    await act(() => client.refetchQueries({ queryKey: eventsKeys.detail("event-1") }));
+    expect(screen.getByRole("header", { name: "Lake weekend", includeHiddenElements: true })).toBeOnTheScreen();
+
+    await act(async () => deleted.resolve({ data: undefined }));
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
+    await act(async () => nativeDismiss());
+    expect(mockReplace).toHaveBeenCalledWith("/events");
+  });
+
   test("a refused delete says why in the slip and stays", async () => {
     mockRemoveEvent.mockRejectedValue(createApiError("Forbidden", { status: 403, code: "EVENT_HAS_OPEN_REPORTS" }));
     await renderScreen({ event: { ...closedEvent(), title: "Lake weekend" }, participants: [organizer, participant] });
