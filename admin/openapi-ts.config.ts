@@ -1,8 +1,5 @@
 import { defineConfig } from "@hey-api/openapi-ts";
 
-/** The Everglow commit whose spec the client follows. To update: change it, run `pnpm api:generate`, commit both. */
-const SPEC_COMMIT = "9d9f09490e0d1d6440d39c81b3accd0535ca5899";
-
 /** Only the routes the dashboard calls. Add one in the change that first uses it. */
 const routes = [
   "GET /api/v2/admin/me",
@@ -36,7 +33,7 @@ const routes = [
 ];
 
 export default defineConfig({
-  input: `https://raw.githubusercontent.com/Bitstachio/everglow/${SPEC_COMMIT}/api/openapi/openapi.json`,
+  input: "../api/openapi/openapi.json",
   output: "lib/api/generated",
   parser: { filters: { operations: { include: routes } } },
   // Types and checks only. Sending requests stays in lib/api/client.ts, which keeps the token on the server.

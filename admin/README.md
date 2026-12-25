@@ -23,13 +23,13 @@ pnpm dev                     # http://localhost:3100
 | `pnpm format`       | Formats every file                               |
 | `pnpm test`         | Runs the tests                                   |
 | `pnpm typecheck`    | Checks the types                                 |
-| `pnpm api:generate` | Rebuilds the API client from Everglow's spec     |
+| `pnpm api:generate` | Rebuilds the API client from the API's spec      |
 | `pnpm db:up`        | Starts the tracker's Postgres in Docker          |
 | `pnpm db:migrate`   | Brings that database up to date                  |
 | `pnpm db:seed`      | Fills an empty local tracker with made-up issues |
 | `pnpm test:db`      | Runs the tests that need a real Postgres         |
 
-`openapi-ts.config.ts` says which commit of Everglow the API client follows and which routes it covers.
+The API client is built from `../api/openapi/openapi.json`. `openapi-ts.config.ts` says which routes it covers. When a change to the API changes it, CI fails until `pnpm api:generate` ran and its result is committed.
 
 ## Environment variables
 

@@ -18,6 +18,7 @@
     "test": "vitest run --project unit",
     "test:db": "prisma generate && vitest run --project database --no-file-parallelism",
     "api:generate": "openapi-ts",
+    "api:check": "pnpm api:generate && git diff --exit-code lib/api/generated",
     "db:up": "docker compose up --detach --wait",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx --env-file=.env.local --conditions=react-server prisma/seed.ts",
