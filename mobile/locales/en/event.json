@@ -281,8 +281,6 @@
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
     "didntTake": "Didn’t take. Try again.",
-    "photosAccess": "Allow photo access in Settings to add photos.",
-    "libraryAccess": "Allow photo access in Settings to save photos.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
