@@ -1,5 +1,5 @@
 variable "environment" {
-  description = "Short environment name (dev, staging). Every resource name ends in it, and the bucket is everglow-photos-<environment>."
+  description = "Short environment name (dev, staging, production). Every resource name ends in it, and the bucket is everglow-photos-<environment>."
   type        = string
 }
 
