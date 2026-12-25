@@ -54,7 +54,7 @@ To check an environment, delete a test account that signed up with an email and 
 
 Nothing is promoted by hand outside that chain. Staging is automatic. Production is deliberate, and it only opens on a commit whose staging deploy succeeded.
 
-A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. Later failures are added to it as comments, and the next deploy that works closes it. A cancelled run changes nothing.
+A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. A later failure adds a comment only when another step fails than last time, and the next deploy that works closes it. A cancelled run changes nothing.
 
 ## Behind the load balancer
 
