@@ -1,7 +1,8 @@
 // Stands in for lib/env.ts. The preview answers every request to this address itself (api.ts).
 export const AUTH0_CUSTOM_SCHEME = "everglowmobile";
 export const env = {
-  EXPO_PUBLIC_API_URL: "http://127.0.0.1:8791",
+  // The page itself: the smoke runs several at once, each at its own port.
+  EXPO_PUBLIC_API_URL: globalThis.location?.origin ?? "http://127.0.0.1:8791",
   EXPO_PUBLIC_AUTH0_DOMAIN: "",
   EXPO_PUBLIC_AUTH0_CLIENT_ID: "",
   EXPO_PUBLIC_AUTH0_AUDIENCE: "",
