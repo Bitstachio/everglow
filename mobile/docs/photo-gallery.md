@@ -184,7 +184,8 @@ selection. It never shares signed storage URLs and does not require library
 access. Android's receiving app can read the files after `Share.open`
 resolves, so they stay in the cache until the next share starts. Progress
 shows done/total and can be stopped; a stopped or partly failed download
-opens no incomplete share sheet and removes its files at once. Rebuild the
+opens no incomplete share sheet and removes its files at once. Photos deleted
+meanwhile are left out, the rest are shared, and a notice says so. Rebuild the
 native app after installing this dependency; Expo Go cannot load it. It needs
 no config plugin: autolinking adds the native module and its Android file
 provider, and the plugin only adds app-specific URL schemes and queries.
