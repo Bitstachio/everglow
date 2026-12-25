@@ -13,7 +13,7 @@ import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filter
 import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
 import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
-import { groupEvents, hasClosed, isLastDay } from "../lib/events";
+import { groupEvents, hasClosed } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
 
@@ -95,15 +95,18 @@ export const useEventsScreen = () => {
   const visibleCount = groups.live.length + groups.upcoming.length + groups.closed.length;
   const filtersEmpty = hasEvents && visibleCount === 0;
 
-  // A roll on its last day counts down by the minute (03.3). One that closes
-  // while Home is open is fetched again, so it moves below with the closed ones.
-  const [now, setNow] = useState(() => new Date());
-  const countingDown = groups.live.some((event) => isLastDay(event, now));
+  // A roll on its last day counts down by the minute (03.3), and its last day can
+  // start while Home is open. One that closes meanwhile is fetched again, so it
+  // moves below with the closed ones.
+  const [clock, setClock] = useState(() => new Date());
+  // Never older than the list, which can load long after Home opened.
+  const now = useMemo(() => new Date(Math.max(clock.getTime(), dataUpdatedAt)), [clock, dataUpdatedAt]);
+  const anyCloses = groups.live.some((event) => event.galleryClosesAt !== null);
   useEffect(() => {
-    if (!countingDown) return;
-    const timer = setInterval(() => setNow(new Date()), MINUTE_MS);
+    if (!anyCloses) return;
+    const timer = setInterval(() => setClock(new Date()), MINUTE_MS);
     return () => clearInterval(timer);
-  }, [countingDown]);
+  }, [anyCloses]);
   const rollClosed = groups.live.some((event) => hasClosed(event, now));
   useEffect(() => {
     if (rollClosed) void refetch({ cancelRefetch: false });
@@ -114,7 +117,7 @@ export const useEventsScreen = () => {
     askAgainForBlankImages();
   });
 
-  // Against the time it is read, not `now`, which only ticks while a roll is on its last day.
+  // Against the time it is read, not `now`, which only ticks while an open roll has a closing time.
   const savedAtLabel = dataUpdatedAt ? formatSavedAt(dataUpdatedAt) : null;
 
   return {

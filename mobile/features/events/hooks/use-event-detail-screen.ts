@@ -311,12 +311,14 @@ export const useEventDetailScreen = () => {
       { eventId, photos: photosChoice },
       {
         onSuccess: () => {
+          // Android crashes when the screen is replaced while its sheet is still closing.
+          afterSheetCloses.current = () =>
+            whenInFront(() => {
+              // Home keeps its card, strip and all, while it goes (13.3).
+              handOverLeftEvent({ event, photos: toEventPhotos(photos) });
+              router.replace("/events");
+            });
           closeSheet();
-          whenInFront(() => {
-            // Home keeps its card, strip and all, while it goes (13.3).
-            handOverLeftEvent({ event, photos: toEventPhotos(photos) });
-            router.replace("/events");
-          });
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.

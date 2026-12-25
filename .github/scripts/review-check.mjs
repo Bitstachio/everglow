@@ -6,6 +6,10 @@
 //   - an approval on GitHub by someone other than the author
 //   - a comment by someone with access to the repository that starts with
 //     "**Automated review" and has a line "Reviewed commit: <hash> on <hash of the base>"
+// After a review that asks for a fix, the author may reject it with a comment
+// that starts with "**Review rejected", gives a reason, and names the commit.
+// After a later change, the author may instead resolve it with a comment that
+// starts with "**Review resolved", says what changed, and names the commit.
 // A review counts for later commits only if they change nothing: putting the
 // reviewed changes on the base has to give the same files as merging the head.
 // A new base can bring in changes nobody looked at. The comment says which base
@@ -38,6 +42,21 @@ export const readComment = (body) => {
   return { verdict, commit, base };
 };
 
+/** The commit and reason of an author's reply to a needs-a-fix review; null for any other comment. */
+const readAuthorReply = (body, title, commitLine) => {
+  const [first, ...rest] = (body ?? "").split("\n");
+  if (first.trim() !== title) return null;
+  const [, commit] = new RegExp(`^${commitLine}: \`?([0-9a-f]{40})\`?\\s*$`, "m").exec(body) ?? [];
+  const reason = rest
+    .filter((line) => !new RegExp(`^${commitLine}:`).test(line))
+    .join("\n")
+    .trim();
+  return { commit, reason };
+};
+
+export const readRejection = (body) => readAuthorReply(body, "**Review rejected**", "Rejected commit");
+export const readResolution = (body) => readAuthorReply(body, "**Review resolved**", "Resolved commit");
+
 /**
  * @param isCurrent whether a commit, reviewed on a base, has the same changes as the head
  * @param baseChangedAt when the pull request last got another base, if it ever did
@@ -55,13 +74,36 @@ export const decide = ({ author, reviews, comments, isCurrent, baseChangedAt = "
     review.state === "APPROVED" && review.submitted_at > baseChangedAt && isCurrent(review.commit_id);
   if (said.some(approves)) return passed("Approved");
 
-  const last = comments
-    .filter((comment) => TRUSTED.includes(comment.author_association))
-    .map((comment) => readComment(comment.body ?? ""))
-    .filter(Boolean)
-    .at(-1);
+  const trusted = comments.filter((comment) => TRUSTED.includes(comment.author_association));
+  const lastReviewAt = trusted.findLastIndex((comment) => readComment(comment.body ?? ""));
+  const last = lastReviewAt === -1 ? null : readComment(trusted[lastReviewAt].body ?? "");
   if (!last) return waiting(said.length > 0 ? "Changed since the last review" : "Waiting for a review");
-  if (last.verdict === "needs a fix") return refused("The last review found something to fix");
+  if (last.verdict === "needs a fix") {
+    const reply = trusted
+      .slice(lastReviewAt + 1)
+      .filter((comment) => comment.user?.login === author)
+      .map((comment) => {
+        const rejection = readRejection(comment.body ?? "");
+        if (rejection?.reason && rejection.commit) return { kind: "rejected", ...rejection };
+        const resolution = readResolution(comment.body ?? "");
+        if (resolution?.reason && resolution.commit) return { kind: "resolved", ...resolution };
+        return null;
+      })
+      .filter(Boolean)
+      .at(-1);
+    if (!reply) return refused("The last review found something to fix");
+    if (!isCurrent(reply.commit)) {
+      return waiting(
+        reply.kind === "resolved"
+          ? "Changed since the author resolved the review"
+          : "Changed since the author rejected the review",
+      );
+    }
+    if (reply.kind === "rejected") return passed("Author rejected the review");
+    // Resolving the same version the review asked to fix is not a fix.
+    if (!last.commit || isCurrent(last.commit, last.base)) return refused("The last review found something to fix");
+    return passed("Author resolved the review");
+  }
   if (!last.verdict || !last.commit) return waiting("The last review lacks a verdict, a commit or a base");
   if (!isCurrent(last.commit, last.base)) return waiting("Changed since the last review");
   return passed(last.verdict === "needs the owner" ? "Reviewed; the owner decides" : "Reviewed");
