@@ -778,7 +778,7 @@ What they can do:
 
 Log lines are deleted after 90 days, and nobody can page through them. `AdminAuditEntry` is the permanent record: who did what, to which report, event or account, and when. The log lines (§9) stay as they are next to it, because the alerts read those.
 
-**What gets an entry:** opening a report, looking at its evidence, a verdict, setting or releasing a hold, recording a report to the authorities, and every action on an event or an account in the table above. Listing the queue isn't an action and stays a log line (`report.listed`). A request that was refused, or that found nothing to change, has no entry.
+**What gets an entry:** opening a report, looking at its evidence, a verdict, setting or releasing a hold, recording a report to the authorities, and every action on an event or an account in the table above. Listing the queue and looking up accounts, events and their members aren't actions: they stay log lines (`report.listed`, and those named in §9 for lookups), which are deleted after 90 days. A request that was refused, or that found nothing to change, has no entry.
 
 - **An action and its entry are saved together.** A change writes its entry in its own transaction (`recordAdminAction`), so there is never one without the other.
 - **What can't be recorded isn't shown.** Opening a report and its evidence wait for the entry. If it can't be saved, the request fails and the image is closed unread.
