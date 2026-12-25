@@ -83,6 +83,22 @@ describe("NotesAsk (06.6)", () => {
     expect(mockFiles.has(NOT_NOW)).toBe(false);
   });
 
+  it("never asks again once the system has, even when it still could", async () => {
+    requestPermission.mockResolvedValue(false);
+    const { unmount } = await renderAsk();
+    await waitFor(() => expect(question()).toBeTruthy());
+    await fireEvent.press(screen.getByText("Turn on notes"));
+    await waitFor(() => expect(question()).toBeNull());
+    await unmount();
+    readPermission.mockClear();
+
+    await renderAsk();
+
+    await Promise.resolve();
+    expect(readPermission).not.toHaveBeenCalled();
+    expect(question()).toBeNull();
+  });
+
   it("closes when the system prompt can't be shown", async () => {
     requestPermission.mockRejectedValue(new Error("unavailable"));
     await renderAsk();

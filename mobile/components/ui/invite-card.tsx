@@ -58,11 +58,12 @@ export const InviteCard = ({
   const tickedX = boxX[options?.find((option) => option.checked)?.label ?? ""] ?? 0;
 
   return (
-    <View className="flex-1 bg-paper">
+    // Grows to fill the screen, and is as tall as its own content on a small one, so it can scroll.
+    <View className="grow bg-paper">
       <View
         className={[
           // In the middle, the stamp takes the room the paper's printing leaves.
-          stampInMiddle ? "px-5 pb-2 pt-2" : "flex-1 px-5 pb-8 pt-2",
+          stampInMiddle ? "px-5 pb-2 pt-2" : "grow px-5 pb-8 pt-2",
           dimmed ? "opacity-50" : "",
         ]
           .filter(Boolean)
