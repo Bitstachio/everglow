@@ -799,6 +799,7 @@ enum AdminAuditAction {
   EVENT_DELETED
   ACCOUNT_SUSPENDED
   ACCOUNT_UNSUSPENDED
+  ACCOUNT_DELETED
 }
 
 // The permanent record of those actions. No foreign keys, on purpose: an entry

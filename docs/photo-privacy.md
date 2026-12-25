@@ -63,6 +63,11 @@ In staging (`everglow-photos-staging`, the same module and controls as dev):
 - **Changes to the task role alert** like changes to the processor's role, since it is on the allowlist. A Copilot deploy that changes its policies sends one.
 - **Every object expires after 30 days.** Staging holds test data; its database keeps the rows, so an older photo shows as missing.
 
+In production (`everglow-photos-production`, the same module and controls as staging):
+
+- **The API has no access key.** It runs as the production Copilot service's ECS task role. The bucket is created when `production_photos_enabled` is on, after that role exists, and is not destroyed if a later lookup of the role fails.
+- **Objects are kept until the API deletes them.** Production is not test data.
+
 Production, before launch (EV-37):
 
 - A separate AWS account, and an API role whose credentials never leave the server.
