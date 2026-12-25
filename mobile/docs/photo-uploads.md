@@ -162,7 +162,8 @@ These are platform references, not claims about another app's internals.
   A picked photo whose size cannot be read stays as an unavailable-file row,
   including after restart; it never mints a slot or blocks other picked files.
 - Connection failures stay on the sheet with Retry. While online, retry after
-  1, 3 and 10 seconds, then leave the failure visible. Reconnection retries
+  1, 3 and 10 seconds, then leave the failure visible. A photo that lands
+  starts that count over for the next one that drops. Reconnection retries
   connection failures. Refused files and interrupted jobs require manual Retry.
 - An upload link lasts an hour from its mint, and a batch's later files can
   reach their turn after it ran out (a slow network, or the app in the

@@ -1,3 +1,4 @@
+import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
 import { useDeletingPhotos } from "../api/photo-deletes";
@@ -250,6 +251,7 @@ export const useEventDetailScreen = () => {
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]);
+    askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
     if (refreshed.isError) {
       showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));

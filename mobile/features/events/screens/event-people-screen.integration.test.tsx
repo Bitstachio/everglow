@@ -92,6 +92,24 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
 });
 
+test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Change role" }));
+  await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
+
+  mockUpdateAccess.mockRejectedValue(createApiError("Only organizers can do that.", { status: 403 }));
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "PARTICIPANT" }) } });
+  await user.press(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Only organizers can do that."));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).not.toBeOnTheScreen());
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  expect(await screen.findByRole("button", { name: /^Report/ })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
+});
+
 test.each([
   { done: "blocking", says: "Grace Hopper is blocked", blocked: false, action: /^Block/, confirms: true },
   { done: "unblocking", says: "Grace Hopper is unblocked", blocked: true, action: /^Unblock/, confirms: false },
