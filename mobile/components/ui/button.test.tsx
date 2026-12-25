@@ -17,10 +17,24 @@ test("shows a busy spinner and blocks presses while loading", async () => {
   expect(onPress).not.toHaveBeenCalled();
 });
 
-test("keeps its size while loading: the label holds its space behind the spinner", async () => {
-  await render(<Button title="Unblock" variant="ghost" fullWidth={false} isLoading />);
-  expect(screen.getByText("Unblock", { includeHiddenElements: true })).toBeOnTheScreen();
+test("keeps its size while loading: the idle button's size stays after the label is replaced", async () => {
+  const view = await render(<Button title="Unblock" variant="ghost" fullWidth={false} />);
+  await fireEvent(screen.getByRole("button", { name: "Unblock" }), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 77, height: 44 } },
+  });
+  await view.rerender(<Button title="Unblock" variant="ghost" fullWidth={false} isLoading />);
+  expect(screen.queryByText("Unblock")).not.toBeOnTheScreen();
   expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Unblock" })).toHaveStyle({ minWidth: 77, minHeight: 44 });
+});
+
+test("puts the label back when loading ends", async () => {
+  const view = await render(<Button title="Sign in" variant="secondary" isLoading />);
+  expect(screen.queryByText("Sign in")).not.toBeOnTheScreen();
+  expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+  await view.rerender(<Button title="Sign in" variant="secondary" />);
+  expect(screen.getByText("Sign in")).toBeOnTheScreen();
+  expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
 });
 
 test("a long name takes a second line and the button grows with it", async () => {

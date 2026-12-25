@@ -55,6 +55,21 @@ const GAVE_UP = Number.POSITIVE_INFINITY;
  */
 const failedLoads = new Map<string, number>();
 
+/** Of those, the ones that left their place empty: neither the image nor a fallback could be had. */
+const leftBlank = new Set<string>();
+const askAgainListeners = new Set<() => void>();
+
+/**
+ * Asks again for the images that left their place empty, once the person pulls
+ * to refresh: a bad connection or a run of expired links looks the same as
+ * images that aren't there. Those with a fallback on screen are left alone.
+ */
+export const askAgainForBlankImages = () => {
+  leftBlank.forEach((key) => failedLoads.delete(key));
+  leftBlank.clear();
+  askAgainListeners.forEach((listener) => listener());
+};
+
 /** Images shown this session. They come back from the cache at once, so they fade in only the first time. */
 const shown = new Set<string>();
 
@@ -84,10 +99,13 @@ type RemotePhotoProps = Omit<RetryingPhotoProps, "uri" | "mayBeLate"> & {
   uri: string;
   retryKey: string;
   mayBeLate: boolean;
+  /** For a fallback: the image it stands in for. */
+  insteadOf?: string;
 };
 
 type FallbackPhotoProps = Omit<RetryingPhotoProps, "uri" | "cacheKey" | "fallback" | "mayBeLate"> & {
   fallback: PhotoVariant;
+  insteadOf?: string;
 };
 
 /**
@@ -119,7 +137,7 @@ const FallbackPhoto = ({ fallback, ...props }: FallbackPhotoProps) => {
 /** Out of sight and out of the layout: a late image asked for while its fallback shows. */
 const HIDDEN = { position: "absolute", width: 1, height: 1, opacity: 0 } as const;
 
-const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }: RemotePhotoProps) => {
+const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, ...props }: RemotePhotoProps) => {
   const [failures, setFailures] = useState(() => failedLoads.get(retryKey) ?? 0);
   const [waiting, setWaiting] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -136,6 +154,18 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
     const timer = setTimeout(() => setWaiting(false), delays[failures - 1]);
     return () => clearTimeout(timer);
   }, [waiting, failures, delays]);
+
+  // Given up on, until the person asks again.
+  useEffect(() => {
+    if (failures < GAVE_UP) return;
+    const again = () => {
+      if (!failedLoads.has(retryKey)) setFailures(0);
+    };
+    askAgainListeners.add(again);
+    return () => {
+      askAgainListeners.delete(again);
+    };
+  }, [failures, retryKey]);
 
   // Asked for again once the phone has a network.
   useEffect(() => {
@@ -159,6 +189,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
     // it gets one more try: by then a re-signed link or the network is back.
     const next = failures + 1 > delays.length ? GAVE_UP : failures + 1;
     failedLoads.set(retryKey, next);
+    if (next === GAVE_UP && !fallback) [retryKey, insteadOf].forEach((key) => key && leftBlank.add(key));
     setFailures(next);
     setWaiting(next !== GAVE_UP);
   };
@@ -184,7 +215,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
     // The same shape as the late branch, so a fallback already on screen stays mounted.
     return fallback ? (
       <>
-        <FallbackPhoto {...props} fallback={fallback} />
+        <FallbackPhoto {...props} fallback={fallback} insteadOf={retryKey} />
         {null}
       </>
     ) : null;
@@ -192,7 +223,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
   if (late) {
     return (
       <>
-        {shown ? null : <FallbackPhoto {...props} fallback={fallback} />}
+        {shown ? null : <FallbackPhoto {...props} fallback={fallback} insteadOf={retryKey} />}
         {found ? (
           // Over the fallback, in the same place, and kept mounted once the
           // fallback goes, so nothing blinks.
