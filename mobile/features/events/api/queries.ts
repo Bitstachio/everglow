@@ -146,12 +146,15 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
 /**
  * The invite behind an invite token. Previews share join's rate limit
  * budget, so a refusal (4xx) is never retried and a return to the app doesn't
- * refetch; only a dropped connection or a server error is retried.
+ * refetch; only a dropped connection or a server error is retried. A closed
+ * invite is forgotten, so each opening asks again: the person may have left
+ * the event, or been removed from it, since the last one.
  */
 export const useInvitePreviewQuery = (token: string | undefined) =>
   useQuery({
     queryKey: eventsKeys.invitePreview(token ?? ""),
     enabled: Boolean(token),
+    gcTime: 0,
     refetchOnWindowFocus: false,
     retry: (failureCount, error) => failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500),
     queryFn: async ({ signal }): Promise<InvitePreviewResponseDto> => {
