@@ -14,7 +14,7 @@ How a deploy works is in [deployment.md](./deployment.md). Facts marked **today*
 
 | On `main`, but not running anywhere                                                      | Goes live with          |
 | ---------------------------------------------------------------------------------------- | ----------------------- |
-| Every API change since December 19, and the last two of its database migrations          | The next staging deploy |
+| Every API change since December 19, and the last three of its database migrations        | The next staging deploy |
 | The image worker that can read iPhone (HEIC) photos (#713), and its larger memory (#734) | `terraform apply`       |
 | Alarms on the API's copies, the load balancer and the two gallery notice jobs (#692)     | `terraform apply`       |
 | Staging's own Auth0 tenant (#789), see 2.1                                               | The next staging deploy |
@@ -59,7 +59,7 @@ Deploy the API **before** `terraform apply`. The new alarm on the closing remind
   gh run watch
   ```
 
-- [ ] **Watch the "Apply database migrations" step.** It applies two migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
+- [ ] **Watch the "Apply database migrations" step.** It applies three migrations, or more if others were merged since. The version running now works with the new tables, so there is no need to stop it.
 
   | You see                                          | Do this                                                                                                                                                                    |
   | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -229,7 +229,8 @@ Each one deletes or changes data based on what the database says. So switch one 
 
 - [ ] **Try them in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
 - [ ] **Look for the job's `run_completed` line** in the logs. The names and times are in [alerting.md](./alerting.md#scheduler-heartbeats). If you see `run_failed`, switch it off again and read the error.
-- [ ] **Then switch on all five in production before the first real user**, the same way, but with `production_api_jobs_enabled`. `api_jobs_enabled` is staging's.
+- [ ] **With `ACCOUNT_DELETION_RECONCILER_ENABLED` on in staging, delete a test account** with "Delete Account" in the staff dashboard, or with its route. The account and its photos should be gone, and the audit log should have one entry.
+- [ ] **Then switch on all five in production before the first real user**, the same way, but with `production_api_jobs_enabled`. `api_jobs_enabled` is staging's. Until `ACCOUNT_DELETION_RECONCILER_ENABLED` is on, staff must not use "Delete Account": nothing else finishes a deletion that stops halfway.
 
 ## 4. Before and after every deploy
 
@@ -252,7 +253,7 @@ Only the code goes back. The database keeps its new tables.
 
 1. Check that the older code can run on the new tables. Look for `DROP` or `RENAME` in the migrations since then. If there is one that the older code needs, fix forward instead.
 2. Going back to before December 21? Set every `ADMIN` to `MODERATOR` first ([moderation-runbook.md](./moderation-runbook.md#before-anything-who-is-a-moderator)).
-3. Has a moderator used "Uphold"? Then don't go back to before December 23: the older code can't read that entry, and the audit log stops loading.
+3. Has a moderator used "Uphold", or deleted an account for someone? Then don't go back to before December 23 for "Uphold", or to before #880 for a deletion: the older code can't read that entry, and the audit log stops loading.
 4. Does a report have the mark `TARGET_IS_MODERATOR`? Older code can't read it, nor a list with it. After going back to before December 23, run this once the older version is live:
 
    ```sql
