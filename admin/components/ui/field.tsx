@@ -18,7 +18,7 @@ const describe = (id: string, { hint, error }: Omit<FieldProps, "label">) => ({
 
 const Field = ({ id, label, hint, error, children }: FieldProps & { id: string; children: ReactNode }) => (
   <div className="flex flex-col gap-1.5 text-sm">
-    <label htmlFor={id} className="font-medium">
+    <label htmlFor={id} className="font-medium wrap-anywhere">
       {label}
     </label>
     {children}

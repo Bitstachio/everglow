@@ -815,7 +815,7 @@ export type UnsuspendUserDto = {
     shown: ShownAccountStateDto;
 };
 
-export type AdminAuditAction = 'REPORT_VIEWED' | 'REPORT_EVIDENCE_VIEWED' | 'REPORT_DISMISSED' | 'REPORT_PHOTO_REMOVED' | 'REPORT_MEMBER_REMOVED' | 'REPORT_UPHELD' | 'REPORT_HOLD_SET' | 'REPORT_HOLD_RELEASED' | 'REPORT_AUTHORITY_REPORTED' | 'EVENT_EDITED' | 'EVENT_COVER_REMOVED' | 'EVENT_SUSPENDED' | 'EVENT_RESTORED' | 'EVENT_REVIEW_LIFTED' | 'EVENT_DELETED' | 'ACCOUNT_SUSPENDED' | 'ACCOUNT_UNSUSPENDED';
+export type AdminAuditAction = 'REPORT_VIEWED' | 'REPORT_EVIDENCE_VIEWED' | 'REPORT_DISMISSED' | 'REPORT_PHOTO_REMOVED' | 'REPORT_MEMBER_REMOVED' | 'REPORT_UPHELD' | 'REPORT_HOLD_SET' | 'REPORT_HOLD_RELEASED' | 'REPORT_AUTHORITY_REPORTED' | 'EVENT_EDITED' | 'EVENT_COVER_REMOVED' | 'EVENT_SUSPENDED' | 'EVENT_RESTORED' | 'EVENT_REVIEW_LIFTED' | 'EVENT_DELETED' | 'ACCOUNT_SUSPENDED' | 'ACCOUNT_UNSUSPENDED' | 'ACCOUNT_DELETED';
 
 export type AdminAuditAccountDto = {
     id: string;
@@ -1654,7 +1654,7 @@ export type ApiErrorDto = {
     /**
      * Stable machine-readable error code
      */
-    code: 'ACCOUNT_DELETED' | 'ACCOUNT_DELETION_IN_PROGRESS' | 'ACCOUNT_DELETION_UNAVAILABLE' | 'ACCOUNT_SUSPENDED' | 'ACTIVE_EVENT_LIMIT_REACHED' | 'ALREADY_A_MEMBER' | 'AVATAR_CHANGED_CONCURRENTLY' | 'BAD_REQUEST' | 'CANNOT_BLOCK_SELF' | 'CANNOT_CHANGE_OWN_ROLE' | 'CANNOT_DECIDE_OWN_CASE' | 'CANNOT_HANDLE_OWN_REPORT' | 'CANNOT_REMOVE_SELF' | 'CANNOT_REPORT_SELF' | 'CANNOT_RESOLVE_OWN_REPORT' | 'CANNOT_SUSPEND_MODERATOR' | 'CHANGED_SINCE_SHOWN' | 'CONFLICT' | 'COVER_CHANGED_CONCURRENTLY' | 'DETAILS_ALREADY_EXIST' | 'EVENT_GALLERY_CLOSED' | 'EVENT_GALLERY_NOT_OPEN' | 'EVENT_HAS_OPEN_REPORTS' | 'EVENT_MEMBER_LIMIT_REACHED' | 'EVENT_REQUEST_KEY_USED' | 'EVENT_SCHEDULE_LOCKED' | 'EVENT_STILL_ACTIVE' | 'EVENT_STORAGE_LIMIT_REACHED' | 'EVENT_SUSPENDED' | 'EVENT_UNDER_REVIEW' | 'EVIDENCE_NOT_AVAILABLE' | 'EVIDENCE_REPORT_CLOSED' | 'FORBIDDEN' | 'IMAGE_INVALID_SIZE' | 'IMAGE_UNSUPPORTED_CONTENT_TYPE' | 'IMAGE_UPLOAD_EXPIRED' | 'IMAGE_UPLOAD_NOT_FOUND' | 'IMAGE_UPLOAD_REJECTED' | 'INTERNAL_ERROR' | 'LAST_ORGANIZER' | 'NOT_A_MEMBER' | 'NOT_FOUND' | 'ONBOARDING_INCOMPLETE' | 'ORGANIZER_BLOCKED_BY_CALLER' | 'ORGANIZER_ONLY' | 'OWN_REPORT_WAITS' | 'PASSWORD_CHANGE_NOT_AVAILABLE' | 'PHOTO_REJECTED_MATCHES_REMOVED_IMAGE' | 'PLATFORM_MODERATOR_ONLY' | 'RATE_LIMIT_EXCEEDED' | 'REMOVED_FROM_EVENT' | 'REPORTED_EVENT_STILL_ACTIVE' | 'REPORTED_MEMBER_GONE' | 'REPORTED_MEMBER_STILL_ACTIVE' | 'REPORTED_PHOTO_GONE' | 'REPORT_ALREADY_RESOLVED' | 'REPORT_CHANGED_CONCURRENTLY' | 'REPORT_DAILY_LIMIT_REACHED' | 'REPORT_ESCALATED' | 'REPORT_RECENTLY_DISMISSED' | 'STORAGE_RESERVATION_CONFLICT' | 'TARGET_NOT_A_MEMBER' | 'TERMS_NOT_ACCEPTED' | 'TOKEN_NOT_FOR_ROUTE' | 'TOO_MANY_REQUESTS' | 'UNAUTHORIZED' | 'UNPROCESSABLE_ENTITY' | 'UPLOAD_REQUEST_KEY_USED' | 'USERNAME_CHANGE_LIMITED' | 'USERNAME_RESERVED' | 'USERNAME_TAKEN' | 'VIEWER_CANNOT_UPLOAD';
+    code: 'ACCOUNT_DELETED' | 'ACCOUNT_DELETION_IN_PROGRESS' | 'ACCOUNT_DELETION_UNAVAILABLE' | 'ACCOUNT_SUSPENDED' | 'ACTIVE_EVENT_LIMIT_REACHED' | 'ALREADY_A_MEMBER' | 'AVATAR_CHANGED_CONCURRENTLY' | 'BAD_REQUEST' | 'CANNOT_BLOCK_SELF' | 'CANNOT_CHANGE_OWN_ROLE' | 'CANNOT_DECIDE_OWN_CASE' | 'CANNOT_DELETE_MODERATOR' | 'CANNOT_HANDLE_OWN_REPORT' | 'CANNOT_REMOVE_SELF' | 'CANNOT_REPORT_SELF' | 'CANNOT_RESOLVE_OWN_REPORT' | 'CANNOT_SUSPEND_MODERATOR' | 'CHANGED_SINCE_SHOWN' | 'CONFLICT' | 'COVER_CHANGED_CONCURRENTLY' | 'DETAILS_ALREADY_EXIST' | 'EVENT_GALLERY_CLOSED' | 'EVENT_GALLERY_NOT_OPEN' | 'EVENT_HAS_OPEN_REPORTS' | 'EVENT_MEMBER_LIMIT_REACHED' | 'EVENT_REQUEST_KEY_USED' | 'EVENT_SCHEDULE_LOCKED' | 'EVENT_STILL_ACTIVE' | 'EVENT_STORAGE_LIMIT_REACHED' | 'EVENT_SUSPENDED' | 'EVENT_UNDER_REVIEW' | 'EVIDENCE_NOT_AVAILABLE' | 'EVIDENCE_REPORT_CLOSED' | 'FORBIDDEN' | 'IMAGE_INVALID_SIZE' | 'IMAGE_UNSUPPORTED_CONTENT_TYPE' | 'IMAGE_UPLOAD_EXPIRED' | 'IMAGE_UPLOAD_NOT_FOUND' | 'IMAGE_UPLOAD_REJECTED' | 'INTERNAL_ERROR' | 'LAST_ORGANIZER' | 'NOT_A_MEMBER' | 'NOT_FOUND' | 'ONBOARDING_INCOMPLETE' | 'ORGANIZER_BLOCKED_BY_CALLER' | 'ORGANIZER_ONLY' | 'OWN_REPORT_WAITS' | 'PASSWORD_CHANGE_NOT_AVAILABLE' | 'PHOTO_REJECTED_MATCHES_REMOVED_IMAGE' | 'PLATFORM_MODERATOR_ONLY' | 'RATE_LIMIT_EXCEEDED' | 'REMOVED_FROM_EVENT' | 'REPORTED_EVENT_STILL_ACTIVE' | 'REPORTED_MEMBER_GONE' | 'REPORTED_MEMBER_STILL_ACTIVE' | 'REPORTED_PHOTO_GONE' | 'REPORT_ALREADY_RESOLVED' | 'REPORT_CHANGED_CONCURRENTLY' | 'REPORT_DAILY_LIMIT_REACHED' | 'REPORT_ESCALATED' | 'REPORT_RECENTLY_DISMISSED' | 'STORAGE_RESERVATION_CONFLICT' | 'TARGET_NOT_A_MEMBER' | 'TERMS_NOT_ACCEPTED' | 'TOKEN_NOT_FOR_ROUTE' | 'TOO_MANY_REQUESTS' | 'UNAUTHORIZED' | 'UNPROCESSABLE_ENTITY' | 'UPLOAD_REQUEST_KEY_USED' | 'USERNAME_CHANGE_LIMITED' | 'USERNAME_RESERVED' | 'USERNAME_TAKEN' | 'VIEWER_CANNOT_UPLOAD';
     meta: ResponseMetaDto;
     /**
      * CHANGED_SINCE_SHOWN only: the moderator who changed it. Null when that can't be said for certain, because an organizer or Everglow itself may have done it, and when it is the caller's own case.
@@ -1747,6 +1747,50 @@ export type AccountLookupControllerSearchResponses = {
 };
 
 export type AccountLookupControllerSearchResponse = AccountLookupControllerSearchResponses[keyof AccountLookupControllerSearchResponses];
+
+export type PlatformModerationControllerDeleteUserData = {
+    body?: never;
+    path: {
+        userId: string;
+    };
+    query: {
+        /**
+         * What happens to photos the account uploaded into events that outlive it. KEEP: they stay in the event with no uploader. DELETE: they are removed everywhere. Uploads still in progress are always discarded. The choice is stored with the deletion intent, so a resumed saga honours it. Required: the two outcomes are both irreversible, so a caller that omits it gets a 400 rather than a guess.
+         */
+        photos: 'KEEP' | 'DELETE';
+    };
+    url: '/api/v2/admin/users/{userId}';
+};
+
+export type PlatformModerationControllerDeleteUserErrors = {
+    /**
+     * Missing or invalid access token
+     */
+    401: unknown;
+    /**
+     * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+     */
+    403: unknown;
+    /**
+     * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+     */
+    429: ApiErrorDto;
+    /**
+     * ACCOUNT_DELETION_UNAVAILABLE: the deletion could not finish right now, so nothing was changed
+     */
+    503: unknown;
+};
+
+export type PlatformModerationControllerDeleteUserError = PlatformModerationControllerDeleteUserErrors[keyof PlatformModerationControllerDeleteUserErrors];
+
+export type PlatformModerationControllerDeleteUserResponses = {
+    /**
+     * Account deleted (empty data envelope at runtime)
+     */
+    204: void;
+};
+
+export type PlatformModerationControllerDeleteUserResponse = PlatformModerationControllerDeleteUserResponses[keyof PlatformModerationControllerDeleteUserResponses];
 
 export type AccountLookupControllerOpenData = {
     body?: never;

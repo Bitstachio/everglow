@@ -10,11 +10,15 @@ type ChoiceCardsProps<Value extends string> = {
   choices: Choice<Value>[];
   /** Beside each other, for a few short words. */
   isInline?: boolean;
-} & (
-  | { value: Value; onChange: (value: Value) => void }
-  /** Without `value` the form it is in keeps the choice. */
-  | { defaultValue: Value }
-);
+  /** When the choice counts already and can't be changed any more. */
+  isLocked?: boolean;
+} &
+  /** Null while nothing is chosen yet, for a choice that nobody should make by accident. */
+  (
+    | { value: Value | null; onChange: (value: Value) => void }
+    /** Without `value` the form it is in keeps the choice. */
+    | { defaultValue: Value }
+  );
 
 /** One of a few, each with a line on what it means. */
 export const ChoiceCards = <Value extends string>({
@@ -23,14 +27,15 @@ export const ChoiceCards = <Value extends string>({
   name,
   choices,
   isInline = false,
+  isLocked = false,
   ...state
 }: ChoiceCardsProps<Value>) => (
-  <fieldset className={`flex min-w-0 gap-2 ${isInline ? "flex-wrap" : "flex-col"}`}>
+  <fieldset disabled={isLocked} className={`flex min-w-0 gap-2 ${isInline ? "flex-wrap" : "flex-col"}`}>
     <legend className={isLabelShown ? "mb-2 text-sm font-medium" : "sr-only"}>{label}</legend>
     {choices.map((choice) => (
       <label
         key={choice.value}
-        className={`flex cursor-pointer items-start rounded-control border border-gray-400 text-sm ${isInline ? "gap-2 px-3 py-1.75 pointer-coarse:py-2.75" : "gap-3 p-3"} has-checked:border-gray-1000 has-checked:bg-background-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus`}
+        className={`flex cursor-pointer items-start rounded-control border border-gray-400 text-sm has-disabled:cursor-default has-disabled:not-has-checked:opacity-50 ${isInline ? "gap-2 px-3 py-1.75 pointer-coarse:py-2.75" : "gap-3 p-3"} has-checked:border-gray-1000 has-checked:bg-background-subtle has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus`}
       >
         <input
           type="radio"

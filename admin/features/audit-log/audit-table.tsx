@@ -80,6 +80,7 @@ const About = ({ action, report, event, account }: AuditEntry) => {
   if (event?.title && action !== "EVENT_DELETED") return <EventLink id={event.id} title={event.title} />;
   if (event) return <span className="wrap-anywhere">{event.title ?? "Deleted event"}</span>;
   // The ID is in the next column.
+  if (action === "ACCOUNT_DELETED" && account && !account.name && !account.username) return "Deleted account";
   return (
     account && (
       <TwoLines first={<AccountName person={account} />} second={account.name && <PersonLine person={account} />} />

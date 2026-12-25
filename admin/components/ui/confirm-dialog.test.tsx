@@ -147,7 +147,9 @@ describe("ConfirmDialog", () => {
     await confirm();
     fireEvent.click(button("Working…")!);
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
-    expect((button("Working…") as HTMLButtonElement).disabled).toBe(true);
+    // Looks disabled, but isn't, or it would lose the keyboard's place.
+    expect(button("Working…")!.ariaDisabled).toBe("true");
+    expect((button("Working…") as HTMLButtonElement).disabled).toBe(false);
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => finish(null));
@@ -167,6 +169,18 @@ describe("ConfirmDialog", () => {
     fireEvent.click(button("Reload Page")!);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["retry", "Suspend Event"],
+    ["stop", "Close"],
+    ["reload", "Close"],
+  ] as const)("keeps the keyboard's place when it was refused: %s", async (next, focused) => {
+    onConfirm.mockResolvedValue({ message: "It didn't work.", next });
+    open();
+    button("Suspend Event")!.focus();
+    await confirm();
+    expect(document.activeElement).toBe(button(focused));
   });
 
   it("stays when the browser closes it while it is under way", async () => {

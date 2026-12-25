@@ -21,7 +21,7 @@ How to put this dashboard on [Vercel](https://vercel.com/docs) with the issue tr
 
    _It worked if_ it prints `401`: the route is there and wants a sign-in. `404` means the address is wrong or the API is too old.
 
-2. **It is new enough.** `openapi-ts.config.ts` names a commit of Everglow, `SPEC_COMMIT`. The API must run that commit or a later one. Find the commit that was deployed last, in the newest green run of the deploy workflow under Actions in the Everglow repository. Then open `https://github.com/Bitstachio/everglow/compare/<SPEC_COMMIT>...<deployed commit>`.
+2. **It is new enough.** The API must run the commit that last changed its spec, or a later one. This prints it: `git log -1 --format=%H origin/main -- :/api/openapi/openapi.json`. Find the commit of the API that was deployed last, in the newest green run of its deploy workflow under Actions. Then open `https://github.com/Bitstachio/everglow/compare/<printed commit>...<deployed commit>`.
 
    _It worked if_ GitHub says that the second one is ahead or that they are identical, and nothing about "behind".
 
@@ -217,7 +217,7 @@ When something doesn't work:
 | "Your session ended" right after every sign-in  | The API refuses the dashboard's token: `AUTH0_ADMIN_CLIENT_ID` isn't set there or isn't this Client ID, or the audience or tenant is another's |
 | "You Don’t Have Access" for someone with a role | The role is on their password account and not on the Google one                                                                                |
 | "This Page Didn’t Load" on Issues only          | The migrations of part 5 didn’t run, or a new one is missing                                                                                   |
-| "This Page Didn’t Load" everywhere              | The API doesn't answer, or is older than `SPEC_COMMIT`                                                                                         |
+| "This Page Didn’t Load" everywhere              | The API doesn't answer, or is older than the dashboard's API client                                                                            |
 | "The Issue Tracker Can’t Be Reached"            | The database address or password. If Try Again helps, the database took more than 5 seconds to wake up                                         |
 | No Work section                                 | `WORK_DATABASE_URL` isn't set, or no new deployment since                                                                                      |
 
@@ -227,7 +227,7 @@ When something doesn't work:
 
 A merge to `main` builds a new version and leaves the old one online. So:
 
-1. **If `SPEC_COMMIT` changed,** check that the API is new enough (part 1, step 2). Deploy the API first.
+1. **If `lib/api/generated/` changed,** check that the API is new enough (part 1, step 2). Deploy the API first.
 2. **If `prisma/migrations/` has something new,** run part 5 again. `migrate status` tells you. Do it before the next step: new code may need the new tables. The old version keeps running on the new tables until every page that came from it is reloaded, so a migration may add things, but may only remove what no version of the last 30 days still uses.
 3. **Promote.** On Vercel: Deployments → the newest one for Production → … → [**Promote**](https://vercel.com/docs/deployments/promoting-a-deployment).
 

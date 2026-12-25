@@ -2734,6 +2734,59 @@
         "tags": [
           "admin"
         ]
+      },
+      "delete": {
+        "description": "For someone who asks for it and can't use the app. The same deletion as DELETE /users/me, for good. When it can't finish, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. When it stops halfway, the hourly job finishes it, and calling again resumes it. 204 also when it is being deleted already. A platform moderator, the caller included, can't be deleted here (403 CANNOT_DELETE_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE and OWN_REPORT_WAITS as for suspending an account.",
+        "operationId": "PlatformModerationController_deleteUser",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photos",
+            "required": true,
+            "in": "query",
+            "description": "What happens to photos the account uploaded into events that outlive it. KEEP: they stay in the event with no uploader. DELETE: they are removed everywhere. Uploads still in progress are always discarded. The choice is stored with the deletion intent, so a resumed saga honours it. Required: the two outcomes are both irreversible, so a caller that omits it gets a 400 rather than a guess.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "KEEP",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Account deleted (empty data envelope at runtime)"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "description": "ACCOUNT_DELETION_UNAVAILABLE: the deletion could not finish right now, so nothing was changed"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Delete an account for the person it belongs to (platform moderators)",
+        "tags": [
+          "admin"
+        ]
       }
     },
     "/api/v2/admin/users/{userId}/events": {
@@ -7907,7 +7960,8 @@
           "EVENT_REVIEW_LIFTED",
           "EVENT_DELETED",
           "ACCOUNT_SUSPENDED",
-          "ACCOUNT_UNSUSPENDED"
+          "ACCOUNT_UNSUSPENDED",
+          "ACCOUNT_DELETED"
         ]
       },
       "AdminAuditAccountDto": {
@@ -9677,6 +9731,7 @@
               "CANNOT_BLOCK_SELF",
               "CANNOT_CHANGE_OWN_ROLE",
               "CANNOT_DECIDE_OWN_CASE",
+              "CANNOT_DELETE_MODERATOR",
               "CANNOT_HANDLE_OWN_REPORT",
               "CANNOT_REMOVE_SELF",
               "CANNOT_REPORT_SELF",

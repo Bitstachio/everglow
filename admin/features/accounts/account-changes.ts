@@ -38,6 +38,19 @@ export const suspensionOf = (account: Account): string[] => [
   "You can lift the suspension here. Events suspended with it are restored separately, one by one.",
 ];
 
+const organizesNothing = ({ events: { items, nextCursor } }: Account) =>
+  nextCursor === null && items.every(({ accessLevel }) => accessLevel !== "ORGANIZER");
+
+/** What the dialog says about deleting the account, a paragraph each. */
+export const deletionOf = (account: Account): string[] => [
+  "They lose their account and profile for good, and can’t sign in to it any more.",
+  ...(organizesNothing(account)
+    ? []
+    : [
+        "An event that nobody else can run goes to its longest-standing member. One with nobody else in it is deleted with all its photos, unless a review or an open report keeps it.",
+      ]),
+];
+
 export const LIFTING = [
   "They can use Everglow again, and run the events they organize. Nobody is notified.",
   "Events that are suspended stay so until a moderator restores each one. Reports that closed with the suspension stay closed.",
