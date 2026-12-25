@@ -117,14 +117,28 @@ let sharedFiles: File[] = [];
 /** Downloads frames for the share sheet, after removing what the previous share left behind. */
 export const prepareSharedPhotos = async (
   photos: { photo: PhotoResponseDto; signedAt: number }[],
-  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number) => void } = {},
+  {
+    signal,
+    onProgress,
+    onGone,
+  }: {
+    signal?: AbortSignal;
+    onProgress?: (done: number) => void;
+    /** Told which photo was deleted meanwhile, before this fails for it. */
+    onGone?: (photoId: string) => void;
+  } = {},
 ): Promise<File[]> => {
   sharedFiles.forEach(removeQuietly);
   sharedFiles = [];
   const files: File[] = [];
   try {
     for (const { photo, signedAt } of photos) {
-      files.push(await downloadEventPhoto(photo, signedAt, { signal, purpose: "share" }));
+      files.push(
+        await downloadEventPhoto(photo, signedAt, { signal, purpose: "share" }).catch((error: unknown) => {
+          if (isGonePhotoError(error)) onGone?.(photo.id);
+          throw error;
+        }),
+      );
       onProgress?.(files.length);
     }
   } catch (error) {

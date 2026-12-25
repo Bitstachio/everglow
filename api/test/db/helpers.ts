@@ -10,7 +10,10 @@ import { AccessLevel, PhotoStatus, Prisma, PrismaClient } from "generated/prisma
 import { ApiException } from "src/common/errors/api.exception";
 import { EventDecision, eventLossAfter } from "src/moderation/platform/event-loss";
 import { newestEventReportAt } from "src/moderation/platform/event-state";
+import { PlatformAccountDeletionService } from "src/moderation/platform/platform-account-deletion.service";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
+import { AccountDeletionPrepService } from "src/users/account-deletion-prep.service";
+import { UsersService } from "src/users/users.service";
 
 export const dbUrl = process.env.DB_TEST_DATABASE_URL;
 
@@ -200,4 +203,28 @@ export const cleanUp = async (
   await client.report.deleteMany({ where: { eventId: { in: eventIds } } });
   await client.event.deleteMany({ where: { id: { in: eventIds } } });
   await client.user.deleteMany({ where: { providerSub: { startsWith: subPrefix } } });
+};
+
+/**
+ * The account deletion as the API wires it, on this client. Auth0, Apple and
+ * S3 are stubs; `auth0.deleteUser` may be made to fail, to stop it halfway.
+ */
+export const accountDeletionOn = (client: unknown, logger = quietLogger()) => {
+  const auth0 = { deleteUser: jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined) };
+  const preflight = { assertCanFinish: jest.fn().mockResolvedValue(undefined) };
+  const outbox = {
+    enqueuePurge: jest.fn(),
+    enqueueRekey: jest.fn(),
+    drain: jest.fn().mockResolvedValue({ done: 0, failed: 0, givenUp: 0 }),
+  };
+  const users = new UsersService(
+    client as never,
+    auth0 as never,
+    new AccountDeletionPrepService(client as never, outbox as never, logger as never),
+    preflight as never,
+    { revokeBeforeAuth0Delete: jest.fn().mockResolvedValue(undefined) } as never,
+    outbox as never,
+    logger as never,
+  );
+  return { auth0, preflight, outbox, users, platform: new PlatformAccountDeletionService(client as never, users) };
 };
