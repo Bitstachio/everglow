@@ -80,9 +80,11 @@ export const useJoinEventMutation = () => {
       const { data } = await eventsControllerJoin({ body, throwOnError: true });
       return unwrapEnvelope(data);
     },
-    onSuccess: async (_event, body) => {
-      // The invite's preview no longer holds: the caller is on the roll now.
+    onSuccess: async (event, body) => {
+      // The invite's preview no longer holds: the caller is on the roll now. Nor does the event's own
+      // refusal, if they were removed from it before.
       queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
+      void queryClient.resetQueries({ queryKey: eventsKeys.detail(event.id) });
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
