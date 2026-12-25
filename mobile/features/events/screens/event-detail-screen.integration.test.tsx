@@ -872,7 +872,7 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
     mockParams = { id: "event-1", arrival: "joined", place: "2" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
 
-    expect(await screen.findByText("Want a note when photos land?")).toBeOnTheScreen();
+    expect(await screen.findByText("Want a reminder before photos are removed?")).toBeOnTheScreen();
     expect(screen.getByText("You’re in the event · 2nd")).toBeOnTheScreen();
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   });
@@ -1479,7 +1479,9 @@ describe("adding photos (08)", () => {
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
     expect(await screen.findByText("Only space for 2 of 3.")).toBeOnTheScreen();
-    expect(screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or add more space./)).toBeOnTheScreen();
+    expect(
+      screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or delete some photos first./),
+    ).toBeOnTheScreen();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
 
     await user.press(screen.getByRole("button", { name: "Send 2" }));
@@ -1582,7 +1584,7 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event full" }));
     expect(await screen.findByRole("header", { name: "This event is full" })).toBeOnTheScreen();
-    expect(screen.getByText("Ask Ada for more space.")).toBeOnTheScreen();
+    expect(screen.getByText("Delete some of your photos, or ask Ada to delete some.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Select photos" })).not.toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Ok" }));
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
@@ -2278,10 +2280,10 @@ describe("people and the menu", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
-    await user.press(screen.getByRole("radio", { name: /Take them with me/ }));
+    await user.press(screen.getByRole("radio", { name: /Delete them/ }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-    expect(screen.getByRole("radio", { name: /Take them with me/, checked: true })).toBeOnTheScreen();
+    expect(screen.getByRole("radio", { name: /Delete them/, checked: true })).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
     mockFindOne.mockResolvedValue({ data: { data: openEvent({ title: "Still joined" }) } });
     await fireEvent(screen.getByTestId("event-detail-refresh", { includeHiddenElements: true }), "refresh");
@@ -2302,7 +2304,7 @@ describe("people and the menu", () => {
 
     await user.press(screen.getByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
-    await user.press(screen.getByRole("radio", { name: /Take them with me/ }));
+    await user.press(screen.getByRole("radio", { name: /Delete them/ }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await waitFor(() =>
       expect(mockLeave).toHaveBeenCalledWith({
