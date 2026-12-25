@@ -512,4 +512,9 @@ export const ROUTES: MatrixRoute[] = [
       body: ({ accountsSuspendedAt }) => ({ shown: { suspendedAt: accountsSuspendedAt } }),
     },
   ),
+  account(
+    "DELETE /admin/users/:userId",
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    { path: (world) => `/admin/users/${world.ids.target}?photos=KEEP` },
+  ),
 ];

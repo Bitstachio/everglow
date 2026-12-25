@@ -181,6 +181,7 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   ["delete", "events/:eventId"],
   ["post", "users/:userId/suspend"],
   ["post", "users/:userId/unsuspend", { shown: { suspendedAt: null } }],
+  ["delete", "users/:userId?photos=KEEP"],
 ];
 
 const ADMIN_PATH_IDS: Record<string, string> = {
