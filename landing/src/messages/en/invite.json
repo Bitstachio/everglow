@@ -1,7 +1,8 @@
 {
   "metadata": {
     "title": "You're invited · Everglow",
-    "description": "Open the invite to see the event and add your photos."
+    "description": "Open the invite to see the event and add your photos.",
+    "imageAlt": "A paper invite that reads: You're invited"
   },
   "loading": "Opening the invite",
   "heading": "You're invited.",

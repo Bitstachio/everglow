@@ -20,9 +20,14 @@ export type InviteResult =
   /** No API configured, offline, or an error: the invite may still be fine, so the app can still open it. */
   | { kind: "unknown" };
 
-/** The token in `/join/<token>`; null on any other path. */
-export const inviteTokenFromPath = (pathname: string): string | null =>
-  /^\/join\/([^/]+)\/?$/.exec(pathname)?.[1] ?? null;
+/** The token in `/join?code=<token>`, or in the older `/join/<token>`; null on any other address. */
+export const inviteTokenFromAddress = ({ pathname, search }: { pathname: string; search: string }): string | null => {
+  const [, older] = /^\/join(?:\/([^/]+))?\/?$/.exec(pathname) ?? [null, null];
+  if (older) return older;
+  if (!/^\/join\/?$/.test(pathname)) return null;
+  const code = new URLSearchParams(search).get("code");
+  return code ? encodeURIComponent(code) : null;
+};
 
 /**
  * The invite in the app's own scheme. A link to this same site would stay in
