@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { Controller } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
 import { CoverPicker } from "../components/cover-picker";
@@ -93,7 +93,7 @@ const NewEventScreen = () => {
           />
         </View>
       ) : (
-        <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardAvoidingView className="flex-1" behavior="padding">
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 px-5 pb-4 pt-4"

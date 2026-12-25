@@ -25,6 +25,8 @@ Mappings:
   PhotosBucket:
     staging:
       Name: everglow-photos-staging
+    production:
+      Name: everglow-photos-production
 
 Resources:
   # Exactly what S3Service calls, like the dev IAM user's policy in
