@@ -493,7 +493,8 @@ export const zAdminAuditAction = z.enum([
     'EVENT_REVIEW_LIFTED',
     'EVENT_DELETED',
     'ACCOUNT_SUSPENDED',
-    'ACCOUNT_UNSUSPENDED'
+    'ACCOUNT_UNSUSPENDED',
+    'ACCOUNT_DELETED'
 ]);
 
 export const zAdminAuditAccountDto = z.object({
@@ -923,6 +924,7 @@ export const zApiErrorDto = z.object({
         'CANNOT_BLOCK_SELF',
         'CANNOT_CHANGE_OWN_ROLE',
         'CANNOT_DECIDE_OWN_CASE',
+        'CANNOT_DELETE_MODERATOR',
         'CANNOT_HANDLE_OWN_REPORT',
         'CANNOT_REMOVE_SELF',
         'CANNOT_REPORT_SELF',
