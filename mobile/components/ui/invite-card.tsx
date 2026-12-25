@@ -6,7 +6,8 @@ import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
 
-type InviteField = { label: string; value?: ReactNode };
+/** With `lead`, the value is written large under its label. */
+type InviteField = { label: string; value?: ReactNode; lead?: boolean };
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
 type InviteOption = { label: string; checked: boolean; onPress?: () => void };
 
@@ -72,7 +73,7 @@ export const InviteCard = ({
         {/* One summary for what's written in; the boxes stay separate so they can be tapped. */}
         <View accessible accessibilityLabel={accessibilityLabel} className="pt-1">
           {fields.map((field) => (
-            <PaperField key={field.label} label={field.label} value={field.value} />
+            <PaperField key={field.label} label={field.label} value={field.value} lead={field.lead} />
           ))}
         </View>
         {options?.length ? (

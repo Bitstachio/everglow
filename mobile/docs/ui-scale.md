@@ -254,6 +254,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
 | `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
 | `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                        |
+| `text-filled-in-name` | 40   | 40   | 0        | hand          | The event's name on an invite a guest opens     |
 | `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                         |
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
 | `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |

@@ -19,7 +19,7 @@
   "invite": {
     "label": "Invite for {{title}}",
     "labelLoading": "Opening the invite",
-    "pickUpNever": "It stays open"
+    "pickUpNever": "No end date"
   },
   "open": {
     "back": "Back",

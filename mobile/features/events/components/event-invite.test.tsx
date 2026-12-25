@@ -59,9 +59,9 @@ test("with onSelect the boxes are radio buttons that pick the envelope", async (
   expect(screen.getByText("they add photos too", { includeHiddenElements: true })).toBeOnTheScreen();
 });
 
-test("without onSelect, or sealed, the boxes are only printed", async () => {
+test("without onSelect, or sealed, there are no boxes", async () => {
   const { rerender } = await renderWithI18n(<EventInvite {...roll} admits="participant" />);
-  expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Participant")).not.toBeOnTheScreen();
 
   await rerender(<EventInvite {...roll} admits="participant" sealed note="they add photos too" onSelect={jest.fn()} />);
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
