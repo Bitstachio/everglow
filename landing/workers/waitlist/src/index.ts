@@ -3,6 +3,8 @@ export type Env = {
   RESEND_SEGMENT_ID: string;
   /** Comma-separated origins allowed to call this worker. */
   ALLOWED_ORIGINS?: string;
+  /** Cloudflare's rate limiting binding. The limit itself is in wrangler.toml. */
+  RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
 };
 
 /** The longest address mail servers accept (RFC 5321), and the longest part before the @. */
@@ -85,8 +87,13 @@ const handler = {
       return json({ error: "forbidden" }, 403, cors);
     }
 
-    if (!env.RESEND_API_KEY || !env.RESEND_SEGMENT_ID) {
+    if (!env.RESEND_API_KEY || !env.RESEND_SEGMENT_ID || !env.RATE_LIMITER) {
       return json({ error: "misconfigured" }, 500, cors);
+    }
+
+    const { success } = await env.RATE_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "" });
+    if (!success) {
+      return json({ error: "rate_limited" }, 429, cors);
     }
 
     const text = await readSmallBody(request);
