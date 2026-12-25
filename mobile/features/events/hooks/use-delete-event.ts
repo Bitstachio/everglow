@@ -60,6 +60,7 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
       });
     },
     isDeleting: mutation.isPending,
+    isDeletingOrDeleted: mutation.isPending || mutation.isSuccess,
     slip: {
       edge: event
         ? t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
