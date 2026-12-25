@@ -4,7 +4,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { requestNotificationPermission } from "../lib/notification-permission";
-import { mayOfferNotes, rememberNotNow } from "../lib/notes-offer";
+import { mayOfferNotes, rememberAsked, rememberNotNow } from "../lib/notes-offer";
 import { readPushPermission } from "../lib/push";
 
 type NotesAskProps = {
@@ -63,6 +63,7 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
     try {
       // Allowed: this phone registers on its own (use-push-registration).
       await requestNotificationPermission();
+      rememberAsked();
     } catch {
       // The system couldn't ask: the next join may.
     } finally {
