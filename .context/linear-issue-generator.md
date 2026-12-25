@@ -45,7 +45,7 @@ Every issue gets **exactly one Type** and **exactly one Area**.
 | Area  | API + Mobile | Both sides change. Split into sub-issues (see below)           |
 | Area  | Infra        | Hosting, CI, AWS, Auth0 or Apple tenant, monitoring            |
 
-Add **Contract change** whenever the work changes `api/openapi/openapi.json`. That work must ship with a regenerated `mobile/lib/api/generated` client, and the mobile team must be told.
+Add **Contract change** whenever the work changes `api/openapi/openapi.json`. That work must ship with regenerated clients (`mobile/lib/api/generated`, and `admin/lib/api/generated` if it changes too), and the mobile team must be told.
 
 # Priority
 
