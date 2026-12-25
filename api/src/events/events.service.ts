@@ -4,7 +4,12 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { randomUUID } from "crypto";
 import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
-import { calendarDateOf, gallerySchedule, isIanaTimeZone, parseCalendarDate } from "src/plans/gallery-schedule";
+import {
+  calendarDateOf,
+  canonicalizeIanaTimeZone,
+  gallerySchedule,
+  parseCalendarDate,
+} from "src/plans/gallery-schedule";
 import { countRefusal } from "src/plans/limit-refusals";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PinoLogger } from "nestjs-pino";
@@ -486,7 +491,10 @@ export class EventsService {
    */
   private async rescheduleFor(event: Event, dto: UpdateEventDto, now: Date): Promise<Prisma.EventUpdateInput> {
     const date = dto.date === undefined ? calendarDateOf(event.date) : this.requireCalendarDate(dto.date);
-    const timezone = dto.timezone === undefined ? event.timezone : this.requireTimeZone(dto.timezone);
+    const askedTimezone = dto.timezone === undefined ? event.timezone : this.requireTimeZone(dto.timezone);
+    // Stored before names were canonical, or under its other name: the same zone is not a change.
+    const sameZone = askedTimezone === (canonicalizeIanaTimeZone(event.timezone) ?? event.timezone);
+    const timezone = sameZone ? event.timezone : askedTimezone;
     const galleryWindowDays = dto.galleryWindowDays === undefined ? event.galleryWindowDays : dto.galleryWindowDays;
     if (
       date === calendarDateOf(event.date) &&
@@ -521,8 +529,8 @@ export class EventsService {
   }
 
   private requireTimeZone(value: string): string {
-    const timezone = value.trim();
-    if (isIanaTimeZone(timezone)) return timezone;
+    const timezone = canonicalizeIanaTimeZone(value.trim());
+    if (timezone) return timezone;
     throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("timezone", value, "a valid IANA time zone"));
   }
 
