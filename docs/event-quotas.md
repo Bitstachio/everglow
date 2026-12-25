@@ -93,7 +93,7 @@ A phone that sends `POST /events` and never gets the answer can't tell whether t
 
 The app makes one key for each set of details it sends and keeps them while the form is open, so trying again repeats the key, and changing the details uses another. A key whose answer never came is kept until the app is closed, so typing the same event again in a new form repeats it too. Closing the form after such a try says the event may have been created. Home reloads its list whenever it is shown, so the event is there if it was.
 
-The keys are in the shared `RequestKey` table, under the scope `EVENT_CREATE` ([request-keys.md](./request-keys.md)). The key is taken in the transaction that creates the event, which is what makes two requests one event. The row keeps a SHA-256 of the details, not the details, and goes with the account. Keys don't expire.
+The keys are in the shared `RequestKey` table, under the scope `EVENT_CREATE` ([request-keys.md](./request-keys.md)). The key is taken in the transaction that creates the event, which is what makes two requests one event. The row keeps a SHA-256 of the details, not the details, and goes with the account. A key is deleted after 90 days, long after the app has forgotten it ([request-keys.md](./request-keys.md#how-long-a-key-is-kept)).
 
 ### Two requests at once
 

@@ -11,6 +11,15 @@ A phone can send a create, have it succeed, and never get the answer. If it send
 - **Keys belong to the person who sent them** and go with the account (`Cascade`). Someone else's equal key is their own.
 - **`resourceId` has no foreign key**, since it can point into any table. A row that is gone since reads as missing, and each create decides what that means.
 
+## How long a key is kept
+
+A daily job (`RequestKeyRetentionScheduler`, 06:00 UTC) deletes keys older than 90 days (`REQUEST_KEY_RETENTION_DAYS`). What they made stays. A request sent again after that counts as a new one, so the age is well past the longest time the app can still send the same key:
+
+- **Upload keys** are saved with the upload queue on the phone and survive a restart, so a photo can wait for days. But the API takes uploads only while the gallery is open, and the longest gallery is 30 days. A suspension can add the days it took.
+- **Event keys** are kept in memory only, until the app is closed.
+
+An upload key matters for less than that. A reserved photo that never arrives is deleted within a day or so, and its key is free from then on. A photo that did arrive is recognized as a copy without its key ([uploads.md](./uploads.md#the-same-photo-twice)). If a plan gets a gallery longer than 90 days, look at this age again.
+
 ## Adding a scope
 
 1. Add the scope to `REQUEST_KEY_SCOPES`.
