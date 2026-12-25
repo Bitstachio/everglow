@@ -138,7 +138,7 @@ Leave the section out when nothing looks different (API, refactor, tests, docs, 
 
 Anything a reviewer or the next person needs that is not the change itself. Include each of these that applies:
 
-- **Contract change**: whether `api/openapi/openapi.json` changed, and that `mobile/lib/api/generated` was regenerated in the same PR. Name any hand-written mobile file touched (usually only test fixtures).
+- **Contract change**: whether `api/openapi/openapi.json` changed, and that `mobile/lib/api/generated`, and `admin/lib/api/generated` if it changes too, were regenerated in the same PR. Name any hand-written mobile file touched (usually only test fixtures).
 - **Migration**: the migration name, whether it is additive, and anything a deploy must do in order.
 - **Config**: new env vars with their defaults, and whether `.env.example` lists them.
 - **Behavior changes** outside the headline, stated plainly.

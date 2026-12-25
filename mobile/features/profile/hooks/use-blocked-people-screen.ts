@@ -1,4 +1,5 @@
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,9 @@ import { useUnblockMutation } from "../api/mutations";
 import { useBlocksQuery } from "../api/queries";
 import { initials } from "../lib/initials";
 
+/** Longer than the gap in a double tap. */
+const NEXT_UNBLOCK_MS = 500;
+
 /** 14.8 Blocked people. Unblocking is silent and takes effect at once. */
 export const useBlockedPeopleScreen = () => {
   const { t } = useTranslation("you");
@@ -14,6 +18,7 @@ export const useBlockedPeopleScreen = () => {
   const { data: blocks, isLoading, refetch } = blocksQuery;
   const loadFailure = useLoadFailure(blocksQuery, !!blocks);
   const unblock = useUnblockMutation();
+  const { start, finish } = useOneAtATime();
 
   const people = (blocks ?? []).map((block) => ({
     userId: block.userId,
@@ -29,10 +34,14 @@ export const useBlockedPeopleScreen = () => {
     loadFailure,
     retryingLoad: blocksQuery.isFetching,
     onRetry: () => void refetch(),
-    onUnblock: (userId: string) =>
+    // The next person moves up under the finger at once, so a second quick tap must not unblock them too.
+    onUnblock: (userId: string) => {
+      if (!start()) return;
+      setTimeout(finish, NEXT_UNBLOCK_MS);
       unblock.mutate(userId, {
         onError: (error) => Alert.alert(t("blocked.failedTitle"), getErrorMessage(error)),
-      }),
+      });
+    },
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/account-settings")),
   };
 };

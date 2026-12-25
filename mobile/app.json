@@ -33,7 +33,19 @@
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         "android.permission.ACCESS_MEDIA_LOCATION"
       ],
-      "package": "social.everglow.app"
+      "package": "social.everglow.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT", "BROWSABLE"],
+          "data": [
+            { "scheme": "everglowmobile", "host": "join" },
+            { "scheme": "everglowmobile", "host": "invite" },
+            { "scheme": "everglowmobile", "host": "events" },
+            { "scheme": "everglowmobile", "host": "design-kit" }
+          ]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
