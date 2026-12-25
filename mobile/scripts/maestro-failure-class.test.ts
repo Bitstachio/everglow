@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   classifyMaestroFailure,
   failedHierarchyPaths,
@@ -29,6 +32,16 @@ test("retries a dead local driver port", () => {
 
 test("retries a hierarchy update the XCTest server rejected", () => {
   expect(classifyMaestroFailure("XCUITestServerError 500 kAXErrorInvalidUIElement")).toBe("flake");
+});
+
+test("retries when a wait in the login helper runs out", () => {
+  const login = readFileSync(join(__dirname, "../.maestro/helpers/login.yaml"), "utf8");
+  const waits = [...login.matchAll(/extendedWaitUntil:\s+visible: "(.+)"/g)].map(([, text]) => text);
+
+  expect(waits).not.toHaveLength(0);
+  for (const text of waits) {
+    expect(classifyMaestroFailure(`Assertion is false: "${text}" is visible`)).toBe("ambiguous");
+  }
 });
 
 test("retries a missing element as ambiguous", () => {

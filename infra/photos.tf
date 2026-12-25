@@ -96,3 +96,44 @@ module "photos_staging" {
   # photo older than this shows as missing in the app.
   expire_objects_after_days = 30
 }
+
+# --- Production: its own bucket, kept until the API deletes the objects ------
+#
+# Same identity model as staging: the Copilot service's task role, looked up
+# by name. Leave production_photos_enabled off until that role exists, so a
+# plan before the first production deploy still succeeds. Turn it on once,
+# after the service is deployed, and leave it on: turning it off would plan
+# to destroy the bucket and the key that opens the photos. If the role is
+# then missing, or found twice, the plan stops with an error, as staging
+# does. Production objects are not expired; the database is the record.
+
+data "aws_iam_roles" "production_api_task" {
+  count      = var.production_photos_enabled ? 1 : 0
+  name_regex = "^everglow-production-api-TaskRole-"
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.names) == 1
+      error_message = "Expected exactly one everglow-production-api-TaskRole-* role. Deploy the Copilot api service to production first (copilot svc deploy --name api --env production)."
+    }
+  }
+}
+
+data "aws_iam_role" "production_api_task" {
+  count = var.production_photos_enabled ? 1 : 0
+  name  = one(data.aws_iam_roles.production_api_task[0].names)
+}
+
+module "photos_production" {
+  count  = var.production_photos_enabled ? 1 : 0
+  source = "./modules/photo-storage"
+
+  environment = "production"
+  api_roles = [{
+    arn       = data.aws_iam_role.production_api_task[0].arn
+    name      = data.aws_iam_role.production_api_task[0].name
+    unique_id = data.aws_iam_role.production_api_task[0].unique_id
+  }]
+  image_processor_zip = local.image_processor_zip
+  alert_topic_arn     = aws_sns_topic.security_alerts.arn
+}
