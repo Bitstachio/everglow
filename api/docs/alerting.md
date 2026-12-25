@@ -272,11 +272,13 @@ because Copilot sends those to an empty target group. The API's own 5xx are `req
 The log group belongs to Copilot's stack, so Terraform reads it and never creates it. In a new environment:
 
 1. `copilot svc deploy --env <env>` creates the log group (and sets its retention from the manifest).
-2. Set `api_log_group_name`, `api_service` and `api_jobs_enabled` in `infra/terraform.tfvars`, then `terraform plan`
-   and `terraform apply` from `infra/`. Until the group exists, the plan holds no API alerts and warns
-   (`check "api_log_group_exists"`) instead of failing. The alarms on the service itself do the same
-   (`check "api_service_found"`) until Terraform finds its load balancer, target group and ECS service by the tags
-   Copilot gave them.
+2. Set `api_log_group_name`, `api_service` and `api_jobs_enabled` in `infra/terraform.tfvars` for staging, then `terraform plan`
+   and `terraform apply` from `infra/`. Production uses `production_api_log_group_name`, `production_api_service` and
+   `production_api_jobs_enabled`, which default to the production Copilot service and the jobs that manifest leaves off.
+   Until the group exists, the plan holds no API alerts for that environment and warns
+   (`check "api_log_group_exists"` or `check "production_api_log_group_exists"`) instead of failing. The alarms on the
+   service itself do the same (`check "api_service_found"` or `check "production_api_service_found"`) until Terraform
+   finds its load balancer, target group and ECS service by the tags Copilot gave them.
 
 A heartbeat alarm can fire once right after it is created, because its metric has no history yet; it returns to
 OK after the job's next run. To prove delivery end to end, force one alarm and wait for the email:

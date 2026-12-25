@@ -308,6 +308,8 @@ the preview needs an account. "Sign in to open it" keeps the token in
 lands on the envelope after sign-in, or after onboarding's last step for a
 new account. Links in the app's own scheme (`everglowmobile://join/<token>`
 or `…/invite/<token>`) reach the envelope through `app/+native-intent.tsx`.
+On Android a link opens the app only if its host is in `android.intentFilters`
+in `app.json`: the Auth0 plugin removes the app's scheme when no host is named.
 Universal links and the invite web page are EV-140.
 
 ## Legal pages
