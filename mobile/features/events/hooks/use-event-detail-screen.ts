@@ -1,3 +1,4 @@
+import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
 import { useDeletingPhotos } from "../api/photo-deletes";
@@ -248,6 +249,7 @@ export const useEventDetailScreen = () => {
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]);
+    askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
     if (refreshed.isError) {
       showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
@@ -309,12 +311,14 @@ export const useEventDetailScreen = () => {
       { eventId, photos: photosChoice },
       {
         onSuccess: () => {
+          // Android crashes when the screen is replaced while its sheet is still closing.
+          afterSheetCloses.current = () =>
+            whenInFront(() => {
+              // Home keeps its card, strip and all, while it goes (13.3).
+              handOverLeftEvent({ event, photos: toEventPhotos(photos) });
+              router.replace("/events");
+            });
           closeSheet();
-          whenInFront(() => {
-            // Home keeps its card, strip and all, while it goes (13.3).
-            handOverLeftEvent({ event, photos: toEventPhotos(photos) });
-            router.replace("/events");
-          });
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.

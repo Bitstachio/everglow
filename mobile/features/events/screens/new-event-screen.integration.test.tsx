@@ -53,7 +53,16 @@ const mockDispatch = jest.fn();
 const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
+/** Comes back to New event from a screen opened over it. */
+let mockReturnToScreen: () => void = () => undefined;
 jest.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(() => {
+      mockReturnToScreen = callback;
+      callback();
+    }, [callback]);
+  },
   useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
   useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
 }));
@@ -566,6 +575,24 @@ test("shows the open events as cards instead of the form when the plan's slots a
 
   await user.press(screen.getByRole("button", { name: "Back to your events" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("opens the form once an event was ended from the list to make room", async () => {
+  mockCreate.mockRejectedValueOnce(
+    createApiError("Active event limit reached", { status: 403, code: "ACTIVE_EVENT_LIMIT_REACHED" }),
+  );
+  await renderScreen();
+  mockLimits.mockResolvedValue(limits({}, full));
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  expect(await screen.findByText("Free plan · 2 of 2 running")).toBeOnTheScreen();
+
+  mockLimits.mockResolvedValue(limits({}, { usage: { activeEvents: 1 } }));
+  await act(async () => mockReturnToScreen());
+
+  expect(await screen.findByLabelText("Event name")).toBeOnTheScreen();
+  expect(screen.queryByText("Limit reached.")).not.toBeOnTheScreen();
 });
 
 test("shows the open events when the create is refused for the limit", async () => {
