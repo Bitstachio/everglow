@@ -259,7 +259,7 @@ test("an onboarding that already went through goes on to the photo", async () =>
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
   mockCompleteOnboarding.mockRejectedValue(createApiError("exists", { status: 409, code: "DETAILS_ALREADY_EXIST" }));
-  mockRefreshProfile.mockResolvedValue(null);
+  mockRefreshProfile.mockResolvedValue({ id: "user-1", isOnboarded: true });
   await renderStep("maya.chen");
 
   await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
@@ -270,18 +270,24 @@ test("an onboarding that already went through goes on to the photo", async () =>
   expect(mockAlert).not.toHaveBeenCalled();
 });
 
-test("goes on to the photo even if reloading the finished profile fails", async () => {
+test.each([
+  ["the API fails", () => mockRefreshProfile.mockResolvedValueOnce(null)],
+  ["there is no connection", () => mockRefreshProfile.mockRejectedValueOnce(new Error("offline"))],
+])("a finished profile that can't be reloaded because %s says so, and Continue tries again", async (_why, fail) => {
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
   mockCompleteOnboarding.mockRejectedValue(createApiError("exists", { status: 409, code: "DETAILS_ALREADY_EXIST" }));
-  mockRefreshProfile.mockRejectedValue(new Error("offline"));
+  fail();
   await renderStep("maya.chen");
 
   await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
   await user.press(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(mockAlert).toHaveBeenCalledTimes(1));
+  expect(mockReplace).not.toHaveBeenCalled();
 
+  mockRefreshProfile.mockResolvedValue({ id: "user-1", isOnboarded: true });
+  await user.press(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo"));
-  expect(mockAlert).not.toHaveBeenCalled();
 });
 
 test("any other failure is said in an alert", async () => {
