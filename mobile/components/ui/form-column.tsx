@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, TextInput, View } from "react-native";
 
 type FormColumnProps = {
   children: ReactNode;
@@ -33,11 +33,8 @@ export const FormColumn = ({ children, footer, contentClassName }: FormColumnPro
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      enabled={Boolean(footer)}
-    >
+    // Padding on Android too: with "height" the button stays under the keyboard.
+    <KeyboardAvoidingView className="flex-1" behavior="padding" enabled={Boolean(footer)}>
       <ScrollView
         ref={scroll}
         className="flex-1"
