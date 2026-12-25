@@ -95,6 +95,11 @@ export const ConfirmDialog = ({
     };
   }, [tellLost]);
 
+  // The button that was pressed is gone, and the keyboard's place with it.
+  useEffect(() => {
+    if (refusal && refusal.next !== "retry") cancel.current?.focus();
+  }, [refusal]);
+
   const close = () => {
     unread.current = null;
     onClose();
@@ -161,7 +166,7 @@ export const ConfirmDialog = ({
             </Button>
           )}
           {(!refusal || refusal.next === "retry") && (
-            <Button size="large" variant={variant} onClick={confirm} disabled={isBusy || !canConfirm}>
+            <Button size="large" variant={variant} onClick={confirm} isBusy={isBusy} disabled={!canConfirm}>
               {isBusy ? "Working…" : action}
             </Button>
           )}
