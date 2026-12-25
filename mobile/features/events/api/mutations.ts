@@ -39,6 +39,11 @@ const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
   ]);
 
+/** Refused because it's no longer theirs to do, or the person has left: what's on screen is old, so load it again. */
+const reloadIfRefused = (queryClient: QueryClient, eventId: string, error: Error) => {
+  if (isApiError(error) && [403, 404].includes(error.status ?? 0)) void invalidateEventCaches(queryClient, eventId);
+};
+
 /**
  * Puts the API's answer to a save in the cache, so the change shows at once and
  * the sheet can close. A fetch that began before the save would bring the old
@@ -183,6 +188,7 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
       );
       void invalidateEventCaches(queryClient, eventId);
     },
+    onError: (error) => reloadIfRefused(queryClient, eventId, error),
   });
 };
 
@@ -205,6 +211,7 @@ export const useUpdateParticipantAccessMutation = (eventId: string) => {
       );
       void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
     },
+    onError: (error) => reloadIfRefused(queryClient, eventId, error),
   });
 };
 

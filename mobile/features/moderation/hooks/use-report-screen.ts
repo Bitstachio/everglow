@@ -3,9 +3,10 @@ import { firstName as firstNameOf } from "@/features/events/lib/event-page";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage, isApiError } from "@/lib/api/errors";
-import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BackHandler } from "react-native";
 import { useReportMutation } from "../api/mutations";
 import { useReportedPhotoQuery } from "../api/queries";
 import {
@@ -90,12 +91,28 @@ export const useReportScreen = () => {
   }`;
 
   // A frame report came from the viewer: going back reopens that frame.
+  const backToPhoto = useCallback(
+    () => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, resume: photoId } }),
+    [eventId, photoId],
+  );
   const onBack = () =>
     photoId
-      ? router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, resume: photoId } })
+      ? backToPhoto()
       : router.canGoBack()
         ? router.back()
         : router.replace({ pathname: "/events/[id]", params: { id: eventId } });
+
+  // Android's back does the same as the X; on its own it would land on the event.
+  useFocusEffect(
+    useCallback(() => {
+      if (!photoId) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        backToPhoto();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [photoId, backToPhoto]),
+  );
 
   const onSend = () => {
     if (!reason || !start()) return;
