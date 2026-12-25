@@ -37,8 +37,8 @@ export const DeleteAccountDialog = ({
 }: DeleteAccountDialogProps) => {
   const router = useRouter();
   const [photos, setPhotos] = useState<PhotoChoice | null>(null);
-  /** The first choice counts, so it can't change once a deletion may have started. */
-  const [mayHaveStarted, setMayHaveStarted] = useState(false);
+  /** The first choice counts, so it can't change from the moment it is sent, unless that was clearly refused. */
+  const [isLocked, setIsLocked] = useState(false);
 
   return (
     <ConfirmDialog
@@ -50,12 +50,14 @@ export const DeleteAccountDialog = ({
       variant="error"
       onConfirm={async () => {
         if (!photos) return null;
+        const isFirstTry = !isLocked;
+        setIsLocked(true);
         const refusal = await finish(deleteAccount({ userId, photos }), "The account is being deleted.");
         // This page is gone with the account, so Back shouldn't lead to it either.
         if (!refusal) router.replace("/accounts");
-        if (refusal?.message !== UNCERTAIN.message) return refusal;
-        setMayHaveStarted(true);
-        return UNFINISHED;
+        if (refusal?.message === UNCERTAIN.message) return UNFINISHED;
+        if (refusal && isFirstTry) setIsLocked(false);
+        return refusal;
       }}
       onClose={onClose}
     >
@@ -72,7 +74,7 @@ export const DeleteAccountDialog = ({
         label="What They Want for Their Photos"
         isLabelShown
         name="photos"
-        isLocked={mayHaveStarted}
+        isLocked={isLocked}
         value={photos}
         onChange={setPhotos}
         choices={[
