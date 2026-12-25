@@ -7,8 +7,7 @@ http:
   path: "/"
   # Nest HEALTHCHECK path
   healthcheck: "/api/v2"
-  # Namecheap CNAME → environment load balancer
-  alias: api-staging.everglow.social
+  # Namecheap CNAME → that environment's load balancer. Set per environment below.
 
 image:
   build: Dockerfile
@@ -53,12 +52,29 @@ secrets:
 # See docs/photos-architecture.md §11.
 environments:
   staging:
+    http:
+      alias: api-staging.everglow.social
     variables:
       AWS_S3_BUCKET: everglow-photos-staging
       AUTH0_DOMAIN: everglow-staging.us.auth0.com
       AUTH0_AUDIENCE: https://api-staging.everglow.social
       # Mobile native app client id (EXPO_PUBLIC_AUTH0_CLIENT_ID). azp must match.
       AUTH0_NATIVE_CLIENT_ID: 1o2ZayFi4wAdnHnYIuDf5ctsFmXnE6XX
+      ACCOUNT_DELETION_RECONCILER_ENABLED: "false"
+      PHOTO_ORPHAN_RECONCILER_ENABLED: "false"
+      GALLERY_CLOSE_ENABLED: "false"
+      MODERATION_EVIDENCE_JOB_ENABLED: "false"
+      PHOTO_HASH_BACKFILL_ENABLED: "false"
+  production:
+    http:
+      alias: api.everglow.social
+    variables:
+      AWS_S3_BUCKET: everglow-photos-production
+      AUTH0_DOMAIN: everglow-production.us.auth0.com
+      AUTH0_AUDIENCE: https://api.everglow.social
+      # Mobile native app client id from `terraform output mobile_client_id`
+      # after the production Auth0 apply. The API refuses to boot without it.
+      # AUTH0_NATIVE_CLIENT_ID: <production mobile client id>
       ACCOUNT_DELETION_RECONCILER_ENABLED: "false"
       PHOTO_ORPHAN_RECONCILER_ENABLED: "false"
       GALLERY_CLOSE_ENABLED: "false"

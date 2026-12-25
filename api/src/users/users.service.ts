@@ -3,6 +3,7 @@ import { AccountDeletionPhotoPolicy, Prisma, User } from "generated/prisma/clien
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { recordAdminAction } from "src/moderation/admin-audit";
 import { subjectUsernameScrubbable } from "src/moderation/evidence/subject-username";
 import { findReportedEventIds, lockEvents } from "src/moderation/report-closure";
 import { isRequiredRelationViolation, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
@@ -217,12 +218,23 @@ export class UsersService {
    * anything, then claims the row and runs the saga. An account whose
    * deletion already started may call it again: the saga resumes with the
    * photo choice it started with.
+   *
+   * @param moderatorId Who deletes it for the person (PlatformAccountDeletionService). Their audit entry is saved
+   *   with the claim that starts the deletion. Going on with one that stopped adds none.
    */
-  async remove(id: string, photoPolicy: AccountDeletionPhotoPolicy): Promise<void> {
+  async remove(id: string, photoPolicy: AccountDeletionPhotoPolicy, moderatorId?: string): Promise<void> {
     const user = await this.getById(id);
     await this.preflight.assertCanFinish(user);
 
-    const claimed = await claimDeletionForRequest(this.prisma, id, photoPolicy);
+    const claimed = moderatorId
+      ? await this.prisma.$transaction(async (tx) => {
+          const claim = await claimDeletionForRequest(tx, id, photoPolicy);
+          if (claim && !user.deletionStartedAt) {
+            await recordAdminAction(tx, { action: "ACCOUNT_DELETED", actorId: moderatorId, targetUserId: id });
+          }
+          return claim;
+        })
+      : await claimDeletionForRequest(this.prisma, id, photoPolicy);
     if (!claimed) {
       // Gone: another pass finished it in the meantime, which is what was asked.
       if (!(await this.userExists(id))) return;
@@ -235,9 +247,10 @@ export class UsersService {
         event: user.deletionStartedAt ? "user.account.deletion_resumed" : "user.account.deletion_started",
         userId: id,
         photoPolicy: claimed.deletionPhotoPolicy,
+        moderatorId,
         audit: true,
       },
-      user.deletionStartedAt ? "Account deletion saga resumed by its owner" : "Account deletion saga started",
+      user.deletionStartedAt ? "Account deletion saga resumed by a request" : "Account deletion saga started",
     );
 
     await this.completeAccountDeletion(claimed);

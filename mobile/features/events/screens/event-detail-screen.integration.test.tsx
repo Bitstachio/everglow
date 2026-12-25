@@ -2100,6 +2100,15 @@ describe("saving and deleting photos", () => {
   );
 });
 
+/** Waits for the event's slip to go, then plays the native dismiss iOS sends once it has. */
+const leaveSlipCloser = () => {
+  const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
+  return async () => {
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
+    await act(async () => nativeDismiss());
+  };
+};
+
 describe("people and the menu", () => {
   test("a participant leaves the roll from the menu", async () => {
     mockUser = { id: "user-2" };
@@ -2119,6 +2128,7 @@ describe("people and the menu", () => {
       mockGetParticipants.mockRejectedValue(forbidden);
       return {};
     });
+    const slipClosed = leaveSlipCloser();
     await user.press(await screen.findByRole("button", { name: "Leave the event" }));
 
     await waitFor(() =>
@@ -2128,6 +2138,7 @@ describe("people and the menu", () => {
         throwOnError: true,
       }),
     );
+    await slipClosed();
     expect(mockReplace).toHaveBeenCalledWith("/events");
     // Home keeps the card, with the strip it had, while it goes.
     expect(takeLeftEvent()).toEqual({
@@ -2156,6 +2167,23 @@ describe("people and the menu", () => {
     expect(screen.getByLabelText("Photo 1, by Ada")).toBeOnTheScreen();
   });
 
+  test("Home waits for the leave slip to finish closing", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant] });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    const slipClosed = leaveSlipCloser();
+    await user.press(await screen.findByRole("button", { name: "Leave the event" }));
+
+    await waitFor(() => expect(mockLeave).toHaveBeenCalledTimes(1));
+    // Replacing the screen while its slip is still closing crashes Android.
+    expect(mockReplace).not.toHaveBeenCalled();
+    await slipClosed();
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith("/events");
+  });
+
   test("a leave that ends under another screen doesn't go Home over it", async () => {
     takeLeftEvent();
     mockUser = { id: "user-2" };
@@ -2165,11 +2193,13 @@ describe("people and the menu", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    const slipClosed = leaveSlipCloser();
     await user.press(await screen.findByRole("button", { name: "Leave the event" }));
     await waitFor(() => expect(mockLeave).toHaveBeenCalledTimes(1));
 
     mockInFront = false;
     await act(async () => leaving.resolve({}));
+    await slipClosed();
 
     // The slip goes at once; Home waits until this screen is in front again.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Leave the event" })).toBeNull());
@@ -2203,6 +2233,7 @@ describe("people and the menu", () => {
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     expect(screen.getByRole("header", { name: "What about your photo?" })).toBeOnTheScreen();
     expect(screen.getByText("It’s removed for everyone. This can’t be undone.")).toBeOnTheScreen();
+    const slipClosed = leaveSlipCloser();
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await user.press(screen.getAllByRole("button", { name: "Dismiss" })[0]);
@@ -2211,7 +2242,8 @@ describe("people and the menu", () => {
     expect(mockLeave).toHaveBeenCalledTimes(1);
     expect(getQueue("event-1").items).toHaveLength(1);
     await act(async () => leaving.resolve({}));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    await slipClosed();
+    expect(mockReplace).toHaveBeenCalledWith("/events");
     expect(getQueue("event-1").items).toEqual([]);
   });
 
