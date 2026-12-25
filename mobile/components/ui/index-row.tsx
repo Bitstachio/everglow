@@ -57,11 +57,7 @@ export const IndexRow = ({
     .join(" ");
   const content = (
     <>
-      <EdgePrint
-        tone={tone}
-        numberOfLines={1}
-        className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}
-      >
+      <EdgePrint tone={tone} numberOfLines={1} className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}>
         {label}
       </EdgePrint>
       {value || arrow ? (
