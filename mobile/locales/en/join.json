@@ -12,7 +12,7 @@
     "edge": "Paste a link",
     "title": "From a message?",
     "label": "Invite link",
-    "placeholder": "everglow.social/join/…",
+    "placeholder": "everglow.social/join?code=…",
     "fromClipboard": "Found on your clipboard",
     "open": "Open the invite"
   },
