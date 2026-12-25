@@ -103,8 +103,12 @@ is for zooming, saving and sharing:
   (`retrying-photo.tsx`). A photo over ten minutes old is asked for once
   more, then shows its original. A tile left empty, with its original given up
   on too, is asked for again when someone pulls to refresh.
-- **Zooming in** past 1.2× loads the original of the current frame and fades it
-  in over the copy (`use-zoomed-original.ts`). It sits inside the page that
+- **Zooming in** past 1.2× shows the original of the current frame, faded in
+  over the copy (`use-zoomed-original.ts`). On Wi-Fi that isn't metered, it is
+  fetched into the disk cache once someone has stayed on the photo for a second,
+  so the zoom is sharp from the start. On mobile data it is fetched at the zoom,
+  as it is several megabytes. Until it arrives the zoom shows all the copy's
+  pixels, so the copy isn't shrunk to the screen (`allowDownscaling`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted
   under it, so nothing moves, blinks or loses its place. It goes when another
   frame becomes current; its download stays in the cache. If it can't be had,
@@ -113,7 +117,7 @@ is for zooming, saving and sharing:
   view, so an original drawn at the screen's size is no sharper than its copy
   when zoomed. The zoomed original is laid out two or three times larger and
   scaled back down (`zoomedSize` in `paging.ts`). Don't turn
-  `allowDownscaling` off instead: Android can't draw a bitmap over 100 MB,
+  `allowDownscaling` off for an original instead: Android can't draw a bitmap over 100 MB,
   which a 50-megapixel photo is.
 
 Pinch and double tap zoom the current frame; paging is off until it is back
