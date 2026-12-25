@@ -50,6 +50,7 @@ jobs:
               - '.github/workflows/**'
             admin:
               - 'admin/**'
+              - 'api/openapi/**'
               - '.github/workflows/**'
             mobile:
               - 'mobile/**'
@@ -368,6 +369,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: admin/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Generated API types are up to date
+        run: pnpm api:check
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck

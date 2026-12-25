@@ -116,6 +116,8 @@ describe("AccountActions", () => {
     const type = () => fireEvent.change(screen.getByRole("textbox"), { target: { value: "petra.lund" } });
     const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name: new RegExp(name) }));
 
+    const isLocked = () => screen.getByRole<HTMLFieldSetElement>("group", { name: /Their Photos/ }).disabled;
+
     it("waits for a choice about their photos and for their username", () => {
       ask();
       expect(screen.getAllByRole<HTMLInputElement>("radio").map(({ checked }) => checked)).toEqual([false, false]);
@@ -152,7 +154,7 @@ describe("AccountActions", () => {
       await confirm("Delete Account");
       expect(screen.getByRole("alert").textContent).toBe("Nothing was changed.");
       expect(button().disabled).toBe(false);
-      expect(screen.getByRole<HTMLFieldSetElement>("group", { name: /Their Photos/ }).disabled).toBe(false);
+      expect(isLocked()).toBe(false);
       expect(toast).not.toHaveBeenCalled();
       expect(replace).not.toHaveBeenCalled();
     });
@@ -169,11 +171,26 @@ describe("AccountActions", () => {
       await confirm("Delete Account");
       expect(screen.getByRole("alert").textContent).toContain("Try again");
       // Everglow keeps the first choice, so changing it now would promise something else.
-      expect(screen.getByRole<HTMLFieldSetElement>("group", { name: /Their Photos/ }).disabled).toBe(true);
+      expect(isLocked()).toBe(true);
       expect(replace).not.toHaveBeenCalled();
       await confirm("Delete Account");
       expect(vi.mocked(deleteAccount).mock.calls).toEqual(Array(2).fill([{ userId: "a1", photos: "DELETE" }]));
       expect(replace).toHaveBeenCalledExactlyOnceWith("/accounts");
+    });
+
+    it("keeps the choice from the moment it is sent, also when a second try is refused", async () => {
+      let answer: (refusal: typeof UNCERTAIN) => void = () => {};
+      vi.mocked(deleteAccount).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      vi.mocked(deleteAccount).mockResolvedValueOnce({ message: "Try again later.", next: "retry" });
+      ask();
+      choose("Keep Their Photos");
+      type();
+      await confirm("Delete Account");
+      expect(isLocked()).toBe(true);
+      await act(async () => answer(UNCERTAIN));
+      await confirm("Delete Account");
+      expect(screen.getByRole("alert").textContent).toBe("Try again later.");
+      expect(isLocked()).toBe(true);
     });
 
     it("isn't offered for an account that is being deleted already", () => {

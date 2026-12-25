@@ -122,18 +122,18 @@ An old report may name an account that has since been deleted. Use that id, with
 
 ## Someone asks by email to delete their account
 
-For someone who can't use the app. In the app they can do it themselves, also while suspended. A deletion can't be undone, and a username is public, so the username alone proves nothing.
+For someone who can't use the app. In the app they can do it themselves, also while suspended. The hourly job that finishes deletions has to be on (`ACCOUNT_DELETION_RECONCILER_ENABLED=true`): it also cleans up files that couldn't be deleted at once. A deletion can't be undone, and a username is public, so the username alone proves nothing.
 
-1. **Check that they write from the address they sign in with.** The dashboard never shows an email address, so the owner looks it up: find that address in Auth0 (User Management → Users) and copy its `user_id`, then check that the username belongs to it. No row means it isn't their account, or not that one: ask them to write from the address they sign in with.
+1. **Check that the request comes from the account's owner.** The dashboard never shows an email address, so the owner looks it up: find that address in Auth0 (User Management → Users) and copy its `user_id`, then check that the username belongs to it. No row means it isn't their account, or not that one: ask them which address they sign in with.
 
    ```sql
    SELECT u.id FROM "User" u JOIN "UserDetails" d ON d."userId" = u.id
    WHERE d.username = '<username>' AND u."providerSub" = '<Auth0 user_id>';
    ```
 
-2. **Ask what happens to their photos**: `KEEP` leaves them in the events, without their name. `DELETE` removes them everywhere.
+2. **Write a new email to the address in Auth0**, not a reply, because a sender's address can be faked. Ask them to confirm, and what happens to their photos. Go on only when they answer that email. `KEEP` leaves them in the events, without their name. `DELETE` removes them everywhere.
 3. **Look the account up by its username** (`GET /admin/users?q=…`), and check that its id is the one from step 1.
-4. **Delete it**: `DELETE /admin/users/:userId?photos=KEEP` or `photos=DELETE`. 503 `ACCOUNT_DELETION_UNAVAILABLE` means that nothing was changed: try again later. After any other error, look the account up again. If it is being deleted, the hourly job finishes it.
+4. **Delete it**: `DELETE /admin/users/:userId?photos=KEEP` or `photos=DELETE`. 503 `ACCOUNT_DELETION_UNAVAILABLE` means that nothing was changed: try again later. After any other error, send the same request again: it goes on where the deletion stopped. The photo choice made first counts, also when the person had started the deletion in the app.
 5. **Answer them** once the account can't be found any more.
 
 ## Child safety (`child_safety`): pages, act now
