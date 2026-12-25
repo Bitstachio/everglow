@@ -2,6 +2,7 @@ import { DotsThree } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { AppIcon } from "@/components/ui/app-icon";
+import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
@@ -21,9 +22,14 @@ type ClosedEventProps = {
   onBack: () => void;
   onOpenMenu: () => void;
   onOpenPeople: () => void;
+  /** Left out for a last organizer who is alone: there is nobody to hand the event to. */
+  onLeave?: () => void;
 };
 
-/** A closed event's page: its photos are gone; the event and its people stay. */
+/**
+ * A closed event's page: its photos are gone; the event and its people stay.
+ * Leaving is what most people still do here, so it is on the page, not in the menu.
+ */
 export const ClosedEvent = ({
   event,
   closedJustNow,
@@ -32,6 +38,7 @@ export const ClosedEvent = ({
   onBack,
   onOpenMenu,
   onOpenPeople,
+  onLeave,
 }: ClosedEventProps) => {
   const { t } = useTranslation(["event", "common"]);
   const removedOn = closedOn(event);
@@ -62,6 +69,11 @@ export const ClosedEvent = ({
           <IndexRow first label={t("closed.whoWasThere", { count: event.usage.members })} onPress={onOpenPeople} />
         </View>
       </ScrollView>
+      {onLeave ? (
+        <View className="px-5 pb-1 pt-3">
+          <Button testID="closed-event-leave" title={t("menuSheet.leave")} variant="secondary" onPress={onLeave} />
+        </View>
+      ) : null}
     </>
   );
 };
