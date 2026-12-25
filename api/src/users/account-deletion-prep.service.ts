@@ -8,6 +8,7 @@ import {
   ReportEscalation,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { recordRoleChange } from "src/events/event-membership";
 import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { lockPendingModeration } from "src/moderation/pending-moderation";
 import { EscalatedReport, escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
@@ -227,6 +228,7 @@ export class AccountDeletionPrepService {
           data: { accessLevel: AccessLevel.ORGANIZER },
           select: { userId: true },
         });
+        await recordRoleChange(tx, { eventId, userId: access.userId, accessLevel: AccessLevel.ORGANIZER });
         // As for any promotion: an organizer can't judge reports about
         // themselves, so theirs go to the platform (docs/moderation.md §3).
         const reports = await tx.report.findMany({
