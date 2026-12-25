@@ -119,6 +119,7 @@ WhatsApp-style rows, Instagram-style feed cards: dense vertically, 16px from the
 | Row vertical padding         | 12                 | `py-3`                              |
 | Min row height (text only)   | 48                 | `min-h-12`                          |
 | Min row height (with avatar) | 56                 | `min-h-14`                          |
+| Face in a row                | 28, 10 overlap     | `EventFaces`                        |
 | Avatar to text               | 12                 | `gap-3`                             |
 | Title to subtitle            | 4                  | `gap-1`                             |
 | Row to row                   | 0 + divider, or 12 | `border-b border-border` or `gap-3` |
