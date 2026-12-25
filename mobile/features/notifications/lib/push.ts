@@ -32,11 +32,16 @@ export const pushProjectId = (): string | null => {
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? null;
 };
 
-/** Where the system stands. Provisional (quiet) delivery on iOS counts as allowed. */
+/**
+ * Where the system stands. Provisional (quiet) delivery on iOS counts as allowed.
+ * Android 13+ says "denied" until the app has asked, and can then still show its
+ * prompt, so there only a "denied" that can't be asked again is one.
+ */
 export const readPushPermission = async (): Promise<PushPermission> => {
-  const { granted, status, ios } = await Notifications.getPermissionsAsync();
+  const { granted, status, canAskAgain, ios } = await Notifications.getPermissionsAsync();
   if (granted || ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL) return "granted";
-  return status === Notifications.PermissionStatus.DENIED ? "denied" : "undetermined";
+  if (status !== Notifications.PermissionStatus.DENIED) return "undetermined";
+  return Platform.OS === "android" && canAskAgain ? "undetermined" : "denied";
 };
 
 /** Shows the system prompt. True when the person allowed notifications. */

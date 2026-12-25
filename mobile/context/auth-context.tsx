@@ -115,6 +115,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signedOutRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
+  // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
+  const clearedCountRef = useRef(0);
 
   useEffect(() => {
     userRef.current = user;
@@ -141,7 +143,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const clearedCount = clearedCountRef.current;
     const profile = await authService.getUserProfile();
+    // No profile means Everglow answered with an error, which doesn't sign anyone out.
+    if (!profile || clearedCount !== clearedCountRef.current) return null;
     setUser(profile);
     return profile;
   }, []);
@@ -152,6 +157,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The saved session and every cached image go with it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
+      clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
       clearImageCaches();
@@ -382,6 +388,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
         setIdentity(await loginWithUniversalLogin(options));
+        // Whoever was signed in before is gone, even if the new profile can't load.
+        setUser(null);
         let profile: User | null;
         try {
           profile = await refreshProfile();
@@ -451,7 +459,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [clearAccount],
   );
 
-  const updateUser = useCallback((updatedUser: User) => setUser(updatedUser), []);
+  // A slow answer, such as a profile photo's, can arrive after its account signed out.
+  const updateUser = useCallback(
+    (updatedUser: User) => setUser((current) => (current?.id === updatedUser.id ? updatedUser : current)),
+    [],
+  );
   const clearError = useCallback(() => setError(null), []);
 
   const value: AuthContextType = {
