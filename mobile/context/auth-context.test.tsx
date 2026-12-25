@@ -842,6 +842,32 @@ test("signing out forgets who was signed in, and the next sign-in is someone els
   expect(result.current.identity).toEqual(ben);
 });
 
+test("an update to the profile shows for the person signed in", async () => {
+  mockGetUserProfile.mockResolvedValue(profile);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+  const renamed = { ...result.current.user!, email: "ada@new.example" };
+
+  await act(async () => result.current.updateUser(renamed));
+
+  expect(result.current.user).toEqual(renamed);
+});
+
+test("a profile update that arrives after signing out never shows, not even to the next account", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile).mockResolvedValue({ ...profile, id: "u2" });
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+  const late = { ...result.current.user! };
+
+  await act(async () => result.current.logout());
+  await act(async () => result.current.updateUser(late));
+  expect(result.current.user).toBeNull();
+
+  await act(async () => result.current.login());
+  await act(async () => result.current.updateUser(late));
+  expect(result.current.user).toEqual({ ...profile, id: "u2" });
+});
+
 test("signing out runs the before-sign-out work while the session still works", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   const order: string[] = [];

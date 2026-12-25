@@ -459,7 +459,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [clearAccount],
   );
 
-  const updateUser = useCallback((updatedUser: User) => setUser(updatedUser), []);
+  // A slow answer, such as a profile photo's, can arrive after its account signed out.
+  const updateUser = useCallback(
+    (updatedUser: User) => setUser((current) => (current?.id === updatedUser.id ? updatedUser : current)),
+    [],
+  );
   const clearError = useCallback(() => setError(null), []);
 
   const value: AuthContextType = {
