@@ -73,7 +73,7 @@ type AdminAction =
       /** Events left with nobody to run them are suspended with the account. */
       details: { closedReports: number; suspendedEvents: number };
     }
-  | { action: "ACCOUNT_UNSUSPENDED"; targetUserId: string };
+  | { action: "ACCOUNT_UNSUSPENDED" | "ACCOUNT_DELETED"; targetUserId: string };
 
 export type AdminAuditRecord = AdminAction & {
   /** The moderator or admin who acted. */
