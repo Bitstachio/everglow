@@ -19,15 +19,16 @@ permissions:
   contents: read
   id-token: write
 
-# One production deploy at a time. Finish the one in flight.
-concurrency:
-  group: deploy-api-production
-  cancel-in-progress: false
-
 jobs:
   deploy:
     name: Deploy
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # One production deploy at a time. Finish the one in flight. On the job, not
+    # the workflow: a run skipped after a failed staging deploy must not take the
+    # place of a good one that is waiting.
+    concurrency:
+      group: deploy-api-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
