@@ -101,7 +101,8 @@ is for zooming, saving and sharing:
   sight, at about 20, 40, 70 and 130 s; the thumbnail takes the original's
   place once it loads. Only after that does the session give up on it
   (`retrying-photo.tsx`). A photo over ten minutes old is asked for once
-  more, then shows its original.
+  more, then shows its original. A tile left empty, with its original given up
+  on too, is asked for again when someone pulls to refresh.
 - **Zooming in** past 1.2× loads the original of the current frame and fades it
   in over the copy (`use-zoomed-original.ts`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted

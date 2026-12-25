@@ -1,4 +1,5 @@
 import {
+  AccessLevel,
   Prisma,
   ReportActorRole,
   ReportClosedReason,
@@ -10,6 +11,7 @@ import { SEVERE_REPORT_REASONS } from "src/moderation/moderation.constants";
 import { keepModeratorReports } from "src/moderation/moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "src/moderation/report-escalation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
+import { type EventInviteAccessLevel } from "./events.invitation";
 
 /**
  * What happens to a departing member's photos in the event: chosen by the
@@ -22,6 +24,53 @@ export const MEMBER_PHOTOS = {
   DELETE: "DELETE",
 } as const;
 export type MemberPhotos = (typeof MEMBER_PHOTOS)[keyof typeof MEMBER_PHOTOS];
+
+/**
+ * Remembers that an organizer made this member a viewer, so that joining the
+ * event again keeps them one, or forgets it when they get another role. Run it
+ * in the transaction that changes the role, after the change
+ * (docs/moderation.md §6).
+ */
+export const recordRoleChange = async (
+  tx: Prisma.TransactionClient,
+  { eventId, userId, accessLevel }: { eventId: string; userId: string; accessLevel: AccessLevel },
+): Promise<void> => {
+  if (accessLevel !== AccessLevel.VIEWER) {
+    await tx.eventViewerRestriction.deleteMany({ where: { eventId, userId } });
+    return;
+  }
+  await tx.eventViewerRestriction.upsert({
+    where: { eventId_userId: { eventId, userId } },
+    create: { eventId, userId },
+    update: {},
+  });
+};
+
+/** The role joining with an invite gives this person: the invite's, or viewer if an organizer made them one. */
+export const accessLevelOnJoin = async (
+  client: Prisma.TransactionClient,
+  { eventId, userId, invited }: { eventId: string; userId: string; invited: EventInviteAccessLevel },
+): Promise<EventInviteAccessLevel> => {
+  const restriction = await client.eventViewerRestriction.findUnique({
+    where: { eventId_userId: { eventId, userId } },
+    select: { eventId: true },
+  });
+  return restriction ? AccessLevel.VIEWER : invited;
+};
+
+/**
+ * Takes the event's and the member's rows in the order a delete of the event
+ * or of the account does, before a change to the membership that also writes a
+ * row pointing at both.
+ */
+export const lockEventAndMember = async (
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  userId: string,
+): Promise<void> => {
+  await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
+  await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR KEY SHARE`;
+};
 
 export interface RemoveMemberInput {
   eventId: string;
@@ -110,9 +159,7 @@ export const removeMemberInTransaction = async (
   input: RemoveMemberInput,
 ): Promise<RemovedMember> => {
   const { eventId, userId, removedById, removedByRole, photos, excludePhotoIds = [] } = input;
-  // Before the membership, as a delete of the event or of the account takes them. The ban needs both anyway.
-  await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
-  await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR KEY SHARE`;
+  await lockEventAndMember(tx, eventId, userId);
   const left = await tx.eventAccess.deleteMany({ where: { eventId, userId } });
   const ban = await tx.eventBan.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { id: true } });
   await tx.eventBan.upsert({

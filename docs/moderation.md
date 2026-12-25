@@ -574,11 +574,21 @@ An organizer removes a member either with `DELETE /events/:eventId/participants/
 
    It is a query parameter on the participant route (`?photos=DELETE`) and a body field on `PATCH /reports/:reportId`, where it is only valid with `REMOVE_MEMBER` (400 otherwise).
 
-**A ban is per event.** It only stops rejoining through the invitation link; nothing else about the account changes. Leaving an event on your own records no ban, so you can come back. Leaving asks the member the same KEEP or DELETE question about their own photos. A ban across the whole platform is an account suspension, which only the platform can do (§8).
+**A ban is per event.** It only stops rejoining through the invitation link; nothing else about the account changes. Leaving an event on your own records no ban, so you can come back (as a viewer, if an organizer made you one: below). Leaving asks the member the same KEEP or DELETE question about their own photos. A ban across the whole platform is an account suspension, which only the platform can do (§8).
 
 **Organizers manage bans,** the platform's removals included: no platform route lifts one. `GET /events/:eventId/bans` lists them newest first with each member's name and username. `DELETE /events/:eventId/bans/:userId` lifts one; it is idempotent, and the person is not re-added but can rejoin through the link.
 
 A ban cascades with the event and with the banned account, and `bannedById` becomes null when the remover's account is deleted.
+
+### Coming back after being made a viewer
+
+**Someone an organizer made a viewer stays one if they leave and join again,** whichever invite link they use. An `EventViewerRestriction` row (event, member) remembers it, since the membership is deleted when they leave.
+
+- **Written** when an organizer changes a participant or an organizer to viewer, in the transaction that changes the role. Someone who joined by the viewer link has no row, so the participant link makes them a participant.
+- **Cleared** when they get another role: an organizer changes it, or the event is handed over to them ([account-deletion.md](./account-deletion.md) §6). It can be changed once they are back in the event.
+- **A removal doesn't clear it.** Once the ban is lifted they come back as a viewer.
+- **It only sets the role.** Bans, blocks, a closed gallery and the member limit work as for anyone else. The invite preview's `accessLevel` and the `event.joined` log line say the role really given.
+- It cascades with the event and with the account; nothing of it is kept after either.
 
 ### Invite links and becoming an organizer
 
@@ -644,6 +654,7 @@ Deletes waiting for moderation ([EV-106](https://linear.app/mehrshadfb/issue/EV-
 | What moderators did (`AdminAuditEntry`, §8) | For good, with no maximum yet: pending the legal review in [EV-62](https://linear.app/mehrshadfb/issue/EV-62) | Nothing deletes an entry. It holds ids and no personal details, so it says nothing about someone whose account is gone |
 | Blocks                                        | Until unblocked, or either account is deleted             | Deleted by cascade; nothing is kept                                                                                                 |
 | Event bans                                    | Until an organizer lifts them, or the event is deleted    | Survive account deletion on the tombstone (`CarriedBan`) and come back on a sign-in with the same identity ([account-deletion.md §6a](./account-deletion.md#6a-what-happens-to-the-accounts-data)) |
+| Being made a viewer (`EventViewerRestriction`) | Until their role changes, or the event or account is deleted | Deleted by cascade; nothing is kept                                                                                                                                                                |
 | Account deletion tombstones                   | 30 days; with a suspension or a ban, at least 1 year after the deletion and while any report about the account is kept | Purged by the account-deletion reconciler ([authentication.md §6](./authentication.md#6-tombstones))                     |
 
 - **A hold** (`holdUntil`, `holdReason`) stops the purge. Only the platform sets one: for a child-safety report, a law-enforcement preservation request (18 U.S.C. §2703(f), 90 days, renewable), or legal advice. `until` must be in the future and at most 3 years away (400 otherwise); renew a longer one when it comes due. A report sent to the authorities stays held at least a year from `authorityReportedAt`, whatever is set or released. Setting or releasing a hold and deleting the report or its evidence take turns on the report's row: a hold that is answered with success is kept, and one on a report the purge just took answers 404. The daily evidence job logs `report.hold.lapsed` for holds that ran out in the past day, so each is reviewed before the purge takes it.

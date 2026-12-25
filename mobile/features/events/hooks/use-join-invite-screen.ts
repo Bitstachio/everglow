@@ -65,7 +65,8 @@ export const useJoinInviteScreen = () => {
       router.replace("/account-suspended");
     } else if (mustOnboard && token) {
       savePendingInvite(token);
-      router.replace("/onboarding");
+      // Back to the step already open under the link, with what was typed, or in this screen's place.
+      router.dismissTo("/onboarding");
     }
   }, [isAuthenticated, isSuspended, mustOnboard, token]);
 

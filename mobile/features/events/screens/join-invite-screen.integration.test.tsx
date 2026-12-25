@@ -6,7 +6,7 @@ import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert, StatusBar } from "react-native";
@@ -48,10 +48,10 @@ const previewed = (overrides: Partial<InvitePreviewResponseDto> = {}) =>
 
 const refused = (status: number, code?: string) => Promise.reject(createApiError("refused", { status, code }));
 
-const renderScreen = () => {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } },
-  });
+const newClient = (gcTime = 0) =>
+  new QueryClient({ defaultOptions: { queries: { retry: false, gcTime }, mutations: { retry: false, gcTime: 0 } } });
+
+const renderScreen = (client = newClient()) => {
   return renderWithI18n(
     <QueryClientProvider client={client}>
       <JoinInviteScreen />
@@ -220,6 +220,39 @@ describe("06.7 Already in", () => {
       }),
     );
     expect(screen.queryByRole("button", { name: "Join and add photos" })).toBeDisabled();
+  });
+});
+
+describe("Opening the same invite again", () => {
+  const openedWhileIn = async () => {
+    // As in the app, where answers are kept for a while.
+    const client = newClient(Infinity);
+    mockPreview.mockImplementation(() => previewed({ state: "ALREADY_A_MEMBER", eventId: "roll-1" }));
+    const first = await renderScreen(client);
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledTimes(1));
+    await first.unmount();
+    // An answer nobody shows any more is dropped right after, not in the same instant.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    mockRouter.replace.mockClear();
+    return client;
+  };
+
+  test("after leaving the event, it can be joined again", async () => {
+    const client = await openedWhileIn();
+    mockPreview.mockImplementation(() => previewed());
+    await renderScreen(client);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Join and add photos" })).toBeEnabled());
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test("after being removed from the event, it says so", async () => {
+    const client = await openedWhileIn();
+    mockPreview.mockImplementation(() => previewed({ state: "REMOVED_FROM_EVENT" }));
+    await renderScreen(client);
+
+    expect(await screen.findByText(/^You were removed from this event\./)).toBeOnTheScreen();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 });
 
@@ -501,7 +534,7 @@ describe("Signed in but not ready to join", () => {
     mockAuth = { isAuthenticated: true, isOnboarded: false, isSuspended: false, isLoading: false };
     await renderScreen();
 
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/onboarding"));
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith("/onboarding"));
     expect(takePendingInvite()).toBe("k8Qm2");
     expect(mockPreview).not.toHaveBeenCalled();
   });
