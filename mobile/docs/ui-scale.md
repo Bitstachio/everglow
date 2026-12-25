@@ -268,34 +268,34 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 
 ### Which component to use
 
-| Need                        | Component                                                                  |
-| --------------------------- | -------------------------------------------------------------------------- |
-| Event title, screen title   | `Display` (`variant="event"` / `"screen"`; `dim` for the grey second line) |
-| A roll's name on Home       | `Display variant="roll"`                                                   |
-| "Everglow" in a header      | `Wordmark`                                                                 |
-| Running text                | `Text` with `font-sans text-body text-text` (`text-text-2` for secondary)  |
-| Counts, dates, labels       | `EdgePrint`, with the key value in `EdgeValue`                             |
-| A label under a frame       | `EdgePrint size="frame-label"`                                             |
-| A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)               |
-| Circle, tick, cross, strike | `GreasePencil`                                                             |
-| Any action                  | `Button` (the leader)                                                      |
-| A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
-| A top-bar icon              | `IconButton` around an `AppIcon`                                           |
-| The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
-| A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
-| Adding photos               | `AddPhotosButton`                                                          |
-| The gallery opening         | `PhotoCounter`                                                             |
-| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
-| Choosing the gallery length | `DurationOption`, four in a row                                            |
-| The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
-| A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
-| Reporting                   | `ChecklistCard`                                                            |
-| The account                 | `ProfileCard`                                                              |
-| One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
-| A person on the roll call   | `PersonRow`                                                                |
-| Any photo                   | `Photo` (expo-image with `className` support)                              |
-| A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
-| Native stack header title   | Leave to Expo Router; the navigation theme sets Funnel Sans                |
+| Need                        | Component                                                                                       |
+| --------------------------- | ----------------------------------------------------------------------------------------------- |
+| Event title, screen title   | `Display` (`variant="event"` / `"screen"`; `dim` for the grey second line)                      |
+| A roll's name on Home       | `Display variant="roll"`                                                                        |
+| "Everglow" in a header      | `Wordmark`                                                                                      |
+| Running text                | `Text` with `font-sans text-body text-text` (`text-text-2` for secondary)                       |
+| Counts, dates, labels       | `EdgePrint`, with the key value in `EdgeValue`                                                  |
+| A label under a frame       | `EdgePrint size="frame-label"`                                                                  |
+| A handwritten note          | `PencilNote` (at most one per screen; `tone="ink"` on paper)                                    |
+| Circle, tick, cross, strike | `GreasePencil`                                                                                  |
+| Any action                  | `Button` (the leader)                                                                           |
+| A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink                           |
+| A top-bar icon              | `IconButton` around an `AppIcon`                                                                |
+| The ground's grain          | `FilmGrain`, last child of a full-screen container; first on Home, whose event cards stay clear |
+| A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it                            |
+| Adding photos               | `AddPhotosButton`                                                                               |
+| The gallery opening         | `PhotoCounter`                                                                                  |
+| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away                                |
+| Choosing the gallery length | `DurationOption`, four in a row                                                                 |
+| The invite                  | `InviteCard`, with a `Stamp` beside it                                                          |
+| A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                                          |
+| Reporting                   | `ChecklistCard`                                                                                 |
+| The account                 | `ProfileCard`                                                                                   |
+| One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                                     |
+| A person on the roll call   | `PersonRow`                                                                                     |
+| Any photo                   | `Photo` (expo-image with `className` support)                                                   |
+| A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)                               |
+| Native stack header title   | Leave to Expo Router; the navigation theme sets Funnel Sans                                     |
 
 `H1`, `H2` and `H3` remain for screens not rebuilt yet; they now set Funnel Display (H1, H2) and Funnel Sans SemiBold (H3). Every component can be seen on a device at `everglowmobile://design-kit` in development builds (`?only=<section>` shows one section). Paper components take every string from the caller, so screens pass translated copy.
 

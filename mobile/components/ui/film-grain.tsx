@@ -3,7 +3,8 @@ import { Image, View } from "react-native";
 
 /**
  * Film grain over a screen's ground: a tiled noise texture that only lightens.
- * Place it last inside a full-screen container; it takes no touches and is
+ * Place it last inside a full-screen container, or first to keep what is on the
+ * ground clear, as Home does for its event cards. It takes no touches and is
  * hidden from assistive tech.
  *
  * The texture is white, with the noise and its 14% strength in the alpha
