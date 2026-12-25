@@ -74,3 +74,29 @@ onFlowComplete:
       id: "gallery-photo"
     timeout: 120000
 - takeScreenshot: event-upload-frame
+
+# The photo opens full screen, and closes again.
+- tapOn:
+    id: "gallery-photo"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-close"
+    timeout: 30000
+- tapOn:
+    id: "photo-viewer-close"
+
+# The invite has its link to share.
+- extendedWaitUntil:
+    visible:
+      id: "event-add-photos"
+    timeout: 30000
+- tapOn: "Invite"
+- extendedWaitUntil:
+    visible: "Share link"
+    timeout: 30000
+- tapOn:
+    id: "invite-close"
+- extendedWaitUntil:
+    visible:
+      id: "event-add-photos"
+    timeout: 30000
