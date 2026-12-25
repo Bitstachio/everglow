@@ -230,7 +230,7 @@ Each one deletes or changes data based on what the database says. So switch one 
 - [ ] **Try them in staging**, one at a time: set it to `"true"` in the manifest, deploy, set the same job to `true` in `api_jobs_enabled`, then `terraform apply`. In that order, because an alarm on a job that is off keeps firing.
 - [ ] **Look for the job's `run_completed` line** in the logs. The names and times are in [alerting.md](./alerting.md#scheduler-heartbeats). If you see `run_failed`, switch it off again and read the error.
 - [ ] **With `ACCOUNT_DELETION_RECONCILER_ENABLED` on in staging, delete a test account** with "Delete Account" and "Delete Their Photos Everywhere" in the staff dashboard, or with its route and `photos=DELETE`. The account and its photos should be gone, and the audit log should have one entry.
-- [ ] **Then switch on all five in production before the first real user**, the same way, but with `production_api_jobs_enabled`. `api_jobs_enabled` is staging's. Until `ACCOUNT_DELETION_RECONCILER_ENABLED` is on, staff must not use "Delete Account": nothing else finishes a deletion that stops halfway by itself.
+- [ ] **Then switch on all five in production before the first real user**, the same way, but with `production_api_jobs_enabled`. `api_jobs_enabled` is staging's. Until `ACCOUNT_DELETION_RECONCILER_ENABLED` is on, staff must not use "Delete Account": without it, a deletion that stops halfway stays that way until someone sends the same request again.
 
 ## 4. Before and after every deploy
 
