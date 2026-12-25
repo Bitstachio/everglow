@@ -636,6 +636,24 @@ test("signing in says so when Everglow answers with an error", async () => {
   expect(result.current.isAuthenticated).toBe(false);
 });
 
+test.each([
+  ["whose account is being deleted", "ACCOUNT_DELETION_IN_PROGRESS", { pathname: "/login", params: { deleting: "1" } }],
+  ["whose account was deleted", "ACCOUNT_DELETED", "/account-deleted"],
+  ["whose session is refused", undefined, { pathname: "/login", params: { signedOut: "1" } }],
+])("signing in as someone %s leaves the message to the screen it opens", async (_, code, route) => {
+  mockHasValidSession.mockResolvedValue(false);
+  const { result } = await renderAuth();
+  mockGetUserProfile.mockImplementation(async () => {
+    mockUnauthorized?.(code);
+    return null;
+  });
+
+  await act(() => result.current.login());
+
+  expect(result.current.error).toBeNull();
+  expect(mockReplace.mock.calls).toEqual([[route]]);
+});
+
 test("a suspended account is routed to its own screen once it loads", async () => {
   mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce({ ...profile, suspendedAt: "2026-10-01" });
   await renderProvider();

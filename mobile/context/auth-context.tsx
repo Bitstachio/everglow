@@ -113,6 +113,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // token answers 401 at once, and a refetch racing the sign-out must not turn
   // Deleted (14.12) into the signed-out welcome.
   const signedOutRef = useRef(false);
+  // Set when a session ends on its own, until the next sign-in: where the person lands says why.
+  const sessionEndedRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
   // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
@@ -173,6 +175,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const handleSessionExpired = useCallback(
     async (code?: string) => {
       if (signedOutRef.current) return;
+      sessionEndedRef.current = true;
       await clearLocalCredentials();
       // A sign-out that began meanwhile clears the account and picks where to
       // land: a delete asked for again and refused because it was already done.
@@ -385,6 +388,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsLoading(true);
         setError(null);
         signedOutRef.current = false;
+        sessionEndedRef.current = false;
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
         setIdentity(await loginWithUniversalLogin(options));
@@ -400,6 +404,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
           throw err;
         }
+        if (!profile && sessionEndedRef.current) return;
         // Signed in, but Everglow answered with an error: say so instead of showing the welcome again.
         if (!profile) throw new Error(i18n.t("auth.failed", { ns: "common" }));
         routeForUser(profile);
