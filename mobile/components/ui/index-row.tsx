@@ -10,10 +10,8 @@ type IndexRowProps = {
   disabled?: boolean;
   /** The first row of an index: a heavier rule above it. */
   first?: boolean;
-  /** A way out, such as Delete account: the label dims. */
+  /** A way out, such as Delete account: the row dims. */
   muted?: boolean;
-  /** The value in full white, for a setting that is on. */
-  lit?: boolean;
   /** Done on the spot, such as Sign out: no "›", since it opens nothing. */
   action?: boolean;
   /**
@@ -40,7 +38,6 @@ export const IndexRow = ({
   disabled = false,
   first = false,
   muted = false,
-  lit = false,
   action = false,
   preserveCase = false,
   truncate = "value",
@@ -65,7 +62,7 @@ export const IndexRow = ({
       </EdgePrint>
       {value || arrow ? (
         <EdgePrint
-          tone={lit ? "text" : "edge"}
+          tone={muted ? "edge" : "text"}
           uppercase={!preserveCase}
           numberOfLines={1}
           className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
