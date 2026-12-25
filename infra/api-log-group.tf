@@ -8,4 +8,6 @@
 locals {
   # "/copilot/everglow-staging-api" -> "everglow-staging-api"
   api_log_name_prefix = replace(trimprefix(trimprefix(var.api_log_group_name, "/copilot/"), "/"), "/", "-")
+  # "/copilot/everglow-production-api" -> "everglow-production-api"
+  production_api_log_name_prefix = replace(trimprefix(trimprefix(var.production_api_log_group_name, "/copilot/"), "/"), "/", "-")
 }
