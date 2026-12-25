@@ -1071,6 +1071,21 @@ describe("EventsService", () => {
       );
     });
 
+    it("grants viewer access by a PARTICIPANT invite to someone an organizer made a viewer", async () => {
+      setupSuccessfulJoin(AccessLevel.PARTICIPANT);
+      prisma.eventViewerRestriction.findUnique.mockResolvedValue({ eventId } as never);
+
+      await service.joinByInvitationUrl(callerId, invitationUrl);
+
+      expect(prisma.eventAccess.create).toHaveBeenCalledWith({
+        data: { userId: callerId, eventId, accessLevel: AccessLevel.VIEWER },
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "event.joined", eventId, callerId, accessLevel: AccessLevel.VIEWER },
+        "User joined event via invitation URL",
+      );
+    });
+
     it("treats a leftover ORGANIZER invite token as an unknown link", async () => {
       setupSuccessfulJoin(AccessLevel.ORGANIZER, eventCreatedByUser, organizerInvite.token);
 
@@ -1559,6 +1574,16 @@ describe("EventsService", () => {
       setupPreview(eventWithAccessOnly, viewerInvite);
 
       await expect(service.previewInvite(callerId, viewerInvite.token)).resolves.toMatchObject({
+        state: "JOINABLE",
+        accessLevel: AccessLevel.VIEWER,
+      });
+    });
+
+    it("says viewer for a participant invite to someone an organizer made a viewer", async () => {
+      setupPreview();
+      prisma.eventViewerRestriction.findUnique.mockResolvedValue({ eventId: eventWithAccessOnly.id } as never);
+
+      await expect(service.previewInvite(callerId, invitationUrl)).resolves.toMatchObject({
         state: "JOINABLE",
         accessLevel: AccessLevel.VIEWER,
       });
