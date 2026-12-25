@@ -28,7 +28,7 @@
     "failedTitle": "Couldn’t save your profile"
   },
   "card": {
-    "title": "Profile · joined {{since}}",
+    "title": "Joined {{since}}",
     "name": "Name",
     "username": "Username",
     "a11y": "Your profile: {{name}}, @{{username}}"

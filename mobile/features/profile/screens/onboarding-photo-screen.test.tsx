@@ -19,7 +19,7 @@ jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
     firstName: "Maya",
     card: {
-      title: "Profile · joined Oct 2026",
+      title: "Joined Oct 2026",
       fields: [{ label: "Name", value: "Maya Chen" }],
       accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     },

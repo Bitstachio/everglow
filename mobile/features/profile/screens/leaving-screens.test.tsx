@@ -18,7 +18,7 @@ let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
 jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
-    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
+    card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
   }),
 }));
 
