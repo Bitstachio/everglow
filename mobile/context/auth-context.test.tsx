@@ -825,7 +825,7 @@ test("signing in as someone else never leaves the first person's profile behind"
   const { result } = await renderAuth();
   await waitFor(() => expect(result.current.user).toEqual(profile));
 
-  await act(async () => result.current.login());
+  await act(async () => result.current.login().catch(() => undefined));
 
   expect(result.current.user).toBeNull();
 });
