@@ -3,7 +3,7 @@ import { buildInvitationUrl, extractInvitationToken } from "./events.invitation"
 describe("events.invitation", () => {
   describe("buildInvitationUrl", () => {
     it("composes a shareable URL from the stored invite token", () => {
-      expect(buildInvitationUrl("token-123")).toBe("https://everglow.social/join/token-123");
+      expect(buildInvitationUrl("token-123")).toBe("https://everglow.social/join?code=token-123");
     });
   });
 
@@ -12,7 +12,16 @@ describe("events.invitation", () => {
       expect(extractInvitationToken("token-123")).toBe("token-123");
     });
 
-    it("extracts the token from a full invitation URL", () => {
+    it.each([
+      "https://everglow.social/join?code=token-123",
+      "everglow.social/join?code=token-123",
+      "https://everglow.social/join/?utm_source=x&code=token-123&ref=y#top",
+      buildInvitationUrl("token-123"),
+    ])("extracts the token from %s", (link) => {
+      expect(extractInvitationToken(link)).toBe("token-123");
+    });
+
+    it("still reads a link shared with the token in the path", () => {
       expect(extractInvitationToken("https://everglow.social/join/token-123")).toBe("token-123");
     });
 

@@ -5901,7 +5901,7 @@
           "invitationUrl": {
             "type": "string",
             "description": "Full invitation URL or invite token",
-            "example": "https://everglow.social/join/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+            "example": "https://everglow.social/join?code=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
           }
         },
         "required": [
