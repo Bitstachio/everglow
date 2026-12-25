@@ -6,7 +6,7 @@ import { Image, View } from "react-native";
  * Place it last inside a full-screen container; it takes no touches and is
  * hidden from assistive tech.
  *
- * The texture is white, with the noise and its 14% strength in the alpha
+ * The texture is white, with the noise and its 7% strength in the alpha
  * channel, which looks the same as screening grey noise. Don't give it a blend
  * mode or an opacity: the phone would have to composite the whole screen again
  * for every frame that scrolls under it.
