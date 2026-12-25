@@ -46,12 +46,12 @@ export const EventFaces = ({ people, count, on = "band" }: EventFacesProps) => {
       ))}
       {Array.from({ length: empty }, (_, place) => (
         <View key={place} testID="event-face-empty" className={PLACE[on]}>
-          <View className="size-7 rounded-full bg-frame-empty" />
+          <View className="size-7 rounded-full bg-border" />
         </View>
       ))}
       {more > 0 ? (
         <View className={PLACE[on]}>
-          <View className="h-7 min-w-7 items-center justify-center rounded-full bg-frame-empty px-1.5">
+          <View className="h-7 min-w-7 items-center justify-center rounded-full bg-border px-1.5">
             <EdgePrint>
               <EdgeValue>{`+${more}`}</EdgeValue>
             </EdgePrint>
