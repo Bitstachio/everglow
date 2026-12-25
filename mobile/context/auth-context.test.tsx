@@ -525,6 +525,31 @@ test("a retry that is still offline stays on can't connect", async () => {
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
+test("a retry answered with an error stays on can't connect, and works once Everglow does", async () => {
+  mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce(null).mockResolvedValueOnce(profile);
+  await renderProvider();
+  fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
+  expect(mockReplace).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+test("a retry whose session is refused goes to the welcome", async () => {
+  mockGetUserProfile.mockRejectedValueOnce(offline()).mockImplementationOnce(async () => {
+    mockUnauthorized?.();
+    return null;
+  });
+  await renderProvider();
+  fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen());
+});
+
 test("an answer from the API that isn't a connection failure goes to the welcome", async () => {
   mockGetUserProfile.mockRejectedValue(toApiError({ response: { status: 500 } }));
   jest.spyOn(console, "error").mockImplementation(() => undefined);

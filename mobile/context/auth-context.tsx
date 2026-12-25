@@ -367,6 +367,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setIsRetrying(true);
     try {
       const profile = await pendingStep();
+      // Still signed in, but Everglow answered with an error: stay, so it can be tried again.
+      if (!profile && !sessionEndedRef.current && (await hasValidSession())) return;
       setPendingStep(null);
       if (profile) routeForUser(profile);
     } catch (err) {
