@@ -789,6 +789,47 @@ test("opening the app with a session knows who is signed in", async () => {
   await waitFor(() => expect(result.current.identity).toEqual(ada));
 });
 
+test("a profile reload that answers after signing out never shows, not even to the next account", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+  let answer: (late: typeof profile) => void = () => {};
+  mockGetUserProfile.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const reload = result.current.refreshProfile();
+
+  await act(async () => result.current.logout());
+  mockGetUserProfile.mockResolvedValue({ ...profile, id: "u2" });
+  await act(async () => result.current.login());
+  await act(async () => {
+    answer(profile);
+    await reload;
+  });
+
+  expect(result.current.user).toEqual({ ...profile, id: "u2" });
+});
+
+test("a profile reload that Everglow answers with an error keeps the person signed in", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile).mockResolvedValue(null);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+
+  await act(async () => {
+    await result.current.refreshProfile();
+  });
+
+  expect(result.current.user).toEqual(profile);
+});
+
+test("signing in as someone else never leaves the first person's profile behind", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile).mockResolvedValue(null);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+
+  await act(async () => result.current.login().catch(() => undefined));
+
+  expect(result.current.user).toBeNull();
+});
+
 test("signing out forgets who was signed in, and the next sign-in is someone else", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   const { result } = await renderAuth();
