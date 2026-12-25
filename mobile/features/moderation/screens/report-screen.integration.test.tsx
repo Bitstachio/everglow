@@ -5,6 +5,7 @@ import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import ReportScreen from "./report-screen";
@@ -37,7 +38,8 @@ jest.mock("expo-router", () => ({
   router: new Proxy({}, { get: (_target, key: keyof typeof mockRouter) => mockRouter[key] }),
   useLocalSearchParams: () => mockParams(),
   useNavigation: () => ({ isFocused: () => true }),
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
 }));
 
 const initialMetrics = {
@@ -163,6 +165,18 @@ describe("a frame (10.1–10.4)", () => {
 
     expect(await screen.findByText("The organizers see what was reported, never who reported it.")).toBeOnTheScreen();
     expect(screen.queryByText(/You stop seeing this photo/)).not.toBeOnTheScreen();
+  });
+
+  test("Android's back goes back to the frame too", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    await renderScreen();
+
+    const press = listen.mock.calls.filter(([name]) => name === "hardwareBackPress").at(-1)?.[1];
+    expect((press as (() => boolean) | undefined)?.()).toBe(true);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith({
+      pathname: "/events/[id]",
+      params: { id: "event-1", resume: "photo-144" },
+    });
   });
 
   test("closing goes back to the frame it came from", async () => {

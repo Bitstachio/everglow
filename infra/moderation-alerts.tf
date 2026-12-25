@@ -314,6 +314,14 @@ locals {
       flag           = "photo_orphan_reconciler"
       disabled_event = null
     }
+    request_key_retention = {
+      event_prefix   = "request_key.retention"
+      name           = "request key retention job"
+      interval       = 86400
+      severity       = "ticket"
+      flag           = null
+      disabled_event = null
+    }
     # Runs the 24-hour and 48-hour moderation deadlines, so it pages.
     report_stale_check = {
       event_prefix   = "report.stale_check"

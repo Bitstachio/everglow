@@ -588,6 +588,28 @@ test("bounds automatic connection retries and clears scheduled work on sign-out"
   }
 });
 
+test("a photo that lands gives the next dropped one its own retries", async () => {
+  jest.useFakeTimers();
+  try {
+    mockConnectionListener?.({ isConnected: true });
+    // Every photo's first try drops, and its second lands.
+    const tried = new Set<string>();
+    mockUpload.mockImplementation(async (_eventId, files, { onFile }) => {
+      const { uri } = files[0]!;
+      onFile(0, tried.has(uri) ? { kind: "uploaded", photoId: uri } : { kind: "failed", reason: "connection" });
+      tried.add(uri);
+    });
+    for (const key of ["a", "b", "c", "d"]) {
+      addToQueue("event-1", [item(key)], settle);
+      await jest.advanceTimersByTimeAsync(1500);
+      expect(getQueue("event-1").items).toEqual([]);
+    }
+    expect(mockUpload).toHaveBeenCalledTimes(8);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("does not send jobs when their durable state cannot be written", async () => {
   activateUploadQueues("account-a", settle);
   mockPersist.mockImplementation(() => {

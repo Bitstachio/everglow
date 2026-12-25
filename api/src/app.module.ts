@@ -8,6 +8,7 @@ import { AuthModule } from "./auth/auth.module";
 import { CaslModule } from "./casl/casl.module";
 import { buildLoggerConfig } from "./common/logging/logging.config";
 import { RateLimitModule } from "./common/rate-limit/rate-limit.module";
+import { RequestKeysModule } from "./common/request-keys/request-keys.module";
 import { SchedulingModule } from "./common/scheduling/scheduling.module";
 import appleConfig from "./config/apple.config";
 import auth0Config from "./config/auth0.config";
@@ -75,6 +76,7 @@ import { UsersModule } from "./users/users.module";
     PlatformModerationModule,
     TotalsModule,
     MetricsModule,
+    RequestKeysModule,
   ],
 
   controllers: [AppController],

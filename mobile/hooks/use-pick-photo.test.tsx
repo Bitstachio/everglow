@@ -85,15 +85,22 @@ test("the menu has the same options everywhere, and Remove only when given", asy
   const remove = jest.fn();
 
   await act(() => result.current.openMenu({ title: "Cover", onPick }));
-  expect(alert).toHaveBeenLastCalledWith("Cover", undefined, [
-    expect.objectContaining({ text: "Take a photo" }),
-    expect.objectContaining({ text: "Choose from Photos" }),
-    expect.objectContaining({ text: "Cancel", style: "cancel" }),
-  ]);
+  expect(alert).toHaveBeenLastCalledWith(
+    "Cover",
+    undefined,
+    [
+      expect.objectContaining({ text: "Take a photo" }),
+      expect.objectContaining({ text: "Choose from Photos" }),
+      expect.objectContaining({ text: "Cancel", style: "cancel" }),
+    ],
+    { cancelable: true },
+  );
 
   await act(() => result.current.openMenu({ title: "Cover", onPick, remove: { label: "Remove", onPress: remove } }));
   const buttons = alert.mock.lastCall?.[2] as AlertButton[];
   expect(buttons.map((button) => button.text)).toEqual(["Take a photo", "Choose from Photos", "Remove", "Cancel"]);
+  // Android leaves out the fourth button, Cancel, so back and a tap outside have to close the menu.
+  expect(alert.mock.lastCall?.[3]).toEqual({ cancelable: true });
 
   buttons[0].onPress?.();
   buttons[1].onPress?.();
