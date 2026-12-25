@@ -1,0 +1,26 @@
+# One package; this file only holds pnpm settings.
+# Packages allowed to run install scripts. Add one only after checking what its script does.
+allowBuilds:
+  "@prisma/engines": false # fetches a program that the migration commands also fetch when first used
+  esbuild: false # swaps a small starter script for the real program, only to start faster
+  prisma: false # only checks the Node version
+  sharp: true
+  unrs-resolver: true
+
+# These plugins work with ESLint 10 but haven't said so yet. Remove a line once its plugin does.
+peerDependencyRules:
+  allowedVersions:
+    eslint-plugin-import>eslint: "10"
+    eslint-plugin-jsx-a11y>eslint: "10"
+    eslint-plugin-react>eslint: "10"
+
+# Fixes for flaws in packages that a command-line tool of ours pins to an older version. The dashboard itself loads none of
+# them. Remove a line once its tool asks for that version or a newer one, and `pnpm audit` stays clean without it.
+overrides:
+  # Prisma 7.10.1: creates the client and runs migrations. It has MySQL's driver along, which nothing here uses.
+  prisma>mysql2: ^3.25.0
+  "@prisma/config>effect": ^3.22.1
+  # openapi-ts 0.99.0: `pnpm api:generate`.
+  "@hey-api/shared>cross-spawn": ^7.1.1
+  "@hey-api/shared>semver": ^7.8.6
+  "@hey-api/json-schema-ref-parser>js-yaml": ^4.3.2

@@ -280,6 +280,12 @@ export const useEventGallery = ({
       onProgress: (done) => {
         if (task.active()) setProgress({ kind: "share", done, total: photos.length });
       },
+      // Someone deleted it: it comes off the page and out of the marks, so another try shares the rest.
+      onGone: (id) => {
+        if (task.scopeGone()) return;
+        markGone([id]);
+        unmark([id]);
+      },
     });
     if (!task.active()) return;
     const { success } = await Share.open({
@@ -297,9 +303,8 @@ export const useEventGallery = ({
       (task) => sharePhotos(task, ids),
       (error, task) => {
         if (task.scopeGone() || isAbort(error)) return;
-        // Someone deleted one of them: reload the roll so another try leaves it out.
-        if (isGonePhotoError(error)) void refreshEvent(eventId).catch(() => undefined);
-        showNotice(t("gallery.shareFailed"));
+        const nothingLeft = ids.length === 1 && isGonePhotoError(error);
+        showNotice(nothingLeft ? t("result.gone", { count: 1 }) : t("gallery.shareFailed"));
       },
     );
   };
