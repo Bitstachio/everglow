@@ -33,9 +33,9 @@ A moderator or admin can't be suspended, by themselves or by anyone else (403 `C
 
 **A report about a moderator stays open until you decide that very report**, whatever else you did: suspending or deleting the event, removing the photo or the person, or deciding another report about them. `TARGET_IS_MODERATOR` in `escalationReasons` usually says so. Nothing went wrong: open each one and close it with `UPHOLD`, a removal or `DISMISS`. For an intimate image it is `REMOVE_PHOTO` or `DISMISS`, never `UPHOLD`. They all stay open so that the moderator can't tell from that what they were reported for ([moderation.md §3](../../docs/moderation.md#reports-about-a-moderator)).
 
-**Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending an account you have an open report about, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If every moderator is part of it, or you are the only one, it waits: the owner gives someone who is no part of it the role (the SQL above). An alert line about it says `nobodyFree: true`.
+**Leave your own case to another moderator.** A report you filed, one about you, or one about an event you organize answers 403 `CANNOT_RESOLVE_OWN_REPORT`. So do the actions on such an event, and suspending or deleting an account you have an open report about, with 403 `CANNOT_DECIDE_OWN_CASE`. Ask another moderator to take it, well before any deadline. If every moderator is part of it, or you are the only one, it waits: the owner gives someone who is no part of it the role (the SQL above). An alert line about it says `nobodyFree: true`.
 
-**While a report about you is open, you can't suspend any account**, nor remove a member from the event it is about: 403 `OWN_REPORT_WAITS`, whoever it is. This doesn't mean that they reported you. The answer is the same for everyone, so that it tells you nothing. Ask another moderator to do it, and to decide the report about you: then you can again. Photos can still be removed and other events suspended ([moderation.md §8](../../docs/moderation.md)).
+**While a report about you is open, you can't suspend or delete any account**, nor remove a member from the event it is about: 403 `OWN_REPORT_WAITS`, whoever it is. This doesn't mean that they reported you. The answer is the same for everyone, so that it tells you nothing. Ask another moderator to do it, and to decide the report about you: then you can again. Photos can still be removed and other events suspended ([moderation.md §8](../../docs/moderation.md)).
 
 **When two moderators are both reported in one event and there is no third,** neither can remove the other while both reports are open. The owner gives a third person the role (the SQL above), who decides both.
 
@@ -91,6 +91,7 @@ To go back, unset it and deploy.
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`, except the child-safety ones and those about a moderator |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
 | `POST /admin/users/:userId/unsuspend`           | `{ shown: { suspendedAt } }`, as the account shows it, or null when all you have is a deleted account's id: lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
+| `DELETE /admin/users/:userId`                   | `?photos=KEEP` or `DELETE`, required: delete an account for the person it belongs to, for good ([how](#someone-asks-by-email-to-delete-their-account)) |
 
 **409 `CHANGED_SINCE_SHOWN`** means that the report, event or account changed after you opened it, or that the decision would now delete more than it said, and that nothing was done. `lastChange` says which moderator changed it, when that is known. Open it again and decide from what it shows now.
 
@@ -119,6 +120,22 @@ To go back, unset it and deploy.
 
 An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
 
+## Someone asks by email to delete their account
+
+For someone who can't use the app. In the app they can do it themselves, also while suspended. The hourly job that finishes deletions has to be on (`ACCOUNT_DELETION_RECONCILER_ENABLED=true`): it also cleans up files that couldn't be deleted at once. A deletion can't be undone, and a username is public, so the username alone proves nothing.
+
+1. **Check that the request comes from the account's owner.** The dashboard never shows an email address, so the owner looks it up: find that address in Auth0 (User Management → Users) and copy its `user_id`, then check that the username belongs to it. No row means it isn't their account, or not that one: ask them which address they sign in with.
+
+   ```sql
+   SELECT u.id FROM "User" u JOIN "UserDetails" d ON d."userId" = u.id
+   WHERE d.username = '<username>' AND u."providerSub" = '<Auth0 user_id>';
+   ```
+
+2. **Write a new email to the address in Auth0**, not a reply, because a sender's address can be faked. Ask them to confirm, and what happens to their photos. Go on only when they answer that email. `KEEP` leaves them in the events, without their name. `DELETE` removes them everywhere.
+3. **Look the account up by its username** (`GET /admin/users?q=…`), and check that its id is the one from step 1.
+4. **Delete it**: `DELETE /admin/users/:userId?photos=KEEP` or `photos=DELETE`. 503 `ACCOUNT_DELETION_UNAVAILABLE` means that nothing was changed: try again later. After any other error, send the same request again: it goes on where the deletion stopped. The photo choice made first counts, also when the person had started the deletion in the app.
+5. **Answer them** once the account can't be found any more.
+
 ## Child safety (`child_safety`): pages, act now
 
 A `CHILD_SAFETY` report is hidden from everyone, organizers included, and held for a year from the moment it was filed.
@@ -142,7 +159,29 @@ The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S
 
 1. Check it is plausibly the person shown asking. A request by the person shown is enough. You don't have to prove it.
 2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes our evidence copies of it, those of other reports on the same image included, and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. Only a report under a hold and a child-safety report keep theirs. On an event's cover it removes the cover. Either way every identical photo in any event goes too, for good, so judge the image first.
-3. Requests from someone who isn't a member arrive through the website form (planned). File them as reports on their behalf.
+
+### A request by email
+
+Someone who isn't in the event writes to safety@everglow.social. **The 48 hours run from their email**, and no alarm runs until there is a report, so look at that inbox every day and do this the same day. It takes two moderators, because nobody decides on a report they filed.
+
+1. Check that the email has what the [takedown page](https://everglow.social/en/takedown) asks for. If something is missing, ask for it.
+2. Look the event up in the dashboard for an open report on that photo.
+   - **Its reason is Intimate image shared without consent:** decide it, as above, and go to step 6. One moderator can do that alone.
+   - **It is for child safety:** never dismiss it for this. Follow "Child safety" above.
+   - **It has another reason:** don't remove the photo with it, or copies in other events stay up. If the photo is hidden in the app, join first, dismiss that report, and do step 4 at once, because everyone can see the photo until then. If it isn't hidden, go on with step 3.
+3. The first moderator opens the event's invite link in the app, joins, and looks for the photo. Look only as far as you need to. The people in the event see your name in the guest list until you leave.
+4. Report it there as **Intimate image shared without consent**. It is hidden from everyone at once, and the alarms start.
+5. The second moderator decides on it in the dashboard, as above. The deadline shown there counts from the report, so go by the time of the email.
+6. The first moderator leaves the event, and answers the person.
+
+**If something doesn't work:**
+
+- **You can't join, or can't see the photo**, because you were removed or somebody blocked you: another moderator tries.
+- **The link doesn't work, or you can't tell which photo it is:** suspend the event in the dashboard. That hides all its photos from everyone, you included, while you ask the person for a working link or more details. Then restore the event, join it if you hadn't, and report the photo right away.
+- **The event is under review**, so nobody can join: decide its open reports first.
+- **The event is full**, so nobody can join: suspend it, which hides everything, and ask the owner. Don't delete it: copies of the photo in other events would stay up.
+
+An email about a child at risk goes the same way: report the photo as **A child is at risk**, then follow "Child safety" above. If you can't find it, suspend the event at once.
 
 ## Law enforcement and legal requests
 

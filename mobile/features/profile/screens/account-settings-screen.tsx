@@ -9,7 +9,8 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { useEffect } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, View } from "react-native";
 import { ChangeUsernameButton } from "../components/change-username-button";
@@ -46,14 +47,17 @@ const AccountSettingsScreen = () => {
   } = useProfileScreen();
   const { editing, cancel } = edit;
 
-  useEffect(() => {
-    if (!editing) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      cancel();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [editing, cancel]);
+  // Only while this screen is in front: a screen opened over it gets its own back.
+  useFocusEffect(
+    useCallback(() => {
+      if (!editing) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        cancel();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [editing, cancel]),
+  );
 
   if (isLoading || !user) return <ScreenState state="loading" />;
 
