@@ -77,7 +77,7 @@ const refusals = {
     next: "stop",
   },
   ACCOUNT_DELETION_UNAVAILABLE: {
-    message: "Everglow can’t delete accounts right now, so nothing was changed. Try again later.",
+    message: "Everglow can’t delete accounts right now. Try again later.",
     next: "retry",
   },
   PLATFORM_MODERATOR_ONLY: { message: "Your account no longer has access.", next: "stop" },

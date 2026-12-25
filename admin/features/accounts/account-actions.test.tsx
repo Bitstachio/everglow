@@ -140,7 +140,7 @@ describe("AccountActions", () => {
       type();
       await confirm("Delete Account");
       expect(deleteAccount).toHaveBeenCalledExactlyOnceWith({ userId: "a1", photos });
-      expect(toast).toHaveBeenCalledExactlyOnceWith({ message: "Account deleted." });
+      expect(toast).toHaveBeenCalledExactlyOnceWith({ message: "The account is being deleted." });
       expect(replace).toHaveBeenCalledExactlyOnceWith("/accounts");
     });
 
@@ -152,6 +152,7 @@ describe("AccountActions", () => {
       await confirm("Delete Account");
       expect(screen.getByRole("alert").textContent).toBe("Nothing was changed.");
       expect(button().disabled).toBe(false);
+      expect(screen.getByRole<HTMLFieldSetElement>("group", { name: /Their Photos/ }).disabled).toBe(false);
       expect(toast).not.toHaveBeenCalled();
       expect(replace).not.toHaveBeenCalled();
     });
@@ -167,6 +168,8 @@ describe("AccountActions", () => {
       type();
       await confirm("Delete Account");
       expect(screen.getByRole("alert").textContent).toContain("Try again");
+      // Everglow keeps the first choice, so changing it now would promise something else.
+      expect(screen.getByRole<HTMLFieldSetElement>("group", { name: /Their Photos/ }).disabled).toBe(true);
       expect(replace).not.toHaveBeenCalled();
       await confirm("Delete Account");
       expect(vi.mocked(deleteAccount).mock.calls).toEqual(Array(2).fill([{ userId: "a1", photos: "DELETE" }]));

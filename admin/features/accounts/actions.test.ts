@@ -42,7 +42,7 @@ describe("changing an account", () => {
     ["OWN_REPORT_WAITS", 403, "stop", "can’t suspend or delete any account"],
     ["CANNOT_DECIDE_OWN_CASE", 403, "stop", "Another moderator has to do this"],
     ["NOT_FOUND", 404, "reload", "doesn’t exist any more"],
-    ["ACCOUNT_DELETION_UNAVAILABLE", 503, "retry", "nothing was changed. Try again later"],
+    ["ACCOUNT_DELETION_UNAVAILABLE", 503, "retry", "can’t delete accounts right now. Try again later"],
   ])("says in plain words why it wasn't deleted: %s", async (code, status, next, words) => {
     vi.spyOn(console, "error").mockReturnValue();
     vi.mocked(apiSend).mockRejectedValueOnce(new ApiError({ code, status }));
