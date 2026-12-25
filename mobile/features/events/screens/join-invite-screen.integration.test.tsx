@@ -501,7 +501,7 @@ describe("Signed in but not ready to join", () => {
     mockAuth = { isAuthenticated: true, isOnboarded: false, isSuspended: false, isLoading: false };
     await renderScreen();
 
-    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/onboarding"));
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith("/onboarding"));
     expect(takePendingInvite()).toBe("k8Qm2");
     expect(mockPreview).not.toHaveBeenCalled();
   });
