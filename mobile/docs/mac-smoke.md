@@ -124,7 +124,7 @@ The workflow restores each cache with `actions/cache/restore` and saves it with 
 
 The simulator build keeps Xcode's ad hoc signing. Do not pass `CODE_SIGNING_ALLOWED=NO`: an unsigned app has no Keychain entitlement, and Auth0 sign-in then fails in the app with `OSStatus -34018`. The build step fails if the `.app` is not signed.
 
-The build uses `xcodebuild` with a fixed `-derivedDataPath` instead of `expo run:ios`, and builds only the runner's architecture (`ARCHS=$(uname -m)`, `ONLY_ACTIVE_ARCH=YES`). That cut the build step below the baseline, but runner speed decides most of the build time (see the table). Not in this workflow: reusing a built `.app` when native and JS inputs are unchanged ([EV-230](https://linear.app/mehrshadfb/issue/EV-230/reuse-the-built-mac-smoke-app-when-its-native-and-js-inputs-are)).
+The build uses `xcodebuild` with a fixed `-derivedDataPath` instead of `expo run:ios`, and builds only the runner's architecture (`ARCHS=$(uname -m)`, `ONLY_ACTIVE_ARCH=YES`). That cut the build step below the baseline, but runner speed decides most of the build time (see the table).
 
 ### Measured run times
 
