@@ -23,7 +23,8 @@ concurrency:
     review-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{
       ((github.event.issue.pull_request && (
         contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Automated review') ||
-        contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Review rejected')
+        contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Review rejected') ||
+        contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Review resolved')
       )) ||
       github.event.pull_request.head.repo.full_name == github.repository)
       && 'status' || github.run_id }}
@@ -38,7 +39,8 @@ jobs:
     if: >-
       (github.event.issue.pull_request && (
         contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Automated review') ||
-        contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Review rejected')
+        contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Review rejected') ||
+        contains(format('{0}{1}', github.event.comment.body, github.event.changes.body.from), '**Review resolved')
       )) ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest

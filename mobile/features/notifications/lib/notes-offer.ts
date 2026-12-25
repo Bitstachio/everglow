@@ -1,6 +1,12 @@
 import { File, Paths } from "expo-file-system";
 
 /**
+ * That the system has shown its prompt on this phone. iOS says so itself;
+ * Android reads the same before the prompt and after one refusal.
+ */
+const askedFile = () => new File(Paths.document, "notes-asked.json");
+
+/**
  * When this phone last said "Not now" to 06.6. Per phone, because the
  * permission is. Kept in the app's documents, not the Keychain: a reinstall
  * resets the system permission, and it must reset this with it.
@@ -21,10 +27,27 @@ const readNotNow = (): number | null => {
   }
 };
 
-/** Whether a join may offer notes: never said "Not now", or said it long enough ago. */
+const hasAsked = (): boolean => {
+  try {
+    return askedFile().exists;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether a join may offer notes: the system hasn't asked, and "Not now" was never said, or long enough ago. */
 export const mayOfferNotes = (now: Date = new Date()): boolean => {
+  if (hasAsked()) return false;
   const at = readNotNow();
   return at === null || now.getTime() - at >= NOTES_OFFER_AGAIN_AFTER_MS;
+};
+
+export const rememberAsked = (): void => {
+  try {
+    askedFile().write(JSON.stringify({ asked: true }));
+  } catch {
+    // Can't write: the next join may offer it again.
+  }
 };
 
 export const rememberNotNow = (now: Date = new Date()): void => {
