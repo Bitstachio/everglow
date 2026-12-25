@@ -99,7 +99,7 @@ pnpm install
 # paste the segment id into wrangler.toml [vars].RESEND_SEGMENT_ID
 pnpm exec wrangler login
 pnpm exec wrangler secret put RESEND_API_KEY   # paste the API key when prompted
-pnpm deploy
+pnpm run deploy
 ```
 
 Note the worker URL Wrangler prints (e.g. `https://everglow-waitlist.<account>.workers.dev`). You can later attach a custom route like `https://waitlist.everglow.social` in the Cloudflare dashboard.
@@ -120,6 +120,10 @@ Tests (nothing is sent to Resend):
 pnpm --dir landing/workers/waitlist test
 ```
 
+A merge doesn't deploy the worker. After a change to it, someone with access to the Cloudflare account runs `pnpm run deploy` again.
+
+**Limit on sends.** One visitor address can send the form 20 times a minute, so that people who share a connection can all sign up. Over that the worker answers 429 with `rate_limited`, and the form asks to try again in a moment. The limit is the `[[ratelimits]]` block in `wrangler.toml` ([Cloudflare's docs](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)): the period can only be 10 or 60 seconds, and each Cloudflare location counts for itself, so it is approximate. `wrangler dev` has the limit too.
+
 ### 3. Point the landing page at the worker
 
 1. GitHub repo → **Settings → Secrets and variables → Actions → Variables**.
@@ -133,6 +137,7 @@ pnpm --dir landing/workers/waitlist test
 | `RESEND_API_KEY`           | Cloudflare Worker secret                     | Server-side Resend auth                                        |
 | `RESEND_SEGMENT_ID`        | Worker `wrangler.toml` `[vars]`              | Waitlist segment to add contacts to                            |
 | `ALLOWED_ORIGINS`          | Worker `[vars]`                              | CORS allow-list (defaults include everglow.social + localhost) |
+| `RATE_LIMITER`             | Worker `[[ratelimits]]`                      | How often one visitor address can send the form                |
 | `NEXT_PUBLIC_WAITLIST_URL` | GitHub Actions variable + local `.env.local` | Browser POST target (public URL only)                          |
 
 ## Notes

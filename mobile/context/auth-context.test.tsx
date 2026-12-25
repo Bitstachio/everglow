@@ -13,6 +13,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, IDENTITY_WAIT_MS, PROFILE_RELOAD_INTERVAL_MS, useAuth } from "./auth-context";
 
 const mockReplace = jest.fn();
+const mockCanDismiss = jest.fn(() => false);
+const mockDismissAll = jest.fn();
 const mockGetUserProfile = jest.fn();
 let mockUnauthorized: ((code?: string) => void) | null = null;
 let mockSuspended: (() => void) | null = null;
@@ -21,7 +23,11 @@ const mockStoredIdentity = jest.fn();
 const mockLogin = jest.fn();
 
 jest.mock("expo-router", () => ({
-  router: { replace: (href: unknown) => mockReplace(href) },
+  router: {
+    replace: (href: unknown) => mockReplace(href),
+    canDismiss: () => mockCanDismiss(),
+    dismissAll: () => mockDismissAll(),
+  },
   usePathname: () => "/events",
 }));
 jest.mock("@/lib/auth", () => ({ authService: { getUserProfile: () => mockGetUserProfile() } }));
@@ -103,6 +109,8 @@ beforeEach(() => {
   queryClient.setQueryDefaults(["events"], { meta: { persist: true } });
   mockHasValidSession.mockReset().mockResolvedValue(true);
   mockReplace.mockReset();
+  mockCanDismiss.mockReset().mockReturnValue(false);
+  mockDismissAll.mockReset();
   mockGetUserProfile.mockReset();
   mockUnauthorized = null;
   mockSuspended = null;
@@ -525,6 +533,31 @@ test("a retry that is still offline stays on can't connect", async () => {
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
+test("a retry answered with an error stays on can't connect, and works once Everglow does", async () => {
+  mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce(null).mockResolvedValueOnce(profile);
+  await renderProvider();
+  fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
+  expect(mockReplace).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+test("a retry whose session is refused goes to the welcome", async () => {
+  mockGetUserProfile.mockRejectedValueOnce(offline()).mockImplementationOnce(async () => {
+    mockUnauthorized?.();
+    return null;
+  });
+  await renderProvider();
+  fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen());
+});
+
 test("an answer from the API that isn't a connection failure goes to the welcome", async () => {
   mockGetUserProfile.mockRejectedValue(toApiError({ response: { status: 500 } }));
   jest.spyOn(console, "error").mockImplementation(() => undefined);
@@ -621,6 +654,37 @@ test("a deliberate sign-out clears the account for good", async () => {
   } finally {
     stop();
   }
+});
+
+test("signing in says so when Everglow answers with an error", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  const { result } = await renderAuth();
+  // What the service gives for a refused request, such as a 500.
+  mockGetUserProfile.mockResolvedValue(null);
+
+  let failure: unknown;
+  await act(() => result.current.login().catch((error: unknown) => (failure = error)));
+
+  expect(failure).toEqual(new Error("Authentication failed. Please try again."));
+  expect(result.current.isAuthenticated).toBe(false);
+});
+
+test.each([
+  ["whose account is being deleted", "ACCOUNT_DELETION_IN_PROGRESS", { pathname: "/login", params: { deleting: "1" } }],
+  ["whose account was deleted", "ACCOUNT_DELETED", "/account-deleted"],
+  ["whose session is refused", undefined, { pathname: "/login", params: { signedOut: "1" } }],
+])("signing in as someone %s leaves the message to the screen it opens", async (_, code, route) => {
+  mockHasValidSession.mockResolvedValue(false);
+  const { result } = await renderAuth();
+  mockGetUserProfile.mockImplementation(async () => {
+    mockUnauthorized?.(code);
+    return null;
+  });
+
+  await act(() => result.current.login());
+
+  expect(result.current.error).toBeNull();
+  expect(mockReplace.mock.calls).toEqual([[route]]);
 });
 
 test("a suspended account is routed to its own screen once it loads", async () => {
@@ -780,6 +844,18 @@ test("signing out forgets a waiting invite, so the next account doesn't open it"
 
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
   expect(takePendingInvite()).toBeNull();
+});
+
+test("signing in from an invite leaves no welcome under what opens next", async () => {
+  await renderSignedOut();
+  savePendingInvite("k8Qm2");
+  mockCanDismiss.mockReturnValue(true);
+  mockGetUserProfile.mockResolvedValue(profile);
+
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2"));
+  expect(mockDismissAll.mock.invocationCallOrder[0]).toBeLessThan(mockReplace.mock.invocationCallOrder.at(-1) ?? 0);
 });
 
 test("opening the app with a session knows who is signed in", async () => {

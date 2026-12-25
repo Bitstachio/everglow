@@ -148,6 +148,9 @@ model User {
   // Reports about events the account no longer organizes. Cascade as well.
   formerlyOrganized ReportFormerOrganizer[]
 
+  // Events where an organizer made them a viewer. Cascade as well.
+  viewerRestrictions EventViewerRestriction[]
+
   // Reconciler looks up users mid-deletion; only those rows are indexed.
   @@index([deletionStartedAt], where: { deletionStartedAt: { not: null } })
 }
@@ -384,6 +387,8 @@ model Event {
   // Bans of deleted accounts, waiting on their tombstone for a sign-in.
   carriedBans    CarriedBan[]
   gallerySummary GallerySummary?
+
+  viewerRestrictions EventViewerRestriction[]
 
   @@index([creatorId])
   @@index([coverUpdatedById])
@@ -695,6 +700,23 @@ model EventBan {
   // Foreign keys the cascade and SET NULL actions have to find.
   @@index([userId])
   @@index([bannedById])
+}
+
+// Someone an organizer made a viewer. Kept apart from EventAccess, which goes
+// when they leave: joining again by any invitation link makes them a viewer,
+// until their role changes. Someone who joined by the viewer link has no row.
+// See docs/moderation.md §6.
+model EventViewerRestriction {
+  eventId   String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  // The foreign key the account's cascade has to find.
+  @@index([userId])
 }
 
 // Every change of a username after onboarding. Instagram-style limit: a user

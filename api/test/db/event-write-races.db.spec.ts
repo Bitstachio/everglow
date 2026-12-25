@@ -231,6 +231,22 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await deleted).toBe("succeeded");
   });
 
+  it("lets an organizer delete the event while another makes a member a viewer", async () => {
+    const [first, second, targetId] = [await newUser(), await newUser(), await newUser()];
+    const eventId = await newEvent([first, second], { closed: true });
+    await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+    let deleted: Promise<unknown> = Promise.resolve();
+    // The role is changed, what remembers it isn't written yet.
+    const changing = changedAfter(a, "EventAccess", "update", async () => {
+      deleted = failureOf(serviceOn(b).delete(eventId, second));
+      await untilOneWaits(a);
+    });
+    const change = serviceOn(a, changing).updateUserAccessLevel(eventId, first, targetId, AccessLevel.VIEWER);
+
+    expect(await failureOf(change)).toBe("succeeded");
+    expect(await deleted).toBe("succeeded");
+  });
+
   it("answers TARGET_NOT_A_MEMBER to removing a member whose account was deleted first", async () => {
     const [hostId, targetId] = [await newUser(), await newUser()];
     const eventId = await newEvent([hostId]);
