@@ -526,6 +526,24 @@ describe("EventsService", () => {
       });
     });
 
+    it("stores a wrong-case timezone under its canonical name", async () => {
+      prisma.event.create.mockResolvedValue(createdEvent);
+
+      await service.create(callerId, { ...createEventDto, date: "2026-11-14", timezone: "europe/berlin" });
+
+      expect(prisma.event.create.mock.calls[0][0].data).toMatchObject({
+        timezone: "Europe/Berlin",
+        galleryOpensAt: new Date("2026-11-13T23:00:00.000Z"),
+      });
+    });
+
+    it("refuses a UTC offset timezone, creating nothing", async () => {
+      await expect(service.create(callerId, { ...createEventDto, timezone: "+05:00" })).rejects.toThrow(
+        new BadRequestException('timezone "+05:00" must be a valid IANA time zone'),
+      );
+      expect(prisma.event.create).not.toHaveBeenCalled();
+    });
+
     it("opens the gallery at local midnight of the event day in a zone away from UTC", async () => {
       prisma.event.create.mockResolvedValue(createdEvent);
 
@@ -1071,6 +1089,21 @@ describe("EventsService", () => {
       );
     });
 
+    it("grants viewer access by a PARTICIPANT invite to someone an organizer made a viewer", async () => {
+      setupSuccessfulJoin(AccessLevel.PARTICIPANT);
+      prisma.eventViewerRestriction.findUnique.mockResolvedValue({ eventId } as never);
+
+      await service.joinByInvitationUrl(callerId, invitationUrl);
+
+      expect(prisma.eventAccess.create).toHaveBeenCalledWith({
+        data: { userId: callerId, eventId, accessLevel: AccessLevel.VIEWER },
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "event.joined", eventId, callerId, accessLevel: AccessLevel.VIEWER },
+        "User joined event via invitation URL",
+      );
+    });
+
     it("treats a leftover ORGANIZER invite token as an unknown link", async () => {
       setupSuccessfulJoin(AccessLevel.ORGANIZER, eventCreatedByUser, organizerInvite.token);
 
@@ -1559,6 +1592,16 @@ describe("EventsService", () => {
       setupPreview(eventWithAccessOnly, viewerInvite);
 
       await expect(service.previewInvite(callerId, viewerInvite.token)).resolves.toMatchObject({
+        state: "JOINABLE",
+        accessLevel: AccessLevel.VIEWER,
+      });
+    });
+
+    it("says viewer for a participant invite to someone an organizer made a viewer", async () => {
+      setupPreview();
+      prisma.eventViewerRestriction.findUnique.mockResolvedValue({ eventId: eventWithAccessOnly.id } as never);
+
+      await expect(service.previewInvite(callerId, invitationUrl)).resolves.toMatchObject({
         state: "JOINABLE",
         accessLevel: AccessLevel.VIEWER,
       });
@@ -2147,6 +2190,20 @@ describe("EventsService", () => {
         prisma.event.update.mockResolvedValue(openEvent);
 
         await service.update(eventId, callerId, { timezone: " UTC " });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
+      });
+
+      it.each([
+        ["Asia/Kolkata", "Asia/Kolkata"],
+        ["Asia/Calcutta", "Asia/Kolkata"],
+        ["europe/berlin", "Europe/Berlin"],
+      ])("takes the same zone as no change: stored as %s, sent as %s", async (stored, sent) => {
+        const event = { ...openEvent, timezone: stored };
+        asOrganizerOf(event);
+        prisma.event.update.mockResolvedValue(event);
+
+        await service.update(eventId, callerId, { timezone: sent });
 
         expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
       });

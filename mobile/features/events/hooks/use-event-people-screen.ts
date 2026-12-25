@@ -1,6 +1,6 @@
 import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
@@ -45,7 +45,9 @@ export const useEventPeopleScreen = () => {
   const event = eventQuery.data ?? null;
   const participants = participantsQuery.data ?? [];
   const role = event ? memberRole(event) : "viewer";
-  const isOrganizer = role === "organizer";
+  // The event answers 403 or 404 once they're off it. The last copy stays on screen, without its organizer's actions.
+  const revoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
+  const isOrganizer = role === "organizer" && !revoked;
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
   const [sheet, setSheet] = useState<PeopleSheet | null>(null);
@@ -76,6 +78,8 @@ export const useEventPeopleScreen = () => {
       {
         onSuccess: () => closeSheet(),
         onError: (error) => {
+          // Not theirs to change any more, so trying again can't work.
+          if (isApiError(error) && error.status === 403) closeSheet();
           Alert.alert(getErrorMessage(error));
         },
         onSettled: roleSave.finish,

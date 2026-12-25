@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, renderHook, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, renderHook, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { Button, Text, View } from "react-native";
 import { profileKeys } from "@/features/profile/api/keys";
 import { eventsKeys } from "./keys";
 import { useEventsQuery } from "./queries";
 import { buildEvent, deferred } from "../testing/fixtures";
-import { useCreateEventMutation, useRefreshEventAfterUpload } from "./mutations";
+import { useCreateEventMutation, useJoinEventMutation, useRefreshEventAfterUpload } from "./mutations";
 
 const mockCreate = jest.fn();
 const mockFindAll = jest.fn();
@@ -15,6 +15,7 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindAll: (...args: unknown[]) => mockFindAll(...args),
   eventsControllerCreate: (...args: unknown[]) => mockCreate(...args),
+  eventsControllerJoin: async () => ({ data: { data: { id: "event-1" } } }),
 }));
 
 const body = { title: "Meetup", date: "2030-06-15", timezone: "UTC" };
@@ -55,6 +56,21 @@ test.each([true, false])(
     client.clear();
   },
 );
+
+test("joining again forgets that the event was refused after a removal", async () => {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
+  const refusal = { queryKey: eventsKeys.detail("event-1"), retry: false };
+  await client.prefetchQuery({ ...refusal, queryFn: () => Promise.reject(new Error("Not on this event")) });
+  expect(client.getQueryState(refusal.queryKey)?.status).toBe("error");
+  const { result } = await renderHook(() => useJoinEventMutation(), {
+    wrapper: ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+
+  await act(() => result.current.mutateAsync({ invitationUrl: "https://everglow.social/join/k8Qm2" }));
+
+  expect(client.getQueryState(refusal.queryKey)?.status).toBe("pending");
+  client.clear();
+});
 
 const ActiveEventsProbe = () => {
   const query = useEventsQuery("user-1");
