@@ -801,6 +801,37 @@ test("signing out forgets who was signed in, and the next sign-in is someone els
   expect(result.current.identity).toEqual(ben);
 });
 
+test("a profile reload that answers after signing out never shows, not even to the next account", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+  let answer: (late: typeof profile) => void = () => {};
+  mockGetUserProfile.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const reload = result.current.refreshProfile();
+
+  await act(async () => result.current.logout());
+  mockGetUserProfile.mockResolvedValue({ ...profile, id: "u2" });
+  await act(async () => result.current.login());
+  await act(async () => {
+    answer(profile);
+    await reload;
+  });
+
+  expect(result.current.user).toEqual({ ...profile, id: "u2" });
+});
+
+test("a profile reload that Everglow answers with an error keeps the person signed in", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile).mockResolvedValue(null);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+
+  await act(async () => {
+    await result.current.refreshProfile();
+  });
+
+  expect(result.current.user).toEqual(profile);
+});
+
 test("signing out runs the before-sign-out work while the session still works", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   const order: string[] = [];

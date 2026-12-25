@@ -115,6 +115,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signedOutRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
+  // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
+  const clearedCountRef = useRef(0);
 
   useEffect(() => {
     userRef.current = user;
@@ -141,7 +143,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const clearedCount = clearedCountRef.current;
     const profile = await authService.getUserProfile();
+    // No profile means Everglow answered with an error, which doesn't sign anyone out.
+    if (!profile || clearedCount !== clearedCountRef.current) return null;
     setUser(profile);
     return profile;
   }, []);
@@ -152,6 +157,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The saved session and every cached image go with it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
+      clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
       clearImageCaches();
