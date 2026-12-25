@@ -55,9 +55,11 @@ export const useOnboardingDetailsScreen = () => {
         return;
       }
       // Onboarding already went through (an earlier Continue): load that profile and go on.
+      // Without it the photo step can't lead anywhere, so stay here, where Continue tries again.
       if (code === "DETAILS_ALREADY_EXIST") {
-        await refreshProfile().catch(() => null);
-        router.replace("/onboarding/photo");
+        const profile = await refreshProfile().catch(() => null);
+        if (profile) router.replace("/onboarding/photo");
+        else Alert.alert(t("username.failedTitle"), t("common:actions.tryAgain"));
         return;
       }
       Alert.alert(t("username.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
